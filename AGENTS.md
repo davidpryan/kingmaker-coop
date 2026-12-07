@@ -5,7 +5,7 @@ Read these before doing anything, in this order, and nothing more until the job 
 
 1. `CONTEXT.md` — what the repository is, where each kind of fact lives, the commands. (Added 2026-12-06 to cut
    reading; it replaces reading PROGRESS.md and NOTES.md whole.)
-2. `HANDOFF.md` and the top entry of `PROGRESS.md` — where the work stands and the next steps. `docs/PLAN.md` holds
+2. `HANDOFF.md` and the newest progress entry (`tools/progress.sh`) — where the work stands and the next steps. `docs/PLAN.md` holds
    the plan and the round types.
 3. `NOTES.md` — what has been observed, what is guessed, what is unknown. Keep it in that shape. Read the sections
    the job touches (grep), not the whole file.
@@ -61,7 +61,10 @@ Read these before doing anything, in this order, and nothing more until the job 
   check 6 catches the field cases without the game; only the tool sees the lambda cases.
 - When the compiler or the game confirms or refutes a guess, move it in `NOTES.md` and update `tests/GameApiStubs.cs`
   to match the real signature.
-- `docs/generated/` is made by `tools/gen-docs.py` (also run by `tools/regen.sh`): never edit it by hand, regenerate it
-  after a change to the files it reads and commit the result. `docs/game/README.md` keeps its [run]/[IL]/[guess] tags.
+- `docs/generated/` is made by `tools/gen-docs.py` (also run by `tools/regen.sh`) and is gitignored: never edit it by hand and never commit it; run the script to get it. `docs/game/README.md` keeps its [run]/[IL]/[guess] tags.
 - Never write "works" without a run that showed it. Tests against the fake game and fake Steam are not a run in the game.
-- Add a dated entry at the top of `PROGRESS.md` whenever a step is finished or abandoned.
+- Whenever a step is finished or abandoned, add a dated entry as its own new file `docs/progress/<yyyy-mm-dd>-<slug>.md`
+  (see `docs/progress/README.md`). Do not edit `PROGRESS.md`, `HANDOFF.md` or `docs/generated/` in a feature pull
+  request: those are what made parallel pull requests conflict. `docs/generated/` is not committed any more (gitignored):
+  run `python3 tools/gen-docs.py` when you need the maps. The owner or docs-keeper folds progress files into `PROGRESS.md`
+  (`tools/progress.sh --fold`) and rewrites `HANDOFF.md` from main.

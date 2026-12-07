@@ -1,0 +1,40 @@
+# Scenario: pet-owner (wiki 9: animal companions, Ekundayo's wolf; level growth) - an animal companion follows its owner's
+#   ownership, and grows with the owner's level-up. The owner (a companion with a pet: Ekundayo, Amiri's none; any druid/ranger
+#   with one) is given to player 2; pet lines are compared; then the owner gains a level and the pet's level and size are
+#   compared again (the animal companion table changes size at owner levels 4 and 7, nothing checks it today).
+# shortcuts: recruit, assign, pet-print (Botchange), give-xp, level-up, level-print, expect-same pet.
+# features: summonowner, repairlevels
+# Changes levels for good and the party: `H backup-load petowner` goes back; recruit-undo at the end.
+# Needs: a save out of combat where the recruit line's companion with a pet (Ekundayo) can join; otherwise "pets 0" and the
+#   ownership part is SKIPped by hand: look for "pets 0" in the result lines.
+# Passing: every step PASS; pet lines (blueprint, id, master, level, size) agree on both copies before and after the level-up;
+#   player 2's move order for the pet is "run and sent" (the pet follows its master's player, #445).
+H backup-save petowner
+H recruit Ekundayo any
+retry 120 C party-has Ekundayo
+H pick owner Ekundayo owned H
+H assign {owner} C
+wait 3
+H protect all
+H unpause
+wait 2
+H pet-print {owner}
+C pet-print {owner}
+expect-same pet
+H level-print {owner}
+C level-print {owner}
+H level-up {owner} xp
+H handoff
+retry 120 C level-ready {owner}
+C level-up {owner} window
+wait 8
+H level-print {owner}
+C level-print {owner}
+expect-same level 3
+H pet-print {owner}
+C pet-print {owner}
+expect-same pet
+expect-instep 30
+always H assign {owner} {owner.owner}
+always H recruit-undo
+always H cleanup

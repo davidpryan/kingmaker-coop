@@ -1,0 +1,52 @@
+# Scenario: story-guest-leaves (risk list: a temporary companion joins and leaves mid-fight, ch3 Tristian, ch4 Abandoned Keep)
+#   A guest recruited on the host is handed to player 2, takes an order from player 2, and is removed from the party by the
+#   host in the middle of a fight, the way a script's "remove from party" does it. Roster, party and orders must agree after.
+# shortcuts: recruit, dismiss, party-print, party-has, spawn (see party-change and spawn-fight for what each does). "dismiss"
+#   is Player.RemoveCompanion (to the reserve), not the story's own RemoveFromParty action: a difference seen only here is
+#   checked against a real story removal before it is called a co-op bug.
+# features: partyundo, repairroster
+# Changes the party: recruit-undo and "H cleanup" at the end; `H backup-load storyguest` goes back fully.
+# Needs: a save out of combat with fewer than six in the party and one of the recruit line's companions not in it, both bots.
+#   Without one, recruit answers "skip: ..." and the rest is SKIPped.
+# Passing: every step PASS. After the dismiss the guest is gone from both party lines (expect-same party), player 2's order
+#   for the guest is refused or never started (look at "C last-order"), player 2's own character still answers an order, and
+#   the state check stays in step. A guest still standing in P2's party line is the bug this scenario looks for.
+H backup-save storyguest
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick guest Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
+H pick mine 0|any
+H assign {guest} C
+wait 2
+H protect all
+H unpause
+H spawn enemy near {guest} dist 6
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C move {guest} 2 0
+wait 1
+C last-order {guest}
+H dismiss {guest}
+wait 4
+H party-print
+C party-print
+expect-same party 3
+C move {guest} -2 0
+wait 1
+C last-order {guest}
+C refused
+H last-order {mine}
+wait 4
+expect-instep 30
+H kill-enemy {mine} if-any
+H cleanup fight
+wait 3
+H party-print
+C party-print
+expect-same party 3
+expect-instep 30
+always H assign {guest} {guest.owner}
+always H recruit-undo
+always H cleanup
