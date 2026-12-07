@@ -623,7 +623,37 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Client: the groups whose states differ from the host's last list, as "place|item name: host=a/b here=c" (run C,
+        /// 2026-12-07: a failed state check said only "items.state: host=3:.. here=4:.."). On the host: its own list.
+        /// </summary>
+        string ItemstateDiffText()
+        {
+            Dictionary<string, List<ItemEntity>> groups = ItemstateGroups();
+            Dictionary<string, List<string>> mine = ItemstateLists(groups);
+            Func<string, string> name = key =>
+            {
+                List<ItemEntity> items;
+                if (groups.TryGetValue(key, out items) && items.Count > 0) return key.Substring(0, key.LastIndexOf('|') + 1) + items[0].Blueprint.name;
+                BlueprintItem bp = ResourcesLibrary.TryGetBlueprint<BlueprintItem>(ItemstateGuid(key));
+                return bp != null ? key.Substring(0, key.LastIndexOf('|') + 1) + bp.name : key;
+            };
+            if (Session == null || Session.Mode != SessionMode.Client || _itemstateHost == null)
+                return mine.Count + " group(s) with a state here: " + string.Join(", ", mine.OrderBy(kv => kv.Key, StringComparer.Ordinal).Take(12).Select(kv => name(kv.Key) + "=" + string.Join("/", kv.Value.ToArray())).ToArray());
+            var lines = new List<string>();
+            foreach (string key in mine.Keys.Union(_itemstateHost.Keys).OrderBy(k => k, StringComparer.Ordinal))
+            {
+                List<string> h, m;
+                _itemstateHost.TryGetValue(key, out h); mine.TryGetValue(key, out m);
+                string hs = h == null ? "-" : string.Join("/", h.ToArray()), ms = m == null ? "-" : string.Join("/", m.ToArray());
+                if (hs != ms) lines.Add(name(key) + ": host=" + hs + " here=" + ms);
+            }
+            return lines.Count == 0 ? "no group differs from the host's last list" : lines.Count + " group(s) differ: " + string.Join("; ", lines.Take(12).ToArray()) + (lines.Count > 12 ? "; ..." : "")
+                + "; identification rolls stopped here while applying the host's changes: " + IdentifyRollsDuringRemote;
+        }
+
+        /// <summary>
         /// Bot actions of thread "itemstate" (null when the words are not one of them):
+        ///   itemstate-diff                           client: the groups that differ from the host's last list, by name
         ///   itemstate-stats                          lists sent/applied, items changed, states not placed, both hashes
         ///   itemstate-expect-same                    client: fails unless this copy's items.state equals the host's last list
         ///   itemstate-charges &lt;name part&gt; [N]       charges of the party's items named like that; with N, sets the first one
@@ -638,6 +668,7 @@ namespace KingmakerCoop
             string stats = "lists sent " + ItemstateListsSent + ", applied " + ItemstateListsApplied + ", items changed " + ItemstateChanges + ", not placed " + ItemstateNotPlaced
                 + ", held " + _itemstateHold.Count + ", enchantments added " + ItemstateEnchantsAdded + ", items.state here " + here + (Session != null && Session.Mode == SessionMode.Client ? ", host's list " + (_itemstateHost == null ? "(none yet)" : _itemstateHostHash) : "");
             if (w[0] == "itemstate-stats") return "ok: " + stats;
+            if (w[0] == "itemstate-diff") return "ok: " + ItemstateDiffText();
             if (w[0] == "itemstate-expect-same")
             {
                 if (Session == null || Session.Mode != SessionMode.Client) return "fail: itemstate-expect-same is for a client";

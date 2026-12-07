@@ -2,10 +2,10 @@
 #   client must not report it to the host as a pick-up, or the host takes the same items again from its loot and
 #   the reward counts twice.
 # features: rewardhost
-# needs: container 40
-# Needs: the Oleg's Trading Post save, a container (also an empty one) within 40 m of the first party member, and
-#   something in the party inventory to model the reward on (the cheapest loose item kind). Without a container
-#   fill-container answers "skip: ..." and the rest is SKIPped, not failed.
+# Needs: any save with a container somewhere in the area (a chest or a bag, also an empty one) and something in the
+#   party inventory to model the reward on (the cheapest loose item kind). Run C on 0.9.4 skipped it ("no container
+#   ... within 40 m"): the host now puts the party 3 m from the area's nearest container first (go-near-container;
+#   "skip: ..." when the area has none, and the rest is SKIPped, not failed).
 # How: the host's container gets 2 x the cheapest kind, the very kind the reward gives, so a wrongly asked take would
 #   find it. Then "reward" gives 50 gold and 1 x that kind on each copy, host first, inside the same scripted scope a
 #   conversation's action list opens (the bot gives them directly: the ActionList hook itself is only exercised by a
@@ -15,6 +15,8 @@
 #   given (it FAILs with "did not count once" when the client's report made the host take the container's copy);
 #   "C reward-stats" says a scripted gain was noted and nothing more than the reward arrived; "H loot-stats" shows
 #   takes 0; the state check is in step.
+H go-near-container
+wait 4
 H feature rewardhost on
 C feature rewardhost on
 H pick mine 0

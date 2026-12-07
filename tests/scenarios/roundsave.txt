@@ -3,26 +3,34 @@
 # features: roundsavehost
 # Needs: any save where the party stands in an area in the normal mode, out of combat, with two or more in the party.
 #   Self-sufficient: the host's character is given Hold Person as an own ability ("HoldPerson"; GUESSED blueprint
-#   name, DC 23, and that the held condition ends on a save each round, #365). The victim is Linzi or Tartuccio,
-#   handed to the joined player and back at the end. Never run in the game (written 2026-12-06 for #535).
+#   name, and that the held condition ends on a save each round, #365) with DC 60 and casts it at an enemy the host
+#   spawns (Hold Person takes enemies only: run C on 0.9.4 failed with "HoldPerson cannot be aimed at Linzi (targets
+#   self/enemies)"). The enemy is corrected by the host's snapshots, so the joined copy leaves its round save to the host.
 # Passing: every step PASS. The joined copy's log has "a per-round saving throw (condition that ends on a save) is
 #   left to the host", and "roundsave-state" on it counts at least one condition. If the ability name is wrong the
 #   ability-add step fails with that reason: change the name (scenario idea in #365).
 H feature roundsavehost on
 C feature roundsavehost on
-H pick victim Linzi|Tartuccio|any not-main
-H assign {victim} C
 H pick hosts 2|1|any owned H
-wait 2
+H protect all
 H unpause
 wait 2
-H ability-add {hosts} HoldPerson dc 23
-H ability-use {hosts} HoldPerson at {victim}
+H spawn enemy near {hosts} dist 12
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H ability-add {hosts} HoldPerson dc 60
+H unpause
+H ability-use {hosts} HoldPerson at spawned
+wait 4
+retry 20 H ability-buffs spawned HoldPerson expect on
+H unpause
 wait 8
 retry 30 C log-seen a per-round saving throw
 C roundsave-state
 H roundsave-state
 expect-instep 30
 always H ability-add {hosts} HoldPerson off
-always H assign {victim} {victim.owner}
 always H cleanup

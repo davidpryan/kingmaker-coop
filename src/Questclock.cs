@@ -78,9 +78,22 @@ namespace KingmakerCoop
             {
                 if (names[i] == null || days[i] <= 0 || inBook[i]) continue;
                 if (part != null && names[i].ToLowerInvariant().IndexOf(part, StringComparison.Ordinal) < 0) continue;
-                if (pick < 0 || string.CompareOrdinal(names[i], names[pick]) < 0) pick = i;
+                if (pick < 0 || Better(names[i], names[pick], part == null)) pick = i;
             }
             return pick;
+        }
+
+        /// <summary>
+        /// Run C (2026-12-07): "any" picked 05_DoomCounter_long, a doom counter whose fail ends the game, so the host's game
+        /// ended and the joined copy's game-over check could no longer be shown. With "any", an objective whose name says
+        /// "doom" comes last; named on purpose, it is taken like any other.
+        /// </summary>
+        public static bool IsDoom(string name) { return name != null && name.IndexOf("doom", StringComparison.OrdinalIgnoreCase) >= 0; }
+
+        static bool Better(string a, string b, bool avoidDoom)
+        {
+            if (avoidDoom && IsDoom(a) != IsDoom(b)) return !IsDoom(a);
+            return string.CompareOrdinal(a, b) < 0;
         }
 
         /// <summary>"objective-deadline &lt;seconds&gt;": 1 to 3600. Null when fine, else a "fail: ..." answer.</summary>

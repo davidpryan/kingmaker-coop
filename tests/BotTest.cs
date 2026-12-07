@@ -23,6 +23,15 @@ static class BotTest
             && TestBot.OwnBotLine("BOT step 3: x") && !TestBot.OwnBotLine("18:58:41.175 Co-op: the host's party is on this copy now")
             && !TestBot.OwnBotLine("18:58:41.175 Co-op: a long line that mentions the BOT word much later on"),
             "[#495] log-seen and log-unseen skip the bot's own lines");
+        // run C (2026-12-07): a failed state check on items.state carries the client's per-item difference
+        var asked = new List<string>();
+        Func<string[], string> act = w => { asked.Add(string.Join(" ", w)); return "ok: 1 group(s) differ: inv|ScrollOfX: host=- here=id=1"; };
+        Check(TestBot.DiffDetail("State check: 1 of 49 values differ - items.state: host=3:08642dbd here=4:623f91e4", act) == " [itemstate-diff: ok: 1 group(s) differ: inv|ScrollOfX: host=- here=id=1]"
+            && asked.SequenceEqual(new[] { "itemstate-diff" }), "[run C] an items.state difference is answered with itemstate-diff's detail");
+        asked.Clear();
+        Check(TestBot.DiffDetail("State check: 1 of 49 values differ - party.hp: host=1 here=2", act) == "" && TestBot.DiffDetail(null, act) == "" && asked.Count == 0,
+            "[run C] other differences get no detail, and nothing is asked");
+        Check(TestBot.DiffDetail("items.state: host=1 here=2", w => { throw new InvalidOperationException("boom"); }) == " [itemstate-diff: fail: boom]", "[run C] a detail action that throws is reported, not fatal");
         string folder = TestTemp.New("bot");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
