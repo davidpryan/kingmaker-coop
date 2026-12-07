@@ -21,6 +21,20 @@ Tests: whole suite (offset 6000) after the last code commit: see the commit line
 in some orders (it also does with main alone in `Hookcheck Questclock`); the FeatureSwitches.Load fix in another thread should cure it.
 Run line for the owner: `scenarios: item-enchant, journal-refresh, influence-check`. Not done: the 0.9.5 cut (waits for a passing game run); player 2 keeping the backup save is not part of this change.
 
+## 2026-12-07 — #550: a backup save of player 2's solo play before the host's save replaces it (switch "solobackup")
+
+After the host drops, player 2 plays on alone; on rejoin the host's save is loaded and that play was lost silently. Owner's
+call: no host migration, just keep a backup and say where it is. New `src/Solobackup.cs` (rule, game-free,
+`tests/SolobackupTest.cs`) and a `SoloBackup*` section in `src/Session.cs`: `LoseHost` (after a joined session) starts counting
+the seconds this copy is in a game while not joined; when the host's save is stored and about to be auto-loaded and 20 s or more
+were played alone, the load waits (`LoadHostSaveNow` was cut out of the save-received code to be called later), this copy makes a
+co-op save (`BeginSave`), names the file in the mod window (`SoloBackupNotice`, `Main`) and the log, then loads the host's save. No
+moment to save within 20 s: it loads anyway and the window says no backup was made. Switch `solobackup` (client, on by default).
+Bot actions `solo-gap`, `solo-mark`, `solo-report` and scenario `tests/scenarios/solo-backup.txt` for the next game run
+(**never run in the game**; the bot actions were not compiled against the game here). The backup is saved under its own name "Coop solo backup" (`IBackupGame`, `src/Game/GameBridge.Solobackup.cs`), which the "Coop sync" tidy-up (`CoopSaveRules`) does not match, so it is never removed by it; its own tidy-up keeps the newest 3 (`Solobackup.ToRemove`, run when the next backup starts, ledger `solo-backups-made.txt`). The game part was not compiled here (no game dlls).
+Tests: `SolobackupTest` 40 ok (incl. the two tidy-ups leaving each other alone); whole suite 5605 ok, 1 failed: `[questclock] 'questclock' is an opt-in switch` fails only in the
+whole run (passes alone); the unchanged base fails the same check in a whole run (5573 ok, 1 failed), so it is not from this change (the FeatureSwitches.Load fix is in another thread).
+
 ## 2026-12-06 — game run B: party-ask and savebuff changed again
 
 Run B (results on branch `runs/runB`) passed every run A fix but two. **party-ask**: the game refused the host's confirm

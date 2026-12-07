@@ -7,7 +7,7 @@ default, `O(...)` entries are the former opt-ins: also on by default since 2026-
 ran in the game), but safe mode and `OptIn` still treat them separately. "both copies" = `.MustMatch()` (join is refused when they differ).
 "where" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.
 
-130 switches: 83 plain, 47 former opt-in (all on by default now), 16 must match on both copies.
+131 switches: 84 plain, 47 former opt-in (all on by default now), 16 must match on both copies.
 
 | switch | opt-in | both copies | where | title | what it does |
 |---|---|---|---|---|---|
@@ -63,6 +63,7 @@ ran in the game), but safe mode and `OptIn` still treat them separately. "both c
 | `gearowner` |  |  | both | Say whose gear it is | when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log |
 | `diskroom` |  |  | both | Check disk room for saves | before the host makes or sends a save and before your copy stores the host's save, free space where saves go is looked at; a save the host's game did not write whole (a full disk) is not sent, and a full disk is named as the cause; off: as before, a cut save is sent and a full disk shows only as... |
 | `rescue` |  |  | client | Save this copy when the host is lost | when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made |
+| `solobackup` |  |  | client | Back up solo play before the host's save | when the host dropped and you played on alone, your copy makes a co-op save of that solo progress before it loads the host's save on rejoining (which replaces it), and the mod window says where the backup is; off: the host's save replaces your solo progress with no backup |
 | `enternow` |  |  | client | Host's summons appear while paused | a unit the host's game made (a summon) is added to your area at once when your game is paused; off: the game adds it when unpaused, and until then it cannot be seen or targeted |
 | `dlgcross` |  |  | both | Quiet crossed conversation clicks | a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before |
 | `travelsave` |  |  | host | Travel save in the loading screen | when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it |
