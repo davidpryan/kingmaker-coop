@@ -287,13 +287,15 @@ the IL or "what the game does"): read those lines before opening decompiled game
 ## Suites without a rule file of the same name
 
 - `tests/ArrivalgapTest.cs` (43 lines)
-- `tests/BotTest.cs` (1035 lines)
+- `tests/BotTest.cs` (1033 lines)
 - `tests/ChurnTest.cs` (181 lines)
 - `tests/ContentloadTest.cs` (24 lines)
 - `tests/FuzzTest.cs` (1040 lines)
+- `tests/KingdomPatchTest.cs` (69 lines)
 - `tests/LifeTest.cs` (1585 lines)
 - `tests/LinklossTest.cs` (193 lines)
-- `tests/LoopbackTest.cs` (3766 lines)
+- `tests/LoadinggapTest.cs` (55 lines)
+- `tests/LoopbackTest.cs` (3745 lines)
 - `tests/P2PTest.cs` (1646 lines)
 - `tests/SizecheckTest.cs` (53 lines)
 - `tests/StealthTest.cs` (103 lines)
