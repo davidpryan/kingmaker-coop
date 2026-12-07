@@ -642,6 +642,7 @@ namespace KingmakerCoop
             _lastPartyKey = "";
             DropIncomingSave();
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
+            SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
@@ -1093,7 +1094,7 @@ namespace KingmakerCoop
                 _digestTimer += BelongingsInterval;
                 Dictionary<string, string> sample = null;
                 long fcDigest = Framecost.Begin();
-                if (_digestTimer >= DigestInterval || _digestUrgent)
+                if ((_digestTimer >= DigestInterval || _digestUrgent) && _savePrep == null)   // design stage 5: no summary of the state after a save may overtake its SaveBegin
                 {
                     _digestTimer = 0;
                     try
@@ -1271,6 +1272,8 @@ namespace KingmakerCoop
             _saveTimer += dt;
             var lanes = _net as ISendLanes;
             if (_saveQueue.Count > 0 && !AnySaveRecipient()) DropOutgoingSave();   // #154: everyone it was for has gone
+            if (_savePrepDropped.Count > 0) SavePrepSweep();
+            if (_savePrep != null && !SavePrepFinish()) return;   // design stage 5: the parts are still being made; nothing goes out yet
             if (_saveQueue.Count > 0)
             {
                 if (lanes != null)
@@ -1508,6 +1511,8 @@ namespace KingmakerCoop
         /// <summary>
         /// Host: what to send for this save: the payload of its changed parts, or the file as read (in memory, so its
         /// hash is that of the bytes sent), or the open file itself when it is too large or could not be read whole.
+        /// Design stage 5: the same three steps run on the save worker when "saveworker" is on (PartsChoose and
+        /// PartsApply on the main thread, PartsCompute on the worker); here all three run now.
         /// </summary>
         Stream PartsPlan(FileStream source, long size, string path, List<int> to, out long sendSize, out string line)
         {
@@ -1518,43 +1523,82 @@ namespace KingmakerCoop
                 foreach (int id in to) _partsSentTo.Remove(id);
                 return PartsWhole(source, size, to, "the save is larger than " + (SaveDelta.MaxDeltaFileBytes >> 20) + " MB", out line);
             }
-            byte[] bytes = new byte[size];
-            try
-            {
-                source.Position = 0;
-                int got = 0;
-                while (got < size) { int r = source.Read(bytes, got, (int)(size - got)); if (r <= 0) break; got += r; }
-                if (got != size) throw new IOException("read " + got + " of " + size + " bytes");
-            }
-            catch (Exception ex)
-            {
-                foreach (int id in to) _partsSentTo.Remove(id);
-                try { source.Position = 0; } catch (Exception) { }
-                return PartsWhole(source, size, to, "the file could not be read whole (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")", out line);
-            }
-            source.Dispose();
-            var known = new PartsKnown { Sha = SaveDelta.Sha256(bytes), Dir = SaveDelta.ReadCentralDirectory(bytes) };
-            string why = null;
-            PartsKnown basis = null;
+            PartsJob j = PartsChoose(source, size, path, to);
+            PartsCompute(j);
+            return PartsApply(j, out sendSize, out line);
+        }
+
+        /// <summary>Host: one save's parts plan: what the main thread decided before (Choose), what the worker made of the
+        /// bytes (Compute), applied on the main thread again (Apply).</summary>
+        sealed class PartsJob
+        {
+            public Stream Source; public long Size; public string Path; public List<int> To;
+            public PartsKnown Basis; public string Why;            // Choose: the earlier save all recipients keep, or why none
+            public byte[] Bytes; public Exception ReadError;       // Compute: the file as read, or why it could not be
+            public PartsKnown Known; public byte[] Payload; public SaveDelta.PartsStats Stats;
+            public bool Applied;
+        }
+
+        /// <summary>Host, main thread: which earlier save the parts would be built against (reads _partsBaseOf).</summary>
+        PartsJob PartsChoose(Stream source, long size, string path, List<int> to)
+        {
+            _partsLastPath = path;
+            var j = new PartsJob { Source = source, Size = size, Path = path, To = new List<int>(to) };
             foreach (int id in to)
             {
                 PartsKnown b;
-                if (!_partsBaseOf.TryGetValue(id, out b)) { why = "player " + id + " keeps no earlier save the host knows of (new, back after a reconnect, or not confirmed)"; break; }
-                if (basis == null) basis = b;
-                else if (!b.Sha.SequenceEqual(basis.Sha)) { why = "the players keep different earlier saves"; break; }
+                if (!_partsBaseOf.TryGetValue(id, out b)) { j.Why = "player " + id + " keeps no earlier save the host knows of (new, back after a reconnect, or not confirmed)"; break; }
+                if (j.Basis == null) j.Basis = b;
+                else if (!b.Sha.SequenceEqual(j.Basis.Sha)) { j.Why = "the players keep different earlier saves"; break; }
             }
-            if (why == null && known.Dir == null) why = "its zip directory could not be read";
-            if (why == null && basis.Dir == null) why = "the earlier save's zip directory is not known";
-            foreach (int id in to) _partsSentTo[id] = known;
-            byte[] payload = null;
-            SaveDelta.PartsStats st = null;
-            if (why == null)
+            return j;
+        }
+
+        /// <summary>Host, any thread: read the file whole, hash it, read its directory and build the parts. Touches
+        /// nothing but the job (the stream is the job's until this returns).</summary>
+        static PartsJob PartsCompute(PartsJob j)
+        {
+            long size = j.Size;
+            byte[] bytes = new byte[size];
+            try
             {
-                payload = SaveDelta.BuildParts(bytes, known.Sha, basis.Sha, basis.Dir, out st);   // known.Sha: hashed once, above
-                if (payload == null) why = "the parts could not be built";
-                else if (!SaveDelta.Worth(payload.Length, size)) { why = "the changed parts are " + Kb(payload.Length) + " KB of " + Kb(size) + " KB"; payload = null; }
+                j.Source.Position = 0;
+                int got = 0;
+                while (got < size) { int r = j.Source.Read(bytes, got, (int)(size - got)); if (r <= 0) break; got += r; }
+                if (got != size) throw new IOException("read " + got + " of " + size + " bytes");
             }
-            if (payload == null) return PartsWhole(new MemoryStream(bytes, false), size, to, why, out line);
+            catch (Exception ex) { j.ReadError = ex; return j; }
+            j.Bytes = bytes;
+            j.Known = new PartsKnown { Sha = SaveDelta.Sha256(bytes), Dir = SaveDelta.ReadCentralDirectory(bytes) };
+            if (j.Why == null && j.Known.Dir == null) j.Why = "its zip directory could not be read";
+            if (j.Why == null && j.Basis.Dir == null) j.Why = "the earlier save's zip directory is not known";
+            if (j.Why == null)
+            {
+                SaveDelta.PartsStats st;
+                j.Payload = SaveDelta.BuildParts(bytes, j.Known.Sha, j.Basis.Sha, j.Basis.Dir, out st);   // Known.Sha: hashed once, above
+                j.Stats = st;
+                if (j.Payload == null) j.Why = "the parts could not be built";
+                else if (!SaveDelta.Worth(j.Payload.Length, size)) { j.Why = "the changed parts are " + Kb(j.Payload.Length) + " KB of " + Kb(size) + " KB"; j.Payload = null; }
+            }
+            return j;
+        }
+
+        /// <summary>Host, main thread: what Compute made of the save becomes the stream to send, the counters and the log line.</summary>
+        Stream PartsApply(PartsJob j, out long sendSize, out string line)
+        {
+            j.Applied = true;
+            sendSize = j.Size; line = null;
+            List<int> to = j.To;
+            if (j.ReadError != null)
+            {
+                foreach (int id in to) _partsSentTo.Remove(id);
+                try { j.Source.Position = 0; } catch (Exception) { }
+                return PartsWhole(j.Source, j.Size, to, "the file could not be read whole (" + HidePaths(j.ReadError.Message ?? j.ReadError.GetType().Name) + ")", out line);
+            }
+            j.Source.Dispose();
+            foreach (int id in to) _partsSentTo[id] = j.Known;
+            if (j.Payload == null) return PartsWhole(new MemoryStream(j.Bytes, false), j.Size, to, j.Why, out line);
+            long size = j.Size; byte[] payload = j.Payload; SaveDelta.PartsStats st = j.Stats;
             PartsSends++;
             PartsBytesSent += (long)payload.Length * to.Count;
             PartsBytesSaved += (size - payload.Length) * to.Count;
@@ -1683,6 +1727,61 @@ namespace KingmakerCoop
         // lane has room for it, and the client writes each piece to the .part file as it arrives. The messages on the
         // wire are the same.
 
+        // ---------------------------------------------------------------- saves off the main thread (design stage 5)
+        //
+        // With "saveworker" on, the host's parts plan (read the save whole, SHA-256, zip directory, build the parts)
+        // runs on the save worker. SendSaveFileAs queues a mark in SaveBegin's place, so _saveQueue.Count > 0 still
+        // means "a save is being sent" for every caller; PumpSave sends nothing until the job is done, then puts the
+        // real SaveBegin (its size is the payload's) in place of the mark and the pieces follow as before.
+
+        readonly SaveWorker _saveWorker = new SaveWorker();
+        /// <summary>The session's save worker (tests: Inline, WaitIdle).</summary>
+        public SaveWorker SaveWorker { get { return _saveWorker; } }
+        static readonly byte[] SavePrepMark = new byte[0];
+        /// <summary>A smaller save is planned in the frame as before: reading and hashing it takes a few milliseconds.</summary>
+        public const long SaveWorkerMinBytes = 2 * 1024 * 1024;
+        SaveWorker.Job _savePrep;
+        PartsJob _savePrepParts;
+        string _savePrepName; bool _savePrepAuto;
+        readonly List<KeyValuePair<SaveWorker.Job, PartsJob>> _savePrepDropped = new List<KeyValuePair<SaveWorker.Job, PartsJob>>();
+        /// <summary>Host: saves whose parts were made on the worker, and the longest wait for one (ms on the worker).</summary>
+        public int SavePrepsDone { get; private set; }
+
+        /// <summary>Host: the worker has made the parts: SaveBegin with the size to send replaces the mark. False while it works.</summary>
+        bool SavePrepFinish()
+        {
+            if (!_saveWorker.IsDone(_savePrep)) return false;
+            SaveWorker.Job job = _savePrep; PartsJob pj = _savePrepParts;
+            _savePrep = null; _savePrepParts = null;
+            if (job.Error != null) { pj.Bytes = null; pj.Payload = null; pj.ReadError = job.Error; }   // not a read error as such, but the file still goes whole
+            long sendSize; string line;
+            Stream send = PartsApply(pj, out sendSize, out line);
+            _saveSource = send; _saveLeft = sendSize;
+            _saveSourcePath = send is FileStream ? pj.Path : null;
+            if (sendSize == 0) CloseSaveSource();
+            byte[][] rest = _saveQueue.ToArray();
+            _saveQueue.Clear();
+            _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = _savePrepName, Size = sendSize, AutoLoad = _savePrepAuto }));
+            for (int i = 0; i < rest.Length; i++) if (!ReferenceEquals(rest[i], SavePrepMark)) _saveQueue.Enqueue(rest[i]);
+            _sendBytes = sendSize;
+            _sendStartedAt = TransferWall();   // #259: the transfer is timed from SaveBegin, as without the worker
+            foreach (int id in _sendWatch) _sendStartFor[id] = _sendStartedAt;
+            SavePrepsDone++;
+            if (line != null) _game.Log(line + " (prepared in " + ((long)job.Ms).ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms off the main thread)");
+            return true;
+        }
+
+        /// <summary>Host: close the files of dropped jobs once the worker is done with them.</summary>
+        void SavePrepSweep()
+        {
+            for (int i = _savePrepDropped.Count - 1; i >= 0; i--)
+            {
+                if (!_savePrepDropped[i].Key.Done) continue;
+                try { _savePrepDropped[i].Value.Source.Dispose(); } catch (Exception) { }
+                _savePrepDropped.RemoveAt(i);
+            }
+        }
+
         bool AnySaveRecipient()
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
@@ -1693,7 +1792,7 @@ namespace KingmakerCoop
         /// <summary>Host: the encoded size of the piece NextSavePiece would return (for the lane's budget), without reading it.</summary>
         long NextSavePieceBytes()
         {
-            if (_saveQueue.Count == 0) return 0;
+            if (_saveQueue.Count == 0 || _savePrep != null) return 0;
             if (!_saveBegun || _saveSource == null) return _saveQueue.Peek().Length;
             return Math.Min(Protocol.SaveChunkBytes, _saveLeft) + Protocol.SaveChunkHeaderBytes;
         }
@@ -1734,6 +1833,7 @@ namespace KingmakerCoop
         /// <summary>Host: forget the save being sent (the session stopped, or nobody is left to receive it) and close its file.</summary>
         void DropOutgoingSave()
         {
+            if (_savePrep != null) { _savePrep.Dropped = true; _savePrepDropped.Add(new KeyValuePair<SaveWorker.Job, PartsJob>(_savePrep, _savePrepParts)); _savePrep = null; _savePrepParts = null; }
             CloseSaveSource();
             _saveQueue.Clear(); _saveBegun = false;
             _sendWatch.Clear();
@@ -2761,13 +2861,25 @@ namespace KingmakerCoop
                 // #25 step 2: with "savedelta" on, the file is read once into memory and either sent from there whole
                 // or replaced by the payload of its changed parts; the messages around it are the same.
                 Stream send = source; long sendSize = size; string partsLine = null;
-                if (FeatureSwitches.On(FeatureSwitches.SaveParts) && size > 0) send = PartsPlan(source, size, newest.FullName, to, out sendSize, out partsLine);
+                bool later = false;   // design stage 5: the parts are made on the save worker; SaveBegin waits for them
+                if (FeatureSwitches.On(FeatureSwitches.SaveParts) && size > 0)
+                {
+                    if (size >= SaveWorkerMinBytes && size <= SaveDelta.MaxDeltaFileBytes && FeatureSwitches.On(FeatureSwitches.SaveWorkerSwitch))
+                    {
+                        PartsJob pj = PartsChoose(source, size, newest.FullName, to);
+                        _savePrepParts = pj;
+                        _savePrep = _saveWorker.Start("save parts", () => PartsCompute(pj));
+                        later = true; send = null; sendSize = 0;
+                    }
+                    else send = PartsPlan(source, size, newest.FullName, to, out sendSize, out partsLine);
+                }
                 else { _partsLastPath = null; foreach (int id in to) _partsSentTo.Remove(id); }
                 _saveSource = send; _saveLeft = sendSize; _saveBegun = false;
                 _saveSourcePath = send is FileStream ? newest.FullName : null; _saveSourceStamp = stamp;
                 if (sendSize == 0) CloseSaveSource();
                 DecideEpochForSave(to, DecideTableFor(newest.FullName, stamp, older));   // #433: before the save, on the game lane
-                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = autoLoad }));
+                _savePrepName = newest.Name; _savePrepAuto = autoLoad;
+                _saveQueue.Enqueue(later ? SavePrepMark : Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = autoLoad }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
                 if (partsLine != null) _game.Log(partsLine);
@@ -10010,6 +10122,8 @@ namespace KingmakerCoop
         public const string RepairParty = "repairparty", RepairLevels = "repairlevels", RepairRoster = "repairroster";
         /// <summary>#25 step 2: a save handed to a joined player is sent as its changed parts when that player keeps the save before it. Opt-in.</summary>
         public const string SaveParts = "savedelta";
+        /// <summary>Design stage 5 (docs/design/efficiency.md, E): the save's byte work runs on a background thread, not in one frame.</summary>
+        public const string SaveWorkerSwitch = "saveworker";
         /// <summary>#430 step 3: a joined copy does not open the level-up window for a level-up the host would refuse.</summary>
         public const string LevelCheck = "levelcheck";
         /// <summary>#430 step 4: a joined copy tracks the requests it sends the host and says when one is not answered.</summary>
@@ -10319,6 +10433,7 @@ namespace KingmakerCoop
             O(RepairLevels, "Missed level-ups replayed in place", "client", "when the state check finds a character's level lower on your copy than on the host's, and the host still has the choices of those level-ups from this session, your copy replays them as the level-up window does (at most 4 levels; never lowers a level); off: the host's whole save is loaded for it; never run in the game yet"),
             O(RepairRoster, "Recruits corrected in place", "client", "when the host has recruited a companion your copy has not, and your copy has that same companion waiting on its lost list, your copy recruits it with the game's own Recruit action (no story actions run, no party screen); a companion your copy does not have, or one that left on the host, still needs the host's save; off: the host's whole save is loaded for it; never run in the game yet"),
             O(SaveParts, "Send only the changed parts of a save", "both", "a joined copy keeps a copy of the host's last save it loaded, and the host then sends only the parts of the next save that changed (areas not visited since stay out); your copy rebuilds the whole save from them and uses it only when it is byte for byte the host's (SHA-256), else the host sends it whole; the first save after joining or reconnecting always comes whole; switch it on on both copies; off: every save is sent whole; never run in the game yet"),
+            O(SaveWorkerSwitch, "Save work off the main thread", "host", "with \"Send only the changed parts of a save\" on, the host reads the save, hashes it and builds its changed parts on a background thread instead of in the one frame the save is ready (for a large save that frame could take seconds); the save starts going out when that is done, the same bytes as before; off: all of it in that one frame, as before; never run in the game yet"),
             O(ClickFeel, "Your own moves: glide, not jump", "client", "after you order your own characters to move (they start at once on your copy either way), your copy corrects them only where the host disagrees, and gently: while the host still walks the character a round trip behind, no correction pulls it back; a difference on a character that stands glides instead of jumping; a move the host refused stops on your copy too; attacks, spells, items and interactions are unchanged; off: own characters jump to the host's position beyond the allowance and a refused move walks on; never run in the game yet"),
             O(LoadQuietSwitch, "Quiet loads", "both", "while your copy loads a save (the host's, or the host's own), the mod does less: the host's position corrections that arrive are dropped unread (only the newest would be used, and none during a load), and its own background work (the 5-minute client-autonomy log write, portrait hashing) waits until the load is over; memory before, during and after each load is logged either way; off: everything runs during the load as before; never run in the game yet"),
             O(MotionFollow, "Host's enemies walk on your copy", "both", "the host sends where each enemy, neutral and summon it runs is walking to; your copy gives the unit its own move order there, so the game walks and animates it instead of sliding it in short glides with pauses; position corrections only step in when it drifts beyond the allowance; never an attack or spell on your copy; not in turn-based fights; switch it on on both copies (the host sends, your copy follows); off: glides as before; never run in the game yet").MustMatch(),

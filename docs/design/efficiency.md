@@ -259,6 +259,20 @@ small message 2.4 KB. At 4 snapshots a second that is about 230 MB less on a 15-
 player. The joined copy's remaining churn is the carried copy of each unit with timed buffs in the frame it applies;
 removing it needs the game side's buff matching to read `BuffHours` (next part, with a Mac build). Not run in the game.
 
+## 9. Stage 3 as built (second part: the joined copy's frames)
+
+The joined copy now keeps its rebuilt frames the way the host keeps its records (stage 3 part 1): `SnapdeltaClient`
+merges without carrying buff times, so an unchanged unit is no longer copied with new buff objects on every snapshot.
+What reads buff times of the applied frame reads them as of that frame: `Snapdelta.LeftAt(unit, buff, hours)` with
+`Session.AppliedGameHours` (set just before `ApplySnapshot`); the game side's two readers (`MatchBuffs`, which also
+feeds `buffends`, and `Buffstacks`) use it. Fake game: joined copy 60 → 17 KB per snapshot (about 150 MB less on a
+15-minute soak). The snapshot tests compare buff times as of the frame; their final "exact" comparison now allows
+1 ms on buff times (a direct carry instead of a chain of carries rounds differently). Game part (two lines) not
+compiled here.
+
+Left for later: the host's capture (`GameBridge.Snapshot`) still makes a new `UnitSnapshot` per unit per snapshot;
+reusing them needs care with what the motion and facing parts keep, and a Mac build to check.
+
 ## 10. Stage 4, first step: name the costly ticks, and keep deep state-hash steps off the snapshot frame
 
 Run C gives `bridge.notices` 0.5-1.3 ms a frame on the host for about 35 small ticks together, and every other bridge
@@ -275,16 +289,28 @@ Next, from the next soak's tick line: move the ticks it names onto `Cadence` lan
 and only then share unit and party walks where two or more named ticks walk the same list. Game part not compiled
 here.
 
-## 9. Stage 3 as built (second part: the joined copy's frames)
+## 11. Stage 5 as built (first part: the host's parts plan on a worker)
 
-The joined copy now keeps its rebuilt frames the way the host keeps its records (stage 3 part 1): `SnapdeltaClient`
-merges without carrying buff times, so an unchanged unit is no longer copied with new buff objects on every snapshot.
-What reads buff times of the applied frame reads them as of that frame: `Snapdelta.LeftAt(unit, buff, hours)` with
-`Session.AppliedGameHours` (set just before `ApplySnapshot`); the game side's two readers (`MatchBuffs`, which also
-feeds `buffends`, and `Buffstacks`) use it. Fake game: joined copy 60 → 17 KB per snapshot (about 150 MB less on a
-15-minute soak). The snapshot tests compare buff times as of the frame; their final "exact" comparison now allows
-1 ms on buff times (a direct carry instead of a chain of carries rounds differently). Game part (two lines) not
-compiled here.
+`src/Saveworker.cs` (game-free, `tests/SaveworkerTest.cs`): one background thread per session that runs jobs in the
+order they were started; a job gets its inputs when it starts, touches nothing else, and its result is picked up by
+`Session.Update`. With "savedelta" on (on by default since 2026-12-06), every handoff used to read the save whole,
+hash it (SHA-256), read its zip directory and build the changed parts in the one frame the save was ready
+(`PartsPlan`). That is now three steps: `PartsChoose` (main thread: which earlier save every recipient keeps),
+`PartsCompute` (worker: the byte work), `PartsApply` (main thread: counters, what the host remembers each player
+gets, the stream to send). `SendSaveFileAs` queues a mark in SaveBegin's place, so every caller's "a save is being
+sent" (`_saveQueue.Count > 0`) holds while the worker runs; `PumpSave` sends nothing until the job is done, then
+puts SaveBegin with the real size in place of the mark. A save replaced, or every recipient gone, drops the job; its
+file is closed when the worker is done with it. While the worker runs the host sends no state summary (digest), so
+none describing the state after the save reaches a player before its SaveBegin (P2PTest caught this). A save under
+2 MB is still planned in the frame (a few milliseconds). New switch "saveworker" (opt-in, on by default; off: the three steps
+run in that one frame, as before). The bytes sent are the same either way.
 
-Left for later: the host's capture (`GameBridge.Snapshot`) still makes a new `UnitSnapshot` per unit per snapshot;
-reusing them needs care with what the motion and facing parts keep, and a Mac build to check.
+Fake-game benchmark (loopback session, 16 MB save of incompressible entries, first whole then as parts): the host's
+longest main-thread step around the two handoffs 188 ms with the switch off, 20 ms on (the rest of `SendSaveFileAs`:
+opening the file, the disk-room check and the parts measurement line); the worker took 170-200 ms per save. Not run
+in the game. LifeTest's rig counts the worker as done within one host frame (its clock is simulated, so real
+milliseconds on the worker would otherwise be many simulated seconds).
+
+Next (part 2): the joined copy's side, where `SaveEnd` rebuilds the save from the parts (reads the payload and the kept
+copy, hashes the result), writes it, then writes the kept copy and hashes it again
+(`KeepPartsBase`), all in one frame on every handoff.

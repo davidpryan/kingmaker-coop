@@ -225,6 +225,7 @@ sealed class LifeRig
             T += Tick; LifeGame.Clock += Tick;
             if (T >= _hNext)
             {
+                H.SaveWorker.WaitIdle(10000);   // design stage 5: the simulated clock has no real time; the save worker counts as done within a host frame
                 H.Update((float)Math.Min(T - _hLast, 1.0)); _hLast = T; _hNext = T + 1 / HostFps;
                 if (HitchEvery > 0 && Math.Floor(T / HitchEvery) != Math.Floor((T - 1 / HostFps) / HitchEvery)) _hNext = T + HitchSeconds;
             }

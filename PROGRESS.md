@@ -3,6 +3,15 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — design stage 5, first part: the host's save parts are made on a worker thread
+
+`src/Saveworker.cs` (game-free, `SaveworkerTest`): one background thread per session, jobs in order. With "savedelta"
+on, the host's read, SHA-256, zip directory and parts build for a handoff (`PartsCompute`) run there; the decisions
+(`PartsChoose`, `PartsApply`) stay on the main thread; SaveBegin waits in the queue as a mark until the job is done, so
+"a save is being sent" holds for every caller; no digest goes out meanwhile. New switch "saveworker" (opt-in, on);
+saves under 2 MB stay in the frame. Fake game, 16 MB save: host's longest main-thread step 188 → 20 ms. Not run in the
+game. Tests: whole suite (offset 3000) 5967 ok, 0 failed.
+
 ## 2026-12-07 — design stage 4, first step: the notice ticks timed one by one (sampled), deep state-hash steps off the snapshot frame
 
 `src/Ticksample.cs` (game-free, `TicksampleTest`): the 37 notice ticks in `GameBridge.Tick` are each timed one frame
