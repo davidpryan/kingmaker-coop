@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-262 files, 81073 lines in `src/`.
+262 files, 81132 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -74,7 +74,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Localrefuse.cs` | 311 | `tests/LocalrefuseTest.cs` | `src/Game/GameBridge.Localrefuse.cs` | Thread "localrefuse" (issue #38): refusals made on a joined player's own copy (own load, party screen, respec, dismiss, drop, stealth, kingdom, orders for another player's characters, a refused level-up) are shown on screen. |
 | `src/Logfile.cs` | 435 | `tests/LogfileTest.cs` | `src/Game/GameBridge.Logfile.cs` | Thread "logfile" (issue #153): the mod's own log through one writer that stays open, instead of opening and closing the file for every line. Game-free (tests/LogfileTest.cs). |
 | `src/Lootbook.cs` | 68 | `tests/LootbookTest.cs` |  | The host's book of client pick-ups for the test bot (issue #190). Free of game types. A take is "short" when the host found fewer items in its loot than the client took. |
-| `src/Main.cs` | 3020 |  |  | Issue #6 (report only): one-shot generators a keyed state swap could cover. Real parameter names checked: AddLoot.OnEntityCreated(UnitEntityData entity) public; |
+| `src/Main.cs` | 3021 |  |  | Issue #6 (report only): one-shot generators a keyed state swap could cover. Real parameter names checked: AddLoot.OnEntityCreated(UnitEntityData entity) public; |
 | `src/Mapkey.cs` | 53 | `tests/MapkeyTest.cs` | `src/Game/GameBridge.Mapkey.cs` | Thread "mapkey" (issue #214), free of game types: the state check's world-map value, story.map. |
 | `src/Maptravel.cs` | 230 | `tests/MaptravelTest.cs` | `src/Game/GameBridge.Maptravel.cs` | Thread "maptravel" (issue #149): travel on the world map is the host's, and a joined player saw nothing of it. |
 | `src/Mercask.cs` | 231 | `tests/MercaskTest.cs` | `src/Game/GameBridge.Mercask.cs` | Issue #312, switch "mercask" (opt-in, both copies): a joined player makes a mercenary of their own. |
@@ -130,7 +130,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Net/P2PTransport.cs` | 765 |  |  | #258: priority bytes waiting for one peer (packets Steam refused for now). Above this, queued snapshots are thrown away (each is replaced by the next anyway); |
 | `src/Net/Protocol.cs` | 801 |  |  | #26 (switch "snapdelta"): a snapshot as the changes since a frame the player acknowledged (Snapdelta). Sent only to a player whose copy acknowledged a numbered snapshot, so an older build never gets one. |
 | `src/Net/SteamTransport.cs` | 269 |  |  | The real Steam side of P2PTransport, using the game's own Steam session (its real app id). Everything that names a Steamworks type lives in this file, so the rest of the mod still loads on a copy of the game without Steam. |
-| `src/Net/Transport.cs` | 797 |  |  | Note (#258): a line for the log only (no status change, no error); added last so recorded numbers stay the same. |
+| `src/Net/Transport.cs` | 855 |  |  | Note (#258): a line for the log only (no status change, no error); added last so recorded numbers stay the same. |
 
 ## Game side (`src/Game/`)
 
@@ -150,11 +150,11 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Autopause.cs` | 165 |  | 23 | Part of GameBridge: the "autopause" part (issue #217). The game's auto-pause runs on every copy with that copy's own settings. |
 | `src/Game/GameBridge.Blackbox.cs` | 125 | `src/Blackbox.cs` |  | Part of GameBridge: the "blackbox" part, the session recorder's game side. The recorder, its file format, the timeline, the replay and the comparison are game-free (src/Blackbox.cs); |
 | `src/Game/GameBridge.Blocked.cs` | 127 |  |  | Part of GameBridge: the "blocked" part (issues #19 and #33). UMM 0.33.3's Harmony12 is a wrapper over Harmony 2.0.1: when one prefix returns false the original is skipped, but every other prefix and postfix on it still runs. |
-| `src/Game/GameBridge.BotCombat.cs` | 321 | `src/BotCombat.cs` | 35, 55 | Part of GameBridge: the "botcombat" part (issue #354 section E). Test bot only; nothing here runs for players, sends a message of its own or installs a hook. Rules: src/Botcombat.cs (game-free, with the guids it uses). |
+| `src/Game/GameBridge.BotCombat.cs` | 321 |  | 35, 55 | Part of GameBridge: the "botcombat" part (issue #354 section E). Test bot only; nothing here runs for players, sends a message of its own or installs a hook. Rules: src/Botcombat.cs (game-free, with the guids it uses). |
 | `src/Game/GameBridge.BotCrowd.cs` | 243 |  | 49 | Part of GameBridge: the "botcrowd" part, a crowd stress test for the test copies. Test bot only; nothing here runs for players, installs a hook or does a reflection lookup. |
 | `src/Game/GameBridge.BotFixture.cs` | 78 |  |  | Part of GameBridge: chapter fixtures for the test bot (rule and header in src/Fixture.cs, game-free and tested). Test bot only; nothing here runs for players, sends a message or installs a hook. |
 | `src/Game/GameBridge.BotKingdom.cs` | 474 |  | 51 | Part of GameBridge: the "botkingdom" part (issue #354 C). Test bot only: shortcuts that give the bare kingdom of `kingdom-found` what a played one has (advisors, a project, a claimed region, a building, a kingdom day), so the kingdom scenar... |
-| `src/Game/GameBridge.BotMap.cs` | 480 | `src/BotMap.cs` | 61, 76 | Part of GameBridge: the test bot's shortcuts to the world map and to a camp (#354 section B), so the world-map and camping scenarios run from the early save at the trading post. |
+| `src/Game/GameBridge.BotMap.cs` | 480 |  | 61, 76 | Part of GameBridge: the test bot's shortcuts to the world map and to a camp (#354 section B), so the world-map and camping scenarios run from the early save at the trading post. |
 | `src/Game/GameBridge.BotParty.cs` | 424 |  | 77 | Part of GameBridge: the "botparty" part (issue #354 section A: companions and party). Test bot only; nothing here runs for players, sends a game message of its own or installs a hook. |
 | `src/Game/GameBridge.BotSaves.cs` | 264 |  | 33 | Part of GameBridge: the test bot's save paths (#354 F, #331 items 1 and 3). Game-facing code lives in src/Game/ and src/Main.cs; the rules are in src/Savepaths.cs (game-free, with tests). |
 | `src/Game/GameBridge.Botcleanup.cs` | 174 | `src/Botcleanup.cs` | 35 | Part of GameBridge: the "botcleanup" part (issue #427). Test bot only; nothing here runs for players. |
@@ -291,9 +291,10 @@ the IL or "what the game does"): read those lines before opening decompiled game
 - `tests/ChurnTest.cs` (181 lines)
 - `tests/ContentloadTest.cs` (24 lines)
 - `tests/FuzzTest.cs` (1040 lines)
-- `tests/LifeTest.cs` (1585 lines)
+- `tests/LifeTest.cs` (1586 lines)
 - `tests/LinklossTest.cs` (193 lines)
 - `tests/LoopbackTest.cs` (3766 lines)
+- `tests/NetprofileTest.cs` (174 lines)
 - `tests/P2PTest.cs` (1646 lines)
 - `tests/SizecheckTest.cs` (53 lines)
 - `tests/StealthTest.cs` (103 lines)

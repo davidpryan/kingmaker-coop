@@ -635,7 +635,8 @@ namespace KingmakerCoop
 
         /// <summary>
         /// For tests: Mods/KingmakerCoop/autotest/lag.txt holding "latency_ms jitter_ms loss_percent" (for example
-        /// "150 50 5") puts a simulated slow network under every session this copy starts. Read at each start.
+        /// "150 50 5"), or a profile name ("good-wifi", "bad-link": NetProfile.All), puts a simulated slow network under every
+        /// session this copy starts. Read at each start.
         /// </summary>
         static ITransport LagFromFile(ITransport transport)
         {
@@ -644,7 +645,7 @@ namespace KingmakerCoop
             double latency, jitter, loss, upload, packet;
             if (!LagTransport.TryParseSettings(System.IO.File.ReadAllText(file), out latency, out jitter, out loss, out upload, out packet))
             {
-                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024); no simulated lag");
+                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024) or a profile name (" + string.Join(", ", System.Array.ConvertAll(NetProfile.All, p => p.Name)) + "); no simulated lag");
                 return transport;
             }
             // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
