@@ -1,0 +1,22 @@
+# Scenario: partymemory (#21, switch "partymemory", host) - the host's file of who controls whom gives characters back.
+# features: partymemory
+# Needs: any save in an area, out of combat; both copies joined; the host has a character it can give away (not the main one).
+# Passing: every step PASS. The campaign's file names the joined player's character within a few seconds of the
+#   assignment (memory-file). The next time the joined copy leaves the host forgets what it held in this session
+#   (memory-reset-on-leave: as if hosting had stopped and started again), so only the file remembers; after the copy
+#   rejoins it controls the character again (owner-is) and the file still names it. Note: with the entity table
+#   (switch "entitytable") a leaving player's characters are only granted to the host, so the owner check may pass
+#   without the file; the file checks are what show the part works.
+H feature partymemory on
+H pick mine any owned H not-main
+H assign {mine} C
+wait 6
+H memory-file 1
+H memory-reset-on-leave
+C rejoin 6
+wait 4
+retry 40 H owner-is {mine} C
+H memory-file 1
+expect-instep 40
+always H assign {mine} {mine.owner}
+always H cleanup
