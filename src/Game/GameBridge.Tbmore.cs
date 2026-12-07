@@ -275,7 +275,8 @@ namespace KingmakerCoop
             var cc = TbController;
             if (cc == null || !ReferenceEquals(cc.CurrentTurn, turn) || TurnsOwnedHere(unit)) return true;
             TbmoreBrainSkipped++;
-            TurnsNote("tbm-brain", "Co-op: " + unit.CharacterName + "'s turn is held open here for the host; its AI is not run here (" + TbmoreBrainSkipped + " brain ticks skipped so far)", 30f);
+            if (TurnsNoteDue("tbm-brain", 30f))   // per held brain tick: the text is built only when the note is written
+                TurnsNote("tbm-brain", "Co-op: " + unit.CharacterName + "'s turn is held open here for the host; its AI is not run here (" + TbmoreBrainSkipped + " brain ticks skipped so far)", 30f);
             return false;
         }
 

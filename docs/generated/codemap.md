@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-252 files, 79019 lines in `src/`.
+252 files, 79040 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -104,7 +104,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
 | `src/Session.cs` | 11635 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
 | `src/Showgameover.cs` | 62 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
-| `src/Snapdelta.cs` | 489 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
+| `src/Snapdelta.cs` | 501 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1342 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
 | `src/Solobackup.cs` | 103 | `tests/SolobackupTest.cs` | `src/Game/GameBridge.Solobackup.cs` | Follow-up to #24 (switch "solobackup"), free of game types. After the host drops, this copy plays on alone; when it rejoins, the host's save replaces whatever it did alone. |
 | `src/Spawnpace.cs` | 103 | `tests/SpawnpaceTest.cs` | `src/Game/GameBridge.Spawnpace.cs` | Issue #435: units the host made by itself (the test bot's crowds, camp attackers) are made on a joined copy a few per frame instead of all in the frame their news arrived. |
@@ -122,7 +122,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Net/P2PTransport.cs` | 765 |  |  | #258: priority bytes waiting for one peer (packets Steam refused for now). Above this, queued snapshots are thrown away (each is replaced by the next anyway); |
 | `src/Net/Protocol.cs` | 756 |  |  | #26 (switch "snapdelta"): a snapshot as the changes since a frame the player acknowledged (Snapdelta). Sent only to a player whose copy acknowledged a numbered snapshot, so an older build never gets one. |
 | `src/Net/SteamTransport.cs` | 269 |  |  | The real Steam side of P2PTransport, using the game's own Steam session (its real app id). Everything that names a Steamworks type lives in this file, so the rest of the mod still loads on a copy of the game without Steam. |
-| `src/Net/Transport.cs` | 796 |  |  | Note (#258): a line for the log only (no status change, no error); added last so recorded numbers stay the same. |
+| `src/Net/Transport.cs` | 797 |  |  | Note (#258): a line for the log only (no status change, no error); added last so recorded numbers stay the same. |
 
 ## Game side (`src/Game/`)
 
@@ -261,13 +261,13 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Switches.cs` | 183 |  |  | Part of GameBridge: the "switches" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Tables.cs` | 59 |  |  | Part of GameBridge: the "tables" part (issue #156). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Tbhost.cs` | 82 | `src/Tbhost.cs` | 10 | Part of GameBridge: the "tbhost" part (issue #379). The host's turn-based setting wins on a joined copy. The rules and the wording are in src/Tbhost.cs. How the game switches (Assembly-CSharp 2.1.7b, read from the IL; |
-| `src/Game/GameBridge.Tbmore.cs` | 370 |  | 49 | Part of GameBridge: the "tbmore" part, more of turn-based combat on top of the "turns" part (GameBridge.Turns.cs). |
+| `src/Game/GameBridge.Tbmore.cs` | 371 |  | 49 | Part of GameBridge: the "tbmore" part, more of turn-based combat on top of the "turns" part (GameBridge.Turns.cs). |
 | `src/Game/GameBridge.Tbset.cs` | 76 |  | 24 | Part of GameBridge: the test bot's switch for the game's turn-based mode (issue #143). Bot actions only: no hooks, no reflection lookups, no messages; nothing here runs outside a bot script. |
 | `src/Game/GameBridge.Time.cs` | 206 |  | 49 | Part of GameBridge: the "time" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Toggles.cs` | 214 |  |  | Part of GameBridge: the "toggles" part (issue #14, switch "toggles"). A toggle ability (Power Attack, Rage, a performance...) is switched by ActivatableAbility.set_IsOn from the action bar; |
 | `src/Game/GameBridge.Traps.cs` | 475 |  | 51 | Part of GameBridge: the "traps" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Travelsave.cs` | 235 |  | 24 | Part of GameBridge: the "travelsave" part (issue #187). Game-facing code lives in src/Game/ and src/Main.cs; the rules (when the save is sent, when the others follow, the lines on screen) are game-free in src/Session.cs. |
-| `src/Game/GameBridge.Turns.cs` | 563 |  | 71 | Part of GameBridge: the "turns" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
+| `src/Game/GameBridge.Turns.cs` | 570 |  | 71 | Part of GameBridge: the "turns" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Vendor.cs` | 475 |  |  | Part of GameBridge: the "vendor" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Vendorprice.cs` | 253 |  | 52 | Part of GameBridge: the "vendorprice" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Weather.cs` | 154 | `src/Weather.cs` | 30 | Part of GameBridge: the "weather" part (issue #213). Game-facing code lives in src/Game/ and src/Main.cs. |
