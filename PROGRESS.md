@@ -3,6 +3,21 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — #550: a backup save of player 2's solo play before the host's save replaces it (switch "solobackup")
+
+After the host drops, player 2 plays on alone; on rejoin the host's save is loaded and that play was lost silently. Owner's
+call: no host migration, just keep a backup and say where it is. New `src/Solobackup.cs` (rule, game-free,
+`tests/SolobackupTest.cs`) and a `SoloBackup*` section in `src/Session.cs`: `LoseHost` (after a joined session) starts counting
+the seconds this copy is in a game while not joined; when the host's save is stored and about to be auto-loaded and 20 s or more
+were played alone, the load waits (`LoadHostSaveNow` was cut out of the save-received code to be called later), this copy makes a
+co-op save (`BeginSave`), names the file in the mod window (`SoloBackupNotice`, `Main`) and the log, then loads the host's save. No
+moment to save within 20 s: it loads anyway and the window says no backup was made. Switch `solobackup` (client, on by default).
+Bot actions `solo-gap`, `solo-mark`, `solo-report` and scenario `tests/scenarios/solo-backup.txt` for the next game run
+(**never run in the game**; the bot actions were not compiled against the game here). Known limit: the backup is an ordinary
+"Coop sync" save, so the game-side tidy-up keeps the newest 5 of them (`KeepCoopSaves`), and the backup goes with the oldest ones later.
+Tests: `SolobackupTest` 33 ok; whole suite 5605 ok, 1 failed: `[questclock] 'questclock' is an opt-in switch` fails only in the
+whole run (passes alone, with and without this change); whether it also fails on main is checked in the PR.
+
 ## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang
 
 Found on checking: #397's proposed change is already on main since 0.9.1 (#462: `src/Loadlimit.cs`, switch "loadscale",
