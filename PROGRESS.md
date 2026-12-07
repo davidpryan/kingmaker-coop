@@ -7,6 +7,7 @@ entries are in `docs/history/` (move entries there when this file passes about 2
 
 Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Fix first: #351, #397, #17,
 #495, #310, #530; most others wait for a game run, not code. No code changed, so no suite run.
+
 ## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
 
 `Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now
