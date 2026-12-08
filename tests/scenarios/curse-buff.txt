@@ -1,0 +1,29 @@
+# Scenario: curse-buff (docs/risks/COVERAGE.md "curse tiers on d20 rolls", walkthrough-late item 7) - the chapter-7 curse
+#   is the Lantern King's curse: four party buffs (LanternKingCursePartyEffectBuffStack1..4: ModifyD20 = 10/20/30/40% of
+#   your d20 rolls come up 1, less damage, lower BAB, saves and HP, a spell level cap) and four enemy buffs
+#   (LanternKingCurseEnemiesEffectBuffStack1..4: ModifyD20 = the same chance of a 20), found in the blueprint dump
+#   (curse.jsonl.gz, 2026-12-08). The host gives a member a tier, raises it, removes it; both copies must list the same
+#   buffs each time. The percent roll itself (whose d20 it is) is `attack-agree`'s question and is not run here.
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. Not part of "all".
+# Never run in the game (written 2026-12-08; src/Game/GameBridge.Botcurse.cs). "skip:" means the game refused the buff.
+# Passing: every step PASS or SKIP; after each host step both copies print the same "buffs ..." line.
+H pick mine 0
+H assign {mine} C
+wait 2
+H buff-apply {mine} LanternKingCursePartyEffectBuffStack1
+wait 3
+H buff-list {mine} Curse
+C buff-list {mine} Curse
+expect-instep 30
+H buff-drop {mine} LanternKingCursePartyEffectBuffStack1
+H buff-apply {mine} LanternKingCursePartyEffectBuffStack2
+wait 3
+H buff-list {mine} Curse
+C buff-list {mine} Curse
+expect-instep 30
+always H buff-drop {mine} LanternKingCurse
+wait 3
+H buff-list {mine} Curse
+C buff-list {mine} Curse
+expect-instep 30
+always H assign {mine} {mine.owner}

@@ -1,0 +1,31 @@
+# Scenario: boss-leaves (risk walkthrough-middle item 4: the Guardian of the Bloom leaves after dialogue; Zorek) - a unit
+#   a script takes out of the game while player 2's character is attacking it. The unit must vanish on both copies and
+#   player 2's order must end, not chase a ghost.
+# features: onesided, refusals
+# Needs: any save in an area in the normal mode, no fight, both bots running. The unit is the game's test enemy; "mid-vanish"
+#   sets IsInGame false on the host the way the HideUnit script action does.
+# Passing: every step PASS. After the vanish both copies count 0 living units (mid-state n 0), the state check is in step
+#   (no one-sided unit counted), and the client's attack order did not stay open. A "show" at the end brings it back for the cleanup.
+H pick mine 0|any
+H assign {mine} C
+H pick hosts 2|any owned H
+H spawn enemy near {mine} dist 8 enemy
+wait 4
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+C attack {mine}
+wait 2
+H mid-vanish
+wait 6
+H mid-state
+C mid-state
+expect-same n
+expect-instep 40
+H mid-vanish show
+wait 2
+always H mid-vanish show
+always H kill-enemy {hosts} if-any
+always H assign {mine} {mine.owner}
+always H cleanup
