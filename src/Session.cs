@@ -6023,6 +6023,12 @@ namespace KingmakerCoop
         readonly Dictionary<int, double> _snapSentAt = new Dictionary<int, double>();   // host: connection -> when it last got a snapshot
         /// <summary>#26: the host's per-player baselines and the joined copy's rebuilt frames (switch "snapdelta").</summary>
         public readonly SnapdeltaHost SnapHost = new SnapdeltaHost();
+        /// <summary>Host, audit P6: what each player was sent in snapshots since the last call (the five-minute log line),
+        /// then the counts start again; "" when nothing was sent.</summary>
+        public string SnapshotWindowLine()
+        {
+            return SnapHost.WindowLine(conn => { PlayerInfo p; return _connToPlayer.TryGetValue(conn, out p) ? "player " + p.Id : null; });
+        }
         public readonly SnapdeltaClient SnapClient = new SnapdeltaClient();
         public const string SnapAckTopic = "snap.ack", SnapKeyTopic = "snap.key";
         double _snapKeyAskedAt = -1000;
