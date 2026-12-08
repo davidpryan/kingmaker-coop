@@ -26,7 +26,7 @@ static class RejoinholdTest
 
     sealed class P
     {
-        public string Name; public RecoverFakeGame G; public Session S; public PartyHubEnd End; public bool Blocked;
+        public string Name; public RecoverFakeGame G; public Session S; public PartyHubEnd End; public bool Blocked; public OneWayEnd Wire;
     }
 
     sealed class Rig
@@ -54,7 +54,8 @@ static class RejoinholdTest
             {
                 me.End = Hub.Connect();
                 if (me.Blocked) me.End.Disconnect(0);   // the host cannot be reached: the attempt fails at once
-                return me.End;
+                me.Wire = new OneWayEnd(me.End);
+                return me.Wire;
             };
             p.S.Join(connect(), name, "joining", connect, "mem:" + name);
             Players.Add(p);
@@ -87,7 +88,7 @@ static class RejoinholdTest
         try
         {
             FeatureSwitches.Set(FeatureSwitches.RejoinHold, true);
-            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); Off(); Bot();
+            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Off(); Bot();
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.RejoinHold, was); }
@@ -255,6 +256,30 @@ static class RejoinholdTest
         Check(back && r.Players.All(p => p.S.RejoinHoldsResumed == 1), "host stall: once the host's frames run again everyone is back within the hold (" + string.Join(" | ", r.Players.Select(p => p.S.RejoinHoldReport).ToArray()) + ")");
         Check(a.G.Loads == loads && b.G.Loads == bLoads && r.H.OwnerOf("u-amiri") == a.S.LocalId && r.H.OwnerOf("u-linzi") == b.S.LocalId, "host stall: no loads, everyone keeps their characters");
         Check(r.H.Players.Count == 4, "host stall: the host lists exactly three players (" + r.H.Players.Count + ")");
+        Check(r.Players.All(p => p.S.OneWayDrops == 0), "host stall: not taken for a one-way link");
+        r.Stop();
+    }
+
+    /// <summary>PC run 2026-12-07 (Old Sycamore): the host's messages arrive, nothing this copy sends reaches the host.</summary>
+    static void OneWay()
+    {
+        P a, b, c; Rig r = Three(out a, out b, out c);
+        int loads = a.G.Loads;
+        // A long loading screen first: the copy sends nothing in it and must not take that for a one-way link.
+        a.G.InGame = false; r.Step(40); a.G.InGame = true; r.Step(5);
+        Check(a.S.OneWayDrops == 0 && a.S.Welcomed, "one-way: a 40 s loading screen is not a one-way link (" + a.S.OneWayDrops + ")");
+        a.Wire.MuteSend = true;
+        r.Step(12);
+        Check(a.S.Welcomed && a.S.OneWayDrops == 0 && r.H.Players.Count == 4, "one-way: 12 s with no echo is not enough yet");
+        bool dropped = r.Until(() => a.S.OneWayDrops == 1, 15);
+        Check(dropped, "one-way: Ann's copy finds the one-way link within about 20 s (the host would have waited 45 s and more)");
+        bool back = r.Until(() => a.S.Welcomed && !a.S.RejoinHolding && r.H.OwnerOf("u-amiri") == a.S.LocalId, 10);
+        r.Step(2);
+        Check(back && a.S.RejoinHoldsResumed == 1 && a.G.Loads == loads, "one-way: she reconnects on a new link within the hold, with Amiri, no load (" + a.S.LeaveNotice + ")");
+        Check(r.H.Players.Count == 4 && b.S.OneWayDrops == 0 && c.S.OneWayDrops == 0, "one-way: the host lists three players; Bo and Cy were not touched");
+        int before = Ran(r.HG, "u-amiri");
+        a.S.OnLocalCommand("u-amiri", Move("u-amiri")); r.Step(1);
+        Check(Ran(r.HG, "u-amiri") == before + 1, "one-way: her order reaches the host again");
         r.Stop();
     }
 
@@ -306,4 +331,18 @@ static class NoHold
         try { return run(); }
         finally { FeatureSwitches.Set(FeatureSwitches.RejoinHold, was); }
     }
+}
+
+/// <summary>A joined copy's end of the link whose sends can be lost while what the host sends still arrives.</summary>
+sealed class OneWayEnd : ITransport
+{
+    readonly PartyHubEnd _end;
+    public bool MuteSend;
+    public OneWayEnd(PartyHubEnd end) { _end = end; }
+    public int ConnectionCount { get { return _end.ConnectionCount; } }
+    public void Poll() { _end.Poll(); }
+    public bool TryDequeue(out NetEvent e) { return _end.TryDequeue(out e); }
+    public void Send(int conn, byte[] p) { if (!MuteSend) _end.Send(conn, p); }
+    public void Disconnect(int conn) { _end.Disconnect(conn); }
+    public void Dispose() { _end.Dispose(); }
 }

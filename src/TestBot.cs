@@ -105,6 +105,7 @@ namespace KingmakerCoop
         int _step, _passed, _failed, _skipped;
         readonly Dictionary<string, string> _skipScenarios = new Dictionary<string, string>();   // scenario -> why the rest of it is skipped
         float _phaseSince, _nextAt, _replyDeadline, _lastNudge, _lastInGame, _busySince, _quietSince, _rejoinAt;
+        float _lostSince = -1;   // client: when the session dropped and began reconnecting by itself (-1: not now)
         string _rejoinStep, _seenRun;
         // #396 "H turn-end": the host ends the session with a hand-over, then hosts again; the client waits for the end,
         // notes what it kept, and rejoins (its answer comes once it is back).
@@ -1085,8 +1086,16 @@ namespace KingmakerCoop
                 // A soak that put a simulated network in: the host's copy leaves its old session once it sees the run
                 // (SoakRestartSession). If this copy had joined that old session again meanwhile, join the new one.
                 if (_soakWrapped && !_clientAnnounced && !_session.Rejoining) { Say("the host's session ended before the run began there; joining again"); Enter("boot"); _nextAt = _clock + 3; return; }
-                Say("the session ended"); Finish(false);
+                // A dropped connection reconnects by itself (Rejoining): wait for it instead of ending the run (PC run
+                // 2026-12-07: the session came back on its own two seconds later, but the bot had stopped).
+                if (_session.Rejoining && (_lostSince < 0 || _clock - _lostSince < HoldLimit(300)))
+                {
+                    if (_lostSince < 0) { _lostSince = _clock; Say("lost the host; waiting up to " + HoldLimit(300).ToString("0") + " s for the automatic reconnect"); }
+                    return;
+                }
+                Say(_lostSince >= 0 ? "the session ended (no automatic reconnect within " + HoldLimit(300).ToString("0") + " s)" : "the session ended"); Finish(false);
             }
+            else if (_lostSince >= 0 && _session.Mode == SessionMode.Client && _session.Welcomed) { Say("back with the host after " + (_clock - _lostSince).ToString("0") + " s (automatic reconnect); going on"); _lostSince = -1; }
         }
 
         /// <summary>

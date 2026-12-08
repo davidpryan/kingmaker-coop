@@ -615,6 +615,7 @@ namespace KingmakerCoop
             ResetJoinAsks();   // #49
             _bothTheirs.Clear(); _bothSent = null; _bothCheckAt = 0;   // #394
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
+            _unechoedSince = -1; _aliveUnechoed = 0;   // switch "rejoinhold": one-way link watch
             Loads.ForgetPeer(); _ownOutSince = -1; _ownWasIn = false;   // #397
             ResetActivity();   // thread "activity"
             _unknownTopics.Clear(); MixedVersions = false; HostModVersion = "";   // issue #50
@@ -2503,7 +2504,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) { if (_welcomed) OnRepairData(m.Values); break; }
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
-                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
+                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteEcho(m.Values); NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == WearerTopic) { if (_welcomed) OnWearerRefused(m.Values); break; }   // #382
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
@@ -6288,6 +6289,37 @@ namespace KingmakerCoop
             _dropPauseOwned = false; _dropOverruled = false; _dropWait.Clear(); _dropNames.Clear(); _dropWasOut = false;
         }
 
+        // One-way link (PC run 2026-12-07, Old Sycamore): the host's messages kept arriving while nothing this copy sent
+        // reached the host, so the host dropped it after 119 s and nothing here noticed. The host echoes this copy's
+        // keep-alive clock ("et") in its next keep-alive; when the host's keep-alives keep coming and none has echoed
+        // anything for OneWaySeconds, the link only works one way: drop it and reconnect (with the hold: no reload).
+        /// <summary>Joined copy: no echo of this copy's keep-alives for this long, over at least OneWayAlives host keep-alives, counts as a one-way link (0 = never).</summary>
+        public double OneWaySeconds = 20;
+        public const int OneWayAlives = 5;
+        /// <summary>Joined copy: one-way links found and dropped this run.</summary>
+        public int OneWayDrops { get; private set; }
+        double _unechoedSince = -1; int _aliveUnechoed;
+
+        void NoteEcho(Dictionary<string, string> v)
+        {
+            if (v != null && v.ContainsKey("et")) { _unechoedSince = -1; _aliveUnechoed = 0; return; }
+            if (_unechoedSince >= 0 && _now - _unechoedSince > 1) _aliveUnechoed++;   // sent after our keep-alive had time to arrive, and still no echo
+        }
+
+        bool OneWayDead()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.RejoinHold) || OneWaySeconds <= 0 || _unechoedSince < 0) return false;
+            return _now - _unechoedSince > OneWaySeconds && _aliveUnechoed >= OneWayAlives;
+        }
+
+        void OneWayLost()
+        {
+            OneWayDrops++;
+            string why = "the host has not heard this copy for " + (int)(_now - _unechoedSince) + " s although its messages arrive here (" + _aliveUnechoed + " keep-alives with no echo)";
+            _game.Log("Co-op: one-way link: " + why + "; dropping the connection to reconnect");
+            LoseHost(false, why);
+        }
+
         /// <summary>Test bot: counts from here for rejoinhold-expect.</summary>
         public void RejoinHoldMark() { _markHolds = RejoinHoldsTaken; _markResumed = RejoinHoldsResumed; _markLoads = SavesLoaded; _markPauses = DropPausesTaken; }
         public int RejoinHoldsSinceMark { get { return RejoinHoldsTaken - _markHolds; } }
@@ -7519,7 +7551,9 @@ namespace KingmakerCoop
                 return;
             }
             if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // this copy just finished loading: count from here
-            if (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue()) SendAlive(inGame);
+            if (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue()) { SendAlive(inGame); if (_unechoedSince < 0 && inGame) { _unechoedSince = _now; _aliveUnechoed = 0; } }
+            if (!inGame) { _unechoedSince = -1; _aliveUnechoed = 0; }   // this copy's own loading screen sends nothing: the watch starts again in the game
+            if (OneWayDead()) { OneWayLost(); return; }
             double silent = _now - Math.Max(_lastHeardHost, _backInGameAt);
             double lost = _hostLoading || !inGame ? Loads.Scale(HostLostLoadingSeconds) : HostLostSeconds;   // #397
             if (silent > lost) { LoseHost(false, "no word from the host for " + (int)silent + " s"); return; }

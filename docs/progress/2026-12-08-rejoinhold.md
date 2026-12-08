@@ -33,3 +33,22 @@ libraries in the project files: compiled, `coretypes: ok`. Whole suite 6541 ok, 
 Open: a cutscene's scripted orders on a holding joined copy are refused as they are while joined; if a scene stalls
 after a hold runs out, that is the place to look. Over Steam P2P the drop is noticed later (silence, not a closed
 socket); the hold then starts at that point.
+
+**Follow-up, same PR: the Old Sycamore stall (PC run 2026-12-07).** Logs and both recordings showed a one-way link:
+after the host's area-change save reached the joined copy (18:10:36), the host received nothing more from it (the
+host's recording has no message from connection 1 after "recover.light ReceivingSave", not even the save receipt),
+while the joined copy kept receiving everything (host keep-alives, RNG windows) and reported InStep. The host dropped
+it at 119 s; the joined copy noticed nothing until then; its bot then ended the run ("the session ended"), although
+the session reconnected by itself 2 s later. The cause of the dead send side is not proven: the TCP transport's send
+thread ends without closing the connection only on an exception type it does not catch, and no such line is in
+either log. Three changes:
+- `src/Net/Transport.cs`: the send and receive threads catch any exception, log it as a network error and close the
+  connection, so a failure there can no longer leave the link working one way.
+- `src/Session.cs` (switch "rejoinhold"): the joined copy watches the host's echo of its keep-alive clock; host
+  keep-alives that keep arriving with no echo for 20 s (5 or more of them, in the game) mean the host does not hear
+  this copy: it drops the link and reconnects (with the hold, no reload). Its own loading screen restarts the watch;
+  a stalled host sends no keep-alives, so neither counts. RejoinholdTest "one-way" (a muted send side is found in
+  about 20 s and mended within the hold; a 40 s loading screen and host stalls are not taken for one).
+- `src/TestBot.cs`: a joined copy's bot whose session dropped and is reconnecting by itself waits for it (up to the
+  scaled 300 s) and goes on, instead of ending the run. No game-free test drives this path yet.
+None of this ran in the game.
