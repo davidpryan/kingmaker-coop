@@ -5,14 +5,14 @@ using System.Threading;
 using KingmakerCoop;
 using KingmakerCoop.Net;
 
-/// <summary>Switch "syncpanel": the per-player rows under the sync light (words, colours, host/joined views, a dropped player). TCP port 12991.</summary>
+/// <summary>Switch "syncpanel": the per-player rows under the sync light (words, colours, host/joined views, a dropped player). TCP port 12998.</summary>
 static class SyncpanelTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[syncpanel] " + what); if (!ok) failed++; }
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }   // TW.Nap: each step waits for the messages on their way (#300), so a busy machine cannot run the fake clock out first
 
     public static int Run() {
-        try { Rule(); Flow(12991); Rejoin(); }
+        try { Rule(); Flow(12998); Rejoin(); }   // 12998: a port of its own (12991 is also Decisions' and Loadlimit's; a listener left by them failed this suite under load)
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.SyncPanel, true); }
         Console.WriteLine(failed == 0 ? "SYNCPANEL PASSED" : "SYNCPANEL: " + failed + " FAILED");

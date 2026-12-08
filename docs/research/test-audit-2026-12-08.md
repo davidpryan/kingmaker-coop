@@ -88,7 +88,8 @@ process to one CPU with busy loops on it: main failed 6 checks that way, this br
 | Syncpanel (PR 716) | 30 simulated seconds were stepped in about 0.4 s of real time over TCP with `Thread.Sleep(3)`, and the wait never waited for the joined copy's ping of the host, which the check reads | `TW.Nap` (waits for messages in flight, #300), and wait for that ping |
 | Cadence (PR 711) | waited for in-flight messages only every 10th frame. A snapshot still in the send queue counts as a backlog, so the host held the next one back. | settle every frame; the `>= 90` bound unchanged |
 | Saveworker | the handoff wait allowed about 1.5 s of real time for a 16 MB save built on worker threads | also allow up to 30 s of real time, stopping when done. The wall-clock benchmarks collect garbage first and take the best of up to 3. |
-| Lanes, "a player's pause made during the loading pause" (`P2PTest.cs:1373`) | thread race: when the host saw Bob's unpause before his pause, the check failed 4 of 6 times | both changes reach the host in the same step. **Question for the owner:** the other order looks like a real session race (a pause pressed while the host's echo of one's own unpause is in transit is lost). `Session` was left alone. |
+| Lanes, "a player's pause made during the loading pause" (`P2PTest.cs:1373`) | a **real bug**, not only a test race: a joined copy handles incoming messages before it reads the game's pause. A pause pressed between two frames was overwritten by a Pause message handled in the next frame (the host's echo of the player's own unpause, or with 3-4 players another player's change), so the press was never sent and every copy ended unpaused | fixed in `Session` (a press not yet sent goes out before a Pause message is applied; the message then counts as one that crossed it, #342). Regression test `WhopausedTest.PressBeforeMessage` (four copies, frame order fixed by hand, fails 3 of 3 checks on main), twin `pause_unsent_overwritten` (caught). |
+| Syncpanel (again, under the mutation run's load) | port 12991 was shared with `DecisionsTest` and `LoadlimitTest`, whose hang test can leave a host listening: the panel test joined that host (its rows showed Loadlimit's "Alice") | its own port, 12998 |
 | 14 other suites | the same `Thread.Sleep(3)` over real TCP | `TW.Nap(3)` |
 | Framecost (`FramecostTest.cs:222`) | a 20 us bound over one ~2 ms measurement | fastest of 5 rounds |
 
@@ -128,7 +129,10 @@ MUTATION_RESULTS
 
 ## 7. Coverage gaps, ranked
 
-1. **4 players**: no scenario uses `# players: 4`. Only `n-join`, `n-drop` and `n-pause` use 3.
+1. **4 players** (rechecked after PRs 683 and 700 merged): six scenarios need at least 3 copies (`n-join`, `n-drop`,
+   `n-pause`, `n-dialog`, `n-standin`, `n-playreport`) and run on a 4-copy table too (`C*` lines reach every joined
+   copy). None asks for 4, so nothing fails on a 3-copy table that only a fourth player would show. The 4-player soak
+   with cycle scenarios is PR 709, still open. Smaller than it looked, but a 4-player-only check is still missing.
 2. **One joined player in unit tests** of decisions, host asks, party asks, storyfix and snapdelta. Per-player acks,
    epochs and answers can cross-talk with more players. LinklossTest and FuzzTest do run 3 and 4 players.
 3. **Shared per-player timers in `Session`** (`_awaitingSince`, `_awaitingReady`, `Loadlimit._peer`, `_mercBusy`;
