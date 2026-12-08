@@ -6,4 +6,4 @@ Equip or Bot, and none went over every `MsgType`. New `tests/ProtocolTest.cs` (4
 cut-off copy of the 13 fixed-shape types, an unknown type and an empty packet are refused with an exception (Session
 then ends that connection); list lengths past the decoder's limits (Inventory 20000, Equip 128, Lobby 64, SaveChunk,
 Game, Flags) are refused, and the biggest real lists stay well inside them. No bug found; nothing in `src/` changed.
-Whole suite: see the commit.
+Whole suite on main of 2026-12-08 19:30: 8267 ok, 1 failed, the failure being main's own (topicdrift: `loot.closed` undeclared, fixed by PR 813).
