@@ -65,6 +65,8 @@ jobs:
         with:
           fetch-depth: 0
       - name: Does this PR undo recent changes of main?
+        env:
+          STALE_BASE_BODY: ${{ github.event.pull_request.body }}
         run: |
           git fetch -q origin main
           git merge-base origin/main HEAD >/dev/null || { echo "no common history"; exit 0; }

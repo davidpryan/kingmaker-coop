@@ -17,3 +17,5 @@
   gained in its last 150 commits before the PR's merge base, i.e. the PR would silently undo recent merged work (a stale
   copy of a file, or main merged in the wrong direction). Fix: merge main into the branch and keep main's lines. It is a
   separate check, not part of `tests`; add it to the required checks to block such PRs. `WINDOW` and `MIN` tune it.
+  Skipped when the branch is not behind main. A file replaced on purpose is excused by a line `stale-base: intended <path>`
+  in the PR body (one line per file); edit the body and re-run the check.
