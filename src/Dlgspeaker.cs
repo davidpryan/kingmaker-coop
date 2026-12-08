@@ -34,7 +34,7 @@ namespace KingmakerCoop
         /// <summary>A player to the host: hand the conversation to player "to".</summary>
         public const string HandTopic = "dialog.hand";
 
-        /// <summary>A speaker away or gone this long hands the conversation to the host.</summary>
+        /// <summary>A speaker away or gone this long hands the conversation to the first present player, the host first (D7; see <see cref="StandIn"/>).</summary>
         public const double AwaySeconds = 10;
         /// <summary>At most this many suggestions are kept per line (one per player).</summary>
         public const int MaxSuggestions = 8;
@@ -381,9 +381,28 @@ namespace KingmakerCoop
         public string LastSuggestionCue { get; private set; } = "";
         public int SuggestionsHeard { get; private set; }
 
-        /// <summary>From dialog.speaker. True when it changed.</summary>
+        /// <summary>
+        /// The host's "conversation over" (dialog.speaker with s=-1 and the closed conversation's guid; fourth review
+        /// pass). A copy that never had that conversation open (a player told the speaker again on arrival, B7) gets no
+        /// close of its own, so without this its view kept the speaker across later conversations and story boxes.
+        /// Only a view for that conversation (or one the host named none for) is cleared: the next conversation's
+        /// speaker can already be here.
+        /// </summary>
+        public static Dictionary<string, string> EndMessage(string dialog) { return DialogSpeaker.SpeakerMessage(-1, "", "", dialog); }
+
+        /// <summary>True for a dialog.speaker that says the conversation is over (see <see cref="EndMessage"/>).</summary>
+        public static bool IsEnd(Dictionary<string, string> v) { return DialogSpeaker.Id(v, "s") < 0; }
+
+        /// <summary>From dialog.speaker. True when it changed. An end message only clears (see <see cref="IsEnd"/>).</summary>
         public bool OnSpeaker(Dictionary<string, string> v)
         {
+            if (IsEnd(v))
+            {
+                string ended; v.TryGetValue("dialog", out ended);
+                bool had = Speaker >= 0;
+                Closed(ended ?? "");
+                return had && Speaker < 0;
+            }
             int s = DialogSpeaker.Id(v, "s");
             string n, why, dialog;
             v.TryGetValue("n", out n); v.TryGetValue("why", out why); v.TryGetValue("dialog", out dialog);

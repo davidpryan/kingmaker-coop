@@ -20,7 +20,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 6
 wait 10
-H fixture-set kingdom-day 1260
+H fixture-set kingdom-age 1260
 H fixture-set flag NyrissaAlreadyAppeared 1
 H fixture-set flag StoneCapital 1
 H fixture-set objective 01_LeaveCapital give

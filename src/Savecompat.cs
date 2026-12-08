@@ -11,8 +11,9 @@
 //    per campaign), the ledgers of the mod's own saves (coop-saves-made.txt, autobackups-made.txt,
 //    autobackup-pins.txt, solo-backups-made.txt: one full path per line, no version needed) and keep-coop-saves.txt
 //    (one number). The installers replace only KingmakerCoop.dll and Info.json, so these stay across an update.
-//  - Nothing else lasts: the joined copy's kept host saves (Savebases) are removed when the session ends, and the
-//    wire protocol needs the same build on every copy of a live session (JoinCheck), which does not change here.
+//  - Thread "savecarry" (#815) keeps the joined copy's host saves (by SHA-256) and the host's sent-save directories
+//    across sessions. Both are checked by hash before use, so a file from another build only costs one whole save.
+//  - The wire protocol needs the same build on every copy of a live session (JoinCheck), which does not change here.
 //
 // Schema history (a file without a "# coop-schema" line is schema 0):
 //   0  every build up to and including 0.9.5. switches.txt lists every switch with its value, so a default the

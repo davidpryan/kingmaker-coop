@@ -21,7 +21,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 5
 wait 10
-H fixture-set kingdom-day 1100
+H fixture-set kingdom-age 1100
 H fixture-set flag IrovettiPalaceUnlock
 H goto-area IrovettiPalace_Enter
 wait 5

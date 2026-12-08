@@ -12,6 +12,9 @@
 #   "none" there means the hook saw no call (the spawned unit had no loot, or the hook did not run): that FAILs the
 #   step on purpose. The camp step needs the night's roll to run (camp-chance always); a story encounter or a guard's
 #   Perception can take it, then it FAILs with the verdict "none" and the host log "Try roll camping RE" says why.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 H feature rng on
 C feature rng on
 H rng-gens
@@ -55,3 +58,5 @@ always H camp-chance restore
 expect-instep 120
 always H assign {mine} {mine.owner}
 always H cleanup
+always H backup-load mapreturn
+always wait 45

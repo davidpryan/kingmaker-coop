@@ -586,10 +586,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   draws the location. IsClosed, EdgesOpened, IsExplored, IsSeen are public serialized fields. GlobalMapState.
   GetLocationData(BlueprintLocation) adds an entry when there is none. So a joined copy sets IsRevealed through the
   setter first and then calls RevealLocation only to draw: no reveal actions run twice.
-- Not compared after a skip, and left to the host's save: the
-  random encounter manager (Player.REManager), camping state, companion stories (Player.CompanionStories), shared
-  vendor tables (restock), visited-area data, and LocationData.IsExplored/IsSeen/LastVisited (a skip of more than 3 hours loads the host's save, and rearm keeps that working after a stop). A skip of up to 3 hours
+- Not compared after a skip, and left to the host's save: visited-area data and LocationData.IsExplored/IsSeen/LastVisited
+  (a skip of more than 3 hours loads the host's save, and rearm keeps that working after a stop). A skip of up to 3 hours
   is moved in place (AdvanceGameTime), so the joined copy's own clock runs those.
+- 2026-12-08 (IL, 2.1.7b, Mono.Cecil in the cloud; switch restdrift, src/Restdrift.cs): compared and corrected in place
+  since, as story.encounters / story.camp / story.compstories: Player.REManager (RandomEncounterManager: private
+  serialized m_LastEncounterInRegionTime Dictionary<RegionId, TimeSpan>, m_SecuenceOfNormalEncountersLength int,
+  m_LastCampEncounterTime TimeSpan; written only by OnGlobalMapEncounterStarted / OnCampEncounterStarted with the
+  copy's own TimeController.GameTime), Player.Camping (CampingState: public ExtraEncounters, KnownRecipes, PlayedBanters;
+  CampsCount and LastCampTime are not serialized; ExtraEncounters are never removed by a rest roll, only by the
+  RemoveCampingEncounter action) and Player.CompanionStories (private m_Stories Dictionary<BlueprintUnit,
+  List<BlueprintCompanionStory>>; CompanionStoriesManager.Unlock only adds to that list: no event, no action).
+- 2026-12-08 (IL): there is no timed vendor restock in 2.1.7b. Shared vendor tables (Player.SharedVendorTables, private
+  m_Dictionary) change by deals, the story actions AddItemsToVendor / RemoveItemsFromVendor / ItemAddVendorTable, the
+  dungeon's PlayerDungeonState.AddItemsToVendors, and VendorLogic.CleanupStoreItems in BeginTrading (drops sold goods
+  older than CleanupStoreItemsFrequency). Shown as info.vendors (report only); a joined copy takes the host's whole list
+  each time trading opens (thread "vendor").
 
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
@@ -770,3 +782,15 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
 - Observed in IL: `Player.TurnOff()` is called only by SaveRoutine; `Player.TurnOn()` by SaveRoutine and LoadRoutine.
 - Unknown: what threw in the PC's save (its GameLogFull.txt is shared by every copy and was overwritten). The guard
   (switch "savekeep") now names the save's first error in the mod's log and puts the party state back.
+
+## Observed on the Windows PC on 2026-12-08 (clock-behind; two copies), cause read from the game's code (monodis)
+
+- The bot's `H buff <member> EntangleBuff 100` buff was there 5 s later on both copies (`buff-left ... 550` passed) and
+  gone from both by the steps after the clock test ("has no buff named like 'Entangle'"). Cause (IL and the blueprint
+  dump): `EntangleBuff` (f7f63307...) has `AddFactContextActions.NewRound` = `ContextActionBreakFree` (UseCMB and
+  UseCMD false) -> `ContextActionRemoveSelf` on success. `UnitHelper.TryBreakFree` with neither flag takes the DC from
+  `MechanicsContext.Params.DC`; the bot adds the buff with no caster and no params, so `Params` falls back to
+  `AbilityParams.Empty` (DC 0) and the Mobility/Athletics check passes: the buff frees itself at its first round tick.
+  A buff the bot adds for its duration must have no such tick: `BlessBuff` (87b8c627..., AddStatBonus and a save bonus,
+  nothing per round) is used in clock-behind, buffends and cutscene-buff now (not yet run). fizzle still uses
+  EntangleBuff for the Entangled condition: only casts in its first 6 s are concentration checks.

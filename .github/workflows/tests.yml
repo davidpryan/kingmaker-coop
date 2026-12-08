@@ -11,9 +11,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+# A pull request's newer push cancels its older run. On main a run is never cancelled once started (a newer push waits
+# as the one pending run), so every finished run on main says whether main was green: before 2026-12-08 each merge
+# cancelled the previous main run and main went eight hours with no finished run while it was red (docs/ci.md, "Red main").
 concurrency:
   group: tests-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:

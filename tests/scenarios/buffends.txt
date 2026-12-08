@@ -1,16 +1,17 @@
 # Scenario: buffends (#324 item 1, opt-in switch "buffends", joined copy) - a buff ends on the joined copy when the host's does.
 # features: buffends
-# Needs: any save in an area, out of combat; both copies joined; a party member (the buff is Entangle, as in fizzle).
+# Needs: any save in an area, out of combat; both copies joined; a party member. The buff is Bless (BlessBuff): Entangle,
+#   which this used before, frees itself on its first round when the bot adds it (break-free check against DC 0).
 # Passing: every step PASS. The host adds a 20-round buff (120 s); the joined copy gets it with the buff corrections. "buff-end"
 #   then shortens THIS copy's buff to 20 s, so the two ends differ by about 100 s. Within a few corrections (two in a row,
 #   then a quiet period) the part sets the end back to the host's: "buff-left ... 60" on the joined copy passes, which a copy
 #   left alone could not (its own end is 20 s). Both buffs are cut to 1 s at the end.
 H pick victim any not-main
-H buff {victim} EntangleBuff 20
+H buff {victim} 87b8c6270ea85c743afc734dfe99afee 20
 wait 5
-C buff-left {victim} Entangle 90
-C buff-end {victim} Entangle 20
-retry 40 C buff-left {victim} Entangle 60
-always H buff-end {victim} Entangle 1
-always C buff-end {victim} Entangle 1
+C buff-left {victim} BlessBuff 90
+C buff-end {victim} BlessBuff 20
+retry 40 C buff-left {victim} BlessBuff 60
+always H buff-end {victim} BlessBuff 1
+always C buff-end {victim} BlessBuff 1
 always H cleanup

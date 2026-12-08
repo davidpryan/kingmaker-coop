@@ -899,6 +899,7 @@ namespace KingmakerCoop
             _session.LoadTimesFile = System.IO.Path.Combine(modEntry.Path, "load-times.txt");   // #397: the last few load times, kept between sessions
             _session.FreeMbOf = GameBridge.FreeMbOf;   // #398
             _session.SaveBaseFolder = System.IO.Path.Combine(modEntry.Path, "session");   // #25 step 2: the kept copy of the host's last save
+            _session.SentDirsFile = System.IO.Path.Combine(modEntry.Path, "sent-save-dirs.bin");   // thread "savecarry"
             { string packWhy; Savepack.Codec = IonicCodec.Find(out packWhy); _bridge.Log(Savepack.Codec != null ? "Co-op: save pack: the game's zip library is there; saves can be packed (switch savepack)" : "Co-op: save pack: off, the game's zip library was not usable (" + packWhy + ")"); }   // thread "savepack"
             _session.MemReader = GameBridge.ReadMemory;   // #424
             _session.LocalBuildSource = _bridge.BuildFingerprint;   // told to the host at join
