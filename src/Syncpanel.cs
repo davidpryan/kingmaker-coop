@@ -30,6 +30,8 @@ namespace KingmakerCoop
             public bool Persistent;
             /// <summary>False when this copy cannot know the row's sync state (a joined copy looking at another joined player): the row then says only connection and ping.</summary>
             public bool SyncShown;
+            /// <summary>U4: that player's activity code (src/Activity.cs: a window, the Esc menu, alt-tabbed), "" none or not known.</summary>
+            public string Act;
         }
 
         /// <summary>A joined copy's light code ("ok", "load", "fix", "none", "diff:N", "red:N") as a sync state.</summary>
@@ -89,7 +91,8 @@ namespace KingmakerCoop
             }
         }
 
-        /// <summary>One row's text: "Name [host] (you): connected | in sync | 42 ms". A disconnected row says no more.</summary>
+        /// <summary>One row's text: "Name [host] (you): connected | in sync | 42 ms" (U4: then what that player has open,
+        /// "| in the inventory"). A disconnected row says no more.</summary>
         public static string Line(Row r)
         {
             var sb = new StringBuilder();
@@ -101,6 +104,8 @@ namespace KingmakerCoop
             {
                 if (r.SyncShown) sb.Append(" | ").Append(SyncWord(r));
                 if (r.PingMs >= 0) sb.Append(" | ").Append(r.PingMs).Append(" ms");
+                string doing = r.IsLocal ? "" : Activity.Describe(r.Act);   // U4: "P2: connected | 40 ms | in the inventory"
+                if (doing != "") sb.Append(" | ").Append(doing);
             }
             return sb.ToString();
         }
