@@ -96,6 +96,16 @@ namespace KingmakerCoop
             s.RequestHandoff(why);
         }
 
+        /// <summary>State check (fourth review pass O2): the dungeon state a pack death changes, compared on every copy.</summary>
+        void PackdeathDigest(Dictionary<string, string> d)
+        {
+            Game game = Game.Instance;
+            var state = game != null && game.Player != null ? game.Player.DungeonState : null;
+            if (state == null) return;
+            string v = Packdeath.DungeonValue(state.Stage, state.DelveNumber, state.Boon != null ? state.Boon.AssetGuid : "", state.AdditionalMainVendorItemsCount, state.AdditionalDivineVendorItemsCount);
+            if (v != null) d[Packdeath.DungeonKey] = v;
+        }
+
         static int PackdeathObjectCount()
         {
             Game game = Game.Instance;
