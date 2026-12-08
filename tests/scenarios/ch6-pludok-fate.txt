@@ -1,0 +1,57 @@
+# Scenario: ch6-pludok-fate (risk walkthrough-late addendum item 6, companion fates: at the House at the Edge of Time a
+#   Diplomacy option to get dirt on Nyrissa from Pludok ends in his death; a Strength 17 check on the waterclock frees him
+#   [web, unverified]). Game names: conversation Pludock_HATEOT_dialog (sic), unit HATEOT_MephitPludok, summon pool Pludok,
+#   areas HouseAtTheEdgeOfTime(_2ndFloor, _Basement). No story flag is named for Pludok; his fate is read from the unit
+#   ("npc-fate", new). The conversation's skill checks are the host's ("dlgdecide": "decisions dlgcheck"). Whether the
+#   Strength check is a conversation check or a map object's check is not known; a map object's would be "hostlists".
+# fixture: late-synth chapter 6
+# features: dlgdecide, dlgcross, dlgactor
+# synthetic: the fixture of build-late (chapter 6, game day 1100). The party is sent to the House with "goto-area"; its
+#   scripts may not start as in a real run (docs/fixtures/BUILDING.md), so Pludok may be absent: then "npc-fate" says
+#   "none" on both copies and the conversation is opened without him (dialog-open), which still compares the check and
+#   the cues. Without the fixture: SKIPPED.
+# Needs: "Coop fixture late-synth" in the HOST test copy's save folder; both copies joined. Which answer is the Diplomacy
+#   option is not known: the host takes 0 each time. IT CHANGES THE STORY STATE: "always" loads the backup. Not part of
+#   "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP; the same cue on both copies after each answer; "decisions dlgcheck" on the client shows
+#   own 0; "fate" (Pludok alive, dead or out) the same on both copies before and after; both in step.
+H backup-save pludokfate
+wait 15
+H goto-area HouseAtTheEdgeOfTime first try
+retry 120 C expect-with-host
+expect-instep 90
+H npc-fate Pludok
+C npc-fate Pludok
+expect-same fate
+H dialog-open Pludock_HATEOT_dialog pludokfate
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-mark
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 6
+expect-instep 60
+H npc-fate Pludok
+C npc-fate Pludok
+expect-same fate
+H decisions dlgcheck
+C decisions dlgcheck
+always H end-dialog
+always H close-trade
+always C close-trade
+always H backup-load pludokfate
+always wait 45

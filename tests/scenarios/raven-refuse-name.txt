@@ -1,0 +1,56 @@
+# Scenario: raven-refuse-name (risk walkthrough-middle item 7 and its addendum: refuse the raven's demand for a name and a
+#   random party member speaks up, and later fights one-on-one at Vordakai's Tomb). A conversation answer whose speaker is
+#   "a random party member" is CharacterSelection Random in the game (2.1.7b IL: SelectUnit draws from
+#   ControllableCharacters with UnityEngine.Random and ignores the unit the mod sends with an answer), so each copy drew
+#   its own speaker until the switch "dlgactor" (src/Dlgactor.cs): the host's draw now goes with its "dialog.answered"
+#   marker and the joined copy uses it. Whether the raven's refusal is such an answer is NOT known (conversation data is
+#   not in the dumps): "dlgactor-seek" walks the conversation to the first Random answer and SKIPs the rest if none comes.
+#   The pick of a random member by a script's RandomPartyUnit is "scriptrolls" (#636's random-pick-name).
+# fixture: ch3-raven chapter 3
+# features: dlgactor, dlgdecide, scriptrolls
+# synthetic: recipe (host, from the early save, then "H fixture-save ch3-raven"): H backup-save ravenbuild / H fixture-set
+#   chapter 3 / H fixture-set unflag RavenKnowsName. State only (docs/fixtures/BUILDING.md). Without the fixture: SKIPPED.
+# Needs: the fixture above in the HOST test copy's save folder; three or more party members (else a random pick proves
+#   little); both copies joined. The conversation Dialogue_Raven_FirstTalk is opened out of its place ("dialog-open"; the
+#   others are Dialogue_Raven_SecondTalk, Dialogue_RavenVarnhold). Flags that may record a name given: RavenKnowsName,
+#   RavenSeen, RavenVisit_happened (no per-companion NameRevealed flag exists in the flag list). IT CHANGES THE STORY STATE: "always"
+#   loads the backup. Not part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP; "acting" (the drawn speaker) the same on both copies; "C dlgactor" ok with 1 or more
+#   "from the host" and 0 "drawn here"; the Raven* flags the same; both in step.
+H backup-save ravenname
+wait 15
+H pick mine 0
+H assign {mine} C
+wait 2
+H choice-print Raven
+C choice-print Raven
+expect-same flags
+H dialog-open Dialogue_Raven_FirstTalk ravenname
+wait 4
+H book-state
+C book-state
+expect-same cue
+retry 40 H dlgactor-seek
+wait 4
+H book-state
+C book-state
+expect-same acting
+expect-same cue
+H dlgactor
+C dlgactor
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 4
+expect-instep 60
+H choice-print Raven
+C choice-print Raven
+expect-same flags
+always H end-dialog
+always H close-trade
+always C close-trade
+always H assign {mine} {mine.owner}
+always H backup-load ravenname
+always wait 45
