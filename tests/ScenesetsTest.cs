@@ -12,7 +12,9 @@ static class ScenesetsTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[scenesets] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Common(); Messages(); FourCopies(); Bounded(); }
+        try { Common(); Messages(); FourCopies(); Bounded(); ReloadRace();
+            // Second review pass (2026-12-08): a joined copy with it off loads DLC scenes the host left out, the units-on-one-copy bug.
+            Check(Array.IndexOf(FeatureSwitches.BothCopies, FeatureSwitches.SceneSets) >= 0, "scenesets must be the same on every copy (MustMatch)"); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "SCENESETS PASSED" : "SCENESETS: " + failed + " FAILED");
         return failed;
@@ -151,5 +153,32 @@ static class ScenesetsTest {
         h.HostTick(0, "Square", new[] { "A" }, new string[0], new string[0], 2);
         c.OnMessage(h.HostTick(1, "Square", new[] { "A", "B" }, new string[0], new string[0], 2));
         Check(c.Version == 2 && c.ShouldAsk("Square"), "a new host list for the area may ask once more");
+    }
+
+    // Review H3 (2026-12-08): a story step's ReloadMechanic reloads the area on every copy on its own schedule. A joined
+    // copy that reloads before the host's new list was forced to the host's old list, then asked for the host's save.
+    static void ReloadRace() {
+        var host = new Scenesets();
+        var c = new Scenesets();
+        c.OnMessage(host.HostTick(0, "Village", new[] { "Village_Before" }, new[] { "Village_After" }, new string[0], 2), 0);
+        // 100 s later the story step runs: this copy reloads first; its own flags now pick Village_After.
+        Check(c.LocalReload("Village", 100), "a reload in the host's area with an old host list marks the list stale");
+        Check(c.Decide("Village_Before", false, false) == false && c.Decide("Village_After", true, false) == true,
+            "while stale the copy keeps its own picks (not the host's old list)");
+        Check(c.Waiting(110), "and the comparison (and the save ask) waits for the host's new list");
+        // The host reloads 20 s later (past the old 15 s settle) and sends version 2.
+        c.OnMessage(host.HostTick(120, "Village", new[] { "Village_After" }, new[] { "Village_Before" }, new string[0], 2), 120);
+        Check(!c.Stale && !c.Waiting(121), "the host's newer list ends the stale state");
+        Check(c.Differs("Village", new[] { "Village_After" }, null) == null, "the copy's own picks match the host's new list: nothing to ask");
+        Check(c.Decide("Village_After", false, false), "after the new list, the host's picks are followed again");
+
+        // The host reloaded first: its new list is fresh, a reload here does not mark it stale.
+        Check(!c.LocalReload("Village", 122), "a host list that changed a moment ago is not stale");
+        Check(!c.LocalReload("Elsewhere", 300), "a reload in another area changes nothing");
+
+        // The host's list did not change with its reload (no new version is sent): after the wait the old list counts again.
+        Check(c.LocalReload("Village", 300), "an old list is stale again at a later reload");
+        Check(c.Waiting(300 + Scenesets.StaleWaitSeconds - 1) && !c.Waiting(300 + Scenesets.StaleWaitSeconds), "the wait is bounded");
+        Check(!c.Stale && c.Decide("Village_After", false, false), "after the wait the host's list is followed again");
     }
 }

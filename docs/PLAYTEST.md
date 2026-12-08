@@ -188,6 +188,12 @@ Please do not, yet:
 
 ## 12. What to send back
 
+Problem reports collect themselves: when the copies get out of step, a player drops, a game crashed last time, or anyone
+presses **Report a problem**, the host's computer gets a folder `Mods/KingmakerCoop/logs/reports/report-<time>-<why>/`
+with every copy's logs and state (see PLAYING.md, "Reporting problems"). On the owner's PC, put
+`D:\kingmaker-coop\local\playtest-reports` into the host copy's `Mods/KingmakerCoop/report-folder.txt` so that the cloud can
+read the reports there. Press **Report a problem** at the moment something breaks; the notes below are still wanted.
+
 On **each** of the four computers, at the end (and after any mess):
 1. Press **Save my logs**. It says "Logs: ..." with a zip name in `Mods/KingmakerCoop/logs/`. Player names are replaced by
    a code and your home folder's name is removed. The zip has no saves.
@@ -209,7 +215,7 @@ On **each** of the four computers, at the end (and after any mess):
 | Start | Host loads a calm save, presses Host; joiners join one at a time | host, then each joiner |
 | Check | Check before playing: Ready on all four | all |
 | Play | Seats set in the Party list; conversations by the speaker rule; mark moments | all |
-| If it breaks | Sections 7 to 11, in order | the player who sees it |
+| If it breaks | Report a problem, then sections 7 to 11, in order | the player who sees it |
 | End | Save my logs on all four; send zips and notes | all |
 
 ## Known limits for this session

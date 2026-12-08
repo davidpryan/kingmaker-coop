@@ -41,6 +41,12 @@ namespace KingmakerCoop
             return host && insideAnswer && switchOn && IsRandom(selectionType);
         }
 
+        /// <summary>
+        /// Host: the unit to keep when SelectUnit draws again during the same answer (review L 681): the first draw is
+        /// the one the answer's speaker came from; a later call (a condition or cue that selects again) does not replace it.
+        /// </summary>
+        public static string KeepDrawn(string drawnSoFar, string drawnNow) { return drawnSoFar ?? drawnNow; }
+
         /// <summary>Host: the fields to add to its "dialog.answered" marker (none when nothing was drawn).</summary>
         public static void AddTo(Dictionary<string, string> marker, string drawnHostId)
         {

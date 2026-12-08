@@ -4,9 +4,10 @@
 #   the party.
 # fixture: ch1-tuskgutter chapter 1
 # features: repairparty, repairroster, areafollow, areahost
+# Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game: TuskguttersLair_Enter.
 # Needs: a save named "Coop fixture ch1-tuskgutter" in the HOST test copy's save folder: outside Tuskgutter's Lair with Amiri in the
 #   party and the way in open (`H fixture-save ch1-tuskgutter`). Both copies joined. Without it the scenario is SKIPPED. The area name
-#   part "Tuskgutter" is a guess: "H goto-area list Tuskgutter|Lair" prints what matches; a step that finds none says "skip:".
+#   is TuskguttersLair, enter point TuskguttersLair_Enter (3405b553..., the only one in the list); "Tuskgutter|Lair" stays as fallback. A step that finds none says "skip:".
 #   IT CHANGES THE STORY STATE (areas, party): the "always" lines come home and load the fixture again. Not part of "all". Never run
 #   in the game (written 2026-12-07). "goto-area" loads the area through the game's own call, which for a gated entrance applies
 #   the gate's condition only if the area's enter point checks it; if it opens regardless, the step after the dismiss says so ("where")
@@ -19,7 +20,7 @@ H pick amiri Amiri owned H
 H assign {amiri} C
 wait 2
 H goto-area list Tuskgutter|Lair
-H goto-area Tuskgutter|Lair first try
+H goto-area TuskguttersLair_Enter|Tuskgutter|Lair first try
 retry 240 C expect-with-host
 H where
 C where
@@ -32,7 +33,7 @@ H goto-area home
 retry 240 C expect-with-host
 H dismiss {amiri}
 retry 60 C expect-with-host
-H goto-area Tuskgutter|Lair first try
+H goto-area TuskguttersLair_Enter|Tuskgutter|Lair first try
 wait 20
 retry 240 C expect-with-host
 H where

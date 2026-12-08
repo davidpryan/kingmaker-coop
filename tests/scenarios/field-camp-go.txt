@@ -1,5 +1,6 @@
 # Scenario: field-camp-go - the way out of field-camp: the host loads the bandit camp by the Thorn river.
-# Needs: a save outside combat. The area's internal name is a guess until a run in the game has printed it: the
+# Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game: ThornRiverCamp_Enter.
+# Needs: a save outside combat. The area's internal name was a guess; the list has it as the area ThornRiverCamp (BlueprintArea 7d72372a...) with the enter point ThornRiverCamp_Enter (1ab738bc...), used first (an exact enter point name is taken at once). The alternatives stay as fallback. The
 #   "goto-area list" step prints every enter point (with its area) that has Thorn, Bandit or Camp in its name, and
 #   the goto-area line tries the alternatives in order and, among several matches, takes the area with the
 #   shortest name ("first"). When nothing matches it answers "skip: no area enter point named like ..." ("try")
@@ -9,7 +10,7 @@
 #   area asked for), "protect all" reports every party member protected, on both copies after the state check.
 H where
 H goto-area list Thorn|Bandit|Camp
-H goto-area ThornRiver|BanditCamp|BanditsCamp|Kressle|Thorn first try
+H goto-area ThornRiverCamp_Enter|ThornRiver|BanditCamp|Thorn first try
 wait 5
 retry 120 C expect-with-host
 expect-instep 60

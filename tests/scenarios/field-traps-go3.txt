@@ -1,9 +1,10 @@
 # Scenario: field-traps-go3 - the way out of a trap hunt: the host loads another early place with traps, as remembered (the Temple of the Elk, the Fangberry cave, the Stag Lord's fort), protects the party, both
 #   copies report the area's traps, and the host puts the party 10 m short of the nearest armed one.
 # features: traps
+# Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game: TempleOfTheElk_Enter first, StagLordFort_Enter second. Whether either holds traps is still from memory.
 # Needs: a save outside combat. Traps cannot be spawned (they are scene objects with a script zone), and which
 #   areas hold them cannot be read outside a running game: this area is a candidate from memory of the game, not a
-#   verified one. The area's internal name is a guess too, as in field-camp-go: the "goto-area list" step prints
+#   verified one. The area's internal name was a guess too; the list has the areas TempleOfTheElk (enter point TempleOfTheElk_Enter, 653cdced...) and StagLordFort (StagLordFort_Enter, d33673256...); no Fangberry area was found there, so that part is dropped. The "goto-area list" step prints
 #   the enter points that match, and goto-area tries the alternatives in order ("first": the area with the
 #   shortest name; "try": nothing matched answers "skip: ..."). the alternatives found the area, with armed traps, in
 #   the field-trap-hunt run of 2026-11-30 (96 of 96 steps, #206). With no armed trap in the area "find-traps go" answers "skip: no armed trap in <area> ..." and the trap
@@ -14,7 +15,7 @@
 #   Run it as:  scenarios: field-traps-go3, field-traps, field-home   (or the three candidates in turn: field-trap-hunt)
 H where
 H goto-area list Elk|Fangberry|StagLord|Fort
-H goto-area TempleOfTheElk|ElkTemple|Fangberry|StagLordFort|StagLord first try
+H goto-area TempleOfTheElk_Enter|StagLordFort_Enter|TempleOfTheElk|StagLordFort first try
 wait 5
 retry 120 C expect-with-host
 expect-instep 60
