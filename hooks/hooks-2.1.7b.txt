@@ -377,6 +377,7 @@ S	lookup method Main::ForeignFakePostfix	not a game type (Main is not in the gam
 S	lookup method ::Reload	the receiver is not a type the source names (dynamic)
 S	patch Main.cs own	the autonomy loop (listed as A lines, one per rule type)
 S	patch Main.cs original	Hook()'s own Patch call (its hooks are listed one by one)
+S	lookup field ::Alignment	the receiver is not a type the source names (dynamic)
 S	lookup field ::EventId	the receiver is not a type the source names (dynamic)
 S	lookup field ::Day	the receiver is not a type the source names (dynamic)
 S	lookup field ::DidTrigger	the receiver is not a type the source names (dynamic)
