@@ -61,6 +61,7 @@ namespace KingmakerCoop
                 try { path = g.LastAutoBackupPath; } catch (Exception) { }
                 Autobackup.Kind done = _abSaving.Value;
                 _abSaving = null;
+                OfferStale();
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) { BackupNotice = "The " + Autobackup.Label(done) + " backup did not finish (" + _abSavingWhy + ")."; _game.Log("Co-op: " + BackupNotice); return; }
                 BackupFile = Path.GetFileName(path); BackupsMade++;
                 BackupNotice = "Backup made: " + Autobackup.Label(done) + " (" + BackupFile + ", " + _abSavingWhy + ").";
@@ -137,6 +138,19 @@ namespace KingmakerCoop
             return StartBackup(g, kind, "asked for by hand") ? "ok: writing the '" + Autobackup.SaveName(kind) + "' save" : "fail: the game would not start the save";
         }
 
+        /// <summary>Session's Update, when AutobackupTick throws: say what was dropped instead of losing it silently (L 660).</summary>
+        void AutobackupFailed(Exception ex)
+        {
+            string restoring = _abRestoreName;
+            _abSaving = null; _abRestoreName = null; OfferStale();
+            _game.Log("Co-op: backup step failed: " + ex.Message);
+            if (restoring != null)
+            {
+                BackupNotice = "Restoring '" + restoring + "' failed before the other players were sent it; use Sync to Host or send a save by hand.";
+                _game.Log("Co-op: " + BackupNotice + " " + ex);
+            }
+        }
+
         /// <summary>The newest backup, or null.</summary>
         public CoopSaveRules.Entry NewestBackup()
         {
@@ -151,12 +165,28 @@ namespace KingmakerCoop
             catch (Exception) { return null; }
         }
 
-        /// <summary>The window line for the restore button: which backup it would load.</summary>
+        /// <summary>How long the restore button's line is kept before the saves are listed again (review M10).</summary>
+        public const double OfferRefreshSeconds = 5;
+        /// <summary>How many times the restore line listed the saves (tests: the window asks on every GUI event).</summary>
+        public int RestoreOfferListings { get; private set; }
+        string _abOffer;
+        double _abOfferAt;
+
+        /// <summary>The window line for the restore button: which backup it would load. Second review pass (M10): the window
+        /// asks on every GUI event, and listing the saves touches the disk, so the line is kept for OfferRefreshSeconds,
+        /// or until a backup, tidy-up or restore changes what it would say.</summary>
         public string RestoreOffer()
         {
+            if (_abOffer != null && _now >= _abOfferAt && _now - _abOfferAt < OfferRefreshSeconds) return _abOffer;
             CoopSaveRules.Entry e = NewestBackup();
-            return e == null ? "No backup yet." : "Newest backup: " + Autobackup.Describe(e, DateTime.Now);
+            RestoreOfferListings++;
+            _abOfferAt = _now;
+            _abOffer = e == null ? "No backup yet." : "Newest backup: " + Autobackup.Describe(e, DateTime.Now);
+            return _abOffer;
         }
+
+        /// <summary>The backups changed (made, tidied, restored): the restore line is listed afresh next time.</summary>
+        void OfferStale() { _abOffer = null; }
 
         /// <summary>
         /// Host: load the newest backup in the host's game and, once it is back in the game, hand that state to every connected
@@ -170,6 +200,9 @@ namespace KingmakerCoop
             if (_abRestoreName != null) return "fail: a restore is already under way";
             if (_abSaving != null) return "fail: a backup is being written; try again in a few seconds";
             if (ReceivingSave || _game.SaveInProgress) return "fail: a save is being written or stored; try again in a few seconds";
+            // Second review pass (2026-12-08): with automatic saves off, RequestHandoff does nothing, so the host would roll
+            // back alone while the window says everyone is being sent it.
+            if (!AutoSendSaves && _connToPlayer.Count > 0) return "fail: 'send my save automatically' is off, so the other players would not get the restored state; turn it on first";
             CoopSaveRules.Entry e = NewestBackup();
             if (e == null) return "fail: no backup found in " + _game.SaveFolder;
             string what = Autobackup.Describe(e, DateTime.Now);
@@ -177,6 +210,7 @@ namespace KingmakerCoop
             try { started = _game.LoadSave(e.Path); } catch (Exception ex) { _game.Log("Co-op: could not load the backup: " + ex.Message); }
             if (!started) { BackupNotice = "The game would not load the backup " + what + "."; _game.Log("Co-op: " + BackupNotice); return "fail: the game would not load " + what; }
             _abRestoreName = e.Name; _abRestoreSeenOut = false; _abRestoreAt = _abClock;
+            OfferStale();
             _abPlanner.Reset();
             _abPollAt = _abClock + 5;
             BackupNotice = "Restoring " + what + "; the other players get it as soon as your game is back in.";
@@ -191,12 +225,18 @@ namespace KingmakerCoop
             try { inGame = _game.InGame; } catch (Exception) { }
             if (!inGame) { _abRestoreSeenOut = true; return; }
             bool waited = _abClock - _abRestoreAt > RestoreWaitSeconds;
-            if (!_abRestoreSeenOut && !waited && _abClock - _abRestoreAt < 3) return;   // the load has not begun to take the game out yet
+            // Second review pass (L 660): the state is handed over only once the game was seen out of the game screen for
+            // the load (or after RestoreWaitSeconds), so a load that starts late does not send the state before the restore.
+            if (!_abRestoreSeenOut && !waited) return;
+            if (!_abRestoreSeenOut) _game.Log("Co-op: the restore's load was never seen to leave the game screen in " + (int)RestoreWaitSeconds + " s; handing the current state over anyway");
             string name = _abRestoreName;
-            _abRestoreName = null; RestoresDone++;
+            _abRestoreName = null; RestoresDone++; OfferStale();
             if (_connToPlayer.Count == 0) { BackupNotice = "Restored '" + name + "'. Nobody else is connected."; _game.Log("Co-op: " + BackupNotice); return; }
             RequestHandoff("restored the backup '" + name + "'");
-            BackupNotice = "Restored '" + name + "'; every player is being sent that state (" + _connToPlayer.Count + " connected).";
+            if (_handoff == Handoff.Idle)
+                BackupNotice = "Restored '" + name + "', but no save could be started for the other players now (automatic saves off or a turn end under way); use Sync to Host or send a save by hand.";
+            else
+                BackupNotice = "Restored '" + name + "'; every player is being sent that state (" + _connToPlayer.Count + " connected).";
             _game.Log("Co-op: " + BackupNotice);
         }
     }

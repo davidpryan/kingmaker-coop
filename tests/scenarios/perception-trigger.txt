@@ -1,0 +1,44 @@
+# Scenario: perception-trigger (blueprint-scan-state row S8, "conditions on what this copy sees") - a hidden map object
+#   the host finds is found on the joined copy too, and the event PerceptionTrigger listens to fires there once; what
+#   CheckUnitSeeUnit reads is compared on both copies.
+#   2.1.7b (IL): PerceptionTrigger has no state of its own; OnEntityNoticed(data, spotter) runs OnSpotted when data is
+#   its MapObject (all four uses in the area data are map objects: OldSycamoreDungeon_SecondLevel x3, OnSpotted
+#   HideMapObject Unhide; NewDunswardOutdoor, a ShowBark). The event is raised only by
+#   PartyPerceptionController.RollPerception (skipped on a joined copy: the perception rolls are the host's) and
+#   SpotMapObject; the joined copy raises it itself when it applies the host's "found" state of the object. So the
+#   trigger fires once on each copy, from the host's roll: no fix. CheckUnitSeeUnit (C31_OldCaveDungeon, three
+#   containers) reads UnitGroupMemory.Find(target).Visible on each copy: "sees" prints it on both.
+# features: hostlists
+# Needs: a save with a hidden map object (one with a Perception check, not found yet) within 60 m of the main
+#   character, normal mode, out of combat; for the real triggers, a save in OldSycamoreDungeon_SecondLevel or
+#   NewDunswardOutdoor. Without a hidden object "spot-hidden" SKIPs and the spot-count steps FAIL with "noticed 0".
+#   Changes the test copy: the object stays found (as a pass of the party's Perception would leave it).
+#   Never run in the game (written 2026-12-08).
+# Passing: every step PASS. "spot-count" on the joined copy reaches "noticed 1" by itself (the host's found state
+#   arrives with the map-object sync), and both copies then answer the same object with "x1" (expect-same noticed 3):
+#   the trigger's event fired once here and once there, never twice. "sees" gives the same "visible" on both copies.
+H pick caster 0|any
+C spot-count
+H spot-count
+H spot-hidden 60
+retry 20 C spot-count 1
+H spot-count 1
+C spot-count 1
+expect-same noticed 3
+H objects 60
+C objects 60
+H protect all
+H unpause
+H summon-make {caster} enemy
+wait 3
+H unpause
+wait 2
+retry 20 C summon-check {caster}
+H sees summon:{caster} {caster}
+C sees summon:{caster} {caster}
+expect-same visible
+H sees {caster} summon:{caster}
+C sees {caster} summon:{caster}
+expect-same visible
+expect-instep 30
+always H cleanup

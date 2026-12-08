@@ -246,6 +246,36 @@ namespace KingmakerCoop
         /// <summary>Note a file as made by this mod (the ledger is also read by <see cref="ToRemove"/>).</summary>
         public static void NoteMade(string ledger, string savePath) { Solobackup.NoteMade(ledger, savePath); }
 
+        /// <summary>
+        /// Review 2026-12-08 (low on 660): the ledger kept every backup ever made. The ledger's lines without those just
+        /// removed by the tidy-up and those whose file is gone (deleted by the player or the game). Order kept; a line
+        /// whose existence cannot be checked is kept.
+        /// </summary>
+        public static List<string> PrunedLedger(IEnumerable<string> lines, ICollection<string> removedNow, Func<string, bool> exists)
+        {
+            var removed = new HashSet<string>(removedNow ?? new string[0], StringComparer.OrdinalIgnoreCase);
+            var kept = new List<string>();
+            foreach (string l in lines ?? new string[0])
+            {
+                if (string.IsNullOrEmpty(l) || removed.Contains(l)) continue;
+                bool there = true;
+                try { there = exists == null || exists(l); } catch (Exception) { }
+                if (there) kept.Add(l);
+            }
+            return kept;
+        }
+
+        /// <summary>Rewrites the ledger file without removed or missing files (<see cref="PrunedLedger"/>); writes only when a line went. Returns how many went.</summary>
+        public static int PruneLedger(string ledger, ICollection<string> removedNow, Func<string, bool> exists)
+        {
+            if (string.IsNullOrEmpty(ledger)) return 0;
+            List<string> lines = CoopSaveRules.ReadMade(ledger);
+            List<string> kept = PrunedLedger(lines, removedNow, exists);
+            if (kept.Count == lines.Count) return 0;
+            SafeFile.Write(ledger, kept.Count == 0 ? "" : string.Join("\n", kept.ToArray()) + "\n");   // #395: a failed write keeps the previous list
+            return lines.Count - kept.Count;
+        }
+
         // ---------------------------------------------------------------- when
 
         /// <summary>What the game shows at one look; the session fills it every second or so.</summary>

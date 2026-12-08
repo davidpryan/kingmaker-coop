@@ -453,6 +453,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Compiled against the real 2.1.7b dlls in the cloud on 2026-12-07 (`tools/build-mcs.sh`, coretypes ok, 210 of 210
   hooks match). Which objects in the story are Direct is still unknown (scenario `p2-lever` lists and uses one).
 
+## Learned from the game's code on 2026-12-08 (area extra scenes, thread "scenesets"; IL read with ikdasm, compiled against, not run)
+
+- Observed (IL, 2.1.7b): an area part's extra scenes are `BlueprintAreaPart.m_ChangeableDynamics` (private
+  `AdditionalDynamicEntry[]`; public fields `Scene`, `AdditionalDataBank`, `Condition`). `AdditionalDynamicEntry.Check()`
+  runs `Condition.Check(null)` in a try (an exception answers false) and is the only place the condition is asked.
+- Observed (IL): `Check` is called by the part's iterators `GetStaticAndActiveDynamicScenes`, `GetActiveDynamicScenes` and
+  `GetActiveSoundBankNames`; those are used by `SceneLoader.LoadAreaCoroutine`, `ReloadAreaMechanicsCoroutine`,
+  `MatchAreaStaticAndDynamicScenesCoroutine` (also from `Game.MatchStaticAndDynamicScenes`, called by the grass setting),
+  `Game.AreaLoadingComplete` (adds the names to `Player.VisitedAreasData`) and the condition `ChangeableDynamicIsLoaded`
+  (which asks again now, not what was loaded). Nothing saves the picked set: every load asks again.
+- Observed (IL): `IsDLCEnabled.CheckCondition` (protected override) answers `BlueprintRoot.Instance.DlcSettings.Get(DLC).Enabled`.
+  `BlueprintArea.GetParts()` lists an area's parts; `SceneReference.SceneName` is the Unity scene name.
+- Compiled against the real 2.1.7b dlls in the cloud on 2026-12-08 (`tools/build-mcs.sh`, coretypes ok). Guess, not seen:
+  `SceneManager.GetSceneByName(SceneName).isLoaded` tells which extra scenes a copy really has (scenes-print relies on it).
+  Still unknown: whether a copy without a DLC can load that DLC's scenes at all (the switch avoids needing to).
+
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
   often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was
@@ -552,6 +568,40 @@ Read with Mono.Cecil from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
   `UnitPartSummonedMonster.PostLoad`, `ContextActionUnsummon`, `SummonedUnitsController.DestroyUnitIfCasterUnconsciousOrMissing`.
   So a killed summon that is not visible on a copy (or whose buff does not carry the component) may stay in that copy's lists: UNKNOWN for
   normal play; scenario `summon-death` (PR 607) shows it on the two copies.
+
 - [run] 2026-12-08, Windows run G (`summon-death`): the game keeps a dead summon in `ControllableCharacters` and `AllCharacters` on both copies (`summon-lists`: `ctl8-all8 ... dead`
   before the scenario's own summon, `ctl9-all9` after it and after it died; host and joined copy equal at every step). So a summon IS in `ControllableCharacters` (alive or dead),
   as the IL reading above suggested, and the host/joined difference of run F (the host kept it, the joined copy dropped it) did not show again. Unknown: what made run F differ.
+
+## Read from the 2.1.7b IL on 2026-12-08 (area effect rounds; compiled against, not seen in a game run)
+
+Read with a small reflection dumper (method bodies as IL) from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
+- An area effect's rounds: `AreaEffectEntityData`'s execution process (`CreateExecutionProcess`, `<CreateExecutionProcess>d__43.MoveNext`)
+  subtracts `TimeController.GameDeltaTime` from `m_TimeToNextRound` each tick; at `<= 0` it calls `m_Blueprint.HandleRound(m_Context, this)`
+  and sets `m_TimeToNextRound = 6` (not `+= 6`: a frame's overshoot is lost each round). The constructor does not set it, so round 0
+  runs on the area's first tick. So a copy's round count of an area is its own clock's, but the k-th round is the k-th on every copy.
+- `BlueprintAbilityAreaEffect.HandleRound(MechanicsContext, AreaEffectEntityData)` (public) calls each `AbilityAreaEffectLogic` component's
+  `HandleRound`; `AbilityAreaEffectRunAction.OnRound` opens an `AreaEffectContextData(area)` scope and, for each of `UnitsInside`,
+  `context.GetDataScope(unit)` (a `MechanicsContext.Data` with `CurrentTarget` = the unit) and runs `Round.Run()` synchronously. So a
+  `RandomAction` in `Round` runs once per unit inside per round, and `ElementsContext.GetData<MechanicsContext.Data>().CurrentTarget.Unit`
+  names the unit while it runs.
+- `WildGazeAreaEffect` (04f6b9af9fa6fac479e655f2331b1716, blueprint dump): 60 ft cylinder; `Round` = if the target is an enemy of the caster,
+  a `RandomAction` of two weight-1 branches (one a saving throw, one empty). `AreaEffectEntityData` keeps the unit of an area on a unit in
+  the private `m_Target` (TargetWrapper). `new MechanicsContext(caster, owner, blueprint, parent, target)` is public;
+  `AreaEffectsController.SpawnAttachedToTarget(context, blueprint, unit, duration)` calls `Spawn(context, blueprint, unit, duration, true)`.
+- Used by the area round pairing (src/Arearound.cs, switch "scriptrolls"). GUESSED: that `HandleRound` is the only caller of the `Round`
+  lists; that `m_Target` is never replaced after an area is made.
+## Read from the 2.1.7b IL on 2026-12-08 (group rules for 3-4 players, N-PLAYER P2; reflection on the DLL, not run)
+
+Read with System.Reflection (member lists, and call sites found by scanning method bodies for call tokens) from
+`/mnt/project-files/gamelibs/Assembly-CSharp.dll`.
+- `DialogController.SelectAnswer` is called only from the dialogue UI (`AnswerVM.OnChooseAnswer`, `DialogueSystemButton.OnClick`,
+  `TempOptionUI.OnClick`, `DialogSystemButtonVM.OnChooseAnswer`), the book-event character pick (`BookEventChooseCharacter.Confirm`,
+  `BookEventChooseCharacterVM.ConfirmUnit`, `CharacterSelectorVM`) and `Kingmaker.Kingdom.AI.HeadlessDialog.RunDialog` (the kingdom's
+  AI). So the mod's answer hook sees players' clicks and the kingdom AI only; "dlgspeaker" acts only inside the conversation the host
+  announced, which leaves HeadlessDialog alone. `BlueprintAnswer.DisplayText` (string) exists (used for the suggestion line).
+- **No cutscene skip exists for the player.** No member named like skip, stop, fast, speed or escape on `CutscenePlayerData`,
+  `CutsceneController`, the UI or input types does it; `CutscenePlayerData.Stop()` and `Paused` are called by scripts and cheats
+  (`CheatsCutscenes.StopCutscenes`), not by a key or button. The skippable things are the rest camp's phase skip
+  (`RestController.SkipPhase`, `IRestCampUIHandler.HandleSkipPhase`), the kingdom's skip-day and dialogue lines. So design 5.2's
+  unanimous cutscene skip has nothing to hook; not built. GUESSED: none of the DLC areas adds a skip (not read: blueprint data).
