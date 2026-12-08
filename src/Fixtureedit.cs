@@ -26,6 +26,13 @@ namespace KingmakerCoop
 
         public static readonly string[] ObjectiveVerbs = { "give", "complete", "fail", "reset" };
         public const int MaxChapter = 9;
+        // The game's chapter numbers are codes, not 1..7: the scripts' SwitchChapter actions in the area blueprints carry 11 (Oleg's
+        // Trading Post) and 71 (the First World capital square, "c7_before"), and the kingdom flags are named KTC21, KTC22, KTC31 ...
+        // (chapter, part). So "fixture-set chapter 3" means the start of chapter 3, code 31; 10..99 is taken as the raw code. [data: two
+        // switches seen; 21, 31, 41, 51, 61 are the pattern, not read]
+        public const int FirstPartOffset = 1;
+        /// <summary>The code for a chapter number: 1..9 -> n*10+1 (the first part), 10..99 as given.</summary>
+        public static int ChapterCode(int n) { return n < 10 ? n * 10 + FirstPartOffset : n; }
         public const int MaxDay = 5000;
 
         public const string Usage = "fixture-set chapter <n> | day <n> | kingdom-day <n> | kingdom-sync-day | flag <name> [value] | unflag <name> | objective <name> give|complete|fail|reset";
@@ -39,8 +46,8 @@ namespace KingmakerCoop
             switch (w[1])
             {
                 case "chapter":
-                    if (w.Length != 3 || !int.TryParse(w[2], NumberStyles.None, CultureInfo.InvariantCulture, out n) || n < 1 || n > MaxChapter) { error = "usage: fixture-set chapter <1.." + MaxChapter + ">"; return null; }
-                    return new Edit { Kind = Kind.Chapter, Number = n };
+                    if (w.Length != 3 || !int.TryParse(w[2], NumberStyles.None, CultureInfo.InvariantCulture, out n) || n < 1 || n > 99 || (n >= 10 && n < 11)) { error = "usage: fixture-set chapter <1.." + MaxChapter + " (start of that chapter) or the raw code 11..99>"; return null; }
+                    return new Edit { Kind = Kind.Chapter, Number = ChapterCode(n) };
                 case "day":
                     if (w.Length != 3 || !int.TryParse(w[2], NumberStyles.None, CultureInfo.InvariantCulture, out n) || n < 1 || n > MaxDay) { error = "usage: fixture-set day <1.." + MaxDay + ">  (the game's day number, as the deadlines count it)"; return null; }
                     return new Edit { Kind = Kind.Day, Number = n };

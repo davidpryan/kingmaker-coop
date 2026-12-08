@@ -8,6 +8,15 @@ loads). Tags as in `docs/game/README.md`: **[IL]** read in the game's code, **[g
 game**; the code compiles against the real 2.1.7b dlls (`tools/build-mcs.sh`, `coretypes: ok`) and its rules are tested
 without the game (`tests/FixtureeditTest.cs`).
 
+## Chapter numbers are codes (found 2026-12-08 in the area blueprints)
+
+`SwitchChapter` carries **11** in Oleg's Trading Post and **71** on the First World capital square (before its `c7_before` dialog),
+and the kingdom flags are named `KTC21`, `KTC22`, `KTC31`, `KTC41`, `KTC51` (chapter, part). So `Player.Chapter` is not 1..7: it is
+chapter x 10 + part [data: two switches read, the pattern is a guess]. `fixture-set chapter 3` therefore sets **31** (the start
+of chapter 3); a number from 11 to 99 is taken as the raw code (`chapter 22` for part two of chapter 2). A `# fixture: <tag>
+chapter 3` header accepts any part of chapter 3. Because the game only raises the chapter (`Max`), a plain `3` would have done
+nothing at all: the first version of these recipes had that bug.
+
 ## What a built fixture is, and is not
 
 It is **state only**. The bot sets the numbers the game itself keeps (chapter, game clock, kingdom day, story flags,

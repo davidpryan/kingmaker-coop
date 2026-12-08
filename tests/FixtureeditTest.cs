@@ -14,8 +14,8 @@ namespace KingmakerCoop
         {
             string e;
             var c = P("fixture-set chapter 3", out e);
-            Check(c != null && c.Kind == Fixtureedit.Kind.Chapter && c.Number == 3 && e == null, "chapter 3 reads");
-            Check(P("fixture-set chapter 0", out e) == null && e != null && P("fixture-set chapter 10", out e) == null && P("fixture-set chapter x", out e) == null && P("fixture-set chapter -1", out e) == null, "chapter out of range or not a number is refused");
+            Check(c != null && c.Kind == Fixtureedit.Kind.Chapter && c.Number == 31 && e == null && P("fixture-set chapter 61", out e).Number == 61, "chapter 3 is the code 31; a raw code is kept");
+            Check(P("fixture-set chapter 0", out e) == null && e != null && P("fixture-set chapter 10", out e) == null && P("fixture-set chapter 100", out e) == null && P("fixture-set chapter x", out e) == null && P("fixture-set chapter -1", out e) == null, "chapter out of range or not a number is refused");
             var d = P("fixture-set day 1100", out e);
             Check(d != null && d.Kind == Fixtureedit.Kind.Day && d.Number == 1100, "day reads");
             Check(P("fixture-set day 0", out e) == null && P("fixture-set day 99999", out e) == null && P("fixture-set day", out e) == null, "day out of range is refused");
