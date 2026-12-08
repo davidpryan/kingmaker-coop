@@ -3088,7 +3088,8 @@ namespace KingmakerCoop
             { string reward = RewardBotAction(w, session); if (reward != null) return reward; }   // thread "reward" (switch "rewardhost")
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
-            { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
+            { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }
+            { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
             { string botmerc = BotMercAction(w, session); if (botmerc != null) return botmerc; }   // #312: merc-turn, merc-fill, merc-state   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
             { string storyfix = BotStoryfix(w, session); if (storyfix != null) return storyfix; }   // part "storyfix": story-break, storyfix-print, storyfix-done
