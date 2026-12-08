@@ -87,7 +87,6 @@ changing its entry.
 - `trigger.fired`: when a health trigger's actions did not run on a joined copy, only the units they spawn show up,
   as one-sided units.
 - `local.hostlist`: the host's skill check or trap result on an object.
-- `lootwin.gone`: a bag that is gone on the host can stay on a joined copy as an empty ghost bag.
 - `cast.fizzle`: when the fizzle message is lost, the cast goes through on the joined copy.
 
 Still open according to the PR texts: the dungeon DLC's other systems (`docs/research/dungeon-random.md`; pack deaths

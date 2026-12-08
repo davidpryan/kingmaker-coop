@@ -179,7 +179,7 @@ namespace KingmakerCoop
             T("loot.contents", TopicKind.Answer),
             T("lootwin.ask", TopicKind.Request),
             T("lootwin.bag", TopicKind.State).Because("a dropped bag's contents for the loot window; the items themselves are compared under items.state"),
-            T("lootwin.gone", TopicKind.Event).Gap("a bag removed on the host can stay here as an empty ghost bag"),
+            T("lootwin.gone", TopicKind.Event).Because("a joined copy asks for the area's whole bag list every 60 s; a bag here that a complete list lacks is removed (src/Lootsweep.cs)"),
             T("map.answer", TopicKind.Answer),
             T("map.encounter", TopicKind.Event).Checked("info.units.onlyHost").Because("the arena's enemies missing here show as one-sided units; the map state comes with the host's save"),
             T("map.state", TopicKind.State).Checked("story.map"),
