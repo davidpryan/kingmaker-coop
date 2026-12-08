@@ -63,7 +63,12 @@ namespace KingmakerCoop
         public int Immediate;
         public double HeldSeconds;
 
-        readonly Dictionary<object, double> _since = new Dictionary<object, double>();
+        /// <summary>A gap between two asks of one swing longer than this is time the game did not run (a pause, a load
+        /// hitch); it is not counted towards the wait (third review pass: a pause of 1.5-6 s timed out a held swing at once).</summary>
+        public const double PauseGap = 0.25;
+
+        sealed class Held { public double Since, Last; }
+        readonly Dictionary<object, Held> _since = new Dictionary<object, Held>();
 
         /// <summary>The swings waiting now.</summary>
         public int Waiting { get { return _since.Count; } }
@@ -71,26 +76,29 @@ namespace KingmakerCoop
         /// <summary>
         /// Asked each frame a swing is about to act. <paramref name="swing"/> names the command, <paramref name="ready"/>
         /// whether the host's result is here (DecisionStore.Ready), <paramref name="now"/> real seconds. True: do not act
-        /// this frame. False: act now (the result is here, the wait ran out, or nothing needed waiting).
+        /// this frame. False: act now (the result is here, the wait ran out, or nothing needed waiting). Only time
+        /// between asks counts: a gap over <see cref="PauseGap"/> (the game paused) is left out of the wait.
         /// </summary>
         public bool Hold(object swing, bool ready, double now)
         {
             if (swing == null) return false;
-            double since;
-            bool known = _since.TryGetValue(swing, out since);
-            if (known && (now < since || now - since > Limit * 4)) { _since.Remove(swing); known = false; }   // a clock that went back, or a swing whose entry was left behind
+            Held h;
+            bool known = _since.TryGetValue(swing, out h);
+            if (known && (now < h.Last || now - h.Last > Limit * 4 + 60)) { _since.Remove(swing); known = false; }   // a clock that went back, or a swing whose entry was left behind
+            if (known && now - h.Last > PauseGap) h.Since += now - h.Last;   // paused: the wait stands still
             if (ready)
             {
                 if (known)
                 {
-                    _since.Remove(swing); Released++; HeldSeconds += now - since;
-                    if (now - since > LongestSeconds) LongestSeconds = now - since;
+                    _since.Remove(swing); Released++; HeldSeconds += now - h.Since;
+                    if (now - h.Since > LongestSeconds) LongestSeconds = now - h.Since;
                 }
                 else Immediate++;
                 return false;
             }
-            if (!known) { Prune(now); _since[swing] = now; since = now; Swings++; }
-            if (now - since >= Limit) { _since.Remove(swing); TimedOut++; HeldSeconds += now - since; return false; }
+            if (!known) { Prune(now); h = new Held { Since = now }; _since[swing] = h; Swings++; }
+            h.Last = now;
+            if (now - h.Since >= Limit) { _since.Remove(swing); TimedOut++; HeldSeconds += now - h.Since; return false; }
             Frames++;
             return true;
         }
@@ -100,7 +108,7 @@ namespace KingmakerCoop
         {
             if (_since.Count < 16) return;
             List<object> old = null;
-            foreach (var kv in _since) if (now - kv.Value > Limit * 4 || now < kv.Value) (old ?? (old = new List<object>())).Add(kv.Key);
+            foreach (var kv in _since) if (now - kv.Value.Last > Limit * 4 || now < kv.Value.Last) (old ?? (old = new List<object>())).Add(kv.Key);
             if (old != null) foreach (object o in old) _since.Remove(o);
             if (_since.Count >= 64) _since.Clear();
         }

@@ -164,21 +164,12 @@ namespace KingmakerCoop
         public const string FallbackField = "fallback";
         /// <summary>How long a joined copy waits for the host's arrival (grown with the round trip: LagAllowance(FallbackSeconds, 2, FallbackMaxSeconds)).</summary>
         public const double FallbackSeconds = 6, FallbackMaxSeconds = 15;
-        /// <summary>Host: a fallback request and its own arrival for the same object and user this close together are one use.</summary>
-        public const double DoubleUseSeconds = 30;
-
         /// <summary>The fallback request: a whole use (<see cref="Route.HostOrder"/>) or the loot container's triggers (<see cref="Route.HoldTriggers"/>).</summary>
         public static Dictionary<string, string> FallbackRequest(string tag, string hostUserId, Route route, bool restricted)
         {
             var v = Request(tag, hostUserId, route == Route.HoldTriggers ? Route.HostTriggers : Route.Host, restricted);
             v[FallbackField] = "1";
             return v;
-        }
-
-        /// <summary>Host: true when this use is the second of one (a fallback request after its own arrival ran, or its own arrival after a fallback request ran).</summary>
-        public static bool HostSkipsDouble(double otherAt, double now, double window = DoubleUseSeconds)
-        {
-            return otherAt > -1 && now - otherAt >= 0 && now - otherAt < window;
         }
 
         /// <summary>
@@ -194,9 +185,18 @@ namespace KingmakerCoop
             public sealed class Item
             {
                 public string Tag, User, What; public Route Route; public double Since; public string State; public bool Restricted;
+                /// <summary>The host's arrivals for this tag and user heard here when the fallback was due (Due sets it).</summary>
+                public int Heard;
             }
 
             readonly Dictionary<string, Item> _items = new Dictionary<string, Item>(StringComparer.Ordinal);
+            // Third review pass: uses are matched by count, not by a 30 s real-time window (a pause or a second use broke it).
+            // _heard: the host's arrivals heard per tag|user (sent with a fallback, so the host can tell an arrival still on
+            // the wire); _early: arrivals heard before this copy's own unit got there (the next watch for it is already done);
+            // _asked: fallbacks sent whose host arrival may still come (that arrival then matches the fallback, not a new use).
+            readonly Dictionary<string, int> _heard = new Dictionary<string, int>(StringComparer.Ordinal);
+            readonly Dictionary<string, int> _early = new Dictionary<string, int>(StringComparer.Ordinal);
+            readonly Dictionary<string, int> _asked = new Dictionary<string, int>(StringComparer.Ordinal);
             public int Count { get { return _items.Count; } }
             /// <summary>Watches ended by the host's arrival or state / by the fallback request.</summary>
             public int Arrivals, FellBack;
@@ -208,6 +208,7 @@ namespace KingmakerCoop
             public bool Start(string tag, string user, string what, Route route, double now, string stateBefore, bool restricted = false)
             {
                 if (string.IsNullOrEmpty(tag) || (route != Route.HostOrder && route != Route.HoldTriggers)) return false;
+                if (Take(_early, KeyOf(tag, user))) { Arrivals++; return false; }   // the host's unit got there first: done
                 if (_items.Count >= Max && !_items.ContainsKey(KeyOf(tag, user))) return false;
                 _items[KeyOf(tag, user)] = new Item { Tag = tag, User = user, What = what, Route = route, Since = now, State = stateBefore, Restricted = restricted };
                 return true;
@@ -216,8 +217,28 @@ namespace KingmakerCoop
             /// <summary>The host's arrival message. True when it ended a watch.</summary>
             public bool Arrived(string tag, string user)
             {
-                if (!_items.Remove(KeyOf(tag, user))) return false;
+                string key = KeyOf(tag, user);
+                int n; _heard.TryGetValue(key, out n); _heard[key] = n + 1;
+                if (!_items.Remove(key))
+                {
+                    if (!Take(_asked, key)) { _early.TryGetValue(key, out n); if (_early.Count < 64) _early[key] = n + 1; }
+                    return false;
+                }
                 Arrivals++;
+                return true;
+            }
+
+            /// <summary>The host's arrivals for this tag and user heard here so far.</summary>
+            public int HeardOf(string tag, string user) { int n; return _heard.TryGetValue(KeyOf(tag, user), out n) ? n : 0; }
+
+            /// <summary>Time the game did not run (paused): every wait stands still for it.</summary>
+            public void Stand(double seconds) { if (seconds > 0) foreach (Item it in _items.Values) it.Since += seconds; }
+
+            static bool Take(Dictionary<string, int> map, string key)
+            {
+                int n;
+                if (!map.TryGetValue(key, out n) || n <= 0) return false;
+                if (n == 1) map.Remove(key); else map[key] = n - 1;
                 return true;
             }
 
@@ -242,12 +263,60 @@ namespace KingmakerCoop
                     if (now - it.Since < wait) continue;
                     _items.Remove(kv.Key);
                     FellBack++;
+                    it.Heard = HeardOf(it.Tag, it.User);
+                    int a; _asked.TryGetValue(kv.Key, out a); _asked[kv.Key] = a + 1;
                     due.Add(it);
                 }
                 return due;
             }
 
-            public void Clear() { _items.Clear(); }
+            public void Clear() { _items.Clear(); _heard.Clear(); _early.Clear(); _asked.Clear(); }
+        }
+
+        /// <summary>In a fallback "local.interact": the host's arrivals for that tag and user the joined copy had heard.</summary>
+        public const string HeardField = "heard";
+
+        /// <summary>
+        /// Host (third review pass): one use per walk-up, counted, not timed. A fallback is a second use when the host's own
+        /// arrivals for that tag and user outnumber those the joined copy had heard when it asked (one is still on the
+        /// wire); the host's own arrival is a second use when a fallback ran for it first and no arrival came since.
+        /// </summary>
+        public sealed class HostLedger
+        {
+            readonly Dictionary<string, int> _arrivals = new Dictionary<string, int>(StringComparer.Ordinal);
+            readonly Dictionary<string, int> _covered = new Dictionary<string, int>(StringComparer.Ordinal);   // the last arrival (by number) a skipped fallback stood for
+            readonly Dictionary<string, int> _fallbacks = new Dictionary<string, int>(StringComparer.Ordinal); // fallbacks run whose arrival has not come
+
+            static string KeyOf(string tag, string user) { return (tag ?? "") + "|" + (user ?? ""); }
+            static int Get(Dictionary<string, int> m, string k) { int n; return m.TryGetValue(k, out n) ? n : 0; }
+
+            /// <summary>The host's copy of the walk-up order used the object (counted, and announced either way, so the
+            /// joined copies' counts stay the host's). True: a fallback already used it (skip; it is that use's arrival).</summary>
+            public bool Arrival(string tag, string user)
+            {
+                string k = KeyOf(tag, user);
+                if (_arrivals.Count >= 256) { _arrivals.Clear(); _covered.Clear(); }
+                int a = Get(_arrivals, k) + 1;
+                _arrivals[k] = a;
+                int f = Get(_fallbacks, k);
+                if (f <= 0) return false;
+                if (f == 1) _fallbacks.Remove(k); else _fallbacks[k] = f - 1;
+                _covered[k] = a;   // this arrival is the fallback's use: no later fallback stands for it
+                return true;
+            }
+
+            /// <summary>A fallback request; heard: the joined copy's count (<see cref="HeardField"/>). True: an arrival it had not heard already used it (skip).</summary>
+            public bool Fallback(string tag, string user, int heard)
+            {
+                string k = KeyOf(tag, user);
+                int upTo = Math.Max(heard, Get(_covered, k));   // arrivals the joined copy heard, or a skipped fallback already stood for
+                if (Get(_arrivals, k) > upTo) { _covered[k] = upTo + 1; return true; }
+                if (_fallbacks.Count >= 256) _fallbacks.Clear();
+                _fallbacks[k] = Get(_fallbacks, k) + 1;
+                return false;
+            }
+
+            public void Clear() { _arrivals.Clear(); _covered.Clear(); _fallbacks.Clear(); }
         }
 
         /// <summary>The joined player's log line for a use the host runs.</summary>

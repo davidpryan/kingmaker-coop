@@ -817,6 +817,9 @@ namespace KingmakerCoop
         double _standinTickAt = -1000;
         int _standinWanted = -1;   // client: the stand-in this player named (-1: the host), sent again in each session once that player is in it
         bool _standinSent;
+        // Third review pass: ids restart each session and change on a rejoin, so the stand-in is also kept by name and
+        // found again by it (one present player of that name; none or two: not sent, the host stands in).
+        string _standinWantedName;
         /// <summary>Host: grants made and taken back by the stand-in rule.</summary>
         public int StandinGrants { get; private set; }
         public int StandinReturns { get; private set; }
@@ -841,12 +844,27 @@ namespace KingmakerCoop
             {
                 if (to == LocalId) return "you cannot stand in for yourself";
                 _standinWanted = to;
+                _standinWantedName = to >= 0 ? Players.Where(p => p.Id == to).Select(p => p.Name).FirstOrDefault() : null;
                 _standinSent = _welcomed;
                 if (_welcomed) SendGame(Standin.Topic, Standin.Ask(to));
                 return null;
             }
             if (Mode != SessionMode.Host) return "not in a session";
             return OnStandinAsk(player, to);
+        }
+
+        /// <summary>Client: the named stand-in is in this session; <see cref="_standinWanted"/> is set to their id here
+        /// (found by name when one was known: an id from another session, or from before their rejoin, can be someone else).</summary>
+        bool StandinFound()
+        {
+            if (_standinWantedName != null)
+            {
+                var same = Players.Where(p => p.Id != LocalId && p.Name == _standinWantedName).ToList();
+                if (same.Count != 1) return false;
+                _standinWanted = same[0].Id;
+                return true;
+            }
+            return _standinWanted != LocalId && Players.Any(p => p.Id == _standinWanted);
         }
 
         string OnStandinAsk(int owner, int to)
@@ -2591,7 +2609,7 @@ namespace KingmakerCoop
                     // so keep it. Clearing it made a player's own characters count as the host's for every save (#42).
                     if (m.Party.Count > 0) { Party = m.Party; _entities.ClearOwners(); }
                     foreach (var s in m.Party) _entities.SetOwner(s.UnitId, s.OwnerId);
-                    if (_standinWanted >= 0 && !_standinSent && _standinWanted != LocalId && Players.Any(p => p.Id == _standinWanted)) { _standinSent = true; SendGame(Standin.Topic, Standin.Ask(_standinWanted)); }   // thread "standin"
+                    if (_standinWanted >= 0 && !_standinSent && StandinFound()) { _standinSent = true; SendGame(Standin.Topic, Standin.Ask(_standinWanted)); }   // thread "standin"
                     _game.Log("Party: " + string.Join(", ", m.Party.Select(s => s.Name + "=" + PlayerName(s.OwnerId)).ToArray()));
                     break;
 

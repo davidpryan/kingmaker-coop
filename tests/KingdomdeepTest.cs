@@ -26,9 +26,21 @@ static class KingdomdeepTest
     public static int Run()
     {
         failed = 0;
-        try { Tokens(); DeepPart(); BotLine(); Patch(); }
+        try { Tokens(); DeepPart(); BotLine(); Patch(); ArtisanDay(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         return failed;
+    }
+
+    /// <summary>Third review pass: a production day on the host (started-on, count, turns without masterpiece move) does
+    /// not change the compared artisan line; a story change (building, tier, masterpiece) does.</summary>
+    static void ArtisanDay()
+    {
+        string before = Kingdomdeep.ArtisanLine("Smith", "Oleg", true, "100", false, false, 3, 10, 17, 0, false);
+        string after = Kingdomdeep.ArtisanLine("Smith", "Oleg", true, "100", false, false, 4, 17, 24, 1, false);
+        Check(before == after, "artisans: a production day does not change the compared line (" + before + ")");
+        Check(before != Kingdomdeep.ArtisanLine("Smith", "Oleg", true, "110", false, false, 3, 10, 17, 0, false), "artisans: a tier unlocked does");
+        Check(before != Kingdomdeep.ArtisanLine("Smith", "Oleg", true, "100", true, false, 3, 10, 17, 0, false), "artisans: a masterpiece unlocked does");
+        Check(Kingdomdeep.ArtisanLine("Smith", "Oleg", true, "100", false, false, 3, 10, 17, 2, true).Contains(":p10-17:n2"), "artisans: the bot's full line keeps the production fields");
     }
 
     static void Tokens()

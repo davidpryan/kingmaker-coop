@@ -18,7 +18,7 @@ static class AttackwaitTest
 
     public static int Run()
     {
-        try { Rule(); Delay(); Ready(); Extra(false); Extra(true); Lag(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
+        try { Rule(); Pause(); Delay(); Ready(); Extra(false); Extra(true); Lag(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "ATTACKWAIT PASSED" : "ATTACKWAIT: " + failed + " FAILED");
         return failed;
@@ -31,7 +31,7 @@ static class AttackwaitTest
         Check(!w.Hold(a, true, 0) && w.Swings == 0, "result already there: the swing acts at once, nothing counted");
         Check(w.Hold(a, false, 1.0) && w.Hold(a, false, 1.2) && w.Waiting == 1 && w.Swings == 1 && w.Frames == 2, "no result: held frame after frame, one swing counted once");
         Check(!w.Hold(a, true, 1.4) && w.Released == 1 && w.Waiting == 0 && Math.Abs(w.LongestSeconds - 0.4) < 1e-9, "the result comes: the swing acts, the wait is counted (0.4 s)");
-        Check(w.Hold(b, false, 5.0) && w.Hold(b, false, 6.4) && !w.Hold(b, false, 6.5) && w.TimedOut == 1 && w.Waiting == 0, "no result for 1.5 s: the swing acts anyway (timed out, counted)");
+        Check(HeldUntil(w, b, 5.0, 6.4) && !w.Hold(b, false, 6.5) && w.TimedOut == 1 && w.Waiting == 0, "no result for 1.5 s: the swing acts anyway (timed out, counted)");
         Check(w.Hold(b, false, 7.0) && w.Swings == 3, "the same command asked again after its wait starts a new wait");
         Check(!w.Hold(null, false, 0), "no command: never held");
         w.Clear(); Check(w.Waiting == 0, "clear");
@@ -44,6 +44,25 @@ static class AttackwaitTest
         Check(!late.Hold(c, false, 10 + AttackWait.MaxSeconds * 5) || late.Waiting == 1, "an entry that is far older than the wait starts afresh instead of timing out at once");
     }
 
+    /// <summary>Asks every 0.05 s (frames) from <paramref name="from"/> to <paramref name="to"/>: true when every ask held.</summary>
+    static bool HeldUntil(AttackWait w, object x, double from, double to)
+    {
+        bool all = true;
+        for (double t = from; t <= to + 1e-9; t += 0.05) all &= w.Hold(x, false, t);
+        return all;
+    }
+
+    /// <summary>Third review pass: a pause (no asks: the game does not tick the command) does not count towards the wait.</summary>
+    static void Pause()
+    {
+        var w = new AttackWait(); var x = new object();
+        Check(HeldUntil(w, x, 0, 0.5), "pause: held before the pause");
+        Check(w.Hold(x, false, 3.5) && HeldUntil(w, x, 3.55, 4.45), "pause: a 3 s pause after 0.5 s of waiting does not time the swing out");
+        Check(!w.Hold(x, false, 4.55) && w.TimedOut == 1, "pause: the wait ends 1.5 s of running time after it began");
+        var y = new object();
+        Check(HeldUntil(w, y, 10, 10.5) && !w.Hold(y, true, 14) && w.Released == 1 && w.LongestSeconds < 1.0, "pause: the host's result after the pause releases the swing; the pause is not counted as waiting");
+    }
+
     /// <summary>The delay counter (mod-lag run, 2026-12-08, could not report the wait): every swing that asked, the seconds waited, the means.</summary>
     static void Delay()
     {
@@ -52,13 +71,13 @@ static class AttackwaitTest
         var m0 = new Dictionary<string, double>(); w.Metrics(m0);
         Check(m0["atkwait.swings"] == 0 && m0["atkwait.mean_ms"] == 0 && m0["atkwait.meanheld_ms"] == 0, "delay: no swing, every counter 0 and no division by zero");
         w.Hold(a, true, 0.0);                                         // result already there: no delay
-        w.Hold(b, false, 1.0); w.Hold(b, false, 1.1); w.Hold(b, true, 1.2);   // held 0.2 s, released
-        w.Hold(c, false, 2.0); w.Hold(c, false, 3.4); w.Hold(c, false, 3.6);  // held until the wait ran out (1.6 s)
+        HeldUntil(w, b, 1.0, 1.25); w.Hold(b, true, 1.3);              // held 0.3 s, released
+        HeldUntil(w, c, 2.0, 3.45); w.Hold(c, false, 3.5);             // asked each frame until the wait ran out (1.5 s; gaps over PauseGap would be a pause)
         Check(w.Immediate == 1 && w.Asked == 3 && w.Swings == 2 && w.Released == 1 && w.TimedOut == 1, "delay: one swing at once, one released, one timed out (" + w.Report() + ")");
         Check(Math.Abs(w.HeldSeconds - 1.8) < 1e-9, "delay: the waits add up, timed-out ones included (" + w.HeldSeconds + " s)");
         var m = new Dictionary<string, double>(); w.Metrics(m);
         Check(m["atkwait.swings"] == 3 && m["atkwait.held"] == 2 && m["atkwait.timedout"] == 1 && Math.Abs(m["atkwait.wait_s"] - 1.8) < 1e-9, "delay: METRICS counters");
-        Check(m["atkwait.mean_ms"] == 600 && m["atkwait.meanheld_ms"] == 900 && m["atkwait.longest_ms"] == 200, "delay: METRICS levels (mean per swing 600 ms, per held swing 900 ms, longest released 200 ms)");
+        Check(m["atkwait.mean_ms"] == 600 && m["atkwait.meanheld_ms"] == 900 && Math.Abs(m["atkwait.longest_ms"] - 300) < 1e-6, "delay: METRICS levels (mean per swing 600 ms, per held swing 900 ms, longest released 300 ms)");
         Check(SoakReport.IsLevel("atkwait.mean_ms") && SoakReport.IsLevel("atkwait.longest_ms") && !SoakReport.IsLevel("atkwait.wait_s") && !SoakReport.IsLevel("atkwait.swings"), "delay: the _ms keys are levels, the rest per-minute counters");
         Check(w.Report().Contains("delay mean 600 ms per swing"), "delay: the bot's attack-state line shows the mean");
     }
@@ -183,7 +202,7 @@ static class AttackwaitTest
     {
         var w = new AttackWait { Limit = 3.0 };
         var a = new object();
-        Check(w.Hold(a, false, 0) && w.Hold(a, false, 2.0) && !w.Hold(a, false, 3.0) && w.TimedOut == 1, "a longer limit (slow link) holds past 1.5 s and lets go at the limit");
+        Check(HeldUntil(w, a, 0, 2.95) && !w.Hold(a, false, 3.0) && w.TimedOut == 1, "a longer limit (slow link) holds past 1.5 s and lets go at the limit");
         var r = new LifeRig(seed: 5, net: NetProfile.All.Last());
         bool joined = r.Until(() => r.C.Welcomed, 30);
         r.Step(5);

@@ -161,24 +161,49 @@ static class ScenesetsTest {
         var host = new Scenesets();
         var c = new Scenesets();
         c.OnMessage(host.HostTick(0, "Village", new[] { "Village_Before" }, new[] { "Village_After" }, new string[0], 2), 0);
+        c.Entered("Village");
         // 100 s later the story step runs: this copy reloads first; its own flags now pick Village_After.
         Check(c.LocalReload("Village", 100), "a reload in the host's area with an old host list marks the list stale");
         Check(c.Decide("Village_Before", false, false) == false && c.Decide("Village_After", true, false) == true,
             "while stale the copy keeps its own picks (not the host's old list)");
         Check(c.Waiting(110), "and the comparison (and the save ask) waits for the host's new list");
-        // The host reloads 20 s later (past the old 15 s settle) and sends version 2.
+        // A host list that changed for another reason before the host's own reload does not end the wait.
+        c.OnMessage(host.HostTick(112, "Village", new[] { "Village_Before", "Village_Extra" }, new[] { "Village_After" }, new string[0], 2), 112);
+        Check(c.Stale, "a newer list from before the host's reload (r unchanged) keeps the stale state");
+        // The host reloads 20 s later (past the old 15 s settle) and sends its new list.
+        host.HostReload("Village");
         c.OnMessage(host.HostTick(120, "Village", new[] { "Village_After" }, new[] { "Village_Before" }, new string[0], 2), 120);
-        Check(!c.Stale && !c.Waiting(121), "the host's newer list ends the stale state");
+        Check(!c.Stale && !c.Waiting(121), "the host's list after its reload ends the stale state");
         Check(c.Differs("Village", new[] { "Village_After" }, null) == null, "the copy's own picks match the host's new list: nothing to ask");
         Check(c.Decide("Village_After", false, false), "after the new list, the host's picks are followed again");
 
-        // The host reloaded first: its new list is fresh, a reload here does not mark it stale.
-        Check(!c.LocalReload("Village", 122), "a host list that changed a moment ago is not stale");
+        // The host reloaded first: its list is after the reload, a reload here does not mark it stale.
+        host.HostReload("Village");
+        c.OnMessage(host.HostTick(121, "Village", new[] { "Village_After" }, new[] { "Village_Before" }, new string[0], 2), 121);
+        Check(!c.LocalReload("Village", 122), "a host list made after the host's own reload is not stale");
         Check(!c.LocalReload("Elsewhere", 300), "a reload in another area changes nothing");
 
-        // The host's list did not change with its reload (no new version is sent): after the wait the old list counts again.
+        // The host's list for the next reload never comes (lost, or the host is stuck): the wait is bounded.
         Check(c.LocalReload("Village", 300), "an old list is stale again at a later reload");
         Check(c.Waiting(300 + Scenesets.StaleWaitSeconds - 1) && !c.Waiting(300 + Scenesets.StaleWaitSeconds), "the wait is bounded");
         Check(!c.Stale && c.Decide("Village_After", false, false), "after the wait the host's list is followed again");
+        ReloadLate();
+    }
+
+    /// <summary>Third review pass M2: this copy reloads more than 5 s after the host's new list came (uneven loads):
+    /// the list is the host's after its reload and is followed, not taken for stale (which asked for a save after 60 s).</summary>
+    static void ReloadLate() {
+        var host = new Scenesets(); var c = new Scenesets();
+        host.HostReload("Village"); host.HostReload("Village");   // the host reloaded twice before this copy came
+        c.OnMessage(host.HostTick(0, "Village", new[] { "A" }, new[] { "B" }, new string[0], 2), 0);
+        c.Entered("Village");
+        host.HostReload("Village");
+        c.OnMessage(host.HostTick(1, "Village", new[] { "B" }, new[] { "A" }, new string[0], 2), 1);
+        Check(!c.LocalReload("Village", 9) && !c.Stale && c.Decide("B", false, false), "late: a reload 8 s after the host's new list follows that list");
+        Check(c.LocalReload("Village", 30) && c.Stale, "late: the next reload here before the host's is stale again");
+        var old = new Scenesets();   // a host without the count: the time rule as before
+        var m = host.HostTick(40, "Village", new[] { "A" }, new[] { "B" }, new string[0], 3); m.Remove("r");
+        old.OnMessage(m, 40);
+        Check(!old.LocalReload("Village", 42) && old.LocalReload("Village", 60), "no count from the host: the 5 s rule as before");
     }
 }

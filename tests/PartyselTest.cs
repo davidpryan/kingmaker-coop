@@ -22,13 +22,14 @@ static class PartyselTest
         host.ScreenClosed();
         Dictionary<string, string> done = host.MarkDone(Partyask.MakeDone(new[] { "a", "b" }));
         Check(done.ContainsKey(Partysel.FinishField) && done[Partysel.FinishField] == "1" && done["party"] == "a,b", "the host's done after a story screen carries the finish mark and the whole party");
-        Check(!host.MarkDone(Partyask.MakeDone(new[] { "a" })).ContainsKey(Partysel.FinishField), "the mark goes on one done only");
+        Check(host.MarkDone(Partyask.MakeDone(new[] { "a" }))[Partysel.FinishField] == "0", "the mark goes on one done only (the next says 0)");
+        Check(!host.MarkDone(Partyask.MakeDone(new[] { "a" }), false).ContainsKey(Partysel.FinishField), "a host with the switch off sends no field");
         host.HostConfirmed();   // the player's own party screen, no story action before it
-        Check(!host.MarkDone(Partyask.MakeDone(new[] { "a" })).ContainsKey(Partysel.FinishField), "a party screen the story did not open sends no finish mark");
+        Check(host.MarkDone(Partyask.MakeDone(new[] { "a" }))[Partysel.FinishField] == "0", "a party screen the story did not open sends finish=0");
         host.HostStoryScreen();
         host.ScreenClosed();    // closed without a pick
         host.HostConfirmed();
-        Check(!host.MarkDone(null).ContainsKey(Partysel.FinishField), "a story screen closed without a pick leaves no mark for a later change");
+        Check(host.MarkDone(null)[Partysel.FinishField] == "0", "a story screen closed without a pick leaves no mark for a later change");
         Check(host.HostStory == 2, "the host counts its story screens");
 
         // Joined copy: skipped, then the host's done comes.
@@ -40,6 +41,13 @@ static class PartyselTest
         Check(!joined.OnDone(new Dictionary<string, string> { { "party", "a" } }, 300), "a later unmarked done (the host's own party screen) runs no finish");
         Check(joined.OnDone(new Dictionary<string, string> { { "party", "a" }, { Partysel.FinishField, "1" } }, 400),
             "a marked done runs the finish even where the story list never ran (a list that ran on the host only)");
+
+        // Review 3rd pass M (688): the host closed its story screen without a pick, then recruits within the wait; its
+        // done says finish=0, so the waiting joined copy brings nobody into play (the host's party stays out there).
+        var waiting = new Partysel();
+        waiting.Skip(0);
+        Check(!waiting.OnDone(new Dictionary<string, string> { { "party", "a" }, { Partysel.FinishField, "0" } }, 30) && !waiting.Waiting(31) && waiting.Finished == 0,
+            "a done the host says is not from its story screen ends the wait without the finish");
 
         // Joined copy: the host closed its screen without a pick (or partyask is off): the wait runs out once.
         var lone = new Partysel();
