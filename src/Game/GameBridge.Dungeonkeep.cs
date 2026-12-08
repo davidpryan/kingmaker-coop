@@ -34,8 +34,11 @@ namespace KingmakerCoop
     // traps (with their DCs) and loot; "skip:" outside a dungeon stage. "dungeon-deeper" (any copy): runs the game's own
     // go-deeper action here, as a conversation would on every copy; on a joined copy the scripttravel prefix leaves it to
     // the host. Changes the story (a stage deeper, experience): for a test copy's dungeon save only.
-    public partial class GameBridge
+    public partial class GameBridge : Dungeonkeep.IDungeonStageGame
     {
+        /// <summary>The host's stage from the travel note (set by the session before FollowHost), -1 when none came.</summary>
+        public int HostDungeonStage { get; set; } = -1;
+
 #if !COOP_STUBS
         int _dungeonFollowsRefused, _dungeonOwnStages;
 
@@ -48,7 +51,8 @@ namespace KingmakerCoop
             if (stage == null) return false;
             Game game = Game.Instance;
             var state = game != null && game.Player != null ? game.Player.DungeonState : null;
-            bool made = state != null && state.StageArea == stage;
+            // Review 2026-12-08: the DLC uses one area for several stages, so the stage number must be the host's too.
+            bool made = state != null && Dungeonkeep.MadeHere(state.StageArea == stage, state.Stage, HostDungeonStage);
             Dungeonkeep.Decision d = Dungeonkeep.Follow(true, made, FeatureSwitches.On(FeatureSwitches.DungeonKeep));
             string line = Dungeonkeep.Line(d, stage.name);
             if (line != null) Log("Co-op: " + line);
@@ -57,6 +61,17 @@ namespace KingmakerCoop
             _dungeonFollowsRefused++;
             why = "it is a dungeon stage this copy has not made; the host's save brings the host's";
             return true;
+        }
+
+        /// <summary>This copy's stage while it is in a dungeon stage area, else -1 (sent by the host with the travel note).</summary>
+        public int DungeonStage
+        {
+            get
+            {
+                Game game = Game.Instance;
+                if (game == null || game.Player == null || game.Player.DungeonState == null) return -1;
+                return game.CurrentlyLoadedArea is Kingmaker.Dungeon.Blueprints.BlueprintDungeonArea ? game.Player.DungeonState.Stage : -1;
+            }
         }
 
         string DungeonkeepBotAction(string[] w, Session session)
@@ -114,6 +129,7 @@ namespace KingmakerCoop
             return "ok: " + Dungeonkeep.Fingerprint(state.Stage, area.name, seed, units, objects, traps, loot) + " made-here " + (made ? "yes" : "no") + "; " + stats;
         }
 #else
+        public int DungeonStage { get { return -1; } }
         string DungeonkeepBotAction(string[] w, Session session) { return null; }
 #endif
     }

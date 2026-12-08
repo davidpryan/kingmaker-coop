@@ -13,3 +13,8 @@
 - Not changed: the pack-death loot / vendor slots of `UnitPartEndlessDungeon` (unseeded, runs on the joined copy).
 - Tests: whole suite with COOP_TEST_PORT_OFFSET=6000 (result in the commit message); real build with coretypes: ok.
   Never run in the game.
+
+Review follow-up (same day): "made here" compared only the stage's area, but the DLC uses one area for several stages.
+A stage now counts as made here only when the area AND the stage number are the host's; the host sends its stage with
+the travel note ("stage", from the optional `Dungeonkeep.IDungeonStageGame`), and an unknown host stage is never taken
+as made here. Twin `dungeonkeep_area_only` caught; LifeTest checks the stage reaches the client's game. Not run in the game.

@@ -10,7 +10,7 @@ static class DungeonkeepTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[dungeonkeep] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Decide(); Lines(); Print(); Switch(); }
+        try { Decide(); Stage(); Lines(); Print(); Switch(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "DUNGEONKEEP PASSED" : "DUNGEONKEEP: " + failed + " FAILED");
         return failed;
@@ -23,6 +23,16 @@ static class DungeonkeepTest {
         Check(Dungeonkeep.Follow(true, false, true) == Dungeonkeep.Decision.Refuse, "switch on: a stage this copy has not made is not followed into (it would roll its own traps, chests and loot)");
         Check(Dungeonkeep.Follow(true, true, true) == D, "a stage already in this copy's state (StageArea is that area, from the host's save) is followed: loading it makes nothing new");
         Check(Dungeonkeep.Follow(true, false, false) == Dungeonkeep.Decision.FollowOwnStage, "switch off: followed, and said to be this copy's own stage");
+    }
+
+    static void Stage()
+    {
+        Check(Dungeonkeep.MadeHere(true, 4, 4), "the stage area and the stage number are the host's: made here");
+        Check(!Dungeonkeep.MadeHere(true, 3, 4), "review 2026-12-08: the same area as an earlier stage of this copy's, but the host is a stage deeper: not made here (the DLC reuses areas across stages)");
+        Check(!Dungeonkeep.MadeHere(true, 4, -1), "the host's stage not known (an older host): never taken as made here");
+        Check(!Dungeonkeep.MadeHere(false, 4, 4), "another area: not made here");
+        Check(Dungeonkeep.ParseStage("12") == 12 && Dungeonkeep.ParseStage("0") == 0, "the travel note's stage is read");
+        Check(Dungeonkeep.ParseStage(null) == -1 && Dungeonkeep.ParseStage("") == -1 && Dungeonkeep.ParseStage("-2") == -1 && Dungeonkeep.ParseStage("x") == -1 && Dungeonkeep.ParseStage("1234567") == -1, "a missing, negative, odd or overlong stage is -1");
     }
 
     static void Lines()

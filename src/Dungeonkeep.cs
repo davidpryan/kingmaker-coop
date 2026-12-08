@@ -28,6 +28,35 @@ namespace KingmakerCoop
         /// in this copy's state from an earlier host save, so loading it makes nothing new).</summary>
         public enum Decision { Follow, Refuse, FollowOwnStage }
 
+        /// <summary>Review 2026-12-08: the DLC uses the same area for more than one stage, so StageArea alone does not say
+        /// the stage in this copy's state is the host's. Made here only when StageArea is that area AND this copy's stage
+        /// number is the host's (sent with the travel note, <see cref="IDungeonStageGame"/>); a host stage that is not
+        /// known (-1: an older host, or the host is not in a stage) is never taken as made here.</summary>
+        public static bool MadeHere(bool stageAreaIsThis, int hereStage, int hostStage)
+        {
+#if COOP_MUT
+            if (Mut.On("dungeonkeep_area_only")) return stageAreaIsThis;
+#endif
+            return stageAreaIsThis && hostStage >= 0 && hereStage == hostStage;
+        }
+
+        /// <summary>A game that knows the dungeon stage: the host sends its stage with the travel note, a joined copy is
+        /// told the host's before it follows. Optional: a game without it sends nothing and gets -1.</summary>
+        public interface IDungeonStageGame
+        {
+            /// <summary>This copy's PlayerDungeonState.Stage while it is in a dungeon stage area; -1 elsewhere.</summary>
+            int DungeonStage { get; }
+            /// <summary>Set by the session just before FollowHost: the host's stage from the travel note, -1 when none came.</summary>
+            int HostDungeonStage { get; set; }
+        }
+
+        /// <summary>The travel note's "stage" value: a whole number 0 or more, else -1.</summary>
+        public static int ParseStage(string v)
+        {
+            int n;
+            return !string.IsNullOrEmpty(v) && v.Length <= 6 && int.TryParse(v, System.Globalization.NumberStyles.None, CultureInfo.InvariantCulture, out n) ? n : -1;
+        }
+
         public static Decision Follow(bool intoStage, bool madeHere, bool on)
         {
             if (!intoStage || madeHere) return Decision.Follow;
