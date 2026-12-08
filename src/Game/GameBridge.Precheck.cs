@@ -55,6 +55,8 @@ namespace KingmakerCoop
         public static string PrecheckModFolder;
 
         PrecheckExchange _precheck;
+        PrecheckAuto _precheckAuto;   // switch "precheckauto" (src/Precheckauto.cs)
+        bool _precheckAutoBot;
         Session _precheckSession;
         string _precheckBuild;
         string _precheckFile = "";
@@ -69,6 +71,12 @@ namespace KingmakerCoop
                 {
                     _precheckSession = Session;
                     _precheck = new PrecheckExchange(Session, () => Time.realtimeSinceStartup) { LocalFacts = PrecheckFacts, Finished = PrecheckFinished };
+                    PrecheckExchange made = _precheck;
+                    _precheckAuto = new PrecheckAuto(Session, () => made, () => Time.realtimeSinceStartup)
+                    {
+                        Allowed = () => _precheckAutoBot || !BotspawnBotIsRunning(),   // a test bot run: only when its script asks (precheck-auto on)
+                        Log = line => Log(line)
+                    };
                 }
                 return _precheck;
             }
@@ -97,6 +105,7 @@ namespace KingmakerCoop
         void PrecheckTick()
         {
             if (_precheck != null && _precheck.Running) _precheck.Tick();
+            if (Session != null && Session.Mode == SessionMode.Host) { PrecheckExchange x = PrecheckNow; if (x != null && _precheckAuto != null) _precheckAuto.Tick(); }
         }
 
         /// <summary>
@@ -370,6 +379,7 @@ namespace KingmakerCoop
             }
             catch (Exception ex) { Once("precheck-write", "Co-op: could not write the check's result: " + ex.Message); }
             Log("Co-op: check before playing: " + x.Summary + (where == "" ? "" : " (" + where + ")"));
+            if (_precheckAuto != null && x == _precheck) _precheckAuto.OnFinished(x);   // switch "precheckauto": an automatic run's problems go to the window
         }
 
         /// <summary>From SaveLogs: the newest results of "Check before playing" go into the zip.</summary>
@@ -406,6 +416,24 @@ namespace KingmakerCoop
             }
             PrecheckExchange x = PrecheckNow;
             if (x == null) return "fail: no session object";
+            if (w[0] == "precheck-auto")
+            {
+                // Switch "precheckauto": "on" lets the host run the check by itself during a bot run (off by default
+                // there), "off" stops it again; "precheck-auto" alone or "precheck-auto expect <n>" reports the counts.
+                string a = w.Length > 1 ? w[1] : "";
+                if (a == "on" || a == "off") { _precheckAutoBot = a == "on"; return "ok: automatic check during bot runs " + a; }
+                PrecheckAuto pa = _precheckAuto;
+                int runs = pa == null ? 0 : pa.Runs, results = pa == null ? 0 : pa.Results;
+                string state = "runs " + runs + ", results " + results + ", last notice: " + (pa == null || pa.LastNotice == "" ? "(none)" : pa.LastNotice);
+                if (a == "expect")
+                {
+                    int want;
+                    if (w.Length < 3 || !int.TryParse(w[2], out want)) return "fail: precheck-auto expect <results at least>";
+                    if (x.Running) return "fail: a check is still running (" + state + ")";
+                    return results >= want ? "ok: " + state : "fail: " + state;
+                }
+                return "ok: " + state;
+            }
             if (w[0] == "precheck")
             {
                 if (!x.Start(true)) return "fail: a check is already running";
