@@ -50,7 +50,7 @@ namespace KingmakerCoop
                 int eq = part.IndexOf('=');
                 if (eq <= 0) continue;
                 string k = part.Substring(0, eq).Trim(), v = part.Substring(eq + 1).Trim();
-                if (k.Length > 20 || v.Length > 400 || d.ContainsKey(k)) continue;
+                if (k.Length > 20 || v.Length > 4000 || d.ContainsKey(k)) continue;   // audit 2026-12-08 A2: was 400, too short for the switch list
                 d[k] = v;
             }
             return d;

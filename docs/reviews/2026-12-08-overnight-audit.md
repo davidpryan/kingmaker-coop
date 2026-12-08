@@ -88,6 +88,15 @@ gives each peer its own budget, and the real limit is the slowest recipient (P10
 4. **A7/A8**: approve the pure file move of the classes at the end of `Session.cs` for a quiet window, and later the
    self-registering chains (needs `Hooks` to become partial)?
 
-## 7. Small pull requests opened with this audit
+## 7. Done in the pull request that adds this page
 
-Listed in this audit's pull request description; each ran the whole suite on its own.
+- **A2**: the both-copies switch list is read up to 4000 characters (`Session.BothSwitchesMaxLength`, `JoinCheck.Decode`),
+  with a check that the list stays under a quarter of that.
+- **A4**: `storybox` is marked `.MustMatch()` (and added to the list `RunBothSwitches` guards).
+- **R1**: a tracked request whose host handler threw is answered `ok=0` with the reason `Session.HandlerFailedWhy`, so
+  the asker sees a refusal line; a fake-game check in `RequestAcks` throws from the handler.
+- **T1**: the runner prints one `info [suites] slowest:` line. First reading (cloud container, whole suite, 587 s of
+  suite time): **P2PTest 194 s** (a third of the whole run), BotTest 59, LagTest 50, FuzzTest 33, WiringTest 26,
+  AutobackupTest 25, RescueTest 21, TimeTest 20, LanesTest 17. P2PTest is the first place to look for T4/T5.
+
+Whole suite on this branch: 6791 ok, 0 failed (`tools/test-quiet.sh`, 664 s). Nothing here has run in the game.

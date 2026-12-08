@@ -2308,8 +2308,9 @@ namespace KingmakerCoop
                     if (m.Text == Records.KeyTopic) { _recHost.ForceKey(player.Id); break; }
                     if (VerbGate(player, m.Text, m.Values)) break;   // step S3: a request about a character the asker does not control
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
-                    try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
-                    AckRequest(player.Id, m.Values);   // #430 step 4
+                    string handlerFailed = null;
+                    try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { handlerFailed = HandlerFailedWhy; _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
+                    AckRequest(player.Id, m.Values, handlerFailed);   // #430 step 4; audit R1: a handler that threw is answered as refused, not done
                     break;
 
                 case MsgType.Ready:
@@ -3184,6 +3185,8 @@ namespace KingmakerCoop
         // again when one changes) and warns when the other's differ. Report only: nothing is switched for the player.
 
         public const string SwitchesTopic = "session.switches";
+        /// <summary>Audit 2026-12-08 A2: the longest both-copies list read (was 400, half of it already used by 20 names; a longer list was dropped without a word).</summary>
+        public const int BothSwitchesMaxLength = 4000;
         /// <summary>#394: this copy's both-copies switches that are on (FeatureSwitches.BothCopiesState; tests give each session its own).</summary>
         public Func<string> BothSwitchesState = FeatureSwitches.BothCopiesState;
         /// <summary>#394: the newest line about a difference ("" when none now), and a counter the game layer shows each new one by.</summary>
@@ -3222,7 +3225,7 @@ namespace KingmakerCoop
         void OnBothSwitches(int from, string who, Dictionary<string, string> v)
         {
             string theirs;
-            if (v == null || !v.TryGetValue("on", out theirs) || string.IsNullOrEmpty(theirs) || theirs.Length > 400) return;
+            if (v == null || !v.TryGetValue("on", out theirs) || string.IsNullOrEmpty(theirs) || theirs.Length > BothSwitchesMaxLength) return;
             _bothTheirs[from] = theirs;
             BothSwitchesWarn(who, theirs);
         }
@@ -4527,9 +4530,10 @@ namespace KingmakerCoop
         /// <summary>Host, still not in a game after the hold time: the request goes to the game layer, whose handler refuses it.</summary>
         void HeldRequestToGame(HeldWhileSaving h)
         {
+            string handlerFailed = null;
             try { _game.OnGameMessage(h.Msg.Text, h.Msg.Values, h.PlayerId); }
-            catch (Exception ex) { _game.Log("Game message '" + h.Msg.Text + "' from " + PlayerName(h.PlayerId) + " failed: " + ex); }
-            AckRequest(h.PlayerId, h.Msg.Values);   // #430 step 4
+            catch (Exception ex) { handlerFailed = HandlerFailedWhy; _game.Log("Game message '" + h.Msg.Text + "' from " + PlayerName(h.PlayerId) + " failed: " + ex); }
+            AckRequest(h.PlayerId, h.Msg.Values, handlerFailed);   // #430 step 4; audit R1
         }
 
         /// <summary>
@@ -4546,11 +4550,15 @@ namespace KingmakerCoop
             SendGameTo(playerId, Hostask.HeldTopic, note);
         }
 
-        void AckRequest(int playerId, Dictionary<string, string> values)
+        /// <summary>Audit 2026-12-08 R1: the reason a tracked request is answered with when the host's handler threw, so the
+        /// asker sees "refused" instead of the request silently counting as done.</summary>
+        public const string HandlerFailedWhy = "failed on the host (see the host's log)";
+
+        void AckRequest(int playerId, Dictionary<string, string> values, string why = null)
         {
             if (Mode != SessionMode.Host || values == null || !values.ContainsKey(Hostask.KeyField) || !values.ContainsKey(Hostask.ReqField)) return;
             if (BotMuteAcks) return;   // test bot: a host that never answers
-            var ack = Hostask.MakeAnswer(values, null);
+            var ack = Hostask.MakeAnswer(values, why);
             ack[Partyask.ForField] = playerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             SendGameTo(playerId, Hostask.AckTopic, ack);
         }
@@ -10785,7 +10793,7 @@ namespace KingmakerCoop
             O(RoundsaveHost, "Host rolls per-round saves", "client", "your copy rolls no save of its own for conditions that end on a save each round (Hold Person) or kill on a failed one; the host's result reaches you with its corrections, so a held unit stays held on your screen until the host's save frees it; off: your copy rolls its own each round against the wrong DC and the unit flickers free; never run in the game yet"),
             O(SaveBuffHost, "Host decides buffs from saving throws", "client", "when a spell, an area's round or an on-hit effect gives or takes a condition by a saving throw (Sleep, Color Spray, Glitterdust, Web) your copy does not apply the result of its own dice: the buff comes from the host's game with its corrections a moment later, so a unit is never asleep on your screen only; the same for buffs a spell gives by a random pick (a random branch, random targets) or by a skill check (a spell's skill-check branch, Demoralize's Shaken): your copy leaves them to the host instead of putting them on its own pick; off: your copy applies its own result and the host's list corrects it half a second later; never run in the game yet"),
             O(QuestClock, "Quest deadlines from the host", "client", "your copy runs no quest deadlines of its own (an objective failing when its days run out, a timed story trigger): the host's copy runs them, its quest states are copied in place and the rest comes with its save; off: each copy runs its own deadlines on its own clock (one can fail on your copy only); never run in the game yet"),
-            O(StoryBox, "Story questions answered by the host", "both", "a story question in a message box (a yes/no box from a conversation, cutscene or area script, the kingdom's 'spend time' box) is answered by the host: your copy shows the question as a line and does what the host chose when its answer comes; needs it on on both copies; off: each player answers their own box and each copy runs its own branch (the kingdom's 'spend time' answer never runs a kingdom day on your copy either way); never run in the game yet"),
+            O(StoryBox, "Story questions answered by the host", "both", "a story question in a message box (a yes/no box from a conversation, cutscene or area script, the kingdom's 'spend time' box) is answered by the host: your copy shows the question as a line and does what the host chose when its answer comes; needs it on on both copies; off: each player answers their own box and each copy runs its own branch (the kingdom's 'spend time' answer never runs a kingdom day on your copy either way); never run in the game yet").MustMatch(),
             O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),
             O(SkipAutosave, "No game autosaves on a joined copy", "client", "your copy skips the game's own autosaves while joined (after story scenes, on area changes, after level-ups, rests and kingdom days): no hitch and no co-op autosaves in your own save list; the host's saves are the ones that count; your quicksaves and manual saves are kept; off: the game autosaves on your copy as it would alone"),
             O(PartyAsk, "Party screen asks the host", "both", "confirming the party screen on your copy changes nothing there: it asks the host, and the party changes on your copy when the host's party comes back (one round trip later); a party the host does not take leaves yours as it was, with a line saying why; every party change the host makes, its own or yours, is sent to every copy, so none of them loads the host's save for it; needs it on on both copies; off: your pick is made at once and put back if the host refuses (partyundo), and the host's own changes reach you by its save; never run in the game yet").MustMatch(),

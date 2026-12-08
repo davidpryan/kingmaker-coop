@@ -107,7 +107,9 @@ class FakeGame : IGame, IBotGame {
     public Dictionary<string, string> Digest = new Dictionary<string, string> { { "gold", "100" }, { "party.Amiri.equip", "0=Greatsword" } };
     public Dictionary<string, string> Flags = new Dictionary<string, string> { { "f-intro", "1" } };
     public List<string> GameMessages = new List<string>();
-    public void OnGameMessage(string topic, Dictionary<string, string> v, int from) { GameMessages.Add(from + ":" + topic + ":" + string.Join(",", v.Select(k => k.Key + "=" + k.Value).ToArray())); }
+    /// <summary>Audit R1: a topic whose handler throws (after being recorded), as a failing game handler would.</summary>
+    public string ThrowOnTopic;
+    public void OnGameMessage(string topic, Dictionary<string, string> v, int from) { if (topic == ThrowOnTopic) { GameMessages.Add(from + ":" + topic + ":threw"); throw new InvalidOperationException("test: handler failed"); } GameMessages.Add(from + ":" + topic + ":" + string.Join(",", v.Select(k => k.Key + "=" + k.Value).ToArray())); }
     public int FlagReads;
     public Dictionary<string, string> GetFlags() { FlagReads++; return new Dictionary<string, string>(Flags); }
     public long FlagsSignature { get { return Flagsig.OfText(Flags); } }
@@ -911,12 +913,19 @@ static class Suites {
         int bad = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var all = Discover();
+        var took = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (Type t in all) {
             if (Only != null && !Only.Contains(t.Name)) continue;
             if (!seen.Add(t.Name)) { Console.WriteLine("FAIL [suites] " + t.Name + " was found twice"); bad++; continue; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try { bad += (int)RunOf(t).Invoke(null, null); }
             catch (TargetInvocationException ex) { Console.WriteLine("FAIL [suites] " + t.Name + " threw: " + ex.InnerException); bad++; }
+            took[t.Name] = clock.Elapsed.TotalSeconds;
         }
+        // audit 2026-12-08 T1: where the wall time goes, so the slow suites can be found (one line, slowest first)
+        if (took.Count > 0)
+            Console.WriteLine("info [suites] slowest: " + string.Join(", ", took.OrderByDescending(kv => kv.Value).Take(12).Select(kv => kv.Key + " " + kv.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s").ToArray())
+                + "; all " + took.Values.Sum().ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "s");
         if (Only == null) {
             foreach (string f in First) if (!seen.Contains(f)) { Console.WriteLine("FAIL [suites] Suites.First names '" + f + "', which is no suite"); bad++; }
             Console.WriteLine("info [suites] " + seen.Count + " suites ran after LoopbackTest's own checks");
@@ -1862,6 +1871,18 @@ static class JoinSaveTest
         foreach (string kv in aGot[0].Substring(aGot[0].IndexOf(Hostask.AckTopic + ":") + Hostask.AckTopic.Length + 1).Split(',')) { int eq = kv.IndexOf('='); if (eq > 0) ackValues[kv.Substring(0, eq)] = kv.Substring(eq + 1); }
         var o = table.OnAnswer(ackValues);
         Check(o.Verdict == Hostask.Verdict.Taken && table.Count == 0 && table.Expire(100).Count == 0, "#430 step 4: the ack ends the pending request, so no 'no answer' line follows (" + o + ")");
+        // audit 2026-12-08 R1: a handler that throws is answered as refused, so the asker is told instead of the request counting as done
+        r.HG.ThrowOnTopic = "exit";
+        var ask2 = table.Ask("exit", "the exit", 0, 20, new Dictionary<string, string> { { "name", "Oleg's gate" } });
+        a.SendGame("exit", ask2);
+        r.Step(2);
+        r.HG.ThrowOnTopic = null;
+        var aGot2 = r.Game[a].GameMessages.Where(x => x.Contains(":" + Hostask.AckTopic + ":")).ToList();
+        var ackValues2 = new Dictionary<string, string>();
+        if (aGot2.Count == 2) foreach (string kv in aGot2[1].Substring(aGot2[1].IndexOf(Hostask.AckTopic + ":") + Hostask.AckTopic.Length + 1).Split(',')) { int eq = kv.IndexOf('='); if (eq > 0) ackValues2[kv.Substring(0, eq)] = kv.Substring(eq + 1); }
+        var o2 = table.OnAnswer(ackValues2);
+        Check(aGot2.Count == 2 && o2.Verdict == Hostask.Verdict.Refused && (o2.Why ?? "") == Session.HandlerFailedWhy && table.Count == 0,
+            "audit R1: a request whose host handler threw is answered as refused with a reason, not as done (" + aGot2.Count + ", " + o2 + ")");
         r.Stop();
     }
 
@@ -2640,7 +2661,7 @@ static class PrecheckTest {
         // a list check, not a count: the switches marked .MustMatch() on their entry, each once, each a known opt-in, and at
         // least the eleven of 2026-12-02 (a new one needs only its mark; a lost mark fails here by name)
         string[] both = FeatureSwitches.BothCopies;
-        var bothKnown = new[] { "spellprepfix", "pronehost", "stealthhost", "confusionhost", "pithost", "mirrorhost", "partyask", "motion", "attackhost", "orderhost", "summonowner", "areahost", "areafollow" };
+        var bothKnown = new[] { "storybox", "spellprepfix", "pronehost", "stealthhost", "confusionhost", "pithost", "mirrorhost", "partyask", "motion", "attackhost", "orderhost", "summonowner", "areahost", "areafollow" };
         Check(both.Distinct(StringComparer.OrdinalIgnoreCase).Count() == both.Length && both.All(n => FeatureSwitches.Find(n) != null && FeatureSwitches.Find(n).OptIn && FeatureSwitches.Find(n).MustMatchOnAll),
             "bothsw: the both-copies switches are known opt-ins, each once, each marked on its own entry (" + string.Join(",", both) + ")");
         Check(bothKnown.All(n => both.Contains(n)), "bothsw: none of the eleven of 2026-12-02 lost its mark (partyask, motion #452, attackhost #369, orderhost and summonowner #436): missing "
@@ -2648,6 +2669,10 @@ static class PrecheckTest {
         // 2026-12-07: opt-ins are on by default, so every both-copies switch is on until someone switches it off
         string allBoth = string.Join(",", both.OrderBy(n => n, StringComparer.Ordinal).ToArray());
         Check(FeatureSwitches.BothCopiesState() == allBoth, "bothsw: all on by default (" + FeatureSwitches.BothCopiesState() + ")");
+        // audit 2026-12-08 A2: the list was dropped without a word past 400 characters; keep it well under the cap that is read
+        string longList = string.Join(",", Enumerable.Range(0, 120).Select(i => "switchname" + i).ToArray());
+        Check(allBoth.Length * 4 < Session.BothSwitchesMaxLength && JoinCheck.Decode(JoinCheck.Encode("mac", longList))[JoinCheck.SwitchesKey] == longList,
+            "bothsw: the both-copies list (" + allBoth.Length + " characters) stays under a quarter of the cap read (" + Session.BothSwitchesMaxLength + "), and the join check keeps a " + longList.Length + "-character list");
         try
         {
             foreach (string n in both) FeatureSwitches.Set(n, false);
