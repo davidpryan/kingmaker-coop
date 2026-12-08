@@ -1,0 +1,26 @@
+# Scenario: held-switch (risk walkthrough-middle item 2: Sepulchre of Forgotten Heroes, Vordakai's Tomb) - a switch that is
+#   held only while a unit stands on it (a script zone / floor plate). Player 2's character is walked by player 2's copy
+#   and corrected towards the host's snapshots, so press, release and time-out must not differ between the copies.
+# features: orderhost, hostlists
+# Needs: a save in an area that has script zones (any dungeon or town area has some; "mid-zones" says "skip:" for an area
+#   with none and the rest is skipped), both copies' bots running, normal mode, no fight. The member walks to the middle
+#   of zone 0 (the first by name); to hit a real plate name its number from the "mid-zones" list (edit the 0 below).
+#   It does not prove the plate opens a door: it proves both copies agree on who stands in the zone, second by second.
+# Passing: every step PASS. "mid-zone-in 0 1" holds on both copies while the member stands there and "mid-zone-in 0 0"
+#   after it walked off; the state check stays in step. Run again with lag-moderate in autotest/lag.txt (200 ms).
+H pick mine 0|any
+H assign {mine} C
+H mid-zones
+C mid-zones
+C mid-zone-go {mine} 0
+wait 6
+retry 20 C mid-zone-in 0 1
+retry 20 H mid-zone-in 0 1
+expect-instep 30
+C script-move {mine} 12 0
+wait 8
+retry 20 C mid-zone-in 0 0
+retry 20 H mid-zone-in 0 0
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H cleanup
