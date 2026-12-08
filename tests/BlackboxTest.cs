@@ -380,11 +380,11 @@ static class BlackboxTest
         int back = 0;
         for (int k = 0; k < 7; k++)
         {
-            int id = c.LocalId;
+            int wc = c.WelcomeCount;   // a rejoin is a new Welcome; with seats the id may be the old one
             cur.Drop();
             step(1, null);
-            step(15, () => c.Welcomed && c.LocalId != id);
-            if (c.Welcomed && c.LocalId != id) back++;
+            step(15, () => c.Welcomed && c.WelcomeCount > wc);
+            if (c.Welcomed && c.WelcomeCount > wc) back++;
             step(1, null);
             TW.Nap(15);
         }
