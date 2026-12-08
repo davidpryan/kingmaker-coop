@@ -127,7 +127,7 @@ namespace KingmakerCoop
                 // A trip starts here: remember the place, for "goto-area home" and "trip-spot".
                 _tripHomeArea = here;
                 _tripHomeSpots.Clear();
-                foreach (UnitEntityData member in game.Player.ControllableCharacters)
+                foreach (UnitEntityData member in RealControllable(game.Player))
                     if (member != null && member.UniqueId != null) _tripHomeSpots[member.UniqueId] = member.Position;
             }
             _tripArea = wanted.Area.name;
@@ -144,7 +144,7 @@ namespace KingmakerCoop
             if (_tripHomeArea == null) return "skip: no trip was made from here (now in " + here + ")";
             if (here != _tripHomeArea) return "fail: the party is in " + here + ", not back in " + _tripHomeArea + " (goto-area home first, and wait for the load)";
             int moved = 0;
-            foreach (UnitEntityData member in game.Player.ControllableCharacters)
+            foreach (UnitEntityData member in RealControllable(game.Player))
             {
                 Vector3 spot;
                 if (member == null || member.UniqueId == null || !_tripHomeSpots.TryGetValue(member.UniqueId, out spot)) continue;
@@ -173,7 +173,7 @@ namespace KingmakerCoop
                 // Run G (Windows): "put on 1 of 8; protected 7" - the eighth was a dead summon still in ControllableCharacters
                 // (summon-lists: in-ctl,in-all,dead), which cannot carry a buff. A dead unit is named and left out, not counted as a failure.
                 members = new List<UnitEntityData>();
-                foreach (UnitEntityData u in game.Player.ControllableCharacters)
+                foreach (UnitEntityData u in RealControllable(game.Player))
                 {
                     if (u == null) continue;
                     bool dead = false;

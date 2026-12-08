@@ -28,14 +28,31 @@ namespace KingmakerCoop
     // the result comes: RunAction is synchronous inside its parent list and the element context (ElementsContext, the
     // triggering unit, a cutscene's parameters), so running it later would run it out of order and without its context.
     // Skill checks in Dialog mode are left to "dialog.check" (BeforeSkillCheck / AfterSkillCheck).
+    // Where each run is paired (a "site", ScriptSiteFor): inside an area effect's round (GameBridge.Arearound.cs) by the
+    // area, the unit and the area's round number (domain "arearound", src/Arearound.cs); anywhere else by the element's
+    // name in the loaded game area and a count of its runs (domain "script", Scriptroll.KeyIn).
     public partial class GameBridge
     {
         int _scriptOwnSaid, _scriptPassed, _scriptChecked;
         readonly List<string> _scriptLastPicks = new List<string>();
-        readonly Dictionary<string, long> _scriptUnitOcc = new Dictionary<string, long>();
+        readonly Dictionary<string, ScriptSite> _scriptUnitSite = new Dictionary<string, ScriptSite>();
+
+        /// <summary>
+        /// Where one run of a scripted element is paired with the host's. Counted: <see cref="Domain"/> "script", the
+        /// occurrence is the count of runs of <see cref="Subject"/>. Keyed (<see cref="At"/> &gt;= 0): domain "arearound",
+        /// the occurrence is the area's round number (<see cref="Tag"/>, <see cref="Unit"/>). <see cref="Occ"/>: the
+        /// occurrence this copy used (joined copy), -1 when none.
+        /// </summary>
+        sealed class ScriptSite
+        {
+            public string Domain, Subject, Name, Kind, Tag, Unit;
+            public long At = -1, Occ = -1;
+            public bool Keyed { get { return At >= 0; } }
+            public string Say { get { return Kind + " " + Name + (Keyed ? " (area round " + At + ")" : ""); } }
+        }
 
         /// <summary>One RollSkillCheck / RollPartySkillCheck being run on this copy (its rule is the first one triggered in it).</summary>
-        sealed class ScriptScope { public string Key, Kind, Name, Forced; public bool Done, Apply; public int Frame; public long Occ = -1; }
+        sealed class ScriptScope { public string Kind, Name, Forced; public ScriptSite Site; public bool Done, Apply; public int Frame; }
         readonly List<ScriptScope> _scriptScopes = new List<ScriptScope>();
 
         static bool ScriptRollOn { get { return FeatureSwitches.On(FeatureSwitches.ScriptRolls); } }
@@ -59,14 +76,23 @@ namespace KingmakerCoop
 
         static double ScriptNow { get { return Time.realtimeSinceStartup; } }
 
-        /// <summary>Host: this run's result (null: the run gave none, e.g. no branch ran): sent as a decision, or as a skip; with the switch off only counted.</summary>
-        void ScriptDecide(string name, string kind, string value)
+        /// <summary>
+        /// Host: this run's result (null: the run gave none, e.g. no branch ran): sent as a decision, or as a skip; with the
+        /// switch off only counted. A keyed run counts nothing (its occurrence is the area's round): with no value or the
+        /// switch off nothing is sent, and a joined copy rolls its own for it at once (it never waits for these).
+        /// </summary>
+        void ScriptDecide(ScriptSite site, string value)
         {
-            string subject = Scriptroll.Key(name, kind);
-            if (!ScriptRollOn) { Session.DecideHost.Count(Decisions.Script, subject); return; }
-            if (value == null) { Session.DecideHost.DecideSkip(Decisions.Script, subject, ScriptNow); return; }
-            Session.DecideHost.Decide(Decisions.Script, subject, value, ScriptNow);
-            if (Session.DecideHost.Counters(Decisions.Script).Sent == 0 && Session.DecideHost.Pending == 1) Log("Co-op: scripted rolls: the host's results are sent to the other players (first: " + kind + " " + name + " = " + value + ")");
+            if (site.Keyed)
+            {
+                ScriptNoteRoundPick(site, value, true);
+                if (ScriptRollOn && value != null) Session.DecideHost.DecideAt(site.Domain, site.Subject, site.At, value, ScriptNow);
+                return;
+            }
+            if (!ScriptRollOn) { Session.DecideHost.Count(site.Domain, site.Subject); return; }
+            if (value == null) { Session.DecideHost.DecideSkip(site.Domain, site.Subject, ScriptNow); return; }
+            Session.DecideHost.Decide(site.Domain, site.Subject, value, ScriptNow);
+            if (Session.DecideHost.Counters(site.Domain).Sent == 0 && Session.DecideHost.Pending == 1) Log("Co-op: scripted rolls: the host's results are sent to the other players (first: " + site.Say + " = " + value + ")");
         }
 
         /// <summary>
@@ -74,28 +100,35 @@ namespace KingmakerCoop
         /// run's occurrence. With the switch off the run is only counted. Scripted elements cannot wait (RunAction is
         /// synchronous inside its parent list and its element context).
         /// </summary>
-        string ScriptTake(string name, string kind, out long occ)
+        string ScriptTake(ScriptSite site)
         {
-            string subject = Scriptroll.Key(name, kind);
-            occ = -1;
-            if (!ScriptRollOn) { Session.DecideStore.Pass(Decisions.Script, subject); return null; }
-            DecisionAnswer a = Session.DecideStore.Ask(Decisions.Script, subject, false, 0, ScriptNow);
-            occ = a.Occ;
+            site.Occ = -1;
+            if (site.Keyed)
+            {
+                if (!ScriptRollOn) return null;   // nothing counted for a keyed run: its occurrence is the area's round
+                DecisionAnswer k = Session.DecideStore.AskAt(site.Domain, site.Subject, site.At, ScriptNow);
+                site.Occ = k.Occ;
+                return k.Verdict == DecisionVerdict.Use ? k.Value : null;
+            }
+            if (!ScriptRollOn) { Session.DecideStore.Pass(site.Domain, site.Subject); return null; }
+            DecisionAnswer a = Session.DecideStore.Ask(site.Domain, site.Subject, false, 0, ScriptNow);
+            site.Occ = a.Occ;
             return a.Verdict == DecisionVerdict.Use ? a.Value : null;
         }
 
         /// <summary>Joined copy: the value it rolled itself for a run (kept to compare with the host's, should it come late).</summary>
-        void ScriptOwn(string name, string kind, long occ, string value)
+        void ScriptOwn(ScriptSite site, string value)
         {
-            if (occ < 0) return;
-            Session.DecideStore.Own(Decisions.Script, Scriptroll.Key(name, kind), occ, value);
-            if (_scriptOwnSaid++ < 20) Log("Co-op: scripted rolls: no result from the host for run " + occ + " of " + kind + " " + name + "; this copy rolled its own (" + value + ")");
+            ScriptNoteRoundPick(site, value, false);
+            if (site.Occ < 0) return;
+            Session.DecideStore.Own(site.Domain, site.Subject, site.Occ, value);
+            if (_scriptOwnSaid++ < 20) Log("Co-op: scripted rolls: no result from the host for " + (site.Keyed ? "" : "run " + site.Occ + " of ") + site.Say + "; this copy rolled its own (" + value + ")");
         }
 
         /// <summary>The host's result for a run could not be used here.</summary>
-        void ScriptUnforced(string name, string kind, long occ, string why)
+        void ScriptUnforced(ScriptSite site, string why)
         {
-            if (occ >= 0) Session.DecideStore.Unforced(Decisions.Script, Scriptroll.Key(name, kind), occ, why);
+            if (site.Occ >= 0) Session.DecideStore.Unforced(site.Domain, site.Subject, site.Occ, why);
         }
 
         /// <summary>"script.roll" was the topic before #433 step 3: a host of another build sends it; ignored (results come on "host.decide").</summary>
@@ -107,7 +140,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Session stopped: open scopes go (the store belongs to the session).</summary>
-        void ScriptForget() { _scriptScopes.Clear(); _scriptUnitOcc.Clear(); TriggerholdForget(); }
+        void ScriptForget() { _scriptScopes.Clear(); _scriptUnitSite.Clear(); TriggerholdForget(); }
 
         /// <summary>
         /// This copy loaded a save (#429): when it is the host's save sent for loading, the session takes the host's table
@@ -115,7 +148,7 @@ namespace KingmakerCoop
         /// </summary>
         void ScriptRealign()
         {
-            _scriptScopes.Clear(); _scriptUnitOcc.Clear(); TriggerholdForget();
+            _scriptScopes.Clear(); _scriptUnitSite.Clear(); ArearoundRealign(); TriggerholdForget();
             if (Session != null && Session.Mode == SessionMode.Client && Session.DecideStore.PendingEpoch < 0) Session.DecideStore.LoadedUnannounced();
         }
 
@@ -140,9 +173,9 @@ namespace KingmakerCoop
             if (role == null || InDialogMode) s.Done = true;   // nothing to do; conversations use "dialog.check"
             else
             {
-                s.Key = Scriptroll.Key(s.Name, kind);
+                s.Site = ScriptSiteFor(s.Name, kind);
                 s.Apply = ScriptRollOn;
-                if (role == "client") s.Forced = ScriptTake(s.Name, kind, out s.Occ);   // counted at the run; the host counts it at the end (a skip when its rule never fired)
+                if (role == "client") s.Forced = ScriptTake(s.Site);   // counted at the run; the host counts it at the end (a skip when its rule never fired)
             }
             _scriptScopes.Add(s);
         }
@@ -153,7 +186,7 @@ namespace KingmakerCoop
             if (_scriptScopes.Count == 0) return;
             ScriptScope s = _scriptScopes[_scriptScopes.Count - 1];
             _scriptScopes.RemoveAt(_scriptScopes.Count - 1);
-            if (!s.Done && s.Key != null && ScriptRole == "host") ScriptDecide(s.Name, s.Kind, null);   // the rule never fired: the run still counts, as a skip
+            if (!s.Done && s.Site != null && ScriptRole == "host") ScriptDecide(s.Site, null);   // the rule never fired: the run still counts, as a skip
         }
 
         ScriptScope ScriptOpenScope(string kind)
@@ -180,12 +213,13 @@ namespace KingmakerCoop
             s.Done = true;
             _scriptChecked++; if (passed) _scriptPassed++;
             string role = ScriptRole;
-            if (role == "host") { ScriptDecide(s.Name, kind, Scriptroll.Passed(passed)); return; }
+            if (role == "host") { ScriptDecide(s.Site, Scriptroll.Passed(passed)); return; }
             if (role != "client") return;
-            if (s.Forced == null) { ScriptOwn(s.Name, kind, s.Occ, Scriptroll.Passed(passed)); return; }
+            if (s.Forced == null) { ScriptOwn(s.Site, Scriptroll.Passed(passed)); return; }
+            ScriptNoteRoundPick(s.Site, s.Forced, true);
             if ((s.Forced == "1") != passed)
             {
-                ScriptUnforced(s.Name, kind, s.Occ, "a natural 1 or 20 decides here");
+                ScriptUnforced(s.Site, "a natural 1 or 20 decides here");
                 Once("script-unforced-" + s.Name, "Co-op: scripted rolls: the host's " + kind + " result for " + s.Name + " could not be forced here (a natural 1 or 20 decides; the game clamps the die); this copy " + (passed ? "passed" : "failed"));
             }
         }
@@ -228,19 +262,20 @@ namespace KingmakerCoop
             string role = ScriptRole;
             if (role == null || action == null) return true;
             bool on = ScriptRollOn;
-            if (!on && role == "host") { Session.DecideHost.Count(Decisions.Script, Scriptroll.Key(ElementName(action), Scriptroll.Pick)); return true; }   // counted only; the game picks
-            ActionAndWeight[] all = action.Actions ?? new ActionAndWeight[0];
             string name = ElementName(action);
+            ScriptSite site = ScriptSiteFor(name, Scriptroll.Pick);
+            if (!on && role == "host") { ScriptDecide(site, null); return true; }   // counted only; the game picks
+            ActionAndWeight[] all = action.Actions ?? new ActionAndWeight[0];
             int index = -1;
-            long occ = -1;
             if (role == "client")
             {
-                index = Scriptroll.ParseIndex(ScriptTake(name, Scriptroll.Pick, out occ));
+                index = Scriptroll.ParseIndex(ScriptTake(site));
                 if (!on) return true;   // counted only (ScriptTake passed the run); the game picks
-                if (index >= all.Length) { ScriptUnforced(name, Scriptroll.Pick, occ, "not one of this copy's " + all.Length + " branches"); Once("script-pick-range-" + name, "Co-op: scripted rolls: the host's pick for " + name + " is not one of this copy's " + all.Length + " branches; this copy rolls its own"); index = -1; }
+                if (index >= all.Length) { ScriptUnforced(site, "not one of this copy's " + all.Length + " branches"); Once("script-pick-range-" + name, "Co-op: scripted rolls: the host's pick for " + name + " is not one of this copy's " + all.Length + " branches; this copy rolls its own"); index = -1; }
                 if (index >= 0)
                 {
                     ScriptNotePick(index);
+                    ScriptNoteRoundPick(site, Scriptroll.Index(index), true);
                     ran = true;
                     if (all[index].Action != null) all[index].Action.Run();
                     return false;
@@ -252,8 +287,8 @@ namespace KingmakerCoop
             int roll = UnityEngine.Random.Range(0, Scriptroll.WeightSum(weights, allowed));
             index = Scriptroll.PickWeighted(weights, allowed, roll);
             ScriptNotePick(index);
-            if (role == "host") ScriptDecide(name, Scriptroll.Pick, index >= 0 ? Scriptroll.Index(index) : null);   // every run counts, also one that runs no branch (a skip)
-            else if (index >= 0) ScriptOwn(name, Scriptroll.Pick, occ, Scriptroll.Index(index));
+            if (role == "host") ScriptDecide(site, index >= 0 ? Scriptroll.Index(index) : null);   // every run counts, also one that runs no branch (a skip)
+            else if (index >= 0) ScriptOwn(site, Scriptroll.Index(index));
             if (index >= 0)
             {
                 ran = true;
@@ -267,18 +302,19 @@ namespace KingmakerCoop
         {
             if (ScriptRole != "client" || evaluator == null) return null;
             string name = ElementName(evaluator);
-            long occ;
-            string id = ScriptTake(name, Scriptroll.Unit, out occ);
-            _scriptUnitOcc[name] = occ;   // for the postfix, when this copy picks its own
+            ScriptSite site = ScriptSiteFor(name, Scriptroll.Unit);
+            string id = ScriptTake(site);
+            _scriptUnitSite[name] = site;   // for the postfix, when this copy picks its own
             if (id == null) return null;
             UnitEntityData unit = FindUnit(id);
             if (unit == null || !ScriptPartyCandidate(evaluator, unit))
             {
-                ScriptUnforced(name, Scriptroll.Unit, occ, "not a party member this copy could pick");
-                _scriptUnitOcc[name] = -1;
+                ScriptUnforced(site, "not a party member this copy could pick");
+                site.Occ = -1;
                 Once("script-unit-" + name, "Co-op: scripted rolls: the host's party member for " + name + " is not one this copy could pick; this copy picks its own");
                 return null;
             }
+            ScriptNoteRoundPick(site, id, true);
             return unit;
         }
 
@@ -297,11 +333,11 @@ namespace KingmakerCoop
         {
             if (evaluator == null) return;
             string role = ScriptRole, name = ElementName(evaluator);
-            if (role == "host") { ScriptDecide(name, Scriptroll.Unit, picked != null ? picked.UniqueId : null); return; }   // every run counts, also one that found nobody (a skip)
-            long occ;
-            if (role != "client" || picked == null || !_scriptUnitOcc.TryGetValue(name, out occ)) return;
-            _scriptUnitOcc.Remove(name);
-            ScriptOwn(name, Scriptroll.Unit, occ, HostId(picked));
+            if (role == "host") { ScriptDecide(ScriptSiteFor(name, Scriptroll.Unit), picked != null ? picked.UniqueId : null); return; }   // every run counts, also one that found nobody (a skip)
+            ScriptSite site;
+            if (role != "client" || picked == null || !_scriptUnitSite.TryGetValue(name, out site)) return;
+            _scriptUnitSite.Remove(name);
+            ScriptOwn(site, HostId(picked));
         }
 
         /// <summary>For the bot's answer on a joined copy: how many of the n runs rolled their own (#429).</summary>
@@ -338,7 +374,7 @@ namespace KingmakerCoop
                 if (w[1] == "check" && w.Length < 4) return "fail: script-ready check <stat> <dc> [n]";
                 if (ScriptRole != "client") return "ok: not a joined copy with 'scriptrolls' on; nothing to wait for";
                 if (!ScriptRollOn) return "ok: 'scriptrolls' is off here; nothing to wait for";
-                string key = w[1] == "pick" ? Scriptroll.Key("coopbot-pick", Scriptroll.Pick) : Scriptroll.Key("coopbot-check-" + w[2] + "-" + w[3], Scriptroll.Party);
+                string key = w[1] == "pick" ? Scriptroll.KeyIn("coopbot-pick", Scriptroll.Pick, AreaId) : Scriptroll.KeyIn("coopbot-check-" + w[2] + "-" + w[3], Scriptroll.Party, AreaId);
                 int ready = Session.DecideStore.ReadyFor(Decisions.Script, key);
                 return (ready >= want ? "ok: " : "fail: ") + ready + " of " + want + " host results here for the next runs of " + key;
             }
