@@ -286,6 +286,8 @@ namespace KingmakerCoop
         readonly HashSet<int> _awaitingReady = new HashSet<int>();   // host: players still loading the last save
         /// <summary>How many saves this session has asked for or sent because story state differed (for the log and tests).</summary>
         public int StoryResyncs { get; private set; }
+        /// <summary>Client, switch "rearm": times automatic reloads started again for a new story difference after they had stopped.</summary>
+        public int Rearms { get; private set; }
         /// <summary>#430 step 0: this copy's asks for the host's whole save, counted by cause (report only, switch "saveasks").</summary>
         public readonly Saveasks SaveAsks = new Saveasks();
         /// <summary>Client: per story key, corrections in place tried, done, and asks for the host's save it ended in (src/Storyfix.cs).</summary>
@@ -672,7 +674,7 @@ namespace KingmakerCoop
             DropIncomingSave(); _loadWaitTarget = null;
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
-            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
+            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; Rearms = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
@@ -2643,7 +2645,12 @@ namespace KingmakerCoop
 #if COOP_MUT
                     if (Mut.On("save_fresh_uses_ready") && TrySendReadySave(player.Name, player.Id, "asked for a save")) break;   // twin: a fresh save is answered with the ready one (#284)
 #endif
-                    if (m.Text != FreshSaveAsk && TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
+                    bool readyAgain = m.Text != FreshSaveAsk && _readyPath != null && FeatureSwitches.On(FeatureSwitches.ReadyOnce) && ReadyBook.AlreadySent(player.Id, ReadyIdentity());
+#if COOP_MUT
+                    if (Mut.On("ready_sent_again")) readyAgain = false;   // twin: the same kept save goes to the same player again
+#endif
+                    if (readyAgain) _game.Log("Co-op: " + player.Name + " asked again after loading the save kept ready (made " + Math.Round((_now - _readyAt) / 60, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " min ago): it did not bring them in step, so a fresh save is made");
+                    else if (m.Text != FreshSaveAsk && TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
                     if (m.Text == FreshSaveAsk) _game.Log("Co-op: " + player.Name + " asked for a freshly made save (not the one kept ready)");
                     RequestHandoff(player.Name + " asked to resync", player.Id);
                     if (m.Urgent) { _newcomerWaiting = true; _needSave.Add(player.Id); }   // cannot play on: an existing save of this session beats waiting for a fight to end
@@ -3432,6 +3439,8 @@ namespace KingmakerCoop
                 _saveQueue.Enqueue(later ? SavePrepMark : Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = autoLoad }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
+                string sentAs = Rearm.ReadyBook.Identity(newest.FullName, stamp);
+                foreach (int id in to) ReadyBook.Sent(id, sentAs);   // switch "readyonce": which save each player has now
                 if (partsLine != null) _game.Log(partsLine);
                 _sendStartedAt = TransferWall(); _sendBytes = sendSize; _sendWatch.Clear();   // #259
                 NoteSaveParts(newest.FullName, size, to);   // #25
@@ -4025,6 +4034,25 @@ namespace KingmakerCoop
                 && _askedStory.All(kv => { string now; return mine.TryGetValue(kv.Key, out now) && now == kv.Value; }))
             { _fruitlessReloads = 0; _askedStory = null; }
             if (!storyDiffers) { _fruitlessReloads = 0; _askedStory = null; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
+            // Thread "catch up after time skips" (switch "rearm", src/Rearm.cs): a story key that differs now and was not
+            // among the stopped asks is a new difference (a time skip, a kingdom day): fresh tries, in place first.
+            if (storyDiffers && _fruitlessReloads > MaxFruitlessReloads && _askedStory != null && FeatureSwitches.On(FeatureSwitches.Rearm)
+#if COOP_MUT
+                && !Mut.On("rearm_never")   // twin: automatic reloads stay stopped whatever differs later
+#endif
+                )
+            {
+                List<string> fresh = Rearm.NewKeys(_askedStory.Keys, storyKeys);
+                if (fresh.Count > 0)
+                {
+                    string line = Rearm.Line(fresh, _askedStory.Keys);
+                    _game.Log(line);
+                    SaveNotice = "A new difference from the host's game: trying to catch up again.";
+                    Guards.Record("save.ask", "story", "automatic reloads started again for a new difference (" + string.Join(", ", fresh.ToArray()) + ")");
+                    _fruitlessReloads = 0; _askedStory = null; ResetRepair();
+                    Rearms++;
+                }
+            }
 #if COOP_MUT
             if (Mut.On("digest_story_no_streak") && storyDiffers) _storyDiffStreak = 2;   // twin: one story difference asks for a save at once
 #endif
@@ -8528,6 +8556,30 @@ namespace KingmakerCoop
         double _readyDueAt = -1, _readyAt = -1;
         string _readyPath;
         Dictionary<string, string> _readyStory, _savingStory;
+        /// <summary>Host, switch "readyonce" (src/Rearm.cs): which save kept ready each player was last sent; Refused counts the fresh saves made instead of a repeat.</summary>
+        public readonly Rearm.ReadyBook ReadyBook = new Rearm.ReadyBook();
+
+        /// <summary>Host: the save kept ready as ReadyBook names it ("" when there is none or it is gone).</summary>
+        string ReadyIdentity()
+        {
+            try { return _readyPath != null && File.Exists(_readyPath) ? Rearm.ReadyBook.Identity(Path.GetFullPath(_readyPath), File.GetLastWriteTimeUtc(_readyPath)) : ""; }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>Host: the story values that changed since the save kept ready was made (keys). Switch "readyonce": a
+        /// world-map value that could not be judged when the save was made ("" in a loading screen, "travelling") and differs now counts.</summary>
+        List<string> ReadyChanged(Dictionary<string, string> atSave, Dictionary<string, string> now)
+        {
+            var changed = DigestDifferences(atSave, now).Select(KeyOf).ToList();
+            if (atSave == null || now == null || !FeatureSwitches.On(FeatureSwitches.ReadyOnce) || changed.Contains(Mapkey.Key)) return changed;
+#if COOP_MUT
+            if (Mut.On("ready_map_unjudged")) return changed;   // twin: a save kept ready from a loading screen counts as current on the world map
+#endif
+            string a, b;
+            atSave.TryGetValue(Mapkey.Key, out a); now.TryGetValue(Mapkey.Key, out b);
+            if ((a != null || b != null) && Mapkey.ReadyStale(a, b)) changed.Add(Mapkey.Key);
+            return changed;
+        }
 
         void ResetRecover()
         {
@@ -8536,6 +8588,7 @@ namespace KingmakerCoop
             _lastReportAt = -1000; _lastAutoReportAt = -1000; _catchUpAnsweredAt.Clear(); _reportWrittenAt.Clear(); _playerLight.Clear();
             _lightSent = ""; _lightSentAt = -1000; _bulkIn.Clear();
             _readySaving = false; _readyAsked = false; _readySkipSaid = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null; _quietCasting.Clear();
+            ReadyBook.Clear();   // switch "readyonce"
             CatchUpsAsked = CatchUpsApplied = CatchUpsFixed = CatchUpFallbacks = ReadySavesMade = ReadySavesSent = DiffReportsWritten = 0;
             OneSidedSaves = 0; _oneSidedSaveAt = -100000; _oneSidedStopSaid = false;   // #194
             _oneSidedAskedFor = null; _oneSidedNotFixed.Clear(); _oneSidedNotFixedSaid.Clear();   // #284
@@ -9382,7 +9435,7 @@ namespace KingmakerCoop
                 Dictionary<string, string> story = null;
                 try { if (File.Exists(_readyPath)) story = StoryPart(SafeDigest()); } catch (Exception) { }
                 CastingAsBeforeFight(story, _quietCasting, _readyStory);   // #229
-                if (story != null && DigestDifferences(_readyStory, story).Count == 0)
+                if (story != null && ReadyChanged(_readyStory, story).Count == 0)
                 {
                     ReadySavesSkipped++;
                     _readyDueAt = _now + ReadySaveRecheckSeconds;
@@ -9499,7 +9552,7 @@ namespace KingmakerCoop
             // #229: in a fight the casting check reports the word "combat" for every value; that is "not known now",
             // not a change. Such a value is compared as it last was outside a fight.
             int inFight = CastingAsBeforeFight(now, _quietCasting, _readyStory);
-            var changed = DigestDifferences(_readyStory, now).Select(KeyOf).ToList();
+            var changed = ReadyChanged(_readyStory, now);
 #if COOP_MUT
             if (Mut.On("save_ready_stale_sent")) changed.Clear();   // twin: an out-of-date ready save is sent
 #endif
@@ -11590,6 +11643,8 @@ namespace KingmakerCoop
         public const string SceneSets = "scenesets";
         /// <summary>Thread "hostlist" (#388): map objects a script hid follow the host; a host-only list that made units or a cutscene asks for the host's save. Opt-in.</summary>
         public const string HostLists = "hostlists";
+        /// <summary>Scene scan row 2 (src/Hostlist.cs FollowedTypes): a host list's TeleportParty no longer asks for the host's save.</summary>
+        public const string ListTeleport = "listteleport";
         /// <summary>Thread "scriptroll" (#376, #387, #370): scripted skill checks and random picks outside conversations are the host's. An opt-in switch: off by default.</summary>
         public const string ScriptRolls = "scriptrolls";
         /// <summary>Scene scan row 3 (src/Spawnpick.cs): scripted rolls in a spawner's own actions are paired per spawner.</summary>
@@ -11645,6 +11700,12 @@ namespace KingmakerCoop
         public const string Weather = "weather";
         /// <summary>Thread "mapkey" (#214): the world map (party position, revealed locations) is part of the state check.</summary>
         public const string MapCheck = "mapcheck";
+        /// <summary>Thread "catch up after time skips" (src/Mapkey.cs): story.map also off the world map, closed locations, and the places corrected in place.</summary>
+        public const string MapCatch = "mapcatch";
+        /// <summary>Thread "catch up after time skips" (src/Rearm.cs): a new story difference after automatic reloads stopped gets fresh tries.</summary>
+        public const string Rearm = "rearm";
+        /// <summary>Thread "catch up after time skips" (src/Rearm.cs): the save kept ready goes to the same player once; a second ask gets a fresh save.</summary>
+        public const string ReadyOnce = "readyonce";
         /// <summary>Part "prone" (#266): the host decides who is knocked prone. Opt-in until a game run.</summary>
         public const string ProneHost = "pronehost";
         /// <summary>Thread "stealth" (#216): who is hidden is the host's; a joined copy rolls no stealth of its own. Opt-in.</summary>
@@ -11826,6 +11887,9 @@ namespace KingmakerCoop
             F(DeathDoor, "Death's door mark from the host", "client", "a character's death's door mark (the cracked portrait: their next death before a rest is final) is the host's, also after your copy stood them up to match the host; off: your copy's own mark (wiped by that stand-up, not compared)"),
             F(Weather, "Weather from the host", "client", "your copy's weather (and with it the Perception bonus and the party's rain and snow buffs) is the host's, and your copy no longer rolls its own; off: each copy rolls its own weather as before"),
             F(MapCheck, "Compare the world map", "client", "on the world map the state check also compares where the party stands and which locations are revealed, and a difference loads the host's save (not while the party travels); off: shown as a note only, as before only the game clock tells"),
+            F(MapCatch, "World map caught up in place", "both", "the world map's places (revealed locations, opened roads, closed locations) are compared also while a copy is off the world map, and a joined copy that lacks some of the host's takes them in place (no reveal actions run here, no save loaded); where the party stands still needs the host's save; off: compared on the world map only and a difference loads the host's save, as before; never run in the game yet"),
+            F(Rearm, "New differences get new tries", "client", "after three reloads that did not cure a story difference, automatic reloads stop as before, but a story value that differs later and was not part of it (a time skip, a kingdom day, a quest) starts the corrections and reloads again; off: nothing reloads automatically until the copy is in step again or the button is used"),
+            F(ReadyOnce, "Save kept ready sent once per player", "host", "a player who asks again after loading the save kept ready gets a freshly made save, and a save kept ready that was made in a loading screen or mid-journey counts as out of date once the world map shows something else; off: the same kept save may be sent again while the host's story check sees no change"),
             F(BuffParams, "Buff caster level and DC from the host", "both", "a buff your copy takes from the host's list (a spell's sleep, stun or entangle, a party member's own spell) gets the host's caster level, DC and spell level, so its round saves and bonuses are the host's; needs it on the host too; off: such a buff has caster level 1 and DC 11 on your copy"),
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(SyncButton, "Sync to Host button", "client", "the joined player's window button 'Sync to Host' asks twice (a second press within 8 s confirms), then catches up from the host's state and loads the host's save only if that is not enough, and waits 30 s before it can be used again; off: the old 'Out of step?' button, one press, no wait; never run in the game yet"),
@@ -11868,6 +11932,7 @@ namespace KingmakerCoop
             O(RomanceCheck, "Romance counters in the state check", "both", "each copy lists its started romance counters (the game's BlueprintRomanceCounter: value flag with its min and max flags) in the state check, report only: a difference is shown with both values and never counts as one, never loads a save (story.flags already compares and repairs the flags themselves); off: not listed; never run in the game yet"),
             O(LobbySearch, "Find the host's new public lobby by a search", "client", "when the host's Steam lobby was re-created and your reconnect cannot read the host's presence (you are not its Steam friend), your copy searches public lobbies for the host's id and joins the lobby found, so you come back without a new join code; friends-only lobbies are not found by a search (friends use the presence); off: the reconnect goes to the last lobby only; never run in the game yet"),
             O(HostLists, "Results of the host's skill-check objects and traps", "both", "map objects that a script hid or showed on the host are hidden or shown on your copy too; when the host's skill-check object or trap ran actions that only its save can bring (units appearing, a cutscene, a teleport), your copy asks for the host's save at the next quiet moment; needs it on on both copies; off: such objects stay as your copy has them until the host's next save; never run in the game yet"),
+            O(ListTeleport, "Follow the host's climb and jump teleports", "client", "when the host's skill-check object or trap moved the party (a failed climb or jump, a ledge, a bridge), your copy follows the move the way it follows any teleport of the host's (the area part it went to, or the story travel to another area) and no longer loads the host's save for it; hit points it took come with the usual corrections; units, cutscenes and other things only a save brings still ask for it; off: every such move loads the host's save at the next quiet moment; never run in the game yet"),
             O(ScriptRolls, "Host rolls scripted checks and random picks", "both", "skill checks and random picks that level scripts and cutscenes make outside conversations (RollSkillCheck, RollPartySkillCheck, RandomAction, RandomPartyUnit) are rolled by the host's game and sent on the host decision channel; your copy uses the host's result for the same run of the same element (inside a lingering area's round, such as an enemy's gaze: the same area, the same creature and the same round) when it is there and otherwise rolls its own and logs it, so story branches go the same way on both copies; needs it on on both copies; off: each copy rolls its own (conversations take the host's results either way); never run in the game yet"),
             O(SpawnPicks, "Random picks in a spawner's actions follow that spawner", "both", "with 'scriptrolls' on, a random pick in the actions a level's spawner runs on the unit it just made (the illusion shapes of the Lostlarn Keep waves) is paired with the host's by that spawner, not by its place in the run order, so a wave whose units appear in another order on your copy still gets the host's pick for each unit; needs it on on every copy; off: such picks are paired by their count of runs in the area, as before; never run in the game yet").MustMatch(),
             O(SceneSteps, "Cutscenes follow the host's steps", "both", "the host sends how far each track of a cutscene has got and the random waits, animation times and track picks its game made; your copy plays the same cutscene command by command no earlier than the host, with the host's random values, skips the tracks the host's cutscene skipped and opens its gates in the host's order, so a game action inside a cutscene (a spawn, a flag, a fight) runs at the same point on both copies; your copy plays on by itself (and says why in the log) when the host did not start the same cutscene within 10 s, finished it, sends no steps, or made no step in it for 60 s; background cutscenes and repeating idle tracks are left alone; needs it on on the host; off: each copy plays its own cutscene at its own pace with its own dice, as before; never run in the game yet"),

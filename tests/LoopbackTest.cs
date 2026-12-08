@@ -2243,7 +2243,9 @@ static class RecoverTest {
         Fast(15, host, c);
         hg.StoryFlag = "moved on"; Fast(1, host, c);
         int saves = hg.SavesStarted; host.ReadySaveMinutes = 0.5;
+        FeatureSwitches.Set(FeatureSwitches.ReadyOnce, false);   // Cleo has that save already: with "readyonce" a second ask gets a fresh one anyway (RearmTest); here the story check's own rule
         c.SendResync(); Until(() => hg.SavesStarted > saves, 15, host, c);
+        FeatureSwitches.Set(FeatureSwitches.ReadyOnce, true);
         Check(hg.SavesStarted == saves + 1 && host.ReadySavesSent == 1 && hg.Logs.Any(l => l.Contains("kept ready is out of date") && l.Contains("story.flag")), "ready save: after a story change it is not used; a fresh save is made as before");
         Fast(10, host, c);
         Check(host.ReadySaveAt >= 0, "ready save: and that fresh save is the one kept ready from then on");

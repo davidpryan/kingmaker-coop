@@ -37,6 +37,17 @@ static class HostlistTest {
         foreach (string t in new[] { "Spawn", "Summon", "PlayCutscene", "TeleportParty", "HideUnit", "Destroy", "ShowExCompanion" })
             Check(Hostlist.NeedsSave(new[] { "ItemGive", t }), t + " needs the host's save");
         Check(!Hostlist.NeedsSave(null) && !Hostlist.NeedsSave(new string[0]), "nothing: no save");
+        // Scene scan row 2 ("listteleport"): a climb or jump that teleports and hurts the party is followed without a save.
+        Check(!Hostlist.NeedsSave(new[] { "TeleportParty", "DamageParty", "Conditional" }, true) && Hostlist.NeedsSave(new[] { "TeleportParty", "DamageParty" }, false),
+            "a failed climb (teleport + damage) needs no save when teleports are followed, and does when not");
+        Check(Hostlist.NeedsSave(new[] { "TeleportParty", "Spawn" }, true) && Hostlist.NeedsSave(new[] { "PlayCutscene" }, true), "a list that also spawns or plays a cutscene still needs it");
+        Check(Hostlist.Followed(new[] { "TeleportParty" }, true) && !Hostlist.Followed(new[] { "TeleportParty" }, false) && !Hostlist.Followed(new[] { "DamageParty" }, true) && !Hostlist.Followed(null, true),
+            "the log says when a teleport is followed");
+        Dictionary<string, string> climb = Hostlist.Encode("jump-1", "skill check (failed)", new[] { "TeleportParty", "DamageParty" });
+        string o, wh; List<string> ty; bool sv;
+        Check(Hostlist.Decode(climb, true, out o, out wh, out ty, out sv) && !sv && Hostlist.Decode(climb, false, out o, out wh, out ty, out sv) && sv,
+            "the joined copy decides from its own switch, whatever the host's message says");
+        Check(FeatureSwitches.Find(FeatureSwitches.ListTeleport) != null && FeatureSwitches.On(FeatureSwitches.ListTeleport), "the switch listteleport exists and is on by default");
     }
 
     static void InGame()
