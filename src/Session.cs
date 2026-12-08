@@ -2172,6 +2172,7 @@ namespace KingmakerCoop
                 for (int n = 2; Players.Any(p => p.Name == player.Name); n++) player.Name = Clean(m.Text) + " " + n;
                 _connToPlayer[conn] = player;
                 Players.Add(player);
+                Arrivals++;
                 _playerKeys[player.Id] = identity;
                 NoteSharedIdentity(player, identity);   // #390
                 _letInIdentities.Add(identity);   // #49: comes back without asking again this session
@@ -3862,6 +3863,9 @@ namespace KingmakerCoop
 
         public bool Welcomed { get { return _welcomed; } }
         public int PlayerCount { get { return Players.Count; } }
+        /// <summary>Host: players let in this session, counted up and never down. Senders that send everything again to
+        /// a newcomer compare it, not PlayerCount: with 3+ players one can leave and another join between two ticks.</summary>
+        public int Arrivals { get; private set; }
         /// <summary>#156: entries in all of this session's own tables (the soak's mod.table_entries).</summary>
         public int TableEntries() { return ModTables.Entries(this); }
 
