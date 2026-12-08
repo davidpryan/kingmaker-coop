@@ -22,7 +22,7 @@ wait 20
 H kingdom-advisors
 wait 5
 H fixture-set chapter 4
-H fixture-set kingdom-day 560
+H fixture-set kingdom-age 560
 H fixture-set flag KTC41_Coronation
 wait 10
 retry 30 H fixture-save ch4-rage-end

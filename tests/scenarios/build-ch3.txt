@@ -21,7 +21,7 @@ wait 20
 H fixture-state
 H fixture-set chapter 3
 wait 10
-H fixture-set kingdom-day 330
+H fixture-set kingdom-age 330
 H fixture-state
 retry 30 H fixture-save ch3-synth
 wait 25

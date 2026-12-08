@@ -1,0 +1,35 @@
+# Scenario: rest-drift - what rests and time skips change besides the clock reaches every joined copy in place (thread
+#   "restdrift", switch restdrift): the random encounter timers (story.encounters), the camp's story encounters,
+#   recipes and banters played (story.camp) and the companion stories unlocked (story.compstories). Before, these were
+#   compared by nothing and left to the host's save that only a skip of more than 3 hours loads.
+# features: restdrift, repair
+# mode: Default
+# Runs on a pair or on a table of up to 4 copies (expect-instep asks every joined copy; "C" is the first joined copy).
+# Needs: any save in an area out of combat where resting is allowed (the early save). IT CHANGES THE STORY STATE (two
+#   hours pass; this copy's timers and camp lists are changed on purpose): test copies only, after a backup save; the
+#   "always" line goes back.
+# New bot words: "restdrift-print [expect-host]" shows the three values (expect-host on a joined copy: fail unless they
+#   are the host's); "restdrift-break encounters|camp|stories" changes one of them on that copy only (camp and stories
+#   answer skip when the save has no banter, recipe or story to change).
+# Passing: every step PASS (a break that answers skip is fine): after a 2-hour rest (moved in place, no save) and after
+#   each break the joined copy logs "corrected in place from the host's" and its values are the host's again, with no
+#   save loaded for it. Nothing here has run in the game (written 2026-12-08 against the fake game and the 2.1.7b IL).
+H backup-save restdrift
+wait 15
+expect-instep 120
+H restdrift-print
+C restdrift-print
+H rest 2
+wait 10
+expect-instep 120
+retry 60 C restdrift-print expect-host
+C restdrift-break encounters
+retry 60 C log-seen story.encounters corrected in place
+C restdrift-break camp
+wait 20
+C restdrift-break stories
+wait 20
+expect-instep 120
+retry 60 C restdrift-print expect-host
+always H backup-load restdrift
+always wait 60

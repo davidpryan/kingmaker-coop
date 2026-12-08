@@ -57,7 +57,7 @@ namespace KingmakerCoop
             if (session.Mode == SessionMode.Host)
             {
                 if (session.PlayerCount < 2) { if (_partyxpSent.Count > 0) _partyxpSent.Forget(); return; }
-                if (session.Arrivals != _partyxpArrivals) { _partyxpArrivals = session.Arrivals; _partyxpSent.Forget(); }   // lesson 8: a third or fourth player gets every line at once
+                if (session.ResendPoint != _partyxpArrivals) { _partyxpArrivals = session.ResendPoint; _partyxpSent.Forget(); }   // lesson 8: a third or fourth player gets every line at once
                 var here = new HashSet<string>();
                 Dictionary<string, string> send = null;
                 foreach (UnitEntityData unit in RealAll(Game.Instance.Player))
