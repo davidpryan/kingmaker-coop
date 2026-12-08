@@ -20,3 +20,9 @@ Thread "Kingdom system tests". Game run of PR 749 (head 44ee01c) on the PC, pair
 
 Ran: real build (`tools/build-mcs.sh`, coretypes: ok); whole suite (`tools/test-quiet.sh`), count in the commit.
 Not yet run in the game.
+
+Later the same day, the kingdom-weeks crash: the full trace puts it at SaveRoutine IL 0x6c9, right after "Finished
+wait for threaded save": `Game.Instance.Player.CrossSceneState` with Game.State.PlayerState null, so the game's state
+was gone (a load or the menu) while a save was finishing. The host's log named no save then, so Game.SaveGame's
+existing hook (Ownsave) now logs one line per save started: type, name, game mode and area. Whole suite again:
+195 suites, 7811 ok.
