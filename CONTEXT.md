@@ -16,7 +16,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
   speed (per connection, or one upload `shared` by all players), and line stalls, by numbers or a profile name (`good-wifi`,
   `bad-link`, `far-flaky`) in `autotest/lag.txt`; `NetprofileTest` runs the flows under each, and `COOP_FUZZ_NET` runs the
   fuzzer on them (`docs/fuzz.md`, "Internet runs").
-- Behaviour is cut into 171 **feature switches** (92 plain, 79 former opt-ins, 26 that must match on both copies; list in
+- Behaviour is cut into 180 **feature switches** (95 plain, 85 former opt-ins of which 2 are off by default, 28 that must match on every copy; list in
   `docs/generated/features.md`). The former opt-ins are on by default since 2026-12-06 (owner's call; a failing one is
   switched off in the copy's `switches.txt`).
 - Tested three ways: the game-free suite against a fake game (6934 checks in 176 suites on 2026-12-08), mutation twins and a
