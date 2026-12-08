@@ -1,0 +1,75 @@
+# Scenario: ch5-dominate-owned (ch5 risk items 19 Nyrd, 21 Trebricent, 30 Irovetti; gap-ch5-7 A1: Dominate Person on a party
+#   member) - a joined player's character is dominated on the host: the host's game controls it, the player's own orders do
+#   not run, every copy stays in step, and after the buff ends the player controls it again. C1 is the victim's player; on a
+#   table of three or four nothing another player owns changes (C* lines).
+#   The buff is DominatePersonBuff (BlueprintBuff c0f4e1c24c9cd334ca988ed1bd9d201f, blueprint-names.tsv 2026-12-08; the casts
+#   in chapter 5 are NirdCottenropple_DominatePersonAiAction b03be9eb... and DominateAiActionIrovetti 8fb9607b..., which cast the
+#   ability DominatePerson d7cbd200...). It is given straight to the unit ("buff-apply", as the game's AddBuff), not cast: no
+#   caster and no Will save. Guessed: that the buff given without a caster still takes direct control away (its components
+#   were not dumped); if "last-order" on the host never says "control lost", the buff alone does not do it here: record that,
+#   it is the cast's caster/faction part that matters, and the scenario must cast DominatePerson from a spawned enemy instead.
+# shortcuts: buff-apply, buff-drop, buff-list (Botcurse), owners, owner-is, last-order, refusals-mark/new, spawn.
+# features: orderhost, orderorigin
+# Needs: any save with a party of two or more, normal mode, out of combat, every bot running. Works on tables of two to four.
+#   No read-only "directly controllable" print exists ("faction-set" and "control-hold" print it but change the unit), so the
+#   loss of control is read from "last-order" ("[ai, control lost]") on the host.
+# WRITTEN, NOT RUN in the game (2026-12-08).
+# Passing: every step PASS. While dominated: buff-list shows the buff on every copy (expect-same), the host's last-order for
+#   the victim names control lost and "host decides", C1's own move is refused or cancelled ("host decides" in C last-order),
+#   owner rows agree on every copy (the victim stays C1's: owner-is), expect-instep holds. After buff-drop the buff is gone on
+#   every copy and C1's move runs again.
+H backup-save dominate
+H feature orderhost on
+C* feature orderhost on
+H pick victim 1|0|any
+H assign {victim} C1
+wait 2
+H owners
+C* owners
+expect-same party: 1
+H protect all
+H spawn enemy near {victim} dist 6
+wait 3
+H unpause
+wait 1
+retry 20 C* spawn-check
+retry 20 H spawn-check
+H buff-apply {victim} DominatePersonBuff
+wait 2
+H buff-list {victim} Dominate
+retry 20 C* buff-list {victim} Dominate
+expect-same buffs
+H unpause
+wait 10
+H last-order {victim} expect control lost
+C last-order {victim}
+H order-origins
+C order-origins
+C refusals-mark
+C move {victim} 2 0
+wait 3
+C last-order {victim}
+C refusals-new 0
+H owner-is {victim} C1
+H owners
+C* owners
+expect-same party: 1
+expect-instep 30
+H buff-drop {victim} Dominate
+wait 3
+H buff-list {victim} Dominate
+retry 20 C* buff-list {victim} Dominate
+expect-same buffs
+H clear-enemies 40
+H unpause
+wait 4
+C move {victim} 2 0
+wait 3
+C last-order {victim}
+H owner-is {victim} C1
+expect-instep 30
+always H buff-drop {victim} Dominate
+always H assign {victim} {victim.owner}
+always H cleanup
+always H backup-load dominate
+always wait 45
