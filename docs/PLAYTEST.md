@@ -4,6 +4,8 @@ For the people who play the first real session with four players: one host and t
 own computer. It builds on `FIRST-SESSION.md` (the two-player evening) and `PLAYING.md` (the full guide). Read this
 once before the evening, and keep it open during the session.
 
+**Short version:** `docs/QUICKSTART.md`.
+
 **Status, read first.** Updated 2026-12-08 from `main` at `aa68802`.
 
 - Four players are designed (`docs/design/N-PLAYER.md`) and partly built. The fake-game suite runs a host and three
