@@ -48,7 +48,7 @@ namespace KingmakerCoop
             if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds";
             SaveInfo save = Game.Instance.SaveManager.CreateNewSave(Fixture.SaveName(w[1]));
             _fixtureWriting = w[1];
-            try { Game.Instance.SaveGame(save, () => { _fixtureWriting = null; Log("Co-op: test bot: fixture save '" + Fixture.SaveName(w[1]) + "' written"); }); }
+            try { Game.Instance.SaveGame(save, () => { _fixtureWriting = null; FixtureEternalKingdom(false); Log("Co-op: test bot: fixture save '" + Fixture.SaveName(w[1]) + "' written"); }); }
             catch (Exception ex) { _fixtureWriting = null; return "fail: the game could not save: " + ex.Message; }
             return "ok: writing the save '" + Fixture.SaveName(w[1]) + "' at chapter " + Game.Instance.Player.Chapter + " (keep it in this test copy's save folder; never commit it)";
         }

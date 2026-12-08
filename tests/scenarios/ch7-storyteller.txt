@@ -1,0 +1,48 @@
+# Scenario: ch7-storyteller (risks-late ch7-epilogue.md item 16, gap-ch5-7.md B6: the Storyteller's three fragments)
+#   The Storyteller (Collector_FinalDungeon_dialog: 9 cues, 5 answers) takes the fragments of the Apology: ItemsEnough and
+#   ItemRemove of the fragment items, GiveObjective / SetObjectiveStatus of 04_CollectorCupFragments and its addenda
+#   Addendum_1stShard..3rdShard, UnlockFlag AlliesInHub, HideMapObject and a cutscene (blueprint dump 2026-12-08). A
+#   turn-in that runs on one copy only leaves the fragment in one inventory and the objective open on another.
+# fixture: ch6-cursed-king chapter 6
+# features: dlgdecide, dlgcross, onesided
+# Needs: the fixture "ch6-cursed-king" in the HOST test copy's save folder; without it SKIPPED. Any table size. Opened
+#   out of its place with "dialog-open"; the fixture holds no fragments, so the answers that need them are not offered
+#   (the scenario then checks the "no fragments" path only: say so in the result). IT CHANGES THE STORY STATE: "always"
+#   loads the backup. Not part of "all". Never run in the game (written 2026-12-08, chapter 7 thread).
+# Passing: every step PASS or SKIP; the same cue on every copy; flags (AlliesInHub, Collector), quests and the party's
+#   items the same on every copy at the end; every copy in step.
+H backup-save storyteller
+wait 15
+H pick mine 0|any
+H assign {mine} C
+wait 2
+H choice-print AlliesInHub|Collector|Apology
+C* choice-print AlliesInHub|Collector|Apology
+expect-same flags
+expect-same quests
+H dialog-open Collector_FinalDungeon_dialog storyteller
+wait 5
+H dialog-state
+C* dialog-state
+expect-same cue
+C* dlgcross-mark
+C* answer 1 if-open
+H answer 0 if-open
+wait 5
+H dialog-state
+C* dialog-state
+expect-same cue
+C* dlgcross-quiet
+retry 120 H answer 0 until-closed
+wait 8
+expect-instep 90
+H choice-print AlliesInHub|Collector|Apology
+C* choice-print AlliesInHub|Collector|Apology
+expect-same flags
+expect-same quests
+always H end-dialog
+always H close-trade
+always C* close-trade
+always H assign {mine} {mine.owner}
+always retry 120 H backup-load storyteller
+always wait 45
