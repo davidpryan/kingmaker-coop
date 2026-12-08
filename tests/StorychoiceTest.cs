@@ -66,7 +66,7 @@ static class StorychoiceTest {
     {
         string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory ?? ".", "tests", "scenarios");
         if (!Directory.Exists(dir)) dir = "tests/scenarios";
-        if (!Directory.Exists(dir)) { Check(true, "scenario directory not found from here: files not checked"); return; }
+        if (!Directory.Exists(dir)) { Check(false, "scenario directory not found from here: files not checked (run the suite from the repository)"); return; }
         foreach (string f in Directory.GetFiles(dir, "choice-*.txt"))
         {
             string[] lines = File.ReadAllLines(f);

@@ -269,7 +269,8 @@ namespace KingmakerCoop
         const double ClientSettleSeconds = 12;      // after arriving in the game, before a client may ask again
         const double MinHandoffGapSeconds = 20;     // host: between two saves sent
         const double AwaitReadySeconds = 120;       // host: how long to wait for clients still loading the last one
-        double _arrivedAt = -1000, _lastHandoffAt = -1000, _awaitingSince;
+        double _arrivedAt = -1000, _lastHandoffAt = -1000;
+        readonly Dictionary<int, double> _awaitingSinceFor = new Dictionary<int, double>();   // host: player id -> when the save they are loading was sent (#397, per player)
         bool _settleDone = true;   // false from an arrival until the settle time has passed once (DeriveClientPhase)
         int _storyDiffStreak, _fruitlessReloads;
         /// <summary>The story values (key -> the host's value) the last automatic save ask was for: when this copy has
@@ -345,6 +346,12 @@ namespace KingmakerCoop
         string _lastDigestReport = "";
         /// <summary>Why the most recent OnLocalCommand answered as it did (for the log).</summary>
         public string LastVerdict { get; private set; }
+        /// <summary>Audit 2026-12-08: orders OnLocalCommand cancelled on this copy, ever, and the newest one's verdict. The
+        /// test bot compares the count before and after an action that gives an order, so "ok: ... ordered to ..."
+        /// for an order that never ran here fails instead of passing.</summary>
+        public int LocalCancels { get; private set; }
+        public string LastCancel { get; private set; }
+        bool CancelHere(string verdict) { LastVerdict = verdict; LastCancel = verdict; LocalCancels++; return false; }
 
         /// <summary>
         /// True on a joined client: the host decides damage, healing and what non-party units do,
@@ -359,6 +366,8 @@ namespace KingmakerCoop
         int _hostConn = -1;        // client only
         bool _welcomed;            // client only
         int _nextPlayerId = 1;
+        readonly Dictionary<string, int> _seatOf = new Dictionary<string, int>();   // host, switch "seats": a person's (identity's) player id this session
+        readonly HashSet<int> _seatsGiven = new HashSet<int>();   // host, switch "seats": every id handed out this session, a second live copy's too
         bool _lobbyDirty;
         string _lastPartyKey = "";
         float _lobbyTimer;
@@ -407,6 +416,12 @@ namespace KingmakerCoop
         // gold and the traded items are not taken from the host, whose last figures may still be from before the deal.
         const double TradeHoldSeconds = 2 * InventoryResendInterval;
         double _tradeHoldUntil;
+        // n-edge E2: client. Deals noted here and not yet confirmed by the host ("vendor.done"), and the number of the
+        // host inventory message that was the newest when the last one was confirmed (-1: none confirmed). Any inventory
+        // message after that was sent after the host made every deal, so it shows them whatever else changed the gold
+        // (another player's deal in the same second, which made the old equality wait run to its time limit).
+        int _tradesUnconfirmed, _hostInventorySeq;
+        int _tradeConfirmedAt = -1;
         readonly HashSet<string> _tradeItems = new HashSet<string>();
         readonly Dictionary<string, string> _sentEquip = new Dictionary<string, string>();        // unit -> joined slots we last sent
         readonly Dictionary<string, List<string>> _wantedEquip = new Dictionary<string, List<string>>(); // unit -> slots its owner reported
@@ -650,7 +665,7 @@ namespace KingmakerCoop
             _clientHeld.Clear(); _clientHeldEpisode = 0; _clientHeldOtherLoading = false;   // #381
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
-            _nextPlayerId = 1;
+            _nextPlayerId = 1; _seatOf.Clear(); _seatsGiven.Clear();
             _lastPartyKey = "";
             if (_incomingSave != null || (SaveNotice ?? "").StartsWith("Receiving the host's save")) SaveNotice = Rejoinnote.TransferCut;   // a percentage must not outlive the transfer
             DropIncomingSave(); _loadWaitTarget = null;
@@ -658,7 +673,7 @@ namespace KingmakerCoop
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
-            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
+            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             ResetKingdomScreens();   // #268
@@ -805,6 +820,9 @@ namespace KingmakerCoop
         double _standinTickAt = -1000;
         int _standinWanted = -1;   // client: the stand-in this player named (-1: the host), sent again in each session once that player is in it
         bool _standinSent;
+        // Third review pass: ids restart each session and change on a rejoin, so the stand-in is also kept by name and
+        // found again by it (one present player of that name; none or two: not sent, the host stands in).
+        string _standinWantedName;
         /// <summary>Host: grants made and taken back by the stand-in rule.</summary>
         public int StandinGrants { get; private set; }
         public int StandinReturns { get; private set; }
@@ -829,12 +847,27 @@ namespace KingmakerCoop
             {
                 if (to == LocalId) return "you cannot stand in for yourself";
                 _standinWanted = to;
+                _standinWantedName = to >= 0 ? Players.Where(p => p.Id == to).Select(p => p.Name).FirstOrDefault() : null;
                 _standinSent = _welcomed;
                 if (_welcomed) SendGame(Standin.Topic, Standin.Ask(to));
                 return null;
             }
             if (Mode != SessionMode.Host) return "not in a session";
             return OnStandinAsk(player, to);
+        }
+
+        /// <summary>Client: the named stand-in is in this session; <see cref="_standinWanted"/> is set to their id here
+        /// (found by name when one was known: an id from another session, or from before their rejoin, can be someone else).</summary>
+        bool StandinFound()
+        {
+            if (_standinWantedName != null)
+            {
+                var same = Players.Where(p => p.Id != LocalId && p.Name == _standinWantedName).ToList();
+                if (same.Count != 1) return false;
+                _standinWanted = same[0].Id;
+                return true;
+            }
+            return _standinWanted != LocalId && Players.Any(p => p.Id == _standinWanted);
         }
 
         string OnStandinAsk(int owner, int to)
@@ -1083,7 +1116,7 @@ namespace KingmakerCoop
 #if COOP_MUT
                 if (!Mut.On("local_hostdecided_client_runs"))   // twin: a client runs enemy orders and forced actions itself
 #endif
-                if (Mode == SessionMode.Client) { LastVerdict = "cancelled here: the host decides this"; return false; }
+                if (Mode == SessionMode.Client) return CancelHere("cancelled here: the host decides this");
                 if (cmd != null && _connToPlayer.Count > 0) { byte[] decided = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }); Blackbox.Input(_net, decided); ToPlayersInHostArea(decided); }
                 LastVerdict = cmd != null ? "host decides: run and sent" : "host decides: run, not a kind that is sent";
                 return true;
@@ -1096,12 +1129,12 @@ namespace KingmakerCoop
 #if COOP_MUT
                 if (Mut.On("local_unsynced_client_runs")) return true;   // twin: a client runs unsynced order kinds itself
 #endif
-                return Mode == SessionMode.Host;
+                return Mode == SessionMode.Host || CancelHere(LastVerdict);
             }
 #if COOP_MUT
             if (!Mut.On("local_order_owner"))   // twin: any copy runs and sends orders for characters it does not control
 #endif
-            if (AuthorityOf(unitId) != LocalId) { LastVerdict = "cancelled here: belongs to " + PlayerName(AuthorityOf(unitId)); return false; }
+            if (AuthorityOf(unitId) != LocalId) return CancelHere("cancelled here: belongs to " + PlayerName(AuthorityOf(unitId)));
             if (Mode == SessionMode.Client && AreaMismatch) { NoteOrderNotSent(); return true; }   // #36: not into the host's other area
             if (Mode == SessionMode.Client) SendAreaIfChanged();   // #36: the host learns this copy's area before its order
             LastVerdict = "run and sent";
@@ -1430,7 +1463,7 @@ namespace KingmakerCoop
                 {
                     for (int n = 0; n < 8 && _saveQueue.Count > 0; n++)
                     {
-                        long waiting = BulkQueued();
+                        long waiting = SaveRecipientsBulkQueued();   // n-edge C1: only the save's own recipients pace it
                         if (waiting > 0 && waiting + NextSavePieceBytes() > MaxBulkQueuedBytes) break;
                         ToSaveRecipients(NextSavePiece(), true);
                     }
@@ -1518,7 +1551,7 @@ namespace KingmakerCoop
         bool SaveLeftForAll(ISendLanes lanes)
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if (!SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;
+                if ((_saveFor == null || _saveFor.Contains(kv.Value.Id)) && !SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;   // n-edge C8: only the save's recipients
             return true;
         }
 
@@ -1546,7 +1579,7 @@ namespace KingmakerCoop
             if (!_sendStartFor.TryGetValue(playerId, out began)) began = sentAt;
             _sendSentAt.Remove(playerId); _sendStartFor.Remove(playerId);
             double now = TransferWall();
-            Loads.NotePeer(now - sentAt);   // #397: what the host saw of this player's load
+            Loads.NotePeer(now - sentAt, playerId);   // #397: what the host saw of this player's load
             return " (" + Secs(now - sentAt) + " s after the save was sent, " + Secs(now - began) + " s in all)";
         }
 
@@ -2047,11 +2080,29 @@ namespace KingmakerCoop
             }
             bool paused = _game.Paused;
             if (paused == _lastPaused) return;
+            SendOwnPause(paused);
+        }
+
+        /// <summary>This copy's own pause change: sent to everyone (host) or to the host (client, which then waits for its echo).</summary>
+        void SendOwnPause(bool paused)
+        {
             _lastPaused = paused;
             _autoPauseSent = false;   // #217 step 2: the next auto-pause of this copy is told again
             var data = Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = LocalId });
             if (Mode == SessionMode.Host) ToPlayers(data);
             else { NetSend(_hostConn, data); _pauseEchoes++; _pauseSentAt = _now; }
+        }
+
+        // Client: the player pressed pause (or unpause) after this copy's last SyncPause, and a Pause message is taken
+        // in the next frame before SyncPause has read that press. Applying the message first would overwrite the press,
+        // which is then never sent: the player's last pause is lost on every copy (seen as the echo of the player's own
+        // unpause, or another player's pause change, arriving in the frame the player pauses). The press came first on
+        // this copy, so it is sent first; the message then counts as one that crossed it (see _pauseEchoes), and the
+        // host's order of events decides as for any crossing. Not on the frame of arrival from loading (SyncPause takes
+        // the host's pause then), nor for an unpause of the mod's pause with the host's window (#251, never sent).
+        bool OwnPauseUnsent()
+        {
+            return Mode == SessionMode.Client && _welcomed && _game.InGame && _wasInGame && !_menuPauseOwned && _game.Paused != _lastPaused;
         }
 
         // Client: pause changes sent to the host whose echo has not come back yet. Over a slow network the host's own
@@ -2297,13 +2348,13 @@ namespace KingmakerCoop
                 bool keptLiveCopy = DropStaleCopyOf(identity, conn, m.RejoinOf);
                 if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
                 {
-                    string full = "The session is full (" + MaxPlayers + " players besides the host)";
+                    string full = "The session is full (" + MaxPlayers + " players besides the host; co-op is made for " + (MaxPlayers + 1) + " in all)";
                     NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = full }));
                     RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + full);
                     return;
                 }
                 _strangers.Remove(conn);
-                player = new PlayerInfo { Id = _nextPlayerId++, Name = Clean(m.Text) };
+                player = new PlayerInfo { Id = SeatFor(identity), Name = Clean(m.Text) };
                 // Two players with the same name make the party list unreadable ("este=Player, Linzi=Player").
                 for (int n = 2; Players.Any(p => p.Name == player.Name); n++) player.Name = Clean(m.Text) + " " + n;
                 _connToPlayer[conn] = player;
@@ -2412,11 +2463,25 @@ namespace KingmakerCoop
                     if (SyncBelongings && m.Inventory != null && HoldWhileSaving(conn, player, m)) break;   // #23
                     if (SyncBelongings && m.Inventory != null && !_game.InGame) { RefuseHeld(player.Id, m, LoadingRefusal); break; }   // #344: not taken on the host; the player is told
                     if (!SyncBelongings || !_game.InGame || m.Inventory == null) break;
+                    int missing = 0; long goldMissing = 0;
                     foreach (var kv in m.Inventory.Items)
                         if (kv.Value > 0 && kv.Value <= 10000)
-                            _game.Log("Loot from " + player.Name + ": " + kv.Value + " x " + kv.Key + " -> found " + _game.TakeLoot(kv.Key, kv.Value) + " in the host's loot");
+                        {
+                            int found = _game.TakeLoot(kv.Key, kv.Value);
+                            if (found < kv.Value) missing += kv.Value - found;
+                            _game.Log("Loot from " + player.Name + ": " + kv.Value + " x " + kv.Key + " -> found " + found + " in the host's loot");
+                        }
                     if (m.Inventory.Gold > 0 && m.Inventory.Gold <= MaxGoldPerReport)
-                        _game.Log("Gold from " + player.Name + ": " + m.Inventory.Gold + " -> found " + _game.TakeGold(m.Inventory.Gold));
+                    {
+                        long found = _game.TakeGold(m.Inventory.Gold);
+                        if (found < m.Inventory.Gold) goldMissing = m.Inventory.Gold - found;
+                        _game.Log("Gold from " + player.Name + ": " + m.Inventory.Gold + " -> found " + found);
+                    }
+                    // n-edge A7: two players took the same thing; the one whose pick-up came second hears why it leaves their
+                    // inventory with the next totals, instead of seeing it vanish without a word.
+                    if (missing > 0 || goldMissing > 0)
+                        Refuse(player.Id, "pick-up not done: " + (missing > 0 ? missing + " item(s)" : "") + (missing > 0 && goldMissing > 0 ? " and " : "") + (goldMissing > 0 ? goldMissing + " gold" : "")
+                            + " already gone on the host (another player may have taken " + (missing + (goldMissing > 0 ? 1 : 0) == 1 ? "it" : "them") + " first); this goes back with the next inventory update");
                     _hostInventory = null;   // send fresh totals on the next tick
                     break;
 
@@ -2442,7 +2507,7 @@ namespace KingmakerCoop
                     if (m.Text == HoldTopic) { RelayHold(conn, player.Id, HoldSlow.Held(m.Values)); break; }   // #380: the sender's id, not the one it wrote   // #217 step 2: the sender's id, not the one it wrote
                     if (m.Text == SnapAckTopic) { int seq; string v; if (m.Values.TryGetValue("s", out v) && int.TryParse(v, out seq)) SnapHost.Ack(conn, seq, _now); break; }   // #26
                     if (m.Text == SnapKeyTopic) { SnapHost.AskedKey(conn); break; }   // #26
-                    if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; bool wasLoading; _connLoading.TryGetValue(conn, out wasLoading); _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; if (wasLoading && !_connLoading[conn]) SnapHost.ForceKey(conn); NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
+                    if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; bool wasLoading; _connLoading.TryGetValue(conn, out wasLoading); _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; if (wasLoading && !_connLoading[conn]) SnapHost.ForceKey(conn); NoteAlive(PeerOf(conn), m.Values, player.Id); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (m.Text == Records.AckTopic) { _recHost.Ack(player.Id, Records.Int(m.Values, Records.SeqField, -1)); break; }   // step S4
                     if (m.Text == Records.KeyTopic) { _recHost.ForceKey(player.Id); break; }
                     if (VerbGate(player, m.Text, m.Values)) break;   // step S3: a request about a character the asker does not control
@@ -2500,7 +2565,7 @@ namespace KingmakerCoop
             {
                 case MsgType.Welcome:
                     LocalId = m.PlayerId;
-                    _welcomed = true;
+                    _welcomed = true; WelcomeCount++;
                     _standinSent = false;   // thread "standin": named again once the lobby lists that player
                     SnapClient.Clear();   // #26: a new session's numbers
                     MixedVersions = false; HostModVersion = "";   // the host says so after each Welcome (issue #50)
@@ -2548,7 +2613,7 @@ namespace KingmakerCoop
                     // so keep it. Clearing it made a player's own characters count as the host's for every save (#42).
                     if (m.Party.Count > 0) { Party = m.Party; _entities.ClearOwners(); }
                     foreach (var s in m.Party) _entities.SetOwner(s.UnitId, s.OwnerId);
-                    if (_standinWanted >= 0 && !_standinSent && _standinWanted != LocalId && Players.Any(p => p.Id == _standinWanted)) { _standinSent = true; SendGame(Standin.Topic, Standin.Ask(_standinWanted)); }   // thread "standin"
+                    if (_standinWanted >= 0 && !_standinSent && StandinFound()) { _standinSent = true; SendGame(Standin.Topic, Standin.Ask(_standinWanted)); }   // thread "standin"
                     _game.Log("Party: " + string.Join(", ", m.Party.Select(s => s.Name + "=" + PlayerName(s.OwnerId)).ToArray()));
                     break;
 
@@ -2560,6 +2625,10 @@ namespace KingmakerCoop
                 case MsgType.Pause:
                     if (!_welcomed) break;
 #if COOP_MUT
+                    if (!Mut.On("pause_unsent_overwritten"))   // twin: a pause pressed just before a Pause message arrives is overwritten and never sent
+#endif
+                    if (OwnPauseUnsent()) SendOwnPause(_game.Paused);   // the player's press since the last frame goes first (see OwnPauseUnsent)
+#if COOP_MUT
                     if (Mut.On("pause_echo_ignored")) _pauseEchoes = 0;   // twin: a crossing pause from the host is applied (#35 order of events)
 #endif
                     if (_pauseEchoes > 0 && _now - _pauseSentAt > LagAllowance(PauseEchoSeconds, 2, 10)) _pauseEchoes = 0;   // a host that does not echo
@@ -2568,7 +2637,7 @@ namespace KingmakerCoop
                         if (m.PlayerId == LocalId) _pauseEchoes--;
                         if (_pauseEchoes > 0 || m.PlayerId != LocalId)
                         {
-                            if (m.PlayerId != LocalId) PauseNote("Co-op: a pause change from the host crossed this player's own on the way; following the host's order of events");
+                            if (m.PlayerId != LocalId) PauseNote("Co-op: a pause change from " + (m.PlayerId == HostId ? "the host" : PlayerName(m.PlayerId)) + " crossed this player's own on the way; following the host's order of events");   // n-edge A10: name who it came from
                             break;
                         }
                     }
@@ -2609,6 +2678,7 @@ namespace KingmakerCoop
                     {
                         if (_hostInventory == null) _game.Log("First inventory from host: " + m.Inventory.Items.Count + " kinds of item, " + m.Inventory.Gold + " gold");
                         _hostInventory = m.Inventory;
+                        _hostInventorySeq++;
                     }
                     break;
 
@@ -2641,10 +2711,9 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) { if (_welcomed) OnRepairData(m.Values); break; }
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
-                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteEcho(m.Values); NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
-                    // soak 2026-12-08: a refusal is noted when it arrives, also while this copy saves (the hold may be dropped by a
-                    // load, and the player must still be told); handed on after the save it goes to the game layer, not noted again
-                    if (m.Text == RefusedTopic) { if (!_welcomed || (!_clientReplaying && !NoteRefusal(m.Values))) break; }
+                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteEcho(m.Values); NoteAlive(_hostPeer, m.Values, HostId); NoteHostActivity(m.Values); break; }
+                    // soak 2026-12-08: a refusal held while this copy saves is noted when it is handed on, not also on arrival
+                    if (m.Text == RefusedTopic) { if (!_welcomed || ClientHoldsNow(m) || !NoteRefusal(m.Values)) break; }
                     if (m.Text == WearerTopic) { if (_welcomed) OnWearerRefused(m.Values); break; }   // #382
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (m.Text == AutoPauseTopic) { if (_welcomed) OnAutoPauseNote(AutoPauseNotes.By(m.Values), AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2
@@ -2762,7 +2831,7 @@ namespace KingmakerCoop
             if (_turnOffer != null && !_incomingAuto) KeepTurnSave(target);   // #396: the hand-over save, not loaded
             SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
             DiskNotice = "";   // #398
-            _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
+            _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _recvEndedAt = TransferWall();
             _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
             if (rebuiltLine != null) _game.Log(rebuiltLine);
@@ -3083,7 +3152,37 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host only: send the most recently written save file to every joined player.</summary>
-        public void SendLatestSave()
+        /// <summary>Host (n-edge B1): who the save that ends a hand-over is for. When it was asked only for players
+        /// joining from elsewhere (the menu, another area, a rejoin after a crash): those players plus anyone else still
+        /// waiting for a save (joining, an urgent ask), so the players who are in step do not load it. Otherwise null
+        /// (everyone), as before.</summary>
+        HashSet<int> HandoffRecipients()
+        {
+            if (_handoffForAll || _handoffFor.Count == 0) return null;
+            // Only when every player it was asked for is joining from elsewhere. A state check's ask (a story change)
+            // keeps going to everyone: the others are usually out of step too, and a copy that opted out of automatic
+            // loading still gets the save to load by hand.
+            if (!_handoffFor.All(id => _joining.Contains(id))) return null;
+            var to = new HashSet<int>();
+            foreach (PlayerInfo p in _connToPlayer.Values)
+                if (_handoffFor.Contains(p.Id) || _joining.Contains(p.Id) || _needSave.Contains(p.Id)) to.Add(p.Id);
+            return to.Count == 0 ? null : to;
+        }
+
+        /// <summary>Host (n-edge C4): nobody the next hand-over save is for is still loading the last one. A save only
+        /// for newcomers (HandoffRecipients) does not wait for an unrelated player's load: a newcomer at the menu would
+        /// otherwise sit there for the whole of that wait, and the 10 s newcomer fallback could not fire.</summary>
+        bool HandoffLoadersClear()
+        {
+            if (_awaitingReady.Count == 0) return true;
+            if (_handoff != Handoff.Settling) return false;
+            HashSet<int> only = HandoffRecipients();
+            return only != null && !_awaitingReady.Overlaps(only);
+        }
+
+        public void SendLatestSave() { SendLatestSave(null); }
+
+        void SendLatestSave(HashSet<int> only)
         {
             if (Mode != SessionMode.Host) return;
             if (_connToPlayer.Count == 0) { SaveNotice = "Nobody has joined yet."; return; }
@@ -3095,7 +3194,7 @@ namespace KingmakerCoop
                     ? dir.GetFiles("*.zks").Where(f => f.Name != ReceivedSaveFile).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()
                     : null;
                 if (newest == null) { SaveNotice = "No save files found in " + _game.SaveFolder; return; }
-                SendSaveFile(newest);
+                SendSaveFile(newest, only);
             }
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
         }
@@ -3234,7 +3333,7 @@ namespace KingmakerCoop
                 NoteSaveParts(newest.FullName, size, to);   // #25
                 foreach (int id in to) { _sendWatch.Add(id); _sendSentAt.Remove(id); _sendStartFor[id] = _sendStartedAt; }
                 _lastHandoffAt = _now;
-                _awaitingSince = _now;
+                foreach (int id in to) _awaitingSinceFor[id] = _now;   // per player: a later save to others does not restart this player's clock
                 _saveFor = to.Count < _connToPlayer.Count ? new HashSet<int>(to) : null;
                 // Everyone: nobody is still waiting for their first save. Some (#37): the others keep playing and are not waited for.
                 if (_saveFor == null) { _awaitingReady.Clear(); _joining.Clear(); _saveDelivered.Clear(); _needSave.Clear(); }
@@ -4119,6 +4218,8 @@ namespace KingmakerCoop
         public void SendDigestNow() { _digestUrgent = false; _digestTimer = DigestInterval; }
 
         public bool Welcomed { get { return _welcomed; } }
+        /// <summary>How many Welcomes this copy has had since it started: a rejoin counts one more, even when seats give it its old id back.</summary>
+        public int WelcomeCount { get; private set; }
         public int PlayerCount { get { return Players.Count; } }
         /// <summary>Host: players let in this session, counted up and never down. Senders that send everything again to
         /// a newcomer compare it, not PlayerCount: with 3+ players one can leave and another join between two ticks.</summary>
@@ -4591,7 +4692,7 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (!Mut.On("held_no_cap"))   // twin: no limit on held orders
 #endif
-            if (_heldWhileSaving.Count >= HoldWhileSavingMax)
+            if (_heldWhileSaving.Count(h => h.PlayerId == player.Id) >= HoldWhileSavingMax)   // n-edge A2: per player, so one busy player cannot crowd out the others
             {
                 ep[2]++; HeldDropped++;
                 RefuseHeld(player.Id, m, "too many orders while the host was saving");
@@ -4968,6 +5069,19 @@ namespace KingmakerCoop
             return most;
         }
 
+        /// <summary>Host: the most bulk bytes waiting for any one recipient of the save being sent (n-edge C1: another
+        /// player's busy lane must not hold a newcomer's save).</summary>
+        long SaveRecipientsBulkQueued()
+        {
+            var lanes = _net as ISendLanes;
+            if (lanes == null) return 0;
+            if (Mode == SessionMode.Client) return BulkQueued();
+            long most = 0;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+                if (_saveFor == null || _saveFor.Contains(kv.Value.Id)) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
+            return most;
+        }
+
         void SendBulkTo(int conn, byte[] data)
         {
             var lanes = _net as ISendLanes;
@@ -5007,6 +5121,19 @@ namespace KingmakerCoop
             // game as "gold: host=597 here=622" four seconds after a purchase. So hold gold and the traded items
             // until the host's figures match this copy's again; the time limit lets a refused deal settle to the host.
             _tradeHoldUntil = _now + TradeHold;
+            _tradesUnconfirmed++; _tradeConfirmedAt = -1;
+        }
+
+        /// <summary>
+        /// Client (n-edge E2): the host made one of the deals noted with NoteLocalTrade ("vendor.done"). Once every noted
+        /// deal is confirmed, the next copy of the host's belongings ends the hold, even if its gold differs from this
+        /// copy's because another player traded at the same time. A host without this message leaves the old rule
+        /// (figures equal, or the time limit).
+        /// </summary>
+        public void ConfirmLocalTrade()
+        {
+            if (Mode != SessionMode.Client || _tradeHoldUntil <= 0 || _tradesUnconfirmed <= 0) return;
+            if (--_tradesUnconfirmed == 0) _tradeConfirmedAt = _hostInventorySeq;
         }
 
         /// <summary>
@@ -5019,6 +5146,7 @@ namespace KingmakerCoop
             foreach (string guid in _tradeItems) _lootGrace.Remove(guid);
             _tradeItems.Clear();
             _tradeHoldUntil = 0;
+            _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _goldGraceUntil = 0;
             _prevLocal = null;   // what goes back is the host's, not a pick-up here
             _game.Log("The host refused the deal made here; taking the host's gold and items");
@@ -5077,7 +5205,10 @@ namespace KingmakerCoop
         void SyncBelongingsTick()
         {
             if (!SyncBelongings || !_game.InGame) return;
-            if (Mode == SessionMode.Client && (!_welcomed || AreaMismatch)) return;
+            if (Mode == SessionMode.Client && !_welcomed) return;
+            // n-edge E1: what this copy picks up in another area than the host's is not a pick-up from the host's area.
+            // Forget the totals, so coming back without a save (the follow path, a quiet return) reports nothing.
+            if (Mode == SessionMode.Client && AreaMismatch) { _prevLocal = null; return; }
 
             SyncEquipment();
 
@@ -5136,11 +5267,13 @@ namespace KingmakerCoop
         InventoryState TradeHeld(InventoryState local)
         {
             if (_tradeHoldUntil <= 0) return _hostInventory;
-            bool shown = _hostInventory.Gold == local.Gold && _tradeItems.All(g => Count(_hostInventory, g) == Count(local, g));
+            bool confirmed = _tradeConfirmedAt >= 0 && _hostInventorySeq > _tradeConfirmedAt;   // n-edge E2
+            bool shown = confirmed || (_hostInventory.Gold == local.Gold && _tradeItems.All(g => Count(_hostInventory, g) == Count(local, g)));
             if (shown || _tradeHoldUntil <= _now)
             {
-                _game.Log(shown ? "Host's inventory shows the deal made here" : "Host's inventory still does not show the deal made here after " + TradeHold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s; taking the host's figures");
-                _tradeHoldUntil = 0; _tradeItems.Clear();
+                _game.Log(confirmed ? "Host's inventory after it confirmed the deal made here" : shown ? "Host's inventory shows the deal made here" : "Host's inventory still does not show the deal made here after " + TradeHold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s; taking the host's figures");
+                if (confirmed) { foreach (string g in _tradeItems) _lootGrace.Remove(g); _goldGraceUntil = 0; }   // the host's figures hold every deal: no surplus to keep
+                _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
                 return _hostInventory;
             }
             var held = new InventoryState { Gold = local.Gold, Xp = _hostInventory.Xp, Items = new Dictionary<string, int>(_hostInventory.Items) };
@@ -5323,6 +5456,22 @@ namespace KingmakerCoop
         // ---------------------------------------------------------------- automatic save handoff (host)
 
         /// <summary>Host: save soon and send the result to everyone, who load it automatically.</summary>
+        /// <summary>Host, #397 per player: a player still loading the last save past the wait is no longer waited for;
+        /// the others keep their own clocks (one slow player no longer clears or restarts everyone's wait).</summary>
+        void ExpireAwaitingReady()
+        {
+            if (_awaitingReady.Count == 0) return;
+            double limit = Loads.Scale(AwaitReadySeconds);
+            foreach (int id in _awaitingReady.ToList())
+            {
+                double since;
+                if (!_awaitingSinceFor.TryGetValue(id, out since)) since = _lastHandoffAt;
+                if (_now - since <= limit) continue;
+                _awaitingReady.Remove(id); _awaitingSinceFor.Remove(id);
+                _game.Log("Co-op: not waiting any longer for " + PlayerName(id) + " to finish loading the last save (" + Secs(_now - since) + " s)");
+            }
+        }
+
         bool _newcomerWaiting, _blockLogged;
         float _blockedFor;
         const float NewcomerWaitSeconds = 10f;
@@ -5352,7 +5501,9 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Host || !AutoSendSaves || _connToPlayer.Count == 0) return;
             if (_turnEnd != TurnEndStep.Idle) return;   // #396: the hand-over save is the last one
             _handoffReason = reason;
-            if (_handoff == Handoff.Saving) return;
+            // n-edge B1 (with audit F1, PR 717): an asker who arrives while the save is being written is a recipient of
+            // that save. Before B1 the save went to everyone anyway; now a save made only for joiners would miss them.
+            if (_handoff == Handoff.Saving) { if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true; return; }
             if (_handoff == Handoff.Idle) { _handoffRefusedSince = -1; _handoffFor.Clear(); _handoffForAll = false; }   // #233: a fresh request, not yet refused
             if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true;
             _handoff = Handoff.Settling;
@@ -5383,13 +5534,18 @@ namespace KingmakerCoop
 
             _handoffTimer += dt;
             // Never stack saves: wait for players still loading the last one, and leave a gap between two.
-            if (_awaitingReady.Count > 0 && _now - _awaitingSince > Loads.Scale(AwaitReadySeconds)) _awaitingReady.Clear();   // #397
+            ExpireAwaitingReady();   // #397, per player (docs/design/N-PLAYER.md section 6)
 #if COOP_MUT
             if (Mut.On("save_handoff_no_wait_ready")) _awaitingReady.Clear();   // twin: a new save is sent while players still load the last
 #endif
-            bool clear = _awaitingReady.Count == 0 && _now - _lastHandoffAt >= MinHandoffGapSeconds;
+            bool clear = HandoffLoadersClear() && _now - _lastHandoffAt >= MinHandoffGapSeconds;
             if (_handoff == Handoff.Settling && _handoffTimer >= HandoffSettleSeconds && _saveQueue.Count == 0 && !clear)
+            {
                 SaveNotice = "A save for the others is due (" + _handoffReason + "); waiting for them to finish loading the last one.";
+                // n-edge C3: the host travelled while someone still loads: the others hear why and, after the same
+                // wait as for a refused save, follow by their own area change instead of sitting in the old area.
+                if (_awaitingReady.Count > 0) TravelBlocked(HandoffRetryStep(dt), true);
+            }
             if (_handoff == Handoff.Settling && _handoffTimer >= HandoffSettleSeconds && _saveQueue.Count == 0 && clear)
             {
                 if (_connToPlayer.Count == 0) { _handoff = Handoff.Idle; TravelOver(); return; }
@@ -5423,7 +5579,7 @@ namespace KingmakerCoop
                     _handoffRefusedSince = -1;
                     _game.Log("Cannot save now (" + _handoffReason + "); sending an existing save so the newcomer need not wait");
                     SendFallbackSave();
-                    if (_travelDue) { _handoff = Handoff.Settling; _handoffTimer = 0; }   // #187: the travel save is still owed to the others
+                    if (_travelDue || _handoffForAll) { _handoff = Handoff.Settling; _handoffTimer = 0; }   // #187: the travel save is still owed to the others; n-edge B2: so is any save for everyone (camp, hire, a loaded save)
                     _digestUrgent = true;
                 }
                 else
@@ -5442,7 +5598,7 @@ namespace KingmakerCoop
                 {
                     _handoff = Handoff.Idle;
                     RecoverSaveFinished();
-                    SendLatestSave();
+                    SendLatestSave(HandoffRecipients());   // n-edge B1: a save made for a newcomer goes to them, not to everyone
                 }
                 else if (_handoffTimer > HandoffSaveTimeout)
                 {
@@ -5583,6 +5739,7 @@ namespace KingmakerCoop
         double _travelBlocked, _travelSeenAt = -1000;
         Dictionary<string, long> _arrivalTable;
         string _followPoint, _followArea;
+        int _followStage = -1;   // the host's dungeon stage from the travel note (switch "dungeonkeep"), -1 when none came
         double _followUntil;
 
         void ResetTravel()
@@ -5659,7 +5816,7 @@ namespace KingmakerCoop
 
         /// <summary>Host, each frame the game refuses the travel save: say so on both sides (once), and after
         /// TravelWaitSeconds tell the players still elsewhere the point to follow by (once per arrival).</summary>
-        void TravelBlocked(float step)
+        void TravelBlocked(float step, bool loaders = false)
         {
             if (!_travelDue) return;
             _travelBlocked += step;
@@ -5670,8 +5827,8 @@ namespace KingmakerCoop
                 if (behind.Count == 0) return;
                 _travelSaid = true;
                 string names = string.Join(", ", behind.Select(p => p.Name).ToArray());
-                TravelSay(names + (behind.Count == 1 ? " is" : " are") + " still in the previous area: the game cannot save here yet (a fight, conversation or cutscene on arrival)",
-                    "The host is in " + area + " and its game cannot save there yet (a fight, conversation or cutscene on arrival); you stay here for a moment", area);
+                TravelSay(names + (behind.Count == 1 ? " is" : " are") + " still in the previous area: " + (loaders ? "the save waits for a player who is still loading" : "the game cannot save here yet (a fight, conversation or cutscene on arrival)"),
+                    "The host is in " + area + (loaders ? "; its save waits for a player who is still loading" : " and its game cannot save there yet (a fight, conversation or cutscene on arrival)") + "; you stay here for a moment", area);
             }
             if (_travelFollowSent || _travelBlocked < TravelWaitSeconds) return;
             _travelFollowSent = true;
@@ -5683,12 +5840,12 @@ namespace KingmakerCoop
             try { point = tg != null ? tg.ArrivalPoint : null; } catch (Exception) { }
             if (string.IsNullOrEmpty(point))
             {
-                TravelSay(who + (still.Count == 1 ? " stays" : " stay") + " in the previous area until the game lets the host save (how the host got here is not known, so they cannot follow by themselves)",
-                    "You stay in this area until the host's game can save (it is in " + area + ", in a fight, conversation or cutscene)", area);
+                TravelSay(who + (still.Count == 1 ? " stays" : " stay") + " in the previous area until " + (loaders ? "the loading player is in" : "the game lets the host save") + " (how the host got here is not known, so they cannot follow by themselves)",
+                    "You stay in this area until " + (loaders ? "the host's save can go (it is in " + area + ", waiting for a player who is still loading)" : "the host's game can save (it is in " + area + ", in a fight, conversation or cutscene)"), area);
                 return;
             }
             TravelFollowsAsked++;
-            TravelSay(who + (still.Count == 1 ? " follows" : " follow") + " into " + area + " without a save (the game has refused to save for " + (int)_travelBlocked + " s); the save comes when the game allows it",
+            TravelSay(who + (still.Count == 1 ? " follows" : " follow") + " into " + area + " without a save (" + (loaders ? "the save has waited for a loading player for " : "the game has refused to save for ") + (int)_travelBlocked + " s); the save comes when " + (loaders ? "they have loaded" : "the game allows it"),
                 "Following the host into " + area + " by this copy's own area change (its game cannot save there yet); the host's save comes when it can", area, point);
         }
 
@@ -5712,6 +5869,8 @@ namespace KingmakerCoop
             var values = new Dictionary<string, string> { { "text", clientText ?? "" } };
             if (!string.IsNullOrEmpty(area)) values["area"] = area;
             if (!string.IsNullOrEmpty(point)) values["point"] = point;
+            var dungeon = _game as Dungeonkeep.IDungeonStageGame;   // switch "dungeonkeep": the host's stage, for a stage area used twice
+            if (!string.IsNullOrEmpty(point) && dungeon != null && dungeon.DungeonStage >= 0) values["stage"] = dungeon.DungeonStage.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = TravelTopic, Values = values }));
         }
 
@@ -5730,6 +5889,7 @@ namespace KingmakerCoop
             if (values.TryGetValue("point", out point) && !string.IsNullOrEmpty(point) && point.Length <= 100)
             {
                 _followPoint = point; _followArea = area; _followUntil = _now + FollowKeepSeconds;
+                string stage; _followStage = values.TryGetValue("stage", out stage) ? Dungeonkeep.ParseStage(stage) : -1;
             }
         }
 
@@ -5755,6 +5915,8 @@ namespace KingmakerCoop
             var tg = _game as ITravelGame;
             string why = "this game cannot";
             bool ok = false;
+            var dungeon = _game as Dungeonkeep.IDungeonStageGame;
+            if (dungeon != null) dungeon.HostDungeonStage = _followStage;
             try { ok = tg != null && tg.FollowHost(point, out why); } catch (Exception ex) { why = ex.Message; }
             if (ok)
             {
@@ -6924,8 +7086,9 @@ namespace KingmakerCoop
         }
 
         // ---------------------------------------------------------------- #48: connections that have not said Hello
-        /// <summary>Host: at most this many players besides the host (the Steam lobby has the same cap). 0 = no cap.</summary>
-        public int MaxPlayers = 8;
+        /// <summary>Host: at most this many players besides the host. 0 = no cap. Co-op is made for four in all
+        /// (docs/design/N-PLAYER.md, D2), so three; the Steam lobby holds Net.P2PTransport.MaxPlayers members, the host included.</summary>
+        public int MaxPlayers = 3;
         /// <summary>Host: a connection that has not been let in (no Hello welcomed) is closed after this much session time.</summary>
         public double HelloDeadlineSeconds = 15;
         /// <summary>Host: at most this many such connections at once (the oldest goes), and the biggest first message taken from one.</summary>
@@ -7213,6 +7376,8 @@ namespace KingmakerCoop
             _heardFrom.Remove(conn);
             _dropSilent.Remove(conn);   // switch "rejoinhold" (M7)
             _helloAt.Remove(gone.Id);
+            Loads.ForgetPeer(gone.Id);   // a slow player who left no longer stretches the others' waits
+            _awaitingSinceFor.Remove(gone.Id);
             Players.RemoveAll(p => p.Id == gone.Id);
             Action<int, string, string, bool> dropped = PlayerDropped;   // thread "playreport"
             if (dropped != null) try { dropped(gone.Id, gone.Name, how, lost); } catch (Exception ex) { _game.Log("Co-op: report after a player left failed: " + ex.Message); }
@@ -7318,6 +7483,46 @@ namespace KingmakerCoop
                 _net.Disconnect(kv.Key);
             }
             return kept;
+        }
+
+        /// <summary>
+        /// Host: the player id for a person who says Hello (docs/design/N-PLAYER.md section 2.2, switch "seats"). A person
+        /// who was here before in this session gets the id they had (their seat), unless a live copy uses it; a new person
+        /// gets the lowest id no one has had this session. So ids stay 1-3 with four players and a rejoin keeps its id
+        /// (the bot's letters, logs and per-player counters keep naming the same person). Off: a new id on every Hello.
+        /// </summary>
+        int SeatFor(string identity)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.Seats)) return _nextPlayerId++;
+            string key = MemoryKey(identity) ?? "";
+            int id;
+            if (key != "" && _seatOf.TryGetValue(key, out id) && Players.All(p => p.Id != id))
+            {
+                ForgetSeatState(id);
+                return id;
+            }
+            // Every id handed out this session is taken, not only the ones in _seatOf: an id a second live copy of one
+            // person had is never given to a new person, who would otherwise inherit what was left keyed by it.
+            var taken = new HashSet<int>(_seatOf.Values);
+            taken.UnionWith(_seatsGiven);
+            foreach (PlayerInfo p in Players) taken.Add(p.Id);
+            id = 1;
+            while (id == HostId || taken.Contains(id)) id++;
+            if (key != "" && !_seatOf.ContainsKey(key)) _seatOf[key] = id;   // a second live copy of one person gets a fresh id and keeps none
+            _seatsGiven.Add(id);
+            if (id >= _nextPlayerId) _nextPlayerId = id + 1;
+            return id;
+        }
+
+        /// <summary>Host: what an earlier connection of this seat left keyed by its id, so a returning person starts clean.</summary>
+        void ForgetSeatState(int id)
+        {
+            _awaitingReady.Remove(id); _saveDelivered.Remove(id); _needSave.Remove(id); _joining.Remove(id);
+            _sendWatch.Remove(id); _sendSentAt.Remove(id); _sendStartFor.Remove(id); _helloAt.Remove(id);
+            _lastResync.Remove(id); _repairAnsweredAt.Remove(id); _checkAnsweredFor.Remove(id); _awaitingSinceFor.Remove(id);
+            if (_saveFor != null) _saveFor.Remove(id);
+            _playerAct.Remove(id); _playerLight.Remove(id); _catchUpAnsweredAt.Remove(id); _partsResend.Remove(id);
+            Loads.ForgetPeer(id);
         }
 
         /// <summary>Host: a player who left earlier is back: the characters they had, and the host has not handed elsewhere, are theirs again.</summary>
@@ -8096,7 +8301,8 @@ namespace KingmakerCoop
 
         enum CatchUpPhase { Idle, Asked, Verifying }
         CatchUpPhase _catchUp;
-        double _catchUpSince, _lastAutoCatchUp = -1000, _checkAskedAt = -1000, _checkAnsweredAt = -1000;
+        double _catchUpSince, _lastAutoCatchUp = -1000, _checkAskedAt = -1000;
+        readonly Dictionary<int, double> _checkAnsweredFor = new Dictionary<int, double>();   // host: player id -> when their last state-check ask was taken
         bool _catchUpFromButton;
         string _catchUpId = "";
         int _catchUpSerial, _bulkSerial;
@@ -8132,7 +8338,7 @@ namespace KingmakerCoop
 
         void ResetRecover()
         {
-            _catchUp = CatchUpPhase.Idle; _catchUpFirstDiffs = null; _lastAutoCatchUp = -1000; _checkAskedAt = -1000; _checkAnsweredAt = -1000;
+            _catchUp = CatchUpPhase.Idle; _catchUpFirstDiffs = null; _lastAutoCatchUp = -1000; _checkAskedAt = -1000; _checkAnsweredFor.Clear();
             _keyStreak.Clear(); _lastDiffCount = -1; _lastPersistent = 0; _lastHostDigest = null; _lastMyDigest = null;
             _lastReportAt = -1000; _lastAutoReportAt = -1000; _catchUpAnsweredAt.Clear(); _reportWrittenAt.Clear(); _playerLight.Clear();
             _lightSent = ""; _lightSentAt = -1000; _bulkIn.Clear();
@@ -8567,7 +8773,7 @@ namespace KingmakerCoop
                 switch (topic)
                 {
                     case CatchUpAskTopic: AnswerCatchUp(conn, player, v); break;
-                    case CatchUpCheckTopic: if (_now - _checkAnsweredAt >= 1) { _checkAnsweredAt = _now; _digestUrgent = true; } break;
+                    case CatchUpCheckTopic: { double at; if (!_checkAnsweredFor.TryGetValue(player.Id, out at) || _now - at >= 1) { _checkAnsweredFor[player.Id] = _now; _digestUrgent = true; } break; }   // one a second per player
                     case ReportTopic: WritePlayerReport(player, v); break;
                     case LightTopic: { string s; if (v.TryGetValue("state", out s) && s.Length <= 16) _playerLight[player.Id] = s; NoteReportedPhase(player.Id, v, "phase"); break; }
                 }
@@ -9185,12 +9391,12 @@ namespace KingmakerCoop
             return v;
         }
 
-        void NoteAlive(Peer peer, Dictionary<string, string> v)
+        void NoteAlive(Peer peer, Dictionary<string, string> v, int who)
         {
             double t, et, eh;
             if (TryNum(v, "t", out t)) { peer.TheirT = t; peer.GotAt = _now; }
             if (TryNum(v, "et", out et) && TryNum(v, "eh", out eh)) peer.Rtt.Add(_now - et - eh);
-            double ld; if (TryNum(v, "ld", out ld)) Loads.NotePeer(ld);   // #397
+            double ld; if (TryNum(v, "ld", out ld)) Loads.NotePeer(ld, who);   // #397, per player
             double rtt = RoundTripSeconds;
             if (peer.Rtt.Samples > 0 && (_rttLogged < 0 || (Math.Abs(rtt - _rttLogged) > Math.Max(0.05, _rttLogged * 0.5) && _now - _rttLoggedAt > 60)))
             {
@@ -11216,6 +11422,9 @@ namespace KingmakerCoop
         public const string TravelSave = "travelsave";
         /// <summary>Thread "travelsave" (#187): a player left behind follows the host by an area change of its own when the host's game cannot save.</summary>
         public const string TravelFollow = "travelfollow";
+        /// <summary>COVERAGE row R9 (src/Dungeonkeep.cs): a joined copy does not follow the host by its own area change into a
+        /// Beneath the Stolen Lands stage it has not made yet (it would make a different one); it waits for the host's save.</summary>
+        public const string DungeonKeep = "dungeonkeep";
         /// <summary>Thread "onesided" (#194): a living unit that only one copy has counts in the state check once it has lasted.</summary>
         public const string Onesided = "onesided";
         /// <summary>Thread "campnote" (#212): camp requests are answered, the host's camp is said on screen, orders wait meanwhile.</summary>
@@ -11299,15 +11508,21 @@ namespace KingmakerCoop
         public const string QuestClock = "questclock";
         /// <summary>Issue #426: a joined copy's game clock a minute to an hour behind the host's is set to the host's in one step.</summary>
         public const string ClockJump = "clockjump";
+        /// <summary>Blueprint scan S3: a joined copy a minute to an hour ahead of the host's clock is set back to it in one step (ClockJump with back).</summary>
+        public const string ClockBack = "clockback";
         /// <summary>Issue #450 item 3, #217 step 4: a joined copy leaves the game's auto-pauses (focus loss aside) to the host.</summary>
         public const string AutopauseHost = "autopausehost";
         /// <summary>Issue #450: a joined copy sets a unit the host killed dead at once while the game is paused.</summary>
         public const string PauseDeath = "pausedeath";
+        /// <summary>2026-12-08 PC run (book-chain-checks): a joined copy wakes a sleeping unit the host killed, and sets it dead at once.</summary>
+        public const string SleepDeath = "sleepdeath";
         /// <summary>Design #436 step 1: each party member's order is classified by where it came from (player, game AI, script, reaction) and the origin is named in the log. Log only.</summary>
         public const string OrderOrigin = "orderorigin";
         /// <summary>Design #436 step 7 (#445, the owner's decision): a summon follows its summoner's owner. Opt-in, both copies.</summary>
         public const string SummonOwner = "summonowner";
         public const string Entitytable = "entitytable";
+        /// <summary>docs/design/N-PLAYER.md section 2.2: a person keeps their player id (seat) for the session. Host only.</summary>
+        public const string Seats = "seats";
         public const string VerbGate = "verbgate";
         public const string RecStream = "recstream";
         /// <summary>Thread "fizzle" (#324 item 3): a spell lost to a failed concentration check on the host is lost on every copy. Opt-in, both copies.</summary>
@@ -11337,6 +11552,7 @@ namespace KingmakerCoop
             F(Refusals, "Show refusals on screen", "client", "the host's 'not done' reasons appear on screen and stop your own refused order; off: only in this window"),
             F(Clock, "Game clock follows the host", "client", "your game clock eases towards the host's; off: left alone (the state check still compares it)"),
             F(PauseDeath, "Deaths reach you while paused", "client", "a creature the host's game killed while the game is paused (a script, or the host's auto-pause came first) is dead on your copy at once and out of the fight; off: it stands and fights on here until someone unpauses"),
+            F(SleepDeath, "Deaths reach sleeping creatures", "client", "a creature the host's game killed that is asleep on your copy (out of sight in the fog of war, out of combat; the game does not run deaths for such units) is woken for a moment and set dead at once, so it lies dead as on the host; off: it stands here until it wakes by itself (the state check differs in units.dead)"),
             F(AutopauseHost, "Auto-pause from the host's game", "client", "your copy's game no longer pauses everyone by itself on fight events (combat start, enemy spotted, spell cast or ended, ally down, low health, end of round and the rest): those events are copies of the host's, and the host's game pauses for them with the host's auto-pause options; pausing when your window loses focus stays yours; off: your copy's auto-pause options pause everyone too, from your copy's own timing"),
             F(ClockJump, "Game clock catches up after a slow load", "client", "when your game clock is a minute to an hour behind the host's (after a slow load, the host played on), it is set to the host's in one step, outside fights; off: it stays behind until the host's next save"),
             F(Settle, "Skip values still settling", "both", "the state check skips values that changed in the last second or two; off: every value is judged at once"),
@@ -11408,8 +11624,8 @@ namespace KingmakerCoop
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(SyncButton, "Sync to Host button", "client", "the joined player's window button 'Sync to Host' asks twice (a second press within 8 s confirms), then catches up from the host's state and loads the host's save only if that is not enough, and waits 30 s before it can be used again; off: the old 'Out of step?' button, one press, no wait; never run in the game yet"),
             F(Playreport, "Automatic playtest reports", "both", "when the state check finds the copies out of step, a player's connection is lost, the game throws a burst of errors, or a copy's game ended without closing in its last run, the host collects every copy's logs and a state summary into one folder (logs/reports, or the folder in report-folder.txt; at most 8 MB a copy, sent in the background); the 'Report a problem' button works either way; off: only the button"),
-            F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to player 2'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
-            F(ShowGameOver, "Game over shown to player 2", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
+            F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to joined players'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
+            F(ShowGameOver, "Game over shown to joined players", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
             F(InspectHost, "Monster knowledge from the host", "both", "knowledge checks on enemies (what the inspect tooltip and the enemy info show) are rolled by the host's game alone; your copy rolls none of its own (no extra Knowledge line in your combat log) and shows what the host's party knows, a moment after the host; needs it on on the host too (until the host's first list comes, your copy rolls its own); off: each copy rolls its own, and the host's save replaces yours at every hand-off"),
             F(KillHost, "Deaths by save-or-die from the host", "client", "a save-or-die spell (Phantasmal Killer and the like) kills a unit on your copy only when it died on the host: your copy's own failed save no longer kills it, the host's death reaches you with its corrections a moment later; off: your copy kills by its own save, and a unit the host's save spared dies on your screen and is stood up again seconds later"),
             F(PartyUndo, "Host's party back after a refused pick", "client", "when you confirm the party screen and the host does not take your pick (its own party screen is open, it is busy, another area), the host's party is put back on your copy at once and a line says why; off: your pick stays on your copy until the state check loads the host's whole save, as before"),
@@ -11433,6 +11649,7 @@ namespace KingmakerCoop
         {
             D(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; off by default since 2026-12-07 (run C: an area check was 9 MB of JSON, about 10 s of CPU, one item alone 1.2 s, 4-17 ms/frame on average); test scenarios switch it on themselves"),
             O(CastFix, "Take the host's spell slots and ability uses", "client", "when your own character's ability uses or spell slots have differed from the host's for 10 seconds out of combat, your copy asks the host and sets them to the host's figures; off: differences are only listed (they stay until the next rest or load)"),
+            O(ClockBack, "Game clock set back to the host's", "client", "when your game clock is a minute to an hour ahead of the host's (a conversation or book page skipped time on your copy only), it is set back to the host's in one step after 10 s, outside fights; buffs and lingering areas then end when the host's do (the host's buff list, \"buffends\" and \"areafollow\" correct the few made while ahead); off: it stays ahead until the host's clock catches up (more than an hour ahead: the host's save, as before); never run in the game yet"),
             O(SpellPrepFix, "Host applies your spell preparation", "both", "the host prepares a joined player's own characters the way that player did (never another player's, never in combat, nothing when it is already the same), so the host casts from it and its saves keep it; joined copies follow the host's table; off: the host only reports the difference, and the preparation is replaced by the host's next save as before").MustMatch(),
             O(ProneHost, "Host decides who is knocked prone", "both", "trips and knockdowns are rolled on the host only; the host sends who lies prone and your copy lays them down and stands them up the same; off: each copy rolls its own trips (a character can be on the ground on one copy only); never run in the game yet").MustMatch(),
             O(StealthHost, "Stealth from the host", "both", "who is hidden (sneaking characters, enemies in ambush) is decided by the host's rolls: your copy rolls no stealth or spotting of its own and shows the host's result, so the enemies that spotted your scout on the host's game have spotted it on yours; your stealth button takes effect about one round trip later; switch it on on both copies; off: each copy rolls its own stealth as before").MustMatch(),
@@ -11496,10 +11713,12 @@ namespace KingmakerCoop
             O(DispelHost, "Host rolls dispel magic", "both", "whether a dispel magic check removes a buff or ends an area spell is rolled by the host's game and sent; your copy removes it only when the host's result says so (nothing is removed here before it arrives, and the host's buff list then corrects it), so a buff no longer vanishes here and comes back, or stays here and goes there; needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),
             O(HostTurns, "Taking turns at hosting", "both", "host: an 'End session and hand over' button saves once more and sends that save, with who controls whom, to everyone joined before the session ends; your copy: keeps such a save as a file of its own in your saves folder ('Coop handed over <date> <time>.zks', never replaced or removed by the mod) and who controls whom in the mod's folder, so when you host from that save the others get their characters back; off: the button is not offered, and a handed-over save is only the received save that the next one replaces; never run in the game yet"),
             O(AreaFollow, "Lingering area spells follow the host", "both", "the host sends every 0.25-1 s which lingering area spells (Grease, Web, Stinking Cloud, pits, enemy auras) it has and who stands in each; on your copy a creature is inside an area exactly when it is inside on the host, so the area's effects run for the same creatures (the saves and buffs themselves stay with savebuffhost and roundsavehost); an area your copy has and the host does not (a cast interrupted on the host) keeps everyone out and is ended after 3 s; an area the host has and your copy does not is logged and its look is shown on the ground, without its effects; needs it on on both copies; off: each copy decides who is inside from its own positions; never run in the game yet").MustMatch(),
-            O(MercAsk, "Player 2 makes their own mercenary", "both", "when a joined player chose the conversation answer that hires a mercenary, the character window opens on that player's copy instead of the host's; its finished choices (the same plan a level-up sends, plus the look and birthday) go to the host, which checks the gold, makes the character the way the game makes imported companions, pays, hands it to that player and sends its save; a refusal (not enough gold, combat, the host's own character window open) changes nothing and says why; off: only the host makes mercenaries, as before; never run in the game yet").MustMatch(),
+            O(MercAsk, "A joined player makes their own mercenary", "both", "when a joined player chose the conversation answer that hires a mercenary, the character window opens on that player's copy instead of the host's; its finished choices (the same plan a level-up sends, plus the look and birthday) go to the host, which checks the gold, makes the character the way the game makes imported companions, pays, hands it to that player and sends its save; a refusal (not enough gold, combat, the host's own character window open) changes nothing and says why; off: only the host makes mercenaries, as before; never run in the game yet").MustMatch(),
             O(FizzleHost, "Lost spells from the host", "both", "a spell the host's game loses to a failed concentration check (damage while casting, casting while entangled or grappled) is lost on your copy too, with the game's interrupt effect, and your combat log gets the host's concentration roll; your copy rolls no concentration checks of its own; needs it on on both copies; off: each copy rolls its own difficult-casting check and a spell lost on the host still goes off on yours; never run in the game yet").MustMatch(),
             O(FacingHost, "Standing units face the host's way", "both", "the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own characters, never a unit that is walking or that the host's enemies-walk part is turning); looks only, the host decides flanking; on on the host to send and on your copy to follow; off: each copy keeps its own facing; never run in the game yet"),
             O(ClickHost, "Your clicks on map objects run on the host", "client", "when you click a lever, button, door or other map object that is used at once without walking (no lock, trap or skill check) with your own character, your copy does not use it itself: the host's game uses it and its result (the object's state, flags, units, a conversation) reaches you a moment later; a loot container still opens here, and only the story actions it starts run on the host; such a click with another player's character does nothing; off: your copy uses it alone and the host never hears of it (its story actions run on your copy only); never run in the game yet"),
+            O(Seats, "A player keeps their number when they come back", "host", "on by default since 2026-12-08 (the rejoin checks - quick reconnect, two live copies of one person, the give-back line - pass with it on); the host gives each person the same player number for the whole session (the lowest free one at their first join, theirs again when they rejoin), so with three or four players the numbers stay 1 to 3 and a rejoin is the same player to every log, counter and test script; off: every join gets a new number, as before; never run in the game yet"),
+            O(DungeonKeep, "Dungeon stages from the host's save", "client", "when the host goes into a stage of the Beneath the Stolen Lands dungeon and its game cannot save on arrival, your copy does not follow by its own area change (it would make the stage itself, with its own traps, chests, secret doors and loot) but stays where it is until the host's save brings the host's stage; off: it follows as into any other area and plays its own version of the stage until that save comes; never run in the game yet"),
             O(PartySel, "Story party screens: the host picks", "both", "when the story opens the party screen (ShowPartySelection: the gate outside after the teleport, the well), it opens on the host only; your copy shows a line instead and, when the host confirms, puts the host's party on your copy and brings its members into play beside your main character, as the screen's own confirm does (with \"Party screen asks the host\" on; without it the state check brings the host's party); safe with it off on one copy: that copy opens the screen as before and its pick is only a suggestion to the host; off: the story's party screen opens on every copy; never run in the game yet"),
             O(RejoinHold, "Hold and rejoin after a short drop", "both", "a joined copy whose connection is lost (not a goodbye) pauses as soon as it can, holds its orders and conversation answers and reconnects at once, for up to 20 s: back within that, it follows the host's state again with no loading screen (same area) and nothing played alone; the host pauses a fight for up to 20 s for a player who dropped and unpauses when they are back (an unpause by anyone wins); off: the joined copy plays on alone at once and reconnects every 10 s, and the host's fight runs on; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
@@ -12802,6 +13021,7 @@ namespace KingmakerCoop
             { "vendor.stock",     new Rule(10,  "vendor",    "a vendor's stock sent after every deal or ask", "not sent (deals are still checked on the host)") },
             { "portrait.ask",     new Rule(6,   "",          "portraits asked for at most every few seconds, a few times each", "not asked (this copy shows its own picture)") },
             { "clock.jump",       new Rule(2,   "",          "the game clock set forward to the host's at most once per 30 s (ClockJump.GapSeconds); normally once after a slow load", "no jump (the clock stays behind until the host's save)") },
+            { "clock.back",       new Rule(2,   "",          "the game clock set back to the host's at most once per 30 s (ClockJump.GapSeconds); normally once after a time skip on this copy only", "no step back (the clock stays ahead until the host catches up)") },
             { "clock.follow",     new Rule(4,   "",          "the game clock starts easing towards the host's after a load or a pause; a few a minute", "the clock is not eased (the state check decides)") },
         };
         public const int DefaultBudget = 30;

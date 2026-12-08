@@ -9,7 +9,7 @@ static class LoadinggapTest {
     static int failed;
     static double Clock;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[loadinggap] " + what); if (!ok) failed++; }
-    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run() {
         // The mid-transfer check measures the streamed whole-file path; with "savedelta" on (default since 2026-12-06) the

@@ -157,7 +157,10 @@ static class CadenceTest
         Check(snap != null && bel != null && snap.Heavy && bel.Deferrable, "wiring: the host's session plans its snapshot (heavy) and belongings (deferrable) steps");
         if (snap == null || bel == null) { host.Stop(); c.Stop(); return; }
         long s0 = snap.Runs, b0 = bel.Runs, shared0 = host.Cadence.Shared, sent0 = Sent(host, c);
-        for (int i = 0; i < 300; i++) { host.Update(0.1f); c.Update(0.1f); if (i % 10 == 0) TW.Nap(2); }   // 30 s at 10 frames a second
+        // 30 s at 10 frames a second. Every frame waits for what is on its way (TW.Nap(0) only settles: nothing in flight, it
+        // returns at once): a snapshot still in the TCP send queue counts as a backlog, and the host rightly holds the next
+        // one back ("behind"), so on a busy machine the count depended on when the sender thread ran.
+        for (int i = 0; i < 300; i++) { host.Update(0.1f); c.Update(0.1f); TW.Nap(i % 10 == 0 ? 2 : 0); }
         long snaps = snap.Runs - s0, bels = bel.Runs - b0;
         Check(snaps >= 95 && snaps <= 101, "wiring: 30 s at 0.1 s frames, a snapshot step every third frame as before (" + snaps + ")");
         Check(bels >= 26 && bels <= 31, "wiring: the belongings step about once a second (" + bels + ")");

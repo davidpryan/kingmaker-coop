@@ -971,14 +971,21 @@ namespace KingmakerCoop
                         // #450: both of those are settled on the game's next unpaused tick. While paused (a kill the host
                         // made paused, or the host's auto-pause came first) the unit would stand and fight on here until
                         // someone unpauses: dead now, as the host has it; the tick still runs the game's death.
-                        bool now = Pausedeath.DeadNow(FeatureSwitches.On(FeatureSwitches.PauseDeath), Game.Instance.IsPaused, unit.IsPlayerFaction);
+                        // Sleepdeath: the game's life controller ticks only awake units, and a unit in the fog of war,
+                        // out of combat and without orders is asleep, so the kill above would wait until the party comes
+                        // near (seen 2026-12-08: four vandals stayed alive here after the host's save). Wake it briefly
+                        // so the game's own tick runs the death, and set it dead now like a paused one.
+                        bool sleepOn = FeatureSwitches.On(FeatureSwitches.SleepDeath);
+                        bool asleep = unit.IsSleeping;
+                        if (Pausedeath.WakeToDie(sleepOn, asleep)) unit.AwakeTimer = Math.Max(unit.AwakeTimer, 2f);
+                        bool now = Pausedeath.DeadNow(FeatureSwitches.On(FeatureSwitches.PauseDeath), Game.Instance.IsPaused, sleepOn, asleep, unit.IsPlayerFaction);
                         if (now)
                         {
                             unit.Descriptor.State.LifeState = UnitLifeState.Dead;
                             if (unit.IsInCombat) unit.LeaveCombat();
                         }
                         _snapDeaths++;
-                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here" + (now ? "; set dead at once: the game is paused" : "") + ")");
+                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here" + (now ? (asleep && !Game.Instance.IsPaused ? "; woken and set dead at once: it is asleep here" : "; set dead at once: the game is paused") : asleep ? "; woken: it was asleep here" : "") + ")");
                     }
                     else stillPending.Add(key);
                     continue;
@@ -2508,6 +2515,7 @@ namespace KingmakerCoop
 
         float _lastExitAsk = -100f;
         AreaTransition _pendingExit;
+        readonly Firstclaim _exitClaim = new Firstclaim(8);   // n-edge A6/E6: host, the exit a joined player chose a moment ago
 
         /// <summary>Client: an order to use an exit. Sends one request to the host (per click) and cancels it here.</summary>
         bool RelayExit(UnitCommand cmd)
@@ -2566,7 +2574,16 @@ namespace KingmakerCoop
                 if (best != null) IdsUsedPosition("exit", Value(v, "id"), best.name, bestDistance);
             }
             if (best == null) { Log("Exit asked for by " + Session.PlayerName(fromPlayer) + " ('" + Value(v, "name") + "') is not usable here; ignored"); Session.Refuse(fromPlayer, "that exit cannot be used on the host right now"); return; }
+            string claimKey = best.GetInstanceID().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (_exitClaim.Refuses(claimKey, fromPlayer, Time.realtimeSinceStartup))   // n-edge A6/E6: two players, two exits
+            {
+                string claimed = "the party is already heading to " + (_exitClaim.Name == "" ? "another exit" : "'" + _exitClaim.Name + "'") + " (chosen by " + _exitClaim.Who + " a moment ago)";
+                Log("Co-op: exit '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " refused: " + claimed);
+                Session.Refuse(fromPlayer, "exit not taken: " + claimed, new Dictionary<string, string> { { "kind", "exit" } });
+                return;
+            }
             string result = ConfirmExitNote(StartExit(best));
+            if (result == null || !result.StartsWith("fail")) _exitClaim.Took(claimKey, Value(v, "name"), fromPlayer, Session.PlayerName(fromPlayer), Time.realtimeSinceStartup);
             FeedbackAnswerFailed(fromPlayer, "exit", result);
             Log("Exit to '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + ": " + result);
             _pendingExit = best;
@@ -2619,6 +2636,7 @@ namespace KingmakerCoop
             if (location != null) { v["loc"] = GuidOf(location.Blueprint); what += " " + (location.Blueprint != null ? location.Blueprint.name : "?"); }
             if (pos != null) what += " " + MapPositionText(pos, v);
             if (data != null) { v["loc"] = GuidOf(data.Blueprint); what += " " + (data.Blueprint != null ? data.Blueprint.name : "?"); }
+            if (kind == "break") { string want = MapTravelNotes.BreakWant(MaptravelOn && _mapTravel.Heard > 0, _mapTravel.Travelling); if (want != null) { v["want"] = want; what += " (" + want + ")"; } }   // n-edge A3
             AskHostOnMap(v, what);
             return false;
         }
@@ -2715,6 +2733,10 @@ namespace KingmakerCoop
                     return rules.PartyInTravel ? "travelling to the position" : "fail: no path to the position";
                 }
                 case "break":
+                {
+                    string already = MapTravelNotes.BreakAlready(Value(v, "want"), state.TravelData != null && state.TravelData.Walking);   // n-edge A3: no "want" from an older build: the toggle as before
+                    if (already != null) return already;
+                }
                     rules.OnBreak();   // the game's own toggle: stops a walking party, resumes a stopped journey
                     return rules.PartyInTravel ? "travel resumed" : "travel paused";
                 case "stop":
@@ -2956,6 +2978,7 @@ namespace KingmakerCoop
             { string killhost = KillhostBotAction(w, session); if (killhost != null) return killhost; }   // issue #367
             { string savebuff = SavebuffBotAction(w, session); if (savebuff != null) return savebuff; }   // issue #366
             { string atk = AttackrollBotAction(w, session); if (atk != null) return atk; }   // #369 "attackhost", "visiblehold"
+            { string rolls = RollsBotAction(w, session); if (rolls != null) return rolls; }   // srhost, dispelhost, dialogcue counters
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
             { string scenes = ScenesetsBotAction(w, session); if (scenes != null) return scenes; }   // thread "scenesets": scenes-print
@@ -3148,6 +3171,7 @@ namespace KingmakerCoop
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
             { string autobackup = BotAutobackupAction(w, session); if (autobackup != null) return autobackup; }   // switch "autobackup": backup-now, backup-restore, backup-list
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
+            { string dungeon = DungeonkeepBotAction(w, session); if (dungeon != null) return dungeon; }   // COVERAGE row R9: dungeon-fingerprint, dungeon-deeper (src/Dungeonkeep.cs)
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botcamo = BotcamoAction(w, session); if (botcamo != null) return botcamo; }   // camp-camo (read-only)
@@ -3323,7 +3347,7 @@ namespace KingmakerCoop
                 AreaTransition exit = _pendingExit;
                 if (exit == null) return "fail: no exit was asked for";
                 AreaTransitionGroupCommand.ExecuteTransition(exit);
-                _pendingExit = null;
+                _pendingExit = null; _exitClaim.Clear();
                 return "ok: leaving through '" + exit.name + "' to " + (exit.AreaEnterPoint != null ? exit.AreaEnterPoint.name : "?");
             }
             if (w[0] == "to-menu")
@@ -3606,14 +3630,24 @@ namespace KingmakerCoop
                 {
                     // usage: kill-enemy <party member> [hard] [if-any]     (kills the living enemy nearest to that member)
                     //   if-any (#427): no living enemy left is fine ("ok: ..."): the party may have killed it already
+                    //   asleep (switch sleepdeath): the nearest living enemy that is asleep here (in the fog of war, out of
+                    //         combat, no orders; the game's life controller skips such units), within 500 m; with hard it
+                    //         is dead at once on this copy, and the joined copies must match it although it sleeps there too
                     bool ifAny = w.Skip(2).Contains("if-any");
-                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
+                    bool asleepOnly = w.Skip(2).Contains("asleep");
+                    UnitEntityData enemy = asleepOnly
+                        ? Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u) && u.IsSleeping, 500f)
+                        : Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
+                    if (enemy == null && asleepOnly) return "skip: no living enemy asleep within 500 m of " + unit.CharacterName;
                     if (enemy == null && ifAny) return "ok: no living enemy within 120 m of " + unit.CharacterName + " (if-any: already dead)";
                     if (enemy == null) return "fail: no living enemy within 120 m of " + unit.CharacterName;
+                    bool wasAsleep = enemy.IsSleeping;
                     // The game's own "Kill" action and kill cheat: sets State.ForceKill (and LastHandledDamage, with
                     // the killer). The life controller then raises Damage to at least HP+Con, sets LifeState Dead,
                     // gives experience, sets IsFinallyDead and raises the death events on its next tick.
                     GameHelper.KillUnit(enemy, unit, false);
+                    // A sleeping unit is not ticked by the life controller, so ForceKill would wait for it to wake (sleepdeath).
+                    if (wasAsleep) enemy.AwakeTimer = Math.Max(enemy.AwakeTimer, 2f);
                     if (w.Skip(2).Contains("hard"))
                     {
                         // For units the life controller leaves standing (seen: a kobold leader with a conversation):
@@ -3622,6 +3656,7 @@ namespace KingmakerCoop
                         enemy.Descriptor.State.LifeState = UnitLifeState.Dead;
                     }
                     return "ok: " + enemy.CharacterName + " (" + enemy.UniqueId + ") marked to die on the next tick, killer " + unit.CharacterName +
+                           (wasAsleep ? " (it was asleep, " + (enemy.Position - unit.Position).magnitude.ToString("0", invariant) + " m away)" : "") +
                            (game.IsPaused ? " (game is paused: nothing happens until it is unpaused)" : "");
                 }
                 case "down":

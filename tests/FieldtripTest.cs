@@ -59,7 +59,7 @@ static class FieldtripTest {
     static void Files()
     {
         string repo = Repo();
-        if (repo == null) { Check(true, "(not run from the repository: the scenario files are not looked at)"); return; }
+        if (repo == null) { Check(false, "not run from the repository: the scenario files are not looked at"); return; }
         string folder = Path.Combine(repo, "tests/scenarios");
         string[] parts = { "field-vendor", "field-sell", "field-dialog", "field-fight", "field-loot", "field-lootwin", "field-traps", "field-home" };
         foreach (string trip in new[] { "field-camp", "field-cave" })
@@ -149,7 +149,7 @@ static class FieldtripTest {
     static void Trips()
     {
         string repo = Repo();
-        if (repo == null) return;
+        if (repo == null) { Check(false, "not run from the repository: the trip through the scenario files is not run"); return; }
         string folder = TestTemp.New("trip");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
@@ -157,6 +157,9 @@ static class FieldtripTest {
         File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
         File.WriteAllText(Path.Combine(auto, "host.txt"), "701");
 
+        // The result file goes through LogScrub, which learns every player name any session in this process was given; a name
+        // learned late by an earlier suite's lingering session (slow CI machines) turned the word "a" into an alias. Not what this suite tests.
+        bool savedScrub = LogScrub.Enabled; LogScrub.Reset(); LogScrub.Enabled = false;
         int savedPort = TestBot.Port; float savedSettle = TestBot.ScenarioSettleSeconds;
         TestBot.Port = 12911; TestBot.ScenarioSettleSeconds = 1;
         var world = new World();
@@ -217,6 +220,7 @@ static class FieldtripTest {
         {
             s1.Stop(); s2.Stop();
             TestBot.Port = savedPort; TestBot.ScenarioSettleSeconds = savedSettle;
+            LogScrub.Enabled = savedScrub;
             try { Directory.Delete(folder, true); } catch (Exception) { }
         }
     }

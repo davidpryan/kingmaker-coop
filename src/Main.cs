@@ -1212,6 +1212,22 @@ namespace KingmakerCoop
                     if (pair != "") _bridge.Log("Test pair \"" + pair + "\": own save folder and port (pair.txt)");
                     if (folder.Length > 0)
                     {
+                        // (pair copies and plain savefolder copies alike)
+                        // The game unpacks the loaded save's areas into one folder under LocalLow that every copy on this
+                        // PC shares, and empties it on each load: two copies loading at once fail. A copy with its own save folder (pair or savefolder) gets its own.
+                        var stash = typeof(Kingmaker.Game).Assembly.GetType("Kingmaker.EntitySystem.Persistence.AreaDataStash");
+                        var areas = stash == null ? null : stash.GetField("s_Folder", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                        if (areas == null) _bridge.Log("Areas folder: still shared (AreaDataStash.s_Folder not found)");
+                        else
+                        {
+                            string own = System.IO.Path.Combine(gameFolder, "KcAreas");
+                            System.IO.Directory.CreateDirectory(own);
+                            areas.SetValue(null, own);
+                            _bridge.Log("Areas folder: " + own);
+                        }
+                    }
+                    if (folder.Length > 0)
+                    {
                         string usual = Kingmaker.Game.Instance.SaveManager.SavePath;
                         _bridge.Log("Save folder: " + _bridge.UseSaveFolder(folder, usual, Pairtag.MaySeedFromUsual(pair)));
                     }
@@ -2702,9 +2718,12 @@ namespace KingmakerCoop
             try { if (Main.Bridge != null) Main.Bridge.ClickhostLeave(); } catch (Exception ex) { Main.Bridge.Log("Click hook (end) failed: " + ex); }
         }
 
-        static void ClickhostArrivalPrefix(Kingmaker.UnitLogic.Commands.UnitInteractWithObject __instance)
+        static bool ClickhostArrivalPrefix(Kingmaker.UnitLogic.Commands.UnitInteractWithObject __instance)
         {
             try { if (Main.Bridge != null) Main.Bridge.ClickhostArrivalEnter(__instance.Executor); } catch (Exception) { }
+            try { if (Main.Bridge != null && !Main.Bridge.RecentuseArrival(__instance.Executor, __instance.Interaction)) return false; }   // n-edge A4: walk-up uses too
+            catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Walk-up hook (recent use) failed: " + ex.Message); }
+            return true;
         }
 
         static void ClickhostArrivalPostfix()

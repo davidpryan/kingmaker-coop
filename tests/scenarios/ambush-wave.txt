@@ -9,10 +9,23 @@
 # Needs: any save where the party stands in an area in the normal mode, out of combat (an area with script zones
 #   shows more: the Oleg's Trading Post save has some), both copies' test bots running (a client makes the host's
 #   test unit only while its own bot runs). Spawned neutral, so no fight starts and no auto-pause.
-# Passing: every step PASS. After the spawn both copies print the same `units`, `new`, `newnames` and `zones`/`active`;
+# Passing: every step PASS. After the spawn both copies count the two spawned units as `new` (expect-min new 2: before the
+#   audit of 2026-12-08 `new` counted hostile units only, so the neutral wave read 0 = 0 and the step passed with nothing
+#   to compare) and print the same `units`, `new`, `newnames` and `zones`/`active`; in a save without script zones the
+#   zone words are 0 on both copies and prove nothing;
 #   `inzone` and `occupied` agree too. Never run in the game (written 2026-12-08). It does not prove a REAL zone's
 #   spawn reaches player 2: for that stand the party in a zone of an ambush room and read `ambush-state` on both.
-# Real ambush names (blueprint list, 2026-12-08), not yet tied to an area: 2ndFloorRoomAmbush01..03, BasementRoomAmbush01, CentipedeAmbush, SpiderAmbush, TrollLairOutdoorAmbush, AmbushKobolds, AmbushTroll. Until one is tied to a loaded area this scenario uses the bot's own spawn as a stand-in.
+# Real ambush zones, tied to areas by NAME only (blueprint list 2026-12-08; the zone blueprints are not in the dumps, so which
+#   area holds which is a guess): TrollLairOutdoorAmbush / TrollLairOutdoor* -> area TrollLair_Exterior (TrollLair_ExteriorPeacefull
+#   is the other candidate); SpiderAmbush, CentipedeAmbush (cutscenes SpiderAmbush01..03 spawn giant spiders and StartCombat)
+#   -> SpiderCave / SpiderLair; 2ndFloorRoomAmbush01..03, BasementRoomAmbush01 and AmbushKobolds/AmbushTroll are not tied (no area known).
+# Two parts. Part 1 (up to the first "H cleanup") uses the bot's own spawn in the current area, as before (the fallback).
+#   Part 2 travels to the guessed area (goto-area, the game's own call, a gated entrance may refuse) and asks
+#   "ambush-state needzones Ambush": it answers "skip: ..." (and the rest of the scenario is skipped, part 1 stays counted)
+#   when the area is not found, has 0 script zones, or has no zone with "Ambush" in its name. When it does not skip, both
+#   copies must print the same zones/active/occupied, and the REAL zone's wave is only seen if the party walks into it
+#   (by hand or a later step): this scenario does not walk there. Never run in the game as written (2026-12-08).
+# Area ties (standins/ambush-zones.md, 2026-12-08): TrollLairOutdoorAmbush -> TrollLair_Exterior (its pools Ambush and AmbushKobolds run from that area's own actions); SilverstepGrotto_Cave holds the SpidersAmbush pool triggers. Zone areas are read from names: a guess.
 H ambush-state mark
 C ambush-state mark
 H zone-state on
@@ -32,6 +45,7 @@ retry 20 H spawn-check
 expect-same state
 H ambush-state
 C ambush-state
+expect-min new 2
 expect-same units
 expect-same new
 expect-same newnames
@@ -39,5 +53,18 @@ expect-same zones
 expect-same active
 expect-same inzone
 expect-same occupied
+expect-instep 60
+H cleanup
+H goto-area list TrollLair|Spider|Sycamore|Silverstep
+H goto-area TrollLair_Exterior|SilverstepGrotto_Cave|SpiderCave|SpiderLair first try
+wait 5
+retry 120 C expect-with-host
+expect-instep 60
+H ambush-state needzones Ambush
+C ambush-state needzones Ambush
+expect-same zones
+expect-same active
+expect-same occupied
+expect-same units
 expect-instep 60
 always H cleanup

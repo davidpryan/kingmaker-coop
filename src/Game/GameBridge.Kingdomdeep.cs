@@ -107,9 +107,8 @@ namespace KingmakerCoop
                         if (a == null) continue;
                         string tiers = "";
                         if (a.TiersUnlocked != null) foreach (bool t in a.TiersUnlocked) tiers += t ? "1" : "0";
-                        artisans.Add(KdName(a.Blueprint) + "@" + KdRegion(r) + ":" + (a.BuildingUnlocked ? "b" : "-") + ":t" + tiers
-                            + ":" + (a.MasterpieceUnlocked ? "m" : "-") + (a.MasterpieceProduced ? "M" : "-") + a.TurnsWithoutMasterpiece.ToString(inv)
-                            + ":p" + a.ProductionStartedOn.ToString(inv) + (full ? "-" + a.ProductionEndsOn.ToString(inv) : "") + ":n" + (a.CurrentProduction == null ? 0 : a.CurrentProduction.Count).ToString(inv));
+                        artisans.Add(Kingdomdeep.ArtisanLine(KdName(a.Blueprint), KdRegion(r), a.BuildingUnlocked, tiers, a.MasterpieceUnlocked, a.MasterpieceProduced,
+                            a.TurnsWithoutMasterpiece, a.ProductionStartedOn, a.ProductionEndsOn, a.CurrentProduction == null ? 0 : a.CurrentProduction.Count, full));   // third review pass: no daily fields in the compared print
                     }
                 if (r.Settlement != null && r.Settlement.FreeBuildings != null)
                     foreach (BlueprintSettlementBuilding b in r.Settlement.FreeBuildings) free.Add(KdRegion(r) + ":" + KdName(b));

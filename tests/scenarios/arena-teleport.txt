@@ -7,7 +7,7 @@
 # Passing: every step PASS. After the jump both copies are in step within 30 s and the client's member did not walk back.
 H pick mine 0|any
 H assign {mine} C
-C script-move {mine} 4 0
+C move {mine} 4 0
 wait 1
 H mid-arena 15 0
 wait 6
