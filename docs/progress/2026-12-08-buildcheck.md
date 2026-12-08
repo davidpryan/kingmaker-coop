@@ -20,8 +20,7 @@ way (listed with both values when they differ two checks in a row, never counted
 
 No correction yet, on purpose: the build would need the host's save (a story key would reload on every difference),
 temporary HP comes from buffs (already corrected), and nonlethal damage has no public setter; a game run should first
-show how often each really differs. Also declared `loot.closed` (a request; #803 and #806 met on main without it, which
-failed TopicdriftTest).
+show how often each really differs.
 
 Game members read by reflection from the 2.1.7b libraries and compiled against them in the cloud
 (`tools/build-mcs.sh`: `coretypes: ok`). Guessed: a skill's BaseValue is its ranks. Tests: `BuildcheckTest` (four

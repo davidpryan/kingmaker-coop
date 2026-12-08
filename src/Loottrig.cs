@@ -119,11 +119,4 @@ namespace KingmakerCoop
                 + " actions ran on the host" + (player >= 0 ? " for player " + player.ToString(CultureInfo.InvariantCulture) : "");
         }
     }
-
-    public static partial class Topicdrift
-    {
-        /// <summary>"loot.closed" (src/Loottrig.cs) was not declared when #803 and #806 met on main: a joined copy asks the host to run a close list.</summary>
-        static readonly TopicPart LoottrigTopics = new TopicPart("src/Loottrig.cs").Add(
-            new TopicDecl(Loottrig.Topic, TopicKind.Request));
-    }
 }
