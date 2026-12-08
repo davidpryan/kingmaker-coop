@@ -112,7 +112,19 @@ namespace KingmakerCoop
             }
         }
 
-        public string AreaId { get { return Game.Instance.CurrentlyLoadedArea.name; } }
+        // Audit P7: the area's name is a native call that makes a new string each time, and AreaId is read many times a
+        // frame (more with more players). Kept per area object; typed object so no game type sits in a field.
+        object _areaObj; string _areaName;
+        public string AreaId
+        {
+            get
+            {
+                var a = Game.Instance.CurrentlyLoadedArea;
+                if (a == null) return a.name;   // throws as before: callers expect that outside an area
+                if (!ReferenceEquals(a, _areaObj)) { _areaName = a.name; _areaObj = a; }
+                return _areaName;
+            }
+        }
 
         public string SaveFolder
         {
