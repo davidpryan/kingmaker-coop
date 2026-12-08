@@ -16,10 +16,24 @@ namespace KingmakerCoop
     /// - the game layer calls it only in ordinary play, not paused, not in a fight, not in turn-based combat.
     /// The jump is the host's offset in full; the easing then takes care of what is left. Game-free, so the tests run
     /// the same rule.
+    ///
+    /// Blueprint scan S3 (switch "clockback"): the same rule made with <c>back: true</c> handles a copy that is a minute to
+    /// an hour AHEAD (a <c>TimeSkip</c> in a conversation or a book page that ran on this copy only): it is set back to the
+    /// host's in one step, after <see cref="BackHoldSeconds"/> (longer than the forward hold, so the host's own run of the
+    /// same skip, a moment later, can arrive first). Further ahead than an hour, story.hours differs and the host's save is
+    /// loaded (RepairHours never steps back). Why one step back is safe on a joined copy: buff ends are absolute
+    /// (EndTime), so the buffs this copy had before the skip get back exactly the host's time left; a buff added while
+    /// ahead lasts longer here, and the host's buff list and "buffends" correct it within two corrections; a lingering
+    /// area made while ahead outlives the host's by the step, and "areafollow" ends it as a stray once the host's ends.
+    /// What stays this copy's own for up to the step: per-buff ticks (Buff.NextTickTime) and the fatigue timer
+    /// (UnitPartWeariness), whose outcomes (damage, healing, fatigue buffs) are the host's on a joined copy anyway.
     /// </summary>
     public sealed class ClockJump
     {
-        public const double MinSeconds = ClockFollow.MaxSeconds, MaxSeconds = 3600, HoldSeconds = 5, GapSeconds = 30;
+        public const double MinSeconds = ClockFollow.MaxSeconds, MaxSeconds = 3600, HoldSeconds = 5, GapSeconds = 30, BackHoldSeconds = 10;
+
+        /// <summary>True: this rule steps a clock that is ahead back (switch "clockback"); false: forward only (#426).</summary>
+        public readonly bool Back;
 
         double _farSince = double.NaN, _lastJump = double.NegativeInfinity;
 
@@ -28,7 +42,8 @@ namespace KingmakerCoop
         public int Jumps { get; private set; }
         public double Moved { get; private set; }
 
-        public ClockJump() { Why = ""; }
+        public ClockJump() : this(false) { }
+        public ClockJump(bool back) { Back = back; Why = ""; }
 
         /// <summary>
         /// The bot's "clock-offset within &lt;behind&gt; [ahead &lt;ahead&gt;]" (#450): true when this copy's clock is at most
@@ -47,25 +62,31 @@ namespace KingmakerCoop
         /// <summary>An offset this rule acts on (a minute to an hour behind).</summary>
         public static bool Covers(double offset) { return offset < -MinSeconds && offset >= -MaxSeconds; }
 
+        /// <summary>An offset the back rule acts on (a minute to an hour ahead).</summary>
+        public static bool CoversAhead(double offset) { return offset > MinSeconds && offset <= MaxSeconds; }
+
+        bool Mine(double offset) { return Back ? CoversAhead(offset) : Covers(offset); }
+
         public void Reset() { _farSince = double.NaN; Why = ""; }
 
         /// <param name="now">A real-time clock, seconds.</param>
         /// <param name="known">The offset is known (enough fair readings).</param>
         /// <param name="offset">This copy's game clock minus the host's, seconds (negative: behind).</param>
         /// <param name="canStep">In ordinary play, not paused, no fight: the clock may be moved now.</param>
-        /// <returns>Seconds to add to this copy's game clock now (0 or a positive value).</returns>
+        /// <returns>Seconds to add to this copy's game clock now (0, or the whole gap: positive forward, negative with Back).</returns>
         public double Decide(double now, bool known, double offset, bool canStep)
         {
             Why = "";
             if (!known || double.IsNaN(offset) || double.IsInfinity(offset)) { _farSince = double.NaN; Why = "offset not known"; return 0; }
 #if COOP_MUT
-            if (Mut.On("clockjump_steps_back") && canStep && offset > MinSeconds && offset <= MaxSeconds) { Jumps++; Moved += -offset; return -offset; }
+            if (!Back && Mut.On("clockjump_steps_back") && canStep && offset > MinSeconds && offset <= MaxSeconds) { Jumps++; Moved += -offset; return -offset; }
 #endif
-            if (!Covers(offset))
+            if (!Mine(offset))
             {
                 _farSince = double.NaN;
-                if (offset < -MaxSeconds) Why = "more than " + MaxSeconds + " s behind: left to the state check (story.hours)";
-                return 0;   // in step, eased, or ahead: not this rule's
+                if (!Back && offset < -MaxSeconds) Why = "more than " + MaxSeconds + " s behind: left to the state check (story.hours)";
+                if (Back && offset > MaxSeconds) Why = "more than " + MaxSeconds + " s ahead: left to the state check (story.hours: the host's save)";
+                return 0;   // in step, eased, or the other direction: not this rule's
             }
 #if COOP_MUT
             if (Mut.On("clockjump_while_paused")) canStep = true;
@@ -75,7 +96,7 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (!Mut.On("clockjump_no_hold"))
 #endif
-            if (now - _farSince < HoldSeconds) { Why = "waiting to see the gap hold"; return 0; }
+            if (now - _farSince < (Back ? BackHoldSeconds : HoldSeconds)) { Why = "waiting to see the gap hold"; return 0; }
             if (now - _lastJump < GapSeconds) { Why = "jumped less than " + GapSeconds + " s ago"; return 0; }
             _lastJump = now; _farSince = double.NaN;
             Jumps++; Moved += -offset;

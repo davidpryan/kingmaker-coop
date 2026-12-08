@@ -1,0 +1,82 @@
+# The game-free test suite on every pull request and every push to main, split over 7 machines: shard 0 runs LoopbackTest's own checks, shards 1-6 each run every
+# 6th suite, COOP_TEST_SHARD=i/7, see tests/LoopbackTest.cs class Suites). The final job "tests" is the one check to
+# require in branch protection / the merge queue: it passes only when every shard passed.
+#
+# The real game build and the coretypes check need the game's dlls, which must never be published. They run only on a
+# self-hosted runner that already has them (job "game-build", off until the repository variable GAMELIBS_RUNNER is
+# set to "true"; see docs/ci.md). Hosted runners never see the game files.
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  shard:
+    name: suite ${{ matrix.shard }}/7
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Mono
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mono-mcs mono-devel
+      - name: Run the suites of this shard
+        env:
+          COOP_TEST_SHARD: ${{ matrix.shard }}/7
+          COOP_TEST_SLOW: "3"   # hosted runners are slower than the dev machines the timings were set on
+        run: tools/test-quiet.sh
+      - name: Keep the full log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-log-shard-${{ matrix.shard }}
+          path: local/test-logs/last.log
+          if-no-files-found: ignore
+          retention-days: 7
+  tests:
+    name: tests
+    if: always()
+    needs: shard
+    runs-on: ubuntu-latest
+    steps:
+      - name: All shards passed?
+        run: |
+          [ "${{ needs.shard.result }}" = "success" ] || { echo "shards: ${{ needs.shard.result }}"; exit 1; }
+  stale-base:
+    # Flags a PR whose files carry main's older text (built on an old base, or main merged in the wrong direction):
+    # it would silently undo recently merged changes. See tools/stale-base-check.sh. Not part of "tests"; require it too if wanted.
+    name: stale-base
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Does this PR undo recent changes of main?
+        run: |
+          git fetch -q origin main
+          git merge-base origin/main HEAD >/dev/null || { echo "no common history"; exit 0; }
+          tools/stale-base-check.sh origin/main
+  game-build:
+    name: game build + coretypes
+    if: vars.GAMELIBS_RUNNER == 'true'
+    runs-on: [self-hosted, gamelibs]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build against the game dlls and run coretypes
+        shell: bash
+        # GAMELIBS_MANAGED, GAMELIBS_HARMONY (and optionally GAMELIBS_UMM) are environment variables of the runner.
+        run: tools/build-mcs.sh "$GAMELIBS_MANAGED" "$GAMELIBS_HARMONY" ${GAMELIBS_UMM:-}

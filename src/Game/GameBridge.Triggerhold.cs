@@ -71,6 +71,7 @@ namespace KingmakerCoop
             var names = new HashSet<string>();
             CollectPickNames(trigger.Actions, names, 0);
             if (names.Count == 0) return true;
+            TrigSeen++;
             var state = new Triggerhold.Held { Since = Time.realtimeSinceStartup, Area = area };
             state.Names.UnionWith(names);
             _held.Add(new HeldTrigger { Trigger = trigger, State = state });
@@ -103,6 +104,9 @@ namespace KingmakerCoop
                 TriggerholdRun(h, r);
             }
         }
+
+        public int TrigSeen;
+        public string TriggerholdStats() { return "area scripts seen " + TrigSeen + ", held " + _holdCount + ", timed out " + _holdTimedOut; }
 
         void TriggerholdRun(HeldTrigger h, Triggerhold.Release r)
         {

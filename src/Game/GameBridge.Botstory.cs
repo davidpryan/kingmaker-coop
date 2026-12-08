@@ -13,7 +13,7 @@ namespace KingmakerCoop
     // dlls (no Mac in the cloud): the alignment is read by reflection on purpose, so a wrong guess about where it lives
     // gives "skip:" and not a compile error. The flag read copies Influencecheck's, which is the same call.
     //   align-print            this copy: the main character's alignment as "align <name>/<x>:<y>" (no spaces, for
-    //                          "expect-same align"); "skip:" when no property named Alignment is found on its Descriptor.
+    //                          "expect-same align"); "skip:" when no property or field named Alignment is found on its Descriptor.
     //   flags-print <part|part>  this copy: the unlocked story flags whose name holds one of the parts (case does not
     //                          matter; no part: all), as "flags <name>=<value>;..." sorted, at most 60 (for
     //                          "expect-same flags"); "count" is how many matched, also when more than 60.
@@ -44,8 +44,8 @@ namespace KingmakerCoop
             UnitEntityData me = player.MainCharacter.Value;
             if (me == null || me.Descriptor == null) return "skip: no main character here";
             object alignment = null;
-            try { var p = Prop(me.Descriptor, "Alignment"); if (p != null) alignment = p.GetValue(me.Descriptor, null); } catch (Exception) { }
-            if (alignment == null) return "skip: no property named Alignment on the main character's Descriptor";
+            try { var p = Prop(me.Descriptor, "Alignment"); if (p != null) alignment = p.GetValue(me.Descriptor, null); else { var fld = me.Descriptor.GetType().GetField("Alignment"); if (fld != null) alignment = fld.GetValue(me.Descriptor); } } catch (Exception) { }   // run on the PC: Alignment is a public FIELD of UnitDescriptor (IL ldfld), not a property
+            if (alignment == null) return "skip: no property or field named Alignment on the main character's Descriptor";
             string name = null, vector = null;
             try { var pv = Prop(alignment, "Value"); if (pv != null) name = Convert.ToString(pv.GetValue(alignment, null), CultureInfo.InvariantCulture); } catch (Exception) { }
             try { var pv = Prop(alignment, "Vector"); if (pv != null) vector = Convert.ToString(pv.GetValue(alignment, null), CultureInfo.InvariantCulture); } catch (Exception) { }

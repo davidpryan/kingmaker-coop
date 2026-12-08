@@ -136,11 +136,15 @@ own save) never gets mixed up with a built one; `Fixture.Newest` matches the who
 | `build-ch2-kingdom` | `ch2-kingdom` | the nine ch2-kingdom scenarios | kingdom founded, chapter 2 (code 21), day 100 [guess] |
 | `build-ch3-soul-jars` | `ch3-soul-jars` | `soul-jar-choice` (PR 680) | chapter 3, tomb objectives done, party at `VordakaiTombLevel2_Enter` |
 
-**Not buildable by state edits** (the moment is a running conversation, fight or cutscene, not a state): `ch1-oleg-defence`
-(mid-defence), `ch1-end` (just before the last conversation), `ch1-stag-lord-end` (the choice conversation open),
-`ch1-thornford` (Akiros present; no Thorn Ford area name matched the blueprint list), `prologue-hall` and `prologue-end`
-(positions inside the prologue; no area name for them was found). Make these by playing to the point with `H fixture-save <tag>`.
-`build-ch1-olegs` and `build-prologue` only copy what is loaded, so they are as real as the save you start from.
+**Built as positions, not as running events** (2026-12-08, with the bpdump-out2 dumps): `build-ch1-oleg-defence`, `build-ch1-end`,
+`build-ch1-stag-lord-end`, `build-prologue-hall` and `build-prologue-end` put the party at the real enter point
+(`OlegsTradingPost_Enter`, `StagLordFort_DirectStagConfrontation`, `JamandisMansion_Enter`, `JamandisMansionThroneroom_Enter`)
+with the needed objectives set. The event itself (the defence wave, the choice dialog `StagLordAfterFight`, the prologue's end
+conversation) is NOT started, because `fixture-save` refuses during a conversation, fight or cutscene; the scenario starts it.
+The prologue areas are loaded from a later save, so their story flags are the later save's.
+
+**Still not built:** `ch1-thornford`. The Akiros conversation (`Dialogue_Akiros`, cutscene `AkirosScene`) is referenced by no area
+or dump file, so the area it runs in is unknown (the encounter lives in a scene). Needs the scene data or one real save.
 
 ## Late chapters and DLC campaigns (recipes added 2026-12-08)
 
