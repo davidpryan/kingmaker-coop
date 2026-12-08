@@ -6,7 +6,7 @@
 #   inventory's weight in whole pounds).
 # Needs: the early save is enough (both copies joined).
 # Not part of "all": it adds items to the host's inventory (restore the test copies' save to undo) and spends a night.
-# Never run in the game (written 2026-12-07). "give ration 60" is a stand-in for weight: rations are light; if the load word does not
+# Never run in the game (written 2026-12-07). "give <FullplateStandard guid> 6" is the weight (six suits of full plate; no item name contains "ration"): rations are light; if the load word does not
 #   change, use a heavy blueprint with "give list" and edit the line.
 # Passing: every step PASS; "expect-same load" PASSES before and after the give; the host's load rises; "expect-same weary" after the camp.
 retry 300 H camp-area
@@ -15,7 +15,7 @@ expect-instep 120
 H rest-state
 C rest-state
 expect-same load
-H give ration 60
+H give 559b0b6f194656c428c403a000ceee78 6
 expect-instep 90
 H rest-state
 C rest-state
