@@ -1,0 +1,53 @@
+# Scenario: day-triggered-talk (docs/risks walkthrough-middle item 32) - a kingdom day passes on the host and a
+#   conversation starts because of it (a throne-room talk queued by the day). Player 2 stands elsewhere in the area.
+#   Both copies must show the same conversation (the same cue), player 2's answer is carried out by the host, and the
+#   state check agrees afterwards. No scenario had a conversation that begins by itself on a day tick.
+# features: kingdomhold, hostwindows, dlgcross
+# Needs: as the "kingdom-day" scenario (any save outside combat, in an area in the normal mode, loaded by both copies;
+#   test copies only; IT CHANGES THE STORY STATE FOR GOOD: run it last and go back with `H backup-load beforetalk`).
+#   Whether a talk is queued depends on the save (chapter 3 or 4 saves have throne-room talks waiting; the early save
+#   has none): without one both dialog-state lines say "no conversation" and the step "expect-same cue" compares those
+#   two equal lines, which is a pass that proves only that nothing opened on either copy. Read the "dialog-state" lines.
+#   NEVER RUN IN THE GAME: written from kingdom-day.txt and spawn-dialog.txt; steps may need adjusting.
+# Passing: every step PASS. After the host leaves the kingdom screen, `retry` waits up to 60 s for a conversation on the
+#   host; with one open, the client's dialog-state names the same dialog and cue (expect-same cue); "C answer 0 if-open"
+#   is carried out by the host; "H end-dialog" closes both; in step at the end. A conversation open on one copy only
+#   is the bug this scenario looks for.
+H backup-save beforetalk
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H pick mine 0
+H assign {mine} C
+wait 2
+H kingdom-enter
+wait 5
+H kingdom-day 3
+wait 5
+H kingdom-leave if-open
+wait 20
+retry 60 H dialog-state
+H dialog-state
+C dialog-state
+expect-same cue
+C answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+always H end-dialog
+wait 4
+C dialog-state
+H kingdom-state
+C kingdom-state
+expect-instep 60
+always H close-trade
+always C close-trade
+always retry 10 H mode-check
+always retry 10 C mode-check
+always H assign {mine} {mine.owner}
+always H cleanup

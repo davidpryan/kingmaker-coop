@@ -240,7 +240,7 @@ namespace KingmakerCoop
             }
             var answer = new Dictionary<string, string> { { "for", fromPlayer.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "req", req }, { "moved", moved.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "n", n.ToString(System.Globalization.CultureInfo.InvariantCulture) } };
             if (why != null) answer["why"] = why;
-            Session.SendGame("stash.answer", answer);
+            Session.SendGameTo(fromPlayer, "stash.answer", answer);
             if (target != null && moved > 0) { _stashDirty.Remove(target); StashSendContents(id, target, req); }
             if (why != null) StashSay("refuse-" + fromPlayer, "refused " + Session.PlayerName(fromPlayer) + "'s " + n + " x " + name + " into " + StashName(id) + ": " + why, true);
             else StashSay("did-" + id, "put " + moved + " x " + name + " into " + StashName(id) + " for " + Session.PlayerName(fromPlayer) + (moved < n ? " (asked for " + n + ")" : ""), false);

@@ -1,0 +1,28 @@
+# Scenario: walkup-chest - player 2's character walks up to a loot container (an Approach object, as every chest of
+#   Old Sycamore is) and opens it; the loot window is player 2's, and its story triggers run once, on the host's
+#   arrival, not also on player 2's copy (switch "clickhost", walk-up rule of 2026-12-08; never run in the game).
+# features: clickhost
+# Needs: a usable Approach loot container that does not roll (no trap, no lock to pick) within 30 m of the main
+#   character. "walkup pick loot 30" answers "skip: ..." when there is none, and the rest is SKIPped, not failed.
+# Passing: every step PASS: both copies pick the same container; the joined copy's arrival held its triggers
+#   (clickhost-arrival held 1) and sent nothing for them; afterwards both copies show the same state and item count for
+#   it, and the state check is in step (flags, quests and units the triggers changed come from the host).
+H pick mine 0
+H assign {mine} C
+wait 2
+H walkup pick loot 30
+C walkup pick loot 30
+expect-same last 2
+H clickhost-stats reset
+C clickhost-stats reset
+C walkup go {mine}
+wait 15
+C clickhost-stats
+H clickhost-stats
+C clickhost-arrival held 1
+wait 3
+H walkup state
+C walkup state
+expect-same last 2
+expect-instep 30
+always H assign {mine} {mine.owner}

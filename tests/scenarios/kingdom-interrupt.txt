@@ -1,0 +1,54 @@
+# Scenario: kingdom-interrupt (docs/risks walkthrough-middle item 24) - the host is in the kingdom screen when a
+#   conversation starts for player 2: the client clicks a talker while the host's game is in the screens. The host must
+#   not lose the screen or open the conversation under it; player 2 must be told or must wait; after the host leaves
+#   the screen both copies show the same conversation or none, and nothing is stuck.
+# features: kingdomhold, hostwindows, dlgcross, summonids
+# Needs: as kingdom-screen (any save outside combat, in an area in the normal mode, both copies loaded; it changes
+#   the story state for good: last in a run, test copies only, `H backup-load beforeinterrupt` afterwards) and a talker:
+#   "spawn-first" takes a merchant with a plain conversation as spawn-dialog does ("need talker" skips otherwise).
+#   NEVER RUN IN THE GAME: written from kingdom-screen.txt and spawn-dialog.txt; steps may need adjusting.
+# Passing: every step PASS. While the host is in the screens the client's "talk" answers (ok or a refusal: both are
+#   noted, not failed); "kingdom-loads at-most 0" passes on the client (no save loaded because of it); after
+#   "kingdom-leave" both dialog-state lines agree ("expect-same cue") and the copies are in step.
+H backup-save beforeinterrupt
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
+C kingdom-loads mark
+C refusals-mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+C talk {mine} now
+wait 6
+C kingdom-loads at-most 0
+C refusals-new 0
+H dialog-state
+C dialog-state
+H kingdom-leave if-open
+wait 30
+expect-instep 90
+H dialog-state
+C dialog-state
+expect-same cue
+always H end-dialog
+wait 4
+H dialog-state
+C dialog-state
+expect-instep 30
+always H kingdom-leave if-open
+always H close-trade
+always C close-trade
+always retry 10 H mode-check
+always retry 10 C mode-check
+always H assign {mine} {mine.owner}
+always H cleanup
