@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using KingmakerCoop;
 using KingmakerCoop.Net;
@@ -10,7 +11,7 @@ static class ActivityTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[activity] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Words(); Expect(); Flow(); MenuPause(); }
+        try { Words(); Expect(); Flow(); MenuPause(); ThirdPlayers(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.HostWindows, true); FeatureSwitches.Set(FeatureSwitches.MenuPause, true); }
         Console.WriteLine(failed == 0 ? "ACTIVITY PASSED" : "ACTIVITY: " + failed + " FAILED");
@@ -116,6 +117,66 @@ static class ActivityTest {
         r.C.Join(MemLink.Pair()[1], "C", "joining again");
         Check(had && r.H.PlayerActivity(playerId) == "" && r.C.HostActivity == "", "after leaving: nothing remembered into the next session (had both: " + had + ")");
         r.Stop();
+    }
+
+    // ---- U4 (docs/risks/n-player-edge-cases.md): every joined copy learns every other joined player's activity
+
+    static void ThirdPlayers()
+    {
+        FeatureSwitches.Set(FeatureSwitches.HostWindows, true);
+        Check(Activity.Rows(new Dictionary<int, string> { { 2, "inventory" }, { 3, "" }, { 4, "esc" } }).Count == 2 && Activity.FromRows(new Dictionary<string, string> { { "2", "inventory" } }, 2) == "inventory"
+            && Activity.FromRows(new Dictionary<string, string> { { "2", "inventory" } }, 3) == "" && Activity.FromRows(null, 2) == "", "U4: the records: one per player with something open, keyed by id");
+        Check(Activity.Known(false, 3, 2, 1, "", "esc", new Dictionary<string, string> { { "3", "vendor" } }, null) == "vendor" && Activity.Known(false, 1, 2, 1, "", "esc", null, null) == "esc"
+            && Activity.Known(false, 2, 2, 1, "map", "esc", null, null) == "map" && Activity.Known(true, 1, 1, 1, "map", "", null, new Dictionary<int, string>()) == "",
+            "U4: a joined copy knows its own, the host's and a third player's; the host as before (its own is LocalActivity)");
+        var hub = new PartyHub();
+        var hg = new RecoverFakeGame("act-u4-host"); hg.Digest["area"] = "Oleg";
+        var host = new Session(hg);
+        host.StartHost(hub, "Host", "hosting");
+        var acts = new Dictionary<Session, string>();
+        var joined = new List<Session>();
+        foreach (string name in new[] { "Ann", "Bo", "Cy" })
+        {
+            var g = new RecoverFakeGame("act-u4-" + name); g.Digest["area"] = "Oleg";
+            var s = new Session(g) { PlayerKey = "key-" + name };
+            s.Join(hub.Connect(), name, "joining");
+            joined.Add(s); acts[s] = "";
+        }
+        var all = new[] { host }.Concat(joined).ToList();
+        Func<double, Func<bool>, bool> until = (sec, done) =>
+        {
+            for (double e = 0; e < sec && !done(); e += 0.05) foreach (Session s in all) { if (s != host) s.LocalActivity = acts[s]; s.Update(0.05f); }
+            return done();
+        };
+        try
+        {
+            Session ann = joined[0], bo = joined[1], cy = joined[2];
+            bool in3 = until(20, () => joined.All(s => s.Welcomed && s.Phase == SessionPhase.InStep));
+            Check(in3, "U4: three joined copies in step (" + string.Join(",", joined.Select(s => s.Phase.ToString()).ToArray()) + ")");
+            until(1, () => false);
+            Check(ann.PlayerActivity(bo.LocalId) == "" && !ann.SyncPanelText().Contains("in the inventory"), "U4: nothing open: nothing shown (" + ann.SyncPanelText() + ")");
+            acts[bo] = "inventory";
+            bool annSees = until(3, () => ann.PlayerActivity(bo.LocalId) == "inventory" && cy.PlayerActivity(bo.LocalId) == "inventory");
+            Check(host.PlayerActivity(bo.LocalId) == "inventory", "U4: the host knows Bo's inventory (keep-alive, as before)");
+            Check(annSees, "U4: Ann's and Cy's copies know Bo is in the inventory (Ann '" + ann.PlayerActivity(bo.LocalId) + "', Cy '" + cy.PlayerActivity(bo.LocalId) + "')");
+            string panel = ann.SyncPanelText();
+            Check(panel.Contains("Bo: connected") && panel.Contains("in the inventory") && !panel.Contains("Cy: connected | in the inventory"), "U4: Ann's panel names Bo's inventory: " + panel);
+            Check(Orderorigin.OwnerAwayFor(false, bo.LocalId, ann.LocalId, ann.LocalActivity, ann.PlayerActivity(bo.LocalId)), "U4: on Ann's copy Bo's characters' owner is away (owneraway)");
+            int sent = host.RecordMessagesSent;
+            until(3, () => false);
+            Check(host.RecordMessagesSent == sent, "U4: nothing changes, nothing more is sent (" + (host.RecordMessagesSent - sent) + " record messages in 3 s)");
+            acts[cy] = "esc";
+            bool both = until(3, () => ann.PlayerActivity(cy.LocalId) == "esc" && bo.PlayerActivity(cy.LocalId) == "esc" && ann.PlayerActivity(bo.LocalId) == "inventory");
+            Check(both, "U4: two players at once: Ann knows Bo's inventory and Cy's Esc menu");
+            acts[bo] = ""; acts[cy] = "";
+            bool back = until(3, () => ann.PlayerActivity(bo.LocalId) == "" && cy.PlayerActivity(bo.LocalId) == "" && ann.PlayerActivity(cy.LocalId) == "");
+            Check(back && !ann.SyncPanelText().Contains("in the"), "U4: back in the game: nothing shown any more (" + ann.SyncPanelText() + ")");
+            acts[bo] = "vendor";
+            FeatureSwitches.Set(FeatureSwitches.HostWindows, false);
+            until(2, () => false);
+            Check(ann.PlayerActivity(bo.LocalId) == "", "U4: switch hostwindows off: not shown");
+        }
+        finally { FeatureSwitches.Set(FeatureSwitches.HostWindows, true); foreach (Session s in all) s.Stop(); }
     }
 
     // ---- #251: player 2's game pauses while the host is in a window or the Esc menu

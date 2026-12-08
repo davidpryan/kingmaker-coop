@@ -978,6 +978,8 @@ namespace KingmakerCoop
                 _recHost.SetType(EntityTable.GrantRows, _entities.Rows(EntityTable.GrantRows));
                 _recTableVersion = _entities.Version;
             }
+            // U4: every joined player's activity code goes to all joined copies (a change makes a new frame; none: no rows).
+            _recHost.SetType(Activity.RecordType, FeatureSwitches.On(FeatureSwitches.HostWindows) ? Activity.Rows(_playerAct) : new List<KeyValuePair<string, string>>());
             foreach (PlayerInfo p in Players.ToList())
             {
                 if (p.Id == HostId) continue;
@@ -8422,11 +8424,13 @@ namespace KingmakerCoop
         public string HostActivity { get { return Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.HostWindows) ? _hostAct : ""; } }
         public double HostActivitySeconds { get { return HostActivity == "" ? 0 : _now - _hostActSince; } }
 
-        /// <summary>Host: a player's activity code ("" none).</summary>
+        /// <summary>A player's activity code ("" none or unknown). Host: from that player's keep-alive. U4, joined copy: its
+        /// own, the host's, and a third player's as the host relays it (record type Activity.RecordType, switch "recstream").</summary>
         public string PlayerActivity(int playerId)
         {
-            string a;
-            return Mode == SessionMode.Host && FeatureSwitches.On(FeatureSwitches.HostWindows) && _playerAct.TryGetValue(playerId, out a) ? a : "";
+            if (Mode == SessionMode.Offline || !FeatureSwitches.On(FeatureSwitches.HostWindows)) return "";
+            bool isHost = Mode == SessionMode.Host;
+            return Activity.Known(isHost, playerId, LocalId, HostId, _localAct, _hostAct, isHost || playerId == LocalId || playerId == HostId ? null : _recReplica.OfType(Activity.RecordType), _playerAct);
         }
 
         bool ActivityDue() { return _localAct != _sentAct && _now - _actSentAt >= ActivityMinGap; }
@@ -8698,7 +8702,7 @@ namespace KingmakerCoop
                 rows.Add(new Syncpanel.Row { Id = LocalId, Name = _localName, IsLocal = true, Conn = quiet ? Syncpanel.Conn.Disconnected : Syncpanel.Conn.Connected, Sync = st, Diffs = diffs, Persistent = persistent || _fruitlessReloads > MaxFruitlessReloads, SyncShown = true, PingMs = -1 });
                 string hostName = "Host";
                 foreach (PlayerInfo p in Players) if (p.Id == HostId) hostName = p.Name;
-                rows.Add(new Syncpanel.Row { Id = HostId, Name = hostName, IsHost = true, Conn = quiet ? Syncpanel.Conn.Disconnected : Syncpanel.Conn.Connected, PingMs = Syncpanel.PingMs(RoundTripFor(HostId)) });
+                rows.Add(new Syncpanel.Row { Id = HostId, Name = hostName, IsHost = true, Conn = quiet ? Syncpanel.Conn.Disconnected : Syncpanel.Conn.Connected, PingMs = Syncpanel.PingMs(RoundTripFor(HostId)), Act = PlayerActivity(HostId) });
                 AddOtherPlayerRows(rows, false);
                 return rows;
             }
@@ -8727,7 +8731,7 @@ namespace KingmakerCoop
             connected.Sort((a, b) => a.Key.CompareTo(b.Key));
             foreach (var c in connected)
             {
-                var row = new Syncpanel.Row { Id = c.Key, Name = c.Value, Conn = Syncpanel.Conn.Connected, PingMs = -1 };
+                var row = new Syncpanel.Row { Id = c.Key, Name = c.Value, Conn = Syncpanel.Conn.Connected, PingMs = -1, Act = PlayerActivity(c.Key) };   // U4: a joined copy knows it from the host's records
                 if (asHost)
                 {
                     string code;
