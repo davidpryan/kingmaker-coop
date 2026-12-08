@@ -956,14 +956,21 @@ namespace KingmakerCoop
                         // #450: both of those are settled on the game's next unpaused tick. While paused (a kill the host
                         // made paused, or the host's auto-pause came first) the unit would stand and fight on here until
                         // someone unpauses: dead now, as the host has it; the tick still runs the game's death.
-                        bool now = Pausedeath.DeadNow(FeatureSwitches.On(FeatureSwitches.PauseDeath), Game.Instance.IsPaused, unit.IsPlayerFaction);
+                        // Sleepdeath: the game's life controller ticks only awake units, and a unit in the fog of war,
+                        // out of combat and without orders is asleep, so the kill above would wait until the party comes
+                        // near (seen 2026-12-08: four vandals stayed alive here after the host's save). Wake it briefly
+                        // so the game's own tick runs the death, and set it dead now like a paused one.
+                        bool sleepOn = FeatureSwitches.On(FeatureSwitches.SleepDeath);
+                        bool asleep = unit.IsSleeping;
+                        if (Pausedeath.WakeToDie(sleepOn, asleep)) unit.AwakeTimer = Math.Max(unit.AwakeTimer, 2f);
+                        bool now = Pausedeath.DeadNow(FeatureSwitches.On(FeatureSwitches.PauseDeath), Game.Instance.IsPaused, sleepOn, asleep, unit.IsPlayerFaction);
                         if (now)
                         {
                             unit.Descriptor.State.LifeState = UnitLifeState.Dead;
                             if (unit.IsInCombat) unit.LeaveCombat();
                         }
                         _snapDeaths++;
-                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here" + (now ? "; set dead at once: the game is paused" : "") + ")");
+                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here" + (now ? (asleep && !Game.Instance.IsPaused ? "; set dead at once: it is asleep here" : "; set dead at once: the game is paused") : asleep ? "; woken: it was asleep here" : "") + ")");
                     }
                     else stillPending.Add(key);
                     continue;
@@ -3548,10 +3555,18 @@ namespace KingmakerCoop
                 {
                     // usage: kill-enemy <party member> [hard] [if-any]     (kills the living enemy nearest to that member)
                     //   if-any (#427): no living enemy left is fine ("ok: ..."): the party may have killed it already
+                    //   asleep (switch sleepdeath): the nearest living enemy that is asleep here (in the fog of war, out of
+                    //         combat, no orders; the game's life controller skips such units), within 500 m; with hard it
+                    //         is dead at once on this copy, and the joined copies must match it although it sleeps there too
                     bool ifAny = w.Skip(2).Contains("if-any");
-                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
+                    bool asleepOnly = w.Skip(2).Contains("asleep");
+                    UnitEntityData enemy = asleepOnly
+                        ? Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u) && u.IsSleeping, 500f)
+                        : Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
+                    if (enemy == null && asleepOnly) return "skip: no living enemy asleep within 500 m of " + unit.CharacterName;
                     if (enemy == null && ifAny) return "ok: no living enemy within 120 m of " + unit.CharacterName + " (if-any: already dead)";
                     if (enemy == null) return "fail: no living enemy within 120 m of " + unit.CharacterName;
+                    bool wasAsleep = enemy.IsSleeping;
                     // The game's own "Kill" action and kill cheat: sets State.ForceKill (and LastHandledDamage, with
                     // the killer). The life controller then raises Damage to at least HP+Con, sets LifeState Dead,
                     // gives experience, sets IsFinallyDead and raises the death events on its next tick.
@@ -3564,6 +3579,7 @@ namespace KingmakerCoop
                         enemy.Descriptor.State.LifeState = UnitLifeState.Dead;
                     }
                     return "ok: " + enemy.CharacterName + " (" + enemy.UniqueId + ") marked to die on the next tick, killer " + unit.CharacterName +
+                           (wasAsleep ? " (it was asleep, " + (enemy.Position - unit.Position).magnitude.ToString("0", invariant) + " m away)" : "") +
                            (game.IsPaused ? " (game is paused: nothing happens until it is unpaused)" : "");
                 }
                 case "down":
