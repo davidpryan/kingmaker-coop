@@ -122,6 +122,7 @@ static class SyncpanelTest {
             host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo"); c2.Join("127.0.0.1", port, "Dax");
             Until(() => c.Welcomed && c2.Welcomed, 30, host, c, c2);
             Until(() => host.SyncRows().Count(r => r.Sync == Syncpanel.Sync.InStep) == 3 && host.SyncRows().All(r => r.IsLocal || r.PingMs >= 0), 30, host, c, c2);
+            Until(() => { var q = c.SyncRows(); return q.Count == 3 && q[1].IsHost && q[1].PingMs >= 0; }, 30, host, c, c2);   // the joined copy's own ping to the host comes a little later (slow CI)
             var hr = host.SyncRows();
             Check(hr.Count == 3 && hr[0].IsHost && hr[0].IsLocal && hr.Count(r => !r.IsHost) == 2, "the host lists itself and one row per joined player (" + host.SyncPanelText() + ")");
             Check(hr.All(r => r.Conn == Syncpanel.Conn.Connected), "all connected");
