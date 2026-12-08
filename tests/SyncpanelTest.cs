@@ -98,12 +98,12 @@ static class SyncpanelTest {
             step(0.1);
             Check(host.SyncRows().Count(r => r.Conn == Syncpanel.Conn.Disconnected && r.Name == "Ann") == 1, "rejoin: Ann's drop shows as disconnected (" + host.SyncPanelText() + ")");
             // switch "seats" (on by default since #714): a rejoin gets the player's old id back; off: a new id
-            bool seats = FeatureSwitches.On(FeatureSwitches.Seats);
-            Func<bool> idOk = () => seats ? ann.LocalId == oldId : ann.LocalId != oldId;
+            bool seatsNow = FeatureSwitches.On(FeatureSwitches.Seats);
+            Func<bool> idOk = () => seatsNow ? ann.LocalId == oldId : ann.LocalId != oldId;
             for (double e = 0; e < 15 && !(ann.Welcomed && idOk() && host.SyncRows().All(r => r.Conn == Syncpanel.Conn.Connected)); e += 0.05) step(0.05);
             step(2);
             var hr = host.SyncRows();
-            Check(ann.Welcomed && idOk() && hr.Count == 4 && hr.Count(r => r.Name == "Ann") == 1 && hr.All(r => r.Conn == Syncpanel.Conn.Connected), "rejoin: back under " + (seats ? "the same id (seats)" : "a new id") + ", Ann shows once, connected (" + host.SyncPanelText() + ")");
+            Check(ann.Welcomed && idOk() && hr.Count == 4 && hr.Count(r => r.Name == "Ann") == 1 && hr.All(r => r.Conn == Syncpanel.Conn.Connected), "rejoin: back under " + (seatsNow ? "the same id (seats)" : "a new id") + ", Ann shows once, connected (" + host.SyncPanelText() + ")");
             var br = bo.SyncRows();
             Check(br.Count == 4 && br.Count(r => r.Name == "Ann") == 1 && br.All(r => r.Conn == Syncpanel.Conn.Connected), "rejoin: Bo's panel shows Ann once too (" + bo.SyncPanelText() + ")");
             ends["Cy"].Disconnect(0); byName["Cy"].Stop(); all.Remove(byName["Cy"]);
