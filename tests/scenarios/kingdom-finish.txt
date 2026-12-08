@@ -1,0 +1,50 @@
+# Scenario: kingdom-finish (docs/risks/COVERAGE.md "event-roll-finish", walkthrough-late item 27) - a kingdom event's
+#   result is rolled when the event is FINISHED (d20 + advisor bonus against the DC) and a save written after that always
+#   returns the same result; a save written before it can be reloaded until the roll is good. The roll is the host's.
+#   The host finishes an event with the game's own roll; player 2 must show the same finished event, build points and
+#   day, and after the host reloads its save from before the finish and rolls again, both copies agree on the second
+#   roll too (the joined copy loads the host's save and never rolls its own).
+# fixture: ch2-kingdom chapter 2
+# features: kingdomhold, hostwindows, kingdom
+# Needs: as ch2-kingdom-events: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder, both copies
+#   joined. IT CHANGES THE STORY STATE (an event, some days, build points): it takes a backup save first and the "always"
+#   lines load the fixture again at the end. Not part of "all". Never run in the game (written 2026-12-07).
+# Passing: every step PASS or SKIP for the fixture's limits (no free advisor, no event the game allows). After each
+#   `H kingdom-finish` the line says "rolled ...; finished true; build points a -> b"; the two kingdom-state lines match
+#   (expect-same day) after the finish and after the reload and second roll. The two rolls may differ: that is the game's
+#   reload-until-good rule, and what matters is that the copies agree afterwards.
+H backup-save beforefinish
+wait 15
+H kingdom-advisors
+wait 5
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-event start any
+wait 3
+H kingdom-assign
+wait 3
+H kingdom-day 1
+wait 5
+H backup-save prefinish
+wait 15
+H kingdom-finish
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same day
+always H kingdom-leave if-open
+wait 15
+H backup-load prefinish
+wait 45
+retry 60 C expect-host-activity kingdom
+H kingdom-enter
+wait 5
+H kingdom-finish
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same day
+always H kingdom-leave if-open
+always H fixture-load ch2-kingdom
+always wait 45
