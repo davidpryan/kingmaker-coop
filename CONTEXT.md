@@ -36,6 +36,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | Inside one big file | `python3 tools/outline.py <file> [word ...]`, then `sed -n 'a,bp'` | the whole file (`Session.cs` is 12.6k lines, `GameBridge.cs` 4.5k, `Main.cs` 3.4k) |
 | Observed vs guessed vs unknown, with dates | `NOTES.md` (grep a word; read a section) | the whole file every session |
 | Rules for helper agents | `docs/agent-briefing.md` | |
+| What past sync bugs teach, and the checklist for a sync PR | `docs/sync-lessons.md` | |
 | Designs (owner-approved steps) | `docs/design/*.md` | |
 | Deep research (randomness, scripted actions, state hash) | `docs/research/*.md` | |
 | Which game content kinds the mod may not handle, ranked (game data scan) | `docs/risks/game-data-scan.md` | `docs/risks/game-data-types.md` (generated, 1,800 rows) |
@@ -100,6 +101,8 @@ owner's machine (the PC or the Mac), not in the cloud.
   file goes into `EXCLUDED` in `tools/test-files.sh`.
 - No field, auto-property or uncaptured lambda of GameBridge/Main/Hooks may name a feature-only game type (coretypes).
 - Never hand-merge `hooks/hooks-*.txt`: regenerate. `tools/hook-inventory/inventory.txt` is not committed (gitignored). `docs/generated/*` is not committed.
+- Every game-message topic is declared in `src/Topicdrift.cs` (or a `TopicPart` beside its feature) with how drift is
+  caught: a state-check key, a resend (`src/Backstop.cs`), a reason, or a known gap (`docs/sync-lessons.md`).
 - Harmony here runs every other prefix and all postfixes even when one prefix returns false.
 - Nothing private in the public repo: no names, Steam names, home paths, save names, game files. Private state goes in
   `local/` (ignored).

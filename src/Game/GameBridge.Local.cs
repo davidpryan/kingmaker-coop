@@ -88,6 +88,11 @@ namespace KingmakerCoop
         readonly HashSet<string> _objPending = new HashSet<string>();                        // client: not applied yet
         string _hostObjArea = "";
         bool _hostObjFull;
+        /// <summary>Lesson 1 (src/Backstop.cs): the joined copy goes over the host's whole list again this often, so an
+        /// object its own game changed after the host's last word (and the host's state did not change since) is put back.</summary>
+        const float ObjectsReapplySeconds = 15f;
+        readonly Backstop _objReapply = new Backstop(ObjectsReapplySeconds);
+        public int ObjectsReapplied;
         readonly Dictionary<string, float> _localTouch = new Dictionary<string, float>();   // client: component tag -> last used here
         readonly Dictionary<string, float> _localNoteAt = new Dictionary<string, float>();
         Dictionary<string, MapObjectEntityData> _objIndex;
@@ -444,6 +449,11 @@ namespace KingmakerCoop
                     _localAskTimer = 0;
                     Session.SendGame("local.ask", new Dictionary<string, string> { { "area", area } });
                 }
+            }
+            if (_hostObjFull && _objReapply.Due(Time.realtimeSinceStartup, 0) && _objReapply.Fired > 1)
+            {
+                foreach (string id in _hostObj.Keys) _objPending.Add(id);   // ApplyObject changes only what differs
+                ObjectsReapplied++;
             }
             _objCheckTimer += dt;
             if (_objCheckTimer < 1f || _objPending.Count == 0) return;

@@ -214,7 +214,8 @@ namespace KingmakerCoop
                 foreach (var t in unit.Descriptor.ActivatableAbilities.Enumerable)
                     if (t != null && t.Blueprint != null) { string key = Togglesync.Key(id, t.Blueprint.AssetGuid); now.Add(new KeyValuePair<string, bool>(key, t.IsOn)); names[key] = unit.CharacterName + " " + t.Blueprint.name; }
             }
-            foreach (var kv in _togglesync.Changes(now))
+            bool all = _togglesync.ResendAll(Time.realtimeSinceStartup, session.Arrivals);   // lesson 1: a level-triggered backstop
+            foreach (var kv in _togglesync.Changes(now, all))
             {
                 int bar = kv.Key.LastIndexOf('|');
                 session.SendGame("toggles.state", new Dictionary<string, string> { { "unit", kv.Key.Substring(0, bar) }, { "guid", kv.Key.Substring(bar + 1) }, { "on", kv.Value ? "1" : "0" }, { "why", "" }, { "host", "1" } });
