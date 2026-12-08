@@ -222,11 +222,30 @@ namespace KingmakerCoop
                 }
                 if (raised > 0) { k.AIRunner.ImproveLeaderSetup(); after = BotKingdomFilled(k); }
             }
+            int direct = 0;
+            if (after == 0 && k.Leaders != null)
+            {
+                // The game's AI still found nothing (PC runs: "8 possible advisors, 0 of 10 seats filled"). A fixture does not
+                // need the AI's choice: put each seat's first still-free possible leader in it with the seat's own setter.
+                var taken = new HashSet<BlueprintUnit>();
+                foreach (LeaderState seat in k.Leaders)
+                {
+                    if (seat == null || seat.PossibleLeaders == null || seat.LeaderSelection != null && !seat.LeaderSelection.Empty) continue;
+                    foreach (BlueprintUnit bp in seat.PossibleLeaders)
+                    {
+                        if (bp == null || !taken.Add(bp)) continue;
+                        try { seat.SetLeaderSelection(new LeaderState.Leader(bp)); direct++; }
+                        catch (Exception ex) { Log("Co-op: test bot: kingdom advisors: seat " + seat.Type + " refused " + bp.name + ": " + ex.GetType().Name); taken.Remove(bp); continue; }
+                        break;
+                    }
+                }
+                after = BotKingdomFilled(k);
+            }
             Session.MarkStoryChanged();
             string seats = Kingdomsteps.Seats(BotKingdomSeats(k));
             Log("Co-op: test bot: kingdom advisors by the game's kingdom AI: " + seats);
             if (after == 0) return "skip: no advisor could be appointed (" + possible + " possible advisor(s) in this party); " + seats;
-            return "ok: " + seats + (after == before ? " (no change)" : " (was " + before + ")") + "; " + possible + " more possible" + (raised > 0 ? "; " + raised + " stat(s) lifted to rank 1 first" : "");
+            return "ok: " + seats + (after == before ? " (no change)" : " (was " + before + ")") + "; " + possible + " more possible" + (raised > 0 ? "; " + raised + " stat(s) lifted to rank 1 first" : "") + (direct > 0 ? "; " + direct + " seat(s) filled directly (the game's AI found none)" : "");
         }
 
         string BotKingdomClaim(bool now)

@@ -4,6 +4,11 @@
 #   in chapter code 11. Compare with a real save before calling a difference a co-op bug. A TEST copy only; run it alone;
 #   the fixture is never committed. An "H goto-area" that answers skip: or fail: means a wrong name: `H goto-area list <part>`.
 H fixture-state
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+wait 3
+# a conversation (an area opens one on arrival) would hold the save
 retry 30 H fixture-save prologue
 wait 25
 H fixture-list

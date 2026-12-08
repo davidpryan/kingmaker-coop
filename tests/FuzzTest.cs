@@ -25,6 +25,11 @@
 // COOP_FUZZ_STRICT=1 (known bugs fail), COOP_FUZZ_CROWD=1 (crowd runs), COOP_FUZZ_TRACE=1 (print a failure's run) for long
 // runs, replays and the self-check; COOP_FUZZ_LONG=1 (150-400 steps with bursts at one instant, leave and Rejoin) and
 // COOP_FUZZ_SNAPDELTA=1 (snapshot deltas on) for soak runs (tools/fuzz-soak.sh). See docs/fuzz.md.
+// Internet runs (2026-12-08, COOP_FUZZ_NET=<profile>|mixed): every link sits on a named internet profile (NetProfile.All:
+// delay, jitter, loss per Steam packet, capped upload, stalls) for the whole run, the host's upload is one pipe shared by
+// all players, saves weigh COOP_FUZZ_SAVEKB (default 1024 KB in these runs), and extra stalls are drawn from a stream of
+// their own. The heal goes back to the profile, not to a perfect link: the oracles must hold on the internet as it is.
+// "mixed": the host on good-wifi, player i on NetProfile.All[(i - 1) % n].
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -57,7 +62,7 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
     void Finish()
     {
         if (_saveEnds >= 0 && W.Clock >= _saveEnds && _gameSave) { _saveEnds = -1; _gameSave = false; }   // the game's own save: no co-op save file
-        if (_saveEnds >= 0 && W.Clock >= _saveEnds) { _saveEnds = -1; LastSavePath = Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"); File.WriteAllText(LastSavePath, _saveBody); }
+        if (_saveEnds >= 0 && W.Clock >= _saveEnds) { _saveEnds = -1; LastSavePath = Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"); File.WriteAllText(LastSavePath, _saveBody + W.SavePadding); }
         if (_loadEnds >= 0 && W.Clock >= _loadEnds) { _loadEnds = -1; if (_pendingArea != null) base.AreaId = _pendingArea; _arrivalArea = _travelling ? _pendingArea : null; _travelling = false; _pendingArea = null; }
     }
     public new bool InGame { get { Finish(); return !Saving && !Loading && base.InGame; } }
@@ -391,6 +396,7 @@ sealed class FuzzStep
             case "join": return t + who + " joins the session now (it had loaded the scene's start)";
             case "leave": return t + who + " leaves the session on purpose";
             case "rejoin": return t + who + " presses Rejoin";
+            case "stall": return t + who + "'s line stops for " + A + " s";
             default: return t + who + " " + Kind + " " + A;
         }
     }
@@ -430,6 +436,41 @@ sealed class FuzzWorld
     bool IsUnreliable(byte[] b) { return _snapUnreliable && b != null && b.Length > 0 && b[0] == (byte)MsgType.Snapshot; }
     readonly LagTransport[] _lags;   // [i-1]: player i's current link (null before it first joins)
     public readonly bool Crowded;
+    /// <summary>Internet runs: the profile each copy's link sits on ([0] the host's upload); null = the classic 50 ms links.</summary>
+    readonly NetProfile[] _base;
+    /// <summary>COOP_FUZZ_NET: a profile name or "mixed"; null/empty = classic runs. A test may set NetOverride instead.</summary>
+    public static string NetOverride;
+    public static string NetMode { get { string v = NetOverride ?? Environment.GetEnvironmentVariable("COOP_FUZZ_NET"); return string.IsNullOrEmpty(v) || v == "0" ? null : v; } }
+    /// <summary>The host's upload (tests read its counters).</summary>
+    public LagTransport HostLink { get { return _hostLag; } }
+    /// <summary>When a Welcome last reached player i (-1000: never).</summary>
+    public double WelcomedAt(int i) { return _welcomedAt[i]; }
+    /// <summary>Internet runs: the most seconds between two snapshots reaching each player while it was in step and in the game.</summary>
+    public readonly double[] SnapGapMax;
+    readonly double[] _lastSnapAt;
+    /// <summary>Internet runs: the padding each save carries (COOP_FUZZ_SAVEKB, default 1024 KB there, none in classic runs).</summary>
+    public static int? SaveKBOverride;
+    public static int SaveKB { get { if (SaveKBOverride.HasValue) return SaveKBOverride.Value; int v; if (int.TryParse(Environment.GetEnvironmentVariable("COOP_FUZZ_SAVEKB"), out v) && v >= 0) return v; return NetMode != null ? 1024 : 0; } }
+    string _pad;
+    public string SavePadding { get { if (_pad == null) { int kb = SaveKB; var r = new Random(Seed ^ 0x5a7e); var c = new char[kb * 1024]; for (int i = 0; i < c.Length; i++) c[i] = (char)('a' + r.Next(26)); _pad = kb > 0 ? "pad:" + new string(c) + "\n" : ""; } return _pad; } }
+
+    public static bool TryNetProfiles(string mode, int players, out NetProfile[] profiles)
+    {
+        profiles = null;
+        if (mode == null) return false;
+        profiles = new NetProfile[players + 1];
+        if (mode.Trim().ToLowerInvariant() == "mixed")
+        {
+            NetProfile good; NetProfile.TryGet("good-wifi", out good);
+            profiles[0] = good;
+            for (int i = 1; i <= players; i++) profiles[i] = NetProfile.All[(i - 1) % NetProfile.All.Length];
+            return true;
+        }
+        NetProfile p;
+        if (!NetProfile.TryGet(mode, out p)) throw new ArgumentException("COOP_FUZZ_NET: no profile '" + mode + "' (" + string.Join(", ", NetProfile.All.Select(x => x.Name).ToArray()) + ", mixed)");
+        for (int i = 0; i <= players; i++) profiles[i] = p;
+        return true;
+    }
     int _made;                                                           // units made by scripts and summons so far
     readonly long[] _snapBytes, _quietSnapBytes;                         // snapshot bytes delivered to each player
     int _snapUnitsMax; double _snapFrom = -1;
@@ -482,7 +523,13 @@ sealed class FuzzWorld
                 }
         }
         _hub.Tap = OnTap;
-        _hostLag = new LagTransport(_hub, 0.05, 0, 0, () => Clock, seed * 7 + 1) { Unreliable = IsUnreliable };
+        SnapGapMax = new double[players + 1]; _lastSnapAt = new double[players + 1];
+        if (TryNetProfiles(NetMode, players, out _base))
+        {
+            _hostLag = _base[0].Wrap(_hub, () => Clock, seed * 7 + 1, sharedUplink: true);
+            _hostLag.Unreliable = IsUnreliable;
+        }
+        else _hostLag = new LagTransport(_hub, 0.05, 0, 0, () => Clock, seed * 7 + 1) { Unreliable = IsUnreliable };
         S[0].StartHost(_hostLag, "H", "hosting");
         for (int i = 1; i <= players; i++) S[i].PlayerKey = "key-" + i;
     }
@@ -496,7 +543,9 @@ sealed class FuzzWorld
     ITransport Link(int who)
     {
         FuzzEnd end = _hub.Connect(who); _end[who] = end;
-        var lag = new LagTransport(end, 0.05, 0, 0, () => Clock, Seed * 7 + 1 + who * 1000 + _rng.Next(1000)) { Unreliable = IsUnreliable };
+        int linkSeed = Seed * 7 + 1 + who * 1000 + _rng.Next(1000);
+        var lag = _base != null ? _base[who].Wrap(end, () => Clock, linkSeed) : new LagTransport(end, 0.05, 0, 0, () => Clock, linkSeed);
+        lag.Unreliable = IsUnreliable;
         LagTransport old = _lags[who - 1];
         if (old != null) lag.SetProfile(old.LatencySeconds, old.JitterSeconds, old.LossFraction);
         _lags[who - 1] = lag;
@@ -551,6 +600,8 @@ sealed class FuzzWorld
         if (m.Type == MsgType.Snapshot && to != 0)
         {
             _snapBytes[to] += data.Length; if (Recording) _quietSnapBytes[to] += data.Length;
+            if (_lastSnapAt[to] > 0) SnapGapMax[to] = Math.Max(SnapGapMax[to], Clock - _lastSnapAt[to]);
+            _lastSnapAt[to] = Clock;
             _snapUnitsMax = Math.Max(_snapUnitsMax, m.Units != null ? m.Units.Count : 0);
             if (_snapFrom < 0) _snapFrom = Clock;
         }
@@ -568,6 +619,17 @@ sealed class FuzzWorld
     public static List<FuzzStep> Plan(int seed, int players, bool crowd = false)
     {
         List<FuzzStep> steps = PlanBase(seed, players);
+        if (NetMode != null)
+        {
+            // internet runs: stalls of 0.5 to 6 s on one copy's line (the host's: every player's), from a stream of their
+            // own so the other steps stay as they were
+            var rn = new Random(seed ^ 0x2e71);
+            double last = steps.Count > 0 ? steps.Max(x => x.At) : 30;
+            int stalls = 1 + rn.Next(4);
+            for (int i = 0; i < stalls; i++)
+                steps.Add(new FuzzStep { At = Math.Round(3 + rn.NextDouble() * last, 2), Kind = "stall", Who = rn.Next(players + 1), A = (0.5 + rn.NextDouble() * 5.5).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) });
+            steps = steps.OrderBy(x => x.At).ToList();
+        }
         if (!crowd) return steps;
         // crowds (round 20): spawn waves, deaths, faction changes, summons, a player reloading or reconnecting just after
         // a wave, a player joining mid-scene; the base steps above keep everything else (orders, saves, loss, ...)
@@ -733,6 +795,14 @@ sealed class FuzzWorld
                 _snapUnreliable = true;
                 break;
             }
+            case "stall":
+            {
+                // internet runs: the line of one copy stops for a while (s.Who 0: the host's upload, for every player)
+                double len = double.Parse(s.A, System.Globalization.CultureInfo.InvariantCulture);
+                LagTransport l = s.Who == 0 ? _hostLag : _lags[s.Who - 1];
+                if (l != null) l.Stall(len);
+                break;
+            }
             case "wave": Wave((int)s.B, s.A == "hostonly"); break;
             case "summon": Summon(s.Who, s.B); break;
             case "kill": case "faction":
@@ -806,13 +876,26 @@ sealed class FuzzWorld
     void Tick()
     {
         Clock += Dt;
+        // snapshot gaps count only while the host plays (no save or load of its own) and the player is in step and in the game
+        if (!Games[0].InGame) for (int i = 1; i <= Players; i++) _lastSnapAt[i] = 0;
+        else for (int i = 1; i <= Players; i++) if (S[i].Phase != SessionPhase.InStep || !Games[i].InGame) _lastSnapAt[i] = 0;
         if (Crowded) foreach (FuzzGame g in Games) g.CrowdTick();
-        foreach (Session s in S) s.Update((float)Dt);
+        // the save worker (saves of 2 MB and more, internet runs) runs on real time: on the simulated clock it counts as
+        // done within a frame, as in LifeRig
+        foreach (Session s in S) { s.SaveWorker.WaitIdle(10000); s.Update((float)Dt); }
     }
 
     void Heal()
     {
-        _hostLag.SetProfile(0.05, 0, 0); _snapUnreliable = false;
+        _snapUnreliable = false;
+        if (_base != null)
+        {
+            // internet runs: back to each copy's own profile, not a perfect link (the internet does not heal)
+            _hostLag.SetProfile(_base[0].LatencyMs / 1000, _base[0].JitterMs / 1000, _base[0].LossPercent / 100);
+            for (int i = 1; i <= Players; i++) if (_lags[i - 1] != null) _lags[i - 1].SetProfile(_base[i].LatencyMs / 1000, _base[i].JitterMs / 1000, _base[i].LossPercent / 100);
+            return;
+        }
+        _hostLag.SetProfile(0.05, 0, 0);
         foreach (LagTransport l in _lags) if (l != null) l.SetProfile(0.05, 0, 0);
     }
 
@@ -822,6 +905,8 @@ sealed class FuzzWorld
         foreach (FuzzStep s in steps) if (s.Kind == "join" && s.Who >= 1 && s.Who <= Players) _late[s.Who] = true;
         for (int i = 1; i <= Players; i++) if (_late[i]) ((FakeGame)Games[i]).InGame = false; else JoinPlayer(i);   // a late joiner waits at the main menu
         while (Clock < 3) Tick();   // everybody joins
+        // internet runs: a join over a slow line with a 1 MB save and stalls can take longer than 3 s
+        if (_base != null) { double until = Clock + 30; while (Clock < until && Enumerable.Range(1, Players).Any(i => !_late[i] && !S[i].Welcomed)) Tick(); }
         for (int i = 1; i <= Players && i < Units.Length; i++) if (S[i].Welcomed) S[0].Assign(Units[i], S[i].LocalId);   // each player starts with a character
         foreach (FuzzStep s in steps.OrderBy(x => x.At))
         {
@@ -1062,7 +1147,7 @@ static class FuzzTest
                 Console.WriteLine("      [fuzz] shrunk from " + plan.Count + " to " + small.Count + " step(s) (" + (v2.Count > 0 ? v2[0] : "no longer fails") + "):");
                 foreach (FuzzStep s in small) Console.WriteLine("      [fuzz]   " + s);
                 if (Environment.GetEnvironmentVariable("COOP_FUZZ_TRACE") == "1") foreach (string line in again.Trace) Console.WriteLine("      [fuzz trace] " + line);
-                Console.WriteLine("      [fuzz] replay: COOP_FUZZ_SEED=" + seed + " COOP_FUZZ_RUNS=1 COOP_FUZZ_PLAYERS=" + p + (crowd ? " COOP_FUZZ_CROWD=1" : "") + (FuzzWorld.Long ? " COOP_FUZZ_LONG=1" : "") + (Environment.GetEnvironmentVariable("COOP_FUZZ_SNAPDELTA") == "1" ? " COOP_FUZZ_SNAPDELTA=1" : "") + (mutant != null ? " COOP_FUZZ_MUTANT=" + mutant : "") + (Environment.GetEnvironmentVariable("COOP_FUZZ_STRICT") == "1" ? " COOP_FUZZ_STRICT=1" : "")
+                Console.WriteLine("      [fuzz] replay: COOP_FUZZ_SEED=" + seed + " COOP_FUZZ_RUNS=1 COOP_FUZZ_PLAYERS=" + p + (crowd ? " COOP_FUZZ_CROWD=1" : "") + (FuzzWorld.Long ? " COOP_FUZZ_LONG=1" : "") + (Environment.GetEnvironmentVariable("COOP_FUZZ_SNAPDELTA") == "1" ? " COOP_FUZZ_SNAPDELTA=1" : "") + (FuzzWorld.NetMode != null ? " COOP_FUZZ_NET=" + FuzzWorld.NetMode : "") + (Environment.GetEnvironmentVariable("COOP_FUZZ_SAVEKB") != null ? " COOP_FUZZ_SAVEKB=" + Environment.GetEnvironmentVariable("COOP_FUZZ_SAVEKB") : "") + (mutant != null ? " COOP_FUZZ_MUTANT=" + mutant : "") + (Environment.GetEnvironmentVariable("COOP_FUZZ_STRICT") == "1" ? " COOP_FUZZ_STRICT=1" : "")
                     + (string.IsNullOrEmpty(keep) ? " COOP_FUZZ_KEEP=" + string.Join(",", small.Select(x => full.IndexOf(x).ToString()).ToArray()) : ""));
             }
             if (onFail != null) onFail(seed, oracle, small);
@@ -1116,6 +1201,15 @@ static class FuzzTest
                     v = RunOne(31000993, 3, other, null, out w);
                     Check(v.Count == 0, "3 players: while one counts twice, another player's reconnect is not refused as full (" + (v.Count > 0 ? v[0] : "ok") + ")");
                 }
+                // internet runs (2026-12-08): four players on mixed home internet (good-wifi host; good-wifi, bad-link and
+                // far-flaky players), the host's upload shared, 1 MB saves, line stalls; the heal keeps the profiles
+                FuzzWorld.NetOverride = "mixed";
+                try
+                {
+                    bad = Campaign(40001, 10, 4, null, true);
+                    Check(bad == 0, "10 fixed seeds with 4 players on mixed home internet (shared upload, stalls, 1 MB saves): every oracle holds (" + bad + " failing)");
+                }
+                finally { FuzzWorld.NetOverride = null; }
                 PrintCoverage();
                 // the fuzzer can fail: a planted bug (a relayed order runs twice) is caught and shrunk
                 int caught = 0; int shrunkTo = -1;

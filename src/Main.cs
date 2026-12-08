@@ -805,22 +805,29 @@ namespace KingmakerCoop
 
         /// <summary>
         /// For tests: Mods/KingmakerCoop/autotest/lag.txt holding "latency_ms jitter_ms loss_percent" (for example
-        /// "150 50 5"), or a profile name ("good-wifi", "bad-link", "four-home": NetProfile.Named), puts a simulated slow network under every
-        /// session this copy starts. Read at each start.
+        /// "150 50 5"), or a profile name ("good-wifi", "bad-link", "far-flaky", "four-home": NetProfile.Named), puts a simulated slow network
+        /// under every session this copy starts. Read at each start. Optional words: "shared" (on the host: one upload for all
+        /// players) and "stall <every_s> <len_s>" (the line stops now and then); see LagSettings. A lag.txt in the mod folder
+        /// itself is this copy's own and wins over the (on a table, shared) autotest one.
         /// </summary>
         static ITransport LagFromFile(ITransport transport)
         {
-            string file = System.IO.Path.Combine(System.IO.Path.Combine(_mod.Path, "autotest"), "lag.txt");
+            // Internet hardening (2026-12-08): a table's copies share one autotest folder, so lag.txt there is the same for
+            // all of them; lag.txt in the mod folder itself is this copy's own and wins (host "good-wifi shared", players
+            // each on their own line).
+            string own = System.IO.Path.Combine(_mod.Path, "lag.txt");
+            string file = System.IO.File.Exists(own) ? own : System.IO.Path.Combine(System.IO.Path.Combine(_mod.Path, "autotest"), "lag.txt");
             if (!System.IO.File.Exists(file)) return transport;
-            // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
-            // C7: a profile name gives the whole profile (four-home: a shared upload and one slow link).
-            var lag = LagTransport.FromSettings(System.IO.File.ReadAllText(file), transport);
-            if (lag == null)
+            string which = file == own ? "lag.txt in the mod folder" : "autotest/lag.txt";
+            LagSettings settings;
+            if (!LagSettings.TryParse(System.IO.File.ReadAllText(file), out settings))
             {
-                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024) or a profile name (" + NetProfileNames() + "); no simulated lag");
+                _bridge.Log("Co-op: " + which + " should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024) or a profile name (" + NetProfileNames() + "), then optionally 'shared' and 'stall <every_s> <len_s>'; no simulated lag");
                 return transport;
             }
-            _bridge.Log("Co-op: simulated network lag ON (autotest/lag.txt): " + lag.Describe());
+            // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
+            var lag = settings.Wrap(transport, LagTransport.SteamPacketBytes);
+            _bridge.Log("Co-op: simulated network lag ON (" + which + "): " + lag.Describe());
             return lag;
         }
         #endregion
@@ -886,6 +893,7 @@ namespace KingmakerCoop
         static bool Load(UnityModManager.ModEntry modEntry)
         {
             _mod = modEntry;
+            Savecompat.ModVersion = modEntry.Info != null ? modEntry.Info.Version ?? "" : "";   // thread "savecompat": written in the header of the mod's files
             LogScrub.SetHome(Environment.GetEnvironmentVariable("HOME"));   // #79: before the first line is logged
             LogScrub.SetHome(Environment.GetEnvironmentVariable("USERPROFILE"));
             try { LogScrub.SetMachine(Environment.MachineName); } catch (Exception) { }   // weak-spot sweep item 11
@@ -898,6 +906,7 @@ namespace KingmakerCoop
             _session.LoadTimesFile = System.IO.Path.Combine(modEntry.Path, "load-times.txt");   // #397: the last few load times, kept between sessions
             _session.FreeMbOf = GameBridge.FreeMbOf;   // #398
             _session.SaveBaseFolder = System.IO.Path.Combine(modEntry.Path, "session");   // #25 step 2: the kept copy of the host's last save
+            _session.SentDirsFile = System.IO.Path.Combine(modEntry.Path, "sent-save-dirs.bin");   // thread "savecarry"
             { string packWhy; Savepack.Codec = IonicCodec.Find(out packWhy); _bridge.Log(Savepack.Codec != null ? "Co-op: save pack: the game's zip library is there; saves can be packed (switch savepack)" : "Co-op: save pack: off, the game's zip library was not usable (" + packWhy + ")"); }   // thread "savepack"
             _session.MemReader = GameBridge.ReadMemory;   // #424
             _session.LocalBuildSource = _bridge.BuildFingerprint;   // told to the host at join
@@ -1279,6 +1288,7 @@ namespace KingmakerCoop
             dt = Math.Min(UnityEngine.Time.unscaledDeltaTime, 1f);
 
             if (!_enabled) return;
+            GameBridge.StallBeat();   // thread "stallwatch": a frame finished; a stall of 10 s is logged from another thread
 
             if (_steam == SteamState.Waiting)
             {
@@ -1294,12 +1304,15 @@ namespace KingmakerCoop
 
             Framecost.AllocBegin();   // #156: heap growth and collections while each top slot runs
             long fc = Framecost.Begin();   // thread "framecost": the two top slots of the mod's frame
+            GameBridge.Stalls.Part("session");
             try { _session.Update(dt); }
             catch (Exception ex) { FailLine("Update failed", ex); }
+            GameBridge.Stalls.Part("bridge");
             Framecost.End(Framecost.Session, fc); Framecost.AllocEnd(Framecost.Session); Framecost.AllocBegin(); fc = Framecost.Begin();
             try { _bridge.Tick(dt, _session); }
             catch (Exception ex) { FailLine("Diagnostics failed", ex); }   // audit R3: into the mod's own log too (the file "Save my logs" collects)
             Framecost.End(Framecost.Bridge, fc); Framecost.AllocEnd(Framecost.Bridge);
+            GameBridge.Stalls.Part(null);
             _bridge.FramecostFrameEnd(_session);
             try { _session.FlushSends(); } catch (Exception) { }   // audit P2: this frame's sends leave now, not next frame
             if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)

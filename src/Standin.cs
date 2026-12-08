@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using KingmakerCoop.Net;
 
 namespace KingmakerCoop
 {
@@ -72,9 +73,47 @@ namespace KingmakerCoop
             return i < name.Length && i > 1 && name[i - 1] == ' ' ? name.Substring(0, i - 1) : name;
         }
 
-        public static Dictionary<string, string> Ask(int to)
+        public static Dictionary<string, string> Ask(int to, string tag = null)
         {
-            return new Dictionary<string, string> { { "to", to.ToString(CultureInfo.InvariantCulture) } };
+            var v = new Dictionary<string, string> { { "to", to.ToString(CultureInfo.InvariantCulture) } };
+            if (!string.IsNullOrEmpty(tag)) v["tag"] = tag;   // risk B3: the host checks the id still is this person
+            return v;
+        }
+
+        /// <summary>The tag an Ask names (empty when none).</summary>
+        public static string AskTag(Dictionary<string, string> values)
+        {
+            string t;
+            return values != null && values.TryGetValue("tag", out t) ? t ?? "" : "";
+        }
+
+        /// <summary>
+        /// Risk B3: the tag the lobby lists for a player (PlayerInfo.Tag): 16 hex digits of a hash (64-bit FNV-1a) of
+        /// their party-memory key, so other copies can tell two players of one name apart without seeing the key itself.
+        /// Empty for an empty or null key (nothing tells them apart).
+        /// </summary>
+        public static string Tag(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return "";
+            ulong h = 14695981039346656037UL;
+            foreach (char c in key) { h ^= c; h *= 1099511628211UL; }
+            return h.ToString("x16", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Risk B3, client: the id of the player a stand-in choice means in the present lobby, or -1 when they are not
+        /// in it (or cannot be told apart). With a tag, only that tag counts, never the name: another player of the
+        /// same name, present while the named one is not, is not taken. Without one (the named player had none), only a
+        /// base name exactly one present player has.
+        /// </summary>
+        public static int Find(IEnumerable<PlayerInfo> players, int localId, string tag, string name)
+        {
+            var others = players.Where(p => p.Id != localId).ToList();
+            List<PlayerInfo> same;
+            if (!string.IsNullOrEmpty(tag)) same = others.Where(p => p.Tag == tag).ToList();
+            else if (name != null) same = others.Where(p => string.IsNullOrEmpty(p.Tag) && BaseName(p.Name) == BaseName(name)).ToList();
+            else return -1;
+            return same.Count == 1 ? same[0].Id : -1;
         }
 
         public static string Line(string ownerName, string standinName, bool back, bool hostTakes)

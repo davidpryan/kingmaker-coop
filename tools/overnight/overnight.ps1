@@ -180,6 +180,28 @@ try {
     $script:sections["Soak"] = (Tail $rep 60)
     if ($code -ne 0) { Red "soak has RED FLAGS (see report)" }
   }
+
+  # --- random play on the fixtures (docs/soak.md, "Random play"; only with fuzzMinutes in the config) ----------------
+  if ($cfg.fuzzMinutes -and [int]$cfg.fuzzMinutes -gt 0) {
+    $t2 = Get-Date
+    $fuzzOpts = if ($cfg.fuzzOptions) { $cfg.fuzzOptions } else { "seed $((Get-Date).DayOfYear) fuzz guard go-on check-every 3" }
+    if ($fuzzOpts -notmatch '(^| )fuzz( |$)') { $fuzzOpts = "fuzz $fuzzOpts" }
+    Set-Content (Join-Path $cfg.tableDir "run.txt") "soak: $($cfg.fuzzMinutes) $fuzzOpts"
+    Log "random play of $($cfg.fuzzMinutes) min: $fuzzOpts"
+    $res = Wait-Result "result-soak-*.txt" $t2.AddSeconds(-5) ([int]$cfg.fuzzMinutes + 45)
+    if (-not $res) { Red "random play: no result within $([int]$cfg.fuzzMinutes + 45) min"; $script:sections["Random play"] = "no result" }
+    else {
+      $copyTo = Join-Path $out ("fuzz-" + (Split-Path $res -Leaf)); Copy-Item $res $copyTo -Force
+      $id = (Split-Path $res -Leaf) -replace '^result-','' -replace '\.txt$',''
+      $desyncs = @(Get-ChildItem $cfg.tableDir -Filter "desync-$id-*.txt" -ErrorAction SilentlyContinue)
+      foreach ($d in $desyncs) { Copy-Item $d.FullName (Join-Path $out $d.Name) -Force }
+      $rep = Join-Path $out "fuzz-report.txt"
+      $code = Bash "$py tools/soak-report.py `"$($copyTo -replace '\\','/')`"" "fuzz-report.txt"
+      $script:sections["Random play"] = "desync reports: $($desyncs.Count)`n" + (Tail $rep 60)
+      if ($desyncs.Count -gt 0) { Red "random play: $($desyncs.Count) desync report(s) (copied beside the summary)" }
+      elseif ($code -ne 0) { Red "random play has RED FLAGS (see fuzz-report.txt)" }
+    }
+  }
 }
 catch { Red "script error: $($_.Exception.Message)" }
 finally {

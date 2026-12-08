@@ -1,0 +1,32 @@
+# Scenario: fuzz-talk - random play (soak option "fuzz", docs/soak.md "Random play"): one copy's character talks to the
+#   nearest person who has a conversation to offer (a real one of the save's area, not a spawned merchant), three random
+#   answers are picked by that copy, and every copy's conversation and cue are compared after each.
+# features: dlgspeaker, dlgcross
+# Needs: run by the soak only, which fills in its picks ($who = the copy that acts, $unit = one of that copy's party
+#   members, $a1 $a2 $a3 = answer 0 to 3, the last offered when fewer). Any save out of combat; nobody to talk to makes the
+#   first step "skip" and the rest is not run. The answers are real story choices: run it on test saves only (fixtures).
+# Passing: every step PASS; the copies are at the same cue after each answer. Never run in the game (written 2026-12-08).
+H need talker $unit
+$who talk $unit
+wait 15
+H dialog-state
+C* dialog-state
+expect-same cue
+$who answer $a1 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+$who answer $a2 if-open
+wait 4
+$who answer $a3 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+expect-instep 45
+always H end-dialog
+always wait 3
+always H close-trade
+always C* close-trade
+always H end-dialog

@@ -12,6 +12,9 @@
 #              long<N>   long sessions (COOP_FUZZ_LONG=1: 150-400 steps, bursts of simultaneous actions)
 #              delta<N>  plain runs with snapshot deltas on (the default in the game)
 #              longdelta<N>, longcrowd<N>, crowddelta<N>  combinations
+#              net<N>    internet runs (COOP_FUZZ_NET=mixed: good-wifi host, players on good-wifi/bad-link/far-flaky,
+#                        shared host upload, 1 MB saves, stalls); netbad<N>, netfar<N>: everyone on bad-link / far-flaky;
+#                        netcrowd<N>, netlong<N>, netdelta<N>: mixed internet with crowds / long runs / snapshot deltas
 #   COOP_SOAK_SEED   first seed (default 1000000); each shard walks its own range, chunk by chunk
 #   COOP_SOAK_CHUNK  seeds per mono call (default 200)
 #   COOP_SOAK_OUT    output folder (default local/fuzz-soak/<time>)
@@ -37,6 +40,12 @@ mode_env() {   # prints the env assignments for a mode
   local e="COOP_FUZZ_PLAYERS=$n"
   case "$m" in
     p*) ;;
+    netbad*) e="$e COOP_FUZZ_NET=bad-link" ;;
+    netfar*) e="$e COOP_FUZZ_NET=far-flaky" ;;
+    netcrowd*) e="$e COOP_FUZZ_NET=mixed COOP_FUZZ_CROWD=1" ;;
+    netlong*) e="$e COOP_FUZZ_NET=mixed COOP_FUZZ_LONG=1" ;;
+    netdelta*) e="$e COOP_FUZZ_NET=mixed COOP_FUZZ_SNAPDELTA=1" ;;
+    net*) e="$e COOP_FUZZ_NET=mixed" ;;
     crowddelta*) e="$e COOP_FUZZ_CROWD=1 COOP_FUZZ_SNAPDELTA=1" ;;
     crowd*) e="$e COOP_FUZZ_CROWD=1" ;;
     longcrowd*) e="$e COOP_FUZZ_LONG=1 COOP_FUZZ_CROWD=1" ;;

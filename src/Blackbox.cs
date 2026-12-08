@@ -1136,7 +1136,7 @@ namespace KingmakerCoop
         /// </summary>
         internal static readonly HashSet<string> StatusTopics = new HashSet<string>(StringComparer.Ordinal)
         {
-            "recover.light", "recover.report", "party.xp", Session.MarkTopic, Session.ClockTopic, "weather", Session.SnapAckTopic, Session.SnapKeyTopic,
+            "recover.light", "recover.report", "party.xp", Session.MarkTopic, Session.ClockTopic, "weather", Alignsync.Topic, Session.SnapAckTopic, Session.SnapKeyTopic,
             Session.LoadPauseTopic, Session.SwitchesTopic, Session.TravelTopic, Session.SaveGotTopic, "precheck.info", "precheck.done",
         };
 

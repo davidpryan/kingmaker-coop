@@ -1,0 +1,16 @@
+# Scenario: n-notices - tables of 3 copies (PR 819, the mod window's notice list): C1 and C2 leave at the same moment
+#   and come back. The host's notice list keeps both leave lines. Before PR 819 two lines of one kind that differed only
+#   in digits were merged into one ("Player 2 left" replaced by "Player 3 left").
+# players: 3
+# Needs: a table of 3 copies (autotest/table.txt "size 3"), any save out of combat. The bot copies' names differ by
+#   their tag ("Client bot <tag>"); when the tags differ in more than digits, the merge before PR 819 would not have hit
+#   and the check passes either way (the log line of "H notices" shows the names).
+# Passing: every step PASS.
+# Not run in the game (written 2026-12-08 against the fake game; notices is a new bot word).
+H notices
+expect-instep 30
+C* rejoin 5
+wait 5
+expect-instep 60
+H notices 2 left the session
+H notices

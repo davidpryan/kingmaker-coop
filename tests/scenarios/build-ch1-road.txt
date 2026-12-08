@@ -7,6 +7,11 @@ H backup-save beforebuild
 wait 15
 retry 60 H map-ready road
 wait 5
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+wait 3
+# a conversation (an area opens one on arrival) would hold the save
 retry 30 H fixture-save ch1-road
 wait 25
 H fixture-list

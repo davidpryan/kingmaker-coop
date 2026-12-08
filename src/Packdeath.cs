@@ -71,6 +71,23 @@ namespace KingmakerCoop
                 + ": its loot, rest icon, portal and vendor slots come with the host's save";
         }
 
+        /// <summary>The state-check key of the dungeon state (fourth review pass O2, sync lesson 1).</summary>
+        public const string DungeonKey = "story.dungeon";
+
+        /// <summary>
+        /// The value of <see cref="DungeonKey"/>: stage, delve, boon and both vendor counts, or null (no key) when no delve
+        /// has begun (stage and delve 0), so a save without the DLC adds nothing. A joined copy skips the pack's own death
+        /// and gets the vendor slots and the rest with the host's save, which was its only way to get them; a save that
+        /// did not come (turned off, refused, a hand-over running) left the joined copy behind for the whole delve. As a
+        /// story key, a difference that lasts brings the host's save.
+        /// </summary>
+        public static string DungeonValue(int stage, int delve, string boon, int mainVendorExtra, int divineVendorExtra)
+        {
+            if (stage <= 0 && delve <= 0) return null;
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            return stage.ToString(ci) + ":" + delve.ToString(ci) + ":" + (boon ?? "") + ":" + mainVendorExtra.ToString(ci) + ":" + divineVendorExtra.ToString(ci);
+        }
+
         /// <summary>Bot word "packdeath-stats": the counts on this copy.</summary>
         public static string Stats(int skipped, int ran, int savesAsked)
         {

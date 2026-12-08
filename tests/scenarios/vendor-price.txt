@@ -7,6 +7,13 @@
 #   "Price of ...'s deal ...: (same)" on the host; after "C vendor-price set 2 Oleg" the client's purchase is made
 #   at the host's price (host log "the deal is made at the host's price", client log "the host made the deal with
 #   ... at its own price"), and gold is in step again afterwards (expect-instep, after the trade hold).
+# 2026-12-08 (thread "missing test saves"): the scenario goes to Oleg's Trading Post itself (a vendor with goods, Oleg), as the PC test save stands in the mansion where no vendor is within 300 m. It backs up first and goes back at the end.
+H backup-save vendorstage
+wait 15
+H goto-area OlegsTradingPost_Enter try
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
 H pick mine 0
 H assign {mine} C
 wait 2
@@ -21,3 +28,5 @@ wait 5
 expect-instep 30
 always C vendor-price set 1 Oleg
 always H assign {mine} {mine.owner}
+always H backup-load vendorstage
+always wait 45

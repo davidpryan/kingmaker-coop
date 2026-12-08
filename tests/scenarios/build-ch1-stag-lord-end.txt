@@ -1,4 +1,5 @@
 # Scenario: build-ch1-stag-lord-end - BUILDS the fixture "ch1-stag-lord-end" (ch1-stag-lord-choice); tests nothing. Puts the party at the Stag Lord confrontation point with Defeat the Stag Lord given.
+# 2026-12-08 PC run: the confrontation spot starts the fight on arrival (in combat: no save), so this goes to the fort entrance; the choice conversation cannot be saved in either way. [guess]
 #   Writes the save "Coop fixture ch1-stag-lord-end" in the HOST test copy's save folder; ask for it with "# fixture: ch1-stag-lord-end chapter 1".
 #   STATE ONLY: the fixture is the party standing where the event starts, with the quest objectives the event needs; no script,
 #   fight, conversation or cutscene ran. The choice conversation is the dialog StagLordAfterFight (a common dialog); it is not opened here: the fixture is saved BEFORE it, as fixture-save needs a quiet moment. Names (enter points, objectives) are from the game's blueprint list (2026-12-08); the
@@ -7,7 +8,7 @@
 H backup-save beforebuild
 wait 15
 retry 60 H fixture-set objective 12_DefeatStagLord give
-H goto-area StagLordFort_DirectStagConfrontation
+H goto-area StagLordFort_Enter
 wait 5
 retry 120 C expect-with-host
 wait 8

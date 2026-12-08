@@ -56,3 +56,22 @@ third copy: run the usual list on a table of three.
 
 One table uses one port (the default 7777, or `autotest/port.txt` from PR 650 once merged). Two tables on one computer
 need two ports and two shared folders.
+
+## Internet conditions on a table (2026-12-08)
+
+Every copy of a table reads `autotest/lag.txt` from the shared folder, so it would put the same line under all of them.
+A `lag.txt` in a copy's own mod folder (`<copy>\Mods\KingmakerCoop\lag.txt`, beside `Info.json`) is that copy's alone
+and wins; the log says which file it used (`simulated network lag ON (lag.txt in the mod folder): ...`). A line is
+numbers or a profile name (`good-wifi`, `bad-link`, `far-flaky`), then optionally `shared` (the host: one upload for all
+players, as on a real home line) and `stall <every_s> <len_s>` (the line stops now and then). A home-internet table of
+four, for example:
+
+| Copy | Its own `lag.txt` |
+|---|---|
+| host | `good-wifi shared` |
+| C1 | `good-wifi` |
+| C2 | `bad-link` |
+| C3 | `far-flaky` |
+
+Delay is one way on the sending side, so a player's round trip is its own line plus the host's. Remove the files after
+the run (they slow every later session of that copy). Nothing of this has run in the game yet.

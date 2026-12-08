@@ -1,0 +1,31 @@
+# Scenario: fuzz-fight - random play (soak option "fuzz", docs/soak.md "Random play"): a fight of a random size near a
+#   random party member, one copy's character attacking, then every copy's living and dead counts compared.
+# features: summonids, enternow
+# Needs: run by the soak only, which fills in its picks ($who = the copy that acts, $unit = one of that copy's party
+#   members, $n = 2 to 6 enemies, $near = any party member, $dist = 8 to 14 m, $secs = 10 to 40 s of fighting). Any save
+#   out of combat in the normal mode; the enemies are the game's test enemy (crowd-spawn), cleared at the end, and
+#   "protect all" keeps the party alive (a party wipe would end the soak).
+# Passing: every step PASS; the copies count the same living enemies after the fight. Never run in the game (written
+#   2026-12-08 for random play on the late-chapter fixtures).
+H protect all
+H crowd-mark
+C* crowd-mark
+H unpause
+wait 2
+H crowd-spawn $n cluster near $near dist $dist gap 1.5
+wait 3
+H unpause
+retry 30 H crowd-count at-least 1
+retry 30 C* crowd-count at-least 1
+$who attack $unit
+wait $secs
+H unpause
+wait 2
+H crowd-count
+C* crowd-count
+expect-same living 1
+expect-instep 45
+always H clear-enemies 60
+always wait 4
+always H protect all off
+always H cleanup

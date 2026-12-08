@@ -38,7 +38,7 @@ expect-instep 30
 H quest-print
 C quest-print
 H choice-print flags
-H load-save manual
+H load-save manual name combatplain
 wait 45
 retry 60 H loaded-save manual
 retry 120 C expect-with-host

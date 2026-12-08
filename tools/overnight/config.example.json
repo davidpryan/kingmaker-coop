@@ -27,5 +27,7 @@
   "suiteTimeoutMinutes": 240,
   "soakMinutes": 240,
   "soakOptions": "seed 1 lag-every 30 disconnect-every 60",
+  "fuzzMinutes": 120,
+  "fuzzOptions": "seed 21 fuzz guard go-on check-every 3 fixtures irovetti-synth,nyrissa-synth,ravaged-synth,ch3-soul-jars,epilogue,ch1-thornford,varnhold-lot,wildcards-taldor",
   "keepDays": 14
 }

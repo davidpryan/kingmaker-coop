@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 #if !COOP_STUBS
+using UnityEngine;
 using Kingmaker;
 using Kingmaker.EntitySystem.Persistence;
 #endif
@@ -72,15 +73,16 @@ namespace KingmakerCoop
 
         string BotLoadsaveLoad(string[] w, Session session)
         {
-            string usage = "fail: load-save <manual|quick|auto|import> [older] [campaign <DlcType name>]";
+            string usage = "fail: load-save <manual|quick|auto|import> [older] [campaign <DlcType name>] [name <save name>]";
             if (w.Length < 2) return usage;
             int type = Saveload.KindOf(w[1]);
             if (type < 0) return usage;
-            bool older = false; string campaign = "";
+            bool older = false; string campaign = "", only = null;
             for (int i = 2; i < w.Length; i++)
             {
                 if (w[i] == "older") older = true;
                 else if (w[i] == "campaign" && i + 1 < w.Length) campaign = w[++i];
+                else if (w[i] == "name" && i + 1 < w.Length) only = w[++i];
                 else return usage;
             }
             if (session.Mode != SessionMode.Host) return "fail: only the host loads a save (the others follow with its next co-op save)";
@@ -89,7 +91,7 @@ namespace KingmakerCoop
             {
                 var rows = BotLoadsaveRows();
                 string why;
-                Saveload.Row pick = Saveload.Pick(rows.Select(p => p.Key).ToList(), type, older, campaign, out why);
+                Saveload.Row pick = Saveload.Pick(rows.Select(p => p.Key).Where(r => only == null || string.Equals(r.Name, only, StringComparison.OrdinalIgnoreCase)).ToList(), type, older, campaign, out why);
                 if (pick == null) return "skip: " + why + " (make one in this test copy: play and quicksave, wait for an autosave, or save by hand under a name that does not start with 'Coop ')";
                 if (!File.Exists(pick.Path)) return "fail: the save '" + pick.Name + "' is listed but its file is not there";
                 return LoadSave(pick.Path)
@@ -105,6 +107,8 @@ namespace KingmakerCoop
         // SaveManager.IsSaveAllowed refuses in combat, which is why no player can make such a save by hand either [IL, docs/game/README.md],
         // so this calls Game.SaveGame directly, as every other save does, past that check. GUESSED: that SaveGame itself does not refuse and
         // that the file loads into the same fight; the answer after the write ("own save ... written", or the exception) is the first sight of it.
+        float _fixtureWritingSince;
+
         string BotLoadsaveOwn(string[] w, Session session)
         {
             bool inCombat = w.Length == 3 && w[2] == "in-combat";
@@ -117,9 +121,15 @@ namespace KingmakerCoop
                 if (Dialogs.Dialog != null) return "fail: a conversation is open";
             }
             else if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load)";
+            // PC run on ce3c63d3: in combat the game's save routine returned without saving and never called back, so _fixtureWriting
+            // stayed set and every later save and load of the run failed with "a save is being written". The game's own refusal
+            // (IsSaveAllowed false, docs/game/README.md) is now asked first: no save is made and nothing is left set.
+            if (inCombat && !Game.Instance.SaveManager.IsSaveAllowed()) return "skip: the game refuses to save in combat (SaveManager.IsSaveAllowed is false); no combat save was made and nothing is left waiting";
+            if (_fixtureWritingSince > 0 && Time.realtimeSinceStartup - _fixtureWritingSince > 60 && _fixtureWriting != null && !Game.Instance.SaveManager.CommitInProgress && !_saving)
+            { Log("Co-op: test bot: the save '" + _fixtureWriting + "' never called back in 60 s; forgotten"); _fixtureWriting = null; }
             if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds";
             SaveInfo save = Game.Instance.SaveManager.CreateNewSave(w[1]);
-            _fixtureWriting = w[1];
+            _fixtureWriting = w[1]; _fixtureWritingSince = Time.realtimeSinceStartup;
             try { Game.Instance.SaveGame(save, () => { _fixtureWriting = null; Log("Co-op: test bot: own save '" + w[1] + "' written" + (inCombat ? " in combat" : "")); }); }
             catch (Exception ex) { _fixtureWriting = null; Log("Co-op: test bot: own-save threw " + ex); return "fail: the game could not save: " + ex.Message; }
             return "ok: writing the plain manual save '" + w[1] + "'" + (inCombat ? " (made in combat)" : "") + " (wait a few seconds before load-save)";
