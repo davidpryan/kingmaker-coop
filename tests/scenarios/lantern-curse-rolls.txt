@@ -1,0 +1,59 @@
+# Scenario: lantern-curse-rolls (blueprint scan 2026-12-08, docs/risks/blueprint-scan-random.md row 1) - the Lantern
+#   King's curse replaces d20s on a percentage chance (ModifyD20, WithChance): the party's rolls become a 1 on 40 %
+#   at stack 4, its enemies' a 20. That chance is drawn from UnityEngine.Random, outside the rules' dice, so
+#   "attackhost" does not replay it. With "d20chance" the host sends each chance result and player 2's copy applies it.
+# features: d20chance, attackhost, visiblehold, clog, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the early Oleg's Trading Post save does).
+#   Self-sufficient: the switches go on on both copies at the start and off at the end. The buffs are given by their
+#   blueprint guids (LanternKingCursePartyEffectBuffStack4 67258454..., LanternKingCurseEnemiesEffectBuffStack4
+#   c7f1f3cc..., both read in the blueprint dump 2026-12-08, never put on a unit by the bot before: GUESSED that
+#   AddBuff with no duration keeps them and that the component works on a unit that is not under the full curse).
+#   One member goes to player 2; two enemies are spawned next to it, one of them with the enemies' buff on both
+#   copies; the fight runs 40 s so that about 30 attacks are rolled.
+# Passing: every step PASS. "H d20chance-state" shows sent > 0; "C d20chance-state" shows used > 0 and own draws near
+#   0 (own draws are rolls the host's answer was not there for, never a failure). "C attack-log expect-agree 5" finds
+#   no attack whose outcome differs from the host's. Run it once with "d20chance" off on both copies: expect-agree
+#   should then fail on some of the attacks that the curse turned into a 1 or a 20 on one copy only (the bug shown).
+H feature d20chance on
+C feature d20chance on
+H feature attackhost on
+C feature attackhost on
+C feature visiblehold on
+H pick mine 0|any
+H assign {mine} C
+H protect all
+C attack-log reset
+H unpause
+wait 2
+H spawn enemy near {mine} dist 3
+H spawn enemy near {mine} dist 4
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H buff-give {mine} 67258454b7602b240b820f6af9df8e99
+C buff-give {mine} 67258454b7602b240b820f6af9df8e99
+H buff-give spawned c7f1f3ccd7826e845a09b72b571c34dd
+C buff-give spawned c7f1f3ccd7826e845a09b72b571c34dd
+H unpause
+wait 40
+H d20chance-state
+C d20chance-state
+H attack-state
+C attack-state
+C attack-log
+retry 5 C attack-log expect-agree 5
+H pick killer 2|1|any owned H
+H kill-enemy {killer} if-any
+wait 4
+expect-instep 30
+always H buff-give {mine} 67258454b7602b240b820f6af9df8e99 off
+always C buff-give {mine} 67258454b7602b240b820f6af9df8e99 off
+always H assign {mine} {mine.owner}
+always H feature attackhost off
+always C feature attackhost off
+always C feature visiblehold off
+always H feature d20chance off
+always C feature d20chance off
+always H cleanup
