@@ -47,6 +47,13 @@ static class InspectwireTest {
         Check(m != null && m["n"] == "2", "a new player: all again");
         m = w.HostTick(5 + Inspectwire.ResendSeconds + 1, T("a", 15, "c", 7), 3);
         Check(m != null && m["n"] == "0", "an empty message now and then (a joined copy learns that the host sends)");
+        {   // N players: a leave and a join between two ticks keep the count
+            var n = new Inspectwire();
+            n.HostTick(0, T("a", 12), 3, 2);
+            Check(n.HostTick(1, T("a", 12), 3, 2) == null, "N players: same count, nobody new: nothing sent");
+            m = n.HostTick(2, T("a", 12), 3, 3);
+            Check(m != null && m["n"] == "1", "N players: a newcomer at the same count gets everything again");
+        }
         var big = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int i = 0; i < Inspectwire.Cap + 10; i++) big["k" + i.ToString("D3")] = 20;
         var w2 = new Inspectwire();

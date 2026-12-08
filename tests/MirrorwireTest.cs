@@ -42,6 +42,8 @@ static class MirrorwireTest {
         var m = h.HostTick(0, U(), "area", 2);
         Check(m != null && m["u"] == "" && m["area"] == "area", "host: the first look sends, even with no unit (the client then knows the host decides)");
         Check(h.HostTick(1, U(), "area", 2) == null && h.HostTick(4.9, U(), "area", 2) == null, "host: nothing while nothing changes");
+        Check(h.HostTick(4.95, U(), "area", 2, 1) != null && h.HostTick(4.96, U(), "area", 2, 1) == null, "host: N players: a newcomer at the same count is sent at once, once");
+        h.Reset(); h.HostTick(0, U(), "area", 2);
         Check(h.HostTick(5.1, U(), "area", 2) != null, "host: sent again after " + MirrorWire.ResendSeconds + " s");
         Check(h.HostTick(5.2, U("x", new[] { 1, 2, 3 }), "area", 2)["u"] == "x=1.2.3" && h.HostTick(5.3, U("x", new[] { 1, 3 }), "area", 2)["u"] == "x=1.3", "host: sent at once when a unit gets images or loses one");
         Check(h.HostTick(5.4, U("x", new[] { 3, 1 }), "area", 2) == null, "host: the same images in another order are no change");

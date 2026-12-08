@@ -51,6 +51,33 @@ static class ClickhostTest
         Check(Clickhost.IsLoot("LootComponent") && !Clickhost.IsLoot("lootcomponent") && !Clickhost.IsLoot(null) && Clickhost.HasOwnPath("RestInteraction") && !Clickhost.HasOwnPath(null),
             "type names are matched exactly (the game's class names)");
         Check(D(null) == Clickhost.Route.Host, "an unknown component type is a whole use on the host");
+        Arrival();
+    }
+
+    // featureOn, joined, applyingRemote, inOrder, approach, rolls, party, mine, type
+    static Clickhost.Route A(string type, bool mine = true, bool on = true, bool joined = true, bool remote = false, bool order = true, bool approach = true, bool rolls = false, bool party = true)
+    {
+        return Clickhost.DecideArrival(on, joined, remote, order, approach, rolls, party, mine, type);
+    }
+
+    /// <summary>Walk-up objects (2026-12-08): the use at the end of a relayed UnitInteractWithObject order.</summary>
+    static void Arrival()
+    {
+        Check(A("LootComponent") == Clickhost.Route.HoldTriggers && A("StandardChest") == Clickhost.Route.HoldTriggers,
+            "arrival: this player's walk-up chest opens here, its story triggers held (the host's arrival runs them once)");
+        Check(A("StandardDevice") == Clickhost.Route.HostOrder && A("StandardDoor") == Clickhost.Route.HostOrder && A(null) == Clickhost.Route.HostOrder,
+            "arrival: a walk-up lever, door or unknown object is left to the host's arrival");
+        Check(A("LootComponent", mine: false) == Clickhost.Route.HostOrder && A("StandardDevice", mine: false) == Clickhost.Route.HostOrder,
+            "arrival: another player's character is left to the host (not refused: it is not this player's click)");
+        Check(A("RestInteraction") == Clickhost.Route.Local, "arrival: the camp fire keeps the camp part's own request");
+        Check(A("LootComponent", on: false) == Clickhost.Route.Local && A("LootComponent", joined: false) == Clickhost.Route.Local
+            && A("LootComponent", remote: true) == Clickhost.Route.Local && A("LootComponent", order: false) == Clickhost.Route.Local
+            && A("LootComponent", approach: false) == Clickhost.Route.Local && A("LootComponent", rolls: true) == Clickhost.Route.Local
+            && A("LootComponent", party: false, mine: false) == Clickhost.Route.Local,
+            "arrival: switch off, the host, the mod's own change, not an order's arrival, a Direct object, a rolling use, a unit outside the party: unchanged");
+        Check(D("LootComponent", direct: false) == Clickhost.Route.Local, "a click on a walk-up object itself still changes nothing (its order's arrival decides)");
+        Check(Clickhost.SayClient(Clickhost.Route.HoldTriggers, "Chest", "Amiri") != "" && Clickhost.SayClient(Clickhost.Route.HostOrder, "Lever", "Amiri") != "",
+            "arrival: both routes have a line for the player");
     }
 
     static void Request()
@@ -67,6 +94,11 @@ static class ClickhostTest
         Check(Clickhost.Key("mo:x", Clickhost.Route.Host) == "local:mo:x" && Clickhost.Key("mo:x", Clickhost.Route.HostTriggers) != Clickhost.Key("mo:x", Clickhost.Route.Host),
             "the wait key is the rolling path's for a whole use, its own for triggers");
         Check(Clickhost.HostMayRunTriggers("LootComponent") && !Clickhost.HostMayRunTriggers("StandardDevice"), "the host raises triggers alone only for a loot container");
+        Check(Clickhost.HostRefusesUser(false, true, "Amiri") == null, "a living, conscious user: the host runs the use");
+        Check(Clickhost.HostRefusesUser(true, false, "Amiri") != null && Clickhost.HostRefusesUser(true, false, "Amiri").Contains("dead")
+            && Clickhost.HostRefusesUser(true, true, null).Contains("dead"), "a user dead on the host: not run (the asker's copy has not seen the death yet)");
+        Check(Clickhost.HostRefusesUser(false, false, "Amiri") != null && Clickhost.HostRefusesUser(false, false, "Amiri").Contains("unconscious"),
+            "a user unconscious on the host: not run");
         Check(Clickhost.Topic == "local.interact" && Verbs.Find(Clickhost.Topic) != null && Verbs.UnitIn(Verbs.Find(Clickhost.Topic), all) == "u-amiri",
             "the request is the existing use-an-object verb, so the host's gate checks the user");
         Check(Clickhost.SayClient(Clickhost.Route.Host, "Lever", "Amiri").Contains("host") && Clickhost.SayClient(Clickhost.Route.Refuse, "Lever", "Amiri").Contains("another player")
@@ -102,6 +134,8 @@ static class ClickhostTest
         int trig = local.IndexOf("Clickhost.ModeOf(v) == Clickhost.ModeTriggers", StringComparison.Ordinal), can = local.IndexOf("if (!c.CanInteract())", StringComparison.Ordinal),
             owner = local.IndexOf("Session.OwnerOf(user.UniqueId) != fromPlayer", StringComparison.Ordinal);
         Check(owner > 0 && trig > owner && can > trig, "the host checks the owner before a triggers request, and a triggers request never runs the whole use");
+        int fit = local.IndexOf("Clickhost.HostRefusesUser(user.Descriptor.State.IsDead, user.Descriptor.State.IsConscious", StringComparison.Ordinal);
+        Check(fit > owner && fit < trig, "the host refuses a use (whole or triggers) by a character dead or unconscious in its game, before either runs");
         Check(part.Contains("SendRequest(\"local.interact\"") && part.Contains("return false;") && part.Contains("EventBus.RaiseEvent<IInteractionHandler>"),
             "the game part sends the tracked request, skips the use here, and the host raises the interaction event");
         Check(main.Contains("Safely(\"InstallClickhostHooks\"") && main.Contains("\"TryInteract\"") && main.Contains("\"OnClick\"")
