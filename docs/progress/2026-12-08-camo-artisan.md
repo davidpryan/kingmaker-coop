@@ -19,3 +19,21 @@ Guessed: that `RestController.Status` still holds the last camp's `RestStatus` a
 and a joined copy does not roll); that a tier unlock (a ConditionsChecker per tier on the blueprint) reads a stat's value or
 rank (the bot only prints both, it does not run the condition); the Amiri/Valerie bonuses are only reached through
 CampingSpecialAbility.Get(unit blueprint), the first-battle bonus itself is not read.
+
+### Follow-up the same day: first PC run of camp-camouflage
+
+The PC run (16 passed, 3 failed) showed two things; neither is a mod sync bug.
+
+- `expect-same camo 4` before the camp: host "builders Valerie:stealth-15", client "builders none". Camp jobs live in the
+  host's `CampingState`, are set only in the host's camp screen, and reach the others with the save that ends every
+  camp (`AfterRestStop` -> `RequestHandoff`). The bot's `camp-role` sets them on the host before a camp, so the client's
+  old lists were expected; the scenario compared at the wrong time. Now it compares the new "party" word (every member's
+  Stealth) before the camp and "camo 4" (builders and specials) only after the camp and `expect-instep`.
+- `camp-start` threw `NullReferenceException` in `UnitInteractWithObject.get_TargetObject`: the fire just spawned had
+  no `MapObjectView.Data` yet (IL). `camp-start` now checks that first, keeps the walk pending and answers ok;
+  `camp-go`, which scenarios already retry, starts the walk once the fire is ready; `camp-end` drops a pending walk.
+  This also fixes the same failure in camp-jobs, camp-meal, camp-watch, deadline-rest, encumbrance and rng-gens, which
+  use the same words. The scenario unpauses the host before camp-start.
+
+Ran: `tools/build-mcs.sh` against the game libraries ends `coretypes: ok`; whole suite (count in the commit).
+Nothing of this has run in the game yet.

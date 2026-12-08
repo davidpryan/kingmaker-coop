@@ -517,3 +517,14 @@ Read with Mono.Cecil from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
   `UnitPartSummonedMonster.PostLoad`, `ContextActionUnsummon`, `SummonedUnitsController.DestroyUnitIfCasterUnconsciousOrMissing`.
   So a killed summon that is not visible on a copy (or whose buff does not carry the component) may stay in that copy's lists: UNKNOWN for
   normal play; scenario `summon-death` (PR 607) shows it on the two copies.
+
+## Observed on the Windows PC on 2026-12-08 (camp-camouflage, PR 685; two copies)
+
+- Host `RestController.SpawnCampPlace(p)` and then, in the same call, `leader.Commands.Run(new UnitInteractWithObject(fire))`
+  threw `NullReferenceException` in `UnitInteractWithObject.get_TargetObject` (from `Init`). IL: `get_TargetObject` is
+  `Interaction.MapObject.Data`, and `SpawnCampPlace` instantiates the `CampPlaceView` and calls
+  `EntityCreator.SpawnEntityWithView`; the fire's `MapObjectView.Data` was still null at that moment. Same as the
+  2026-12-02 `ApplyCampAsk` sighting. Whether the data arrives on the next unpaused tick is a GUESS (the bot now retries).
+- `CampingState` builders differ between copies after the bot's `camp-role` on the host (host "Valerie", client none).
+  Expected: camp jobs are set only in the host's camp screen and reach the others with the save at every camp's end
+  (`AfterRestStop` -> handoff). Not yet seen agreeing after a camp in a run.
