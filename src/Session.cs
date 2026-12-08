@@ -601,6 +601,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Offline) MoveOwnPhase(SessionPhase.Leaving, why);
             foreach (KeyValuePair<int, PhaseMachine> kv in _playerPhases.ToList()) MovePlayerPhase(kv.Key, kv.Value, SessionPhase.Leaving, "the session stopped");
             _playerPhases.Clear(); _reportedPhase.Clear(); _joining.Clear(); _saveDelivered.Clear();
+            DropHostSwitches();   // audit A1
             _loadingHostSave = false; _phaseSent = ""; _loadTimingDue = false; _sendWatch.Clear(); _sendSentAt.Clear(); _sendStartFor.Clear();
             _savePartsHave.Clear(); _savePartsSending = null; LastSaveParts = "";   // #25
             PartsReset();   // #25 step 2: what each player keeps is forgotten; this copy's kept save is removed
@@ -3245,7 +3246,51 @@ namespace KingmakerCoop
             string theirs;
             if (v == null || !v.TryGetValue("on", out theirs) || string.IsNullOrEmpty(theirs) || theirs.Length > BothSwitchesMaxLength) return;
             _bothTheirs[from] = theirs;
+            if (Mode == SessionMode.Client && from == HostId) TakeHostSwitches(theirs);
             BothSwitchesWarn(who, theirs);
+        }
+
+        /// <summary>Audit 2026-12-08 A1: sets the host's values on this copy (FeatureSwitches.SetHostValues; tests give each
+        /// session its own). Null clears them.</summary>
+        public Func<Dictionary<string, bool?>, List<string>> ApplyHostSwitches = FeatureSwitches.SetHostValues;
+        /// <summary>Audit A1: the must-match switches the host's values changed on this copy this session (name -> host's value).</summary>
+        readonly Dictionary<string, bool> _hostSwitchesTaken = new Dictionary<string, bool>(StringComparer.Ordinal);
+        public string HostSwitchesTaken { get { return string.Join(",", _hostSwitchesTaken.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + (kv.Value ? "on" : "off")).ToArray()); } }
+        const string HostSwitchesWarning = "The host's switches are used for this session:";
+
+        /// <summary>Joined copy, audit A1 (coordinator's call for the owner, 2026-12-08): a must-match switch that differs from the
+        /// host's is set to the host's value for this session, in memory only (switches.txt is not changed), and said loudly
+        /// in the log and the mod window. A switch blocked on this copy stays off; the difference warning then stays.</summary>
+        void TakeHostSwitches(string theirs)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.HostSwitches) || ApplyHostSwitches == null) return;
+            List<KeyValuePair<string, bool>> differ = FeatureSwitches.BothCopiesDiffer(BothSwitchesNow(), theirs);
+            if (differ == null || differ.Count == 0) return;
+            var values = differ.ToDictionary(d => d.Key, d => (bool?)!d.Value);   // d.Value: on here, so the host has it off
+#if COOP_MUT
+            if (Mut.On("host_switches_ignored")) return;   // twin: a must-match switch that differs stays as this copy has it
+#endif
+            List<string> changed;
+            try { changed = ApplyHostSwitches(values) ?? new List<string>(); } catch (Exception ex) { _game.Log("Co-op: could not take the host's switches: " + ex.Message); return; }
+            foreach (KeyValuePair<string, bool?> kv in values) _hostSwitchesTaken[kv.Key] = kv.Value == true;   // all, so a blocked one's value is lifted too at the end
+            if (changed.Count == 0) return;
+            string text = HostSwitchesWarning + " " + string.Join("; ", changed.Select(n => FeatureSwitches.Shown(n) + " " + (values[n] == true ? "on" : "off")).ToArray())
+                + " (they differed from this copy's; switches.txt is not changed, and they go back when the session ends).";
+            Warnings.RemoveAll(w => w != null && w.StartsWith(HostSwitchesWarning, StringComparison.Ordinal));
+            if (Warnings.Count < 20) Warnings.Add(HostSwitchesWarning + " " + HostSwitchesTaken + ".");
+            _game.Log("Co-op: WARNING " + text);
+            SwitchNotice = text;
+            SwitchNoticeSerial++;
+            _bothCheckAt = 0;   // tell the host the new state at the next tick
+        }
+
+        void DropHostSwitches()
+        {
+            if (_hostSwitchesTaken.Count == 0) return;
+            try { if (ApplyHostSwitches != null) ApplyHostSwitches(_hostSwitchesTaken.Keys.ToDictionary(n => n, n => (bool?)null)); } catch (Exception) { }
+            _game.Log("Co-op: this copy's own switches are back (" + HostSwitchesTaken + " were the host's)");
+            _hostSwitchesTaken.Clear();
+            Warnings.RemoveAll(w => w != null && w.StartsWith(HostSwitchesWarning, StringComparison.Ordinal));
         }
 
         /// <summary>Puts the warning for one other copy in Warnings (the mod window), the log and SwitchNotice, or takes it out (theirs null or the same).</summary>
@@ -10294,6 +10339,9 @@ namespace KingmakerCoop
         public bool Default = true;
         /// <summary>Thread "hookcheck": why this part is off for this run whatever On says (the game changed under it); null when it is not.</summary>
         public string Blocked;
+        /// <summary>Audit 2026-12-08 A1: on a joined copy, the host's value of a must-match switch for this session (in memory
+        /// only, never written to switches.txt); null when the host has not overridden it. Wins over On; Blocked still wins.</summary>
+        public bool? HostSays;
         /// <summary>Off by default and outside "all on" (FeatureSwitches.OptIn).</summary>
         public bool OptIn;
         /// <summary>#394: the host and every joined copy must have it the same (FeatureSwitches.BothCopies); set with MustMatch().</summary>
@@ -10675,6 +10723,8 @@ namespace KingmakerCoop
         public const string OrderHost = "orderhost";
         /// <summary>Issue #375: story yes/no message boxes are answered by the host; a joined copy follows. Opt-in.</summary>
         public const string StoryBox = "storybox";
+        /// <summary>Audit 2026-12-08 A1: a joined copy takes the host's must-match switches for the session (in memory only).</summary>
+        public const string HostSwitches = "hostswitches";
         /// <summary>Issue #384: knowledge checks on monsters are the host's; a joined copy rolls none of its own and takes the host's values.</summary>
         public const string InspectHost = "inspecthost";
         /// <summary>Issue #367: a joined copy leaves save-or-die kills (ContextActionKillTarget) to the host.</summary>
@@ -10686,6 +10736,7 @@ namespace KingmakerCoop
 
         static readonly List<FeatureInfo> _all = new List<FeatureInfo>
         {
+            F(HostSwitches, "Take the host's must-match switches", "client", "a switch that must be the same on every copy and differs from the host's is set to the host's value for this session (in memory; switches.txt is not changed) and the mod window and log say so; off: the difference is only warned about, as before"),
             F(Glide, "Glide small corrections", "client", "small position differences glide over half a second; off: they jump (teleport) as before"),
             F(Refusals, "Show refusals on screen", "client", "the host's 'not done' reasons appear on screen and stop your own refused order; off: only in this window"),
             F(Clock, "Game clock follows the host", "client", "your game clock eases towards the host's; off: left alone (the state check still compares it)"),
@@ -10909,7 +10960,36 @@ namespace KingmakerCoop
         public static IList<FeatureInfo> All { get { return _all.AsReadOnly(); } }
         public static FeatureInfo Find(string name) { FeatureInfo f; return name != null && _byName.TryGetValue(name, out f) ? f : null; }
         /// <summary>True when the switch is on and not blocked for this run (an unknown name counts as on).</summary>
-        public static bool On(string name) { FeatureInfo f; return name == null || !_byName.TryGetValue(name, out f) || (f.On && f.Blocked == null); }
+        public static bool On(string name) { FeatureInfo f; return name == null || !_byName.TryGetValue(name, out f) || ((f.HostSays ?? f.On) && f.Blocked == null); }
+
+        // ---- audit 2026-12-08 A1: on a joined copy the host's must-match switches win for the session
+        /// <summary>Sets (or with null clears) the host's value for these must-match switches, in memory only. Names that are
+        /// unknown or not must-match are skipped. Raises Changed for each switch whose effective value changed; returns them.</summary>
+        public static List<string> SetHostValues(Dictionary<string, bool?> values)
+        {
+            var changed = new List<string>();
+            if (values == null) return changed;
+            foreach (KeyValuePair<string, bool?> kv in values)
+            {
+                FeatureInfo f = Find(kv.Key);
+                if (f == null || !f.MustMatchOnAll) continue;
+                bool before = On(f.Name);
+                f.HostSays = kv.Value;
+                bool after = On(f.Name);
+                if (before != after) { changed.Add(f.Name); Action<string, bool> h = Changed; if (h != null) h(f.Name, after); }
+            }
+            return changed;
+        }
+        /// <summary>Lifts every host override (the session ended). Raises Changed for each switch whose value changes back.</summary>
+        public static List<string> ClearHostValues()
+        {
+            return SetHostValues(_all.Concat(_optIn).Where(f => f.HostSays != null).ToDictionary(f => f.Name, f => (bool?)null));
+        }
+        /// <summary>The switches the host's values set this session, "name=on|off" comma-separated ("" when none): for the mod window and reports.</summary>
+        public static string HostValuesShown()
+        {
+            return string.Join(",", _all.Concat(_optIn).Where(f => f.HostSays != null).Select(f => f.Name + "=" + (f.HostSays.Value ? "on" : "off")).ToArray());
+        }
         public static int OffCount { get { return _all.Count(f => !f.On || f.Blocked != null); } }
 
         // ---- thread "hookcheck": a part switched off for this run only, because the game changed under it
