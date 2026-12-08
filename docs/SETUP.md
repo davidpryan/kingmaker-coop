@@ -78,6 +78,9 @@ Tick a row when it has been run, and write the date and the line from `install-l
 unless it is ticked. The installers compare the game's `Assembly-CSharp.dll` with `tools/tested-builds.txt` (owner
 fills it; empty means no check) and only warn.
 
+Partly run, no row ticked: 2026-12-07, Windows 11, `install.ps1 -GamePath` on two copies of a Steam install (not the
+game folder itself, so finding the game was not tested). Installed, and the mod loaded. Ctrl+F10 and uninstall not run.
+
 | Done | Computer | Game from | Check |
 |---|---|---|---|
 | [ ] | Mac | Steam | install on a clean copy; mod window opens with Ctrl+F10; uninstall leaves the game as before |

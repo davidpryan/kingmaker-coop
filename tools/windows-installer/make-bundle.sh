@@ -40,7 +40,7 @@ cp "$UMM/winhttp_x64.dll" "$UMM/winhttp_x86.dll" "$B/payload/loader/"
 crlf "$SRC/LICENSE-UnityModManager.txt" "$B/payload/LICENSE-UnityModManager.txt"
 crlf "$MAC/LICENSE-UnityDoorstop-LGPL-2.1.txt" "$B/payload/LICENSE-UnityDoorstop-LGPL-2.1.txt"
 cp "$REPO/bin/mcs/KingmakerCoop.dll" "$REPO/Info.json" "$B/payload/KingmakerCoop/"
-rm -f "$OUT"; (cd "$WORK" && zip -qry "$OUT" "Kingmaker Co-op")
+rm -f "$OUT"; (cd "$WORK" && zip -qr "$OUT" "Kingmaker Co-op")
 rm -rf "$WORK"
 [ -s "$OUT" ] || { echo "make-bundle: $OUT was not written" >&2; exit 1; }
 echo "wrote $OUT (Kingmaker Co-op $VERSION for Windows)"

@@ -605,6 +605,8 @@ namespace KingmakerCoop
             _savePartsHave.Clear(); _savePartsSending = null; LastSaveParts = "";   // #25
             PartsReset();   // #25 step 2: what each player keeps is forgotten; this copy's kept save is removed
             LoadMem.Cancel(); Deferred.Quiet = false; Deferred.Flush();   // #424
+            ReleaseDropPause();   // switch "rejoinhold"
+            _panelTracker.Clear();   // switch "syncpanel" (review L5): the next session's panel starts with nobody gone
             ReleaseLoadPause();
             ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
@@ -614,6 +616,7 @@ namespace KingmakerCoop
             ResetJoinAsks();   // #49
             _bothTheirs.Clear(); _bothSent = null; _bothCheckAt = 0;   // #394
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
+            _unechoedSince = -1; _aliveUnechoed = 0;   // switch "rejoinhold": one-way link watch
             Loads.ForgetPeer(); _ownOutSince = -1; _ownWasIn = false;   // #397
             ResetActivity();   // thread "activity"
             _unknownTopics.Clear(); MixedVersions = false; HostModVersion = "";   // issue #50
@@ -951,6 +954,7 @@ namespace KingmakerCoop
         public bool OnLocalCommand(string unitId, CommandMsg cmd, bool isPartyMember = true)
         {
             LastVerdict = "no session";
+            if (_holdActive) { LastVerdict = "held: reconnecting to the host"; HoldRefused(); return false; }   // switch "rejoinhold": nothing played alone during a short drop
             if (Mode == SessionMode.Offline) return true;
             if (Mode == SessionMode.Client && PhaseRules.IsJoining(_phase.Current)) return true;   // still joining: nothing to relay to yet
             // Enemies and NPCs, and anything the rules force on a unit (attacks of opportunity, fleeing...),
@@ -996,8 +1000,9 @@ namespace KingmakerCoop
             if (!_loadsRead && LoadTimesFile != null) { _loadsRead = true; ReadLoadTimes(); }   // #397: the load times kept from earlier sessions
             try { SleepTick(dt); } catch (Exception) { }   // #391: first, so a loss found in this frame knows the copy was away
             try { SoloBackupTick(dt); } catch (Exception ex) { _soloLoadTarget = null; _soloSaving = false; _game.Log("Co-op: solo backup step failed: " + ex.Message); }
-            try { AutobackupTick(dt); } catch (Exception ex) { _abSaving = null; _abRestoreName = null; _game.Log("Co-op: backup step failed: " + ex.Message); }
+            try { AutobackupTick(dt); } catch (Exception ex) { AutobackupFailed(ex); }
             try { RescueTick(dt); } catch (Exception ex) { _rescuePending = false; _rescueSaving = false; _game.Log("Co-op: rescue save step failed: " + ex.Message); }   // #24: offline too
+            try { HoldTick(); } catch (Exception ex) { _game.Log("Co-op: rejoin hold step failed: " + ex.Message); HoldEnd(false, null); }   // switch "rejoinhold": offline too
             if (_storePrep != null) StoreFinish();   // design stage 5: the host's save stored on the worker
             if (Mode == SessionMode.Offline || _net == null)
             {
@@ -1060,6 +1065,7 @@ namespace KingmakerCoop
 
             try { TravelFollowTick(); } catch (Exception ex) { _followPoint = null; _game.Log("Co-op: following the host's area change failed: " + ex.Message); }   // #187
             PauseWhileOutTick();   // #109: before the two below, which compare the game's pause with what they last saw
+            DropPauseTick();   // switch "rejoinhold": before LoadPauseTick, which may take the pause over from it
             LoadPauseTick();
             MenuPauseTick();   // #251: before SyncPause, so the mod's own pause and its end are not sent as a player's
             SyncPause();
@@ -2045,7 +2051,7 @@ namespace KingmakerCoop
                             NoteProblem("The host closed the connection before you were let in (it may be running another mod version, or hosting stopped).");
                         }
                     }
-                    else { _strangers.Remove(e.ConnId); AskerLeft(e.ConnId); DropPlayer(e.ConnId, "the connection closed"); _connPeerKey.Remove(e.ConnId); }
+                    else { _strangers.Remove(e.ConnId); AskerLeft(e.ConnId); DropPlayer(e.ConnId, "the connection closed", true); _connPeerKey.Remove(e.ConnId); }
                     break;
 
                 case NetEventKind.Data:
@@ -2258,6 +2264,7 @@ namespace KingmakerCoop
                 case MsgType.Pause:
                     // A player's own pause: from now on it is theirs, and the end of a loading pause leaves it alone.
                     if (m.Paused && _loadPauseOwned) { _loadPauseOwned = false; LoadPauseSay("Co-op: " + player.Name + " paused during the loading pause; the game stays paused until someone unpauses it"); }
+                    if (m.Paused && _dropPauseOwned) { _dropPauseOwned = false; _dropOverruled = true; LoadPauseSay("Co-op: " + player.Name + " paused while waiting for " + Rejoinhold.Names(DropPauseWaitingFor) + "; the game stays paused until someone unpauses it"); }   // review L 668
                     NotePauseBy(player.Id, m.Paused);   // thread "whopaused" (#35): before ApplyPause, which changes the game
 #if COOP_MUT
                     if (!Mut.On("pause_while_out_lost"))   // twin: a pause while the host saves is never applied on the host (#109)
@@ -2374,6 +2381,7 @@ namespace KingmakerCoop
                         _rejoinOfId = 0;
                         // #107: no promise here; the host decides, and the party list that follows shows it.
                         LeaveNotice = "Back in the session (reconnected after " + RejoinAttempts + " attempt" + (RejoinAttempts == 1 ? "" : "s") + "). The host gives your characters back if it still holds them; the party list shows who controls whom.";
+                        if (_holdActive) { LeaveNotice = Rejoinhold.ResumedNotice(_now - _holdStart, RejoinAttempts); HoldEnd(true, null); }   // switch "rejoinhold": the host's Pause that follows replaces the hold's own
                         _game.Log("Co-op: " + LeaveNotice);
                     }
                     Status = "Joined";
@@ -2498,7 +2506,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) { if (_welcomed) OnRepairData(m.Values); break; }
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
-                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
+                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteEcho(m.Values); NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == WearerTopic) { if (_welcomed) OnWearerRefused(m.Values); break; }   // #382
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
@@ -4062,6 +4070,7 @@ namespace KingmakerCoop
         {
             DecideHost = new DecisionHost();
             DecideStore = new DecisionStore { Log = line => _game.Log(line) };
+            DecideStore.SetDrift(Attackroll.Domain, AttackWait.DriftRun, true);   // review M5: a swing the host never ran (src/Attackwait.cs)
             _decideSummaryLast.Clear(); _decideSummaryAt = _now;
         }
 
@@ -5994,7 +6003,7 @@ namespace KingmakerCoop
             LeaveNotice = "Stopped trying to reconnect. Press Rejoin to try again.";
         }
 
-        void CancelRejoin() { Rejoining = false; }
+        void CancelRejoin() { Rejoining = false; if (_holdActive) HoldEnd(false, null); }
 
         void SayBye()
         {
@@ -6057,7 +6066,323 @@ namespace KingmakerCoop
             RejoinAttempts = 0;
             _rejoinUntil = _now + RejoinForSeconds; _rejoinSlowUntil = _now + Math.Max(RejoinForSeconds, RejoinSlowForSeconds);
             _nextRejoinAt = _now + RejoinFirstSeconds;
+            if (Rejoinhold.HoldWanted(FeatureSwitches.On(FeatureSwitches.RejoinHold), clean, wasJoined, _rejoinFactory != null, RejoinHoldSeconds)) HoldBegin();
             RefreshPhase();
+        }
+
+        // ---------------------------------------------------------------- switch "rejoinhold": a short drop costs no reload
+        // Rules and lines in src/Rejoinhold.cs. Joined copy: a lost connection starts a hold (paused, orders and answers
+        // refused, quick reconnects) so nothing is played alone and the rejoin needs no save. Host: a player lost in a fight
+        // pauses it until they are back, someone unpauses, or DropPauseSeconds pass. Each joined player holds on its own,
+        // and the host waits for each dropped player by identity, so any of N players can drop and come back.
+
+        /// <summary>Joined copy: how long a hold lasts (0 = no hold, the switch's off behaviour).</summary>
+        public double RejoinHoldSeconds = Rejoinhold.HoldSeconds;
+        /// <summary>Joined copy: during a hold, one reconnect attempt that has no answer after this long is given up and tried anew.</summary>
+        public double HoldAttemptSeconds = 6;
+        /// <summary>Host: the longest pause for players who dropped in a fight, and whether to pause out of combat too.</summary>
+        public double DropPauseSeconds = Rejoinhold.HostPauseSeconds;
+        public bool DropPauseOutOfCombat = false;
+        /// <summary>Host (review M7): in a fight, a player silent this long (plus 2 round trips, at most 12 s) starts the
+        /// drop wait without being dropped: over Steam a silent drop is seen only after HostLostSeconds/PlayerLostSeconds.</summary>
+        public double DropSilenceSeconds = Rejoinhold.SilenceSeconds;
+        /// <summary>Joined copy: a hold is under way (paused, orders held, reconnecting).</summary>
+        public bool RejoinHolding { get { return _holdActive; } }
+        public int RejoinHoldsTaken { get; private set; }
+        public int RejoinHoldsResumed { get; private set; }
+        /// <summary>Joined copy: orders and answers refused during holds (for the log and the bot).</summary>
+        public int RejoinHoldRefusals { get; private set; }
+        /// <summary>Host: pauses taken for dropped players, and whether one is the mod's own now.</summary>
+        public int DropPausesTaken { get; private set; }
+        public bool DropPauseActive { get { return _dropPauseOwned; } }
+        /// <summary>Host: the players the drop pause waits for, by name.</summary>
+        public List<string> DropPauseWaitingFor { get { return _dropWait.Keys.Select(k => _dropNames.ContainsKey(k) ? _dropNames[k] : "?").OrderBy(n => n, StringComparer.Ordinal).ToList(); } }
+        /// <summary>Test bot "stall": how a stall is made (null: the main thread sleeps).</summary>
+        public Action<double> StallForTest;
+
+        bool _holdActive, _holdPaused, _holdWasOut;
+        double _holdStart = -1000, _holdUntil, _holdSaidAt = -1000;
+        readonly Dictionary<string, double> _dropWait = new Dictionary<string, double>();     // host: identity -> until when the pause waits for it
+        readonly Dictionary<string, string> _dropNames = new Dictionary<string, string>();    // host: identity -> name, for the lines
+        bool _dropPauseOwned, _dropOverruled, _dropLastPaused, _dropWasOut;
+        readonly HashSet<int> _dropSilent = new HashSet<int>();   // host: connections whose silence already started a drop wait (M7)
+        double DropSilence { get { return LagAllowance(DropSilenceSeconds, 2, 12); } }
+        int _markHolds, _markResumed, _markLoads, _markPauses;
+
+        /// <summary>Joined copy: the connection was lost; hold instead of playing alone.</summary>
+        void HoldBegin()
+        {
+            _holdActive = true; _holdPaused = false; _holdWasOut = false;
+            _holdStart = _now; _holdUntil = _now + RejoinHoldSeconds; _holdSaidAt = -1000;
+            _nextRejoinAt = _now + Rejoinhold.TryAt(1);
+            RejoinHoldsTaken++;
+            HoldPauseIfCan();
+            _game.Log("Co-op: rejoin hold: the connection was lost; " + (_holdPaused ? "paused" : "will pause when it can") + ", orders held, reconnecting for up to " + (int)RejoinHoldSeconds + " s");
+            HoldSay();
+        }
+
+        /// <summary>Pause the game for the hold when it is in a game outside a cutscene or conversation.</summary>
+        void HoldPauseIfCan()
+        {
+            bool inGame = false, story = false;
+            try { inGame = _game.InGame; } catch (Exception) { }
+            if (!inGame) { _holdWasOut = true; return; }
+            try { story = _game.StoryBusy; } catch (Exception) { }
+            bool paused = _game.Paused;
+            if (_holdWasOut)
+            {
+                _holdWasOut = false;   // just out of a loading screen, which may have reset the pause: not the player's unpause
+                if (_holdPaused && !paused && !story) { _game.Paused = true; return; }
+            }
+            if (paused) { _holdPaused = true; return; }   // already paused (by anyone): the hold keeps it as its own
+            if (story) return;
+            _game.Paused = true;
+            _holdPaused = true;
+        }
+
+        void HoldTick()
+        {
+            if (!_holdActive) return;
+            if (Mode == SessionMode.Client && _welcomed) { HoldEnd(true, null); return; }   // the Welcome normally ends it first
+            if (_now >= _holdUntil)
+            {
+                bool still = false;
+                try { still = _game.InGame && _game.Paused; } catch (Exception) { }
+                HoldEnd(false, Rejoinhold.EndedNotice("no answer from the host within " + (int)RejoinHoldSeconds + " s", still && _holdPaused));
+                return;
+            }
+            bool inGame = false;
+            try { inGame = _game.InGame; } catch (Exception) { }
+            if (!inGame) { _holdWasOut = true; }
+            else if (_holdPaused && !_holdWasOut && !_game.Paused)
+            {
+                bool story = false;
+                try { story = _game.StoryBusy; } catch (Exception) { }
+                if (!story) { HoldEnd(false, Rejoinhold.EndedNotice("you unpaused", false)); return; }   // the player's choice: play on alone
+                _holdPaused = false;   // a cutscene took the pause away: pause again after it
+            }
+            else HoldPauseIfCan();
+            if (_now - _holdSaidAt >= 1) HoldSay();
+        }
+
+        void HoldSay()
+        {
+            _holdSaidAt = _now;
+            bool story = false;
+            try { story = _game.StoryBusy; } catch (Exception) { }
+            LeaveNotice = Rejoinhold.HoldNotice(_holdUntil - _now, RejoinAttempts, _holdPaused, story);
+            Status = "Reconnecting to the host";
+        }
+
+        /// <summary>The hold ends: back in (resumed), or it ran out or was given up. notice null leaves the window line alone.
+        /// The game is not unpaused here: back in, the host's pause state follows; otherwise the player unpauses.</summary>
+        void HoldEnd(bool resumed, string notice)
+        {
+            if (!_holdActive) return;
+            _holdActive = false;
+            double held = _now - _holdStart;
+            if (resumed)
+            {
+                RejoinHoldsResumed++;
+                if (_soloSeconds <= 0) { _soloTracking = false; _soloBackedUp = false; }   // nothing was played alone: nothing to back up or replace
+                _game.Log("Co-op: rejoin hold: back with the host after " + held.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s (" + RejoinAttempts + " attempt(s)); the host's pause state and corrections follow");
+            }
+            else
+            {
+                _game.Log("Co-op: rejoin hold ended after " + held.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s without the host" + (notice != null ? ": " + notice : "; reconnecting stopped"));
+                if (Rejoining && _nextRejoinAt > _now + RejoinEverySeconds) _nextRejoinAt = _now + RejoinEverySeconds;
+            }
+            if (notice != null) { LeaveNotice = notice; LastProblem = notice; Status = "Lost connection to the host"; }
+            _holdPaused = false; _holdWasOut = false;
+        }
+
+        void HoldRefused()
+        {
+            RejoinHoldRefusals++;
+            if (RejoinHoldRefusals <= 3 || RejoinHoldRefusals % 20 == 0) _game.Log("Co-op: rejoin hold: an order was held back while reconnecting (" + RejoinHoldRefusals + " so far)");
+        }
+
+        /// <summary>Game layer (conversation answer hook): true when this copy is holding and must not run the answer itself.</summary>
+        public bool HoldRefusesAnswer()
+        {
+            if (!_holdActive) return false;
+            HoldRefused();
+            return true;
+        }
+
+        /// <summary>Host: a player was lost (not a goodbye): a fight waits for them for up to DropPauseSeconds.</summary>
+        void DropPauseNote(string identity, string name)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.RejoinHold) || DropPauseSeconds <= 0 || string.IsNullOrEmpty(identity)) return;
+            if (!_dropWait.ContainsKey(identity)) _dropOverruled = false;   // review L 668: an unpause during an earlier player's wait does not cover a new drop
+            _dropWait[identity] = _now + DropPauseSeconds;
+            _dropNames[identity] = name ?? "a player";
+        }
+
+        /// <summary>Host (review M7): a player silent for DropSilence in a fight starts the drop wait without being dropped;
+        /// a word from them again ends it (DropIdentityBack counts the connection again).</summary>
+        void DropSilenceCheck(int conn, PlayerInfo p, double silent, bool loading)
+        {
+            if (_dropSilent.Contains(conn))
+            {
+                if (silent < DropSilence) { _dropSilent.Remove(conn); _game.Log("Co-op: rejoin hold: word from " + p.Name + " again"); }
+                return;
+            }
+            // DropSilenceSeconds first: it is never above DropSilence, and DropSilence walks every peer (an allocation),
+            // which this per-frame, per-player check must not do while everyone is heard from (Quietalloc).
+            if (loading || silent < DropSilenceSeconds || _joining.Contains(p.Id) || _awaitingReady.Contains(p.Id)) return;
+            if (silent < DropSilence) return;
+            if (!FeatureSwitches.On(FeatureSwitches.RejoinHold) || DropPauseSeconds <= 0) return;
+            bool combat = false;
+            if (InCombat != null) { try { combat = InCombat(); } catch (Exception) { combat = false; } }
+            if (!combat && !DropPauseOutOfCombat) return;
+            string identity;
+            if (!_playerKeys.TryGetValue(p.Id, out identity)) return;
+            string kept = MemoryKey(identity);
+            if (_sharedIdentities.Contains(kept)) return;   // two copies share the key-less name: DropIdentityBack cannot tell them apart
+            _dropSilent.Add(conn);
+            _game.Log("Co-op: rejoin hold: no word from " + p.Name + " for " + (int)silent + " s in a fight; waiting for them without dropping them");
+            DropPauseNote(kept, p.Name);
+        }
+
+        /// <summary>Host: the player with this identity is connected again, in the game and not loading or joining.</summary>
+        bool DropIdentityBack(string identity, out bool loading)
+        {
+            loading = false;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+            {
+                string key;
+                if (!_playerKeys.TryGetValue(kv.Value.Id, out key) || MemoryKey(key) != identity) continue;
+                if (_dropSilent.Contains(kv.Key)) continue;   // M7: the silent connection itself is not back
+                bool l;
+                _connLoading.TryGetValue(kv.Key, out l);
+                if (l || _joining.Contains(kv.Value.Id) || _awaitingReady.Contains(kv.Value.Id)) { loading = true; continue; }
+                return true;
+            }
+            return false;
+        }
+
+        void DropPauseTick()
+        {
+            if (Mode != SessionMode.Host || _dropWait.Count == 0) return;
+            if (!_game.InGame) { _dropWasOut = true; return; }   // the host's own loading screen
+            bool paused = _game.Paused;
+            if (_dropWasOut) { _dropWasOut = false; _dropLastPaused = paused; if (_dropPauseOwned && !paused) _dropPauseOwned = false; }
+            var back = new List<string>(); var late = new List<string>();
+            foreach (KeyValuePair<string, double> kv in _dropWait)
+            {
+                bool loading;
+                if (DropIdentityBack(kv.Key, out loading)) back.Add(kv.Key);
+                else if (_now >= kv.Value) late.Add(kv.Key);
+            }
+            if (_dropPauseOwned && _dropLastPaused && !paused)
+            {
+                // Someone unpaused (here or on another copy): their choice stands for the rest of this wait.
+                _dropPauseOwned = false; _dropOverruled = true;
+                LoadPauseSay("Co-op: unpaused by a player while waiting for " + Rejoinhold.Names(DropPauseWaitingFor) + " to reconnect; playing on");
+            }
+            foreach (string k in back) { _game.Log("Co-op: rejoin hold: " + _dropNames[k] + " is back in the game"); _dropWait.Remove(k); }
+            foreach (string k in late) { _game.Log("Co-op: rejoin hold: " + _dropNames[k] + " did not come back within " + (int)DropPauseSeconds + " s"); _dropWait.Remove(k); }
+            if (_dropWait.Count == 0)
+            {
+                if (_dropPauseOwned && paused)
+                {
+                    string who = Rejoinhold.Names((back.Count > 0 ? back : late).Select(k => _dropNames[k]).ToList());
+                    if (AnyoneLoading() && FeatureSwitches.On(FeatureSwitches.PauseLoad))
+                    {
+                        // Back, but into a loading screen: the loading pause keeps the game paused and ends it as usual.
+                        _loadPauseOwned = true; _loadPauseOverruled = false; _loadLastPaused = true;
+                        if (_loadEpisodeStart < 0) _loadEpisodeStart = _now;
+                        _game.Log("Co-op: rejoin hold: " + who + " came back into a loading screen; the loading pause takes over");
+                    }
+                    else
+                    {
+                        _game.Paused = false;
+                        LoadPauseSay(late.Count > 0 && back.Count == 0 ? "Co-op: " + who + " did not reconnect within " + (int)DropPauseSeconds + " s; unpaused, playing on" : "Co-op: " + who + (back.Count > 1 ? " are" : " is") + " back; unpaused");
+                    }
+                }
+                _dropPauseOwned = false; _dropOverruled = false; _dropNames.Clear();
+                _dropLastPaused = _game.Paused;
+                return;
+            }
+            bool combat = false;
+            if (InCombat != null) { try { combat = InCombat(); } catch (Exception) { combat = false; } }
+            bool story = false;
+            try { story = _game.StoryBusy; } catch (Exception) { }
+            if (!_dropPauseOwned && !_dropOverruled && Rejoinhold.PauseWanted(FeatureSwitches.On(FeatureSwitches.RejoinHold), combat, DropPauseOutOfCombat, true, paused, story))
+            {
+                _game.Paused = true; paused = true;
+                _dropPauseOwned = true;
+                DropPausesTaken++;
+                LoadPauseSay("Co-op: " + Rejoinhold.PauseNotice(DropPauseWaitingFor, _dropWait.Values.Max() - _now));
+            }
+            _dropLastPaused = paused;
+        }
+
+        /// <summary>Host, stopping: a drop pause that is still the mod's own is undone.</summary>
+        void ReleaseDropPause()
+        {
+            if (Mode == SessionMode.Host && _dropPauseOwned && _game.InGame && _game.Paused) _game.Paused = false;
+            _dropPauseOwned = false; _dropOverruled = false; _dropWait.Clear(); _dropNames.Clear(); _dropWasOut = false; _dropSilent.Clear();
+        }
+
+        // One-way link (PC run 2026-12-07, Old Sycamore): the host's messages kept arriving while nothing this copy sent
+        // reached the host, so the host dropped it after 119 s and nothing here noticed. The host echoes this copy's
+        // keep-alive clock ("et") in its next keep-alive; when the host's keep-alives keep coming and none has echoed
+        // anything for OneWaySeconds, the link only works one way: drop it and reconnect (with the hold: no reload).
+        /// <summary>Joined copy: no echo of this copy's keep-alives for this long, over at least OneWayAlives host keep-alives, counts as a one-way link (0 = never).</summary>
+        public double OneWaySeconds = 20;
+        public const int OneWayAlives = 5;
+        /// <summary>Joined copy: one-way links found and dropped this run.</summary>
+        public int OneWayDrops { get; private set; }
+        double _unechoedSince = -1; int _aliveUnechoed;
+
+        void NoteEcho(Dictionary<string, string> v)
+        {
+            if (v != null && v.ContainsKey("et")) { _unechoedSince = -1; _aliveUnechoed = 0; return; }
+            if (_unechoedSince >= 0 && _now - _unechoedSince > 1) _aliveUnechoed++;   // sent after our keep-alive had time to arrive, and still no echo
+        }
+
+        bool OneWayDead()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.RejoinHold) || OneWaySeconds <= 0 || _unechoedSince < 0) return false;
+            return _now - _unechoedSince > OneWaySeconds && _aliveUnechoed >= OneWayAlives;
+        }
+
+        void OneWayLost()
+        {
+            OneWayDrops++;
+            string why = "the host has not heard this copy for " + (int)(_now - _unechoedSince) + " s although its messages arrive here (" + _aliveUnechoed + " keep-alives with no echo)";
+            _game.Log("Co-op: one-way link: " + why + "; dropping the connection to reconnect");
+            LoseHost(false, why);
+        }
+
+        /// <summary>Test bot: counts from here for rejoinhold-expect.</summary>
+        public void RejoinHoldMark() { _markHolds = RejoinHoldsTaken; _markResumed = RejoinHoldsResumed; _markLoads = SavesLoaded; _markPauses = DropPausesTaken; }
+        public int RejoinHoldsSinceMark { get { return RejoinHoldsTaken - _markHolds; } }
+        public int RejoinHoldsResumedSinceMark { get { return RejoinHoldsResumed - _markResumed; } }
+        public int SavesLoadedSinceMark { get { return SavesLoaded - _markLoads; } }
+        public int DropPausesSinceMark { get { return DropPausesTaken - _markPauses; } }
+
+        /// <summary>One line for the bot and the log.</summary>
+        public string RejoinHoldReport
+        {
+            get
+            {
+                return "switch " + (FeatureSwitches.On(FeatureSwitches.RejoinHold) ? "on" : "off") + ", holding " + (_holdActive ? "yes" : "no")
+                    + ", holds " + RejoinHoldsTaken + " (since mark " + RejoinHoldsSinceMark + "), back within the hold " + RejoinHoldsResumed + " (" + RejoinHoldsResumedSinceMark + ")"
+                    + ", held orders " + RejoinHoldRefusals + ", saves loaded since mark " + SavesLoadedSinceMark
+                    + ", host drop pauses " + DropPausesTaken + " (" + DropPausesSinceMark + ")" + (_dropPauseOwned ? ", paused for " + Rejoinhold.Names(DropPauseWaitingFor) : "")
+                    + ", mode " + Mode + (Mode == SessionMode.Client ? (_welcomed ? " joined" : " joining") : "");
+            }
+        }
+
+        /// <summary>Test bot "stall": this copy's frame does nothing for that long (the host's own short stall).</summary>
+        public void BotStall(double seconds)
+        {
+            _game.Log("Co-op: test: stalling this copy for " + seconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s");
+            if (StallForTest != null) StallForTest(seconds);
+            else System.Threading.Thread.Sleep((int)(seconds * 1000));
         }
 
         // ---------------------------------------------------------------- #56: the recording's game-state track
@@ -6133,7 +6458,7 @@ namespace KingmakerCoop
             {
                 bool inGame = false;
                 try { inGame = _game.InGame; } catch (Exception) { }
-                if (inGame) _soloSeconds += dt;
+                if (inGame && !_holdActive) _soloSeconds += dt;   // switch "rejoinhold": a held copy plays nothing alone
             }
             else if (_soloTracking && _soloLoadTarget == null && !ReceivingSave && !_loadingHostSave)
             {
@@ -6265,6 +6590,7 @@ namespace KingmakerCoop
         void RescueTick(float dt)
         {
             if (!_rescuePending && !_rescueSaving) return;
+            if (_holdActive && !_rescueSaving) return;   // switch "rejoinhold": a short drop is not a lost host yet; the clock starts after the hold
             _rescueElapsed += dt;
             if (_rescueSaving)
             {
@@ -6579,7 +6905,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: a player is gone. Their characters come back to the host at once and are remembered for their return.</summary>
-        void DropPlayer(int conn, string how)
+        void DropPlayer(int conn, string how, bool lost = false)
         {
             PlayerInfo gone;
             if (!_connToPlayer.TryGetValue(conn, out gone)) return;
@@ -6592,6 +6918,7 @@ namespace KingmakerCoop
             double lastHeard;
             bool everHeard = _heardFrom.TryGetValue(conn, out lastHeard);
             _heardFrom.Remove(conn);
+            _dropSilent.Remove(conn);   // switch "rejoinhold" (M7)
             _helloAt.Remove(gone.Id);
             Players.RemoveAll(p => p.Id == gone.Id);
             _recHost.Drop(gone.Id);   // step S4
@@ -6612,6 +6939,7 @@ namespace KingmakerCoop
                 if (_departed.TryGetValue(kept, out before)) units = units.Union(before).ToList();   // #21: those remembered but not in the party now
                 if (_sharedIdentities.Contains(kept)) told = false;
                 else if (_departed.ContainsKey(kept) || _departed.Count < MaxRemembered) _departed[kept] = units;
+                if (lost) DropPauseNote(kept, gone.Name);   // switch "rejoinhold": a fight waits a moment for them
                 if (BotForgetOnLeave) { BotForgetOnLeave = false; ForgetSessionMemory(); }   // test bot (partymemory): only the file remembers them now
             }
             PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
@@ -6685,8 +7013,13 @@ namespace KingmakerCoop
 #if COOP_MUT
                 if (Mut.On("rejoin_named_ignored")) named = false;   // twin: a reconnect that names its old player id is not trusted (#107)
 #endif
-                if (!named && _heardFrom.TryGetValue(kv.Key, out heard) && _now - heard < StaleCopySeconds) { kept = true; continue; }   // alive: another copy with the same name
-                DropPlayer(kv.Key, named ? "reconnected: their copy lost this connection" : "came back on a new connection");
+                bool wasHeard = _heardFrom.TryGetValue(kv.Key, out heard);
+                if (!named && wasHeard && _now - heard < StaleCopySeconds) { kept = true; continue; }   // alive: another copy with the same name
+                // Review M7: the old connection had gone silent (the host had not noticed the drop yet): the player was
+                // away from the fight, so the drop wait runs until they are in again. A wait the silence already started
+                // is kept as it is.
+                bool silentDrop = named && (!wasHeard || _now - Math.Max(heard, _backInGameAt) >= DropSilence) && !_dropSilent.Contains(kv.Key);
+                DropPlayer(kv.Key, named ? "reconnected: their copy lost this connection" : "came back on a new connection", silentDrop);
                 _net.Disconnect(kv.Key);
             }
             return kept;
@@ -7235,6 +7568,7 @@ namespace KingmakerCoop
                     _connLoading.TryGetValue(kv.Key, out loading);
                     // While the host itself is loading, the others usually are too (an area change, a save handed out).
                     double limit = loading || !inGame || _awaitingReady.Contains(kv.Value.Id) ? Loads.Scale(PlayerLostLoadingSeconds) : PlayerLostSeconds;   // #397
+                    DropSilenceCheck(kv.Key, kv.Value, _now - Math.Max(heard, _backInGameAt), loading || !inGame);   // switch "rejoinhold" (M7)
                     if (_now - Math.Max(heard, _backInGameAt) <= limit) continue;
                     _leaveSilent.Add(kv.Key);
                 }
@@ -7243,7 +7577,7 @@ namespace KingmakerCoop
                 {
                     double heard;
                     if (!_connToPlayer.ContainsKey(conn) || !_heardFrom.TryGetValue(conn, out heard)) continue;   // went with an earlier drop
-                    DropPlayer(conn, "no word from them for " + (int)(_now - heard) + " s");
+                    DropPlayer(conn, "no word from them for " + (int)(_now - heard) + " s", !_dropSilent.Contains(conn));   // M7: a wait the silence started is not started again
                     _net.Disconnect(conn);
                 }
                 _leaveSilent.Clear();
@@ -7252,7 +7586,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Client) return;
             if (!_welcomed)
             {
-                if (Rejoining && _now - _attemptStartedAt > RejoinAttemptSeconds && _now > _hostAskedUntil)   // #49: not while the host is being asked
+                if (Rejoining && _now - _attemptStartedAt > (_holdActive ? Math.Min(RejoinAttemptSeconds, HoldAttemptSeconds) : RejoinAttemptSeconds) && _now > _hostAskedUntil)   // #49: not while the host is being asked
                 {
                     StopFor("reconnect attempt " + RejoinAttempts + " got no answer");
                     Status = "Reconnect attempt " + RejoinAttempts + " got no answer";
@@ -7261,7 +7595,9 @@ namespace KingmakerCoop
                 return;
             }
             if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // this copy just finished loading: count from here
-            if (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue()) SendAlive(inGame);
+            if (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue()) { SendAlive(inGame); if (_unechoedSince < 0 && inGame) { _unechoedSince = _now; _aliveUnechoed = 0; } }
+            if (!inGame) { _unechoedSince = -1; _aliveUnechoed = 0; }   // this copy's own loading screen sends nothing: the watch starts again in the game
+            if (OneWayDead()) { OneWayLost(); return; }
             double silent = _now - Math.Max(_lastHeardHost, _backInGameAt);
             double lost = _hostLoading || !inGame ? Loads.Scale(HostLostLoadingSeconds) : HostLostSeconds;   // #397
             if (silent > lost) { LoseHost(false, "no word from the host for " + (int)silent + " s"); return; }
@@ -7346,9 +7682,11 @@ namespace KingmakerCoop
             if (_now < _nextRejoinAt) return;
             _nextRejoinAt = _now + (slow ? RejoinSlowEverySeconds : RejoinEverySeconds);
             RejoinAttempts++;
+            if (_holdActive) _nextRejoinAt = Math.Max(_now + 0.25, _holdStart + Rejoinhold.TryAt(RejoinAttempts + 1));   // switch "rejoinhold": quick tries while holding
             _game.Log("Co-op: reconnecting to " + RejoinTarget + " (attempt " + RejoinAttempts + ")");
             ITransport attempt = _rejoinFactory();
             BeginJoin(attempt, _localName, "Reconnecting to the host (attempt " + RejoinAttempts + ")...");
+            if (_holdActive) { HoldSay(); return; }
             LeaveNotice = slow
                 ? "Waiting for the host to come back: trying every " + (int)RejoinSlowEverySeconds + " s for up to " + (int)Math.Ceiling((_rejoinSlowUntil - _now) / 60) + " more min (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control; \"Stop trying to reconnect\" ends it."
                 : "Lost connection to the host — trying to reconnect (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control.";
@@ -7781,6 +8119,7 @@ namespace KingmakerCoop
 
         // ---- the sync panel (switch "syncpanel")
         readonly Syncpanel.Tracker _panelTracker = new Syncpanel.Tracker();
+        SessionMode _panelMode = SessionMode.Offline;   // review L5 (669): a new mode starts a fresh list
 
         /// <summary>One row per player for the on-screen panel and the bot: this copy first, then the host (on a joined copy),
         /// then every other player, with whoever dropped within the last two minutes shown as disconnected. Empty when the
@@ -7789,6 +8128,7 @@ namespace KingmakerCoop
         {
             var rows = new List<Syncpanel.Row>();
             if (!FeatureSwitches.On(FeatureSwitches.SyncPanel)) return rows;
+            if (Mode != _panelMode) { _panelTracker.Clear(); _panelMode = Mode; }
             if (Mode == SessionMode.Offline)
             {
                 if (!Rejoining) { _panelTracker.Clear(); return rows; }
@@ -7818,8 +8158,19 @@ namespace KingmakerCoop
         void AddOtherPlayerRows(List<Syncpanel.Row> rows, bool asHost)
         {
             var connected = new List<KeyValuePair<int, string>>();
-            foreach (PlayerInfo p in Players) if (p.Id != HostId && p.Id != LocalId) connected.Add(new KeyValuePair<int, string>(p.Id, p.Name));
-            if (asHost) { connected.Clear(); foreach (var kv in _connToPlayer) connected.Add(new KeyValuePair<int, string>(kv.Value.Id, kv.Value.Name)); }
+            var seen = new List<Syncpanel.Seen>();   // review M11: who each one is across rejoins (the host's identity; the name on a joined copy)
+            foreach (PlayerInfo p in Players) if (p.Id != HostId && p.Id != LocalId) { connected.Add(new KeyValuePair<int, string>(p.Id, p.Name)); seen.Add(new Syncpanel.Seen(p.Id, "name:" + p.Name, p.Name)); }
+            if (asHost)
+            {
+                connected.Clear(); seen.Clear();
+                foreach (var kv in _connToPlayer)
+                {
+                    connected.Add(new KeyValuePair<int, string>(kv.Value.Id, kv.Value.Name));
+                    string identity; string key = null;
+                    if (_playerKeys.TryGetValue(kv.Value.Id, out identity) && !_sharedIdentities.Contains(MemoryKey(identity))) key = "id:" + MemoryKey(identity);
+                    seen.Add(new Syncpanel.Seen(kv.Value.Id, key, kv.Value.Name));
+                }
+            }
             connected.Sort((a, b) => a.Key.CompareTo(b.Key));
             foreach (var c in connected)
             {
@@ -7835,7 +8186,7 @@ namespace KingmakerCoop
                 }
                 rows.Add(row);
             }
-            foreach (var g in _panelTracker.Gone(connected, _now))
+            foreach (var g in _panelTracker.Gone(seen, _now))
                 rows.Add(new Syncpanel.Row { Id = g.Key, Name = g.Value, Conn = Syncpanel.Conn.Disconnected, PingMs = -1 });
         }
 
@@ -10532,6 +10883,8 @@ namespace KingmakerCoop
         /// <summary>Issue #386: the host's health and damage triggers (boss phases, breakable walls) run on a joined copy too. Opt-in.</summary>
         public const string HealthTrig = "healthtrig";
         public const string ZoneHost = "zonehost";
+        /// <summary>Blueprint scan S1, S2, S11: an area's extra scenes are the host's pick; DLC scenes only from the DLC every copy has.</summary>
+        public const string SceneSets = "scenesets";
         /// <summary>Thread "hostlist" (#388): map objects a script hid follow the host; a host-only list that made units or a cutscene asks for the host's save. Opt-in.</summary>
         public const string HostLists = "hostlists";
         /// <summary>Thread "scriptroll" (#376, #387, #370): scripted skill checks and random picks outside conversations are the host's. An opt-in switch: off by default.</summary>
@@ -10542,6 +10895,9 @@ namespace KingmakerCoop
         public const string Rescue = "rescue";
         /// <summary>#24 follow-up: a joined copy that played on alone after losing the host keeps a backup save of that solo progress before it loads the host's save on rejoin.</summary>
         public const string SoloBackup = "solobackup";
+        /// <summary>A joined copy whose connection drops pauses and holds its orders while it reconnects (no solo play, no reload);
+        /// the host pauses a fight for a player who dropped (src/Rejoinhold.cs).</summary>
+        public const string RejoinHold = "rejoinhold";
         /// <summary>The host's own backup saves before risky moments (chapter change, boss area, kingdom game-over day, conversation, every ten minutes) and the one-step restore for every player (src/Autobackup.cs).</summary>
         public const string AutoBackup = "autobackup";
         /// <summary>#398: free disk space is looked at before a save is made, sent or stored, and a cut-short save is never sent.</summary>
@@ -10582,6 +10938,10 @@ namespace KingmakerCoop
         public const string AreaHost = "areahost";
         /// <summary>Thread "srhost": a single-target spell's spell resistance roll is the host's (decision channel, domain sr).</summary>
         public const string SrHost = "srhost";
+        /// <summary>Thread "dialogcue": a conversation's random cue (CueSelection, strategy Random) is the host's (decision channel, domain dcue).</summary>
+        public const string DialogCue = "dialogcue";
+        /// <summary>Thread "dispelhost": whether a dispel magic check succeeds is the host's (decision channel, domain dispel).</summary>
+        public const string DispelHost = "dispelhost";
         /// <summary>Issue #368 step 2, rest: who is inside each lingering area is the host's; strays ended, missing ones shown. Opt-in.</summary>
         public const string AreaFollow = "areafollow";
         /// <summary>Issue #267: the host decides which Mirror Image images are left. Opt-in until a game run.</summary>
@@ -10592,6 +10952,8 @@ namespace KingmakerCoop
         public const string D20Chance = "d20chance";
         /// <summary>A joined copy holds a death or buff it rolled itself until the host's correction confirms it. Opt-in until a game run.</summary>
         public const string VisibleHold = "visiblehold";
+        /// <summary>A joined copy's swing waits (at most 1.5 s) for the host's dice before it acts, so it never rolls its own first. Needs "attackhost" on both copies.</summary>
+        public const string AttackWait = "attackwait";
         /// <summary>Thread "scriptunits" (#389): units made by level scripts get the host's ids on a joined copy. Opt-in until a game run.</summary>
         public const string ScriptUnits = "scriptunits";
         /// <summary>Thread "scripttravel" (#371): a joined copy leaves a story script's area change to the host's save. Opt-in until a game run.</summary>
@@ -10768,12 +11130,13 @@ namespace KingmakerCoop
             O(RomanceCheck, "Romance counters in the state check", "both", "each copy lists its started romance counters (the game's BlueprintRomanceCounter: value flag with its min and max flags) in the state check, report only: a difference is shown with both values and never counts as one, never loads a save (story.flags already compares and repairs the flags themselves); off: not listed; never run in the game yet"),
             O(LobbySearch, "Find the host's new public lobby by a search", "client", "when the host's Steam lobby was re-created and your reconnect cannot read the host's presence (you are not its Steam friend), your copy searches public lobbies for the host's id and joins the lobby found, so you come back without a new join code; friends-only lobbies are not found by a search (friends use the presence); off: the reconnect goes to the last lobby only; never run in the game yet"),
             O(HostLists, "Results of the host's skill-check objects and traps", "both", "map objects that a script hid or showed on the host are hidden or shown on your copy too; when the host's skill-check object or trap ran actions that only its save can bring (units appearing, a cutscene, a teleport), your copy asks for the host's save at the next quiet moment; needs it on on both copies; off: such objects stay as your copy has them until the host's next save; never run in the game yet"),
-            O(ScriptRolls, "Host rolls scripted checks and random picks", "both", "skill checks and random picks that level scripts and cutscenes make outside conversations (RollSkillCheck, RollPartySkillCheck, RandomAction, RandomPartyUnit) are rolled by the host's game and sent on the host decision channel; your copy uses the host's result for the same run of the same element when it is there and otherwise rolls its own and logs it, so story branches go the same way on both copies; needs it on on both copies; off: each copy rolls its own (conversations take the host's results either way); never run in the game yet"),
+            O(ScriptRolls, "Host rolls scripted checks and random picks", "both", "skill checks and random picks that level scripts and cutscenes make outside conversations (RollSkillCheck, RollPartySkillCheck, RandomAction, RandomPartyUnit) are rolled by the host's game and sent on the host decision channel; your copy uses the host's result for the same run of the same element (inside a lingering area's round, such as an enemy's gaze: the same area, the same creature and the same round) when it is there and otherwise rolls its own and logs it, so story branches go the same way on both copies; needs it on on both copies; off: each copy rolls its own (conversations take the host's results either way); never run in the game yet"),
             O(SceneSteps, "Cutscenes follow the host's steps", "both", "the host sends how far each track of a cutscene has got and the random waits, animation times and track picks its game made; your copy plays the same cutscene command by command no earlier than the host, with the host's random values, skips the tracks the host's cutscene skipped and opens its gates in the host's order, so a game action inside a cutscene (a spawn, a flag, a fight) runs at the same point on both copies; your copy plays on by itself (and says why in the log) when the host did not start the same cutscene within 10 s, finished it, sends no steps, or made no step in it for 60 s; background cutscenes and repeating idle tracks are left alone; needs it on on the host; off: each copy plays its own cutscene at its own pace with its own dice, as before; never run in the game yet"),
             O(MirrorHost, "Mirror Image images from the host", "both", "your copy never uses up a Mirror Image image itself; the host sends which images each unit has left and your copy removes the others (images your copy never had cannot be added); off: each copy picks its own image on every attack and the images differ; never run in the game yet").MustMatch(),
             O(AttackHost, "Host rolls attacks", "both", "every attack roll (hit or miss, critical and its confirmation, concealment and miss chance) uses the host's dice: the host sends the dice it drew for each attack and your copy draws the same for the same attack, so the combat log, the floating texts and on-hit effects show the host's result; an attack your copy makes before the host's result is there (your own characters' swings, usually) is rolled here as before and corrected afterwards; needs it on on both copies; off: each copy rolls its own attacks; never run in the game yet").MustMatch(),
             O(D20Chance, "Host rolls the chance of rerolled d20s", "both", "buffs that replace a d20 with a fixed number on a percentage chance (the Lantern King's curse: 10 to 40 % natural 1s for the party, natural 20s for its enemies) draw that chance on the host only and send it; your copy applies the host's answer to the same roll and draws none of its own; needs it on on both copies; off: each copy draws its own chance; never run in the game yet").MustMatch(),
             O(VisibleHold, "Hold deaths and buffs until the host agrees", "client", "a death or an added buff that your copy rolled itself (a death effect, an on-hit or spell save, an attack rolled here) is held back for at most 1.5 s until the host's correction comes: shown when the host has it too, never shown when it does not, instead of appearing and being taken back; off: shown at once and corrected afterwards; never run in the game yet"),
+            O(AttackWait, "Swings wait for the host's dice", "client", "when your copy's character (or an enemy the host ran first) is about to land a swing, your copy waits until the host's dice for that attack have arrived, for at most 1.5 s, and then draws the host's dice: the hit, miss or critical, the combat log line and the on-hit effects are the host's at once, with no roll of your own that is dropped and corrected a moment later (no flicker in hit points, experience or kills). A short pause (one round trip) between the swing landing and its result showing; after 1.5 s without the host's dice the swing goes on and rolls its own, as before; needs \"attackhost\" on both copies; off: your own swings roll at once and are corrected afterwards; never run in the game yet"),
             O(ScriptUnits, "Units from scripts get the host's ids", "both", "the host names the units its level scripts make (reinforcement waves, spawned and summoned story characters); your copy pairs each with the one its own script made, makes the ones it did not make under the host's ids, and hides a twin its script made later; switch it on on both copies; off: such units are matched only in a fight, by kind within 20 m, as before; never run in the game yet"),
             O(ScriptTravel, "Story travel waits for the host", "client", "when a conversation, cutscene or trigger takes the party to another area (a story teleport, the kingdom, leaving the capital, the dungeon), your copy does not load that area by itself but waits for the host's save from its loading screen, so you see one loading screen instead of two; teleports inside the area still run; off: your copy loads the area itself and then the host's save once more, as before; never run in the game yet"),
             O(PairClosest, "Pair look-alike units by the closest match", "client", "when your copy pairs the host's units with its own units of the same kind (a script's wave, a summon, the Lantern King's clones, which share one kind and one name), the closest pairs are made first, so two look-alikes standing near each other are not swapped and then pulled across the room by the corrections; off: each host unit in turn takes the nearest of your units, as before; never run in the game yet"),
@@ -10783,6 +11146,7 @@ namespace KingmakerCoop
             O(DialogHist, "Dialog history in the state check", "both", "the state check compares the game's dialog history (how many cues were shown, answers chosen, conversations seen and skill-check results kept, with a hash over each list), report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; conditions on what was said decide later answers and area triggers, and this history reaches your copy only with the host's save; off: not compared; never run in the game yet"),
             O(PoolSync, "Units made for the host join its summon pools", "client", "when your copy makes a unit the host's level script made (because your copy's own run of the script made none), the unit joins the same summon pools as on the host, so a later script step that acts on the whole pool (turn the wave hostile, remove it, count it) includes it on your copy too; off: such units join no pool on your copy and those steps leave them out; never run in the game yet"),
             O(HealthTrig, "Health and damage triggers from the host", "client", "when a health or damage trigger fires on the host (a boss below half health calls a second wave, plays a cutscene or turns; a breakable wall gives way), your copy runs the same trigger's actions once, as the game does on the host (your copy never sees these triggers fire itself, because the host deals the damage); off: they happen on the host only and your copy logs each one once; never run in the game yet"),
+            O(SceneSets, "Area scenes from the host", "both", "which extra scenes an area loads (a vendor and their crowd, a camp, a group of units that only stands there after some story step or with some companion in the party) is the host's pick: your copy loads the scenes the host loaded and none it did not, so no unit stands on one screen only; the host picks a DLC scene only when every player has that DLC (a DLC only the host has no longer adds its vendor or units to an area while someone without it plays); a scene the host has that needs a DLC your copy lacks is left out and said once; off: each copy picks from its own DLC, party and story flags at the moment it loads; never run in the game yet").MustMatch(),
             O(ZoneHost, "Script zones from the host", "both", "whether a character walks into or out of a script zone (the invisible areas that start a cutscene, a fight, a spawn or a bark when someone steps in) is decided by the host's game alone: your copy runs no zone of its own and runs the host's enters and exits, in order, once each, with the same actions, so a scene a zone starts on the host starts on your copy too and never on yours only; a zone or character your copy does not have yet waits up to 5 s; needs it on on both copies; off: each copy decides from its own positions, and a zone grazed on one copy fires there only; never run in the game yet").MustMatch(),
             O(RoundsaveHost, "Host rolls per-round saves", "client", "your copy rolls no save of its own for conditions that end on a save each round (Hold Person) or kill on a failed one; the host's result reaches you with its corrections, so a held unit stays held on your screen until the host's save frees it; off: your copy rolls its own each round against the wrong DC and the unit flickers free; never run in the game yet"),
             O(SaveBuffHost, "Host decides buffs from saving throws", "client", "when a spell, an area's round or an on-hit effect gives or takes a condition by a saving throw (Sleep, Color Spray, Glitterdust, Web) your copy does not apply the result of its own dice: the buff comes from the host's game with its corrections a moment later, so a unit is never asleep on your screen only; the same for buffs a spell gives by a random pick (a random branch, random targets) or by a skill check (a spell's skill-check branch, Demoralize's Shaken): your copy leaves them to the host instead of putting them on its own pick; off: your copy applies its own result and the host's list corrects it half a second later; never run in the game yet"),
@@ -10813,12 +11177,15 @@ namespace KingmakerCoop
             O(BuffStacks, "Stacking buffs counted like the host's", "client", "a buff that stacks (several of one kind on one character, poison-like) has as many instances on your copy as on the host's: missing ones are added and extra ones taken away, a few per correction, after two corrections agree (#324 item 1); off: buffs are matched by kind only, so two stacks on the host and one here look the same; never run in the game yet"),
             O(AreaHost, "Host rolls area spells' spell resistance", "both", "when a creature with spell resistance walks into a lingering area spell (Web, Stinking Cloud, Cloudkill, an enemy's aura), whether the spell gets through is rolled by the host's game alone and sent; your copy keeps the creature outside the area for up to 1.5 s until the host's result is there and then uses it for the rest of that spell, so the same creatures are caught on every copy (rolls its own, logged, when nothing comes in time); needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),
             O(SrHost, "Host rolls single-target spell resistance", "both", "whether a spell aimed at one creature gets past its spell resistance is rolled by the host's game and sent; your copy uses the host's result when it is there (forcing its own rule to match) so the debuff, buff or summon happens on every copy or on none; a spell your copy casts before the host's result is there keeps its own roll and is compared afterwards; needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),
+            O(DialogCue, "Host picks random conversation cues", "both", "when a conversation step picks its next line at random (some barks, ambient chatter and branching lines), the host's game picks and sends it and your copy shows the same line, so the answers that follow still fit and the conversation is not dropped for the host's save; with no result yet your copy picks its own and compares afterwards; needs it on on both copies; off: each copy picks its own; never run in the game yet").MustMatch(),
+            O(DispelHost, "Host rolls dispel magic", "both", "whether a dispel magic check removes a buff or ends an area spell is rolled by the host's game and sent; your copy removes it only when the host's result says so (nothing is removed here before it arrives, and the host's buff list then corrects it), so a buff no longer vanishes here and comes back, or stays here and goes there; needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),
             O(HostTurns, "Taking turns at hosting", "both", "host: an 'End session and hand over' button saves once more and sends that save, with who controls whom, to everyone joined before the session ends; your copy: keeps such a save as a file of its own in your saves folder ('Coop handed over <date> <time>.zks', never replaced or removed by the mod) and who controls whom in the mod's folder, so when you host from that save the others get their characters back; off: the button is not offered, and a handed-over save is only the received save that the next one replaces; never run in the game yet"),
             O(AreaFollow, "Lingering area spells follow the host", "both", "the host sends every 0.25-1 s which lingering area spells (Grease, Web, Stinking Cloud, pits, enemy auras) it has and who stands in each; on your copy a creature is inside an area exactly when it is inside on the host, so the area's effects run for the same creatures (the saves and buffs themselves stay with savebuffhost and roundsavehost); an area your copy has and the host does not (a cast interrupted on the host) keeps everyone out and is ended after 3 s; an area the host has and your copy does not is logged and its look is shown on the ground, without its effects; needs it on on both copies; off: each copy decides who is inside from its own positions; never run in the game yet").MustMatch(),
             O(MercAsk, "Player 2 makes their own mercenary", "both", "when a joined player chose the conversation answer that hires a mercenary, the character window opens on that player's copy instead of the host's; its finished choices (the same plan a level-up sends, plus the look and birthday) go to the host, which checks the gold, makes the character the way the game makes imported companions, pays, hands it to that player and sends its save; a refusal (not enough gold, combat, the host's own character window open) changes nothing and says why; off: only the host makes mercenaries, as before; never run in the game yet").MustMatch(),
             O(FizzleHost, "Lost spells from the host", "both", "a spell the host's game loses to a failed concentration check (damage while casting, casting while entangled or grappled) is lost on your copy too, with the game's interrupt effect, and your combat log gets the host's concentration roll; your copy rolls no concentration checks of its own; needs it on on both copies; off: each copy rolls its own difficult-casting check and a spell lost on the host still goes off on yours; never run in the game yet").MustMatch(),
             O(FacingHost, "Standing units face the host's way", "both", "the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own characters, never a unit that is walking or that the host's enemies-walk part is turning); looks only, the host decides flanking; on on the host to send and on your copy to follow; off: each copy keeps its own facing; never run in the game yet"),
             O(ClickHost, "Your clicks on map objects run on the host", "client", "when you click a lever, button, door or other map object that is used at once without walking (no lock, trap or skill check) with your own character, your copy does not use it itself: the host's game uses it and its result (the object's state, flags, units, a conversation) reaches you a moment later; a loot container still opens here, and only the story actions it starts run on the host; such a click with another player's character does nothing; off: your copy uses it alone and the host never hears of it (its story actions run on your copy only); never run in the game yet"),
+            O(RejoinHold, "Hold and rejoin after a short drop", "both", "a joined copy whose connection is lost (not a goodbye) pauses as soon as it can, holds its orders and conversation answers and reconnects at once, for up to 20 s: back within that, it follows the host's state again with no loading screen (same area) and nothing played alone; the host pauses a fight for up to 20 s for a player who dropped and unpauses when they are back (an unpause by anyone wins); off: the joined copy plays on alone at once and reconnects every 10 s, and the host's fight runs on; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
