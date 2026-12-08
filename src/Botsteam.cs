@@ -177,7 +177,7 @@ namespace KingmakerCoop
             try { if (File.Exists(file)) text = File.ReadAllText(file); } catch (Exception) { text = ""; }
             _steamKind = SteamKindOf(text);
             _steamHostAsked = false; _steamSaidWaiting = false; _steamWrittenLobby = 0; _steamWrittenRun = null;
-            _clientAwayUntil = -1; _dropAt = -1; _refusedSerial = -1; _away = null; _awayLeaveAt = -1; _cameBack = ""; _joinName = ClientBotName;
+            _clientAwayUntil = -1; _dropAt = -1; _refusedSerial = -1; _away = null; _awayLeaveAt = -1; _cameBack = ""; _joinName = TableJoinName();
             MarkHeard(); lock (_heardGate) _heardRunMark = _heardSeq;
             if (_session.Mode == SessionMode.Offline || _steamKind == null) return;   // a TCP run keeps the session it finds, as before
             P2PTransport p = SteamTransportOf(_session);
@@ -235,11 +235,31 @@ namespace KingmakerCoop
             catch (Exception ex) { Say("could not write " + SteamLobbyFile + ": " + ex.Message + " (can both macOS users write the autotest folder?)"); _steamWrittenLobby = p.LobbyId; _steamWrittenRun = _runId; }
         }
 
+        /// <summary>
+        /// Tables of three or four copies (docs/test-tables.md): each joined bot joins under a name of its own, "Client
+        /// bot" and a tag made from its mod folder (the same for that copy run after run). The host remembers whose
+        /// characters are whose by person, and joined copies that share a name are one person to it: on the PC's first
+        /// four-copy run a rejoining C2 got no character back while C1 and C3 had the same name. Two copies keep "Client bot".
+        /// </summary>
+        string TableJoinName()
+        {
+            if (_tableSize <= 2) return ClientBotName;
+            return ClientBotName + " " + CopyTag(_modFolder);
+        }
+
+        /// <summary>Four hex digits from a folder path (FNV-1a), the same on every run and machine.</summary>
+        public static string CopyTag(string folder)
+        {
+            uint h = 2166136261;
+            foreach (char c in (folder ?? "").TrimEnd('/', '\\').ToLowerInvariant()) { h ^= c; h *= 16777619; }
+            return (h & 0xFFFF).ToString("x4");
+        }
+
         /// <summary>Host, waiting for the client in a public lobby: the bot's own client is let in so the run can start (#278).</summary>
         void SteamLetInOwnClient()
         {
             if (_steamKind != "public" || !_session.AskBeforeLettingIn) return;
-            Session.JoinAsk ask = _session.JoinAsks.FirstOrDefault(a => string.Equals(a.Name, ClientBotName, StringComparison.OrdinalIgnoreCase));
+            Session.JoinAsk ask = _session.JoinAsks.FirstOrDefault(a => a.Name != null && a.Name.StartsWith(ClientBotName, StringComparison.OrdinalIgnoreCase));
             if (ask == null) return;
             if (_session.LetIn(ask.Conn)) Say("let the other copy's bot in from the public lobby so the run can start (#278)");
         }
@@ -406,7 +426,7 @@ namespace KingmakerCoop
                 case "steam-search-host": return SteamSearchHost();
                 case "set-name":
                     if (w.Length < 2) return "fail: set-name <name|default>";
-                    _joinName = w.Length == 2 && w[1] == "default" ? ClientBotName : string.Join(" ", w.Skip(1).ToArray());
+                    _joinName = w.Length == 2 && w[1] == "default" ? TableJoinName() : string.Join(" ", w.Skip(1).ToArray());
                     return "ok: joins as '" + _joinName + "' from its next join";
                 case "joinask": return JoinAskAction(w);
                 case "mark":

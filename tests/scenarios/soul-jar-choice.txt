@@ -1,0 +1,66 @@
+# Scenario: soul-jar-choice - Vordakai's soul jars (end of Vordakai's Tomb, chapter 3): release them or sell them (the book
+#   event / conversation SoulJars_bookevent and VordakaiTombLevel2_VordakaiSoulJars; the flags SoulJarsReleased and SoulJarsSold,
+#   the kingdom project SellingSoulJars; names from the game's blueprint list). One click, not undoable, and the choice sets the
+#   flags, the project list and Vordakai's remains. Both copies must agree after the host's answer; the joined player's click
+#   at the same time must not take effect.
+#   New bot action "soul-jar" (src/Game/GameBridge.Botmemory.cs): flags SoulJar*/Vordakai*, the selected answers and shown dialogs
+#   with "Jar", and the offered/started/finished SellingSoulJars project as count:hash tokens (entries in the log as
+#   "soul-jar flags n: ..."). Risk items: docs/risks/walkthrough-middle.md 8 and Addendum 12 (Vordakai remains, soul jars).
+# fixture: ch3-soul-jars chapter 3
+# features: dlgdecide, dlgcross, kingdom
+# Needs: a save named "Coop fixture ch3-soul-jars" in the HOST test copy's save folder: chapter 3, Vordakai defeated, the party
+#   at the soul jars' book event (the owner makes it; not in the repository). Without it the scenario is SKIPPED. If the choice
+#   is a book event and not a conversation, "dialog-state" answers "no conversation" and the answers skip: then the scenario
+#   shows only that the flags stayed the same (a finding for the next version, not a pass). IT CHANGES THE STORY STATE:
+#   backup first, "always" loads it back. Not part of "all". One answer per run: take "answer 1" for the other branch.
+# Not run in the game (written 2026-12-08; "soul-jar" never built or run against the game; which answer is release and which sells
+#   is not known: read the cue text in the log).
+# Passing: every step PASS or SKIP: "expect-same flags", "answers", "dialogs", "offered", "started", "finished" agree after the answer;
+#   the host's flags line after differs from before (SoulJarsReleased or SoulJarsSold appears); the client's wrong click ("C answer 1
+#   if-open") leaves nothing the host lacks.
+H backup-save souljar
+wait 15
+H pick mine 0
+H assign {mine} C
+H people
+H soul-jar
+C soul-jar
+expect-same flags
+expect-same dialogs
+expect-same offered
+H talk any now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+C answer 0 if-open
+wait 3
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 4
+expect-instep 30
+H soul-jar
+C soul-jar
+expect-same flags
+expect-same answers
+expect-same dialogs
+expect-same offered
+expect-same started
+expect-same finished
+H choice-print SoulJar|Vordakai
+C choice-print SoulJar|Vordakai
+expect-same flags
+expect-same quests
+expect-same events
+always H assign {mine} {mine.owner}
+always H end-dialog
+always H close-trade
+always C close-trade
+always H backup-load souljar

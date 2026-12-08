@@ -28,6 +28,10 @@ static class RoundsaveTest {
         Check(!L(true, true, true, S, true, false, true), "a unit whose buffs the corrections do not carry keeps its own save (else the condition would never end here)");
         Check(L(true, true, true, D, false, false, true), "save-or-die: the host's death comes with every correction, buffs or not");
         Check(!L(true, true, true, D, false, true, false), "save-or-die for a unit no correction named lately: rolled here");
+        Check(Roundsave.WhyKept(true, true, true, S, true, true, true) == "", "WhyKept: empty when the save is left to the host");
+        Check(Roundsave.WhyKept(true, true, true, S, true, false, true).Contains("did not carry this unit's buffs"), "WhyKept names an uncovered unit");
+        Check(Roundsave.WhyKept(true, true, false, S, true, true, true).Contains("off") && Roundsave.WhyKept(false, true, true, S, true, true, true).Contains("not a joined"), "WhyKept names the switch and the host");
+        Check(Roundsave.WhyKept(true, true, true, D, false, true, false).Contains("did not name"), "WhyKept names a save-or-die unit no correction named");
     }
 
     static void Cover()

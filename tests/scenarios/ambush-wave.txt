@@ -1,0 +1,43 @@
+# Scenario: ambush-wave - provoked spawns and ambush waves (COVERAGE "Trigger zones, provoked spawns and ambush
+#   waves"). `ambush-state` (src/Game/GameBridge.Botambush.cs, read-only) prints per copy the script zones of the area
+#   (active, once-only, which hold a unit), the living hostile units, how many of them stand inside some zone, and which
+#   hostile units are new since `ambush-state mark`. The host spawns a small wave beside the party with the bot's
+#   own spawn (the stand-in for a zone's spawn action: what a real ambush zone spawns is not read here); the same units
+#   must then show on the joined copy under the host's ids, and `spawn-check` must say "here" on both. With the
+#   "zonehost" switch on, the zone sets (`occupied`) must also agree.
+# features: zonehost, summonids, onesided
+# Needs: any save where the party stands in an area in the normal mode, out of combat (an area with script zones
+#   shows more: the Oleg's Trading Post save has some), both copies' test bots running (a client makes the host's
+#   test unit only while its own bot runs). Spawned neutral, so no fight starts and no auto-pause.
+# Passing: every step PASS. After the spawn both copies print the same `units`, `new`, `newnames` and `zones`/`active`;
+#   `inzone` and `occupied` agree too. Never run in the game (written 2026-12-08). It does not prove a REAL zone's
+#   spawn reaches player 2: for that stand the party in a zone of an ambush room and read `ambush-state` on both.
+# Real ambush names (blueprint list, 2026-12-08), not yet tied to an area: 2ndFloorRoomAmbush01..03, BasementRoomAmbush01, CentipedeAmbush, SpiderAmbush, TrollLairOutdoorAmbush, AmbushKobolds, AmbushTroll. Until one is tied to a loaded area this scenario uses the bot's own spawn as a stand-in.
+H ambush-state mark
+C ambush-state mark
+H zone-state on
+C zone-state on
+H ambush-state
+C ambush-state
+expect-same zones
+expect-same active
+expect-same units
+H spawn enemy near 0 dist 8 neutral
+H spawn enemy near 0 dist 10 neutral
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+expect-same state
+H ambush-state
+C ambush-state
+expect-same units
+expect-same new
+expect-same newnames
+expect-same zones
+expect-same active
+expect-same inzone
+expect-same occupied
+expect-instep 60
+always H cleanup

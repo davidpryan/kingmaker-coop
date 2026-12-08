@@ -1,0 +1,50 @@
+# Scenario: dlc-scene-capital (blueprint scan S1 and S2, docs/risks/blueprint-scan-state.md) - the joined copy lacks a DLC the
+#   host has, and both copies load an area whose extra scenes are chosen by that DLC. CapitalSquare loads
+#   CapitalSquare_TemporaryScrollVendor only when IsDLCEnabled(Arcane) holds on the copy that loads it. Without the switch
+#   "scenesets" the host's copy has the scene and the guest's (told it lacks Arcane) does not, so the square differs.
+#   With it (src/Scenesets.cs): the host picks DLC scenes only from the DLC every copy has, sends its pick, and the
+#   joined copy loads the host's pick; so neither copy has the vendor scene, and both have the same extra scenes.
+# features: dlcitems, scripttravel, scenesets
+# Shortcuts: "dlc-off <name>" / "dlc-on <name>" / "dlc-print" (Botchange: the copy's cached DlcData answer, forced; dlc-off
+#   also drops the DLC from the list the host knows), "goto-area" (Fieldtrip), "scenes-print [expect-host]" (Scenesets: the
+#   extra scenes loaded here as "scenes <count:hash>" for expect-same, the lists, the DLC rule, what the host sent).
+# Needs: any save outside combat where the host's copy owns Arcane (Tabletop/Arcane DLC; "H dlc-print" shows it) and the Capital
+#   (CapitalSquare) is reachable by enter point from where the party stands: late story, after the kingdom's capital exists. From the
+#   early Oleg's save "goto-area ... try" answers "skip:" and the rest is skipped, nothing changed. The area names are the scan's:
+#   a mismatch is a finding about this file, not the copies.
+# Changes the test copy: both end in the Capital area; "backup-save" first, the "always" line goes back.
+# Not part of "all". Never run in the game (written 2026-12-08, scenes-print and the scenesets steps added the same day).
+# Passing: every step PASS or SKIP. "expect-same scenes" compares the two fingerprints; "C scenes-print expect-host" fails
+#   naming the scenes that differ. READ the two scenes-print lines: the host's says "DLC rule" without Arcane and "players' DLC
+#   lists 1 of 1", and CapitalSquare_TemporaryScrollVendor is under "not loaded" on both. If it is loaded on the host, the
+#   host never got the guest's list (look for "DLC (" lines in the host's log). A vendor on one screen only, or a unit on
+#   one copy only for more than a few seconds, is the finding: file an issue with both scenes-print lines.
+H backup-save dlcscene
+H feature scripttravel on
+C feature scripttravel on
+H feature scenesets on
+C feature scenesets on
+H dlc-print
+C dlc-print
+C dlc-off Arcane
+C dlc-print
+wait 3
+H scenes-print
+H goto-area CapitalSquare|Capital Square try
+wait 8
+retry 120 C expect-with-host
+expect-instep 60
+H scenes-print
+C scenes-print
+expect-same scenes
+retry 30 C scenes-print expect-host
+H zone-list
+C zone-list
+H dlc-print
+C dlc-print
+wait 5
+expect-instep 60
+always C dlc-on Arcane
+always H feature scripttravel off
+always C feature scripttravel off
+always H backup-load dlcscene
