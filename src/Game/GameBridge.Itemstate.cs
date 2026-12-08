@@ -435,6 +435,8 @@ namespace KingmakerCoop
             if (ItemstateListsSent == 1 || why != "changed") Log("Co-op: item states sent (" + why + "): " + lists.Values.Sum(l => l.Count) + " item(s) in " + lists.Count + " group(s)");
         }
 
+        int _itemstateArrivals = -1;   // host: Session.Arrivals at the last send
+
         void ItemstateTick(float dt)
         {
             if (Session == null || Session.Mode == SessionMode.Offline) { _itemstateHost = null; _itemstateHold.Clear(); return; }
@@ -445,7 +447,8 @@ namespace KingmakerCoop
                 if (!InGame || Session.PlayerCount < 2 || _itemstateTimer < ItemstateInterval) return;
                 _itemstateTimer = 0;
                 float now = Time.realtimeSinceStartup;
-                if (ItemstateSignature() != _itemstateSentSig) ItemstateSend("changed");
+                if (Session.Arrivals != _itemstateArrivals) { _itemstateArrivals = Session.Arrivals; ItemstateSend("arrival"); }   // lesson 8: a third or fourth player at once
+                else if (ItemstateSignature() != _itemstateSentSig) ItemstateSend("changed");
                 else if (now - _itemstateSentAt >= ItemstateResend) ItemstateSend("repeat");
                 return;
             }
