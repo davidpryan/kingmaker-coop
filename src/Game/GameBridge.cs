@@ -280,6 +280,7 @@ namespace KingmakerCoop
             _ts = tsOn ? TickSample.Begin() : 0; try { ZoneTick(); } catch (Exception ex) { Once("zone-tick", "Co-op: script zones do not follow the host: " + ex.Message); }   // switch "zonehost"
             if (tsOn) TickSample.End(TsZone, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ArealistTick(session); } catch (Exception ex) { Once("arealist-tick", "Co-op: who is inside area effects does not follow the host: " + ex.Message); }   // part "areafollow" (#368)
+            try { D20chanceTick(); } catch (Exception ex) { Once("d20chance-tick", "Co-op: d20 chance: a switched-off chance was not put back: " + ex.Message); }   // review L 654 (src/Game/GameBridge.D20chance.cs)
             try { ArearoundTick(session); } catch (Exception ex) { Once("arearound-tick", "Co-op: scripted rolls in area rounds: ended areas are not forgotten: " + ex.Message); }   // scripted rolls in area rounds (src/Arearound.cs)
             if (tsOn) TickSample.End(TsArealist, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)

@@ -4068,6 +4068,7 @@ namespace KingmakerCoop
         {
             DecideHost = new DecisionHost();
             DecideStore = new DecisionStore { Log = line => _game.Log(line) };
+            DecideStore.SetDrift(Attackroll.Domain, AttackWait.DriftRun, true);   // review M5: a swing the host never ran (src/Attackwait.cs)
             _decideSummaryLast.Clear(); _decideSummaryAt = _now;
         }
 
