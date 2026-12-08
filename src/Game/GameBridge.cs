@@ -514,6 +514,7 @@ namespace KingmakerCoop
             NpccheckDigestKeys(d);   // info.npcs.out/side: other units hidden or switched sides, report only (game data scan row 5)
             ZonecheckDigestKeys(d);   // info.zones.off: script zones switched off, report only (blueprint scan S4)
             DialoghistDigestKeys(d);   // info.dialog.*: cues seen, answers chosen, report only (blueprint scan S5)
+            BuildcheckDigestKeys(d);   // info.party.<who>.build.*/temphp/nonlethal/cond/carry/weary, info.camp: report only (weak spots 6, 7, 14)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -3006,6 +3007,7 @@ namespace KingmakerCoop
             { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
             { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
             { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
+            { string buildcheck = BuildcheckBotAction(w, session); if (buildcheck != null) return buildcheck; }   // weak spots 6, 7, 14: build-print
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
             { string bottiming = BotTimingAction(w, session); if (bottiming != null) return bottiming; }   // risk rows "timing": kill-pool
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
