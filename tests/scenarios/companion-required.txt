@@ -1,0 +1,47 @@
+# Scenario: companion-required (docs/risks walkthrough-middle items 12, 18, 32) - a story area that needs a named
+#   companion is entered without them: the host takes the party there while the companion is in the reserve. The
+#   refusal (or the changed party list) must agree on both copies. Also run the other way: with the companion back.
+# features: partyask, repairparty, scripttravel
+# Needs: a save outside combat with one recruitable companion (the recruit line of party-ask.txt: Amiri, Valerie,
+#   Ekundayo, Jaethal or Harrim) and an area of the story that asks for a companion. The area is named in the line
+#   "H goto-area list ..." below: change its name parts to the area under test (the first line lists what matches;
+#   an unknown part answers "skip:" and the rest is SKIPped). "goto-area" loads the area at the named enter point and
+#   does not check the story's own condition, so this scenario tests that both copies agree on the party and the
+#   refusal lines after the dismissal, not that the game refuses. Changes the party: `H backup-load companionreq`.
+#   NEVER RUN IN THE GAME: written from party-ask.txt and script-teleport.txt; steps may need adjusting.
+# Passing: every step PASS. After "H dismiss" both copies print the same party ("expect-same party 3"); the client's
+#   refusal count since the mark (refusals-new, report only) is in its log; after the load both copies stand in the
+#   same area with the same party and the state check is in step.
+H feature partyask on
+C feature partyask on
+H backup-save companionreq
+wait 10
+H companions
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
+H party-print
+C party-print
+expect-same party 3
+C refusals-mark
+H dismiss {newcomer}
+wait 8
+expect-instep 60
+H party-print
+C party-print
+expect-same party 3
+H goto-area list ArmagsTomb_Enter
+wait 25
+expect-instep 90
+H party-print
+C party-print
+expect-same party 3
+C refusals-new 0
+H travel-stats
+C travel-stats
+always H goto-area home
+wait 25
+always H recruit-undo
+always H backup-load companionreq
+always H feature partyask off
+always C feature partyask off

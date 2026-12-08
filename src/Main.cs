@@ -798,6 +798,18 @@ namespace KingmakerCoop
                 if (reload != null) reload.Invoke(modEntry, null);
                 else UmmLog(modEntry, "Cannot reload: the mod manager has no Reload method");
             }, _session, _bridge);
+            try
+            {
+                // Test pairs on one PC: autotest/port.txt gives this copy's pair its own port (both copies of a pair carry the same one).
+                string portFile = System.IO.Path.Combine(System.IO.Path.Combine(modEntry.Path, "autotest"), Pairtag.PortFile);
+                if (System.IO.File.Exists(portFile))
+                {
+                    TestBot.Port = Pairtag.ParsePort(System.IO.File.ReadAllText(portFile), TestBot.Port);
+                    _port = TestBot.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    _bridge.Log("Bot port: " + TestBot.Port + " (autotest/port.txt)");
+                }
+            }
+            catch (Exception ex) { UmmLog(modEntry, "Could not read autotest/port.txt: " + ex.Message); }
             _bot.Steam = new BotSteam();   // the bot's Steam mode (autotest/steam.txt) hosts and joins through SteamGlue
             TestBot bot = _bot; _bridge.LogTap = bot.Heard;   // log-seen, marker-seen
             GameBridge.BotRunning = () => _bot != null && _bot.Running;   // thread "botspawn" (#141): a client makes the host bot's test units only then
@@ -1118,16 +1130,15 @@ namespace KingmakerCoop
                 try
                 {
                     string file = System.IO.Path.Combine(modEntry.Path, "savefolder.txt");
-                    if (System.IO.File.Exists(file))
+                    string pairFile = System.IO.Path.Combine(modEntry.Path, Pairtag.PairFile);
+                    string pair = System.IO.File.Exists(pairFile) ? Pairtag.ParseId(System.IO.File.ReadAllText(pairFile)) : "";
+                    string gameFolder = System.IO.Path.GetFullPath(System.IO.Path.Combine(modEntry.Path, "..", ".."));
+                    string folder = Pairtag.ResolveSaveFolder(gameFolder, System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : "", pair);
+                    if (pair != "") _bridge.Log("Test pair \"" + pair + "\": own save folder and port (pair.txt)");
+                    if (folder.Length > 0)
                     {
-                        string wanted = System.IO.File.ReadAllText(file).Trim();
-                        if (wanted.Length > 0)
-                        {
-                            string gameFolder = System.IO.Path.GetFullPath(System.IO.Path.Combine(modEntry.Path, "..", ".."));
-                            string folder = System.IO.Path.IsPathRooted(wanted) ? wanted : System.IO.Path.Combine(gameFolder, wanted);
-                            string usual = Kingmaker.Game.Instance.SaveManager.SavePath;
-                            _bridge.Log("Save folder: " + _bridge.UseSaveFolder(folder, usual));
-                        }
+                        string usual = Kingmaker.Game.Instance.SaveManager.SavePath;
+                        _bridge.Log("Save folder: " + _bridge.UseSaveFolder(folder, usual, Pairtag.MaySeedFromUsual(pair)));
                     }
                 }
                 catch (Exception ex) { _bridge.Log("Could not switch the save folder: " + ex.Message); }
@@ -2640,7 +2651,7 @@ namespace KingmakerCoop
         {
             try
             {
-                if (!__instance.SaveEachRound) return true;   // nothing is rolled then
+                if (!__instance.SaveEachRound) { GameBridge.RoundsaveRule.Asked++; return true; }   // nothing is rolled then
                 var owner = __instance.Owner;
                 return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.StatusCondition, true, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
             }
