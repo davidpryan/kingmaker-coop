@@ -732,6 +732,17 @@ static class BotTest
                     leftOpen.Add(name + ": '" + lines[i] + "' is not followed by 'retry <s> C expect-with-host'");
             }
         }
+        // soak 2026-12-08 (PC): "H need talker 200" read 200 as a party member ("no party member '200'"); the radius is
+        // fixed in the game part, the word after the kind names the member to look around
+        var needBad = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+            foreach (string l in File.ReadAllLines(f).Select(x => x.Trim()))
+            {
+                string[] w = l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                int n;
+                if (w.Length > 3 && w[0] == "H" && w[1] == "need" && w[2] != "trip" && int.TryParse(w[3], out n) && n > 9) needBad.Add(Path.GetFileNameWithoutExtension(f) + ": '" + l + "'");
+            }
+        Check(needBad.Count == 0, "'H need <kind> <member>' names a party member, not a radius" + (needBad.Count > 0 ? "; found: " + string.Join(", ", needBad.ToArray()) : ""));
         Check(leftOpen.Count == 0, "#323: scenarios put back what they open or change with 'always' lines, and wait for a travel with a condition" + (leftOpen.Count > 0 ? "; found: " + string.Join(", ", leftOpen.ToArray()) : ""));
         var open = NoScenarioYet.Where(kv => FeatureSwitches.Find(kv.Key) != null).ToList();
         Console.WriteLine("      #54: " + open.Count + " of " + FeatureSwitches.All.Count(s => !s.OptIn) + " feature switches have no scenario yet: " + string.Join("; ", open.Select(kv => kv.Key + " (" + kv.Value + ")").ToArray()));

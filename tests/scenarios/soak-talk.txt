@@ -1,0 +1,42 @@
+# Scenario: soak-talk - a soak cycle for a table of four (docs/soak.md, "Cycles"; switch "dlgspeaker", N-PLAYER section
+#   5.1): C2's character starts a conversation, so C2 picks the answers; C1 and C3 only suggest. n-dialog is the same with
+#   C1 starting; a cycle list with both lets two different players lead.
+# players: 4
+# features: dlgspeaker, dlgcross, summonids
+# Needs: a table of four (autotest/table.txt "size 4"), the soak preamble's owners (a member each for C1, C2, C3), any
+#   area outside combat; the merchant is spawned as in n-dialog (a plain click conversation, no story effect).
+# Passing: every step PASS. C2 is the speaker on every copy; C1's and C3's answers are suggestions (the host counts 2);
+#   C2's answer moves the cue on every copy; the host ends it. Never run in the game (written 2026-12-08).
+H feature dlgspeaker on
+H pick p2 any owned C2
+wait 2
+H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near {p2} dist 5 neutral
+wait 4
+H need talker {p2}
+C2 talk {p2}
+wait 15
+H dialog-state
+H dlgspeaker expect other
+C2 dlgspeaker expect me
+C1 dlgspeaker expect other
+C3 dlgspeaker expect other
+C1 answer 0 if-open
+C3 answer 0 if-open
+wait 4
+H dlgspeaker suggested 2
+H dialog-state
+C2 dialog-state
+expect-same cue
+C2 answer 0 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+H end-dialog
+wait 3
+expect-instep 30
+always H end-dialog
+always H close-trade
+always C* close-trade
+always wait 2
+always H cleanup

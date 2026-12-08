@@ -17,7 +17,7 @@ H assign {p2} C2
 wait 3
 H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near {p1} dist 5 neutral
 wait 4
-H need talker 200
+H need talker {p1}
 C1 talk {p1}
 wait 15
 H dialog-state

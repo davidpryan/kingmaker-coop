@@ -1,0 +1,21 @@
+# Scenario: soak-saveload - a soak cycle (docs/soak.md, "Cycles"): a save for everyone, the game's own quicksave while a
+#   joined player moves, then the host loads the newest co-op save: every copy of the table must follow the host's load
+#   and be in step afterwards.
+# features: savehold, pauseload
+# Needs: a save outside combat (the soak's "Coop soak" save). Lasting state: one more co-op save and one more quicksave in
+#   the host's test save folder per cycle (the soak's start rule still picks the "Coop soak" save by its name).
+# Passing: every step PASS; each joined copy loads the host's save after "handoff" and again after the host's own load
+#   ("load-latest" loads the newest Coop_sync save, the one the handoff just made). Never run in the game (written 2026-12-08).
+H pick mover 0|any owned C1
+H handoff
+wait 45
+expect-instep 90
+H game-save quick 2
+C1 move {mover} 2 0
+wait 8
+retry 60 H game-save-report
+expect-instep 45
+H load-latest
+wait 20
+retry 180 C expect-with-host
+expect-instep 120
