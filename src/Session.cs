@@ -1633,6 +1633,9 @@ namespace KingmakerCoop
         // reconnect (the host forgets a player who leaves; a joined copy removes its kept copy when its session ends or
         // it joins again), different copies among the recipients, a save that is not a readable zip, or parts that would
         // save less than a tenth. Players are named by id only (#79).
+        // U2 (sweep F): a joined copy keeps its last Savebases.Keep saves and names them all; the host builds the parts
+        // against the newest save every recipient keeps, so a save sent to one player alone does not cost the next
+        // hand-over to all its parts (src/Savebases.cs).
 
         public const string PartsHaveTopic = "savedelta.have", PartsMissTopic = "savedelta.miss";
         /// <summary>Joined copy: the folder for the kept copy of the host's last save (the game layer sets it to the mod's
@@ -1640,11 +1643,14 @@ namespace KingmakerCoop
         public string SaveBaseFolder;
         public const string SaveBaseFile = "kept-host-save.bin";
 
-        sealed class PartsKnown { public byte[] Sha; public List<ZipEntryInfo> Dir; }
+        sealed class PartsKnown { public byte[] Sha; public List<ZipEntryInfo> Dir; public long Seq; }   // Seq: the order the host sent them (U2)
         /// <summary>Host: the save last sent to each player, whole or in parts (player id -&gt; hash and directory).</summary>
         readonly Dictionary<int, PartsKnown> _partsSentTo = new Dictionary<int, PartsKnown>();
-        /// <summary>Host: the save each player confirmed it keeps (one of _partsSentTo's).</summary>
-        readonly Dictionary<int, PartsKnown> _partsBaseOf = new Dictionary<int, PartsKnown>();
+        /// <summary>Host: the saves each player confirmed it keeps (U2: up to Savebases.Keep, any of those sent to it).</summary>
+        readonly Dictionary<int, List<PartsKnown>> _partsBaseOf = new Dictionary<int, List<PartsKnown>>();
+        /// <summary>Host (U2): the saves last sent to each player with a known hash, oldest first; a "have" is checked against them.</summary>
+        readonly Dictionary<int, List<PartsKnown>> _partsSentHist = new Dictionary<int, List<PartsKnown>>();
+        long _partsSeq;
         /// <summary>Host: players whose rebuild failed while another save was still going out; sent the whole save after it.</summary>
         readonly HashSet<int> _partsResend = new HashSet<int>();
         string _partsLastPath;
@@ -1673,20 +1679,33 @@ namespace KingmakerCoop
         void PartsReset()
         {
             StoreDrop();   // design stage 5: a save still being stored is let go before the kept copy is removed
-            _partsSentTo.Clear(); _partsBaseOf.Clear(); _partsResend.Clear(); _partsLastPath = null; _partsHaveSent = false;
+            _partsSentTo.Clear(); _partsBaseOf.Clear(); _partsSentHist.Clear(); _partsResend.Clear(); _partsLastPath = null; _partsHaveSent = false;
             PartsSends = PartsFallbacks = PartsMisses = PartsRebuilt = PartsRebuildMisses = 0; PartsBytesSent = PartsBytesSaved = 0;
             LastPartsNote = ""; LastReceivedAsParts = false;
             DeletePartsBase();
         }
 
-        byte[] _partsBaseSha;   // joined copy: SHA-256 of the kept copy as it was stored (not read again before a rebuild)
+        // joined copy: SHA-256 of each kept copy as it was stored (not read again before a rebuild), newest first (U2:
+        // up to Savebases.Keep; the newest is PartsBasePath, older ones are named by their hash)
+        List<byte[]> _partsBaseShas = new List<byte[]>();
+        /// <summary>Joined copy (U2): how many earlier host saves are kept for parts.</summary>
+        public int PartsBasesKept { get { return _partsBaseShas.Count; } }
+
+        /// <summary>Joined copy: the kept save a parts file was built against (by the hash at its head), or the newest
+        /// one when none matches (the rebuild then says why it cannot be used).</summary>
+        string PartsBaseFor(string partsFile, out byte[] sha)
+        {
+            string p = Savebases.Find(SaveBaseFolder, SaveBaseFile, _partsBaseShas, Savebases.PartsBaseOfFile(partsFile), out sha);
+            if (p != null) return p;
+            sha = _partsBaseShas.Count > 0 ? _partsBaseShas[0] : null;
+            return PartsBasePath;
+        }
 
         void DeletePartsBase()
         {
-            _partsBaseSha = null;
-            string p = PartsBasePath;
-            if (p == null) return;
-            foreach (string f in new[] { p, p + ".tmp" })
+            _partsBaseShas = new List<byte[]>();
+            if (PartsBasePath == null) return;
+            foreach (string f in Savebases.AllFiles(SaveBaseFolder, SaveBaseFile))
             {
                 try { if (File.Exists(f)) File.Delete(f); }
                 catch (Exception ex) { _game.Log("Co-op: save parts: the kept copy could not be removed (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"); }
@@ -1705,7 +1724,7 @@ namespace KingmakerCoop
             _partsLastPath = path;
             if (size > SaveDelta.MaxDeltaFileBytes)
             {
-                foreach (int id in to) _partsSentTo.Remove(id);
+                foreach (int id in to) { _partsSentTo.Remove(id); PartsSentNote(id, null); }
                 return PartsWhole(source, size, to, "the save is larger than " + (SaveDelta.MaxDeltaFileBytes >> 20) + " MB", out line);
             }
             PartsJob j = PartsChoose(source, size, path, to);
@@ -1729,13 +1748,16 @@ namespace KingmakerCoop
         {
             _partsLastPath = path;
             var j = new PartsJob { Source = source, Size = size, Path = path, To = new List<int>(to) };
+            var sets = new List<List<PartsKnown>>();
             foreach (int id in to)
             {
-                PartsKnown b;
-                if (!_partsBaseOf.TryGetValue(id, out b)) { j.Why = "player " + id + " keeps no earlier save the host knows of (new, back after a reconnect, or not confirmed)"; break; }
-                if (j.Basis == null) j.Basis = b;
-                else if (!b.Sha.SequenceEqual(j.Basis.Sha)) { j.Why = "the players keep different earlier saves"; break; }
+                List<PartsKnown> b;
+                if (!_partsBaseOf.TryGetValue(id, out b) || b.Count == 0) { j.Why = "player " + id + " keeps no earlier save the host knows of (new, back after a reconnect, or not confirmed)"; return j; }
+                sets.Add(b);
             }
+            // U2: the newest earlier save every recipient keeps (each keeps up to Savebases.Keep), not only the last one
+            j.Basis = Savebases.NewestCommon(sets, k => SaveDelta.Hex(k.Sha), k => k.Seq);
+            if (j.Basis == null) j.Why = "the players keep different earlier saves";
             return j;
         }
 
@@ -1776,12 +1798,13 @@ namespace KingmakerCoop
             List<int> to = j.To;
             if (j.ReadError != null)
             {
-                foreach (int id in to) _partsSentTo.Remove(id);
+                foreach (int id in to) { _partsSentTo.Remove(id); PartsSentNote(id, null); }
                 try { j.Source.Position = 0; } catch (Exception) { }
                 return PartsWhole(j.Source, j.Size, to, "the file could not be read whole (" + HidePaths(j.ReadError.Message ?? j.ReadError.GetType().Name) + ")", out line);
             }
             j.Source.Dispose();
-            foreach (int id in to) _partsSentTo[id] = j.Known;
+            j.Known.Seq = ++_partsSeq;
+            foreach (int id in to) { _partsSentTo[id] = j.Known; PartsSentNote(id, j.Known); }
             if (j.Payload == null) return PartsWhole(new MemoryStream(j.Bytes, false), j.Size, to, j.Why, out line);
             long size = j.Size; byte[] payload = j.Payload; SaveDelta.PartsStats st = j.Stats;
             PartsSends++;
@@ -1805,16 +1828,35 @@ namespace KingmakerCoop
         /// <summary>Host: a joined copy says which save it keeps (its SHA-256; "" none).</summary>
         void NotePartsHave(PlayerInfo player, Dictionary<string, string> v)
         {
-            string sha; PartsKnown sent;
 #if COOP_MUT
-            if (Mut.On("savedelta_have_unchecked") && v != null && v.ContainsKey("sha") && _partsSentTo.TryGetValue(player.Id, out sent)) { _partsBaseOf[player.Id] = sent; return; }   // twin: any answer counts as the save sent
+            PartsKnown sent;
+            if (Mut.On("savedelta_have_unchecked") && v != null && v.ContainsKey("sha") && _partsSentTo.TryGetValue(player.Id, out sent)) { _partsBaseOf[player.Id] = new List<PartsKnown> { sent }; return; }   // twin: any answer counts as the save sent
 #endif
-            if (v == null || !v.TryGetValue("sha", out sha) || string.IsNullOrEmpty(sha) || !_partsSentTo.TryGetValue(player.Id, out sent) || SaveDelta.Hex(sent.Sha) != sha)
-            {
-                _partsBaseOf.Remove(player.Id);
-                return;
-            }
-            _partsBaseOf[player.Id] = sent;
+            // U2: "shas" names every save the joined copy keeps, newest first; an older build says only "sha" (its one copy).
+            // Only saves this host sent to this player count; "" (or none known) takes the player's bases back.
+            List<PartsKnown> hist;
+            var kept = new List<PartsKnown>();
+            if (_partsSentHist.TryGetValue(player.Id, out hist))
+                foreach (string h in Savebases.ParseHave(v))
+                {
+                    PartsKnown k = hist.LastOrDefault(x => SaveDelta.Hex(x.Sha) == h);
+                    if (k != null && !kept.Contains(k)) kept.Add(k);
+                }
+            if (kept.Count == 0) { _partsBaseOf.Remove(player.Id); return; }
+            _partsBaseOf[player.Id] = kept;
+        }
+
+        /// <summary>Host (U2): a save goes to this player (null: one whose hash is not known). It is remembered for the
+        /// player's next "have", and the player's oldest kept save stops counting, as the joined copy drops it to make room.</summary>
+        void PartsSentNote(int id, PartsKnown known)
+        {
+            List<PartsKnown> b;
+            if (_partsBaseOf.TryGetValue(id, out b)) _partsBaseOf[id] = Savebases.BeforePush(b, k => k.Seq);
+            if (known == null) return;
+            List<PartsKnown> hist;
+            if (!_partsSentHist.TryGetValue(id, out hist)) _partsSentHist[id] = hist = new List<PartsKnown>();
+            hist.Add(known);
+            if (hist.Count > Savebases.MaxReported) hist.RemoveAt(0);
         }
 
         /// <summary>Host: a joined copy could not rebuild the save from its parts: it gets that save whole.</summary>
@@ -1846,12 +1888,13 @@ namespace KingmakerCoop
         byte[] RebuildFromParts(string partsFile, out string why, out byte[] fullSha)
         {
             fullSha = null;
-            string basePath = PartsBasePath;
+            byte[] baseSha;
+            string basePath = PartsBaseFor(partsFile, out baseSha);   // U2: one of the saves kept here
             if (basePath == null || !File.Exists(basePath)) { why = "no copy of the last save is kept here"; return null; }
             byte[] payload, kept;
             try { payload = File.ReadAllBytes(partsFile); kept = File.ReadAllBytes(basePath); }
             catch (Exception ex) { why = "could not read the parts or the kept copy (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"; return null; }
-            return SaveDelta.Rebuild(payload, kept, _partsBaseSha, Protocol.MaxSaveBytes, out why, out fullSha);   // the kept copy's hash is the one remembered when it was stored
+            return SaveDelta.Rebuild(payload, kept, baseSha, Protocol.MaxSaveBytes, out why, out fullSha);   // the kept copy's hash is the one remembered when it was stored
         }
 
         /// <summary>Joined copy: the parts could not be used. Nothing is stored or loaded; the host is asked for the whole save.</summary>
@@ -1877,35 +1920,33 @@ namespace KingmakerCoop
                 try
                 {
                     byte[] bytes = known ?? File.ReadAllBytes(stored);   // a save rebuilt from parts is in memory already
-                    Directory.CreateDirectory(SaveBaseFolder);
-                    File.WriteAllBytes(basePath + ".tmp", bytes);
-                    if (File.Exists(basePath)) File.Delete(basePath);
-                    File.Move(basePath + ".tmp", basePath);
                     byte[] shaBytes = knownSha != null && knownSha.Length == SaveDelta.HashBytes ? knownSha : SaveDelta.Sha256(bytes);
-                    sha = SaveDelta.Hex(shaBytes);
-                    _partsBaseSha = shaBytes;
+                    _partsBaseShas = Savebases.Push(SaveBaseFolder, SaveBaseFile, bytes, shaBytes, _partsBaseShas);   // U2: the earlier ones stay too
+                    sha = "kept";
                 }
                 catch (Exception ex) { sha = ""; DeletePartsBase(); _game.Log("Co-op: save parts: no copy of the host's save could be kept here (" + HidePaths(ex.Message ?? ex.GetType().Name) + "); the next save comes whole"); }
             }
             else DeletePartsBase();
-            PartsHaveSay(sha);
+            PartsHaveSay(sha == "" ? new List<byte[]>() : _partsBaseShas);
         }
 
         /// <summary>Joined copy: the worker kept the copy (or could not): remember its hash and tell the host, as KeepPartsBase does.</summary>
-        void KeptAnnounce(bool kept, byte[] shaBytes, Exception error)
+        void KeptAnnounce(bool kept, List<byte[]> keptShas, Exception error)
         {
-            string sha = "";
             if (!kept) DeletePartsBase();
-            else if (error != null || shaBytes == null) { DeletePartsBase(); _game.Log("Co-op: save parts: no copy of the host's save could be kept here (" + HidePaths(error != null ? error.Message ?? error.GetType().Name : "no hash") + "); the next save comes whole"); }
-            else { sha = SaveDelta.Hex(shaBytes); _partsBaseSha = shaBytes; }
-            PartsHaveSay(sha);
+            else if (error != null || keptShas == null || keptShas.Count == 0) { DeletePartsBase(); _game.Log("Co-op: save parts: no copy of the host's save could be kept here (" + HidePaths(error != null ? error.Message ?? error.GetType().Name : "no hash") + "); the next save comes whole"); }
+            else _partsBaseShas = keptShas;
+            PartsHaveSay(_partsBaseShas);
         }
 
-        void PartsHaveSay(string sha)
+        /// <summary>Joined copy: tell the host which saves are kept here (U2: all of them, newest first; none takes it back).</summary>
+        void PartsHaveSay(List<byte[]> kept)
         {
+            Dictionary<string, string> v = Savebases.HaveValues(kept);
+            string sha = v[Savebases.ShaKey];
             if (sha == "" && !_partsHaveSent) return;   // nothing was said before: nothing to take back
             _partsHaveSent = sha != "";
-            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = PartsHaveTopic, Values = new Dictionary<string, string> { { "sha", sha } } }));
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = PartsHaveTopic, Values = v }));
         }
 
         /// <summary>Bot "save-delta": the counters on either copy.</summary>
@@ -2866,8 +2907,9 @@ namespace KingmakerCoop
         {
             public long Stored; public string File, Target; public bool Parts, Keep;
             public string BasePath; public byte[] BaseSha; public long Max;
+            public string Folder; public List<byte[]> Had;            // U2: the kept saves before this one
             public byte[] Full, FullSha; public string Why;           // parts: the rebuilt save, or why not
-            public byte[] KeptSha; public Exception KeepError;        // the kept copy's hash, or why it could not be kept
+            public List<byte[]> KeptShas; public Exception KeepError; // the kept copies' hashes, newest first, or why it could not be kept
         }
         SaveWorker.Job _storePrep;
         StoreJob _storeJob;
@@ -2879,7 +2921,8 @@ namespace KingmakerCoop
 
         bool StoreLater(long stored, string temp, string target, bool asParts)
         {
-            string basePath = PartsBasePath;
+            byte[] baseSha = null;
+            string basePath = asParts ? PartsBaseFor(temp, out baseSha) : PartsBasePath;   // U2: the kept save the parts were made against
             bool keep = basePath != null && FeatureSwitches.On(FeatureSwitches.SaveParts);
             if (!FeatureSwitches.On(FeatureSwitches.SaveWorkerSwitch) || !(asParts || keep)) return false;
             long big = stored;
@@ -2888,7 +2931,7 @@ namespace KingmakerCoop
             string work = temp + ".store";
             if (File.Exists(work)) File.Delete(work);
             File.Move(temp, work);
-            var sj = new StoreJob { Stored = stored, File = work, Target = target, Parts = asParts, Keep = keep, BasePath = basePath, BaseSha = _partsBaseSha, Max = Protocol.MaxSaveBytes };
+            var sj = new StoreJob { Stored = stored, File = work, Target = target, Parts = asParts, Keep = keep, BasePath = basePath, BaseSha = baseSha, Max = Protocol.MaxSaveBytes, Folder = SaveBaseFolder, Had = new List<byte[]>(_partsBaseShas) };
             _storeJob = sj;
             _storePrep = _saveWorker.Start("store", () => StoreCompute(sj));
             SaveNotice = "Storing the host's save...";
@@ -2916,11 +2959,8 @@ namespace KingmakerCoop
                 try
                 {
                     if (bytes == null) bytes = File.ReadAllBytes(j.File);
-                    Directory.CreateDirectory(Path.GetDirectoryName(j.BasePath));
-                    File.WriteAllBytes(j.BasePath + ".tmp", bytes);
-                    if (File.Exists(j.BasePath)) File.Delete(j.BasePath);
-                    File.Move(j.BasePath + ".tmp", j.BasePath);
-                    j.KeptSha = j.FullSha != null && j.FullSha.Length == SaveDelta.HashBytes ? j.FullSha : SaveDelta.Sha256(bytes);
+                    byte[] sha = j.FullSha != null && j.FullSha.Length == SaveDelta.HashBytes ? j.FullSha : SaveDelta.Sha256(bytes);
+                    j.KeptShas = Savebases.Push(j.Folder, SaveBaseFile, bytes, sha, j.Had);   // U2: the earlier ones stay too
                 }
                 catch (Exception ex) { j.KeepError = ex; }
             }
@@ -2940,7 +2980,7 @@ namespace KingmakerCoop
                 if (j.Parts && j.Full == null) { PartsMissed(j.File, j.Why); return; }
                 string rebuiltLine = j.Parts ? RebuiltLine(j.Full.Length, j.Stored) : null;
                 if (rebuiltLine != null) rebuiltLine += " (stored in " + ((long)job.Ms).ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms off the main thread)";
-                SaveStored(j.Stored, j.File, j.Target, rebuiltLine, () => KeptAnnounce(j.Keep, j.KeptSha, j.KeepError));
+                SaveStored(j.Stored, j.File, j.Target, rebuiltLine, () => KeptAnnounce(j.Keep, j.KeptShas, j.KeepError));
             }
             catch (Exception ex) { SaveStoreFailed(ex); }
         }
@@ -3190,6 +3230,8 @@ namespace KingmakerCoop
         }
 
         public void SendLatestSave() { SendLatestSave(null); }
+        /// <summary>Tests (U2): send the newest save to these players only, as a resync or a join save does.</summary>
+        public void SendLatestSaveToForTest(IEnumerable<int> only) { SendLatestSave(new HashSet<int>(only)); }
 
         void SendLatestSave(HashSet<int> only)
         {
@@ -7423,7 +7465,7 @@ namespace KingmakerCoop
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
             _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id);
             _savePartsHave.Remove(gone.Id);   // #25
-            _partsSentTo.Remove(gone.Id); _partsBaseOf.Remove(gone.Id);   // #25 step 2: a player back after this gets the whole save
+            _partsSentTo.Remove(gone.Id); _partsBaseOf.Remove(gone.Id); _partsSentHist.Remove(gone.Id);   // #25 step 2: a player back after this gets the whole save
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);
