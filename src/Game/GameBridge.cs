@@ -492,6 +492,8 @@ namespace KingmakerCoop
             CastcheckDigestKeys(d);   // info.party.<who>.res/slots/known: report only (thread "castcheck", #89)
             CombatcheckDigestKeys(d);   // info.areas, info.party.<who>.bufft/buffc/stealth: report only (thread "combatcheck", #368, #324, #216)
             NpccheckDigestKeys(d);   // info.npcs.out/side: other units hidden or switched sides, report only (game data scan row 5)
+            ZonecheckDigestKeys(d);   // info.zones.off: script zones switched off, report only (blueprint scan S4)
+            DialoghistDigestKeys(d);   // info.dialog.*: cues seen, answers chosen, report only (blueprint scan S5)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -1804,6 +1806,7 @@ namespace KingmakerCoop
             }
             MercNoteAnswer();   // #312: who chose this answer (a joined player through dialog.ask, else the host)
             v["answered"] = "1";   // a "dialog.answered" follows once the game has run it (see AfterDialogAnswer)
+            DlgactorAnswerBegins();   // switch "dlgactor": a Random speaker drawn in this answer goes with its marker
             Session.SendGame("dialog.answer", v);
             return true;
         }
@@ -2057,9 +2060,10 @@ namespace KingmakerCoop
                 TakeHostChecks();   // checks this answer leads to
                 _dialogAnswerPlayedAt = _dialogClock;   // #235: an end that follows waits for this answer to close the conversation itself
                 ApplyingRemote = true;
+                DlgactorPlayBegins(DlgactorFromMarkers(_dialogSteps.Where(x => x.Kind == "dialog.answered").Select(x => x.Values), Value(step.Values, "answer")));   // switch "dlgactor"
                 try { dialogs.SelectAnswer(answer, step.Values.ContainsKey("unit") ? FindUnit(step.Values["unit"]) : null); }
                 catch (Exception ex) { Log("Could not choose '" + answer.name + "' here: " + ex.Message); }
-                finally { ApplyingRemote = false; }
+                finally { ApplyingRemote = false; DlgactorPlayEnds(); }
                 return;
             }
 
@@ -2541,7 +2545,7 @@ namespace KingmakerCoop
             // lying in the area). That choice is the host's; tell the others why nothing happens yet.
             bool lootLeft = false;
             try { lootLeft = !best.SuppressLoot && Kingmaker.Utility.MassLootHelper.CanLootZone(); } catch (Exception) { }
-            Session.SendGame("exit.answer", new Dictionary<string, string> { { "result", result }, { "loot", lootLeft ? "1" : "0" } });
+            Session.SendGameTo(fromPlayer, "exit.answer", new Dictionary<string, string> { { "result", result }, { "loot", lootLeft ? "1" : "0" } });
         }
 #endif
 
@@ -2888,6 +2892,7 @@ namespace KingmakerCoop
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
+            { string d20 = D20ChanceBotAction(w, session); if (d20 != null) return d20; }   // blueprint scan 2026-12-08
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
             { string dlcimport = DlcimportBotAction(w, session); if (dlcimport != null) return dlcimport; }   // issue #374
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
@@ -2897,6 +2902,8 @@ namespace KingmakerCoop
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
             { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
+            { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
+            { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
@@ -3101,7 +3108,9 @@ namespace KingmakerCoop
             { string reward = RewardBotAction(w, session); if (reward != null) return reward; }   // thread "reward" (switch "rewardhost")
             { string botnewgame = BotNewgameAction(w); if (botnewgame != null) return botnewgame; }   // new game from the main menu (src/Newgame.cs)
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
+            { string autobackup = BotAutobackupAction(w, session); if (autobackup != null) return autobackup; }   // switch "autobackup": backup-now, backup-restore, backup-list
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
+            { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
             { string botcurse = BotcurseAction(w, session); if (botcurse != null) return botcurse; }   // botcurse: buff-apply, buff-drop, buff-list
@@ -3115,10 +3124,12 @@ namespace KingmakerCoop
             { string entities = BotEntities(w, session); if (entities != null) return entities; }   // entity table, step S1
             { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
             { string romance = BotRomance(w); if (romance != null) return romance; }   // risk #26
+            { string alignshift = BotAlignShift(w, session); if (alignshift != null) return alignshift; }   // part "alignshift": align-shift
             { string botstory = BotStory(w); if (botstory != null) return botstory; }   // part "botstory": align-print, flags-print
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
             { string botscene = BotsceneAction(w, session); if (botscene != null) return botscene; }   // thread "botscene" (#307, #314)
+            { string botmemory = BotMemory(w); if (botmemory != null) return botmemory; }   // part "botmemory": check-memory, project-list, soul-jar
             { string botchoice = BotChoice(w); if (botchoice != null) return botchoice; }   // part "botchoice": choice-print
             if (w[0] == "units")
             {
@@ -4191,6 +4202,17 @@ namespace KingmakerCoop
             return false;
         }
 
+        /// <summary>Hook, prefix on RestController.StartScripted(bool immediate): the story's FakePartyRest runs on every
+        /// copy and enters Rest mode without Start, so a joined copy would roll its own camp checks (hunting, cooking,
+        /// building, ambush). A non-immediate scripted rest is skipped on a joined copy; the host's camp.start/camp.end
+        /// and save carry the result. An immediate rest has no camp and is left alone. [IL] research/camp-rolls.md</summary>
+        public bool OnRestScripted(bool immediate)
+        {
+            if (immediate || ApplyingRemote || !IsWelcomedClient) return true;
+            Log("Scripted camp skipped here: the host camps for everyone");
+            return false;
+        }
+
         /// <summary>Hook, postfix on RestController.Start(CampPlaceView campPlace) (host).</summary>
         public void AfterRestStart(CampPlaceView campPlace)
         {
@@ -4335,6 +4357,7 @@ namespace KingmakerCoop
                 _wasRestMode = rest;
             }
             else if (Session == null || Session.Mode != SessionMode.Host) { _campOpen = false; _wasRestMode = false; }   // not left over for the next hosting
+            try { TriggerholdTick(); } catch (Exception ex) { Once("triggerhold-tick", "Co-op: holding area scripts failed: " + ex.Message); }   // random-encounter thread
             if (Session == null || Session.Mode != SessionMode.Client) HostCamping = false;
             if (_hostEndedAt.Count == 0 || Session == null || Session.Mode != SessionMode.Client) return;
             float now = Time.realtimeSinceStartup;

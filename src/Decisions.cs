@@ -28,7 +28,17 @@ namespace KingmakerCoop
         /// <summary>An item that has not fit into a frame's budget for this long is sent as a skip, so no copy waits for it.</summary>
         public const double MaxDelaySeconds = 1.0;
 
-        public const string Script = "script", DlgCheck = "dlgcheck", Pit = "pit", Confuse = "confuse", Trigger = "trigger";
+        public const string Script = "script", DlgCheck = "dlgcheck", Pit = "pit", Confuse = "confuse", Trigger = "trigger", D20Chance = "d20mod";
+
+        /// <summary>
+        /// Domains whose items are events the joined copy runs only from the host's word (script zones, health and item
+        /// triggers): a skip there loses the event's story actions on the joined copy for good, since it runs none of its
+        /// own. Such an item that waited past <see cref="MaxDelaySeconds"/> goes over the frame's budget instead of as a
+        /// skip (they are a few dozen bytes). Review 2026-12-08, finding 3.
+        /// </summary>
+        public static bool NeverSkipLate(string domain) { return domain == Trigger || domain == ZoneDomain; }
+        /// <summary>Script zones' domain (src/Zonesync.cs uses this one).</summary>
+        public const string ZoneDomain = "zone";
         /// <summary>
         /// Scripted rolls inside an area effect's round (src/Arearound.cs): the occurrence is not a count of runs but the
         /// area's round number, given by the call site (<see cref="DecisionHost.DecideAt"/>, <see cref="DecisionStore.AskAt"/>).
@@ -245,6 +255,10 @@ namespace KingmakerCoop
                 if (!x.Skip && used + b > budget && batch.Count > 0)
                 {
                     if (now - x.At < Decisions.MaxDelaySeconds) break;
+#if COOP_MUT
+                    if (!Mut.On("decide_event_skipped_late"))   // twin: a late zone or trigger event goes as a skip
+#endif
+                    if (Decisions.NeverSkipLate(x.Domain)) { used += b; batch.Add(x); continue; }   // an event: over budget rather than lost
                     x.Skip = true; x.Value = null; b = 0;
                 }
                 used += b;

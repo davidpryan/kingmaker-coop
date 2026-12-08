@@ -1,0 +1,30 @@
+# Scenario: backup-restore (switch "autobackup", host) - one step takes everybody back to the host's newest backup. The host makes
+#   a backup, the game clock is moved ahead (progress to lose), then "backup-restore" loads the backup on the host and the host's
+#   next co-op save is loaded by every joined player: all copies stand where the backup stood, in step.
+#   Four players: every connected player gets it from the same handoff; run this with the host and one joined copy on one Mac,
+#   the other players are the fake-game suite's (tests/AutobackupTest.cs, a host and two joined players).
+# features: autobackup
+# Needs: any save in an area, out of combat; both copies joined and in step. Not part of "all": it loads a save on both copies.
+# Not run in the game (written 2026-12-08 against the fake game). The first run only needs to show that the host loads the
+#   backup and the client follows with the host's next co-op save.
+# Passing: every step PASS. After the restore the host and the joined copy report the same story state (expect-same flags,
+#   quests) and expect-instep holds within 90 s; the client's log has exactly one "loading the host's save" for it.
+H feature autobackup on
+H backup-now chapter
+retry 30 H backup-list 1
+wait 5
+H clock-ahead 3600
+wait 10
+H quest-print
+C quest-print
+H choice-print flags
+C choice-print flags
+expect-same flags
+H backup-restore
+wait 20
+retry 120 C expect-with-host
+expect-instep 90
+H choice-print flags
+C choice-print flags
+expect-same flags
+H backup-list
