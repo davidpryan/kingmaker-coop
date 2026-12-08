@@ -102,6 +102,7 @@ static class BotTest
         ScenariosAndMetrics();
         ScenarioHeaders();
         SteamMode();
+        Tables();
         Console.WriteLine(failed == 0 ? "BOT ALL PASSED" : "BOT " + failed + " FAILED");
         return failed;
     }
@@ -882,6 +883,20 @@ static class BotTest
             Check(sk.Any(l => l.StartsWith("FAIL") && l.Contains("cannot read script line: soak: 15") && l.Contains(TestBot.SoakNotFirst)),
                 "run A: a soak line that is not run.txt's first line fails with the reason (" + string.Join(" | ", sk.Where(l => l.StartsWith("FAIL")).ToArray()) + ")");
 
+            // (a1b) review 2026-12-08: a switch a scenario changed is put back before the next scenario named in run.txt (and at
+            // the run's end), so an "always ... feature x off" no longer leaves a switch that is on by default off for every
+            // later scenario. Host lines only: both test copies share the one static FeatureSwitches.
+            bool glideWas = FeatureSwitches.Find("glide").On;
+            FeatureSwitches.Find("glide").On = true;
+            File.WriteAllText(Path.Combine(scen, "swoff.txt"), "H feature glide off\nH feature-expect glide off\nalways H feature glide off\n");
+            File.WriteAllText(Path.Combine(scen, "swafter.txt"), "H feature-expect glide on\n");
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "sw1\nscenarios: swoff, swafter\n");
+            runUntil(90, () => resultOf("sw1") != null);
+            string[] rs = resultOf("sw1") != null ? File.ReadAllLines(resultOf("sw1")) : new string[0];
+            Check(rs.Contains("SCENARIO swoff: 3 passed, 0 failed") && rs.Contains("SCENARIO swafter: 1 passed, 0 failed") && FeatureSwitches.Find("glide").On,
+                "a switch a scenario turned off is on again for the next scenario and after the run (" + string.Join(" | ", rs.Where(l => l.StartsWith("SCENARIO") || l.StartsWith("FAIL")).ToArray()) + ")");
+            FeatureSwitches.Find("glide").On = glideWas;
+
             // (a2) names, and steps with nothing to act on in this save
             Check(TestBot.FillNames("C expect-paused-by {host}", "Host bot", "Client bot") == "C expect-paused-by Host bot" && TestBot.FillNames("H say {client} {host} {other}", "A", "B") == "H say B A {other}"
                 && TestBot.FillNames("H x {client}", "A", null) == "H x {client}" && TestBot.FillNames("wait 3", "A", "B") == "wait 3", "{host} and {client} become the players' names; an unknown name or token stays");
@@ -967,6 +982,54 @@ static class BotTest
             TestBot.Port = savedPort; TestBot.ScenarioSettleSeconds = savedSettle;
         }
     }
+    /// <summary>
+    /// Tables (docs/design/N-PLAYER.md section 9): a host and two joined copies in one run (autotest/table.txt "size 3").
+    /// "C" is C1, "C2" the second joined copy, "C*" both; every joined copy answers expect-instep; C3 is skipped.
+    /// </summary>
+    static void Tables()
+    {
+        Check(TestBot.ParseTableSize(new[] { "size 3" }) == 3 && TestBot.ParseTableSize(new[] { "# a table", "4" }) == 4 && TestBot.ParseTableSize(new[] { "size 9" }) == 2 && TestBot.ParseTableSize(new string[0]) == 2, "tables: table.txt says the size, 2 to 4, else 2");
+        int l;
+        Check(TestBot.ClientRole("C", out l) && l == 1 && TestBot.ClientRole("C2", out l) && l == 2 && TestBot.ClientRole("C*", out l) && l == -1 && !TestBot.ClientRole("C4", out l) && !TestBot.ClientRole("H", out l), "tables: C is C1, C2 and C3 are letters, C* is every joined copy");
+        string st;
+        Check(TestBot.SplitStep("12@2", out st, out l) && st == "12" && l == 2 && TestBot.SplitStep("7", out st, out l) && st == "7" && l == 1 && !TestBot.SplitStep("7@x", out st, out l), "tables: an answer's step names its copy (\"12@2\"); none is C1");
+
+        Check(TestBot.CopyTag(@"D:\kc\copy-1") != TestBot.CopyTag(@"D:\kc\copy-2") && TestBot.CopyTag("/a/b/") == TestBot.CopyTag("/a/b") && TestBot.CopyTag("/a/b").Length == 4, "tables: each copy's bot joins under a name of its own, the same run after run (PC run: shared names lost a rejoin's characters)");
+        string folder = TestTemp.New("bottable");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        File.WriteAllText(Path.Combine(auto, "table.txt"), "size 3\n");
+        var g1 = new FakeGame("bottable-1"); var g2 = new FakeGame("bottable-2"); var g3 = new FakeGame("bottable-3");
+        var s1 = new Session(g1); var s2 = new Session(g2); var s3 = new Session(g3);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false; s3.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        var b3 = new TestBot(folder, null, s3, g3, 303);
+        g1.BotAnswer = w => w[0] == "who" ? "ok: copy two" : null;
+        g2.BotAnswer = w => w[0] == "who" ? "ok: copy two" : null;
+        g3.BotAnswer = w => w[0] == "who" ? "ok: copy three" : null;
+        Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
+        Action<double, Func<bool>> runUntil = (seconds, stop) =>
+        {
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s3.Update(0.25f); s2.Update(0.25f); s1.Update(0.25f); b3.Tick(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(8); }
+        };
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "t1\nC ident\nC2 ident2\nC* ping\nexpect-instep 30\nH who\nC* who\nexpect-same copy\nH assign 1 C2\nH owner-is 1 C2\nH pick x any owned C2\nH owner-is {x} C\nalways H assign {x} H\nC3 nothing-there\n");
+        runUntil(200, () => done("t1"));
+        string[] r = done("t1") ? File.ReadAllLines(Path.Combine(auto, "result-t1.txt")).Where(x => !x.StartsWith("METRICS")).ToArray() : new string[0];
+        Check(s1.Mode == SessionMode.Host && s2.Mode == SessionMode.Client && s3.Mode == SessionMode.Client && s1.PlayerCount == 3, "tables: the host and two joined copies play one run (" + s1.Mode + "/" + s2.Mode + "/" + s3.Mode + ", " + s1.PlayerCount + " players)");
+        FakeGame c1 = g2.BotDid.Contains("ident") ? g2 : g3, c2 = c1 == g2 ? g3 : g2;
+        Check(g2.BotDid.Count(d => d == "ident") + g3.BotDid.Count(d => d == "ident") == 1, "tables: a C line runs on C1 only (" + g2.BotDid.Count(d => d == "ident") + "/" + g3.BotDid.Count(d => d == "ident") + ")");
+        Check(c2.BotDid.Contains("ident2") && !c1.BotDid.Contains("ident2"), "tables: a C2 line runs on the other joined copy only");
+        Check(g2.BotDid.Contains("ping") && g3.BotDid.Contains("ping") && r.Count(x => x.StartsWith("PASS") && x.Contains("C* ping -> C")) == 2, "tables: C* runs on every joined copy and records each answer (" + string.Join(" | ", r.Where(x => x.Contains("ping")).ToArray()) + ")");
+        Check(r.Count(x => x.Contains("expect-instep 30 -> C")) == 2, "tables: every joined copy answers expect-instep (" + string.Join(" | ", r.Where(x => x.Contains("expect-instep")).ToArray()) + ")");
+        Check(r.Count(x => x.StartsWith("PASS") && x.Contains("expect-same copy")) == 1 && r.Count(x => x.StartsWith("FAIL") && x.Contains("expect-same copy") && x.Contains("'three'")) == 1, "tables: expect-same compares the host with every joined copy that answered the newest client step (" + string.Join(" | ", r.Where(x => x.Contains("expect-same")).ToArray()) + ")");
+        Check(r.Any(x => x.StartsWith("PASS") && x.Contains("H owner-is 1 C2")) && r.Any(x => x.StartsWith("PASS") && x.Contains("H pick x any owned C2")) && r.Any(x => x.StartsWith("PASS") && x.Contains("owner-is") && x.Contains(" C ->")), "tables: assign, owner-is and pick name a joined copy by letter; C still means any joined player in owner-is (" + string.Join(" | ", r.Where(x => x.Contains("owner") || x.Contains("pick")).ToArray()) + ")");
+        Check(r.Any(x => x.StartsWith("SKIP") && x.Contains("C3 nothing-there") && x.Contains("needs C3")), "tables: a line for a joined copy the table does not have is skipped");
+        Check(r.Length > 1 && r[1].StartsWith("TABLE 3 copies: C1 ") && r[1].Contains("; C2 "), "tables: the result names every joined copy's build (" + (r.Length > 1 ? r[1] : "no result; " + b1.Status) + ")");
+        s1.Stop(); s2.Stop(); s3.Stop();
+    }
 }
 
 /// <summary>The bot's Steam side over the fake Steam, as Main's BotSteam is over SteamGlue and SteamBackend.</summary>
@@ -1021,4 +1084,5 @@ class FakeBotSteam : IBotSteam
         _searching = false;
         return _hub.FindByHost(host, "TestMod");
     }
+
 }

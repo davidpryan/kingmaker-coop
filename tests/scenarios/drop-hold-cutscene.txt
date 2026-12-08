@@ -1,0 +1,35 @@
+# Scenario: drop-hold-cutscene - player 2's connection closes while a cutscene plays on the host. With "rejoinhold"
+#   neither side pauses for the scene; the client holds its orders, reconnects at once, and both are in step after
+#   the scene with no loading screen on the client.
+# features: rejoinhold, refusals
+# Shortcut: play-cutscene starts a cutscene out of its story place (see cutscene.txt's header: "pick" takes a short
+#   one that only moves, animates, waits, barks, locks the controls or moves the camera). With no playable cutscene
+#   in the area, play-cutscene answers "skip:" and the rest is skipped.
+# Needs: as cutscene.txt (any save outside combat in an area in the normal mode, the early Oleg's save). Both copies'
+#   test bots running.
+# Passing: every step PASS. The client is back within the hold and loaded nothing (rejoinhold-expect resumed,
+#   noload); the host's cutscene ends by itself; both are in step afterwards; the client's move after it runs.
+#   NEVER RUN IN THE GAME: written from cutscene.txt; steps may need adjusting.
+H pick mine Linzi|Tartuccio|any owned H
+H assign {mine} C
+wait 2
+H list-cutscenes
+H play-cutscene pick
+retry 10 H cutscene-state playing
+H rejoinhold-mark
+C rejoinhold-mark
+C soak-drop
+C rejoinhold-expect resumed
+C rejoinhold-expect noload
+H rejoinhold
+retry 90 H cutscene-state none
+wait 3
+C cutscene-state
+expect-instep 45
+C move {mine} 2 0
+wait 3
+expect-instep 30
+always H cutscene-stop all
+always C cutscene-stop all
+always H unpause
+always H assign {mine} {mine.owner}

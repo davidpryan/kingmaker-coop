@@ -7,7 +7,7 @@ namespace KingmakerCoop
     {
         /// <summary>The click hooks (src/Game/GameBridge.Clickhost.cs) belong to the switch "clickhost" (see OwnerPart).</summary>
         static readonly OwnerPart ClickhostOwners = new OwnerPart(FeatureSwitches.ClickHost, "src/Clickhost.cs")
-            .Patches("ClickhostClickPrefix", "ClickhostClickPostfix", "ClickhostTriggerPrefix", "ClickhostRestrictedPrefix")
+            .Patches("ClickhostClickPrefix", "ClickhostClickPostfix", "ClickhostTriggerPrefix", "ClickhostRestrictedPrefix", "ClickhostArrivalPrefix", "ClickhostArrivalPostfix")
             .Files("GameBridge.Clickhost.cs");
     }
 
@@ -36,8 +36,14 @@ namespace KingmakerCoop
     ///   IInteractionHandler call without opening a window there);
     /// - the camp fire (RestInteraction): unchanged, the camp part (RestInteractPrefix) already asks the host;
     /// - another player's character: not used here at all (one line); its player's click or the host's state counts.
-    /// Not a click (proximity, a script's OpenLootContainer, the relayed order of an Approach object, the bot's direct
-    /// Interact) is unchanged: those run on every copy that reaches them, as before.
+    /// Walk-up objects (Approach, 2026-12-08; a game run found all 34 chests of Old Sycamore are Approach and the
+    /// click rule above never engaged): the click becomes a UnitInteractWithObject order, relayed so the host's copy
+    /// of the character walks there and its game runs the whole Interact on arrival (lock, key, loot, triggers). On a
+    /// joined copy the same order arrives too (UnitInteractWithObject.OnAction calls Interact); there, see
+    /// <see cref="DecideArrival"/>: a loot container of this player's character opens here with its story triggers held
+    /// back and not sent (the host's arrival runs them, so they run once); any other use is left to the host's arrival.
+    /// Not a click and not an order's arrival (proximity, a script's OpenLootContainer, the bot's direct Interact) is
+    /// unchanged: those run on every copy that reaches them, as before.
     /// Unit interactions (ActionsOnClick, DialogOnClick, SpawnerInteraction* on units) are not map objects: they are
     /// reached only through UnitInteractWithUnit (a relayed order) or UnitsProximityController, so not here.
     /// </summary>
@@ -60,6 +66,25 @@ namespace KingmakerCoop
             HostTriggers,
             /// <summary>Not used here at all: another player's character.</summary>
             Refuse,
+            /// <summary>Walk-up arrival: not used here; the host's copy of the relayed order runs the whole use.</summary>
+            HostOrder,
+            /// <summary>Walk-up arrival of a loot container: used here (the loot window), its story triggers held back and
+            /// not sent, because the host's copy of the order runs them on its own arrival.</summary>
+            HoldTriggers,
+        }
+
+        /// <summary>
+        /// Where the use at the end of a walk-up order (UnitInteractWithObject arriving) goes on this copy. inOrder: inside
+        /// UnitInteractWithObject.OnAction for this user this frame; approach: InteractionType.Approach (a Direct use is
+        /// <see cref="Decide"/>'s); the rest as in <see cref="Decide"/>. Another player's character is left to the host
+        /// silently (it is not this player's action, and its player's own copy holds the window).
+        /// </summary>
+        public static Route DecideArrival(bool featureOn, bool joined, bool applyingRemote, bool inOrder, bool approach, bool rolls, bool party, bool mine, string componentType)
+        {
+            if (!featureOn || !joined || applyingRemote || !inOrder || !approach || rolls || !party) return Route.Local;
+            if (HasOwnPath(componentType)) return Route.Local;
+            if (IsLoot(componentType) && mine) return Route.HoldTriggers;
+            return Route.HostOrder;
         }
 
         /// <summary>Component types whose use shows a window to the player who clicked (the loot window).</summary>
@@ -117,6 +142,114 @@ namespace KingmakerCoop
         /// </summary>
         public static bool HostMayRunTriggers(string componentType) { return IsLoot(componentType); }
 
+        /// <summary>
+        /// Host, any "local.interact" request (a whole use or a loot container's triggers): why the user may not use
+        /// the object on the host's game now, or null. A character that is dead or unconscious on the host cannot use
+        /// anything there (the game never offers a click to such a unit); the joined copy only learns of the fall a
+        /// moment later (two agreeing snapshots, or the visible hold), and a click in that window must not pull a
+        /// lever, open a door or fire a chest's story triggers for a fallen character on the copy whose game counts.
+        /// </summary>
+        public static string HostRefusesUser(bool dead, bool conscious, string who)
+        {
+            if (dead) return (string.IsNullOrEmpty(who) ? "that character" : who) + " is dead in the host's game";
+            if (!conscious) return (string.IsNullOrEmpty(who) ? "that character" : who) + " is unconscious in the host's game";
+            return null;
+        }
+
+        // ---------------------------------------------------------------- walk-up fallback (review M9, 2026-12-08)
+
+        /// <summary>Host to every joined copy: its copy of a relayed walk-up order arrived and used the object (tag, user).</summary>
+        public const string ArrivedTopic = "clickhost.arrived";
+        /// <summary>In a "local.interact" request: "1" when it is the walk-up fallback (the host skips it if its own arrival ran meanwhile).</summary>
+        public const string FallbackField = "fallback";
+        /// <summary>How long a joined copy waits for the host's arrival (grown with the round trip: LagAllowance(FallbackSeconds, 2, FallbackMaxSeconds)).</summary>
+        public const double FallbackSeconds = 6, FallbackMaxSeconds = 15;
+        /// <summary>Host: a fallback request and its own arrival for the same object and user this close together are one use.</summary>
+        public const double DoubleUseSeconds = 30;
+
+        /// <summary>The fallback request: a whole use (<see cref="Route.HostOrder"/>) or the loot container's triggers (<see cref="Route.HoldTriggers"/>).</summary>
+        public static Dictionary<string, string> FallbackRequest(string tag, string hostUserId, Route route, bool restricted)
+        {
+            var v = Request(tag, hostUserId, route == Route.HoldTriggers ? Route.HostTriggers : Route.Host, restricted);
+            v[FallbackField] = "1";
+            return v;
+        }
+
+        /// <summary>Host: true when this use is the second of one (a fallback request after its own arrival ran, or its own arrival after a fallback request ran).</summary>
+        public static bool HostSkipsDouble(double otherAt, double now, double window = DoubleUseSeconds)
+        {
+            return otherAt > -1 && now - otherAt >= 0 && now - otherAt < window;
+        }
+
+        /// <summary>
+        /// Joined copy (review M9): a walk-up use left to the host's copy of the relayed order (<see cref="Route.HostOrder"/>,
+        /// or a loot container's held triggers, <see cref="Route.HoldTriggers"/>). If that order is cut short on the host
+        /// (a fight starts, the path is blocked, the unit falls), the use ran nowhere and nothing said so. Each watch ends
+        /// when the host says its arrival used the object (<see cref="ArrivedTopic"/>), when the object's state here changes
+        /// from what it was (a whole use: the host's "local.objects" came) or, after the wait, by sending the request the
+        /// click path uses ("local.interact"), once.
+        /// </summary>
+        public sealed class ArrivalWatch
+        {
+            public sealed class Item
+            {
+                public string Tag, User, What; public Route Route; public double Since; public string State; public bool Restricted;
+            }
+
+            readonly Dictionary<string, Item> _items = new Dictionary<string, Item>(StringComparer.Ordinal);
+            public int Count { get { return _items.Count; } }
+            /// <summary>Watches ended by the host's arrival or state / by the fallback request.</summary>
+            public int Arrivals, FellBack;
+            public const int Max = 16;
+
+            static string KeyOf(string tag, string user) { return (tag ?? "") + "|" + (user ?? ""); }
+
+            /// <summary>A walk-up use was left to the host here. stateBefore: the object's state now (null: unknown). False: not watched.</summary>
+            public bool Start(string tag, string user, string what, Route route, double now, string stateBefore, bool restricted = false)
+            {
+                if (string.IsNullOrEmpty(tag) || (route != Route.HostOrder && route != Route.HoldTriggers)) return false;
+                if (_items.Count >= Max && !_items.ContainsKey(KeyOf(tag, user))) return false;
+                _items[KeyOf(tag, user)] = new Item { Tag = tag, User = user, What = what, Route = route, Since = now, State = stateBefore, Restricted = restricted };
+                return true;
+            }
+
+            /// <summary>The host's arrival message. True when it ended a watch.</summary>
+            public bool Arrived(string tag, string user)
+            {
+                if (!_items.Remove(KeyOf(tag, user))) return false;
+                Arrivals++;
+                return true;
+            }
+
+            /// <summary>
+            /// The watches whose wait is up (removed; send each one's <see cref="FallbackRequest"/>). stateOf: the object's
+            /// state here now (null: not found); a whole use whose state changed ends as arrived.
+            /// </summary>
+            public List<Item> Due(double now, double wait, Func<string, string> stateOf)
+            {
+                var due = new List<Item>();
+                foreach (var kv in new List<KeyValuePair<string, Item>>(_items))
+                {
+                    Item it = kv.Value;
+                    if (it.Route == Route.HostOrder && it.State != null && stateOf != null)
+                    {
+                        string st = stateOf(it.Tag);
+                        if (st != null && st != it.State) { _items.Remove(kv.Key); Arrivals++; continue; }
+                    }
+#if COOP_MUT
+                    if (Mut.On("clickhost_no_fallback")) continue;
+#endif
+                    if (now - it.Since < wait) continue;
+                    _items.Remove(kv.Key);
+                    FellBack++;
+                    due.Add(it);
+                }
+                return due;
+            }
+
+            public void Clear() { _items.Clear(); }
+        }
+
         /// <summary>The joined player's log line for a use the host runs.</summary>
         public static string SayClient(Route route, string what, string who)
         {
@@ -124,6 +257,8 @@ namespace KingmakerCoop
             {
                 case Route.Host: return "Co-op: " + who + " uses '" + what + "': sent to the host, whose game runs it; its result follows here";
                 case Route.HostTriggers: return "Co-op: " + who + " opens '" + what + "' here; its story triggers run on the host";
+                case Route.HostOrder: return "Co-op: " + who + " reached '" + what + "': the host's game uses it (the order runs there too); its result follows here";
+                case Route.HoldTriggers: return "Co-op: " + who + " opens '" + what + "' here; its story triggers run on the host's arrival";
                 case Route.Refuse: return "Co-op: '" + what + "' was not used: " + who + " is another player's character (their click or the host's state counts)";
                 default: return "";
             }

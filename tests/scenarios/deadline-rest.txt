@@ -2,11 +2,11 @@
 #   not a bot shortcut, is what fails it. The joined copy runs no deadline of its own (switch "questclock") and must get the host's
 #   result by the state check. This is the "long rest across the deadline" variant that quest-deadline's header asks for.
 # features: questclock
-# Shortcuts: "objective-start any" and "objective-deadline <seconds>" (see quest-deadline), "camp-go 8" (8 hours = 28800 s), "rest-state".
+# Shortcuts: "objective-start Obj4_Heal" (Obj4_Heal, 8c3f030f43b127541902e7a760b30ed4, quest Quest_ThreeWishes, AutoFailDays=7, its fail only fails that quest's Finish objective; the argument is a name part, see quest-deadline) and "objective-deadline <seconds>" (see quest-deadline), "camp-go 8" (8 hours = 28800 s), "rest-state".
 # Needs: any save in the normal mode, an area where camping is allowed. Needs a "backup-save" first: IT FAILS A QUEST OBJECTIVE FOR
 #   GOOD on the host (in the worst case a game over): test copies only; the "always" line goes back to the backup.
 # Not part of "all".
-# Never run in the game (written 2026-12-07). "objective-start any" is GUESSED until a real build (see quest-deadline); where it
+# Never run in the game (written 2026-12-07). Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game. GiveObjective itself is GUESSED until a real build (see quest-deadline); where it
 #   answers SKIP the rest of this scenario is skipped and nothing was changed.
 # Passing: every step PASS or SKIP. "C quest-clock expect-fails 0" passes after the night (no deadline failed on the joined copy by
 #   itself); the host's quest-clock shows the fail; "expect-instep" passes after it; "expect-same day".
@@ -18,7 +18,7 @@ retry 300 H camp-area
 retry 120 C expect-with-host
 expect-instep 120
 H unpause
-H objective-start any
+H objective-start Obj4_Heal
 expect-instep 90
 H objective-deadline 7200
 C objective-deadline 7200

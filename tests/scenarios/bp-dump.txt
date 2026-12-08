@@ -1,0 +1,13 @@
+# Scenario: bp-dump - writes blueprint contents (fields, components, references) to text files with the game's own
+#   loader, for the questions that need the data and not only the names (docs/bpdump.md): DLC enable days, the
+#   chapter 7 curse, which units and scenes belong to an area, the flags a story point sets.
+# Needs: a copy of the game with the test bot on; any save or the main menu (the blueprints are loaded at start).
+#   Reads only; changes nothing in the game. Output: <mod folder>/bpdump/*.jsonl and types.tsv (docs/bpdump.md).
+# Passing: every step answers "ok: N blueprint(s) ...". An answer with "0 blueprint(s)" means the type or name word
+#   matched nothing (read types.tsv for the real class names and change the word). Nothing here has run in the game.
+H bp-types types.tsv
+H bp-dump flags.jsonl type UnlockableFlag max 20000 depth 4
+# No blueprint class is named Dlc (types.tsv, 2.1.7b): the DLC settings are DlcSettings inside BlueprintRoot.
+H bp-dump dlc.jsonl guid 2d77316c72b9ed44f888ceefc2a131f6 depth 8
+H bp-dump areas.jsonl type Area max 5000 depth 8
+H bp-dump curse.jsonl name Curse|Miss|Doom max 500 depth 8
