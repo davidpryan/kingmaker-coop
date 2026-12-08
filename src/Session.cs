@@ -1303,7 +1303,7 @@ namespace KingmakerCoop
                 {
                     for (int n = 0; n < 8 && _saveQueue.Count > 0; n++)
                     {
-                        long waiting = BulkQueued();
+                        long waiting = SaveRecipientsBulkQueued();   // n-edge C1: only the save's own recipients pace it
                         if (waiting > 0 && waiting + NextSavePieceBytes() > MaxBulkQueuedBytes) break;
                         ToSaveRecipients(NextSavePiece(), true);
                     }
@@ -2904,7 +2904,26 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host only: send the most recently written save file to every joined player.</summary>
-        public void SendLatestSave()
+        /// <summary>Host (n-edge B1): who the save that ends a hand-over is for. When it was asked only for players
+        /// joining from elsewhere (the menu, another area, a rejoin after a crash): those players plus anyone else still
+        /// waiting for a save (joining, an urgent ask), so the players who are in step do not load it. Otherwise null
+        /// (everyone), as before.</summary>
+        HashSet<int> HandoffRecipients()
+        {
+            if (_handoffForAll || _handoffFor.Count == 0) return null;
+            // Only when every player it was asked for is joining from elsewhere. A state check's ask (a story change)
+            // keeps going to everyone: the others are usually out of step too, and a copy that opted out of automatic
+            // loading still gets the save to load by hand.
+            if (!_handoffFor.All(id => _joining.Contains(id))) return null;
+            var to = new HashSet<int>();
+            foreach (PlayerInfo p in _connToPlayer.Values)
+                if (_handoffFor.Contains(p.Id) || _joining.Contains(p.Id) || _needSave.Contains(p.Id)) to.Add(p.Id);
+            return to.Count == 0 ? null : to;
+        }
+
+        public void SendLatestSave() { SendLatestSave(null); }
+
+        void SendLatestSave(HashSet<int> only)
         {
             if (Mode != SessionMode.Host) return;
             if (_connToPlayer.Count == 0) { SaveNotice = "Nobody has joined yet."; return; }
@@ -2916,7 +2935,7 @@ namespace KingmakerCoop
                     ? dir.GetFiles("*.zks").Where(f => f.Name != ReceivedSaveFile).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()
                     : null;
                 if (newest == null) { SaveNotice = "No save files found in " + _game.SaveFolder; return; }
-                SendSaveFile(newest);
+                SendSaveFile(newest, only);
             }
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
         }
@@ -4331,7 +4350,7 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (!Mut.On("held_no_cap"))   // twin: no limit on held orders
 #endif
-            if (_heldWhileSaving.Count >= HoldWhileSavingMax)
+            if (_heldWhileSaving.Count(h => h.PlayerId == player.Id) >= HoldWhileSavingMax)   // n-edge A2: per player, so one busy player cannot crowd out the others
             {
                 ep[2]++; HeldDropped++;
                 RefuseHeld(player.Id, m, "too many orders while the host was saving");
@@ -4703,6 +4722,19 @@ namespace KingmakerCoop
             return most;
         }
 
+        /// <summary>Host: the most bulk bytes waiting for any one recipient of the save being sent (n-edge C1: another
+        /// player's busy lane must not hold a newcomer's save).</summary>
+        long SaveRecipientsBulkQueued()
+        {
+            var lanes = _net as ISendLanes;
+            if (lanes == null) return 0;
+            if (Mode == SessionMode.Client) return BulkQueued();
+            long most = 0;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+                if (_saveFor == null || _saveFor.Contains(kv.Value.Id)) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
+            return most;
+        }
+
         void SendBulkTo(int conn, byte[] data)
         {
             var lanes = _net as ISendLanes;
@@ -4812,7 +4844,10 @@ namespace KingmakerCoop
         void SyncBelongingsTick()
         {
             if (!SyncBelongings || !_game.InGame) return;
-            if (Mode == SessionMode.Client && (!_welcomed || AreaMismatch)) return;
+            if (Mode == SessionMode.Client && !_welcomed) return;
+            // n-edge E1: what this copy picks up in another area than the host's is not a pick-up from the host's area.
+            // Forget the totals, so coming back without a save (the follow path, a quiet return) reports nothing.
+            if (Mode == SessionMode.Client && AreaMismatch) { _prevLocal = null; return; }
 
             SyncEquipment();
 
@@ -5158,7 +5193,7 @@ namespace KingmakerCoop
                     _handoffRefusedSince = -1;
                     _game.Log("Cannot save now (" + _handoffReason + "); sending an existing save so the newcomer need not wait");
                     SendFallbackSave();
-                    if (_travelDue) { _handoff = Handoff.Settling; _handoffTimer = 0; }   // #187: the travel save is still owed to the others
+                    if (_travelDue || _handoffForAll) { _handoff = Handoff.Settling; _handoffTimer = 0; }   // #187: the travel save is still owed to the others; n-edge B2: so is any save for everyone (camp, hire, a loaded save)
                     _digestUrgent = true;
                 }
                 else
@@ -5177,7 +5212,7 @@ namespace KingmakerCoop
                 {
                     _handoff = Handoff.Idle;
                     RecoverSaveFinished();
-                    SendLatestSave();
+                    SendLatestSave(HandoffRecipients());   // n-edge B1: a save made for a newcomer goes to them, not to everyone
                 }
                 else if (_handoffTimer > HandoffSaveTimeout)
                 {

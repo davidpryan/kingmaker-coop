@@ -1,0 +1,23 @@
+## 2026-12-08 — edge cases with three or four players: sweep and five fixes
+
+Six read-only sweeps of main + PRs 683, 695, 700 (simultaneous actions and ordering; drops, host leaving, seats and
+stand-ins; bandwidth and slow loaders; conversations and group decisions; split parties and loot; the rule files
+N-PLAYER.md 8.4 had only grepped). About 55 findings, none crash-class, ranked with severity and confidence in
+`docs/risks/n-player-edge-cases.md`, with corrections to N-PLAYER.md section 8 and merged architecture suggestions.
+
+Fixed here (game-free, `src/Session.cs`), each with a check in the new `NedgeTest` that failed before the fix
+(7 of 15 checks fail on main). Whole suite 6803 ok, 0 failed (`tools/test-quiet.sh`); `tools/build-mcs.sh` against the 2.1.7b libraries: `coretypes: ok`:
+
+- E1: a joined copy in another area than the host forgets its pick-up totals, so things it looted there are not taken
+  from the host's area when it comes back without a save.
+- A2: the cap on orders held while the host saves counts per player.
+- B1: the save that ends a hand-over asked only for players joining from elsewhere goes to them and anyone else
+  waiting for a save, not to everyone in step. A state check's ask still goes to everyone (LoopbackTest's opt-out
+  check needs the opted-out copy to receive it).
+- B9 was tried and dropped: BotTest's `steam-public-approval` expects the behaviour it would have changed.
+- B2: the 10 s fallback save for a newcomer keeps a save owed to everyone (camp, hire, a loaded save) owed.
+- C1: a save is paced by its own recipients' bulk lanes, not by another player's.
+
+Left for their owners (told them): A1/E3 and D-series to PR 700's thread, B3-B6 to the seats work. Next small ones:
+C3 (travel line while waiting for a loader), C4 (newcomer waits on an unrelated loader), E4, U3.
+Never run in the game.
