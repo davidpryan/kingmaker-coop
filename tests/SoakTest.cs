@@ -17,6 +17,9 @@ static class SoakTest
     static int RunWithoutHold()
     {
         failed = 0;
+        // Names learned by an earlier suite in this process (LagTest's and LanesTest's player "a") would turn the
+        // soak's own words into aliases ("a conversation is open" -> "P... conversation"): start from none, as BotTest does.
+        LogScrub.Reset();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         RandomAndMenu();
         Plans();
