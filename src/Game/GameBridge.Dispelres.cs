@@ -16,6 +16,7 @@ namespace KingmakerCoop
     // here (the host's buff list corrects), its own result is kept and compared when the host's comes.
     public partial class GameBridge
     {
+        public int DsSent, DsOwn, DsBlocked;
         bool _dsOpen, _dsAllow, _dsClient; int _dsFrame; string _dsSubject; long _dsOcc;
 
         static bool DispelhostOn { get { return FeatureSwitches.On(FeatureSwitches.DispelHost); } }
@@ -61,15 +62,15 @@ namespace KingmakerCoop
             if (Session.Mode == SessionMode.Host)
             {
                 string subject = DispelSubject(rule);
-                if (subject != null && Session.DecideHost != null) Session.DecideHost.Decide(Dispelres.Domain, subject, Dispelres.Value(rule.Success), Time.realtimeSinceStartup);
+                if (subject != null && Session.DecideHost != null) { Session.DecideHost.Decide(Dispelres.Domain, subject, Dispelres.Value(rule.Success), Time.realtimeSinceStartup); DsSent++; }
                 return;
             }
             if (!client || _dsSubject == null) return;
-            if (_dsHost == null) { Session.DecideStore.Own(Dispelres.Domain, _dsSubject, _dsOcc, Dispelres.Value(rule.Success)); Once("dispel-own", "Co-op: a dispel resolved here before the host's result came; nothing was removed here, the host's buff list decides (first time this session)"); }
+            if (_dsHost == null) { DsOwn++; Session.DecideStore.Own(Dispelres.Domain, _dsSubject, _dsOcc, Dispelres.Value(rule.Success)); Once("dispel-own", "Co-op: a dispel resolved here before the host's result came; nothing was removed here, the host's buff list decides (first time this session)"); }
         }
 
         /// <summary>Prefix on Buff.Remove and AreaEffectEntityData.ForceEnd: false = skipped (a joined copy inside a dispel the host has not confirmed).</summary>
-        public bool DispelRemovalAllowed() { return !(_dsOpen && _dsClient && !_dsAllow && _dsFrame == Time.frameCount); }   // the frame check: a rule that threw leaves the scope open
+        public bool DispelRemovalAllowed() { bool block = _dsOpen && _dsClient && !_dsAllow && _dsFrame == Time.frameCount; if (block) DsBlocked++; return !block; }   // the frame check: a rule that threw leaves the scope open
     }
 }
 #endif

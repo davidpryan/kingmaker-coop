@@ -1,0 +1,43 @@
+# Scenario: sr-roll (switch "srhost", PR 670) - a single-target spell at a creature with spell resistance: whether it got
+#   through is the host's, so the spell's buff is on the target on both copies or on neither, every time.
+# features: srhost
+# Needs: any save where the party stands in an area in the normal mode, out of combat, the party member 0 owned by the
+#   host. Self-sufficient: srhost on at both copies and off again at the end. The enemy is CR3_DryadStandard (spell
+#   resistance 16; guid 20660a3d7ef5ec54a9c1f08b0b58d753 from the blueprint dump) and the spell is HoldPerson
+#   (c7104f7526c4c524f91474614054547e), added to the caster as an own ability on both copies. NOT RUN IN THE GAME: if
+#   "spawn" or "ability-use" answers fail, use `find-unit-bp` / `ability-add` output for another SR creature or a
+#   single-target spell with spell resistance (HoldPerson's name is "HoldPerson").
+# Passing: every step PASS. After each cast `H buffs <enemy-less>` is not needed: the check is "expect-instep" (the enemy's
+#   buffs are part of the state check) and "rolls-stats" on the host shows "sr sent" 1 or more (nothing sent = the target
+#   had no resistance or the spell never reached the rule); on the joined copy "sr forced" counts the casts where its own
+#   roll differed from the host's (any number is fine), "own" counts casts that ran before the host's result was there.
+H feature srhost on
+C feature srhost on
+H pick caster 0
+H assign {caster} C
+H ability-add {caster} c7104f7526c4c524f91474614054547e
+C ability-add {caster} c7104f7526c4c524f91474614054547e
+H protect all
+H unpause
+wait 2
+H spawn 20660a3d7ef5ec54a9c1f08b0b58d753 near {caster} dist 8 enemy
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H ability-use {caster} c7104f7526c4c524f91474614054547e at enemy
+wait 4
+expect-instep 30
+H ability-use {caster} c7104f7526c4c524f91474614054547e at enemy
+wait 4
+expect-instep 30
+H ability-use {caster} c7104f7526c4c524f91474614054547e at enemy
+wait 4
+expect-instep 30
+H rolls-stats expect-sent
+C rolls-stats expect-sent
+always H feature srhost off
+always C feature srhost off
+always H ability-add {caster} c7104f7526c4c524f91474614054547e off
+always C ability-add {caster} c7104f7526c4c524f91474614054547e off
+always H assign {caster} {caster.owner}
+always H cleanup

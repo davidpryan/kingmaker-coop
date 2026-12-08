@@ -17,6 +17,7 @@ namespace KingmakerCoop
     // Joined copy: asks in the prefix (never waits), and in the postfix forces its rule to the host's result.
     public partial class GameBridge
     {
+        public int SrSent, SrForced, SrOwn, SrAgreed;
         string _srSubject; long _srOcc; bool _srUse, _srHostOvercame; bool _srOpen;
         static MethodInfo _srImmuneSetter;
 
@@ -61,12 +62,12 @@ namespace KingmakerCoop
             {
                 string subject = SrSubject(rule);
                 if (subject == null || Session.DecideHost == null) return;
-                Session.DecideHost.Decide(Spellres.Domain, subject, Areadecide.Value(!rule.IsSpellResisted), Time.realtimeSinceStartup);
+                { Session.DecideHost.Decide(Spellres.Domain, subject, Areadecide.Value(!rule.IsSpellResisted), Time.realtimeSinceStartup); SrSent++; }
                 return;
             }
             if (_srSubject == null || Session.Mode != SessionMode.Client) return;
             bool ownResisted = rule.IsSpellResisted;
-            if (!_srUse) { Session.DecideStore.Own(Spellres.Domain, _srSubject, _srOcc, Areadecide.Value(!ownResisted)); return; }
+            if (!_srUse) { SrOwn++; Session.DecideStore.Own(Spellres.Domain, _srSubject, _srOcc, Areadecide.Value(!ownResisted)); return; }
             switch (Spellres.Reconcile(_srHostOvercame, ownResisted))
             {
                 case Spellres.Fix.ForceOvercome: rule.IgnoreSpellResistance = true; break;
@@ -74,8 +75,9 @@ namespace KingmakerCoop
                     if (_srImmuneSetter == null) _srImmuneSetter = typeof(RuleSpellResistanceCheck).GetProperty("TargetIsImmune").GetSetMethod(true);
                     _srImmuneSetter.Invoke(rule, new object[] { true });
                     break;
-                default: return;
+                default: SrAgreed++; return;
             }
+            SrForced++;
             Once("sr-force", Decisions.Line(Spellres.Domain, _srSubject, _srOcc, "this copy's spell resistance roll differed; the host's result is used (first time this session)"));
         }
     }

@@ -13,6 +13,7 @@ namespace KingmakerCoop
     // showable ones (the original is skipped); otherwise its own pick is kept and told to the store.
     public partial class GameBridge
     {
+        public int DcSent, DcUsed, DcOwn;
         string _dcSubject; long _dcOcc; bool _dcClientOwn, _dcHost;
 
         static bool DialogcueOn { get { return FeatureSwitches.On(FeatureSwitches.DialogCue); } }
@@ -41,7 +42,7 @@ namespace KingmakerCoop
                 int i = Dialogcue.IndexOf(guids.ToArray(), a.Value);
                 if (i >= 0)
                 {
-                    result = cues[i];
+                    result = cues[i]; DcUsed++;
                     Once("dcue-use", Decisions.Line(Dialogcue.Domain, subject, a.Occ, "taking the host's random conversation cue (first time this session)"));
                     return false;
                 }
@@ -58,13 +59,13 @@ namespace KingmakerCoop
             {
                 _dcHost = false;
                 string subject = DcSubject(sel);
-                if (subject != null && result != null && Session.DecideHost != null) Session.DecideHost.Decide(Dialogcue.Domain, subject, result.AssetGuid, Time.realtimeSinceStartup);
+                if (subject != null && result != null && Session.DecideHost != null) { Session.DecideHost.Decide(Dialogcue.Domain, subject, result.AssetGuid, Time.realtimeSinceStartup); DcSent++; }
                 else if (subject != null && Session.DecideHost != null) Session.DecideHost.DecideSkip(Dialogcue.Domain, subject, Time.realtimeSinceStartup);
                 return;
             }
             if (!_dcClientOwn || _dcSubject == null) return;
             _dcClientOwn = false;
-            if (result != null) Session.DecideStore.Own(Dialogcue.Domain, _dcSubject, _dcOcc, result.AssetGuid);
+            if (result != null) { DcOwn++; Session.DecideStore.Own(Dialogcue.Domain, _dcSubject, _dcOcc, result.AssetGuid); }
         }
     }
 }

@@ -1,0 +1,45 @@
+# Scenario: dispel-roll (switch "dispelhost", PR 674) - a dispel magic cast at a character with a buff: whether the buff
+#   is removed is the host's, so the buff list is the same on both copies after each cast, and the joined copy never
+#   shows the buff vanish and come back.
+# features: dispelhost
+# Needs: any save where the party stands in an area in the normal mode, out of combat, party member 0 and 1 present.
+#   Self-sufficient: dispelhost on at both copies and off at the end. Entangle (buff name from the buffends scenario) is
+#   put on member 1; member 0 casts DispelMagic (92681f181b507b34ea87018e8f7a528a) at it. NOT RUN IN THE GAME: if
+#   "buff-add" or "ability-use" fail, read their answers (`buff-add` lists blueprints named like the word).
+# Passing: every step PASS. "expect-same has" compares the two buff lists after each cast; "rolls-stats" on the host
+#   shows "dispel sent" 1 or more (nothing sent = the dispel never reached the rule); on the joined copy "blocked" counts
+#   removals it held back until the host's result and "own" casts that ran before it was there.
+H feature dispelhost on
+C feature dispelhost on
+H pick caster 0
+H pick target 1
+H assign {caster} C
+H ability-add {caster} 92681f181b507b34ea87018e8f7a528a
+C ability-add {caster} 92681f181b507b34ea87018e8f7a528a
+H unpause
+wait 1
+H buff-add {target} Entangle
+wait 2
+H buffs {target}
+C buffs {target}
+expect-same has 20
+H ability-use {caster} 92681f181b507b34ea87018e8f7a528a at {target}
+wait 4
+H buffs {target}
+C buffs {target}
+expect-same has 20
+H buff-add {target} Entangle
+wait 2
+H ability-use {caster} 92681f181b507b34ea87018e8f7a528a at {target}
+wait 4
+H buffs {target}
+C buffs {target}
+expect-same has 20
+expect-instep 30
+H rolls-stats expect-sent
+C rolls-stats expect-sent
+always H feature dispelhost off
+always C feature dispelhost off
+always H ability-add {caster} 92681f181b507b34ea87018e8f7a528a off
+always C ability-add {caster} 92681f181b507b34ea87018e8f7a528a off
+always H assign {caster} {caster.owner}
