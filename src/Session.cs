@@ -5552,6 +5552,7 @@ namespace KingmakerCoop
         double _travelBlocked, _travelSeenAt = -1000;
         Dictionary<string, long> _arrivalTable;
         string _followPoint, _followArea;
+        int _followStage = -1;   // the host's dungeon stage from the travel note (switch "dungeonkeep"), -1 when none came
         double _followUntil;
 
         void ResetTravel()
@@ -5681,6 +5682,8 @@ namespace KingmakerCoop
             var values = new Dictionary<string, string> { { "text", clientText ?? "" } };
             if (!string.IsNullOrEmpty(area)) values["area"] = area;
             if (!string.IsNullOrEmpty(point)) values["point"] = point;
+            var dungeon = _game as Dungeonkeep.IDungeonStageGame;   // switch "dungeonkeep": the host's stage, for a stage area used twice
+            if (!string.IsNullOrEmpty(point) && dungeon != null && dungeon.DungeonStage >= 0) values["stage"] = dungeon.DungeonStage.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = TravelTopic, Values = values }));
         }
 
@@ -5699,6 +5702,7 @@ namespace KingmakerCoop
             if (values.TryGetValue("point", out point) && !string.IsNullOrEmpty(point) && point.Length <= 100)
             {
                 _followPoint = point; _followArea = area; _followUntil = _now + FollowKeepSeconds;
+                string stage; _followStage = values.TryGetValue("stage", out stage) ? Dungeonkeep.ParseStage(stage) : -1;
             }
         }
 
@@ -5724,6 +5728,8 @@ namespace KingmakerCoop
             var tg = _game as ITravelGame;
             string why = "this game cannot";
             bool ok = false;
+            var dungeon = _game as Dungeonkeep.IDungeonStageGame;
+            if (dungeon != null) dungeon.HostDungeonStage = _followStage;
             try { ok = tg != null && tg.FollowHost(point, out why); } catch (Exception ex) { why = ex.Message; }
             if (ok)
             {
@@ -11224,6 +11230,9 @@ namespace KingmakerCoop
         public const string TravelSave = "travelsave";
         /// <summary>Thread "travelsave" (#187): a player left behind follows the host by an area change of its own when the host's game cannot save.</summary>
         public const string TravelFollow = "travelfollow";
+        /// <summary>COVERAGE row R9 (src/Dungeonkeep.cs): a joined copy does not follow the host by its own area change into a
+        /// Beneath the Stolen Lands stage it has not made yet (it would make a different one); it waits for the host's save.</summary>
+        public const string DungeonKeep = "dungeonkeep";
         /// <summary>Thread "onesided" (#194): a living unit that only one copy has counts in the state check once it has lasted.</summary>
         public const string Onesided = "onesided";
         /// <summary>Thread "campnote" (#212): camp requests are answered, the host's camp is said on screen, orders wait meanwhile.</summary>
@@ -11307,10 +11316,14 @@ namespace KingmakerCoop
         public const string QuestClock = "questclock";
         /// <summary>Issue #426: a joined copy's game clock a minute to an hour behind the host's is set to the host's in one step.</summary>
         public const string ClockJump = "clockjump";
+        /// <summary>Blueprint scan S3: a joined copy a minute to an hour ahead of the host's clock is set back to it in one step (ClockJump with back).</summary>
+        public const string ClockBack = "clockback";
         /// <summary>Issue #450 item 3, #217 step 4: a joined copy leaves the game's auto-pauses (focus loss aside) to the host.</summary>
         public const string AutopauseHost = "autopausehost";
         /// <summary>Issue #450: a joined copy sets a unit the host killed dead at once while the game is paused.</summary>
         public const string PauseDeath = "pausedeath";
+        /// <summary>2026-12-08 PC run (book-chain-checks): a joined copy wakes a sleeping unit the host killed, and sets it dead at once.</summary>
+        public const string SleepDeath = "sleepdeath";
         /// <summary>Design #436 step 1: each party member's order is classified by where it came from (player, game AI, script, reaction) and the origin is named in the log. Log only.</summary>
         public const string OrderOrigin = "orderorigin";
         /// <summary>Design #436 step 7 (#445, the owner's decision): a summon follows its summoner's owner. Opt-in, both copies.</summary>
@@ -11347,6 +11360,7 @@ namespace KingmakerCoop
             F(Refusals, "Show refusals on screen", "client", "the host's 'not done' reasons appear on screen and stop your own refused order; off: only in this window"),
             F(Clock, "Game clock follows the host", "client", "your game clock eases towards the host's; off: left alone (the state check still compares it)"),
             F(PauseDeath, "Deaths reach you while paused", "client", "a creature the host's game killed while the game is paused (a script, or the host's auto-pause came first) is dead on your copy at once and out of the fight; off: it stands and fights on here until someone unpauses"),
+            F(SleepDeath, "Deaths reach sleeping creatures", "client", "a creature the host's game killed that is asleep on your copy (out of sight in the fog of war, out of combat; the game does not run deaths for such units) is woken for a moment and set dead at once, so it lies dead as on the host; off: it stands here until it wakes by itself (the state check differs in units.dead)"),
             F(AutopauseHost, "Auto-pause from the host's game", "client", "your copy's game no longer pauses everyone by itself on fight events (combat start, enemy spotted, spell cast or ended, ally down, low health, end of round and the rest): those events are copies of the host's, and the host's game pauses for them with the host's auto-pause options; pausing when your window loses focus stays yours; off: your copy's auto-pause options pause everyone too, from your copy's own timing"),
             F(ClockJump, "Game clock catches up after a slow load", "client", "when your game clock is a minute to an hour behind the host's (after a slow load, the host played on), it is set to the host's in one step, outside fights; off: it stays behind until the host's next save"),
             F(Settle, "Skip values still settling", "both", "the state check skips values that changed in the last second or two; off: every value is judged at once"),
@@ -11443,6 +11457,7 @@ namespace KingmakerCoop
         {
             D(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; off by default since 2026-12-07 (run C: an area check was 9 MB of JSON, about 10 s of CPU, one item alone 1.2 s, 4-17 ms/frame on average); test scenarios switch it on themselves"),
             O(CastFix, "Take the host's spell slots and ability uses", "client", "when your own character's ability uses or spell slots have differed from the host's for 10 seconds out of combat, your copy asks the host and sets them to the host's figures; off: differences are only listed (they stay until the next rest or load)"),
+            O(ClockBack, "Game clock set back to the host's", "client", "when your game clock is a minute to an hour ahead of the host's (a conversation or book page skipped time on your copy only), it is set back to the host's in one step after 10 s, outside fights; buffs and lingering areas then end when the host's do (the host's buff list, \"buffends\" and \"areafollow\" correct the few made while ahead); off: it stays ahead until the host's clock catches up (more than an hour ahead: the host's save, as before); never run in the game yet"),
             O(SpellPrepFix, "Host applies your spell preparation", "both", "the host prepares a joined player's own characters the way that player did (never another player's, never in combat, nothing when it is already the same), so the host casts from it and its saves keep it; joined copies follow the host's table; off: the host only reports the difference, and the preparation is replaced by the host's next save as before").MustMatch(),
             O(ProneHost, "Host decides who is knocked prone", "both", "trips and knockdowns are rolled on the host only; the host sends who lies prone and your copy lays them down and stands them up the same; off: each copy rolls its own trips (a character can be on the ground on one copy only); never run in the game yet").MustMatch(),
             O(StealthHost, "Stealth from the host", "both", "who is hidden (sneaking characters, enemies in ambush) is decided by the host's rolls: your copy rolls no stealth or spotting of its own and shows the host's result, so the enemies that spotted your scout on the host's game have spotted it on yours; your stealth button takes effect about one round trip later; switch it on on both copies; off: each copy rolls its own stealth as before").MustMatch(),
@@ -11511,6 +11526,7 @@ namespace KingmakerCoop
             O(FacingHost, "Standing units face the host's way", "both", "the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own characters, never a unit that is walking or that the host's enemies-walk part is turning); looks only, the host decides flanking; on on the host to send and on your copy to follow; off: each copy keeps its own facing; never run in the game yet"),
             O(ClickHost, "Your clicks on map objects run on the host", "client", "when you click a lever, button, door or other map object that is used at once without walking (no lock, trap or skill check) with your own character, your copy does not use it itself: the host's game uses it and its result (the object's state, flags, units, a conversation) reaches you a moment later; a loot container still opens here, and only the story actions it starts run on the host; such a click with another player's character does nothing; off: your copy uses it alone and the host never hears of it (its story actions run on your copy only); never run in the game yet"),
             D(Seats, "A player keeps their number when they come back", "host", "off by default until the rejoin paths (quick reconnect, two live copies of one person, the give-back line) are checked with it on; the host gives each person the same player number for the whole session (the lowest free one at their first join, theirs again when they rejoin), so with three or four players the numbers stay 1 to 3 and a rejoin is the same player to every log, counter and test script; off: every join gets a new number, as before; never run in the game yet"),
+            O(DungeonKeep, "Dungeon stages from the host's save", "client", "when the host goes into a stage of the Beneath the Stolen Lands dungeon and its game cannot save on arrival, your copy does not follow by its own area change (it would make the stage itself, with its own traps, chests, secret doors and loot) but stays where it is until the host's save brings the host's stage; off: it follows as into any other area and plays its own version of the stage until that save comes; never run in the game yet"),
             O(PartySel, "Story party screens: the host picks", "both", "when the story opens the party screen (ShowPartySelection: the gate outside after the teleport, the well), it opens on the host only; your copy shows a line instead and, when the host confirms, puts the host's party on your copy and brings its members into play beside your main character, as the screen's own confirm does (with \"Party screen asks the host\" on; without it the state check brings the host's party); safe with it off on one copy: that copy opens the screen as before and its pick is only a suggestion to the host; off: the story's party screen opens on every copy; never run in the game yet"),
             O(RejoinHold, "Hold and rejoin after a short drop", "both", "a joined copy whose connection is lost (not a goodbye) pauses as soon as it can, holds its orders and conversation answers and reconnects at once, for up to 20 s: back within that, it follows the host's state again with no loading screen (same area) and nothing played alone; the host pauses a fight for up to 20 s for a player who dropped and unpauses when they are back (an unpause by anyone wins); off: the joined copy plays on alone at once and reconnects every 10 s, and the host's fight runs on; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
@@ -12813,6 +12829,7 @@ namespace KingmakerCoop
             { "vendor.stock",     new Rule(10,  "vendor",    "a vendor's stock sent after every deal or ask", "not sent (deals are still checked on the host)") },
             { "portrait.ask",     new Rule(6,   "",          "portraits asked for at most every few seconds, a few times each", "not asked (this copy shows its own picture)") },
             { "clock.jump",       new Rule(2,   "",          "the game clock set forward to the host's at most once per 30 s (ClockJump.GapSeconds); normally once after a slow load", "no jump (the clock stays behind until the host's save)") },
+            { "clock.back",       new Rule(2,   "",          "the game clock set back to the host's at most once per 30 s (ClockJump.GapSeconds); normally once after a time skip on this copy only", "no step back (the clock stays ahead until the host catches up)") },
             { "clock.follow",     new Rule(4,   "",          "the game clock starts easing towards the host's after a load or a pause; a few a minute", "the clock is not eased (the state check decides)") },
         };
         public const int DefaultBudget = 30;

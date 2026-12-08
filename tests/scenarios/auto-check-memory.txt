@@ -12,7 +12,7 @@
 #   "check-memory" then shows an empty memory on both copies (0:- = 0:-, a PASS that proves nothing: read the log line).
 #   No real auto-check conversation is named yet (Candlemere thicket Lore (Nature) 25 and Dallirun Lore (Nature) 33 are the
 #   walkthrough's; their dialog names are not in the repository), so this uses whatever the spawned talker offers.
-# Not run in the game (written 2026-12-08, never built or run against the game). "check-memory" is GUESSED to compile and to
+# Not run in the game after the change of 2026-12-08 (a second spawn, repeated seek; written 2026-12-08, never built or run against the game). "check-memory" is GUESSED to compile and to
 #   read the real members: Player.Dialog fields from the IL only.
 # Passing: every step PASS or SKIP: "expect-same checks" agrees after the first run and after the second; a change of
 #   host-checks between the runs is the game's own memory (read both log lines); a difference between host and client is a finding.
@@ -36,6 +36,8 @@ H talk {hosts} now
 wait 4
 H answer seek check if-open
 wait 3
+H answer seek check if-open
+wait 3
 H answer check if-open
 wait 4
 H dialog-state
@@ -48,8 +50,20 @@ C check-memory
 expect-same checks
 expect-same selected
 expect-same dialogs
+# Run G on 0.9.4: the first talker's conversation had ended and the second "talk" opened nothing ("no conversation is
+#   open here" at every answer). A fresh talker of the same kind (the same conversation) is spawned for the second run: the
+#   game's memory is the player's, not the unit's, so the check is the one remembered. Neither run is known to open a
+#   conversation: read the "talks with" lines.
+H spawn-first any check-talker near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
 H talk {hosts} now
 wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer seek check if-open
+wait 3
 H answer seek check if-open
 wait 3
 H answer check if-open
