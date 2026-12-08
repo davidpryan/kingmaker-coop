@@ -1,0 +1,22 @@
+# Scenario: achievements-copy (docs/risks/COVERAGE.md, game-data scan row 18: achievements are per copy) - the game
+#   unlocks an achievement on the copy whose own trigger ran, and the mod relays none of them. The risk is low; this
+#   scenario only shows what each copy does so a surprise (a joined copy unlocking what only the host did, or the
+#   reverse) is visible in the log, and it fails on nothing but a broken action.
+# Needs: any save outside combat, both copies joined. Achievements are off or capped on some difficulties (the game's
+#   IsDifficultyDisableSomeAchievements): a copy with none unlocked prints "0 of N".
+# Never run in the game (written 2026-12-07; src/Game/GameBridge.Botrisk.cs).
+# Passing: every step PASS. The counts of the two copies may differ; read both "since the mark" lines after the fight.
+H achievements-state mark
+C achievements-state mark
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
+wait 2
+H spawn enemy near {mine} dist 8
+wait 5
+H kill-enemy {hosts} if-any
+wait 5
+always H assign {mine} {mine.owner}
+always H cleanup
+H achievements-state
+C achievements-state

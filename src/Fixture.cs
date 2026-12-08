@@ -47,7 +47,9 @@ namespace KingmakerCoop
         /// <summary>The wanted chapter against the game's: "ok", "fail" naming both, or "wait" is left to the scenario's retry.</summary>
         public static string ChapterAnswer(int wanted, int actual)
         {
-            return wanted == actual ? "ok: chapter " + actual : "fail: chapter " + actual + ", the fixture should be at chapter " + wanted;
+            // the game's chapter is a code (11, 21, 31 ... 71, see Fixtureedit): a wanted 1..9 means any part of that chapter
+            bool same = wanted == actual || (wanted >= 1 && wanted <= 9 && actual / 10 == wanted);
+            return same ? "ok: chapter " + actual : "fail: chapter " + actual + ", the fixture should be at chapter " + wanted;
         }
 
         /// <summary>One "# fixture:" header item "tag" or "tag chapter N" as (tag, chapter or 0); null when it does not read.</summary>
