@@ -510,3 +510,6 @@ Read with Mono.Cecil from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
   `UnitPartSummonedMonster.PostLoad`, `ContextActionUnsummon`, `SummonedUnitsController.DestroyUnitIfCasterUnconsciousOrMissing`.
   So a killed summon that is not visible on a copy (or whose buff does not carry the component) may stay in that copy's lists: UNKNOWN for
   normal play; scenario `summon-death` (PR 607) shows it on the two copies.
+- [run] 2026-12-08, Windows run G (`summon-death`): the game keeps a dead summon in `ControllableCharacters` and `AllCharacters` on both copies (`summon-lists`: `ctl8-all8 ... dead`
+  before the scenario's own summon, `ctl9-all9` after it and after it died; host and joined copy equal at every step). So a summon IS in `ControllableCharacters` (alive or dead),
+  as the IL reading above suggested, and the host/joined difference of run F (the host kept it, the joined copy dropped it) did not show again. Unknown: what made run F differ.
