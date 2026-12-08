@@ -710,3 +710,21 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
 - `CampingState` builders differ between copies after the bot's `camp-role` on the host (host "Valerie", client none).
   Expected: camp jobs are set only in the host's camp screen and reach the others with the save at every camp's end
   (`AfterRestStop` -> handoff). Not yet seen agreeing after a camp in a run.
+
+## Read from the 2.1.7b IL on 2026-12-08 (game saves losing the party state; Mono.Cecil, not seen running with the guard)
+- Observed on the PC (kingdom-weeks, PR 749 at 44ee01c, host): NullReferenceException in
+  `SaveManager.<SaveRoutine>d__46.MoveNext` at IL 0x06c9, rethrown as LoadGameException, then the game went to the main
+  menu. 0x06c9 is `Game.Instance.Player.CrossSceneState` (ldfld) right after "Finished wait for threaded save" and
+  `Player.TurnOn()`, so the party state (`Player.CrossSceneState`) was null when the save ended.
+- Observed in IL: `SerializeAndSaveThread`'s first job (`<>c__DisplayClass48_1.<SerializeAndSaveThread>b__0`, on the save
+  thread) sets `Player.CrossSceneState = null`, writes `player.json` into the area stash, and puts the saved reference
+  back afterwards, with no finally. Its errors are caught by `SerializeAndSaveThread` and passed to
+  `UberDebug.LogException(Exception)` (8 IL bytes calling `LogException(Exception, UnityEngine.Object)`), which writes
+  only to the game's own GameLogFull.txt. SaveRoutine's wait loop also ends when the task is done or faulted, so a failure
+  in another job (party, area) can end the wait while the first job still holds the party state aside.
+- Observed in IL: `KingdomTimelineManager.UpdateTimelineOneDay` calls `Game.SaveGame(GetNextAutoslot())` when the kingdom
+  date's day is 1 and the game mode is Kingdom (9): the monthly kingdom autosave. `Game.SaveGame` only queues SaveRoutine
+  on the LoadingProcess (it starts on a later frame).
+- Observed in IL: `Player.TurnOff()` is called only by SaveRoutine; `Player.TurnOn()` by SaveRoutine and LoadRoutine.
+- Unknown: what threw in the PC's save (its GameLogFull.txt is shared by every copy and was overwritten). The guard
+  (switch "savekeep") now names the save's first error in the mod's log and puts the party state back.
