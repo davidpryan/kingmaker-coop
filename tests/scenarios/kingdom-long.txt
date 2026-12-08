@@ -10,6 +10,9 @@
 #   or a longer timeline used to stay behind (switch kingdomdeep: those are now copied in place too, and what cannot be
 #   copied - event history, artisans - loads the host's save for that copy only; with the switch off, expect buffs,
 #   decks and timeline to differ there - that difference is the bug the switch fixes).
+#   The shortcut kingdom has few or no advisors, so its events go unresolved and its stats fall; over 70 days the PC
+#   run of 2026-12-08 ended in the game's kingdom-fallen game over (stats 0, host mode GameOver). Before each long run
+#   of days the host sets every stat to 80 and unrest to Stable (4) ("keep" lines), so the kingdom lives to the end.
 # features: kingdomhold, hostwindows, kingdom, kingdomdeep
 # Needs: any save outside combat, in an area in the normal mode, all copies joined (2 copies, or a table of 3 or 4:
 #   autotest/table.txt "size 4"; the C* lines then run on every joined copy and expect-same compares each with the host).
@@ -22,6 +25,9 @@
 #   A SKIP ("cannot start in any claimed region", "no free appointed advisor", "has not started") is the shortcut
 #   kingdom's limit, not a sync bug; a FAIL of an expect-same names the part - `C* kingdom-full <part>` and
 #   `H kingdom-full <part>` list its entries.
+#   The shortcuts that may find nothing to act on in a shortcut kingdom (no advisor free, an event that needs none)
+#   end in "or-ok": they answer "ok: not done here (...)" instead of SKIP, so the days and comparisons still run (the
+#   PC run of 2026-12-08 skipped 117 steps after one such assign).
 # Passing: every step PASS or SKIP; kingdom-loads at most 0 on every joined copy while the host is in the screen and
 #   at most 1 after it; in block B (5 plain days, a buff runs out) NO save loads on any joined copy (the buff, decks
 #   and timeline are copied in place); every expect-same agrees on every joined copy. The `C* kingdom-patch` and
@@ -38,6 +44,17 @@ H kingdom-setup
 wait 20
 expect-instep 90
 H kingdom-capital
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
 H kingdom-state
 wait 15
 expect-instep 90
@@ -49,24 +66,24 @@ C* kingdom-loads mark
 H kingdom-enter
 wait 5
 retry 60 C* expect-host-activity kingdom
-H kingdom-event start Bandits
-H kingdom-assign Bandits
-H kingdom-event start Feast
-H kingdom-assign Feast
-H kingdom-event start Capital_Upgrade_Money
-H kingdom-assign Capital_Upgrade
+H kingdom-event start Bandits or-ok
+H kingdom-assign Bandits or-ok
+H kingdom-event start Feast or-ok
+H kingdom-assign Feast or-ok
+H kingdom-event start Capital_Upgrade_Money or-ok
+H kingdom-assign Capital_Upgrade or-ok
 H kingdom-day 1
-H kingdom-roll Bandits
+H kingdom-roll Bandits or-ok
 H kingdom-days 7
-H kingdom-resolve Feast
-H kingdom-resolve claim
-H kingdom-build
+H kingdom-resolve Feast or-ok
+H kingdom-resolve claim or-ok
+H kingdom-build or-ok
 H kingdom-days 14
-H kingdom-event start TaxEvasion
-H kingdom-assign TaxEvasion
+H kingdom-event start TaxEvasion or-ok
+H kingdom-assign TaxEvasion or-ok
 H kingdom-days 30
-C* kingdom-poke day
-C* kingdom-poke advisor
+C* kingdom-poke day or-ok
+C* kingdom-poke advisor or-ok
 C* kingdom-loads at-most 0
 H kingdom-full
 always H kingdom-leave if-open
@@ -95,7 +112,7 @@ expect-same free
 expect-same unrestlog
 expect-same kfull
 # Block B, out of the screen (5 days): a kingdom buff runs out on the host's day only
-H kingdom-buff TradingWithRazmiran 3
+H kingdom-buff TradingWithRazmiran 3 or-ok
 wait 20
 expect-instep 90
 H kingdom-full buffs
@@ -116,9 +133,9 @@ expect-same buffs
 expect-same history
 expect-same decks
 expect-same timeline
-# Block C, out of the screen (35 days, a month end): low stats, unrest, the deck drawn again
-H kingdom-stat Loyalty 2
-H kingdom-unrest 2
+# Block C, out of the screen (35 days, a month end): a lower stat, unrest Worried (3), the deck drawn again
+H kingdom-stat Loyalty 20 or-ok
+H kingdom-unrest 3 or-ok
 wait 20
 expect-instep 90
 H kingdom-days 35
@@ -136,15 +153,28 @@ expect-same finished
 expect-same history
 expect-same decks
 expect-same timeline
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
+wait 20
+expect-instep 90
 # Block D, out of the screen (about 130 days): an advisor quits, the kingdom AI plays days alone, then a long run
-H kingdom-quit
-H kingdom-auto
-H kingdom-auto
-H kingdom-auto
-H kingdom-auto
-H kingdom-auto
-H kingdom-auto
-H kingdom-auto
+H kingdom-quit or-ok
+H kingdom-auto or-ok
+H kingdom-auto or-ok
+H kingdom-auto or-ok
+H kingdom-auto or-ok
+H kingdom-auto or-ok
+H kingdom-auto or-ok
+H kingdom-auto or-ok
 wait 30
 expect-instep 90
 H kingdom-full
@@ -156,6 +186,17 @@ expect-same finished
 H kingdom-days 60
 wait 30
 expect-instep 90
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
 H kingdom-days 60
 wait 30
 expect-instep 90

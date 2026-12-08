@@ -40,6 +40,8 @@ namespace KingmakerCoop
     //   kingdom-setup               advisors, build points to 150 if fewer (cheat k_money), a building, one region
     //                               claimed, a second claim project left running, and the party's world-map place put
     //                               at the capital (kingdom-capital, GameBridge.BotKingdomFull.cs) so kingdom days pass
+    // Any kingdom word (here, in GameBridge.BotKingdomRisk.cs and GameBridge.BotKingdomFull.cs) may end in "or-ok": then
+    // a "skip:" answer reads "ok: not done here (...)" and the rest of the scenario still runs.
     // Any copy:
     //   kingdom-state               advisors, regions, active events, buildings, day, build points: a report
     // Client (#269):
@@ -75,6 +77,18 @@ namespace KingmakerCoop
 
         /// <summary>Bot actions of this part; null when the words are not one of them.</summary>
         string BotKingdomAction(string[] w, Session session)
+        {
+            // "or-ok" at the end of any kingdom shortcut (thread "kingdom across copies", PC run 2026-12-08: one
+            // "kingdom-assign" that found nothing to do skipped the other 117 steps of kingdom-long): a "skip:" answer
+            // becomes "ok: not done here (...)", so the long scenarios go on to the days and the comparisons.
+            bool soft = w.Length > 1 && w[w.Length - 1] == Kingdomsteps.OrOk;
+            if (!soft) return BotKingdomActionInner(w, session);
+            var shorter = new string[w.Length - 1];
+            Array.Copy(w, shorter, shorter.Length);
+            return Kingdomsteps.Soften(BotKingdomActionInner(shorter, session));
+        }
+
+        string BotKingdomActionInner(string[] w, Session session)
         {
             switch (w[0])
             {
