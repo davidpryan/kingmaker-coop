@@ -3,6 +3,9 @@
 #   shows the buff vanish and come back.
 # features: dispelhost
 # The caster stays the host's (an order for a character the joined player owns is cancelled on the host: PC run 2026-12-08).
+# Why a real spell: ContextActionDispelMagic only touches buffs that come from a spell (Buff.IsFromSpell); a buff the bot
+#   puts on with "buff-add" has no spell source, so Dispel Magic skips it and the rule is never run (PC run 2026-12-08: "dispel seen 0").
+#   The buff here is Mage Armor (9e1ad5d6f87d19e4d8883d63a6e35568) cast by the same caster on member 1 first.
 # Needs: any save where the party stands in an area in the normal mode, out of combat, party member 0 and 1 present.
 #   Self-sufficient: dispelhost on at both copies and off at the end. Entangle (EntangleBuff, guid f7f6330726121cf4b90a6086b05d2e38, because the name "Entangle" fits 15 blueprints) is
 #   put on member 1; member 0 casts DispelMagicTarget (143775c49ae6b7446b805d3b2e702298; the spell DispelMagic 92681f18... is only a parent with the variants DispelMagicTarget and DispelMagicPoint, which is why the first PC runs never reached the rule) at it. NOT RUN IN THE GAME: if
@@ -17,9 +20,11 @@ H assign {caster} H
 H pick target 1
 H ability-add {caster} 143775c49ae6b7446b805d3b2e702298
 C ability-add {caster} 143775c49ae6b7446b805d3b2e702298
+H ability-add {caster} 9e1ad5d6f87d19e4d8883d63a6e35568
+C ability-add {caster} 9e1ad5d6f87d19e4d8883d63a6e35568
 H unpause
 wait 1
-H buff-add {target} f7f6330726121cf4b90a6086b05d2e38
+H ability-use {caster} 9e1ad5d6f87d19e4d8883d63a6e35568 at {target}
 wait 2
 H buffs {target}
 C buffs {target}
@@ -29,7 +34,7 @@ wait 4
 H buffs {target}
 C buffs {target}
 expect-same has 20
-H buff-add {target} f7f6330726121cf4b90a6086b05d2e38
+H ability-use {caster} 9e1ad5d6f87d19e4d8883d63a6e35568 at {target}
 wait 2
 H ability-use {caster} 143775c49ae6b7446b805d3b2e702298 at {target}
 wait 4
@@ -41,6 +46,8 @@ H rolls-stats expect-sent
 C rolls-stats expect-sent
 always H feature dispelhost off
 always C feature dispelhost off
+always H ability-add {caster} 9e1ad5d6f87d19e4d8883d63a6e35568 off
+always C ability-add {caster} 9e1ad5d6f87d19e4d8883d63a6e35568 off
 always H ability-add {caster} 143775c49ae6b7446b805d3b2e702298 off
 always C ability-add {caster} 143775c49ae6b7446b805d3b2e702298 off
 always H assign {caster} {caster.owner}
