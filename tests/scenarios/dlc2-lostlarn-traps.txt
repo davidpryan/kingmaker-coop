@@ -1,0 +1,57 @@
+# Scenario: dlc2-lostlarn-traps (Varnhold's Lot, risk items 4, A14 and A15 of risks-late/dlc-varnhold-wildcards.md and
+#   gap-dlc.md) - Lostlarn Keep's traps teleport the party (DLC2_LostlarnKeep_<School>TrapTeleport: QuickenedDimensionDoor_Cutscene
+#   to fixed locators, guarded by the buff LostlarnKeep_TrapTeleportationImmunity; not random), and its panels open the
+#   way down. Their state is story flags (LostlarnKeep_TrapI..VI_disabled, Trigger_Blue/Gray/Green/Magenta/Red_disabled,
+#   TowerPortalActivated) and script zones (LostlarnKeep_MainPressplate). Players report being stuck on the first level when
+#   a panel was missed (A15): a copy whose flags or zones differ from the host's would show the way down on one screen only.
+#   Here the host disarms two traps and activates the portal; every copy must read the same flags and zones, then follow the
+#   host through the tower portal's enter point (LostlarnKeep_Level2_FWPart_TowerPortal; its area is read from the
+#   "goto-area list" line: if it is not level 2, change the name) and back to level 1 by the portal from level 2.
+# fixture: varnhold-lostlarn
+# features: zonecheck, zonehost, npccheck, scripttravel
+# synthetic: the flags are set with set-flag (as the traps' and panels' own actions do), not by walking into them; the level
+#   change is goto-area to the game's own portal enter points.
+# Needs: "Coop fixture varnhold-lostlarn" in the HOST test copy's save folder (build-varnhold-lostlarn); without it SKIPPED.
+#   The Varnhold's Lot DLC on every copy; two or more copies. IT CHANGES STORY FLAGS: the always lines set them back and
+#   load the backup. Not part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS. Every copy reads each flag as the host set it; zones-print and npc-print agree on every copy
+#   before and after; after each travel every copy is with the host and in step.
+H backup-save dlc2lostlarn
+wait 15
+H zones-print
+C* zones-print
+expect-same offsum
+H set-flag LostlarnKeep_TrapI_disabled 1
+H set-flag Trigger_Blue_disabled 1
+H set-flag TowerPortalActivated 1
+wait 6
+H get-flag LostlarnKeep_TrapI_disabled
+C* get-flag LostlarnKeep_TrapI_disabled
+expect-same = 1
+H get-flag Trigger_Blue_disabled
+C* get-flag Trigger_Blue_disabled
+expect-same = 1
+H get-flag TowerPortalActivated
+C* get-flag TowerPortalActivated
+expect-same = 1
+C* zones-noted no
+H goto-area list LostlarnKeep_Level2
+H goto-area LostlarnKeep_Level2_FWPart_TowerPortal
+retry 120 C expect-with-host
+expect-instep 120
+H npc-print
+C* npc-print
+expect-same out
+expect-same side
+H goto-area LostlarnKeep_Level1_C1fromLevel2_Portal
+retry 120 C expect-with-host
+expect-instep 120
+H zones-print
+C* zones-print
+expect-same offsum
+C* zones-noted no
+always H set-flag LostlarnKeep_TrapI_disabled 0
+always H set-flag Trigger_Blue_disabled 0
+always H set-flag TowerPortalActivated 0
+always H backup-load dlc2lostlarn
+always wait 45
