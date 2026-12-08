@@ -532,6 +532,21 @@ addenda at the end sharpen items 1, 4, 6, 8, 9 and A to F.
   in the fight; compare the ability damage, the condition list and the end time on both copies; then a day passes and
   compare again (the disease tick). Raise Dead after a Finger of Death can follow the same shape.
 
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+
+### N. Kingdom event timing as the guides state it: partly random, generous main-quest limits, escalating damage, projects that skip time [web, read, unverified]
+- *What / where:* Gamer Guides *Events, Projects and Regions* (stored copy retrieved 2026-10-15, read 2026-12-08). "Many of them are random, appearing as time progresses"; some repeat "several times"; some are introduced by a stranger in the throne room; main-quest time limits are "usually generous (and usually measured in weeks, if not months)".
+  Resolution assigns a leader who makes a skill check (no DC given). "The longer a main quest-related threat endures, the more damage it will cause"; "ignoring the problem entirely will cause the situation to deteriorate faster". "Some projects require the undivided attention of your assigned leader and your protagonist"; for those "you'll automatically skip the time it takes to complete the project". Regions: claiming needs a leader and BP "and forces time to advance".
+- *Risk:* Two things the mod must keep identical: (1) the event roll and its day, drawn on the host's kingdom tick, and (2) a project or claim whose cost is an automatic time skip that is started by one player but moves the shared clock for both. The Nexus mod "Kingdom Management" (nexusmods.com/pathfinderkingmaker/mods/36, read 2026-12-08, targets 2.1.0) lists fixes for "event and non-baron projects auto-advancing time by one day" and "certain events auto-failing" when its one-day event option is on: a sign that event resolution and its time cost are tied together in the game's code, so a time skip made on one copy changes event expiry. [web, unverified; no numbers on any page]
+- *Covered:* **Partial.** `deadline-rest` and the kingdom-tick scenarios in `COVERAGE.md` cover a clock moved by rest; no scenario found by grep for a project or claim whose time skip is started by player 2.
+- *Suggested scenario:* `project-skip-clock`: player 2 starts a project that needs the protagonist and the leader; assert the clock after the skip, the event queue and the expiry days of open events are equal on both copies.
+
+### O. Random-encounter strength is picked from the average party level; hunters and watches roll [web, unverified]
+- *What / where:* Hotfix 2 notes (Sept 2018, gamebanshee.com/k4h3d): random encounters "with creatures too difficult to the current average party level could be rolled" (fixed) and "monsters in random encounters gave incorrect XP" (fixed). Camping (gameplay.tips, stored copy): hunters return from a random time with a random number of rations; watchers' Perception decides whether the party is surprised in armor; Stealth (Camp Camouflage) lowers attack odds.
+- *Risk:* If the party's average level or the member list differs between copies (player 2's extra character, a companion in reserve), the encounter table the host rolls from differs from what the guest assumes. The encounter itself is created on the host, so the risk is a level-dependent spawn read from the guest's party state.
+- *Covered:* **Partial.** `map-encounter`, `time-weather-leg` and `camp-ambush`, `camp-rations`, `camp-watch` exist; none is named for an encounter drawn with an uneven party.
+- *Suggested scenario:* `encounter-level-uneven-party`: host with five members and player 2 with a sixth reserve member below average level; roll the same encounter seed; assert the spawned creature level range matches on both copies.
+
 ### Addenda to existing items (fourth pass)
 - **Addendum to item 1 / A (events):** *How to Build a Kingdom* says an event's result is fixed *when the event is
   finished*, so saving before the finish and reloading re-rolls, and saving after returns the same result. In co-op that
@@ -575,6 +590,12 @@ addenda at the end sharpen items 1, 4, 6, 8, 9 and A to F.
   returned to"; premade mercenaries add no dialogue. Two copies that import different DLC saves end with different
   items and flags (`dlcimporthost` is the guard). [web, read, unverified]
 
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+- **Patch notes (steamdb.info, read 2026-12-08):** 1.3 (1 Apr 2019), 2.0.2 (10 Jun 2019), 2.0.8 (20 Jan 2020) were read in part; none is 2.1.7b. gogdb.org's list stops at 2.1.5 (13 Oct 2020); the 2.1.7 and 2.1.7b entries were not found there. The 2.1.7b text is still missing (S/F).
+- **Kingdom:** 2.1.5 fixed "after your kingdom was destroyed, you couldn't view the last event or change the automated kingdom management settings"; 2.0.2 fixed a crash to the main menu when a game over occurred during the area-transition screen after the kingdom was destroyed. Both belong to the game-over item G. 1.2.4: automatic unsticking of projects stuck in a "failed" state.
+- **Rest/hunting bug in the Bugfixes mod (Nexus 36):** option names "Enable Ruler Procure Rations Everywhere", "Disable Skip Player Time" and a "Preview Random Encounters" option imply that rations procurement and random-encounter previews are separate player-time settings; if the other player runs this mod (it is a popular one), the kingdom tick differs. [guess]
+- **Companions:** 1.3 fixed "Jaethal's HP could drop below zero in the House at the Edge of Time" and "characters stopped attacking their personal Souleaters after the first hit". Both are companion-state oddities.
+
 ### Contradictions and doubts in the notes
 - *Kingdom events* says "the advisor must roll a number higher than the difficulty" and then lists Success as "equal
   to the difficulty or up to 6 above"; the page does not say which die. *How to Build a Kingdom* says d20. [web, read,
@@ -586,9 +607,9 @@ addenda at the end sharpen items 1, 4, 6, 8, 9 and A to F.
   one wiki's word, not a test.
 
 ### Still unread after this pass
-- Random encounters / world map page, weather, camp cooking and recipes, summons, mounts.
-- *The Cursed King* and *The Cursed Queen* (404 under both titles; another title may exist).
-- The middle problem tables of *Kingdom events* and the tail of *Kingdom problems*, the Arcane IV to X rank-up chain,
-  and the Vordakai tail of *Throne room events* in the first saved copy (the browser re-read covers the page).
-- The individual spell pages for Slay Living, Finger of Death and Power Word Kill (save type and DC), disease and
-  poison sources by name, and the *Bugfixes mod* page.
+
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+- Fandom pages (*Stag Lord*, others): "client_error" from the cloud fetch, same as earlier; Fextralife *Camping* the same. Not retried a third time.
+- *Random encounters* and world-map pages on the wiki: no wiki hit in search; only Paizo tabletop threads came back.
+- The 2.1.6, 2.1.7 and 2.1.7b release texts; Nexus Bugfixes mod pages other than mod 36; the individual spell pages for Slay Living, Finger of Death and Power Word Kill.
+
