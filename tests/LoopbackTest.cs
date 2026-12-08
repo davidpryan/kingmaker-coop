@@ -3252,7 +3252,7 @@ static class SwitchesTest {
         File.WriteAllText(file, "glide=on\n");
         FeatureSwitches.Load(file);
         Check(FeatureSwitches.On("rng") && !FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default: on, except statehash (a diagnostic, off unless asked for)");
-        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "statehash" }), "statehash (run C) and loadprobe (run D, a measurement mode) are the opt-ins that are off by default (seats is on since its rejoin checks were fixed)");
+        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "boxspeaker", "loadprobe", "statehash" }), "statehash (run C) and loadprobe (run D, a measurement mode) are the opt-ins that are off by default (seats is on since its rejoin checks were fixed); boxspeaker waits for its scenario (box-speaker.txt)");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 
