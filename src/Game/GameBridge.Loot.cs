@@ -79,7 +79,10 @@ namespace KingmakerCoop
         // The client's own rolls (AddLoot) are not blocked: a body without items would not be lootable here at all.
         // They never reach the party inventory on their own; the window that could hand them out now shows the host's.
 
-        const float LootWaitSeconds = 1f;      // client: a loot window waits at most this long for the host's list
+        const float LootWaitSeconds = 1f;      // client: a loot window waits at most this long for the host's list (more on a slow link: LootWaitNow)
+        /// <summary>The wait, grown with the round trip (up to 4 s): a body this copy rolled loot for itself (AddLoot on a spawned unit) is
+        /// otherwise shown with this copy's own roll on a slow link and then replaced when the host's list comes (the flicker).</summary>
+        float LootWaitNow { get { return Session == null ? LootWaitSeconds : (float)Session.LagAllowance(LootWaitSeconds, 2, 4); } }
         const float LootAllAskAfter = 3f;      // client: ask for the whole area this long after arriving
         const float LootAllAskAgain = 20f;     // client: ask once more if no answer came
         const int LootAllPerMessage = 1000;    // host: item entries per "loot.all" message
@@ -471,10 +474,11 @@ namespace KingmakerCoop
                 return;
             }
             float now = Time.realtimeSinceStartup;
-            if (_lootOpen != null && now - _lootOpen.At > LootWaitSeconds)
+            float lootWait = LootWaitNow;
+            if (_lootOpen != null && now - _lootOpen.At > lootWait)
             {
                 LootTimeouts++;
-                LootRelease("with this copy's contents: the host's list did not come within " + LootWaitSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
+                LootRelease("with this copy's contents: the host's list did not come within " + lootWait.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
             }
             if (_lootLate.Count > 0)   // #152: no query over an empty table every frame
                 foreach (string old in _lootLate.Where(kv => now - kv.Value > 30f).Select(kv => kv.Key).ToList()) _lootLate.Remove(old);
