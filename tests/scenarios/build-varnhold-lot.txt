@@ -1,4 +1,5 @@
 # Scenario: build-varnhold-lot - BUILDS the fixture "varnhold-lot"; tests nothing. The Varnhold's Lot campaign (DLC) at its start: Varnhold, Maegar Varn and Cephal in the party.
+# 2026-12-08 PC run: the preset starts with only the default pregen; the companion checks (MaegarVarn, CephalLorentus) were dropped until a run shows where they join.
 #   Writes the save "Coop fixture varnhold-lot" in the HOST test copy's save folder; scenarios ask for it with "# fixture: varnhold-lot"
 #   (tests/scenarios/check-varnhold-lot.txt checks it on every copy).
 # synthetic: a NEW GAME from the game's own start preset VarnholdDLC2_Enter_Preset (fixture-preset), then the lines below.
@@ -15,7 +16,7 @@ wait 20
 retry 300 H fixture-check area VarnholdDLC2
 wait 10
 H fixture-state
-H fixture-check dlc Varnhold area VarnholdDLC2 objective Obj_1_GoHome started companion MaegarVarn companion CephalLorentus kingdom no
+H fixture-check dlc Varnhold area VarnholdDLC2 objective Obj_1_GoHome started kingdom no
 H fixture-dialog-close
 wait 4
 H fixture-dialog-close

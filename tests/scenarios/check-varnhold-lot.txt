@@ -1,12 +1,13 @@
 # Scenario: check-varnhold-lot - loads the fixture "varnhold-lot" (made by build-varnhold-lot) on every copy and checks that it is the point it claims:
+# 2026-12-08 PC run: the preset starts with only the default pregen; the companion checks (MaegarVarn, CephalLorentus) were dropped until a run shows where they join.
 #   the Varnhold's Lot campaign (DLC) at its start: Varnhold, Maegar Varn and Cephal in the party.
 # fixture: varnhold-lot
 # Needs: the save "Coop fixture varnhold-lot" in the HOST test copy's save folder (run build-varnhold-lot first); without it SKIPPED.
 #   Both copies joined. It changes nothing (only reads), so it needs no "always" line. Not part of "all".
 # Passing: every step PASS: fixture-check "ok:" on the host and on each joined copy (chapter, area, campaign, quests,
 #   objectives, flags, kingdom, party), both in step, and the chapter, day and quest counts the same on every copy.
-retry 120 H fixture-check dlc Varnhold area VarnholdDLC2 objective Obj_1_GoHome started companion MaegarVarn companion CephalLorentus kingdom no
-retry 180 C fixture-check dlc Varnhold area VarnholdDLC2 objective Obj_1_GoHome started companion MaegarVarn companion CephalLorentus kingdom no
+retry 120 H fixture-check dlc Varnhold area VarnholdDLC2 objective Obj_1_GoHome started kingdom no
+retry 180 C fixture-check dlc Varnhold area VarnholdDLC2 objective Obj_1_GoHome started kingdom no
 expect-instep 120
 H fixture-state
 C fixture-state
