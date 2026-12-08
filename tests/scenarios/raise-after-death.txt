@@ -1,0 +1,34 @@
+# Scenario: raise-after-death (risk M of docs/risks/wiki-systems.md, PR 613) - a character killed the way a death effect
+#   kills (MarkedForDeath) and then raised is dead, then conscious, the same on both copies; the mod's revive on the
+#   joined copy must not leave it standing there while the host has it dead (or the other way round). Not yet run in the game.
+# features: deathdoor, pausedeath
+# Needs: the early save; both copies joined; a character the host controls, not the main one (see deaths-door.txt).
+#   "down dead" is the game's MarkedForDeath: the death effect's outcome. The game's rule that a death effect's victim
+#   cannot be raised is NOT checked here: `H revive` calls the full-restore resurrection directly, so the scenario shows
+#   only whether both copies agree, which is the sync risk.
+# Passing: every step PASS; after each step `H life` and `C life` agree (expect-same life 6): dead after the kill, Conscious
+#   after the revive; after the rest both agree again.
+H pick fallen any owned H not-main
+H precheck
+wait 2
+H spawn enemy near {fallen} dist 15
+wait 3
+H down {fallen} dead
+wait 3
+H life {fallen}
+C life {fallen}
+expect-same life 6
+H revive {fallen}
+wait 4
+H life {fallen}
+C life {fallen}
+expect-same life 6
+H kill-enemy {fallen} if-any
+wait 3
+H rest
+wait 5
+H life {fallen}
+C life {fallen}
+expect-same life 6
+always H cleanup fight
+always H cleanup
