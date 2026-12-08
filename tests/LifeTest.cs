@@ -63,7 +63,7 @@ class HubNet : ITransport
 
 /// <summary>A fake game with the real game's lifecycle: a save is a loading process (not in a game, the file written at
 /// its end); a save load and an area change are a loading screen of LoadSeconds, the new area showing at the end.</summary>
-class LifeGame : RecoverFakeGame, IGame, ITravelGame, IKingdomScreenGame
+class LifeGame : RecoverFakeGame, IGame, ITravelGame, IKingdomScreenGame, Dungeonkeep.IDungeonStageGame
 {
     // #268: the areas that are kingdom screens (none unless a test names them)
     public readonly HashSet<string> KingdomAreas = new HashSet<string>();
@@ -75,6 +75,10 @@ class LifeGame : RecoverFakeGame, IGame, ITravelGame, IKingdomScreenGame
     bool _travelling;
     public string ArrivalSavePath { get { Finish(); return _arrivalPath != null && _arrivalSaveArea == base.AreaId ? _arrivalPath : null; } }
     public string ArrivalPoint { get { Finish(); return PointKnown && _arrivalArea != null && _arrivalArea == base.AreaId ? "enter-" + _arrivalArea : null; } }
+    // switch "dungeonkeep" (review 2026-12-08): the host's dungeon stage rides on the travel note
+    public int DungeonStageValue = -1;
+    public int DungeonStage { get { return DungeonStageValue; } }
+    public int HostDungeonStage { get; set; } = -1;
     public bool FollowHost(string point, out string why)
     {
         why = "";
@@ -568,6 +572,7 @@ static class LifeTest
         int enemyOrders = 0, enemyRunElsewhere = 0, enemyRunTogether = 0, executedSeen = r.CG.Executed.Count;
         string hostLineWhileWaiting = "", clientLineWhileWaiting = "";
         bool savedTooEarly = false;
+        r.HG.DungeonStageValue = 3;   // as if "Camp" were a dungeon stage: its number goes with the travel note
         r.HG.ChangeArea("Camp");
         r.HG.CanSave = false;   // the party arrives in a fight
         r.EachTick = () =>
@@ -603,6 +608,7 @@ static class LifeTest
         }
         else
         {
+            Check(r.CG.HostDungeonStage == 3, tag + "the host's dungeon stage came with the travel note and was handed to the client's game before it followed (" + r.CG.HostDungeonStage + "; switch dungeonkeep, a stage area used twice)");
             Check(r.H.TravelFollowsAsked == 1 && r.C.TravelFollowsDone == 1 && r.CG.Follows == 1, tag + "the client is told to follow once and changes area by itself once (" + r.H.TravelFollowsAsked + " asked, " + r.C.TravelFollowsDone + " done)");
             Check(hostLineWhileWaiting.Contains("C is still in the previous area") && hostLineWhileWaiting.Contains("C follows into Camp") && clientLineWhileWaiting.Contains("you stay here for a moment") && clientLineWhileWaiting.Contains("Following the host into Camp"),
                 tag + "both sides had a line while waiting (host: '" + hostLineWhileWaiting + "'; client: '" + clientLineWhileWaiting + "')");

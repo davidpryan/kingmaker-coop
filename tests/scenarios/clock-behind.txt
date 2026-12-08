@@ -1,0 +1,30 @@
+# Scenario: clock-behind (blueprint scan S3, switch "clockback") - the HOST's game clock is behind the joined copy's,
+#   as when a TimeSkip in a conversation or book page ran on the joined copy only. The joined copy moves its own clock
+#   5 minutes ahead; within seconds it must be set back to the host's in one step, and a buff it had before the skip
+#   must get back the host's time left (buffends is off on the joined copy for this, so only the clock can do it).
+# features: clockback, clock
+# Needs: any save, both copies in the same area, no fight, not paused; a party member other than the main character.
+# Not part of "all": it moves the joined copy's game clock.
+# Passing: every step PASS. The client's log has one line "Co-op: this copy's game clock was ... s ahead of the host's;
+#   set back to the host's in one step" and no "too far to ease" line; no save was handed out for it; the state check
+#   stays in step. With "clockback" off, the "within 5 ahead 5" step FAILs (the old behaviour: it stays ahead).
+# Read also: right after the skip, "C buff-left {victim} Entangle 450" would fail (about 290 s left here, 590 on the host);
+#   after the step back it passes again.
+expect-instep 30
+retry 30 C clock-offset within 5 ahead 60
+C feature buffends off
+H pick victim any not-main
+H buff {victim} EntangleBuff 100
+wait 5
+C buff-left {victim} Entangle 550
+C clock-ahead 300
+wait 3
+C clock-offset
+retry 40 C clock-offset within 5 ahead 5
+C buff-left {victim} Entangle 450
+C net-stats
+expect-instep 30
+always C feature buffends on
+always H buff-end {victim} Entangle 1
+always C buff-end {victim} Entangle 1
+always H cleanup
