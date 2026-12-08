@@ -1,0 +1,15 @@
+# Scenario: check-ch6-cursed-king - loads the fixture "ch6-cursed-king" (made by build-ch6-cursed-king) on every copy and checks that it is the point it claims:
+#   chapter 6 (The Cursed King) begun: the curse is on and the party must leave the capital.
+# fixture: ch6-cursed-king chapter 6
+# Needs: the save "Coop fixture ch6-cursed-king" in the HOST test copy's save folder (run build-ch6-cursed-king first); without it SKIPPED.
+#   Both copies joined. It changes nothing (only reads), so it needs no "always" line. Not part of "all".
+# Passing: every step PASS: fixture-check "ok:" on the host and on each joined copy (chapter, area, campaign, quests,
+#   objectives, flags, kingdom, party), both in step, and the chapter, day and quest counts the same on every copy.
+retry 120 H fixture-check chapter 6 area CapitalSquare kingdom yes quest CursedKing started objective 01_LeaveCapital started dlc none
+retry 180 C fixture-check chapter 6 area CapitalSquare kingdom yes quest CursedKing started objective 01_LeaveCapital started dlc none
+expect-instep 120
+H fixture-state
+C fixture-state
+expect-same chapter
+expect-same day
+expect-same quests 8

@@ -12,7 +12,10 @@ without the game (`tests/FixtureeditTest.cs`).
 
 `SwitchChapter` carries **11** in Oleg's Trading Post and **71** on the First World capital square (before its `c7_before` dialog),
 and the kingdom flags are named `KTC21`, `KTC22`, `KTC31`, `KTC41`, `KTC51` (chapter, part). So `Player.Chapter` is not 1..7: it is
-chapter x 10 + part [data: two switches read, the pattern is a guess]. `fixture-set chapter 3` therefore sets **31** (the start
+chapter x 10 + part. All nine `SwitchChapter` actions of the game were read on 2026-12-08 (dialog dump): **12** `Cue_0038` (to
+Restov after the prologue), **21** `VSKE_TrollTrouble`, **22** `Dialogue_BrevoyEnvoy_Safari`, **31** `Dialogue_EnvoyVarnholdIntro`,
+**41** `ktc41_Dialogue_EnvoyStart`, **51** `Dialogue_Linzi_Rushlight` (War of the River Kings; Irovetti's palace is chapter 5),
+**61** `ktc61-BloomInvasion-LinziAndAll` (the Cursed King), **71** `CapitalSquareFW` [data]. `fixture-set chapter 3` therefore sets **31** (the start
 of chapter 3); a number from 11 to 99 is taken as the raw code (`chapter 22` for part two of chapter 2). A `# fixture: <tag>
 chapter 3` header accepts any part of chapter 3. Because the game only raises the chapter (`Max`), a plain `3` would have done
 nothing at all: the first version of these recipes had that bug.
@@ -67,7 +70,7 @@ Each is a scenario that builds and saves; it tests nothing. Run one at a time, a
 
 | `scenarios: build-ravaged-capital` | `ravaged-synth` | `# fixture: ravaged-synth chapter 6` | `random-ally-arrival`, #28 (capital square, attack flags) |
 | `scenarios: build-nyrissa` | `nyrissa-synth` | `# fixture: nyrissa-synth chapter 7` | Nyrissa fight rows (the First World capital square, `CapitalSquareFW_Enter`: its own script spawns her) |
-| `scenarios: build-irovetti` | `irovetti-synth` | `# fixture: irovetti-synth chapter 6` | Irovetti fight and revival rows (palace enter point) |
+| `scenarios: build-irovetti` | `irovetti-synth` | `# fixture: irovetti-synth chapter 5` | Irovetti fight and revival rows (palace enter point) |
 
 | `scenarios: build-ch2-curse` | `ch2-curse` | `# fixture: ch2-curse chapter 2` | `choice-curse-branch` (day 120, flag `KTC21-1_TrollTroubleStart`) |
 | `scenarios: build-ch3-tomb-exit` | `ch3-tomb-exit` | `# fixture: ch3-tomb-exit chapter 3` | `choice-exit-event` (flag `KTC31_EnvoyVarnholdIntro`, objectives `03_FindMissingInhabitantsOfVarnahold`, `04_ExploreVordakaiLair`, at `VordakaiTombLevel1_Enter`) |
@@ -76,7 +79,7 @@ Each is a scenario that builds and saves; it tests nothing. Run one at a time, a
 
 The last seven use names read from the game's blueprint list (`blueprint-names.tsv`, 2026-12-08: 413 areas, 2,108 flags,
 1,219 enter points; the list is not in the repository). The enter points and flags exist; which flags the real story sets
-at that point, the chapter number and the day are **[guess]**. The Nyrissa recipe uses chapter 7: the area script of `CapitalSquareFW` switches to chapter code 71 on entry and spawns her. Irovetti stays at 6 [guess]. The party stands at the enter point but the area's own scripts do not
+at that point, the chapter number and the day are **[guess]**. The Nyrissa recipe uses chapter 7: the area script of `CapitalSquareFW` switches to chapter code 71 on entry and spawns her. Irovetti is chapter 5 (changed 2026-12-08: the war with Pitax is the chapter that `Dialogue_Linzi_Rushlight` opens with code 51). The party stands at the enter point but the area's own scripts do not
 run, so a fight that the area's script starts will not have started.
 
 The tags end in `-synth` so a real fixture of the same point (`Coop fixture ch3`, made by playing or from the owner's
@@ -142,3 +145,53 @@ The prologue areas are loaded from a later save, so their story flags are the la
 
 **Still not built:** `ch1-thornford`. The Akiros conversation (`Dialogue_Akiros`, cutscene `AkirosScene`) is referenced by no area
 or dump file, so the area it runs in is unknown (the encounter lives in a scene). Needs the scene data or one real save.
+
+## Late chapters and DLC campaigns (recipes added 2026-12-08)
+
+Two more bot actions (both in `src/Game/GameBridge.BotFixtureEdit.cs`; rules and tests in `src/Fixturecheck.cs`, `src/Fixtureedit.cs`):
+
+| Line | What it does | Game members [IL] |
+|---|---|---|
+| `H fixture-preset <preset>` | a NEW GAME from one of the game's own start presets (535 `BlueprintAreaPreset`s, the developers' "start here" states; list them with `H fixture-find preset <part>`). Refused when the preset is a DLC campaign this copy does not have | `Game.NewGameUnit = null`, `Game.NewGamePreset`, `Game.LoadNewGame(preset, null)`; its `SetupState` sets the party, XP, flags, objectives, seen cues and answers, the kingdom (stats, regions, history, active events, day) and the map position; **not** the chapter or the clock |
+| `H\|C fixture-check <what> <value> ...` | "ok:" when the loaded game is the point a fixture claims: `chapter N` (1..9 any part, 11..99 exact), `area PART`, `dlc none\|Varnhold\|Endless`, `kingdom yes\|no`, `kingdom-day N[+]`, `party N[+]`, `companion PART`, `quest NAME none\|started\|completed\|failed`, `objective NAME STATE`, `flag NAME N\|set\|unset`; "fail:" names each mismatch and what the copy has | `Player.Chapter`, `Game.CurrentlyLoadedArea`, `Player.StartPreset.DlcCampaign`, `KingdomState`, `Player.Party`, `QuestBook.Quests` / `GetObjectiveState`, `UnlockableFlagsManager` |
+
+Objective names repeat across quests (`Objective_0001` is in many), so objectives are now named `Quest/Objective` when a bare
+name is ambiguous; `fixture-find objective` lists them that way. Before this, an exact bare name that two quests share
+silently picked the first one.
+
+**Presets.** Most presets are small developer test starts (a party of pregenerated companions, a few flags), but two hold a
+whole playthrough: `CapitalThroneRoom_SeasonOfBloom_Start_New_Preset` (kingdom day 315, end of chapter 2, 107 flags, 400 cues)
+and `HouseAtTheEdgeOfTime_Enter_BackupPreset` (kingdom day 1517, 1.39 million party XP, hundreds of flags and objectives, 12
+regions, 40 kingdom events). The DLC campaigns start only from presets (`DlcCampaign` Varnhold or Endless): their real starts
+open character creation, which the bot does not drive, so the recipes take presets without it and the game uses its default
+player character [IL]. The data is in the project's `areas.jsonl.gz` (dump of 2.1.7b); the dump cuts lists at 400 entries.
+
+Every recipe ends with `H fixture-check ...` before `fixture-save`, and each has a `check-<tag>` scenario that loads the fixture
+with its header on every copy and runs the same check on the host and on each joined copy, then compares chapter, day and quest
+counts (`expect-same`). Run `build-<tag>` once on the host test copy, then `check-<tag>` with all copies joined.
+
+| Scenarios | Header | Built from | Where | The point |
+|---|---|---|---|---|
+| `build-ch3-varnhold` / `check-ch3-varnhold` | `# fixture: ch3-varnhold chapter 3` | early save, chapter 3, day 500 | `VarnholdVarnhold_Enter` | chapter 3 (The Varnhold Vanishing) begun: the party in the emptied Varnhold |
+| `build-ch4-battlefield` / `check-ch4-battlefield` | `# fixture: ch4-battlefield chapter 4` | early save, chapter 4, day 700 | `BrevoyBorderlandsOutdoor_Enter` | chapter 4 (Blood for Blood) begun: Hour of Rage, the party at the Brevoy borderlands battlefield |
+| `build-ch4-armag-tomb` / `check-ch4-armag-tomb` | `# fixture: ch4-armag-tomb chapter 4` | early save, chapter 4, day 860 | `ArmagsTomb_Enter` | The Twice-Born Warlord: the party at the entrance of Armag's tomb |
+| `build-ch4-heroes-fate` / `check-ch4-heroes-fate` | `# fixture: ch4-heroes-fate chapter 4` | early save, chapter 4, day 720 | `LostlarnKeep_Return_Enter` | Varnhold's Lot tie-in in the main game (Heroes' Fate): Maegar Varn asked for help, the party at Lostlarn Keep |
+| `build-ch5-rushlight` / `check-ch5-rushlight` | `# fixture: ch5-rushlight chapter 5` | early save, chapter 5, day 1000 | `RushlightFestivalCamp_Enter` | chapter 5 (War of the River Kings) begun: the Rushlight Tournament camp |
+| `build-ch5-pitax` / `check-ch5-pitax` | `# fixture: ch5-pitax chapter 5` | early save, chapter 5, day 1120 | `PitaxTown_Enter` | War of the River Kings: Irovetti opposed, the party in Pitax town before the palace |
+| `build-ch6-cursed-king` / `check-ch6-cursed-king` | `# fixture: ch6-cursed-king chapter 6` | early save, chapter 6, day 1260 | `CapitalSquare_EntranceFromGlobalMap` | chapter 6 (The Cursed King) begun: the curse is on and the party must leave the capital |
+| `build-ch6-dreamscape` / `check-ch6-dreamscape` | `# fixture: ch6-dreamscape chapter 6` | early save, chapter 6, day 1320 | `Dreamscape_Enter` | The Path of the Dreams: the collector helped, the party in the Dreamscape |
+| `build-ch7-first-world` / `check-ch7-first-world` | `# fixture: ch7-first-world chapter 7` | early save, chapter 7, day 1500 | `CapitalSquareFW_Enter` | chapter 7 (Against All Odds): the portal crossed, the party on the First World capital square |
+| `build-ch7-house` / `check-ch7-house` | `# fixture: ch7-house chapter 7` | preset `HouseAtTheEdgeOfTime_Enter_BackupPreset` | the preset's area | The Sound of a Thousand Screams: the House at the Edge of Time, from the game's own snapshot of a full playthrough |
+| `build-epilogue` / `check-epilogue` | `# fixture: epilogue chapter 7` | preset `HouseAtTheEdgeOfTime_Enter_BackupPreset` | `CapitalSquare_LastScene` | the end: Nyrissa dealt with, the return to Golarion, the party on the capital square where the last scene plays |
+| `build-varnhold-lot` / `check-varnhold-lot` | `# fixture: varnhold-lot` | preset `VarnholdDLC2_Enter_Preset` | the preset's area | the Varnhold's Lot campaign (DLC) at its start: Varnhold, Maegar Varn and Cephal in the party |
+| `build-varnhold-lot-road` / `check-varnhold-lot-road` | `# fixture: varnhold-lot-road` | preset `Gunderson_RoadDunsward_Enter_Preset` | the preset's area | Varnhold's Lot: on the road to Dunsward (Gunderson), the campaign's first outdoor area |
+| `build-dlc3-hub` / `check-dlc3-hub` | `# fixture: dlc3-hub chapter 2` | early save, chapter 2, day 100 | `DungeonStartHub_Enter` | Beneath the Stolen Lands in the main campaign: the dungeon's hub reached, floors 1-4 open |
+| `build-dlc3-endless` / `check-dlc3-endless` | `# fixture: dlc3-endless` | preset `DungeonStartHub_Roguelike_Enter_Preset` | the preset's area | Beneath the Stolen Lands, the endless (rogue-like) mode at its start |
+| `build-ch3-capital` / `check-ch3-capital` | `# fixture: ch3-capital chapter 3` | early save, chapter 3, day 500 | `CapitalSquare_EntranceFromGlobalMap` | the stone capital: the party on the capital square of a grown barony (for dlc-scene-capital) |
+| `build-ch2-goblin-shrines` / `check-ch2-goblin-shrines` | `# fixture: ch2-goblin-shrines chapter 2` | early save, chapter 2, day 150 | `GoblinShrines_Enter` | the goblin quest line: the party at the Goblin Shrines (Lamashtu's shrines), Nok-Nok not yet in the party (for dynscene-companion) |
+
+Names in all seventeen were checked against the blueprint list (every flag, objective, quest, enter point and preset exists; each
+enter point's area is the one the check names). Which flags and objectives the real story has at each point, and the days, are
+**[guess]** from the chapter-start dialogs, the presets and the wiki (`docs/risks/fifth-pass/quests.tsv` in PR 707); each recipe
+header gives its source. None of it has run in the game. The DLC fixtures need the DLC on every copy (the Steam edition the
+owner plays includes them).

@@ -1,0 +1,37 @@
+# Scenario: build-ch5-rushlight - BUILDS the fixture "ch5-rushlight"; tests nothing. Chapter 5 (War of the River Kings) begun: the Rushlight Tournament camp.
+#   Writes the save "Coop fixture ch5-rushlight" in the HOST test copy's save folder; scenarios ask for it with "# fixture: ch5-rushlight chapter 5"
+#   (tests/scenarios/check-ch5-rushlight.txt checks it on every copy).
+# synthetic: from the early save: kingdom founded by the shortcut, chapter 5, game day 1000, then the lines below.
+# Source: chapter code 51 and the flags PitaxRegionBlock_Unlock = 1, KTC51_Rushlight = 0 are the actions of Dialogue_Linzi_Rushlight; MivonFate and PitaxFate 2 and Obj_01_GoToTournament started are what RushlightFestivalCamp_Enter_Preset sets. Day 1000: the wiki puts the tournament's limit at day 1085 [guess].
+#   STATE ONLY (docs/fixtures/BUILDING.md): no area script, cutscene or dialog ran for the edits. Compare with a real save before
+#   calling a difference a co-op bug. Used by: R7 (the tournament result sets the war timer), R5/R16 check chains, chapter 5 story key.
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
+#   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+retry 60 H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+H fixture-set chapter 5
+H fixture-set day 1000
+wait 10
+H fixture-set kingdom-sync-day
+H fixture-set flag PitaxRegionBlock_Unlock 1
+H fixture-set flag KTC51_Rushlight 0
+H fixture-set objective Obj_01_GoToTournament give
+H fixture-set flag MivonFate 2
+H fixture-set flag PitaxFate 2
+H goto-area RushlightFestivalCamp_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H fixture-state
+H fixture-check chapter 5 area RushlightFestivalCamp kingdom yes quest Quest_Rushlight started objective Obj_01_GoToTournament started flag PitaxRegionBlock_Unlock 1 dlc none
+retry 30 H fixture-save ch5-rushlight
+wait 25
+H fixture-list
+always retry 120 H backup-load beforebuild
+always wait 45
