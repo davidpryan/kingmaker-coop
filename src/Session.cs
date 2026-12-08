@@ -7766,6 +7766,69 @@ namespace KingmakerCoop
 
         static SyncLightInfo Light(int level, string text) { return new SyncLightInfo { Level = level, Text = text }; }
 
+        // ---- the sync panel (switch "syncpanel")
+        readonly Syncpanel.Tracker _panelTracker = new Syncpanel.Tracker();
+
+        /// <summary>One row per player for the on-screen panel and the bot: this copy first, then the host (on a joined copy),
+        /// then every other player, with whoever dropped within the last two minutes shown as disconnected. Empty when the
+        /// switch is off or nothing is going on.</summary>
+        public List<Syncpanel.Row> SyncRows()
+        {
+            var rows = new List<Syncpanel.Row>();
+            if (!FeatureSwitches.On(FeatureSwitches.SyncPanel)) return rows;
+            if (Mode == SessionMode.Offline)
+            {
+                if (!Rejoining) { _panelTracker.Clear(); return rows; }
+                rows.Add(new Syncpanel.Row { Id = LocalId, Name = _localName, IsLocal = true, Conn = Syncpanel.Conn.Reconnecting, PingMs = -1 });
+                rows.Add(new Syncpanel.Row { Id = HostId, Name = "Host", IsHost = true, Conn = Syncpanel.Conn.Reconnecting, PingMs = -1 });
+                return rows;
+            }
+            if (Mode == SessionMode.Client)
+            {
+                int diffs = 0; bool persistent = false;
+                bool joined = _welcomed && PhaseRules.IsJoined(_phase.Current);
+                Syncpanel.Sync st = joined ? Syncpanel.FromCode(LightCode(), out diffs, out persistent) : Syncpanel.Sync.Loading;
+                bool quiet = _welcomed && _now - _lastHeardHost > HostQuietSeconds;
+                rows.Add(new Syncpanel.Row { Id = LocalId, Name = _localName, IsLocal = true, Conn = quiet ? Syncpanel.Conn.Disconnected : Syncpanel.Conn.Connected, Sync = st, Diffs = diffs, Persistent = persistent || _fruitlessReloads > MaxFruitlessReloads, SyncShown = true, PingMs = -1 });
+                string hostName = "Host";
+                foreach (PlayerInfo p in Players) if (p.Id == HostId) hostName = p.Name;
+                rows.Add(new Syncpanel.Row { Id = HostId, Name = hostName, IsHost = true, Conn = quiet ? Syncpanel.Conn.Disconnected : Syncpanel.Conn.Connected, PingMs = Syncpanel.PingMs(RoundTripFor(HostId)) });
+                AddOtherPlayerRows(rows, false);
+                return rows;
+            }
+            // Host: this copy, then every player by id.
+            rows.Add(new Syncpanel.Row { Id = HostId, Name = _localName, IsLocal = true, IsHost = true, Conn = Syncpanel.Conn.Connected, Sync = Syncpanel.Sync.InStep, SyncShown = true, PingMs = -1 });
+            AddOtherPlayerRows(rows, true);
+            return rows;
+        }
+
+        void AddOtherPlayerRows(List<Syncpanel.Row> rows, bool asHost)
+        {
+            var connected = new List<KeyValuePair<int, string>>();
+            foreach (PlayerInfo p in Players) if (p.Id != HostId && p.Id != LocalId) connected.Add(new KeyValuePair<int, string>(p.Id, p.Name));
+            if (asHost) { connected.Clear(); foreach (var kv in _connToPlayer) connected.Add(new KeyValuePair<int, string>(kv.Value.Id, kv.Value.Name)); }
+            connected.Sort((a, b) => a.Key.CompareTo(b.Key));
+            foreach (var c in connected)
+            {
+                var row = new Syncpanel.Row { Id = c.Key, Name = c.Value, Conn = Syncpanel.Conn.Connected, PingMs = -1 };
+                if (asHost)
+                {
+                    string code;
+                    if (PhaseRules.IsPlayerBusyLoading(PlayerPhase(c.Key))) code = "load";
+                    else if (!_playerLight.TryGetValue(c.Key, out code)) code = "none";
+                    int diffs; bool persistent;
+                    row.Sync = Syncpanel.FromCode(code, out diffs, out persistent); row.Diffs = diffs; row.Persistent = persistent; row.SyncShown = true;
+                    row.PingMs = Syncpanel.PingMs(RoundTripFor(c.Key));
+                }
+                rows.Add(row);
+            }
+            foreach (var g in _panelTracker.Gone(connected, _now))
+                rows.Add(new Syncpanel.Row { Id = g.Key, Name = g.Value, Conn = Syncpanel.Conn.Disconnected, PingMs = -1 });
+        }
+
+        /// <summary>The panel as one line of words (for the bot and the log).</summary>
+        public string SyncPanelText() { return Syncpanel.Describe(SyncRows(), Mode == SessionMode.Host); }
+
         /// <summary>A client's light code (sent to the host) in words, with its colour.</summary>
         static string LightWords(string code, out int level)
         {
@@ -10532,6 +10595,8 @@ namespace KingmakerCoop
         public const string PartyWipe = "partywipe";
         /// <summary>The joined player's "Sync to Host" button: confirm, then catch-up or the host's save, with a cooldown. Off: the old "Out of step?" button.</summary>
         public const string SyncButton = "syncbutton";
+        /// <summary>The on-screen list under the sync light: one row per player with connection, sync state and ping (src/Syncpanel.cs).</summary>
+        public const string SyncPanel = "syncpanel";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
         public const string ShowGameOver = "showgameover";
         /// <summary>Issue #372: a joined copy runs no quest deadlines of its own; the host's quest states and save decide. Opt-in.</summary>
@@ -10723,6 +10788,7 @@ namespace KingmakerCoop
             O(FizzleHost, "Lost spells from the host", "both", "a spell the host's game loses to a failed concentration check (damage while casting, casting while entangled or grappled) is lost on your copy too, with the game's interrupt effect, and your combat log gets the host's concentration roll; your copy rolls no concentration checks of its own; needs it on on both copies; off: each copy rolls its own difficult-casting check and a spell lost on the host still goes off on yours; never run in the game yet").MustMatch(),
             O(FacingHost, "Standing units face the host's way", "both", "the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own characters, never a unit that is walking or that the host's enemies-walk part is turning); looks only, the host decides flanking; on on the host to send and on your copy to follow; off: each copy keeps its own facing; never run in the game yet"),
             O(ClickHost, "Your clicks on map objects run on the host", "client", "when you click a lever, button, door or other map object that is used at once without walking (no lock, trap or skill check) with your own character, your copy does not use it itself: the host's game uses it and its result (the object's state, flags, units, a conversation) reaches you a moment later; a loot container still opens here, and only the story actions it starts run on the host; such a click with another player's character does nothing; off: your copy uses it alone and the host never hears of it (its story actions run on your copy only); never run in the game yet"),
+            O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         /// <summary>Switch names given twice in the lists above (a merge that doubled an entry): the first entry is kept and
