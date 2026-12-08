@@ -1,0 +1,48 @@
+# Scenario: ch2-region-claim-skip (risk walkthrough-early item 3) - claiming a region costs build points (about 225 to 400 BP) and
+#   skips two weeks of game time: the host claims a region from the kingdom screen and, afterwards, both copies show the same
+#   kingdom day, build points, claimed regions and pending event list.
+# fixture: ch2-kingdom chapter 2
+# features: kingdom, kingdomhold, clock, clockjump
+# Needs: the fixture of ch2-kingdom-day ("Coop fixture ch2-kingdom": a founded kingdom, a region that can be claimed - if none
+#   can be, the bot claims the first neighbour's the way the screen's method does), both copies joined. Without it the scenario
+#   is SKIPPED. IT CHANGES THE STORY STATE (a claimed region, build points, two weeks): "always" lines load the fixture again.
+# Not part of "all". Never run in the game (written 2026-12-07).
+# Passing: every step PASS; "expect-same day / points / claimed / events" after the claim; the joined copy's load count stays
+#   within one; both in step.
+H backup-save beforeclaim
+wait 15
+H kingdom-advisors
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same day
+expect-same points
+expect-same claimed
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-claim now
+wait 8
+H kingdom-state
+C kingdom-state
+expect-same day
+expect-same points
+expect-same claimed
+expect-same events
+H kingdom-day 1
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same day
+expect-same events
+C kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-print
+C kingdom-print
+expect-same print
+always H fixture-load ch2-kingdom
+always wait 45

@@ -41,13 +41,14 @@ namespace KingmakerCoop
         public bool BeforeLevelUpWindow(UnitDescriptor unit, Kingmaker.UnitLogic.Class.LevelUp.LevelUpState.CharBuildMode mode)
         {
             if (ApplyingRemote || !Mirroring || unit == null || unit.Unit == null || !IsWelcomedClient || !InGame) return true;
-            if (mode != Kingmaker.UnitLogic.Class.LevelUp.LevelUpState.CharBuildMode.LevelUp) return true;
+            bool respec = mode == Kingmaker.UnitLogic.Class.LevelUp.LevelUpState.CharBuildMode.Respec;
+            if (mode != Kingmaker.UnitLogic.Class.LevelUp.LevelUpState.CharBuildMode.LevelUp && !respec) return true;
             if (!FeatureSwitches.On(FeatureSwitches.LevelCheck)) return true;
             Levelcheck.Facts f = LevelcheckFacts(unit.Unit);
-            string why = Levelcheck.Why(f);
+            string why = respec ? Levelcheck.RespecWhy(f) : Levelcheck.Why(f);   // a respec only has the owner rule
             if (why == null) return true;
             _levelcheckRefused++;
-            Log("Co-op: level-up window for " + unit.CharacterName + " not opened: " + why);
+            Log("Co-op: " + (respec ? "respec" : "level-up") + " window for " + unit.CharacterName + " not opened: " + why);
             LocalRefuseShow("levelup-check", Levelcheck.Line(unit.CharacterName, why));
             return false;
         }
