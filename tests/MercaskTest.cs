@@ -28,6 +28,14 @@ static class MercaskTest {
         Check(Mercask.Chooser(P2, Host, here) == P2, "player 2's answer: player 2 makes it");
         Check(Mercask.Chooser(P3, Host, here) == Host, "a player who has left: the host makes it");
         Check(Mercask.Chooser(P2, Host, null) == Host, "nobody known present: the host");
+        // D6 (docs/risks/n-player-edge-cases.md): under "dlgspeaker" the conversation's speaker makes it, not whoever
+        // ran the last "continue" (anyone may run continue). P4 is here too.
+        const int P4 = 3;
+        Func<int, bool> four = id => id == P2 || id == P4;
+        Check(Mercask.Chooser(P4, P2, Host, four) == P2, "D6: P2 is the speaker, P4 clicked the continue that reached the hire: P2 makes it");
+        Check(Mercask.Chooser(P4, Host, Host, four) == Host, "D6: the host is the speaker, P4 clicked continue: the host makes it");
+        Check(Mercask.Chooser(P4, -1, Host, four) == P4, "D6: no conversation under the speaker rule: the last chooser as before");
+        Check(Mercask.Chooser(P4, P3, Host, four) == Host, "D6: the speaker has left: the host, not the continue's clicker");
     }
 
     static Mercask.Facts Good() {
