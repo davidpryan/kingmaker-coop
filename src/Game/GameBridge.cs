@@ -351,6 +351,7 @@ namespace KingmakerCoop
             try { SeenAfterSnapshot(); } catch (Exception) { }
             Framecost.Lap(FcOther, ref _fc);
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); } Framecost.Lap(FcParts, ref _fc);
+            try { IronmanTick(session); } catch (Exception ex) { Once("ironman-tick", "Co-op: iron man check failed: " + ex.Message); }
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); } Framecost.Lap(FcDlcsave, ref _fc);
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); } Framecost.Lap(FcAutonomy, ref _fc);
             Framecost.Lap(FcOther, ref _fc);
@@ -3155,6 +3156,7 @@ namespace KingmakerCoop
             { string botthrone = BotThroneAction(w); if (botthrone != null) return botthrone; }   // botthrone: throne-state
             { string botambush = BotAmbushAction(w); if (botambush != null) return botambush; }   // botambush: ambush-state
             { string botsiding = BotSidingAction(w); if (botsiding != null) return botsiding; }   // botsiding: siding-state
+            { string botloadsave = BotLoadsaveAction(w, session); if (botloadsave != null) return botloadsave; }   // botloadsave: save-kinds, load-save, loaded-save
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
             { string partysel = BotPartyselAction(w); if (partysel != null) return partysel; }   // risk S9: partysel-mark / partysel-report
@@ -4337,12 +4339,19 @@ namespace KingmakerCoop
             }
             UnitEntityData leader = game.Player.MainCharacter.Value;
             if (best == null || leader == null) { Log("No camp fire appeared at the asked spot (camping not allowed here?)"); CampnoteAnswer(fromPlayer, CampNotes.Placed(true, false, forbids)); return; }
-            // Seen in the game 2026-12-02: with the game paused the fire just placed has no map object yet, and
-            // UnitInteractWithObject.Init threw (TargetObject null). The asker then got no answer at all. Now the
-            // fire stays placed, the walk is left to the players, and the asker is told so.
+            // Seen in the game 2026-12-02 and on the PC 2026-12-08: UnitInteractWithObject.Init threw (TargetObject null).
+            // Cause (IL): RestInteraction is a Direct interaction, and UnitInteractWithObject's constructor leaves
+            // Interaction null for anything but Approach. The game's click calls Interact(user), whose
+            // RestInteraction.OnInteract orders the party's UnitApproachCamp; that is used now. If it still throws
+            // (no map object data yet), the fire stays placed, the walk is left to the players, and the asker is told so.
             bool walking = false;
             ApplyingRemote = true;
-            try { leader.Commands.Run(new UnitInteractWithObject(best)); walking = true; }
+            try
+            {
+                MapObjectView view = best.MapObject;
+                if (view == null || view.Data == null) throw new InvalidOperationException("the fire has no map object data yet");
+                best.Interact(leader); walking = true;
+            }
             catch (Exception e) { Log("Co-op: camp fire placed for player " + fromPlayer + ", but the leader cannot walk to it yet (" + e.GetType().Name + "; the game adds the fire when unpaused)"); }
             finally { ApplyingRemote = false; }
             CampnoteAnswer(fromPlayer, CampNotes.Placed(walking, true, forbids));
