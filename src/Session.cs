@@ -2152,7 +2152,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0, JoinFacts = JoinCheck.Encode(LocalOs, BothSwitchesNow()) }));
+                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0, JoinFacts = JoinCheck.Encode(LocalOs, BothSwitchesNow(), LocalBuild) }));
                     }
                     break;
 
@@ -2276,6 +2276,15 @@ namespace KingmakerCoop
                     if (Warnings.Count < 20) Warnings.Add("Refused " + Clean(m.Text) + ": " + modRefusal);
                     TellJoinChanges(Clean(m.Text), m, mustChange);
                     RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + modRefusal);
+                    return;
+                }
+                string buildRefusal = BuildRefusal(m);
+                if (buildRefusal != null)
+                {
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = RefusalWithChanges(buildRefusal, mustChange) }));
+                    if (Warnings.Count < 20) Warnings.Add("Refused " + Clean(m.Text) + ": " + buildRefusal);
+                    TellJoinChanges(Clean(m.Text), m, mustChange);
+                    RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + buildRefusal);
                     return;
                 }
                 string identity = IdentityOf(conn, m);
@@ -3254,9 +3263,24 @@ namespace KingmakerCoop
             return Protocol.ModVersionRefusalText(mine, theirs);   // the same words a Steam joiner reads from the lobby (issue #121)
         }
 
+        /// <summary>
+        /// Host: same mod version but another build of the dll (a playtest build against an older zip), or null. Both
+        /// builds must report a fingerprint; an older build that sends none is not refused for it.
+        /// </summary>
+        string BuildRefusal(Message hello)
+        {
+            string mine = (LocalBuild ?? "").Trim(), theirs = JoinerFacts(hello).Build ?? "";
+            if (mine == "" || theirs == "" || theirs == mine || AllowOtherModVersions) return null;
+            return Protocol.BuildRefusalText((_game.ModVersion ?? "").Trim(), mine, theirs);
+        }
+
         // ---------------------------------------------------------------- #471: everything player 2 must change, at join
         /// <summary>This computer's system ("mac", "windows", "linux" or ""), set by the game layer; told to the host in the Hello.</summary>
         public string LocalOs = "";
+        /// <summary>This copy's build fingerprint (first 8 hex digits of the mod dll's SHA-256), set by the game layer; "" when unknown. Told to the host at join: same version but another build is refused.</summary>
+        public string LocalBuild { get { try { return LocalBuildSource != null ? (LocalBuildSource() ?? "") : ""; } catch (Exception) { return ""; } } }
+        /// <summary>Where LocalBuild comes from (the game layer reads the dll lazily, after the mod folder is known); tests set it.</summary>
+        public Func<string> LocalBuildSource;
 
         /// <summary>Host: what a joiner must change to play with this copy (JoinCheck.MustChange), from its Hello.</summary>
         List<string> JoinChanges(Message hello)
@@ -3267,7 +3291,7 @@ namespace KingmakerCoop
 
         JoinFacts HostJoinFacts()
         {
-            return new JoinFacts { Game = _game.GameVersion ?? "", Mod = (_game.ModVersion ?? "").Trim(), Os = LocalOs ?? "", Dlcs = _game.Dlcs ?? new List<string>(), Switches = BothSwitchesNow() };
+            return new JoinFacts { Game = _game.GameVersion ?? "", Mod = (_game.ModVersion ?? "").Trim(), Os = LocalOs ?? "", Build = LocalBuild ?? "", Dlcs = _game.Dlcs ?? new List<string>(), Switches = BothSwitchesNow() };
         }
 
         static JoinFacts JoinerFacts(Message hello)
@@ -3276,7 +3300,9 @@ namespace KingmakerCoop
             string os, sw;
             f.TryGetValue(JoinCheck.OsKey, out os);
             f.TryGetValue(JoinCheck.SwitchesKey, out sw);
-            return new JoinFacts { Game = hello.GameVersion ?? "", Mod = ModVersionOf(hello), Os = os ?? "", Dlcs = hello.HasFingerprint ? hello.Dlcs : null, Switches = string.IsNullOrEmpty(sw) ? null : sw };
+            string bd;
+            f.TryGetValue(JoinCheck.BuildKey, out bd);
+            return new JoinFacts { Game = hello.GameVersion ?? "", Mod = ModVersionOf(hello), Os = os ?? "", Build = bd ?? "", Dlcs = hello.HasFingerprint ? hello.Dlcs : null, Switches = string.IsNullOrEmpty(sw) ? null : sw };
         }
 
         /// <summary>The refusal, and when there is more to change than its own reason, the whole list.</summary>
