@@ -117,6 +117,7 @@ namespace KingmakerCoop
                 var keys = (FeatureSwitches.On(FeatureSwitches.Kingdom) ? RepairPatchable : RepairPatchable.Where(k => k != "story.kingdom")).ToList();   // switches
 #if !COOP_STUBS
                 keys.AddRange(Storyfix.KeysOn());   // repairparty, repairlevels, repairroster
+                if (FeatureSwitches.On(FeatureSwitches.MapCatch)) keys.Add(Mapkey.Key);   // the world map's places (GameBridge.Mapcatch.cs)
 #endif
                 return keys;
             }
@@ -145,6 +146,7 @@ namespace KingmakerCoop
                 d["flags"] = "1";   // present even when the host has no flag set at all
             }
             if (keys.Contains("story.kingdom")) KingdomDetail(d);   // GameBridge.Kingdom.cs
+            if (keys.Contains(Mapkey.Key)) MapcatchDetail(d);   // GameBridge.Mapcatch.cs
             if (keys.Contains(Storyfix.PartyKey)) Storyfix.PutParty(d, player.PartyCharacters.Select(r => r.UniqueId));
             if (keys.Contains(Storyfix.PartyKey) || keys.Contains(Storyfix.LevelsKey))
                 Storyfix.PutControllable(d, RealControllable(player).Where(u => u != null).Select(u => u.UniqueId));   // what story.party is made of (#483)
@@ -190,6 +192,7 @@ namespace KingmakerCoop
                         case "story.flags": why = RepairFlags(v); break;
                         case "story.quests": why = RepairQuests(v); break;
                         case "story.kingdom": why = FeatureSwitches.On(FeatureSwitches.Kingdom) ? RepairKingdom(v) : "kingdom repair switched off"; break;   // GameBridge.Kingdom.cs
+                        case Mapkey.Key: why = RepairMap(v); break;   // GameBridge.Mapcatch.cs
                         case Storyfix.PartyKey: why = FeatureSwitches.On(FeatureSwitches.RepairParty) ? RepairParty(v) : "party repair switched off"; break;
                         case Storyfix.RosterKey: why = FeatureSwitches.On(FeatureSwitches.RepairRoster) ? RepairRoster(v) : "roster repair switched off"; break;
                         case Storyfix.LevelsKey: why = FeatureSwitches.On(FeatureSwitches.RepairLevels) ? RepairLevels(v) : "levels repair switched off"; break;

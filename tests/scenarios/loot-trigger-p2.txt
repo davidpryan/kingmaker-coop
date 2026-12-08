@@ -1,0 +1,55 @@
+# Scenario: loot-trigger-p2 - a loot container's own scripts (scene scan High risk, docs/risks/scene-scan.md row 1,
+#   switch "loottrig", src/Loottrig.cs). Some chests run actions of their own when an item is taken out of them or
+#   their loot window is closed; in OldSycamoreDungeon_SecondLevel, LostlarnKeep_Level1/2, IrovettiPalace, FinalDungeon2/3
+#   and BigNarlmarches they spawn enemies or start a fight. Player 2's character loots such a chest and closes it: the
+#   lists must run once, on the host, and reach player 2's copy through the host's save (host lists), never on player
+#   2's copy alone.
+# features: loottrig, hostlists
+# Needs: a save in one of the areas above, or any save from which goto-area can load one (a gated entrance may refuse:
+#   the rest is then skipped), both copies' test bots running. loottrig-go answers "skip:" when the area holds no
+#   container with its own actions; loottrig-open "skip:" when none is within 40 m of player 2's character.
+# Passing: every step PASS: both copies end with the same "once" flags on the chest (take, close) and the same units
+#   (expect-same units, newnames), spawn-check finds no one-sided unit, the joined copy skipped its own take list
+#   (takes-skipped at least 1 on C) and, when the chest has a close list, sent its close (closes-sent; a chest with a
+#   take list only skips the last steps) and the host ran it for them (for-joined at least 1 on H). With several
+#   joined copies every C must show the same. Never run in the game (written 2026-12-08).
+H pick mine 0
+H assign {mine} C
+H goto-area OldSycamoreDungeon_SecondLevel|LostlarnKeep_Level1|IrovettiPalace first try
+wait 5
+retry 120 C expect-with-host
+H loottrig-list
+C loottrig-list
+H protect all
+H loottrig-go any 3
+wait 3
+retry 60 C expect-with-host
+H ambush-state mark
+C ambush-state mark
+C loottrig-open {mine}
+wait 6
+C take-all
+wait 4
+C loottrig-close
+wait 10
+retry 120 C expect-with-host
+H loottrig-fired
+C loottrig-fired
+expect-same take
+expect-same close
+H ambush-state
+C ambush-state
+expect-same units
+expect-same newnames
+retry 20 C spawn-check
+H spawn-check
+H hostlists
+C hostlists
+C loottrig-state
+expect-min takes-skipped 1 C
+C loottrig-state
+expect-min closes-sent 1 C or-skip
+H loottrig-state
+expect-min for-joined 1 H
+always H protect all off
+always H assign {mine} {mine.owner}

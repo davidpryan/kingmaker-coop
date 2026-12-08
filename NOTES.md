@@ -515,6 +515,40 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `SceneManager.GetSceneByName(SceneName).isLoaded` tells which extra scenes a copy really has (scenes-print relies on it).
   Still unknown: whether a copy without a DLC can load that DLC's scenes at all (the switch avoids needing to).
 
+## Measured on 2026-12-08: the game's save files and DotNetZip (cloud Mono with the game's DotNetZip.dll; not in the game)
+
+- Four bot-built saves (ch1 end 0.9 MB, sycamore 1.4 MB, stag fort 1.6 MB, epilogue 2.7 MB): every entry is deflated
+  except `header.png` (stored, about 0.5 MB in each). Area, party and player JSON is 85-90% of the uncompressed bytes.
+- DotNetZip's own deflate (`Ionic.Zlib.DeflateStream`, level Default; `ParallelDeflateOutputStream` for entries over
+  512 KB, its `ParallelDeflateThreshold`) gives every deflated entry of all four saves back byte for byte. Python's zlib
+  at level 6 matches only the small entries. So the game writes saves with Ionic's ZipFile at its defaults.
+- Packed (entries uncompressed, bzip2 in 1 MB chunks): 83%, 40%, 62% and 56% of the file (`tools/savepack/measure.sh`).
+  xz would do better (23-41% for the JSON alone) but the game ships no LZMA.
+- `Ionic.BZip2.ParallelBZip2OutputStream` hung in `Close` after many small writes (twice, in the suite); single
+  `BZip2OutputStream`s on threads of our own do not.
+- Players report late-game saves of 50-130 MB (GOG forum, unverified, older game versions). No such save measured here yet.
+
+## Observed in the game on 2026-12-08 and learned from the IL: joined copies left behind after a time skip (thread "catch up after time skips")
+
+- Observed (PC, PR 712 run, artisan-tier, host and joined copy logs): the arrival save on the world map is made in the
+  loading screen, and the save kept ready recorded story.map as "" or "travelling" (not comparable), so a location
+  revealed on arrival on the host made the joined copy ask three times and get the same out-of-date save each time
+  ("sending the one kept ready ... story unchanged since"), then stop ("Still out of step after 3 reloads"). The host
+  then skipped 30 kingdom days (game hours 12 vs 732, kingdom turn 0 vs 4, quests 12 vs 19) and no reload came: the
+  stop held until a clean check. Fixed by switches rearm, readyonce, mapcatch (src/Rearm.cs, src/Mapkey.cs); not
+  rerun in the game yet.
+- IL (2.1.7b, read with monodis): LocationData.IsRevealed is an auto-property with a private setter and
+  [JsonProperty] (saved); LocationData.Reveal() returns at once when IsRevealed is true, else sets it, raises
+  ILocationHandler.OnLocationRevealed and runs each LocationRevealedTrigger.OnReveal action list (story actions).
+  GlobalMapRules.RevealLocation(GlobalMapLocation, bool raiseEvent) returns for LocationType 4, calls Reveal(), then
+  draws the location. IsClosed, EdgesOpened, IsExplored, IsSeen are public serialized fields. GlobalMapState.
+  GetLocationData(BlueprintLocation) adds an entry when there is none. So a joined copy sets IsRevealed through the
+  setter first and then calls RevealLocation only to draw: no reveal actions run twice.
+- Not compared after a skip, and left to the host's save: the
+  random encounter manager (Player.REManager), camping state, companion stories (Player.CompanionStories), shared
+  vendor tables (restock), visited-area data, and LocationData.IsExplored/IsSeen/LastVisited (a skip of more than 3 hours loads the host's save, and rearm keeps that working after a stop). A skip of up to 3 hours
+  is moved in place (AdvanceGameTime), so the joined copy's own clock runs those.
+
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
   often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was

@@ -23,7 +23,6 @@ $root = Join-Path $cfg.repo "local\overnight"
 $out = Join-Path $root $stamp
 $work = Join-Path $root "main-checkout"
 $py = if ($cfg.python) { $cfg.python } else { "python" }   # python3 is the Store stub on Windows
-$py = if ($cfg.python) { $cfg.python } else { "python" }   # python3 is the Store stub on Windows
 $script:started = @()
 $script:notes = New-Object System.Collections.ArrayList
 $script:red = New-Object System.Collections.ArrayList
@@ -34,10 +33,12 @@ function Red($m) { [void]$script:red.Add($m); Log "RED: $m" }
 function Bash($cmd, $logName) {
   # Runs a command line in Git Bash inside the worktree with Mono on PATH; returns the exit code; output to a log file.
   # The command goes through a .sh file: Windows PowerShell 5.1 drops the double quotes of a native argument.
-  $mono = ($cfg.monoBin -replace '\\', '/') -replace '^([A-Za-z]):', { '/' + $_.Groups[1].Value.ToLower() }
-  $w = ($work -replace '\\', '/') -replace '^([A-Za-z]):', { '/' + $_.Groups[1].Value.ToLower() }
+  # Windows PowerShell 5.1 has no scriptblock form of -replace, so the drive letter is handled by hand.
+  function ToBashPath($p) { $p = $p -replace '\\', '/'; if ($p -match '^[A-Za-z]:') { $p = '/' + $p.Substring(0, 1).ToLower() + $p.Substring(2) }; return $p }
+  $mono = ToBashPath $cfg.monoBin
+  $w = ToBashPath $work
   $sh = Join-Path $out "step.sh"
-  $body = "export PATH=`"$mono`":`"`$PATH`"`ncd `"$w`"`n$cmd`n"
+  $body = "export COOP_PYTHON=$py`nexport PATH=`"$mono`":`"`$PATH`"`ncd `"$w`"`n$cmd`n"
   [IO.File]::WriteAllText($sh, $body, (New-Object Text.UTF8Encoding($false)))
   $lf = Join-Path $out $logName
   & $cfg.bash ($sh -replace '\\', '/') *> $lf

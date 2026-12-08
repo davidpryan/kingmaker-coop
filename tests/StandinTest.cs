@@ -16,7 +16,7 @@ static class StandinTest
     {
         failed = 0;
         bool tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable), standinWas = FeatureSwitches.On(FeatureSwitches.Standin), windowsWas = FeatureSwitches.On(FeatureSwitches.HostWindows);
-        try { Rule(); Book(); FeatureSwitches.Set(FeatureSwitches.Entitytable, true); FeatureSwitches.Set(FeatureSwitches.Standin, true); FeatureSwitches.Set(FeatureSwitches.HostWindows, true); Copies(); NextSession(); Off(); }
+        try { Rule(); Book(); FeatureSwitches.Set(FeatureSwitches.Entitytable, true); FeatureSwitches.Set(FeatureSwitches.Standin, true); FeatureSwitches.Set(FeatureSwitches.HostWindows, true); Copies(); NextSession(); NextSessionSameName(); StandinRejoins(); StandinRejoinsOwnerGone(); Off(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.Entitytable, tableWas); FeatureSwitches.Set(FeatureSwitches.Standin, standinWas); FeatureSwitches.Set(FeatureSwitches.HostWindows, windowsWas); }
         Console.WriteLine(failed == 0 ? "STANDIN PASSED" : "STANDIN " + failed + " FAILED");
@@ -60,6 +60,20 @@ static class StandinTest
         Check(b.Summary() == "2->3", "book: summary (" + b.Summary() + ")");
         b.Forget(3);
         Check(b.NamedFor(2) == -1 && b.Count == 0, "book: forgetting Bo forgets him as anyone's stand-in");
+
+        Check(Standin.BaseName("Bo 2") == "Bo" && Standin.BaseName("Bo") == "Bo" && Standin.BaseName("R2") == "R2" && Standin.BaseName("Bo 12") == "Bo" && Standin.BaseName(" 7") == " 7" && Standin.BaseName("") == "",
+            "base name: the host's \" 2\" suffix is left out, nothing else");
+
+        // Risk B4: a stand-in back on a new id is found by identity; without one that tells them apart, nothing moves.
+        Func<int, bool> any = id => true;
+        b.Name(2, 3, H, any, "key-bo|"); b.Name(4, 3, H, any, "key-bo|"); b.Name(5, 6, H, any, null);
+        Check(b.Rejoined("key-bo|", 7) == 2 && b.NamedFor(2) == 7 && b.NamedFor(4) == 7, "book: Bo back as 7 is still Ann's and Cy's stand-in (" + b.Summary() + ")");
+        Check(b.Rejoined("key-bo|", 7) == 0, "book: the same id again moves nothing");
+        Check(b.Rejoined(null, 8) == 0 && b.Rejoined("", 8) == 0 && b.NamedFor(5) == 6, "book: no identity (a key-less name two players share): nothing moves");
+        Check(b.Rejoined("key-other|", 6) == 0 && b.NamedFor(5) == 6, "book: another identity moves nothing");
+        Check(b.Rejoined("key-bo|", 2) == 1 && b.NamedFor(2) == -1 && b.NamedFor(4) == 2, "book: never named as one's own stand-in (" + b.Summary() + ")");
+        b.Name(4, -1, H, any);
+        Check(b.Rejoined("key-bo|", 9) == 0 && b.NamedFor(4) == -1, "book: a choice taken back is not brought back by a rejoin");
     }
 
     // ------------------------------------------------------------ sessions
@@ -78,11 +92,11 @@ static class StandinTest
             Host = new Session(HG) { ReadySaveMinutes = 0 };
             Host.StartHost(Hub, "Host", "hosting");
         }
-        public P Join(string name)
+        public P Join(string name, string key = null)
         {
-            var p = new P { Name = name, G = new RecoverFakeGame("si-" + name) };
+            var p = new P { Name = name, G = new RecoverFakeGame("si-" + name + key) };
             p.G.Digest["area"] = "Oleg";
-            p.S = new Session(p.G) { PlayerKey = "key-" + name };
+            p.S = new Session(p.G) { PlayerKey = key ?? "key-" + name };
             P me = p;
             Func<ITransport> connect = () => { me.End = Hub.Connect(); return me.End; };
             p.S.Join(connect(), name, "joining", connect, "mem:" + name);
@@ -230,6 +244,94 @@ static class StandinTest
             Check(r2.Host.StandinOf(ann2.S.LocalId) == bo2.S.LocalId, "next session: Bo is found by name (" + r2.Host.StandinSummary() + ")");
         }
         finally { r2.Stop(); }
+    }
+
+    /// <summary>Risk B3 with two players of one name: the host lists the second as "Bo 2", and which one that is depends
+    /// on who joins first. Ann named the first Bo yesterday; today the other Bo joins first. A name does not say which Bo
+    /// she meant, so nobody is named again (the host stands in), never the other Bo.</summary>
+    static void NextSessionSameName()
+    {
+        var r = new Rig();
+        P ann = r.Join("Ann"), boA = r.Join("Bo", "key-boA"), boB = r.Join("Bo", "key-boB");
+        try
+        {
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(2);
+            Check(r.Host.Players.Count(p => p.Name.StartsWith("Bo")) == 2, "same name: two Bos (" + string.Join(", ", r.Host.Players.Select(p => p.Name).ToArray()) + ")");
+            ann.S.NameStandin(boA.S.LocalId);
+            r.Step(1);
+            Check(r.Host.StandinOf(ann.S.LocalId) == boA.S.LocalId, "same name: Ann named the first Bo (" + r.Host.StandinSummary() + ")");
+        }
+        finally { r.Stop(); }
+        var r2 = new Rig();
+        try
+        {
+            var ann2 = new P { Name = "Ann", G = ann.G, S = ann.S };
+            Func<ITransport> connect = () => { ann2.End = r2.Hub.Connect(); return ann2.End; };
+            ann2.S.Join(connect(), "Ann", "joining", connect, "mem:Ann");
+            r2.Players.Add(ann2);
+            r2.Until(() => ann2.S.Welcomed, 10);
+            P boB2 = r2.Join("Bo", "key-boB");
+            r2.Until(() => boB2.S.Welcomed, 10);
+            P boA2 = r2.Join("Bo", "key-boA");
+            r2.Until(() => boA2.S.Welcomed, 10); r2.Step(2);
+            Check(r2.Host.StandinOf(ann2.S.LocalId) != boB2.S.LocalId, "same name: the other Bo (now listed first) is not Ann's stand-in (" + r2.Host.StandinSummary() + ")");
+        }
+        finally { r2.Stop(); }
+    }
+
+    /// <summary>Risk B4: with "seats" off, Bo (Ann's stand-in) loses his link and comes back with a new id. The host
+    /// must name Bo's new id for Ann, not keep the old one (nobody) or hand Amiri to the host.</summary>
+    static void StandinRejoins()
+    {
+        bool seatsWas = FeatureSwitches.On(FeatureSwitches.Seats);
+        FeatureSwitches.Set(FeatureSwitches.Seats, false);
+        P ann, bo, cy;
+        Rig r = Three(out ann, out bo, out cy);
+        try
+        {
+            ann.S.NameStandin(bo.S.LocalId);
+            r.Step(1);
+            int boOld = bo.S.LocalId;
+            Check(r.Host.StandinOf(ann.S.LocalId) == boOld, "stand-in rejoins: Ann named Bo (" + r.Host.StandinSummary() + ")");
+            bo.End.Disconnect(0);
+            bool back = r.Until(() => bo.S.Welcomed && bo.S.LocalId != boOld && r.Host.Players.Count == 4, 60);
+            r.Step(2);
+            Check(back, "stand-in rejoins: Bo is back with a new id (" + boOld + " -> " + bo.S.LocalId + ")");
+            Check(r.Host.StandinOf(ann.S.LocalId) == bo.S.LocalId, "stand-in rejoins: the host names Bo's new id for Ann (" + r.Host.StandinSummary() + ")");
+            Check(ann.S.StandinWanted == bo.S.LocalId, "stand-in rejoins: Ann's copy names Bo's new id (" + ann.S.StandinWanted + ")");
+            ann.S.LocalActivity = Activity.Esc;
+            r.Step(7);
+            Check(r.Host.OwnerOf("u-amiri") == bo.S.LocalId, "stand-in rejoins: Ann away, Bo plays Amiri (" + r.Host.EntityRow("u-amiri") + ")");
+        }
+        finally { r.Stop(); FeatureSwitches.Set(FeatureSwitches.Seats, seatsWas); }
+    }
+
+    /// <summary>Risk B4, the host side alone: Ann is gone (her copy cannot name anyone again) when Bo comes back with a
+    /// new id. The host finds Bo by his identity and he plays Amiri until Ann is back.</summary>
+    static void StandinRejoinsOwnerGone()
+    {
+        bool seatsWas = FeatureSwitches.On(FeatureSwitches.Seats);
+        FeatureSwitches.Set(FeatureSwitches.Seats, false);
+        P ann, bo, cy;
+        Rig r = Three(out ann, out bo, out cy);
+        try
+        {
+            ann.S.NameStandin(bo.S.LocalId);
+            r.Step(1);
+            int annOld = ann.S.LocalId, boOld = bo.S.LocalId;
+            ann.End.Disconnect(0);
+            ann.S.Stop();   // gone, and her copy does not come back to name anyone again
+            r.Players.Remove(ann);
+            r.Until(() => r.Host.OwnerOf("u-amiri") == boOld, 15);
+            Check(r.Host.OwnerOf("u-amiri") == boOld, "owner gone: Bo plays Amiri while Ann is gone (" + r.Host.EntityRow("u-amiri") + ")");
+            bo.End.Disconnect(0);
+            bool back = r.Until(() => bo.S.Welcomed && bo.S.LocalId != boOld && r.Host.Players.Any(p => p.Id == bo.S.LocalId), 60);
+            r.Step(2);
+            Check(back, "owner gone: Bo is back with a new id (" + boOld + " -> " + bo.S.LocalId + ")");
+            Check(r.Host.StandinOf(annOld) == bo.S.LocalId, "owner gone: the host names Bo's new id for Ann (" + r.Host.StandinSummary() + ")");
+            Check(r.Host.OwnerOf("u-amiri") == bo.S.LocalId && r.Host.HomeOf("u-amiri") == annOld, "owner gone: Bo plays Amiri again (" + r.Host.EntityRow("u-amiri") + ")");
+        }
+        finally { r.Stop(); FeatureSwitches.Set(FeatureSwitches.Seats, seatsWas); }
     }
 
     static void Off()
