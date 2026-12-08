@@ -115,6 +115,8 @@ namespace KingmakerCoop
         float _lootwinAskTimer;
         int _lootwinAsks;
         bool _lootwinListed;
+        readonly Lootsweep _lootsweep = new Lootsweep();   // gap "lootwin.gone" (src/Lootsweep.cs): a full list removes ghost bags
+        public int LootwinGhostsRemoved;
 
         public int LootwinRefreshed, LootwinClosed, LootwinDragWaits, LootwinRefusedTakes, LootwinRefusedItems, LootwinStrictTakes;
         public int LootwinBagsAnnounced, LootwinBagsGone, LootwinBagsMade, LootwinBagsById, LootwinBagsEmptied, LootwinDropsBlocked, LootwinMakeFailed;
@@ -323,6 +325,18 @@ namespace KingmakerCoop
                 bags[d.UniqueId] = bag;
             }
             return bags;
+        }
+
+        /// <summary>Client: the bags here by the host's id (a bag made here for the host counts under the host's id, even if the game gave it another).</summary>
+        List<string> LootwinIdsHere()
+        {
+            // Plain loops: a lambda naming DroppedLoot would put a feature-only type in a GameBridge cache field (coretypes).
+            var made = new HashSet<DroppedLoot>();
+            foreach (var kv in _lootwinMade) if (kv.Value != null) made.Add(kv.Value);
+            var ids = new List<string>();
+            foreach (var kv in LootwinBagsHere()) if (!made.Contains(kv.Value)) ids.Add(kv.Key);
+            ids.AddRange(_lootwinMade.Keys);
+            return ids;
         }
 
         LootComponent LootwinLootOf(DroppedLoot bag)
@@ -562,7 +576,7 @@ namespace KingmakerCoop
             if (area != _lootwinArea)
             {
                 _lootwinArea = area; _lootwinAskTimer = 0; _lootwinAsks = 0; _lootwinListed = false;
-                _lootwinMade.Clear(); _lootwinGoneHere.Clear(); _lootwinBagPrint.Clear();
+                _lootwinMade.Clear(); _lootwinGoneHere.Clear(); _lootwinBagPrint.Clear(); _lootsweep.Reset();
             }
             // Bags this part made whose host bag is gone: destroyed once empty (the game destroys most bags itself then).
             if (_lootwinMade.Count > 0)   // stage 3: no key list per frame while this copy made no bags
@@ -576,10 +590,21 @@ namespace KingmakerCoop
                 _lootwinMade.Remove(id);
                 try { bag.Destroy(); } catch (Exception ex) { LootwinSay("destroy-fail", "could not remove the loot bag " + id + ": " + ex.Message); }
             }
-            if (_lootwinListed || _lootwinAsks >= 2 || Session.AreaMismatch) return;
+            if (Session.AreaMismatch) return;
             _lootwinAskTimer += dt;
-            if (_lootwinAskTimer < (_lootwinAsks == 0 ? LootwinAskAfter : LootwinAskAgain)) return;
-            _lootwinAskTimer = 0; _lootwinAsks++;
+            if (_lootwinListed)
+            {
+                // Lesson 1 backstop: the whole list again now and then, so a bag whose "gone" this copy missed is removed.
+                if (_lootwinAskTimer < (float)Lootsweep.AskAgainSeconds) return;
+            }
+            else
+            {
+                if (_lootwinAsks >= 2) return;
+                if (_lootwinAskTimer < (_lootwinAsks == 0 ? LootwinAskAfter : LootwinAskAgain)) return;
+                _lootwinAsks++;
+            }
+            _lootwinAskTimer = 0;
+            _lootsweep.Begin(area);
             Session.SendGame("lootwin.ask", new Dictionary<string, string> { { "area", area } });
         }
 
@@ -607,14 +632,22 @@ namespace KingmakerCoop
                     if (Session.Mode == SessionMode.Host) LootwinSendAll(v, fromPlayer);
                     break;
                 case "lootwin.bag":
-                    if (client) LootwinOnBag(v, "0.", Value(v, "area"), false);
+                    if (client) { _lootsweep.NoteAnnounced(Value(v, "0.id")); LootwinOnBag(v, "0.", Value(v, "area"), false); }
                     break;
                 case "lootwin.bags":
                     if (client && Value(v, "for") == LootwinNum(Session.LocalId) && Value(v, "area") == AreaId)
                     {
                         _lootwinListed = true;
                         int n = LootwinInt(Value(v, "n"), 0);
-                        for (int k = 0; k < n && k < 5000; k++) LootwinOnBag(v, LootwinNum(k) + ".", Value(v, "area"), true);
+                        var listed = new List<string>();
+                        for (int k = 0; k < n && k < 5000; k++) { listed.Add(Value(v, LootwinNum(k) + ".id")); LootwinOnBag(v, LootwinNum(k) + ".", Value(v, "area"), true); }
+                        if (_lootsweep.Part(Value(v, "area"), LootwinInt(Value(v, "part"), 0), LootwinInt(Value(v, "parts"), 0), listed))
+                            foreach (string ghost in _lootsweep.Extra(LootwinIdsHere()))
+                            {
+                                LootwinGhostsRemoved++;
+                                LootwinSay("ghost-" + ghost, "loot bag " + ghost + " is not in the host's list of this area; removed here as gone on the host");
+                                LootwinOnGone(new Dictionary<string, string> { { "id", ghost }, { "tag", "" }, { "area", AreaId } });
+                            }
                         LootwinSay("listed-" + Value(v, "part"), "the host's loot bags of this area arrived (part " + Value(v, "part") + " of " + Value(v, "parts") + ", " + n + " bag(s)); " + _lootwinMade.Count + " made here so far");
                     }
                     break;
@@ -647,7 +680,7 @@ namespace KingmakerCoop
         void LootwinResetCounters()
         {
             LootwinRefreshed = LootwinClosed = LootwinDragWaits = LootwinRefusedTakes = LootwinRefusedItems = LootwinStrictTakes = 0;
-            LootwinBagsAnnounced = LootwinBagsGone = LootwinBagsMade = LootwinBagsById = LootwinBagsEmptied = LootwinDropsBlocked = LootwinMakeFailed = 0;
+            LootwinBagsAnnounced = LootwinBagsGone = LootwinBagsMade = LootwinBagsById = LootwinBagsEmptied = LootwinDropsBlocked = LootwinMakeFailed = LootwinGhostsRemoved = 0;
         }
 
         string BotLootwin(string[] w)
@@ -660,7 +693,7 @@ namespace KingmakerCoop
                 string line = "window: refreshed " + LootwinRefreshed + ", closed " + LootwinClosed + ", waited for a drag " + LootwinDragWaits
                     + "; host takes from a named container " + LootwinStrictTakes + ", refused " + LootwinRefusedTakes + " (" + LootwinRefusedItems + " item(s))"
                     + "; bags: announced " + LootwinBagsAnnounced + ", gone " + LootwinBagsGone + ", made here " + LootwinBagsMade + ", found by id " + LootwinBagsById
-                    + ", emptied " + LootwinBagsEmptied + ", local drops blocked " + LootwinDropsBlocked + ", failed " + LootwinMakeFailed;
+                    + ", emptied " + LootwinBagsEmptied + ", local drops blocked " + LootwinDropsBlocked + ", failed " + LootwinMakeFailed + ", ghosts removed " + LootwinGhostsRemoved;
                 if (w.Length > 1 && w[1] == "reset")
                 {
                     // #190: a reset never fails for what was counted before it
