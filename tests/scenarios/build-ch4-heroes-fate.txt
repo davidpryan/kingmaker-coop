@@ -20,7 +20,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 4
 wait 10
-H fixture-set kingdom-day 720
+H fixture-set kingdom-age 720
 H fixture-set objective 04_ExploreVordakaiLair complete
 H fixture-set objective Obj_01_GoToLostlarn give
 H fixture-set objective Obj_01_GoToLostlarn complete

@@ -20,7 +20,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 7
 wait 10
-H fixture-set kingdom-day 1500
+H fixture-set kingdom-age 1500
 H fixture-set objective 01_GoToPortal give
 H fixture-set objective 01_GoToPortal complete
 H fixture-set objective 03_GoToFW give

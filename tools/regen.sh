@@ -19,4 +19,7 @@ fi
 [ -n "$VERSION" ] || { echo "regen.sh: no game version given and no hooks/hooks-<version>.txt to take it from" >&2; exit 2; }
 tools/hook-inventory/run.sh "$MANAGED" "$VERSION"
 echo "regen: hooks/hooks-$VERSION.txt and tools/hook-inventory/inventory.txt made again"
-if command -v python3 >/dev/null 2>&1; then python3 tools/gen-docs.py; else echo "regen: python3 not found, docs/generated/ not remade (run tools/gen-docs.py later)"; fi
+# COOP_PYTHON, else the first of python3, python that runs (on Windows python3 is a Store stub that fails; as test-quiet.sh)
+py="${COOP_PYTHON:-}"
+if [ -z "$py" ]; then for c in python3 python; do if "$c" -c '' >/dev/null 2>&1; then py="$c"; break; fi; done; fi
+if [ -n "$py" ]; then "$py" tools/gen-docs.py; else echo "regen: python not found, docs/generated/ not remade (run tools/gen-docs.py later)"; fi

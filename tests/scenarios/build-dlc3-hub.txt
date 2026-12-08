@@ -20,7 +20,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 2
 wait 10
-H fixture-set kingdom-day 100
+H fixture-set kingdom-age 100
 H fixture-set objective Obj_01_GoToDungeon give
 H fixture-set objective Obj_01_GoToDungeon complete
 H fixture-set objective Obj_02_ExploreDungeon give

@@ -20,7 +20,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 2
 wait 10
-H fixture-set kingdom-day 150
+H fixture-set kingdom-age 150
 H fixture-set objective Q2_LamashtuShrines_quest/Objective_0002_TravelToShrines give
 H fixture-set objective Q2_LamashtuShrines_quest/Objective_0002_TravelToShrines complete
 H goto-area GoblinShrines_Enter
