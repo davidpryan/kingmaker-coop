@@ -1002,6 +1002,14 @@ class FifoFakeSteam : QueuedFakeSteam, IP2PBackend, IP2PQueueInfo
     public new int BytesQueuedForSend(ulong to) { return (int)Math.Min(Window, _handed); }
 }
 
+/// <summary>C10: a fake Steam that takes every send and says how much it holds for each peer.</summary>
+class PerPeerQueuedFakeSteam : FakeSteam, IP2PQueueInfo
+{
+    public Dictionary<ulong, int> QueuedFor = new Dictionary<ulong, int>();
+    public PerPeerQueuedFakeSteam(FakeSteamHub hub, ulong id) : base(hub, id) { }
+    public int BytesQueuedForSend(ulong to) { int n; return QueuedFor.TryGetValue(to, out n) ? n : 0; }
+}
+
 /// <summary>#258: a fake Steam that can refuse every send for now (as Steam does when too much is queued for a peer).</summary>
 class RefusingFakeSteam : QueuedFakeSteam, IP2PBackend
 {
@@ -1053,6 +1061,7 @@ static class LanesTest
         SaveUnderBandwidth(12120);
         SteamChecks();
         SteamOutboxCap();
+        SteamQueueCap();     // C10 (docs/risks/n-player-edge-cases.md)
         SteamNeverEmpty();   // #68 candidate 2
         SteamBulkUnsent();   // #332
         LoadPause(12125);
@@ -1233,6 +1242,44 @@ static class LanesTest
         while (ht.TryDequeue(out e)) { if (e.Kind == NetEventKind.Disconnected && e.ConnId == conn) closed = true; if (e.Kind == NetEventKind.Note) notes.Add(e.Text); }
         Check(closed && ht.PriorityBytesWaiting(conn) == -1 && notes.Any(n => n.Contains("closed")), "past the close mark with nothing left to throw away, the connection is closed with a log line (" + (notes.Count > 0 ? notes.Last() : "none") + ")");
         ht.Dispose(); ct.Dispose();
+    }
+
+    /// <summary>
+    /// C10: Steam takes every send but holds it (a slow but alive peer): the trim and close marks count Steam's queue
+    /// for the peer too, not only what Steam refused. Past the trim mark a line names the peer and both figures; past
+    /// the close mark the connection is closed, since what Steam holds cannot be taken back. Each peer on its own.
+    /// </summary>
+    static void SteamQueueCap()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new PerPeerQueuedFakeSteam(hub, 311); var cs = new FakeSteam(hub, 312); var ds = new FakeSteam(hub, 313);
+        var ht = P2PTransport.Host(hs, "TestMod"); ht.Poll();
+        var ct = P2PTransport.Join(cs, ht.LobbyId, "TestMod");
+        var dt = P2PTransport.Join(ds, ht.LobbyId, "TestMod");
+        hs.Accept(312); hs.Accept(313);
+        var conns = new Dictionary<int, bool>(); NetEvent e;
+        for (int i = 0; i < 30 && conns.Count < 2; i++) { ct.Poll(); dt.Poll(); ht.Poll(); while (ht.TryDequeue(out e)) if (e.Kind == NetEventKind.Connected) conns[e.ConnId] = true; }
+        for (int i = 0; i < 5; i++) { ct.Poll(); dt.Poll(); ht.Poll(); }
+        while (ct.TryDequeue(out e)) { } while (dt.TryDequeue(out e)) { } while (ht.TryDequeue(out e)) { }
+        Check(conns.Count == 2, "Steam queue: two joiners are connected (" + conns.Count + ")");
+        if (conns.Count < 2) { ht.Dispose(); ct.Dispose(); dt.Dispose(); return; }
+        int slow = conns.Keys.Min(), fast = conns.Keys.Max();
+        ht.OutboxTrimBytes = 100 * 1024; ht.OutboxCloseBytes = 400 * 1024;
+        // which Steam user the slow connection is: the one whose queue moves its PriorityBytesWaiting
+        hs.QueuedFor[312] = 7; ulong slowId = ht.PriorityBytesWaiting(slow) == 7 ? 312UL : 313UL; hs.QueuedFor[312] = 0;
+        byte[] order = new byte[1024]; order[0] = (byte)MsgType.Game;
+        var notes = new List<string>(); bool closedSlow = false, closedFast = false;
+        Action drain = () => { while (ht.TryDequeue(out e)) { if (e.Kind == NetEventKind.Note) notes.Add(e.Text); if (e.Kind == NetEventKind.Disconnected) { if (e.ConnId == slow) closedSlow = true; if (e.ConnId == fast) closedFast = true; } } };
+        hs.QueuedFor[slowId] = 150 * 1024;   // Steam took it all and holds 150 KB for the slow peer
+        ht.Send(slow, order); ht.Send(fast, order); ht.Poll(); drain();
+        Check(!closedSlow && !closedFast && notes.Count == 1 && notes[0].Contains("connection " + slow + " ") && notes[0].Contains("150 KB in Steam's queue"),
+            "Steam queue: past the trim mark with nothing refused, a line names the slow peer and Steam's figure; nobody is closed (" + string.Join(" | ", notes.ToArray()) + ")");
+        hs.QueuedFor[slowId] = 500 * 1024;   // still growing: past the close mark
+        notes.Clear();
+        ht.Send(slow, order); ht.Send(fast, order); ht.Poll(); drain();
+        Check(closedSlow && !closedFast && ht.PriorityBytesWaiting(slow) == -1 && ht.PriorityBytesWaiting(fast) >= 0 && notes.Any(n => n.Contains("closed") && n.Contains("500 KB in Steam's queue")),
+            "Steam queue: past the close mark in Steam's own queue the slow peer's connection is closed with a line; the other peer stays (" + string.Join(" | ", notes.ToArray()) + ")");
+        ht.Dispose(); ct.Dispose(); dt.Dispose();
     }
 
     /// <summary>The Steam transport's bulk pieces: priority first, paced by what Steam holds.</summary>
