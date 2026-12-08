@@ -196,9 +196,9 @@ static class MercaskTest {
 
     static void Wiring() {
         string root = Directory.GetCurrentDirectory();
-        string game = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Mercask.cs"));
-        string main = File.ReadAllText(Path.Combine(root, "src/Main.cs"));
-        string core = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.cs"));
+        string game = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Mercask.cs")).Replace("\r\n", "\n");
+        string main = File.ReadAllText(Path.Combine(root, "src/Main.cs")).Replace("\r\n", "\n");
+        string core = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.cs")).Replace("\r\n", "\n");
         string players = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Players.cs"));
         string session = File.ReadAllText(Path.Combine(root, "src/Session.cs"));
         Check(main.Contains("\"Commit\", new Type[0], \"MercCommitPrefix\"") && main.Contains("static bool MercCommitPrefix("), "the window's done is hooked");
