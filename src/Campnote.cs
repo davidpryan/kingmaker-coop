@@ -52,6 +52,30 @@ namespace KingmakerCoop
             return null;
         }
 
+        // ---------------------------------------------------------------- host: one camp being placed at a time (audit 2026-12-08 F7)
+
+        /// <summary>Host: a camp fire placed for one player counts as "the party is going to camp" for this long, or until the
+        /// game is in its camp mode, so a second player's ask in that time does not place a second fire.</summary>
+        public const float PlacingSeconds = 15f;
+        int _placingBy = -1;
+        float _placingAt = -1000f;
+
+        /// <summary>Host: a camp fire was just placed for this player.</summary>
+        public void NotePlaced(int player, float now) { _placingBy = player; _placingAt = now; }
+        /// <summary>Host: the camp started or was given up; asks are judged afresh.</summary>
+        public void ClearPlacing() { _placingBy = -1; _placingAt = -1000f; }
+        /// <summary>Host: the player another player's camp fire is being placed for, or -1 when none (the same player asking again
+        /// is the usual repeat check's business).</summary>
+        public int PlacingFor(int asker, float now)
+        {
+#if COOP_MUT
+            if (Mut.On("camp_two_fires")) return -1;   // twin: a second player's ask places a second camp fire
+#endif
+            return _placingBy >= 0 && _placingBy != asker && now - _placingAt < PlacingSeconds ? _placingBy : -1;
+        }
+        /// <summary>The answer to a second player's ask while the first one's camp fire is being placed.</summary>
+        public static string AlreadyPlacingRefusal(string firstAsker) { return "asked: the party is already going to camp (asked by " + (string.IsNullOrEmpty(firstAsker) ? "another player" : firstAsker) + ")"; }
+
         /// <summary>The answer when the request's spot is missing a part or is not a number (#325).</summary>
         public const string BadSpotRefusal = "fail: the camp spot sent was not a position";
 

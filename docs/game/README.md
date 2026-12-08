@@ -48,6 +48,11 @@ Where to go next:
 - `UnitLifeController.TickOnUnit` decides death each tick (not in Pause): `Damage >= HP + Con` is dead; party
   members only fall unconscious unless `ForceKill` or the true-death setting; out of combat the game stands them back
   up. `GameHelper.KillUnit` sets `ForceKill`. [IL 2026-11-28]
+- Sleeping units: `UnitLifeController` (like every `BaseUnitController` with `TickSleeping` false) ticks only
+  `Game.State.AwakeUnits`. `SleepingUnitsController.ShouldBeSleeping` puts a unit to sleep while it is in the fog of
+  war, out of combat, with no orders and no cutscene keeping it awake, unless `AwakeTimer >= 0` (counts down; public
+  get/set) or `Sleepless`. So `ForceKill` or `MarkedForDeath` on a sleeping unit waits until it wakes. A joined copy
+  wakes such a unit (`AwakeTimer`) and sets it dead at once (switch `sleepdeath`). [IL 2026-12-08; the fix not yet run]
 - Damage and healing are applied in `RuleDealDamage.OnTrigger` / `RuleHealDamage.OnTrigger`; a joined copy skips them
   and takes hit points from the host's snapshot. Side effect: `IDamageHandler.HandleDamageDealt` is raised only inside
   `RuleDealDamage.OnTrigger`, so health and damage triggers (boss phases) never fire on a joined copy (#386). [IL]
@@ -135,6 +140,9 @@ Where to go next:
   AutoSaveMode.None)` for field trips (`GameBridge.Fieldtrip.cs`, `GameBridge.BotMap.cs`).
 - Beneath the Stolen Lands dungeon: layout from `DungeonRandom` seeded by `PlayerDungeonState.m_Seed`, so mostly
   deterministic. [IL]
+  Traps, their DCs, secret doors, shrines and chests come from unseeded `UnityEngine.Random` in
+  `DungeonStageInitializer.Initialize`, run on a stage's first load (`StageArea` not the loaded area) on whichever copy
+  loads it; a joined copy must get the stage in the host's save (`dungeonkeep`, `docs/research/dungeon-random.md`). [IL]
 
 ## Rest and camp
 
@@ -184,6 +192,16 @@ Where to go next:
   list at the top of `GameBridge.Kingdom.cs`). [IL]
 - The kingdom screen and settlement screens are areas (`BlueprintRoot.Kingdom.EntryPoint`, each region's
   `SettlementBuildArea`), entered with `GameHelper.EnterKingdomArea` (`GameBridge.Kingdomscreen.cs`). [IL]
+- A kingdom day passes only while the party's world-map place is a claimed region's settlement:
+  `KingdomTimelineManager.CanAdvanceTime()` is `PartyLocation != null && Regions.Any(r => r.IsClaimed &&
+  r.Settlement?.Location == PartyLocation)`. The founding call (`KingdomStarter.FoundKingdom`) claims
+  `KingdomRoot.BlueprintRegionCapital`, whose prebuilt settlement's `Location` is the region's
+  `SettlementGlobalmapLocations[0]`. Off the world map, the game's own `GlobalMapTeleport` action only sets
+  `Player.GlobalMap.PartyPosition = new MapPosition(location)`; the bot's `kingdom-capital` does the same. [IL]
+- A kingdom day on the host also ends kingdom buffs (`EndsOnDay`), updates artisans (`Artisan.Update`; a help project
+  moves `ProductionEndsOn` every day), draws the event decks at a month's start (`RollRandomEvents`) and stores timeline
+  history; none of it was in the story fingerprint before switch `kingdomdeep` (`src/Kingdomdeep.cs`), which copies buffs
+  that ran out, decks and timeline in place and leaves the rest to the host's save. [IL]
 - No kingdom scenario has passed in the game yet; each kingdom scenario must run last (it founds a kingdom); go back
   with `H backup-load beforekingdom`.
 
