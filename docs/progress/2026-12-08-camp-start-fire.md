@@ -16,4 +16,15 @@ The PC run (16 passed, 3 failed) showed two things; neither is a mod sync bug.
   use the same words. PR 712's extra guards (no party, no area, SpawnCampPlace throwing, no command queue) are kept here. The scenario unpauses the host before camp-start.
 
 Ran: `tools/build-mcs.sh` against the game libraries ends `coretypes: ok`; whole suite on main + this change 6862 ok, 1 failed (a syncpanel check, game-free and untouched here; `tools/test-quiet.sh Syncpanel` then passed 29 ok, 0 failed, so it looks timing-dependent).
-Nothing of this has run in the game yet.
+
+
+### PC run of PR 716 (head 676bbf9): the walk still threw
+
+`camp-start` answered "the walk to the fire threw NullReferenceException", and so did every `camp-go` retry, with the
+fire's map object data present. Real cause (IL): `UnitInteractWithObject`'s constructor leaves `Interaction` null for any
+interaction that is not Approach, and `RestInteraction` is Direct. The game's click calls `InteractionComponent.Interact`,
+whose `RestInteraction.OnInteract` orders the party's `UnitApproachCamp`. `camp-start` and the host's `ApplyCampAsk` (a
+joined player's camp request: it never walked the leader either) now call `best.Interact(leader)`. With no camp, no save
+followed, so that run's "after the camp" builders difference says nothing yet.
+
+Ran after this fix: `tools/build-mcs.sh` ends `coretypes: ok`; whole suite 6863 ok, 0 failed. Not run in the game yet.

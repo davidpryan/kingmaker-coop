@@ -559,11 +559,14 @@ Read with a small reflection dumper (method bodies as IL) from `/mnt/project-fil
 
 ## Observed on the Windows PC on 2026-12-08 (camp-camouflage, PR 685; two copies)
 
-- Host `RestController.SpawnCampPlace(p)` and then, in the same call, `leader.Commands.Run(new UnitInteractWithObject(fire))`
-  threw `NullReferenceException` in `UnitInteractWithObject.get_TargetObject` (from `Init`). IL: `get_TargetObject` is
-  `Interaction.MapObject.Data`, and `SpawnCampPlace` instantiates the `CampPlaceView` and calls
-  `EntityCreator.SpawnEntityWithView`; the fire's `MapObjectView.Data` was still null at that moment. Same as the
-  2026-12-02 `ApplyCampAsk` sighting. Whether the data arrives on the next unpaused tick is a GUESS (the bot now retries).
+- Host `leader.Commands.Run(new UnitInteractWithObject(fire))` on a `RestInteraction` threw `NullReferenceException` in
+  `UnitInteractWithObject.get_TargetObject` (from `Init`), at once and on every later try (PR 716 run, 2026-12-08), with
+  the fire's `MapObjectView.Data` set. Cause (IL): `RestInteraction` is a Direct interaction, and the
+  `UnitInteractWithObject(InteractionComponent)` constructor logs "map object doesn't support Approach interaction" and
+  returns before setting `Interaction` for anything but `InteractionType` 1 (Approach); `get_TargetObject` then reads
+  `null.MapObject`. The same order was in `ApplyCampAsk`, so a joined player's camp request never walked the leader
+  (the 2026-12-02 "paused" reading of it was wrong). The game's own path: `InteractionComponent.Interact(user)` (public)
+  -> `RestInteraction.OnInteract` -> a `UnitApproachCamp` group order. Both now call `Interact`; not yet run.
 - `CampingState` builders differ between copies after the bot's `camp-role` on the host (host "Valerie", client none).
   Expected: camp jobs are set only in the host's camp screen and reach the others with the save at every camp's end
   (`AfterRestStop` -> handoff). Not yet seen agreeing after a camp in a run.

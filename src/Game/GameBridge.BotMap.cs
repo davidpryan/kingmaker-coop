@@ -47,10 +47,10 @@ namespace KingmakerCoop
     //                            world-map location (BotMap.PickCampArea), each step answering "fail: on the way ..."
     //   camp-start               host: a camp fire next to the leader (RestController.SpawnCampPlace) and the leader
     //                            walks to it (as the camp marker click does); the camp screen opens on the host.
-    //                            The fire just placed may have no map object data yet (seen on the PC 2026-12-08:
-    //                            UnitInteractWithObject.Init threw a NullReferenceException in get_TargetObject, as
-    //                            ApplyCampAsk saw on 2026-12-02 while paused); then the walk is kept and "camp-go"
-    //                            starts it on a later try, once the game has added the fire (BotmapWalkToFire)
+    //                            The walk is the game's own click: RestInteraction.Interact(leader) (a Direct
+    //                            interaction; a UnitInteractWithObject order for it is left without its target and
+    //                            threw in Init, PC 2026-12-08). If the fire has no map object data yet the walk is kept
+    //                            and "camp-go" starts it on a later try (BotmapWalkToFire)
     //   camp-go [hours] [spells|nospells]
     //                            host: confirm the camp screen as its "rest" button does (CampingState.UseSpells,
     //                            RestController.StartCamp(time)); default time CampingState.GetMinimumRestTime(true)
@@ -74,7 +74,7 @@ namespace KingmakerCoop
     //   LocationData.EdgesOpened (field)/IsRevealed/Reveal()/AreaEntrance, MapEdgeData.UpdateExplored(1f, 1) (the cheat's
     //   arguments), BlueprintLocation.PossibleToRevealCondition.Check(null) (as the cheat calls it);
     //   BlueprintArea.CampingSettings (CampingAllowed, IsDungeon), BlueprintArea.RandomEncounterSettings.Tags;
-    //   RestController.SpawnCampPlace(Vector3) (static), RestInteraction, UnitInteractWithObject (as ApplyCampAsk),
+    //   RestController.SpawnCampPlace(Vector3) (static), RestInteraction.Interact(UnitEntityData) (as ApplyCampAsk),
     //   RestController.StartCamp(TimeSpan) (called by RestCampController after it sets CampingState.UseSpells and
     //   RestUntilHealed), RestController.CurrentPhase, RestController.Stop(); Player.Camping: IsHunter/IsCooker/IsBuilder/
     //   IsSpecial(UnitEntityData, RestStatus) (null status: IsHunter's IL skips the WasHunting test), GuardSlots,
@@ -379,8 +379,8 @@ namespace KingmakerCoop
 
         /// <summary>
         /// The leader walks to the fire camp-start placed (the nearest RestInteraction within 5 m). Null when the walk
-        /// started; otherwise "fail: ..." with why, and the walk stays pending. UnitInteractWithObject.Init reads
-        /// Interaction.MapObject.Data (get_TargetObject, IL), which is null until the game has added the fire's entity.
+        /// started; otherwise "fail: ..." with why, and the walk stays pending. Interact reads MapObject.Data (IL), which
+        /// would be null until the game has added the fire's entity.
         /// </summary>
         string BotmapWalkToFire()
         {
@@ -400,7 +400,10 @@ namespace KingmakerCoop
             if (leader.Commands == null) return "fail: " + leader.CharacterName + " has no command queue yet";
             MapObjectView view = best.MapObject;
             if (view == null || view.Data == null) return "fail: the game has not added the fire yet" + paused;
-            try { leader.Commands.Run(new UnitInteractWithObject(best)); }
+            // RestInteraction is a Direct interaction: UnitInteractWithObject's constructor logs "map object doesn't support
+            // Approach interaction" and leaves Interaction null for it, so Init threw (PC runs 2026-12-08, IL). The game's
+            // click calls Interact(user); RestInteraction.OnInteract then orders the party's UnitApproachCamp itself.
+            try { best.Interact(leader); }
             catch (Exception ex) { Log("Bot camp-start: the walk to the fire threw " + ex); return "fail: the walk to the fire threw " + ex.GetType().Name + paused; }
             _botmapFirePending = false;
             Log("Bot camp-start: " + leader.CharacterName + " walks to the camp fire");
