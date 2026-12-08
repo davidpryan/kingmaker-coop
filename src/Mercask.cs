@@ -106,6 +106,16 @@ namespace KingmakerCoop
                 return h;
             }
             public void Done(int player) { _hires.Remove(player); }
+            /// <summary>A hire only booked (no unit made yet) for a player who is no longer in the session is released, so
+            /// anyone can hire. A hire already made is a unit, and stays the player's like any of their characters (dualowner
+            /// rule, PR 784: the host plays it until they are back). Returns how many were released.</summary>
+            public int ReleaseAbsent(Func<int, bool> present)
+            {
+                var gone = new List<int>();
+                foreach (int p in _hires.Keys) if (!present(p)) gone.Add(p);
+                foreach (int p in gone) _hires.Remove(p);
+                return gone.Count;
+            }
             public void Clear() { _hires.Clear(); }
         }
 

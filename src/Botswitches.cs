@@ -16,6 +16,10 @@ namespace KingmakerCoop
     ///   memory-file [n]           ok when the campaign's file names at least n characters for joined players
     ///   standin [host|id|name]    "standin": a joined copy names its stand-in; alone: the stand-ins and the newest line
     ///   standin-line &lt;text...&gt;   ok when the newest stand-in line contains the text (lower case compared)
+    ///   activity &lt;code&gt;|off       this copy reports that activity code (levelup, vendor, ...) instead of its real one
+    ///                             until "activity off" (holds an exit the way an open level-up window does)
+    ///   notices [n] [text...]     the notice list of the mod window (leave, pause, travel, switches; newest first);
+    ///                             with n: ok when at least n recent lines contain the text (lower case compared)
     /// "owner-is &lt;unit&gt; H|C" (host) is in TestBot.HostAction, which knows the party's names.
     /// </summary>
     public static class BotSwitches
@@ -91,6 +95,26 @@ namespace KingmakerCoop
                     if (session.Mode != SessionMode.Host) return "skip: only the host keeps who controls whom";
                     session.BotForgetOnLeave = true;
                     return "ok: the next player to leave is forgotten by this session; only the campaign's file remembers them";
+                case "activity":
+                {
+                    if (w.Length != 2) return "fail: activity <code>|off";
+                    string code = w[1] == "off" ? "" : Activity.Clean(w[1]);
+                    if (w[1] != "off" && code == "") return "fail: '" + w[1] + "' is not an activity code";
+                    session.BotActivity = code;
+                    return "ok: " + (code == "" ? "this copy reports its real activity again" : "this copy reports '" + code + "' until 'activity off'")
+                        + (FeatureSwitches.On(FeatureSwitches.HostWindows) ? "" : " (switch hostwindows is off: nothing is reported)");
+                }
+                case "notices":
+                {
+                    var lines = session.Notices.Recent(session.Now);
+                    string shown = lines.Count == 0 ? "no notice lines" : string.Join(" | ", lines.Select(l => Noticelog.Show(l, session.Now)).ToArray());
+                    if (w.Length == 1) return "ok: " + shown;
+                    int least;
+                    if (!int.TryParse(w[1], out least) || least < 0) return "fail: notices [at-least] [text...]";
+                    string want = string.Join(" ", w, 2, w.Length - 2).ToLowerInvariant();
+                    int hits = lines.Count(l => l.Text.ToLowerInvariant().Contains(want));
+                    return (hits >= least ? "ok: " : "fail: wanted " + least + " line(s) with '" + want + "', ") + hits + " found; " + shown;
+                }
                 case "memory-file":
                 {
                     int least = 1;

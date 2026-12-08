@@ -16,6 +16,9 @@
 #   names on the party and fix the name parts; a hunting fail by 5 or more ends the camp in an attack (then run camp-watch).
 # Passing: every step PASS. After the camp "expect-same rations", "meals", "weary" and "day" PASS (same words on both copies);
 #   the host's rations after the night are lower than before (read in the result); the camp-jobs line names the hunter and the cook.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H camp-area
 retry 120 C expect-with-host
 expect-instep 120
@@ -45,3 +48,5 @@ H camp-jobs
 C camp-jobs
 expect-same jobs
 always H assign {member} {member.owner}
+always H backup-load mapreturn
+always wait 45
