@@ -14,7 +14,7 @@ namespace KingmakerCoop
     ///   on every copy and runs nothing. "Continue" and "exit" (system answers) run for anyone: they carry no choice.
     /// - The speaker, or the host, can hand the conversation to another connected player.
     /// - A speaker who is away (Esc menu, kingdom screens, loading, another area) or gone for <see cref="AwaySeconds"/>
-    ///   hands it to the host by itself, so the party is never stuck; a speaker who is not present at the start is
+    ///   hands it to the first present player (the host if present) by itself, so the party is never stuck; a speaker who is not present at the start is
     ///   not chosen, and a conversation a script starts right after another keeps its speaker (<see cref="ChainSeconds"/>).
     /// Keyed by player id, which the switch "seats" makes stable per person (design section 2.2).
     /// Off (switch off): today's rule, whoever clicks first (thread "dlgcross").
@@ -166,25 +166,40 @@ namespace KingmakerCoop
         }
 
         /// <summary>
-        /// Host, every frame or tick: a speaker other than the host who is gone, or away for AwaySeconds, hands the
-        /// conversation to the host. True when the speaker changed (tell everyone).
+        /// Host, every frame or tick: a speaker who is gone, or away for AwaySeconds, hands the conversation to the first
+        /// present player (<see cref="StandIn"/>: the host if present, else the lowest-id present player of "players").
+        /// The host as speaker counts too (a book event while the host is in the Esc menu). True when the speaker
+        /// changed (tell everyone). Without present/players: to the host, as before.
         /// </summary>
-        public bool Tick(double now, bool speakerConnected, bool speakerAway, int hostId)
+        public bool Tick(double now, bool speakerConnected, bool speakerAway, int hostId, Func<int, bool> present = null, IEnumerable<int> players = null)
         {
-            if (!Open || _speaker == hostId) { _awaySince = -1; return false; }
-            if (!speakerConnected) return TakeOver(hostId, WhyGone);
+            if (!Open || (_speaker == hostId && present == null)) { _awaySince = -1; return false; }
+            if (!speakerConnected) return TakeOver(StandIn(hostId, present, players), WhyGone);
             if (!speakerAway) { _awaySince = -1; return false; }
             if (_awaySince < 0 || now < _awaySince) { _awaySince = now; return false; }
 #if COOP_MUT
             if (Mut.On("dlgspeaker_never_takes_over")) return false;
 #endif
             if (now - _awaySince < AwaySeconds) return false;
-            return TakeOver(hostId, WhyAway);
+            return TakeOver(StandIn(hostId, present, players), WhyAway);
         }
 
-        bool TakeOver(int hostId, string why)
+        /// <summary>Who takes over: the host if present (or no predicate), else the present player with the lowest id, else the host.</summary>
+        public static int StandIn(int hostId, Func<int, bool> present, IEnumerable<int> players)
         {
-            _speaker = hostId;
+#if COOP_MUT
+            if (Mut.On("dlgspeaker_standin_host")) return hostId;
+#endif
+            if (present == null || present(hostId) || players == null) return hostId;
+            int best = -1;
+            foreach (int p in players) if (p != hostId && (best < 0 || p < best) && present(p)) best = p;
+            return best >= 0 ? best : hostId;
+        }
+
+        bool TakeOver(int to, string why)
+        {
+            if (to == _speaker) return false;   // nobody else present: keep waiting
+            _speaker = to;
             _awaySince = -1;
             LastWhy = why;
             Takeovers++;

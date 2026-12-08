@@ -14,7 +14,7 @@ static class DlgspeakerTest
     public static int Run()
     {
         failed = 0;
-        try { Speaker(); Chain(); Answers(); Suggestions(); Handing(); Away(); View(); Lines(); }
+        try { Speaker(); Chain(); Answers(); Suggestions(); Handing(); Away(); StandIn(); View(); Lines(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "DLGSPEAKER PASSED" : "DLGSPEAKER " + failed + " FAILED");
         return failed;
@@ -104,6 +104,29 @@ static class DlgspeakerTest
         Check(d.Tick(300, false, false, H) && d.Speaker == H && d.LastWhy == DialogSpeaker.WhyGone, "gone: Bo dropped: the host answers at once");
         d.End();
         Check(!d.Tick(400, false, true, H), "closed: nothing to take over");
+    }
+
+    // D7 (docs/risks/n-player-edge-cases.md): the take-over goes to the first present player, not always to the host.
+    static void StandIn()
+    {
+        var all = new[] { H, Cy, Bo, Ann };
+        var here = new HashSet<int> { Bo, Cy };   // the host is in the Esc menu, Ann dropped
+        var d = new DialogSpeaker();
+        d.Begin("dlg", Ann, H);
+        Check(d.Tick(10, false, false, H, here.Contains, all) && d.Speaker == Bo && d.LastWhy == DialogSpeaker.WhyGone, "stand-in: Ann drops while the host is away: Bo (lowest present id) answers, not the host");
+        here.Add(H);
+        d.Begin("dlg2", Cy, H);
+        Check(d.Tick(20, false, false, H, here.Contains, all) && d.Speaker == H, "stand-in: the host first when present");
+        here.Remove(H);
+        d.Begin("book", -1, H);
+        Check(!d.Tick(30, true, true, H, here.Contains, all) && !d.Tick(30 + DialogSpeaker.AwaySeconds - 0.5, true, true, H, here.Contains, all) && d.Speaker == H, "stand-in: a book event, the host away: not before " + DialogSpeaker.AwaySeconds + " s");
+        Check(d.Tick(30 + DialogSpeaker.AwaySeconds, true, true, H, here.Contains, all) && d.Speaker == Bo && d.LastWhy == DialogSpeaker.WhyAway, "stand-in: then the host's book event goes to Bo");
+        here.Clear();
+        d.Begin("book2", -1, H);
+        Check(!d.Tick(50, true, true, H, here.Contains, all) && !d.Tick(70, true, true, H, here.Contains, all) && d.Speaker == H && d.Takeovers == 3, "stand-in: nobody present: the host keeps it, no take-over counted");
+        here.Add(Cy);
+        Check(d.Tick(71, true, true, H, here.Contains, all) && d.Speaker == Cy, "stand-in: Cy comes back: she answers at once (the host was away long enough)");
+        Check(DialogSpeaker.StandIn(H, null, all) == H && DialogSpeaker.StandIn(H, p => p == Ann, null) == H, "stand-in: without a predicate or a list: the host, as before");
     }
 
     static void View()
