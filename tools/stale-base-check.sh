@@ -18,6 +18,8 @@ for f in $(git diff --name-only "$since" "$base" -- . ':!docs/progress' ':!PROGR
   git diff -U0 "$since" "$base" -- "$f" | grep '^+[^+]' | sed 's/^+//' | awk 'length($0)>12' | sort -u > "$t/added"
   git diff -U0 "$main" HEAD -- "$f" | grep '^-[^-]' | sed 's/^-//' | sort -u > "$t/missing"
   comm -12 "$t/added" "$t/missing" > "$t/hit"
+  # a line that moved or repeats elsewhere in the branch's file is not lost
+  git show "HEAD:$f" 2>/dev/null | sort -u > "$t/headlines"; comm -23 "$t/hit" "$t/headlines" > "$t/hit2"; mv "$t/hit2" "$t/hit"
   n=$(wc -l < "$t/hit")
   if [ "$n" -ge "$min" ]; then bad=$((bad+1)); echo "UNDOES $n recent line(s) of $main in $f:"; head -3 "$t/hit" | sed 's/^/    /'; fi
 done
