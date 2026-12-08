@@ -341,6 +341,7 @@ namespace KingmakerCoop
             Framecost.Lap(FcOther, ref _fc);
 #if !COOP_STUBS
             try { GapsTick(); } catch (Exception ex) { Log("Gap watchers failed: " + ex.Message); } Framecost.Lap(FcGaps, ref _fc);
+            try { SrWaitTick(); } catch (Exception ex) { Once("srwait-tick", "Co-op: spell effects waiting for the host failed: " + ex.Message); }   // switch "srwait"
             try { PlayersTick(session); } catch (Exception ex) { PlayersSay("tick-failed", "player-action watchers failed: " + ex.Message); } Framecost.Lap(FcPlayers, ref _fc);
             try { LocalTick(dt); } catch (Exception ex) { LocalNote("local-tick", "Co-op: map-object and item watchers failed: " + ex.Message, 10f); } Framecost.Lap(FcLocal, ref _fc);
             try { VendorTick(); } catch (Exception ex) { VendorSay("tick-failed", "vendor stock watcher failed: " + ex.Message); } Framecost.Lap(FcVendor, ref _fc);
@@ -1464,12 +1465,12 @@ namespace KingmakerCoop
             return sources;
         }
 
-        public int TakeLoot(string itemGuid, int count)
+        public int TakeLoot(int player, string itemGuid, int count)
         {
             int taken = 0;
-            int limit = count - LootwinTakeNamed(itemGuid, count, ref taken);   // lootwin: items the client took from a named container come from it only
+            int limit = count - LootwinTakeNamed(player, itemGuid, count, ref taken);   // lootwin: items this player took from a named container come from it only (n-edge E9)
             limit += taken;
-            foreach (ItemsCollection source in StashOrderSources(itemGuid, LootWithMore(LootSources())))
+            foreach (ItemsCollection source in StashOrderSources(player, itemGuid, LootWithMore(LootSources())))
             {
                 if (taken >= limit) break;
                 // Move the real items (not fresh copies), so charges and enchantments come along.
@@ -1497,19 +1498,32 @@ namespace KingmakerCoop
             return item.Blueprint == root.CoinItem || item.Blueprint == root.SystemMechanics.GoldCoin;
         }
 
-        public long TakeGold(long amount)
+        /// <summary>The blueprint ids LooksLikeCoins accepts (n-edge E8: the ids a client's "stash.from" names for coins).</summary>
+        static ICollection<string> CoinGuids()
+        {
+            BlueprintRoot root = BlueprintRoot.Instance;
+            var ids = new HashSet<string>();
+            if (root.CoinItem != null) ids.Add(root.CoinItem.AssetGuid);
+            if (root.SystemMechanics.GoldCoin != null) ids.Add(root.SystemMechanics.GoldCoin.AssetGuid);
+            return ids;
+        }
+
+        public long TakeGold(int player, long amount)
         {
             long taken = 0;
+            long limit = amount - LootwinTakeNamedGold(player, CoinGuids(), amount, ref taken);   // n-edge E8: coins this player took from a named container come from it only
+            limit += taken;
             foreach (ItemsCollection source in LootWithMore(LootSources()))
             {
-                if (taken >= amount) break;
+                if (taken >= limit) break;
                 foreach (ItemEntity item in source.Items.ToList())
                 {
-                    if (taken >= amount) break;
+                    if (taken >= limit) break;
                     if (item == null || item.Blueprint == null || !LooksLikeCoins(item)) continue;
-                    int move = (int)Math.Min(item.Count, amount - taken);
+                    int move = (int)Math.Min(item.Count, limit - taken);
                     source.Remove(item.Blueprint, move);
                     taken += move;
+                    _stashDirty.Add(source);   // n-edge E8: Remove does not pass the Transfer hook; the container's contents go out again
                 }
             }
             if (taken > 0) Game.Instance.Player.GainMoney(taken);
@@ -1682,6 +1696,7 @@ namespace KingmakerCoop
                 if (!DlcsaveMayLoad(save)) return false;   // a DLC campaign this copy does not have: the game's own rule
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
                 _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
+                SrWaitForget();   // switch "srwait": effects held in the area before the load go
                 ScriptRealign();   // #429: run counts start again after a load; each scripted element is paired with the host's runs anew
 #if !COOP_STUBS
                 _localCutscenes.Clear(); _hostEndedAt.Clear();
@@ -2516,6 +2531,17 @@ namespace KingmakerCoop
         float _lastExitAsk = -100f;
         AreaTransition _pendingExit;
         readonly Firstclaim _exitClaim = new Firstclaim(8);   // n-edge A6/E6: host, the exit a joined player chose a moment ago
+        readonly Exitbusy _exitBusy = new Exitbusy();          // n-edge E7: host, an exit held once while someone levels up or trades
+
+        /// <summary>n-edge E7: every player in the session with their activity code (the host's own from LocalActivity).</summary>
+        List<KeyValuePair<int, KeyValuePair<string, string>>> ExitOthers()
+        {
+            var l = new List<KeyValuePair<int, KeyValuePair<string, string>>>();
+            foreach (PlayerInfo p in Session.Players)
+                l.Add(new KeyValuePair<int, KeyValuePair<string, string>>(p.Id, new KeyValuePair<string, string>(p.Name,
+                    p.Id == Session.HostId ? Session.LocalActivity : Session.PlayerActivity(p.Id))));
+            return l;
+        }
 
         /// <summary>Client: an order to use an exit. Sends one request to the host (per click) and cancels it here.</summary>
         bool RelayExit(UnitCommand cmd)
@@ -2580,6 +2606,13 @@ namespace KingmakerCoop
                 string claimed = "the party is already heading to " + (_exitClaim.Name == "" ? "another exit" : "'" + _exitClaim.Name + "'") + " (chosen by " + _exitClaim.Who + " a moment ago)";
                 Log("Co-op: exit '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " refused: " + claimed);
                 Session.Refuse(fromPlayer, "exit not taken: " + claimed, new Dictionary<string, string> { { "kind", "exit" } });
+                return;
+            }
+            string heldFor = _exitBusy.Refuse(fromPlayer, ExitOthers(), Time.realtimeSinceStartup);   // n-edge E7: someone's level-up or deal would be lost
+            if (heldFor != null)
+            {
+                Log("Co-op: exit '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " held once: " + heldFor);
+                Session.Refuse(fromPlayer, "exit not taken yet: " + heldFor, new Dictionary<string, string> { { "kind", "exit" } });
                 return;
             }
             string result = ConfirmExitNote(StartExit(best));

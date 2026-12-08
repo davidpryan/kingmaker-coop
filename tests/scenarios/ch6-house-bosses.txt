@@ -1,0 +1,148 @@
+# Scenario: ch6-house-bosses (risks-late/ch6.md items 7, 8 and 14; the web guide's chapter 6 "Sound of a Thousand Screams" is
+#   the game's chapter 7): the House at the Edge of Time's bosses and their scripted behaviour exist the same way on every copy.
+#   Each unit is spawned by its real blueprint name (blueprint-names.tsv, read 2026-12-08) away from the party, cut to 30 hit
+#   points, fought briefly and killed; every copy must hold it (spawn-check, the host's id), agree on the living and dead
+#   enemies (crowd-count) and stay in step. The party itself is not changed.
+#   - item 8, Wild Hunt Monarch (HATEOT_WildHunt_Monarch) with two HATEOT_WildHunt_Scout: the scouts are linked to him
+#     (WildLink_MonarchBuff / WildLink_MonarchAreaEffect: "his minions will not die until he does" [web]); a scout is killed
+#     first, then the Monarch: the scouts' fate (npc-fate) must be the same on every copy after each kill.
+#   - item 8, Vilderavn (HATEOT_Vilderavn; bleed buff VilderavnBleedBuff), the Knurly Witch (KnurlyWitch; Aura of Madness
+#     before her spells) and the Wriggling Man (WrigglingMan; fast healing, summons): spawned and killed the same way.
+#   - item 14, Medusa (HATEOT_Medusa): killing one may give the area "Wild Energies" (50% spell failure) [web]; no blueprint
+#     named Wild Energies was found, so after the kill each copy lists the main member's buffs (buff-list) and they must agree.
+#   - item 7, Lesser Jabberwock (CR20_JabberwockLesserStandard, the general Lesser Jabberwock; the House's own pair is spawned
+#     by the Horned Hunter's script): its Burble confuses; after a short fight the main member's confusion state must follow
+#     the host's on every copy ("confusion-state ... follows", #218).
+#   What is NOT tested: the story scripts that start these fights (dialogs, the Horned Hunter's retreat, the witch's teleport
+#   ambush), the area's EvaluatedUnitHealthTrigger lists, and the bosses' own summon picks beyond what the AI does in a few seconds.
+# fixture: ch7-house chapter 7
+# features: healthtrig, scriptunits, scriptrolls
+# Needs: the fixture "Coop fixture ch7-house" (build it with `scenarios: build-ch7-house`); without it the scenario is SKIPPED.
+#   Every copy joined (any number of players: each C line runs on every joined copy), party out of combat. A blueprint name
+#   the game does not know makes that spawn answer "skip: ..." and the part is SKIPPED, not failed. "always H cleanup" kills
+#   what is left and ends the fight. Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP; "ids-expect-same 1" after each spawn; crowd-count, npc-fate, buff-list and confusion-state
+#   the same on every copy; expect-instep after each kill.
+H pick mine 0
+H protect all
+H unpause
+wait 2
+H spawn HATEOT_WildHunt_Monarch near {mine} dist 14 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+H spawn HATEOT_WildHunt_Scout near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+H spawn HATEOT_WildHunt_Scout near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+wait 6
+H crowd-count
+C crowd-count
+expect-same living 1
+H npc-fate WildHunt
+C npc-fate WildHunt
+expect-same fate
+H kill-enemy {mine} if-any
+wait 4
+H npc-fate WildHunt
+C npc-fate WildHunt
+expect-same fate
+H crowd-count
+C crowd-count
+expect-same living 1
+expect-same dead 1
+expect-instep 30
+H cleanup fight
+wait 3
+H npc-fate WildHunt
+C npc-fate WildHunt
+expect-same fate
+H spawn HATEOT_Vilderavn near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+wait 5
+H buff-list {mine} Vilderavn
+C buff-list {mine} Vilderavn
+expect-same buffs 4
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+H spawn KnurlyWitch near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+wait 5
+H crowd-count
+C crowd-count
+expect-same living 1
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+H spawn WrigglingMan near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+wait 5
+H crowd-count
+C crowd-count
+expect-same living 1
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+H buff-list {mine}
+C buff-list {mine}
+expect-same buffs 8
+H spawn HATEOT_Medusa near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+H kill-enemy {mine} if-any
+wait 6
+H buff-list {mine}
+C buff-list {mine}
+expect-same buffs 8
+expect-instep 30
+H cleanup fight
+H spawn CR20_JabberwockLesserStandard near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+wait 8
+H confusion-state {mine}
+retry 20 C confusion-state {mine} follows
+H buff-list {mine} Jabberwock
+C buff-list {mine} Jabberwock
+expect-same buffs 4
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+always H cleanup

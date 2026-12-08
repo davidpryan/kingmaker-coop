@@ -1,0 +1,140 @@
+# Scenario: ch5-war-clock - War of the River Kings on the host's kingdom clock (ch5.md items 10, 11; COVERAGE R7 "Rushlight result
+#   sets the war timer"). Four parts, each compared on every joined copy (C*, tables of 2 to 4 copies):
+#   1. the Rushlight result: the host writes RushlightFinalResult 2 (two of three contests won); the flag reaches every copy.
+#   2. "Linzi Brought Bad News" (KTC51-WarStart, guid 686fbd45...): its EventRecurrence takes kingdom stats every 14 kingdom days and
+#      counts WarStartRecurrenceCount. Only the host's kingdom day may run it: after 15 days the stats and the count agree everywhere,
+#      and no joined copy has counted a recurrence of its own (a joined copy AHEAD of the host is the bug; behind is the state check
+#      not having run yet).
+#   3. "Weak Pitaxian Influence" (PitaxInfluenceI, guid 133b6833...): its result adds PitaxWarCoreValue to PitaxWarCurrentValue, a
+#      flag that picks the next influence event; the host rolls, and the two flags agree everywhere afterwards.
+#   4. the end of the war: Linzi's war-start talk (ktc51-Linzi_WarStart, cue 0033 for result 2) would have started the warnings with
+#      delays; the scenario jumps to the 2-months warning day of a war begun on day 1000 (src/Calendar.cs RiverWar: 1150 for result
+#      2), starts C51-PitaxWarning2Months (it gives DoomCounter_WarStart, AutoFailDays 60 on kingdom time), jumps to two days
+#      before the end (1208) and passes it with the game's own day step. The objective may fail on the host only (switch
+#      "questclock": a joined copy skips the quest-deadline tick); quest states must agree. Last, the host starts
+#      C51-PitaxWonAndDestroyedYourKingdom (a GameOver action): every joined copy's own game-over is refused ("hostgameover") and
+#      the host's game-over screen reaches each of them ("showgameover").
+# Source: blueprint dump bpdump-out2 (2026-12-08): the cues' KingdomActionStartEvent delays (240/210/150 by result 3/2/other), the
+#   events' components, the flags. Nothing here ran in the game.
+# fixture: ch5-rushlight chapter 5
+# features: kingdomhold, kingdom, questclock, hostgameover, showgameover, hostwindows
+# Needs: the save "Coop fixture ch5-rushlight" in the HOST test copy (build it with `scenarios: build-ch5-rushlight`); without it
+#   SKIPPED. Every copy joined. It is a STATE-ONLY fixture (docs/fixtures/BUILDING.md): no Rushlight script ran, so a SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") or a quiet rung is the fixture's limit, not a sync bug. The
+#   kingdom day of the fixture is the game day (1000, "kingdom-sync-day"); if "calendar-print" shows another day, change the
+#   "from 1000" words to it. IT ENDS THE HOST'S GAME in part 4 and changes the kingdom: test copies only; the "always" lines load the
+#   fixture again. Not part of "all". WRITTEN, NOT RUN in the game (2026-12-08).
+# Passing: every step PASS or SKIP; expect-same flags / stats / calendar / quests after each part on every joined copy; each joined
+#   copy's kingdom-loads at most 1 per part; "C* gameover-try" answers "ok: ... refused".
+H backup-save warclock
+wait 15
+H kingdom-advisors
+wait 5
+H calendar-print
+C* calendar-print
+expect-same calendar
+C* kingdom-loads mark
+H fixture-set flag RushlightFinalResult 2
+wait 10
+expect-instep 90
+H flags-print RushlightFinalResult|PitaxWar|WarStart
+C* flags-print RushlightFinalResult|PitaxWar|WarStart
+expect-same flags
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-event start KTC51-WarStart
+wait 3
+H kingdom-stats
+H kingdom-days 15
+wait 5
+H kingdom-stats
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C* kingdom-loads at-most 1
+H kingdom-stats
+C* kingdom-stats
+expect-same stats
+expect-same day
+expect-same events
+H flags-print WarStartRecurrenceCount
+C* flags-print WarStartRecurrenceCount
+expect-same flags
+H calendar-print
+C* calendar-print
+expect-same calendar
+C* kingdom-loads mark
+H fixture-set flag PitaxWarCoreValue 4
+H fixture-set flag PitaxWarCurrentValue 2
+wait 5
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-event start PitaxInfluenceI
+wait 3
+H kingdom-assign PitaxInfluence
+wait 3
+H kingdom-roll PitaxInfluence
+wait 3
+H kingdom-history
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C* kingdom-loads at-most 1
+H flags-print PitaxWar
+C* flags-print PitaxWar
+expect-same flags
+H kingdom-history
+C* kingdom-history
+expect-same history
+H kingdom-stats
+C* kingdom-stats
+expect-same stats
+C* kingdom-loads mark
+H calendar-jump rivers 0 from 1000 result 2 before 0
+wait 10
+expect-instep 90
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-event start C51-PitaxWarning2Months
+wait 3
+H kingdom-day 1
+wait 5
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+H quest-print WarStart
+C* quest-print WarStart
+expect-same quests
+H calendar-jump rivers over from 1000 result 2 before 2
+wait 10
+expect-instep 90
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-day 4
+wait 5
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C* kingdom-loads at-most 1
+H quest-print WarStart
+C* quest-print WarStart
+expect-same quests
+H calendar-print
+C* calendar-print
+expect-same calendar
+C* gameover-try
+H kingdom-enter
+wait 5
+H kingdom-event start C51-PitaxWonAndDestroyedYourKingdom
+wait 3
+H kingdom-day 1
+wait 5
+always H kingdom-leave if-open
+wait 20
+C* gameover-try
+always H fixture-load ch5-rushlight
+always wait 45

@@ -46,11 +46,44 @@ namespace KingmakerCoop
         {
             new Ladder("troll", "Troll Trouble", W(218, "warning 1"), W(248, "warning 2"), W(257, "warning 3"), W(264, "warning 4"), W(271, "warning 5"), O(278, "Massive Troll Attack")),
             new Ladder("bloom", "Season of Bloom", W(427, "first warning"), W(480, "last warning"), O(486, "Capital Lies in Ruins"), O(487, "Barony Consumed by the Bloom")),
-            new Ladder("varnhold", "The Varnhold Vanishing", W(630, "first warning"), W(683, "last warning"), O(690, "Call of Abaddon")),
-            new Ladder("warlord", "The Twice-Born Warlord", W(880, "first warning"), W(933, "last warning"), O(940, "Barbarians Overrun the Barony")),
+            // Varnhold: every rung from the game's own Kingdom Event Timeline (bpdump kingdom.jsonl, C31-OculusWarning2Month 630,
+            // 1Month 660, 3Weeks 669, 2Weeks 676, 1Week 683, C31-OculusDestroyedYourKingdom 690) [data, 2026-12-08]; it had the
+            // wiki's first and last warning only, so a joined copy on 669 and a host on 661 compared Same (ch3-kingdom-queue).
+            new Ladder("varnhold", "The Varnhold Vanishing", W(630, "Magical Energy (two months)"), W(660, "Magical Energy (one month)"), W(669, "Magical Energy (three weeks)"),
+                W(676, "Magical Energy (two weeks)"), W(683, "Magical Energy (one week)"), O(690, "Call of Abaddon")),
+            // Warlord: every rung from the same timeline (C41-BarbariansWarning2Months 880, 1Month 910, 3Weeks 919, 2Weeks 926,
+            // 1Week 933; game over 940) [data, 2026-12-08]; it had the first and last warning only, the gap fixed for Varnhold above.
+            new Ladder("warlord", "The Twice-Born Warlord", W(880, "Barbarians (two months)"), W(910, "Barbarians (one month)"), W(919, "Barbarians (three weeks)"),
+                W(926, "Barbarians (two weeks)"), W(933, "Barbarians (one week)"), O(940, "Barbarians Overrun the Barony")),
             new Ladder("rivers", "War of the River Kings", W(1085, "Linzi Brought Bad News (war begins)"), W(1189, "warning"), O(1249, "Pitax Emerged Victorious")),
             new Ladder("odds", "Against All Odds", W(1540, "first warning"), W(1594, "last warning"), O(1600, "the final stat loss")),
         };
+
+        /// <summary>
+        /// The War of the River Kings as the game data writes it (blueprint dump bpdump-out2, 2026-12-08, [dump], not run in the
+        /// game): Linzi's war-start conversation (BlueprintDialog ktc51-Linzi_WarStart) shows one of three cues by the flag
+        /// RushlightFinalResult, and each cue's actions start the kingdom events of the ladder with a delay in kingdom days counted
+        /// from that conversation: Cue_0032 (result 3) ends with C51-PitaxWonAndDestroyedYourKingdom (a GameOver action) after
+        /// 240 days, Cue_0033 (result 2) after 210, Cue_0036 (no condition: any other result, 4 is what KTC51-WarStart writes
+        /// when the tournament was never finished) after 150. Warnings stand 60, 30, 21, 14 and 7 days before the end
+        /// (C51-PitaxWarning2Months, 1Month, 3Weeks, 2Weeks, 1Week). The 2-months warning also gives the objective
+        /// DoomCounter_WarStart (AutoFailDays 60, StartOnKingdomTime), the same end by the quest clock. The same cues set
+        /// PitaxWarCoreValue to 2, 4 or 8, the step by which the "Pitaxian Influence" events raise PitaxWarCurrentValue.
+        /// So the war's ladder is not on fixed days: the static "rivers" ladder above is the wiki's default timeline only.
+        /// </summary>
+        public static int RiverWarDays(int rushlightResult) { return rushlightResult == 3 ? 240 : rushlightResult == 2 ? 210 : 150; }
+
+        /// <summary>PitaxWarCoreValue as the war-start cue for that Rushlight result sets it (2, 4 or 8).</summary>
+        public static int RiverWarCore(int rushlightResult) { return rushlightResult == 3 ? 2 : rushlightResult == 2 ? 4 : 8; }
+
+        /// <summary>The war's ladder for a war that began on kingdom day <paramref name="warStartDay"/> after that Rushlight result.</summary>
+        public static Ladder RiverWar(int warStartDay, int rushlightResult)
+        {
+            int end = warStartDay + RiverWarDays(rushlightResult);
+            return new Ladder("rivers", "War of the River Kings (began day " + warStartDay.ToString(CultureInfo.InvariantCulture) + ", Rushlight result " + rushlightResult.ToString(CultureInfo.InvariantCulture) + ")",
+                W(end - 60, "C51-PitaxWarning2Months"), W(end - 30, "C51-PitaxWarning1Month"), W(end - 21, "C51-PitaxWarning3Weeks"),
+                W(end - 14, "C51-PitaxWarning2Weeks"), W(end - 7, "C51-PitaxWarning1Week"), O(end, "C51-PitaxWonAndDestroyedYourKingdom"));
+        }
 
         /// <summary>The ladder named by a key, a prefix of it or a part of its title (case does not matter); null when none or several.</summary>
         public static Ladder Find(string name)
@@ -132,17 +165,30 @@ namespace KingmakerCoop
         public static string ParseJump(string[] w, out Ladder ladder, out int day)
         {
             ladder = null; day = -1;
-            const string use = "fail: calendar-jump <ladder> [<rung number>|over] [before <days>] (ladders: troll, bloom, varnhold, warlord, rivers, odds)";
+            const string use = "fail: calendar-jump <ladder> [<rung number>|over] [before <days>] (ladders: troll, bloom, varnhold, warlord, rivers, odds; rivers also takes 'from <war start day> result <RushlightFinalResult>')";
             if (w == null || w.Length < 2) return use;
             ladder = Find(w[1]);
             if (ladder == null) return "fail: no single ladder named '" + w[1] + "' (" + string.Join(", ", Ladders.Select(l => l.Key).ToArray()) + ")";
-            int rung = 0, before = 1;
+            int rung = 0, before = 1, from = -1, result = -1;
+            string rungWord = null;
             for (int i = 2; i < w.Length; i++)
             {
-                if (w[i] == "over") rung = -1;
+                if (w[i] == "from" || w[i] == "result")
+                {
+                    int v;
+                    if (ladder.Key != "rivers") return "fail: '" + w[i] + "' is for the rivers ladder only";
+                    if (i + 1 >= w.Length || !int.TryParse(w[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < 0 || v > 5000) return use;
+                    if (w[i] == "from") from = v; else result = v;
+                    i++;
+                }
+                else if (w[i] == "over") { rung = -1; rungWord = null; }
                 else if (w[i] == "before") { if (i + 1 >= w.Length || !int.TryParse(w[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out before) || before < 0 || before > 400) return use; }
-                else if (!int.TryParse(w[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out rung) || rung < 0 || rung >= ladder.Rungs.Length) return "fail: rung " + w[i] + " is not on the " + ladder.Key + " ladder (0 to " + (ladder.Rungs.Length - 1) + ")";
+                else if (!int.TryParse(w[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out rung) || rung < 0) return "fail: rung " + w[i] + " is not a rung number";
+                else rungWord = w[i];
             }
+            if ((from < 0) != (result < 0)) return "fail: the rivers ladder needs both 'from <day>' and 'result <n>', or neither";
+            if (from >= 0) ladder = RiverWar(from, result);
+            if (rung >= ladder.Rungs.Length) return "fail: rung " + rungWord + " is not on the " + ladder.Key + " ladder (0 to " + (ladder.Rungs.Length - 1) + ")";
             day = JumpDay(ladder, rung, before);
             return day < 0 ? "fail: that ladder has no such rung" : null;
         }
