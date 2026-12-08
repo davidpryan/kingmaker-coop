@@ -28,6 +28,9 @@ static class SyncbuttonTest {
         Check(b.Press(11, true) == Syncbutton.Result.Cooling && b.Press(12, true) == Syncbutton.Result.Cooling && b.Started == 1, "during the wait presses do nothing, and do not arm");
         Check(b.Label(11).Contains("wait 29 s") && Syncbutton.Note(Syncbutton.Result.Cooling, 29).Contains("29 s"), "the label and the note say how long");
         Check(b.Press(10 + Syncbutton.CooldownSeconds, true) == Syncbutton.Result.Armed, "after the wait the button arms again");
+        Check(b.Press(100, true) == Syncbutton.Result.Armed && b.Press(101, true) == Syncbutton.Result.Started && b.Started == 2, "armed and started again");
+        b.NotStarted();
+        Check(b.CooldownLeft(101) == 0 && b.Started == 1 && b.Press(102, true) == Syncbutton.Result.Armed, "a start that could ask nothing takes its wait back (review 2026-12-08)");
         b.Reset();
         Check(b.CooldownLeft(0) == 0 && !b.Armed(0), "a reset (session ended) clears arm and wait");
     }
@@ -51,6 +54,14 @@ static class SyncbuttonTest {
             Check(host.StoryResyncs > asks0 || c.CatchUpState != "idle" || c.SaveNotice.Contains("Asked"), "the ask reaches the host (a catch-up first, else the save)");
             Check(c.PressSyncToHost() == Syncbutton.Result.Cooling && c.SyncButtonStarts == 1, "pressing again at once is refused with the wait");
             Check(c.SyncButtonLabel.Contains("wait"), "the label shows the wait");
+            // Review 2026-12-08: a confirmed press that can ask nothing (RequestResync false: the save ask's guard, for one)
+            // takes its wait back. The guard's limits are not reached in a short test, so the wiring is checked in the source.
+            string root = System.IO.Directory.GetCurrentDirectory();
+            while (root != null && !System.IO.File.Exists(System.IO.Path.Combine(root, "AGENTS.md"))) root = System.IO.Path.GetDirectoryName(root);
+            string src = root == null ? "" : System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Session.cs"));
+            int ask = src.IndexOf("if (!RequestResync(false, true))", StringComparison.Ordinal), back = src.IndexOf("_syncButton.NotStarted();", StringComparison.Ordinal);
+            Check(ask > 0 && back > ask && src.Contains("public bool RequestResync(") && src.Contains("return SendResync(stuck, byHand, false, cause);"),
+                "a confirmed press whose ask could not go out takes the wait back (RequestResync says whether anything went out)");
         }
         finally { c.Stop(); host.Stop(); }
         Check(c.SyncButtonNote == "" && c.SyncButtonLabel == "Sync to Host", "after the session ends the button is fresh");
