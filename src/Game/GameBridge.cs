@@ -112,7 +112,19 @@ namespace KingmakerCoop
             }
         }
 
-        public string AreaId { get { return Game.Instance.CurrentlyLoadedArea.name; } }
+        // Audit P7: the area's name is a native call that makes a new string each time, and AreaId is read many times a
+        // frame (more with more players). Kept per area object; typed object so no game type sits in a field.
+        object _areaObj; string _areaName;
+        public string AreaId
+        {
+            get
+            {
+                var a = Game.Instance.CurrentlyLoadedArea;
+                if (a == null) return a.name;   // throws as before: callers expect that outside an area
+                if (!ReferenceEquals(a, _areaObj)) { _areaName = a.name; _areaObj = a; }
+                return _areaName;
+            }
+        }
 
         public string SaveFolder
         {
@@ -230,6 +242,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Called every frame: writes the environment once, area changes, and a summary line every five seconds when anything happened.</summary>
+        readonly FailLog _gapFails = new FailLog(10);   // audit R3: the gap watchers can fail every frame
         public void Tick(float dt, Session session)
         {
             _fc = Framecost.Begin();   // thread "framecost": each part's time is one lap (src/Game/GameBridge.Framecost.cs)
@@ -341,7 +354,7 @@ namespace KingmakerCoop
             }
             Framecost.Lap(FcOther, ref _fc);
 #if !COOP_STUBS
-            try { GapsTick(); } catch (Exception ex) { Log("Gap watchers failed: " + ex.Message); } Framecost.Lap(FcGaps, ref _fc);
+            try { GapsTick(); } catch (Exception ex) { string l = _gapFails.Line("Gap watchers failed", ex, Time.realtimeSinceStartup); if (l != null) Log(l); } Framecost.Lap(FcGaps, ref _fc);
             try { SrWaitTick(); } catch (Exception ex) { Once("srwait-tick", "Co-op: spell effects waiting for the host failed: " + ex.Message); }   // switch "srwait"
             try { PlayersTick(session); } catch (Exception ex) { PlayersSay("tick-failed", "player-action watchers failed: " + ex.Message); } Framecost.Lap(FcPlayers, ref _fc);
             try { LocalTick(dt); } catch (Exception ex) { LocalNote("local-tick", "Co-op: map-object and item watchers failed: " + ex.Message, 10f); } Framecost.Lap(FcLocal, ref _fc);
@@ -3208,6 +3221,7 @@ namespace KingmakerCoop
             { string autobackup = BotAutobackupAction(w, session); if (autobackup != null) return autobackup; }   // switch "autobackup": backup-now, backup-restore, backup-list
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
             { string dungeon = DungeonkeepBotAction(w, session); if (dungeon != null) return dungeon; }   // COVERAGE row R9: dungeon-fingerprint, dungeon-deeper (src/Dungeonkeep.cs)
+            { string packdeath = PackdeathBotAction(w, session); if (packdeath != null) return packdeath; }   // switch "packdeath": packdeath-stats, dungeon-state, dungeon-kill-pack (src/Packdeath.cs)
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botcamo = BotcamoAction(w, session); if (botcamo != null) return botcamo; }   // camp-camo (read-only)
@@ -3488,6 +3502,10 @@ namespace KingmakerCoop
                 var d = Dialogs;
                 // #235: "answer <n> if-open" for scripts whose conversation is not known beforehand: an earlier answer may have ended it
                 if (d.Dialog == null && w.Length > 2 && w[w.Length - 1] == "if-open") return "skip: no conversation is open here (an earlier answer ended it or opened the trade window)";
+                // Chapter 7 thread: "retry <s> H answer <n> until-closed" clicks through a long conversation (the Epilogues
+                // book): "fail" while it stays open, so the retry answers again; "ok" once it has closed.
+                bool untilClosed = w.Length > 2 && w[w.Length - 1] == "until-closed";
+                if (d.Dialog == null && untilClosed) return "ok: no conversation is open here (it has closed)";
                 if (d.Dialog == null) return "fail: no conversation is open here";
                 List<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer> answers = d.Answers.ToList();
                 int pick = 0;
@@ -3525,7 +3543,8 @@ namespace KingmakerCoop
                 var chosen = answers.Count == 0 ? BlueprintRoot.Instance.Dialog.ContinueAnswer : answers[Math.Min(pick, answers.Count - 1)];
                 string inDialog = d.Dialog.name;   // the answer may end the conversation
                 d.SelectAnswer(chosen, null);   // through the hook: a client's choice goes to the host as a request
-                return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'";
+                if (untilClosed && Dialogs.Dialog != null) return "fail: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'; still open at cue " + (Dialogs.CurrentCue != null ? Dialogs.CurrentCue.name : "(none)");
+                return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'" + (untilClosed ? "; the conversation has closed" : "");
             }
             if (w[0] == "end-dialog")
             {

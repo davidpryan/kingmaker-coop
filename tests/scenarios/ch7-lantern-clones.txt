@@ -1,0 +1,39 @@
+# Scenario: ch7-lantern-clones (gap-ch5-7.md C1: "five clones with the same name (name-keyed unit lookup collides)")
+#   In the second phase the Bard returns with five 20th-level fighters, all named "The Lantern King": one blueprint
+#   (FinalDungeon_LanternKing_2_add_1) spawned five times. lantern-forms.txt spawns each form once; this one spawns the
+#   clone five times at once, so anything that finds a unit by its name or blueprint instead of its id would mix them up:
+#   a joined copy that makes one unit for two of the host's, kills the wrong clone, or keeps a dead one standing.
+# features: summonids, pairclosest, killhost, combatcheck
+# Needs: any save where the party stands in an area in the normal mode, out of combat; any table size (C* is every
+#   joined copy). A name the game does not know makes "spawn" answer "skip: ..." and the part is SKIPPED. No story
+#   state changes (bot spawns only). Never run in the game (written 2026-12-08, chapter 7 thread).
+# Passing: every step PASS or SKIP; "C* ids-expect-same 5" (all five clones made under the host's ids on every copy);
+#   "npc-fate LanternKing_2_add" the same on every copy with five alive, then after two kills the same with three alive
+#   and two dead (not one dead on a copy and three on another); every copy in step after each kill.
+H pick mine 0|any
+H protect all
+H unpause
+wait 2
+H spawn FinalDungeon_LanternKing_2_add_1 near {mine} dist 12 enemy hp 30
+H spawn FinalDungeon_LanternKing_2_add_1 near {mine} dist 13 enemy hp 30
+H spawn FinalDungeon_LanternKing_2_add_1 near {mine} dist 14 enemy hp 30
+H spawn FinalDungeon_LanternKing_2_add_1 near {mine} dist 15 enemy hp 30
+H spawn FinalDungeon_LanternKing_2_add_1 near {mine} dist 16 enemy hp 30
+wait 3
+H unpause
+retry 20 C* spawn-check
+retry 20 H spawn-check
+C* ids-expect-same 5
+H npc-fate LanternKing_2_add
+C* npc-fate LanternKing_2_add
+expect-same fate
+H kill-enemy {mine} if-any
+wait 4
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H npc-fate LanternKing_2_add
+C* npc-fate LanternKing_2_add
+expect-same fate
+always H cleanup fight
+always H cleanup

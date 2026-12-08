@@ -36,6 +36,8 @@ static class StandinTest
         Check(Standin.Away(Activity.Esc) && Standin.Away(Activity.Kingdom) && Standin.Away("saveload") && Standin.Away("settings"), "away: the Esc menu (and its save/load and settings windows), the kingdom screens");
         Check(!Standin.Away(Activity.Window) && !Standin.Away("inventory") && !Standin.Away("levelup") && !Standin.Away("spellbook") && !Standin.Away("vendor"), "away: not the windows a player manages their own characters in");
         Check(!Standin.Away(Activity.Away), "away: not the game in the background (test copies on one machine always are; a player looking elsewhere is still there)");
+        string desc = FeatureSwitches.All.First(f => f.Name == FeatureSwitches.Standin).Description;
+        Check(desc.Contains("the game in the background, do not count as away") && !desc.Contains("or gone (not"), "A11: the switch text says the game in the background does not count as away (as Standin.Away)");
         Check(!Standin.Away("") && !Standin.Away(Activity.GameOver), "away: not nothing, not the game-over screen");
         Check(Standin.Line("Ann", "Bo", false, false).Contains("Bo plays") && Standin.Line("Ann", "", false, true).Contains("the host plays") && Standin.Line("Ann", "Bo", true, false).Contains("Ann is back"), "lines name who plays");
     }

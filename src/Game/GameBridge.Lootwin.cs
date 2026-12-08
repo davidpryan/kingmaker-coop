@@ -95,6 +95,7 @@ namespace KingmakerCoop
 
         static string _lootwinSpawnId;            // client: the next DroppedLoot view made gets this id
         static UnitEntityData _lootwinDropUnit;   // host: DropLootToGround is running for this unit
+        static int _lootwinDropFrame = -1;        // audit R13: the frame it was set in (a drop that threw leaves no postfix)
         static readonly Dictionary<string, string> _lootwinBagUnit = new Dictionary<string, string>();   // host: bag id -> host id of the unit it came from
 
         readonly Takehints _lootwinHints = new Takehints();   // host: (player, item) -> containers that player took it from (n-edge E9; rule in src/Takehints.cs)
@@ -285,7 +286,7 @@ namespace KingmakerCoop
         public bool LootwinBeforeDropLoot(UnitEntityData unit)
         {
             if (Session == null || Session.Mode == SessionMode.Offline) return true;
-            if (Session.Mode == SessionMode.Host) { _lootwinDropUnit = unit; return true; }
+            if (Session.Mode == SessionMode.Host) { _lootwinDropUnit = unit; _lootwinDropFrame = Time.frameCount; return true; }
             if (!IsWelcomedClient || !InGame || !FeatureSwitches.On(FeatureSwitches.LootLists)) return true;   // switches: off = this copy makes its own bag, as before
             LootwinDropsBlocked++;
             LootwinSay("drop-blocked", "a loot bag for " + (unit != null ? unit.CharacterName : "a unit") + " was not made on this copy; the host's bag is copied here under the host's id");
@@ -300,6 +301,7 @@ namespace KingmakerCoop
             var bag = view as DroppedLoot;
             if (bag == null) return;
             if (_lootwinSpawnId != null) { view.UniqueId = _lootwinSpawnId; _lootwinSpawnId = null; return; }
+            if (_lootwinDropUnit != null && _lootwinDropFrame != Time.frameCount) _lootwinDropUnit = null;   // audit R13: left by a drop that threw
             if (_lootwinDropUnit != null && Session != null && Session.Mode == SessionMode.Host && !string.IsNullOrEmpty(view.UniqueId))
             {
                 if (_lootwinBagUnit.Count > 2000) _lootwinBagUnit.Clear();

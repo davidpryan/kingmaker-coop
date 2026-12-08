@@ -307,6 +307,24 @@ static class SnapdeltaTest
             send(2, 15); Check(key, "host: each player has its own baseline");
         }
 
+        // ---- audit P6: the window line per link (keyframes vs deltas and their bytes, the fields the deltas carried)
+        {
+            var w = new World(12, 8) { Reorder = false };
+            var h = new SnapdeltaHost();
+            bool key;
+            Func<int, int, double, byte[]> send = (conn, seq, t) => { var f = new SnapFrame { Seq = seq, Area = w.Area, HostTime = t, GameHours = w.GameSeconds / 3600, Units = w.Snapshot() }; byte[] kb = Protocol.Encode(Snapdelta.AsSnapshot(f)); return h.For(conn, f, () => kb, t, out key); };
+            Check(h.WindowLine(null) == "", "window line: empty before anything is sent");
+            byte[] k1 = send(1, h.NextSeq(), 0.25), k2 = send(2, h.NextSeq(), 0.25);
+            h.Ack(1, 1, 0.3);
+            w.Units[0].Damage += 3; w.Units[1].Damage += 1; w.Units[1].X += 2;
+            byte[] d1 = send(1, h.NextSeq(), 0.5);
+            string line = h.WindowLine(c => c == 1 ? "player 2" : null);
+            Check(line.StartsWith("snapshots sent: player 2 ") && line.Contains("(keys 1 = ") && line.Contains("deltas 1 = ") && line.Contains("avg " + d1.Length + " B")
+                && line.Contains("; connection 2 ") && line.Contains("delta units 2, fields pos 1 damage 2") && !line.Contains("life"),
+                "window line: each link's keyframes and deltas, named by the session, and the fields that changed (" + line + ")");
+            Check(h.WindowLine(null) == "" && h.Keys == 2 && h.Deltas == 1, "window line: the counts start again; the totals since the start stay");
+        }
+
         // ---- the joined copy's rules: an older delta is dropped (never applied over a newer frame); a base in another area is not used
         {
             var w = new World(11, 10) { Reorder = false };

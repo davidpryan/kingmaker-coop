@@ -55,7 +55,7 @@ namespace KingmakerCoop.Net
     /// travel through Steam's relay, so nobody types addresses or forwards ports.
     /// Created, polled and disposed on the game thread.
     /// </summary>
-    public class P2PTransport : ITransport, ISendLanes, IPriorityBacklog, IBulkUnsent
+    public class P2PTransport : ITransport, ISendLanes, IPriorityBacklog, IBulkUnsent, IFlushSends
     {
         /// <summary>Lobby members, the host included: co-op is made for four (docs/design/N-PLAYER.md, D2; Session.MaxPlayers is 3 joiners).</summary>
         public const int MaxPlayers = 4;
@@ -292,7 +292,7 @@ namespace KingmakerCoop.Net
         /// <summary>Priority packets first; bulk pieces only once none is waiting, and only as fast as Steam takes them.</summary>
         void SendQueued(Peer p, double now)
         {
-            while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) { int n = p.Outbox.Dequeue().Length; p.OutboxBytes -= n; p.HandedSinceBulk += n; }
+            SendPriority(p);
             if (p.Outbox.Count > 0) return;
             var info = _steam as IP2PQueueInfo;
             int sent = 0;
@@ -312,6 +312,23 @@ namespace KingmakerCoop.Net
                 p.HandedSinceBulk = 0;
                 sent += piece.Length;
             }
+        }
+
+        /// <summary>Hands this peer's waiting priority packets to Steam, in order, until Steam says "not now".</summary>
+        void SendPriority(Peer p)
+        {
+            while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) { int n = p.Outbox.Dequeue().Length; p.OutboxBytes -= n; p.HandedSinceBulk += n; }
+        }
+
+        /// <summary>
+        /// Audit P2: Poll hands the queue to Steam at the start of a frame, so a message sent later in the frame (the
+        /// snapshots, the bridge's sends) waited for the next one. Called at the end of the frame, this hands the waiting
+        /// priority packets over at once, in the same order. Bulk pieces stay paced by Poll only.
+        /// </summary>
+        public void FlushPriority()
+        {
+            if (_disposed || _waitingForLobby || (!_isHost && _host == 0)) return;
+            foreach (Peer p in _peers.Values) SendPriority(p);
         }
 
         void CheckLobby(double now)
@@ -441,7 +458,7 @@ namespace KingmakerCoop.Net
         void Receive(ulong from, byte[] packet, double now)
         {
             byte kind = packet[0];
-            uint run = BitConverter.ToUInt32(packet, 1);
+            uint run = (uint)(packet[1] | (packet[2] << 8) | (packet[3] << 16) | (packet[4] << 24));   // little endian, as Frame writes it
             Peer peer;
             _peers.TryGetValue(from, out peer);
 
@@ -492,29 +509,34 @@ namespace KingmakerCoop.Net
                     if (peer.Partial == null) peer.Partial = new MemoryStream();
                     peer.Partial.Write(packet, 5, packet.Length - 5);
                     if (peer.Partial.Length > Protocol.MaxMessageBytes) { Drop(peer, true); return; }
-                    if (kind == KLast)
-                    {
-                        byte[] whole = peer.Partial.ToArray();
-                        peer.Partial = null;
-                        Deliver(peer, whole, 0, whole.Length);
-                    }
+                    if (kind == KLast) peer.Partial = DeliverWhole(peer, peer.Partial);
                     break;
                 case KBulkPart:
                 case KBulkLast:
-                    if (peer.BulkPartial == null) peer.BulkPartial = new MemoryStream();
+                    if (peer.BulkPartial == null) peer.BulkPartial = new MemoryStream(ReceiveKeepBytes);   // a save piece (256 KB + 5) fits without growing
                     peer.BulkPartial.Write(packet, 5, packet.Length - 5);
                     if (peer.BulkPartial.Length > Protocol.MaxMessageBytes) { Drop(peer, true); return; }
-                    if (kind == KBulkLast)
-                    {
-                        byte[] whole = peer.BulkPartial.ToArray();
-                        peer.BulkPartial = null;
-                        Deliver(peer, whole, 0, whole.Length);
-                    }
+                    if (kind == KBulkLast) peer.BulkPartial = DeliverWhole(peer, peer.BulkPartial);
                     break;
                 case KBye:
                     Drop(peer, true);
                     break;
             }
+        }
+
+        /// <summary>Audit P4: a peer's reassembly stream is kept between messages up to this capacity (one save piece and
+        /// change); a bigger one is let go after its message.</summary>
+        public const int ReceiveKeepBytes = BulkPieceBytes * 8 + 1024;
+
+        /// <summary>Audit P4: hands the reassembled message over straight from the stream's buffer (Deliver makes the one
+        /// copy the session keeps; no ToArray), then returns the stream emptied for the next message, or null when it grew
+        /// past ReceiveKeepBytes.</summary>
+        MemoryStream DeliverWhole(Peer peer, MemoryStream whole)
+        {
+            Deliver(peer, whole.GetBuffer(), 0, (int)whole.Length);
+            if (whole.Capacity > ReceiveKeepBytes) return null;
+            whole.SetLength(0);
+            return whole;
         }
 
         void Deliver(Peer peer, byte[] buffer, int offset, int length)
@@ -547,7 +569,7 @@ namespace KingmakerCoop.Net
         {
             var packet = new byte[length + 5];
             packet[0] = kind;
-            Buffer.BlockCopy(BitConverter.GetBytes(run), 0, packet, 1, 4);
+            packet[1] = (byte)run; packet[2] = (byte)(run >> 8); packet[3] = (byte)(run >> 16); packet[4] = (byte)(run >> 24);   // audit P4: little endian as BitConverter wrote it on every platform the game runs, no 4-byte array per packet
             if (length > 0) Buffer.BlockCopy(payload, offset, packet, 5, length);
             return packet;
         }
