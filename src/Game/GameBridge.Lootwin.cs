@@ -609,6 +609,7 @@ namespace KingmakerCoop
         ///   lootwin-stats [reset]                     counters of both parts
         ///   lootwin-bags                              the bags here; on a client: fails if a bag the host announced is missing or holds other items
         ///   lootwin-window                            the open loot window: fails if a slot shows an item its container no longer holds
+        ///   lootwin-window open                       the same, and fails while no loot window is open (for retry after a long walk)
         ///   lootwin-drop &lt;item name|any&gt;              host: drop a loose item from the party inventory (the inventory's drop: a bag)
         ///   lootwin-take &lt;id|opened|bag|near:member&gt; &lt;item|any&gt; [n]  take items into the party inventory the way a click
         ///                                             does (bag: the nearest bag; near:0 the non-empty container nearest member 0)
@@ -691,7 +692,7 @@ namespace KingmakerCoop
             {
                 var ui = game.UI;
                 Kingmaker.UI.Loot.LootWindowController lw = ui != null ? ui.LootWindowController : null;
-                if (lw == null || !lw.IsShow) return "ok: no loot window open";
+                if (lw == null || !lw.IsShow) return (w.Length > 1 && w[1] == "open" ? "fail: " : "ok: ") + "no loot window open";
                 var collector = LootwinCollectorField != null ? LootwinCollectorField.GetValue(lw) as Kingmaker.UI.Loot.LootCollector : null;
                 if (collector == null || collector.ContextLoot == null) return "fail: the loot window's containers could not be read";
                 int stale = 0, missing = 0, shown = 0;
