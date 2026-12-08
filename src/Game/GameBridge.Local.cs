@@ -604,7 +604,7 @@ namespace KingmakerCoop
         {
             UnitEntityData best = Game.Instance.Player.MainCharacter.Value;
             float bestDistance = float.MaxValue;
-            foreach (UnitEntityData u in Game.Instance.Player.ControllableCharacters)
+            foreach (UnitEntityData u in RealControllable(Game.Instance.Player))
             {
                 float distance = (u.Position - p).magnitude;
                 if (distance < bestDistance) { best = u; bestDistance = distance; }
