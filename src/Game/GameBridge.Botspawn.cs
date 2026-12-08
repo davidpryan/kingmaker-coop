@@ -28,7 +28,9 @@ namespace KingmakerCoop
     //   spawn <blueprint name|guid|enemy|vendor> [near <member>] [dist <m>] [enemy|neutral|asis] [hp <n>]     (host)
     //       enemy  = BlueprintRoot.Cheats.Enemy (the game's own test enemy), side "enemy" unless another is given
     //       vendor = the first unit blueprint (by name) that carries AddVendorItems with a loot table, side "neutral"
-    //       hp <n> = the host sets the new unit to n hit points: lowers them, or raises its base hit points when the blueprint has fewer (clients get it through the usual copy)
+    //       hp <n> = the host sets the new unit to n hit points: lowers them (clients get the damage through the usual copy), or
+    //                raises its base hit points when the blueprint has fewer (sent as "hpraise" with "botspawn": the corrections
+    //                copy damage, not maximum hit points, so a joined copy without the raise saw the unit die early, 2026-12-08)
     //   find-unit-bp <name part> [vendor]     up to 15 "name guid faction" entries; vendor: only vendor blueprints
     //   spawn-stock                           the goods of the unit last spawned, on this copy (fingerprint as vendor-stock)
     //   spawn-check                           where the unit last spawned is on this copy and on the others (#179): "state
@@ -109,10 +111,12 @@ namespace KingmakerCoop
             try { made = BotspawnMake(bp, pos, side); }
             catch (Exception ex) { return "fail: the game could not make " + bp.name + ": " + ex.Message; }
             if (made == null) return "fail: the game made no unit for " + bp.name;
+            int hpRaise = hp > 0 ? Hpgap.BaseRaise(hp, made.MaxHP) : 0;
             if (hp > 0 && made.MaxHP > hp) made.Damage = made.MaxHP - hp;
             // A tougher target than the blueprint's (sr-wait: the party's own swings killed the enemy before the second
-            // cast): raise the base hit points. Only the host's unit counts; deaths and damage are the host's.
-            else if (hp > 0 && made.MaxHP < hp) made.Descriptor.Stats.HitPoints.BaseValue += hp - made.MaxHP;
+            // cast): raise the base hit points. The joined copies make the same raise ("hpraise" below): damage is the
+            // host's, but each copy's game decides death against its own maximum (src/Hpgap.cs).
+            else if (hpRaise > 0) made.Descriptor.Stats.HitPoints.BaseValue += hpRaise;
             _botspawnPrevId = _botspawnLastId; _botspawnLastId = made.UniqueId; _botspawnMade++;
             BotspawnWatch(made, made.UniqueId);
             BotcleanupSpawned(made);   // #427: "cleanup" kills it if still alive
@@ -121,7 +125,8 @@ namespace KingmakerCoop
                 Session.SendGame("botspawn", new Dictionary<string, string>
                 {
                     { "id", made.UniqueId }, { "bp", bp.AssetGuid }, { "side", side }, { "area", AreaId },
-                    { "x", pos.x.ToString("R", inv) }, { "y", pos.y.ToString("R", inv) }, { "z", pos.z.ToString("R", inv) }
+                    { "x", pos.x.ToString("R", inv) }, { "y", pos.y.ToString("R", inv) }, { "z", pos.z.ToString("R", inv) },
+                    { "hpraise", hpRaise.ToString(inv) }
                 });
             Log("Co-op: test bot: spawned " + bp.name + " (" + bp.AssetGuid + ") as " + made.UniqueId + ", side " + side);
             return "ok: spawned " + bp.name + " id " + made.UniqueId + " enemy=" + (made.IsPlayersEnemy ? "yes" : "no") + " hp " + made.HPLeft + "/" + made.MaxHP + " cr " + bp.CR
@@ -435,9 +440,11 @@ namespace KingmakerCoop
             string why;
             UnitEntityData made = MakeHostUnit(hostId, bp, new Vector3(x, y, z), Value(v, "side"), out why);
             if (made == null) { Log("Co-op: test bot: " + why); return false; }
+            int hpRaise;   // the host's "hp <n>" raise (absent from an older host: 0)
+            if (int.TryParse(Value(v, "hpraise"), NumberStyles.Integer, inv, out hpRaise) && hpRaise > 0) made.Descriptor.Stats.HitPoints.BaseValue += hpRaise;
             _botspawnPrevId = _botspawnLastId; _botspawnLastId = made.UniqueId; _botspawnMade++;
             BotspawnWatch(made, hostId);
-            Log("Co-op: test bot: made the host's test unit " + bp.name + " (host id " + hostId + ", here " + made.UniqueId + ", side " + Value(v, "side") + ")");
+            Log("Co-op: test bot: made the host's test unit " + bp.name + " (host id " + hostId + ", here " + made.UniqueId + ", side " + Value(v, "side") + (hpRaise > 0 ? ", base hit points +" + hpRaise.ToString(inv) + " as on the host" : "") + ")");
             return true;
         }
 #else
