@@ -467,6 +467,18 @@ namespace KingmakerCoop
             Hook(harmony, "d20 replacement chance of buffs such as the Lantern King's curse (each copy will draw its own)", typeof(Kingmaker.Designers.Mechanics.Facts.ModifyD20), "OnEventAboutToTrigger", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleRollD20) }, "D20ChancePrefix", false, "D20ChancePostfix");
         }
 
+        /// <summary>
+        /// Beneath the Stolen Lands, switch "packdeath" (src/Packdeath.cs), checked in 2.1.7b: public virtual void
+        /// UnitPartEndlessDungeon.HandleUnitBecameFinallyDead(UnitEntityData unit) on an internal class (found by name; a
+        /// game without it is a failed hook like any other). The prefix skips it on a joined copy for the part's own unit;
+        /// the host's postfix asks for a save when it spawned loot, a rest icon or a portal, or added a vendor slot.
+        /// </summary>
+        static void InstallPackdeathHooks(HarmonyInstance harmony)
+        {
+            Type part = typeof(Kingmaker.Game).Assembly.GetType("Kingmaker.Dungeon.Units.UnitPartEndlessDungeon");
+            Hook(harmony, "dungeon pack deaths (each copy would spawn its own loot, rest icon and portal)", part, "HandleUnitBecameFinallyDead", new[] { typeof(UnitEntityData) }, "PackdeathPrefix", false, "PackdeathPostfix");
+        }
+
         static void InstallPitHooks(HarmonyInstance harmony)
         {
             Type pit = typeof(Kingmaker.Controllers.Units.UnitInPitController);
@@ -909,6 +921,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallPackdeathHooks", () => InstallPackdeathHooks(harmony));
             Safely("InstallD20chanceHooks", () => InstallD20chanceHooks(harmony));
             Safely("InstallCloudskipHooks", () => InstallCloudskipHooks(harmony));   // issue #351
             Safely("InstallDlcimportHooks", () => InstallDlcimportHooks(harmony));   // issue #374
@@ -3490,6 +3503,19 @@ namespace KingmakerCoop
         static void D20ChancePostfix(Kingmaker.Designers.Mechanics.Facts.ModifyD20 __instance, Kingmaker.RuleSystem.Rules.RuleRollD20 evt, GameBridge.D20State __state)
         {
             try { if (Main.Bridge != null) Main.Bridge.D20After(__instance, evt, __state); } catch (Exception) { }
+        }
+
+        // Switch "packdeath" (src/Packdeath.cs). Real parameter name: HandleUnitBecameFinallyDead(UnitEntityData unit); the
+        // declaring class is internal, so __instance is its public base UnitPart.
+        static bool PackdeathPrefix(Kingmaker.UnitLogic.UnitPart __instance, UnitEntityData unit, out int __state)
+        {
+            __state = -1;
+            try { return GameBridge.PackdeathBegin(__instance, unit, out __state); } catch (Exception) { return true; }
+        }
+
+        static void PackdeathPostfix(Kingmaker.UnitLogic.UnitPart __instance, UnitEntityData unit, int __state)
+        {
+            try { GameBridge.PackdeathEnd(__instance, unit, __state); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).

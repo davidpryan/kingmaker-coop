@@ -143,8 +143,7 @@ with the needed objectives set. The event itself (the defence wave, the choice d
 conversation) is NOT started, because `fixture-save` refuses during a conversation, fight or cutscene; the scenario starts it.
 The prologue areas are loaded from a later save, so their story flags are the later save's.
 
-**Still not built:** `ch1-thornford`. The Akiros conversation (`Dialogue_Akiros`, cutscene `AkirosScene`) is referenced by no area
-or dump file, so the area it runs in is unknown (the encounter lives in a scene). Needs the scene data or one real save.
+**`ch1-thornford`** (recipe `build-ch1-thornford`): the scene tour (2026-12-08) puts Akiros Ismort in the area ThornRiverCamp (spawner `Spawners/AkirosIsmort`, scene `ThornRiverCamp_Mechanics`), so the recipe goes there with `goto-area ThornRiverCamp_Enter` after clearing the flag `OldCyclopsTombVisited`. Not yet run in the game.
 
 ## Late chapters and DLC campaigns (recipes added 2026-12-08)
 
@@ -187,6 +186,7 @@ counts (`expect-same`). Run `build-<tag>` once on the host test copy, then `chec
 | `build-varnhold-lot-road` / `check-varnhold-lot-road` | `# fixture: varnhold-lot-road` | preset `Gunderson_RoadDunsward_Enter_Preset` | the preset's area | Varnhold's Lot: on the road to Dunsward (Gunderson), the campaign's first outdoor area |
 | `build-dlc3-hub` / `check-dlc3-hub` | `# fixture: dlc3-hub chapter 2` | early save, chapter 2, day 100 | `DungeonStartHub_Enter` | Beneath the Stolen Lands in the main campaign: the dungeon's hub reached, floors 1-4 open |
 | `build-dlc3-endless` / `check-dlc3-endless` | `# fixture: dlc3-endless` | preset `DungeonStartHub_Roguelike_Enter_Preset` | the preset's area | Beneath the Stolen Lands, the endless (rogue-like) mode at its start |
+| `build-dungeon-stage` / `check-dungeon-stage` | `# fixture: dungeon-stage` | preset `DungeonStartHub_Roguelike_Enter_Preset`, then the game's go-deeper action | stage 1 (area picked by the seed) | Beneath the Stolen Lands, the endless mode: the party in its first dungeon stage (for dungeon-deeper, dungeon-pack-loot, dungeon-shrine) |
 | `build-ch3-capital` / `check-ch3-capital` | `# fixture: ch3-capital chapter 3` | early save, chapter 3, day 500 | `CapitalSquare_EntranceFromGlobalMap` | the stone capital: the party on the capital square of a grown barony (for dlc-scene-capital) |
 | `build-ch2-goblin-shrines` / `check-ch2-goblin-shrines` | `# fixture: ch2-goblin-shrines chapter 2` | early save, chapter 2, day 150 | `GoblinShrines_Enter` | the goblin quest line: the party at the Goblin Shrines (Lamashtu's shrines), Nok-Nok not yet in the party (for dynscene-companion) |
 

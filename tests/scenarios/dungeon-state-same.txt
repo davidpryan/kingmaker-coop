@@ -1,0 +1,25 @@
+# Scenario: dungeon-state-same (Beneath the Stolen Lands; docs/research/dungeon-dlc-systems.md, "what is saved") - the
+#   party's dungeon state (stage, the stage's area, delve number, the chosen boon and whether it was given, the boons
+#   on offer, the two vendor counts, the experience rate a boon sets) is the same on every copy after a join. Nothing
+#   in the state check compares it, so this is the bot's check. It reads only.
+# fixture: dlc3-endless
+# features: packdeath, dlcimporthost
+# Needs: the DLC on every test copy and the save "Coop fixture dlc3-endless" (tests/scenarios/build-dlc3-endless.txt)
+#   in the HOST test copy's save folder; without it SKIPPED. Two to four copies (C* runs on each joined copy). Not part of "all".
+# Never run in the game (written 2026-12-08 against the fake game).
+# Passing: every step PASS: every "expect-same" line agrees between the host and each joined copy.
+retry 120 H fixture-check dlc Endless area DungeonStartHub_Roguelike kingdom no
+retry 180 C* expect-with-host
+expect-instep 120
+H dungeon-state
+C* dungeon-state
+expect-same stage 1
+expect-same prevstage 1
+expect-same stagearea 1
+expect-same delve 1
+expect-same boon 1
+expect-same boonapplied 1
+expect-same offer 1
+expect-same vendormain 1
+expect-same vendordivine 1
+expect-same xprate 1
