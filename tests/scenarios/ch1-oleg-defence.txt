@@ -1,0 +1,45 @@
+# Scenario: ch1-oleg-defence (risk walkthrough-early item 6) - Oleg's defence: about ten bandits and an archer attack in a wave
+#   after the party prepared traps, tar and Alchemist's Fire. The host spawns a wave of hostile units near both copies' characters
+#   under the game's own AI; the joined copy shows the same crowd, the same hurt and dead counts, and the traps go off once.
+# fixture: ch1-oleg-defence chapter 1
+# features: onesided, spawnpace, traps
+# Needs: a save named "Coop fixture ch1-oleg-defence" in the HOST test copy's save folder: Oleg's trading post, the defence
+#   prepared and the wave not yet started (`H fixture-save ch1-oleg-defence`). Both copies joined, the party can fight (protect
+#   all keeps nobody from dying on a bad roll). Without the fixture the scenario is SKIPPED.
+#   IT CHANGES THE STORY STATE (a fight): "always" lines clear the fight, stop the waves and load the fixture again.
+# Not part of "all". Never run in the game (written 2026-12-07). The story's own wave is not started by the bot (it would need
+#   the story's trigger): the bot's crowd stands in for it; whether a story wave differs is not known.
+# Passing: every step PASS; "crowd-count" living and hurt counts match on both copies after each phase; both in step at the end.
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H protect all
+H crowd-mark
+C crowd-mark
+H unpause
+wait 2
+H crowd-waves 2 6 every 20 near {hosts} dist 14 gap 1.5
+wait 3
+H unpause
+retry 40 C crowd-count at-least 4
+retry 10 H crowd-count at-least 4
+wait 10
+H crowd-count
+C crowd-count
+expect-same living 1
+H trap-stats
+C trap-stats
+expect-instep 40
+H clear-enemies 60
+wait 8
+H crowd-count
+C crowd-count
+expect-same living 1
+expect-instep 60
+always H crowd-stop
+always H protect all off
+always H assign {mine} {mine.owner}
+always H cleanup
+always H fixture-load ch1-oleg-defence
+always wait 45

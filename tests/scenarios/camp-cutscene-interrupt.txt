@@ -1,0 +1,46 @@
+# Scenario: camp-cutscene-interrupt (risk walkthrough-early item 5) - the Guardian of the Bloom cutscene interrupts the first rest at
+#   Oleg's: a cutscene plays on the host while the camp is running, the camp is settled by the host, and the joined copy ends the night
+#   in the same state (the cutscene lock off, the camp ended, the same jobs and slots, both in step).
+# fixture: ch1-olegs chapter 1
+# features: campnote, campunits, refusals
+# Needs: a save named "Coop fixture ch1-olegs" in the HOST test copy's save folder: Oleg's trading post after the defence, with the
+#   party able to camp ("camp-area" finds one) (`H fixture-save ch1-olegs`). Both copies joined. Without it the scenario is
+#   SKIPPED. Not part of "all". IT CHANGES THE STORY STATE (a night, rations, maybe a cutscene's effects): the "always" lines end the
+#   camp, stop the cutscene and load the fixture again. Never run in the game (written 2026-12-07). The story's own cutscene is
+#   not started by the bot (it fires from the rest event): "play-cutscene pick" stands in for it, as in the cutscene scenario.
+# Passing: every step PASS; the camp note says the host is camping while the cutscene plays; after "cutscene-stop" and the camp's end
+#   both copies agree on jobs and slots, the cutscene lock is off on both; both in step.
+retry 300 H camp-area
+retry 120 C expect-with-host
+expect-instep 120
+H pick mine 0
+H assign {mine} C
+wait 2
+H camp-start
+retry 60 H camp-go 8
+wait 2
+H list-cutscenes
+H play-cutscene pick
+retry 10 H cutscene-state playing
+C cutscene-state
+C camp-note
+wait 5
+H cutscene-stop
+retry 60 C cutscene-state none
+retry 120 H camp-jobs over
+H camp-end
+retry 120 C camp-note expect host camping no
+retry 120 C expect-with-host
+expect-instep 120
+H camp-jobs
+C camp-jobs
+expect-same jobs
+expect-same slots
+H cutscene-state none
+C cutscene-state none
+always H cutscene-stop all
+always C cutscene-stop all
+always H camp-end
+always H assign {mine} {mine.owner}
+always H fixture-load ch1-olegs
+always wait 45

@@ -94,7 +94,7 @@ namespace KingmakerCoop
 
         string BotcrowdSpawn(string[] w, Session session)
         {
-            const string usage = "fail: crowd-spawn <n 1-200> [bp <blueprint|guid|enemy>] [rings|cluster] [near <member>] [dist <m>] [gap <m>] [hp <n>] [enemy|neutral|asis]";
+            const string usage = "fail: crowd-spawn <n 1-200> [bp <blueprint|guid|enemy>] [rings|cluster] [near <member>] [dist <m>] [gap <m>] [hp <n>] [enemy|neutral|asis|friend]";
             int n = w.Length > 1 ? Crowd.Count(w[1]) : -1;
             if (n < 0) return usage;
             var o = new Crowd.Options();

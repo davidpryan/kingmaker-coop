@@ -1,0 +1,16 @@
+# Scenario: area-parts (docs/risks/area-placement.md) - 55 of the game's areas are split into parts (floors, houses, caves
+#   of one village or keep: BlackstonesFord has three, LostlarnKeep_Level1 has 38 enter points), and the party can stand in
+#   different parts of one area. The host walks through enter points of such areas; the joined copy must stand in the
+#   same area, at the same place, after each (the "floors" switch moves its lights and camera when the part changes).
+# features: floors
+# Needs: any save outside combat in an area in the normal mode, both copies joined. Each goto-area answers "skip:" when no
+#   enter point of that name exists on this save (areas are the game's own names; only the first that exists is used).
+#   Not part of "all"; it moves the party for good: use a test save. Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP; after each hop the two copies' `where` lines match (expect-instep).
+H goto-area list LizardfolksVillage|BlackstonesFord|LostlarnKeep
+H goto-area BlackstonesFord|LizardfolksVillage|LostlarnKeep first try
+wait 5
+retry 120 C expect-with-host
+H where
+C where
+expect-instep 60
