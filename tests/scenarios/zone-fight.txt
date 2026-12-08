@@ -1,0 +1,50 @@
+# Scenario: zone-fight - a script zone entered and left during a fight (switch "zonehost"; review 2026-12-08,
+#   docs/reviews/2026-12-08-sync-core.md findings 3 and 4). In a fight the host decision channel carries attack, damage
+#   and save results; a zone event queued behind them used to go as a skip once it had waited a second, so the zone's
+#   actions never ran on player 2's copy. Now a zone or trigger event is never sent as a skip, and its value says whether
+#   the zone's conditions held on the host, which player 2's copy uses instead of its own check.
+# features: zonehost
+# Needs: any save outside combat in an area in the normal mode with two or more in the party, loaded by both copies,
+#   'zonehost' on on both. Self-sufficient: the host spawns two enemies near player 2's character and its own character
+#   attacks, so a fight runs while player 2's character walks into a quiet script zone (as zone-edge picks it) and out.
+#   With no quiet zone near, zone-pick answers "skip:" and the rest is skipped.
+# Passing: every step PASS. Both copies have the character in the zone's set after the walk in and neither after the walk
+#   back; "decisions zone noskip" passes on both (host: no zone item sent as a skip; joined copy: none received as one);
+#   C's zone-state shows "ran" 2 or more, "dropped 0", "failed 0". Never run in the game when written (2026-12-08).
+H pick mine Linzi|Tartuccio|any owned H
+H pick hosts 2|1|any owned H
+H assign {mine} C
+H protect all
+wait 2
+H zone-state on
+C zone-state on
+H zone-pick
+C zone-pick
+expect-same picked
+H unpause
+H spawn enemy near {hosts} dist 10
+H spawn enemy near {hosts} dist 12
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+H attack {hosts}
+H unpause
+wait 3
+C zone-walk {mine}
+retry 30 H zone-inside {mine} yes
+retry 10 C zone-inside {mine} yes
+wait 3
+C zone-walk {mine} back
+retry 30 H zone-inside {mine} no
+retry 10 C zone-inside {mine} no
+H decisions zone noskip
+C decisions zone noskip
+H decisions trigger noskip
+H zone-state
+C zone-state
+H kill-enemy {hosts} if-any
+wait 4
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H cleanup

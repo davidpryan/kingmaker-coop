@@ -149,6 +149,26 @@ static class StoryfixTest {
         Check(Storyfix.LevelsLeft(sums, new Dictionary<string, int> { { "linzi", 2 }, { "main", 3 } }, null) == null, "levels in step after a replay: nothing left");
         string lleft = Storyfix.LevelsLeft(sums, new Dictionary<string, int> { { "main", 2 }, { "pet", 1 } }, id => id == "linzi" ? "Linzi" : null);
         Check(lleft != null && lleft.Contains("main level 2 here, 3 on the host") && lleft.Contains("Linzi not in play here") && lleft.Contains("pet in play here only"), "#483: what is left after a replay is named (" + lleft + ")");
+        // wiki 9 (animal companions): the pet is in ControllableCharacters, so story.levels carries it; the host has no plan for it.
+        var withPet = new Dictionary<string, int> { { "main", 3 }, { "linzi", 2 }, { "wolf", 4 } };
+        here["main"] = 2; here["wolf"] = 3;
+        Func<string, bool> pet = id => id == "wolf";
+        p = Storyfix.PlanLevels(withPet, lvl, has, 0);
+        Check(p.Why != null && p.Why.Contains("wolf"), "without knowing pets, a pet behind the host refuses the whole repair (" + p.Why + ")");
+        p = Storyfix.PlanLevels(withPet, lvl, has, 0, pet);
+        Check(p.Why == null && p.Steps.Count == 1 && p.Steps[0].Id == "main", "a pet behind the host is left to its master's replay, not planned (" + p.Why + ")");
+        Check(Storyfix.LevelsLeft(withPet, new Dictionary<string, int> { { "main", 3 }, { "linzi", 2 }, { "wolf", 3 } }, null).Contains("wolf level 3 here, 4 on the host"),
+            "a pet that did not grow with its master's replay is still named afterwards");
+        here["wolf"] = 5;
+        p = Storyfix.PlanLevels(withPet, lvl, has, 0, pet);
+        Check(p.Why != null && p.Why.Contains("cannot be taken back"), "a pet higher here than on the host: still refused");
+        here["wolf"] = 4; here["main"] = 3;
+        p = Storyfix.PlanLevels(withPet, lvl, has, 0, pet);
+        Check(p.Why == null && p.Steps.Count == 0, "pet and master as on the host: nothing to do");
+        here.Remove("wolf");
+        p = Storyfix.PlanLevels(withPet, lvl, has, 0, pet);
+        Check(p.Why != null && p.Why.Contains("not in play here"), "a pet the host has in play and this copy has not: still refused");
+        here["main"] = 3;
         var far = new Dictionary<string, int> { { "a", 1 + Storyfix.MaxLevels + 1 } };
         p = Storyfix.PlanLevels(far, id => 1, (id, l) => true, 0);
         Check(p.Why != null && p.Why.Contains("more than") && p.Steps.Count == 0, "more than " + Storyfix.MaxLevels + " levels apart: refused");
