@@ -8,6 +8,9 @@
 #   with `H fixture-save prologue` on a test copy. Without it the whole scenario is SKIPPED with that reason. Both copies joined.
 #   IT CHANGES THE STORY STATE (a recruit, flags): the "always" lines load the fixture again at the end.
 # Not part of "all": needs the fixture. Never run in the game (written 2026-12-07; the conversation's name is a guess, see below).
+#   Checked 2026-12-08 against blueprint-names.tsv: no BlueprintDialog name clearly is the prologue recruit talk (only
+#   Dialogue_FirstDialog_startPrologue, Prologue, RecruitTest, Dialogue_OctaviaRegongarRecruit), so the line is left. NOTE: the
+#   first word of find-dialog is a kind (fight/trade/check), so "Recruit" searches nothing by name: it reports like "fight".
 #   "H find-dialog Recruit any" prints the conversations that could start now and name a recruit; if it names none the
 #   scenario cannot pick one, and the step after it says "skip:" instead of failing. To use a named one, replace the
 #   "start-dialog" line with `H start-dialog <name> <speaker>` from that list.

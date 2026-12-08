@@ -14,8 +14,8 @@ H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
-H find-dialog Wine any
-H find-dialog Owlbear any
+H find-dialog fight StagLord any
+H find-dialog fight Owlbear any
 H need talker {hosts}
 H talk {hosts} now
 wait 4

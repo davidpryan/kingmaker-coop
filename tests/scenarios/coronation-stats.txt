@@ -7,6 +7,8 @@
 #   compare the two copies' stats before and after, which proves only that nothing differs). The crown is not given
 #   by this scenario: wear it first on the host, or let the story give it. Run it on test copies only; it changes the
 #   story state for good: `H backup-load coronation` afterwards.
+#   The event is KTC41-Coronation (BlueprintKingdomEvent 223b287c...). Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game. Whether the story state lets it
+#   start is unproven.
 #   NEVER RUN IN THE GAME: written from kingdom-day.txt; "stat-look" is the bot's own (src/Game/GameBridge.Botrisk2.cs).
 # Passing: every step PASS. "stat-look" prints "str .. dex .. con .. int .. wis .. cha .." and the six values are the
 #   same on both copies before and after the event ("expect-same str 11"); the kingdom prints agree; in step.
@@ -21,12 +23,12 @@ H stat-look {other}
 C stat-look {other}
 expect-same str 11
 H kingdom-event list Coronation
-H kingdom-event start Coronation
+H kingdom-event start KTC41-Coronation
 wait 5
 H kingdom-enter
 wait 5
-H kingdom-assign Coronation
-H kingdom-resolve Coronation
+H kingdom-assign KTC41-Coronation
+H kingdom-resolve KTC41-Coronation
 wait 5
 H kingdom-leave if-open
 wait 15

@@ -1,9 +1,10 @@
 # Scenario: field-traps-go - the way out of a trap hunt: the host loads the bandit camp by the Thorn river (traps on the paths up to it, as remembered), protects the party, both
 #   copies report the area's traps, and the host puts the party 10 m short of the nearest armed one.
 # features: traps
+# Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game: ThornRiverCamp_Enter. Whether this area holds traps is still from memory.
 # Needs: a save outside combat. Traps cannot be spawned (they are scene objects with a script zone), and which
 #   areas hold them cannot be read outside a running game: this area is a candidate from memory of the game, not a
-#   verified one. The area's internal name is a guess too, as in field-camp-go: the "goto-area list" step prints
+#   verified one. The area's internal name was a guess too; the list has ThornRiverCamp_Enter (area ThornRiverCamp), as in field-camp-go. The "goto-area list" step prints
 #   the enter points that match, and goto-area tries the alternatives in order ("first": the area with the
 #   shortest name; "try": nothing matched answers "skip: ..."). the alternatives found the area, with armed traps, in
 #   the field-trap-hunt run of 2026-11-30 (96 of 96 steps, #206). With no armed trap in the area "find-traps go" answers "skip: no armed trap in <area> ..." and the trap
@@ -14,7 +15,7 @@
 #   Run it as:  scenarios: field-traps-go, field-traps, field-home   (or the three candidates in turn: field-trap-hunt)
 H where
 H goto-area list Thorn|Bandit|Camp
-H goto-area ThornRiver|BanditCamp|BanditsCamp|Kressle|Thorn first try
+H goto-area ThornRiverCamp_Enter|ThornRiver|BanditCamp|Thorn first try
 wait 5
 retry 120 C expect-with-host
 expect-instep 60

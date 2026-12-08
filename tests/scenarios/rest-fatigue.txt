@@ -3,7 +3,9 @@
 #   own would drift (the state hash includes UnitPartWeariness.LastStackTime).
 # features: campnote
 # Shortcuts: "fatigue-set <member> <hours> [stacks]" (host, src/Game/GameBridge.Botrest.cs) writes UnitPartWeariness.FatigueHours
-#   and WearinessStacks (GUESSED: both settable; the step says if not); "rest-state" shows "weary Name:stacks:hours,...".
+#   and WearinessStacks (GUESSED: both settable; the step says if not). They are members of the game's UnitPartWeariness, not blueprints: the
+#   blueprint list has no Weariness blueprint (only the buffs Fatigued e6f2fc5d73d88064583cb828801212f4 and Exhausted, which are spell/ability
+#   conditions and not this camp weariness; GUESSED that they are separate); "rest-state" shows "weary Name:stacks:hours,...".
 # Needs: the early save is enough (both copies joined; a party of two or more).
 # Not part of "all": it changes fatigue on the host and spends a night.
 # Never run in the game (written 2026-12-07). If the weariness part is missing on the party ("skip:"), the later checks only prove
