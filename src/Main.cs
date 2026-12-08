@@ -339,6 +339,17 @@ namespace KingmakerCoop
             Hook(harmony, "loot container scripts (a chest's window-closed actions would run only on the copy that looted it)", typeof(Kingmaker.View.MapObjects.LootComponent), "OnLootClosed", new Type[0], "LoottrigClosedPrefix", false, "LoottrigClosedPostfix");
         }
 
+        static void InstallSavekeepHooks(HarmonyInstance harmony)
+        {
+            // Thread "savekeep" (switch "savekeep"), checked in 2.1.7b: public void Player.TurnOff(), public void Player.TurnOn(),
+            // public static void UberDebug.LogException(Exception, UnityEngine.Object) (Assembly-CSharp-firstpass; the one-argument
+            // overload the save calls is 8 IL bytes that only call this one, small enough for Mono to inline, so it is not hooked). A save whose thread fails leaves
+            // Player.CrossSceneState null and the game drops to the main menu; the guard puts the party state back.
+            Hook(harmony, "game saves (a failed save thread left the party's state gone and dropped the game to the menu)", typeof(Kingmaker.Player), "TurnOff", new Type[0], "NothingPrefix", false, "SavekeepTurnOffPostfix");
+            Hook(harmony, "game saves, the end (puts back the party's state a failed save thread lost)", typeof(Kingmaker.Player), "TurnOn", new Type[0], "SavekeepTurnOnPrefix");
+            Hook(harmony, "game saves, their errors (named in the mod's log; the game keeps them in its own log only)", typeof(UberDebug), "LogException", new[] { typeof(Exception), typeof(UnityEngine.Object) }, "SavekeepExceptionPrefix", true);
+        }
+
         static void InstallPartyselHooks(HarmonyInstance harmony)
         {
             // Risk S9 (switch "partysel"), checked in 2.1.7b: public override void ShowPartySelection.RunAction().
@@ -956,6 +967,7 @@ namespace KingmakerCoop
             Safely("InstallGuardhostHooks", () => InstallGuardhostHooks(harmony));   // scene scan row 4
             Safely("InstallSpawnpickHooks", () => InstallSpawnpickHooks(harmony));   // scene scan row 3
             Safely("InstallLoottrigHooks", () => InstallLoottrigHooks(harmony));   // scene scan High risk
+            Safely("InstallSavekeepHooks", () => InstallSavekeepHooks(harmony));   // kingdom autosave crash to the menu (PR 749 run)
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
@@ -3358,6 +3370,22 @@ namespace KingmakerCoop
         static void LoottrigClosedPostfix(Kingmaker.View.MapObjects.LootComponent __instance)
         {
             try { GameBridge.LoottrigCloseAfter(__instance); } catch (Exception) { }
+        }
+
+        // Thread "savekeep": a game save whose thread failed must not leave the party's state gone (crash to the menu).
+        static void SavekeepTurnOffPostfix(Kingmaker.Player __instance)
+        {
+            try { GameBridge.SavekeepTurnedOff(__instance); } catch (Exception) { }
+        }
+
+        static void SavekeepTurnOnPrefix(Kingmaker.Player __instance)
+        {
+            try { GameBridge.SavekeepTurnedOn(__instance); } catch (Exception) { }
+        }
+
+        static void SavekeepExceptionPrefix(Exception __0)
+        {
+            try { GameBridge.SavekeepReported(__0); } catch (Exception) { }
         }
 
         // Thread "scenesets": the loader asks one area scene's condition; the joined copy's answer becomes the host's.
