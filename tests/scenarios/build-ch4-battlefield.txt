@@ -1,0 +1,36 @@
+# Scenario: build-ch4-battlefield - BUILDS the fixture "ch4-battlefield"; tests nothing. Chapter 4 (Blood for Blood) begun: Hour of Rage, the party at the Brevoy borderlands battlefield.
+#   Writes the save "Coop fixture ch4-battlefield" in the HOST test copy's save folder; scenarios ask for it with "# fixture: ch4-battlefield chapter 4"
+#   (tests/scenarios/check-ch4-battlefield.txt checks it on every copy).
+# synthetic: from the early save: kingdom founded by the shortcut, chapter 4, game day 700, then the lines below.
+# Source: chapter code 41 from ktc41_Dialogue_EnvoyStart; ReachTheBattlefield is the first objective of BlindedByRage (Hour of Rage), given by a cue; the enter point and flag Envoy are those of BrevoyBorderlandsOutdoor_Default_Preset. Day 700: after the Varnhold ladder (690) [guess].
+#   STATE ONLY (docs/fixtures/BUILDING.md): no area script, cutscene or dialog ran for the edits. Compare with a real save before
+#   calling a difference a co-op bug. Used by: Hour of Rage late-arrival rows (Addendum_0005/0006), chapter 4 story key.
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
+#   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+retry 60 H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+H fixture-set chapter 4
+H fixture-set day 700
+wait 10
+H fixture-set kingdom-sync-day
+H fixture-set objective 03_FindMissingInhabitantsOfVarnahold complete
+H fixture-set objective 04_ExploreVordakaiLair complete
+H fixture-set objective ReachTheBattlefield give
+H fixture-set flag Envoy 1
+H goto-area BrevoyBorderlandsOutdoor_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H fixture-state
+H fixture-check chapter 4 area BrevoyBorderlands kingdom yes quest BlindedByRage started objective ReachTheBattlefield started dlc none
+retry 30 H fixture-save ch4-battlefield
+wait 25
+H fixture-list
+always retry 120 H backup-load beforebuild
+always wait 45

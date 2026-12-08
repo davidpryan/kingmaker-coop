@@ -53,6 +53,20 @@ namespace KingmakerCoop
             var many30 = Enumerable.Range(0, 30).Select(i => "Name" + i.ToString("00")).ToList();
             Check(Fixtureedit.FindAnswer("flag", "Name", many30).Contains("5 more") && !Fixtureedit.FindAnswer("flag", "Name", many30).Contains("Name29"), "find: cut at 25");
 
+            // Objective names repeat across quests (Objective_0001 is in Coronation_quest, BlindedByRage and more in 2.1.7b).
+            var objs = new[] { "Coronation_quest/Objective_0001", "BlindedByRage/Objective_0001", "VarnholdVanished/04_ExploreVordakaiLair", "/Loose_Obj", "WarStart_Quest/Objective_FinalFight" };
+            Check(Fixtureedit.ResolveObjective(objs, "Objective_0001", out e) == null && e.Contains("2 quests") && e.Contains("Quest/Objective"), "a bare name two quests use is ambiguous (" + e + ")");
+            Check(Fixtureedit.ResolveObjective(objs, "blindedbyrage/objective_0001", out e) == "BlindedByRage/Objective_0001", "Quest/Objective picks one, any case");
+            Check(Fixtureedit.ResolveObjective(objs, "04_ExploreVordakaiLair", out e) == "VarnholdVanished/04_ExploreVordakaiLair" && Fixtureedit.ResolveObjective(objs, "FinalFight", out e) == "WarStart_Quest/Objective_FinalFight", "a unique bare name or part resolves to its key");
+            Check(Fixtureedit.ResolveObjective(objs, "Loose_Obj", out e) == "/Loose_Obj" && Fixtureedit.ResolveObjective(objs, "Nope/Objective_0001", out e) == null && e.Contains("no objective"), "an objective without a quest; a wrong quest fails");
+            Check(Fixtureedit.ResolveObjective(objs, "Obj", out e) == null && e.Contains("say which"), "an ambiguous part names candidates");
+            Check(Fixtureedit.NameOk("Q/O", true) && !Fixtureedit.NameOk("Q/O") && !Fixtureedit.NameOk("/O", true) && !Fixtureedit.NameOk("Q/", true) && !Fixtureedit.NameOk("a/b/c", true) && !Fixtureedit.NameOk("Q/../x", true), "one slash, only for objectives");
+            Check(P("fixture-set objective BlindedByRage/Objective_0001 complete", out e) != null && P("fixture-set flag A/B", out e) == null, "fixture-set objective takes Quest/Objective, flags do not");
+
+            Check(Fixtureedit.PresetRefusal("VarnholdDLC2_Enter_Preset", "Varnhold", false).Contains("Varnhold's Lot") && Fixtureedit.PresetRefusal("VarnholdDLC2_Enter_Preset", "Varnhold", true) == null, "a DLC campaign preset needs the DLC on this copy");
+            Check(Fixtureedit.PresetRefusal("CapitalThroneRoom_Default_Preset", "None", false) == null && Fixtureedit.PresetRefusal("", "None", true) != null, "a main-campaign preset needs no DLC");
+            Check(Fixtureedit.FindKinds.Contains("preset"), "fixture-find lists presets");
+
             Console.WriteLine(_bad == 0 ? "FIXTUREEDIT PASSED" : "FIXTUREEDIT: " + _bad + " FAILED");
             return _bad;
         }
