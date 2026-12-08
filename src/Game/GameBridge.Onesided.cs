@@ -59,6 +59,7 @@ namespace KingmakerCoop
         {
             HashSet<UnitEntityData> party = null;
             try { party = new HashSet<UnitEntityData>(Game.Instance.Player.ControllableCharacters); } catch (Exception) { }
+            _onesided.NoteMatched(matched.Select(u => u.UniqueId));   // #744: units the host has (had)
             foreach (UnitEntityData unit in byId.Values)
             {
                 if (matched.Contains(unit) || unit.Descriptor.State.IsDead) continue;
@@ -79,10 +80,35 @@ namespace KingmakerCoop
             foreach (string key in _onesided.NotFixedNow)
                 Once("onesided-notfixed-" + key, "Co-op: a unit only one copy has (" + key + ", " + _onesided.Note + ") was still there after loading the host's save for it; "
                     + "no further catch-up or save is asked for it this session (press 'Out of step?' if it matters)");
+            OnesidedTakeOutGone(byId);
             if (_onesided.Count > 0 && _onesided.Count != before)
                 Once("onesided-" + _onesided.Value, "Co-op: " + _onesided.Count + " living unit(s) on one copy only for " + _onesided.SettleSeconds.ToString("0") + " s or more: " + _onesided.Value
                     + (FeatureSwitches.On(FeatureSwitches.Onesided) ? "; the state check counts it" : "; shown only (the switch 'onesided' is off)"));
         }
+
+        /// <summary>
+        /// #744 (4-player soak, 2026-12-08): a unit this copy still has alive that was matched to one of the host's units
+        /// and that the host's game no longer has (it died and was removed there) is taken out of this copy's game too
+        /// (UnitEntityData.IsInGame = false, as the bot's spawn-hide). Switch "onesided". Joined copies only (the host
+        /// has no picture to compare with).
+        /// </summary>
+        void OnesidedTakeOutGone(Dictionary<string, UnitEntityData> byId)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.Onesided)) return;
+            foreach (string id in _onesided.GoneOnHost())
+            {
+                UnitEntityData unit;
+                if (!byId.TryGetValue(id, out unit) || unit == null || !unit.IsInGame) continue;
+                string name = AuditBlueprintName(unit);
+                try { unit.IsInGame = false; }
+                catch (Exception ex) { Once("onesided-gone-fail-" + id, "Co-op: could not take out " + name + " (" + id + "), which the host's game no longer has: " + ex.Message); continue; }
+                OnesidedTakenOut++;
+                Log("Co-op: took " + name + " (" + id + ") out of the game here: the host's game had it and no longer has it (" + OnesidedTakenOut + " this session)");
+            }
+        }
+
+        /// <summary>#744: units taken out because the host's game no longer had them.</summary>
+        public int OnesidedTakenOut { get; private set; }
 
         /// <summary>The host, or a client without a fresh picture of the host's units (another area, loading, an old snapshot).</summary>
         void OnesidedNoPicture(Dictionary<string, string> d)

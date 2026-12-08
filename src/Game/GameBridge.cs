@@ -341,6 +341,7 @@ namespace KingmakerCoop
             Framecost.Lap(FcOther, ref _fc);
 #if !COOP_STUBS
             try { GapsTick(); } catch (Exception ex) { Log("Gap watchers failed: " + ex.Message); } Framecost.Lap(FcGaps, ref _fc);
+            try { SrWaitTick(); } catch (Exception ex) { Once("srwait-tick", "Co-op: spell effects waiting for the host failed: " + ex.Message); }   // switch "srwait"
             try { PlayersTick(session); } catch (Exception ex) { PlayersSay("tick-failed", "player-action watchers failed: " + ex.Message); } Framecost.Lap(FcPlayers, ref _fc);
             try { LocalTick(dt); } catch (Exception ex) { LocalNote("local-tick", "Co-op: map-object and item watchers failed: " + ex.Message, 10f); } Framecost.Lap(FcLocal, ref _fc);
             try { VendorTick(); } catch (Exception ex) { VendorSay("tick-failed", "vendor stock watcher failed: " + ex.Message); } Framecost.Lap(FcVendor, ref _fc);
@@ -1682,6 +1683,7 @@ namespace KingmakerCoop
                 if (!DlcsaveMayLoad(save)) return false;   // a DLC campaign this copy does not have: the game's own rule
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
                 _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
+                SrWaitForget();   // switch "srwait": effects held in the area before the load go
                 ScriptRealign();   // #429: run counts start again after a load; each scripted element is paired with the host's runs anew
 #if !COOP_STUBS
                 _localCutscenes.Clear(); _hostEndedAt.Clear();

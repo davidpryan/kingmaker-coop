@@ -1,0 +1,23 @@
+# Scenario: onesided-gone (#744, found by the 4-player soak) - a unit the host's game had and no longer has is taken out
+#   of the joined copy's game, with no save loaded. In the soak a test enemy killed and removed on the host stayed alive
+#   on C1 and kept that copy in a fight; the last resort (two save loads a session) was long spent.
+# features: onesided
+# Needs: any save where the party stands in an area in the normal mode, outside combat; both copies' test bots running
+#   (a client makes the host's test unit only while its own bot runs). The unit is spawned neutral so no fight starts.
+# How: the host spawns the unit, both copies have it (matched), then the HOST takes its copy out of the game
+#   (H spawn-hide): the joined copy's copy is now a here-only unit that the host had. About 10 s of running game later
+#   the joined copy takes it out and logs "took ... out of the game here: the host's game had it and no longer has it".
+# Passing: every step PASS: no save asked for ("log-unseen asking for the host's save"), no unit on one copy only after.
+#   Never run in the game (written 2026-12-08).
+H spawn enemy near 0 dist 8 neutral
+wait 4
+expect-instep 30
+C onesided expect 0
+H spawn-hide
+wait 20
+retry 30 C log-seen out of the game here: the host's game had it
+C onesided expect 0
+C log-unseen asking for the host's save
+expect-instep 45
+always H spawn-show
+always H cleanup

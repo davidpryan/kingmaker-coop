@@ -391,6 +391,9 @@ namespace KingmakerCoop
             Hook(harmony, "random conversation cues (each copy will pick its own)", typeof(Kingmaker.DialogSystem.CueSelection), "Select", new Type[0], "DialogcuePrefix", false, "DialogcuePostfix");
             Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
+            // Switch "srwait" (src/Srwait.cs): private static AbilityExecutionProcess.DoApplyEffect(AbilityExecutionContext context, TargetWrapper target, AbilityApplyEffect applyEffect), 2.1.7b IL.
+            Hook(harmony, "spell effects wait for the host's spell resistance result (a joined player's own spell would roll its own first)", typeof(Kingmaker.Controllers.AbilityExecutionProcess), "DoApplyEffect",
+                new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext), typeof(Kingmaker.Utility.TargetWrapper), typeof(Kingmaker.UnitLogic.Abilities.Components.Base.AbilityApplyEffect) }, "SrWaitPrefix");
         }
 
         /// <summary>
@@ -3332,6 +3335,13 @@ namespace KingmakerCoop
         static void SrCheckPrefix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
         {
             try { if (Main.Bridge != null) Main.Bridge.SrCheckBefore(__instance); } catch (Exception) { }
+        }
+
+        // Part "srwait": false skips the game's DoApplyEffect now (the effect waits for the host's spell resistance result
+        // and GameBridge.SrWaitTick runs it again); never throws into the game.
+        static bool SrWaitPrefix(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext context, Kingmaker.Utility.TargetWrapper target, Kingmaker.UnitLogic.Abilities.Components.Base.AbilityApplyEffect applyEffect)
+        {
+            try { return !GameBridge.SrWaitHolds(context, target, applyEffect); } catch (Exception) { return true; }
         }
 
         static void SrCheckPostfix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)

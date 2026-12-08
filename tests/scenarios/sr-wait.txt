@@ -1,0 +1,49 @@
+# Scenario: sr-wait (switches "srhost" on every copy, "srwait" on the joined copies) - player 2's own character casts a
+#   single-target spell at a creature with spell resistance. Player 2's copy runs that cast one round trip before the
+#   host, so without "srwait" its spell resistance check came before the host's result and rolled its own (the host's
+#   came late and was dropped). With it the spell's effect on that creature waits for the host's result, so whether the
+#   spell got through is the host's on every copy.
+# features: srhost, srwait
+# Needs: as sr-roll (same enemy and spell: SpellResistance11plusCR feature 205205053a2915d4782cf48dc0cc3c09, else
+#   CR3_DryadStandard 20660a3d7ef5ec54a9c1f08b0b58d753; RayOfEnfeeblement 450af0402422b0b4980d9c2175869612), but the
+#   caster is party member 1 owned by player 2 (C), who gives the order. NOT RUN IN THE GAME.
+# Passing: every step PASS. "C rolls-stats expect-sr-own 0" fails when a check on player 2's copy still rolled its own;
+#   its line shows "srwait ... held N (result came R, timed out T)": held should be 1 or more (the casts reached a
+#   target with spell resistance before the host's result), timed out 0 on a normal link. "expect-instep" compares the
+#   enemy's buffs on both copies after each cast.
+H feature srhost on
+C* feature srhost on
+C* feature srwait on
+H pick caster 1|any
+H assign {caster} C
+H ability-add {caster} 450af0402422b0b4980d9c2175869612
+C* ability-add {caster} 450af0402422b0b4980d9c2175869612
+H protect all
+H unpause
+wait 2
+H spawn-fact 205205053a2915d4782cf48dc0cc3c09 else 20660a3d7ef5ec54a9c1f08b0b58d753 near {caster} dist 8 enemy
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+# The spawn starts combat and the game pauses itself; a paused game does not run the ordered cast (PC run r687g).
+H unpause
+H unpause
+C ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+wait 5
+expect-instep 30
+H unpause
+C ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+wait 5
+expect-instep 30
+H unpause
+C ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+wait 5
+expect-instep 30
+H rolls-stats expect-sent
+C rolls-stats expect-sr-own 0
+always H feature srhost off
+always C* feature srhost off
+always H ability-add {caster} 450af0402422b0b4980d9c2175869612 off
+always C* ability-add {caster} 450af0402422b0b4980d9c2175869612 off
+always H cleanup
+always H assign {caster} {caster.owner}
