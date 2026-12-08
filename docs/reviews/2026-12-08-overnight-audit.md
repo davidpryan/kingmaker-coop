@@ -110,9 +110,9 @@ Whole suite on this branch: 6791 ok, 0 failed (`tools/test-quiet.sh`, 664 s). No
 
 Second round, the items of section 1 (coordinator's go-ahead, 2026-12-08), each its own commit:
 
-- **F1**: a save made for a join goes only to the joiners (and newcomers or urgent askers still waiting); travel,
-  resync asks and requests not tied to one player still go to everyone (a resync's save stays everyone's so a player
-  with automatic loading off keeps a copy, as `LoopbackTest` requires). Test `JoinSaveOnlyToJoiner`, twin `handoff_to_everyone`.
+- **F1, F9, F3**: built here first, then taken out again so there is one implementation of each: PR 715 (edge cases,
+  n-edge B1 and A2) makes the same join-save and per-player held-order changes, and PR 722 gives each test copy its own
+  player key. Whichever lands, the audit items are covered there.
 - **A1**: `FeatureInfo.HostSays`, in memory only, wins over the copy's own value for must-match switches; new client
   switch `hostswitches` (default on); a WARNING line in the log and the mod window; given back when the session ends;
   a switch changed on the joined copy mid-session takes the host's value again. Test `RunHostSwitches`, twin
@@ -121,11 +121,9 @@ Second round, the items of section 1 (coordinator's go-ahead, 2026-12-08), each 
 - **R4**: per-unit catch in `GameBridge.Snapshot` and `ApplySnapshot` (compiled against the 2.1.7b libraries, coretypes ok).
 - **A3**: `Hostturns` topics are now `hostturns.end` / `hostturns.kept`; `WiringTest` check 4b fails on two topic
   consts with the same value (shown to catch the old pair).
-- **F9**: the held-order cap counts per player. **F7**: a second player's camp ask within 15 s of the first fire (or
+- **F7**: a second player's camp ask within 15 s of the first fire (or
   until camp starts) is answered "already going to camp (asked by X)" (`CampNotes.PlacingFor`, twin `camp_two_fires`).
 - **T8**: `autotest/slow.txt` (1 to 5) multiplies every bot wait, retry window and expect-instep limit.
-- **F3**: two joined players on one account are kept apart by account and name for the session (`NoteSharedKey`,
-  `LinklossTest.OneAccount`, twin `shared_key_one_person`).
 Whole suite after the second round: 6810 ok, 0 failed (`tools/test-quiet.sh`, 660 s).
 
 - Not done: **F2** (PR 700's own thread), **F11** (needs PR 695's P2P cap first).

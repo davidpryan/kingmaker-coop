@@ -3633,13 +3633,7 @@ static class SaveHoldTest {
             Fast(1, host, a, b);
             Check(host.HeldWhileSavingCount == Session.HoldWhileSavingMax && host.HeldDropped == droppedBefore + 4 && a.LastRefusal.Contains("too many orders"),
                 "#342: past " + Session.HoldWhileSavingMax + " held requests the rest are dropped and the player told (held " + host.HeldWhileSavingCount + ", dropped " + (host.HeldDropped - droppedBefore) + ", " + a.LastRefusal + ")");
-            // audit 2026-12-08 F9: the cap is per player: Alice's full list leaves Bob's order held, not refused
-            host.Assign("u-linzi", b.LocalId); Fast(0.5, host, a, b);
-            b.OnLocalCommand("u-linzi", new CommandMsg { UnitId = "u-linzi", Kind = CommandKind.Move, HasPoint = true, X = -900 }); Fast(1, host, a, b);
-            Check(host.HeldWhileSavingCount == Session.HoldWhileSavingMax + 1 && host.HeldDropped == droppedBefore + 4 && !(b.LastRefusal ?? "").Contains("too many orders"),
-                "F9: another player's order is still held when one player has used up the cap (held " + host.HeldWhileSavingCount + ", " + b.LastRefusal + ")");
             hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
-            host.Assign("u-linzi", Session.HostId); Fast(0.5, host, a, b);
             Check(hg.Executed.Count(c => c.X >= 200) == Session.HoldWhileSavingMax && !hg.Executed.Any(c => c.X >= 200 + Session.HoldWhileSavingMax) && host.HeldWhileSavingCount == 0,
                 "#342: after the save the held ones run, the dropped ones never (" + hg.Executed.Count(c => c.X >= 200) + " ran)");
             Fast(1, host, a, b);

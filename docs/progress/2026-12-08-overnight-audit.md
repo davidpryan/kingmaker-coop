@@ -8,7 +8,7 @@ every joined copy (F1), must-match switches only warn (A1), the switch list is c
 failed request is acknowledged as done (R1), one bad unit stops a whole snapshot (R4). Docs only; no code changed in this
 entry. Nothing here has run in the game.
 
-Second round (same day): fixed F1 (join saves to the joiners only), A1 (host's must-match switches win, switch
-`hostswitches`), R4 (per-unit catch in snapshots), A3 (`hostturns.*` topics, wiring check 4b), F9 (held-order cap per
-player), F7 (one camp fire at a time), T8 (`autotest/slow.txt`), F3 (copies on one account kept apart). Details in
+Second round (same day): fixed A1 (host's must-match switches win, switch `hostswitches`), R4 (per-unit catch in
+snapshots), A3 (`hostturns.*` topics, wiring check 4b), F7 (one camp fire at a time), T8 (`autotest/slow.txt`). F1, F9
+and F3 were built and taken out again: PR 715 and PR 722 do the same. Details in
 section 7 of the audit page. Not run in the game.

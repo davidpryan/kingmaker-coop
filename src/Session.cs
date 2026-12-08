@@ -4318,7 +4318,7 @@ namespace KingmakerCoop
 
         /// <summary>Host: a held order older than this is dropped (and the player told) instead of replayed.</summary>
         public const double HoldWhileSavingSeconds = 15;
-        /// <summary>Host: at most this many held messages per player; more are dropped (and that player told).</summary>
+        /// <summary>Host: at most this many held messages; more are dropped (and the player told).</summary>
         public const int HoldWhileSavingMax = 32;
 
         sealed class HeldWhileSaving { public int Conn; public int PlayerId; public Message Msg; public double At; public string Area; public string Identity; }
@@ -4390,7 +4390,7 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (!Mut.On("held_no_cap"))   // twin: no limit on held orders
 #endif
-            if (_heldWhileSaving.Count(h => h.PlayerId == player.Id) >= HoldWhileSavingMax)   // audit 2026-12-08 F9: per player, so one fast clicker cannot use up the others' room
+            if (_heldWhileSaving.Count >= HoldWhileSavingMax)
             {
                 ep[2]++; HeldDropped++;
                 RefuseHeld(player.Id, m, "too many orders while the host was saving");
