@@ -6633,6 +6633,9 @@ namespace KingmakerCoop
         /// <summary>The latest news about people leaving, losing the connection and coming back. Shown in the mod window.</summary>
         public string LeaveNotice { get { return _leaveNotice; } private set { _leaveNotice = value; Notices.Add("leave", value, _now); } }
         string _leaveNotice;
+        /// <summary>Sets LeaveNotice to a line whose numbers tick (seconds, attempts): it updates its own line in the
+        /// notice list instead of adding one per frame (Noticelog.Counter).</summary>
+        void LeaveCounting(string text) { _leaveNotice = text; Notices.Counter("leave", text, _now); }
         /// <summary>Design N-PLAYER F6: the last few notice lines of every kind (leave, pause, travel, switches), so a
         /// newer line does not hide an older one nobody read yet. The mod window shows them.</summary>
         public readonly Noticelog Notices = new Noticelog();
@@ -6867,7 +6870,7 @@ namespace KingmakerCoop
             _holdSaidAt = _now;
             bool story = false;
             try { story = _game.StoryBusy; } catch (Exception) { }
-            LeaveNotice = Rejoinhold.HoldNotice(_holdUntil - _now, RejoinAttempts, _holdPaused, story);
+            LeaveCounting(Rejoinhold.HoldNotice(_holdUntil - _now, RejoinAttempts, _holdPaused, story));
             Status = "Reconnecting to the host";
         }
 
@@ -7554,7 +7557,7 @@ namespace KingmakerCoop
             ask.Name = Clean(m.Text); ask.Identity = identity; ask.Account = account; ask.Hello = m;
             _strangers.Remove(conn);   // no Hello deadline while the host is asked; JoinAskSeconds instead
             NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = JoinAskTopic, Values = new Dictionary<string, string> { { "seconds", ((int)JoinAskSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));
-            JoinAskNotice = ask.Name + " asks to join. Open the co-op mod window to let them in or refuse (" + (int)JoinAskSeconds + " s).";
+            JoinAskNotice = JoinAskLine();
             JoinAskSerial++;
             _game.Log("Co-op: connection " + conn + " asks to join; waiting up to " + (int)JoinAskSeconds + " s for the host's answer");
         }
@@ -7571,7 +7574,7 @@ namespace KingmakerCoop
             _letInIdentities.Add(ask.Identity);
             _joinRefused.Remove(ask.Account);
             JoinsLetIn++;
-            JoinAskNotice = "";
+            JoinAskNotice = JoinAskLine();   // another joiner may still wait
             _game.Log("Co-op: the host let connection " + conn + " in");
             HostReceive(conn, ask.Hello);   // the same Hello again; this time it is welcomed (or refused as full)
             return true;
@@ -7585,7 +7588,7 @@ namespace KingmakerCoop
             _asking.Remove(conn);
             _joinRefused[ask.Account] = _now;
             JoinsRefused++;
-            JoinAskNotice = "";
+            JoinAskNotice = JoinAskLine();
             RejectAsker(conn, JoinRefusedText);
             _game.Log("Co-op: the host refused connection " + conn);
             return true;
@@ -7601,7 +7604,7 @@ namespace KingmakerCoop
         {
             if (!_asking.Remove(conn)) return;
             _game.Log("Co-op: connection " + conn + " went away while the host was being asked");
-            if (_asking.Count == 0) JoinAskNotice = "";
+            JoinAskNotice = JoinAskLine();
         }
 
         void JoinAskTick()
@@ -7616,8 +7619,19 @@ namespace KingmakerCoop
                 JoinsUnanswered++;
                 RejectAsker(ask.Conn, "The host did not answer your request to join within " + (int)JoinAskSeconds + " s. Ask them to open the co-op mod window, then join again.");
                 _game.Log("Co-op: connection " + ask.Conn + " was refused: the host did not answer in " + (int)JoinAskSeconds + " s");
-                if (_asking.Count == 0) JoinAskNotice = "";
+                JoinAskNotice = JoinAskLine();
             }
+        }
+
+        /// <summary>Host: one line naming every joiner still waiting for the host's answer, oldest first ("" when none).
+        /// With two or three strangers asking at once, the newest asker's line no longer hides the others, and letting
+        /// one in keeps the line for the rest (sync lesson 8).</summary>
+        string JoinAskLine()
+        {
+            var names = _asking.Values.OrderBy(a => a.Since).ThenBy(a => a.Conn).Select(a => a.Name ?? "").Where(n => n != "").ToList();
+            if (names.Count == 0) return "";
+            string who = names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1).ToArray()) + " and " + names[names.Count - 1];
+            return who + (names.Count == 1 ? " asks" : " ask") + " to join. Open the co-op mod window to let " + (names.Count == 1 ? "them" : "each") + " in or refuse (" + (int)JoinAskSeconds + " s).";
         }
 
         void ResetJoinAsks()
@@ -7730,7 +7744,7 @@ namespace KingmakerCoop
             GiveBackCharacters(heir, identity);
             _departed.Remove(MemoryKey(identity));   // #390
             _lobbyDirty = true;
-            if (LeaveNotice == null || !LeaveNotice.Contains(" is back: "))
+            if (LeaveNotice == null || !LeaveNotice.StartsWith(heir.Name + " is back: ", StringComparison.Ordinal))   // another player's "is back" line must not hide this one
                 LeaveNotice = heir.Name + "'s old connection was closed (" + how + "); they are in on the new one.";
             _game.Log("Co-op: " + was + " is the same player as " + gone.Name + " on a new connection (the old one never spoke again: " + how + ")"
                 + (was != heir.Name ? "; listed as " + heir.Name + " again" : ""));
@@ -8427,7 +8441,7 @@ namespace KingmakerCoop
             if (silent > HostQuietSeconds)
             {
                 _quietShown = true;
-                LeaveNotice = "No word from the host for " + (int)silent + " s" + (_hostLoading ? " (it said it is loading)" : "") + "; waiting up to " + (int)lost + " s before playing on alone" + LoadsSaid(lost, HostLostLoadingSeconds) + ".";
+                LeaveCounting("No word from the host for " + (int)silent + " s" + (_hostLoading ? " (it said it is loading)" : "") + "; waiting up to " + (int)lost + " s before playing on alone" + LoadsSaid(lost, HostLostLoadingSeconds) + ".");
             }
             else if (_quietShown) { _quietShown = false; LeaveNotice = ""; }
         }
@@ -8509,9 +8523,9 @@ namespace KingmakerCoop
             ITransport attempt = _rejoinFactory();
             BeginJoin(attempt, _localName, "Reconnecting to the host (attempt " + RejoinAttempts + ")...");
             if (_holdActive) { HoldSay(); return; }
-            LeaveNotice = slow
+            LeaveCounting(slow
                 ? "Waiting for the host to come back: trying every " + (int)RejoinSlowEverySeconds + " s for up to " + (int)Math.Ceiling((_rejoinSlowUntil - _now) / 60) + " more min (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control; \"Stop trying to reconnect\" ends it."
-                : "Lost connection to the host — trying to reconnect (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control.";
+                : "Lost connection to the host — trying to reconnect (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control.");
         }
 
         static string Clean(string name)
