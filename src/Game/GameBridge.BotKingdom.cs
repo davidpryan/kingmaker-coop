@@ -38,7 +38,8 @@ namespace KingmakerCoop
     //                               k_resolve_event does with the default resolution
     //   kingdom-build               the game's kingdom AI builds in the settlements (cheat kai_build)
     //   kingdom-setup               advisors, build points to 150 if fewer (cheat k_money), a building, one region
-    //                               claimed and a second claim project left running
+    //                               claimed, a second claim project left running, and the party's world-map place put
+    //                               at the capital (kingdom-capital, GameBridge.BotKingdomFull.cs) so kingdom days pass
     // Any copy:
     //   kingdom-state               advisors, regions, active events, buildings, day, build points: a report
     // Client (#269):
@@ -337,7 +338,7 @@ namespace KingmakerCoop
             string bad = Kingdomsteps.Days(w, 1, out days);
             if (bad != null) return bad;
             if (!KingdomTimelineManager.CanAdvanceTime())
-                return "skip: the game passes no kingdom day now (KingdomTimelineManager.CanAdvanceTime: the party is at no world-map place, or no region is claimed)";
+                return "skip: the game passes no kingdom day now (KingdomTimelineManager.CanAdvanceTime: the party's world-map place is not a claimed region's settlement; `H kingdom-capital` puts it there)";
             KingdomState k = KingdomState.Instance;
             Game game = Game.Instance;
             int day0 = k.CurrentDay;
@@ -403,6 +404,7 @@ namespace KingmakerCoop
             steps.Add(BotKingdomStep("build", BotKingdomBuild));
             steps.Add(BotKingdomStep("claim", BotKingdomClaimNow));
             steps.Add(BotKingdomStep("project", BotKingdomClaimStart));
+            steps.Add(BotKingdomStep("capital", BotKingdomCapital));   // GameBridge.BotKingdomFull.cs: without it no kingdom day passes
             string verdict = Kingdomsteps.Verdict(steps);
             Log("Co-op: test bot: kingdom-setup: " + verdict);
             return verdict + " | " + BotKingdomState().Substring(4);

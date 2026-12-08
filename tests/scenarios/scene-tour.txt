@@ -1,0 +1,12 @@
+# Scenario: scene-tour - loads every area of the game in turn (by name, the first enter point of each, no autosave)
+#   and writes the level contents of each to one file (docs/scenedump.md): script zones, spawners, map objects and
+#   their interaction parts, perception checks, flag triggers, the hand-written map scripts.
+# Needs: ONE copy of the game, a THROWAWAY save loaded (the tour moves the party through every area and runs their
+#   area-load scripts; never save over a real save afterwards). About 410 areas, at roughly 20-60 s each: hours.
+#   Resumable: progress is in bpdump/scene-tour.tour.tsv; start the copy again with the same run.txt and it goes on
+#   with the areas not done; an area whose load never finished (the game hung or closed) is noted as failed and skipped.
+#   Delete both files (or add "restart") to start over.
+# Passing: the last answer is "ok: scene-tour finished: N area(s) dumped, M failed". Failed areas are listed in the
+#   .tour.tsv with the reason ("no enter point", "ended in <area>" when a script moved the party on, "did not load").
+#   Nothing here has run in the game.
+retry 86400 H scene-tour scene-tour.jsonl
