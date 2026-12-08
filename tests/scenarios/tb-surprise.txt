@@ -1,0 +1,29 @@
+# Scenario: tb-surprise (risk M of docs/risks/wiki-systems.md, PR 613) - in turn-based mode each copy rolls its own
+#   initiative and the surprise round decides who is flat-footed; the joined copy must show the host's order and
+#   the same unit acting first, at the fight's start and after a full round. Not yet run in the game.
+# features: turns, tbhost
+# Needs: a save in an area, out of combat; both copies joined. Turn-based mode is switched on by the scenario on both
+#   copies (tb-set) and put back at the end (as tb-join does).
+# Passing: every step PASS; `expect-same order 3` after the spawn and again after the wait (the first three names of
+#   the initiative order), and `expect-same setting 1`.
+H tb-set on
+C tb-set on
+H pick mine 0
+H assign {mine} C
+H spawn enemy near {mine} dist 12
+wait 6
+H tb-state
+C tb-state
+expect-same order 3
+wait 25
+H tb-state
+C tb-state
+expect-same order 3
+expect-same setting 1
+H kill-enemy {mine} if-any
+wait 3
+always H tb-set restore
+always C tb-set restore
+always H assign {mine} {mine.owner}
+always H cleanup fight
+always H cleanup
