@@ -794,3 +794,17 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
   A buff the bot adds for its duration must have no such tick: `BlessBuff` (87b8c627..., AddStatBonus and a save bonus,
   nothing per round) is used in clock-behind, buffends and cutscene-buff now (not yet run). fizzle still uses
   EntangleBuff for the Entangled condition: only casts in its first 6 s are concentration checks.
+
+## Observed on the PC run of 2026-12-08 and read in the game's code: fixture file names and the twins in a full party
+
+- [IL] `SaveManager.PrepareSave` names a new manual save's file `"{type}_{number}_{name}.zks"` with every character of the
+  name but letters and digits turned into `_` (`Regex.Replace(name, "[^a-zA-Z0-9]", "_")`). So "Coop fixture varnhold-lot"
+  is the file `Manual_<n>_Coop_fixture_varnhold_lot.zks`, and `fixture-load` looked for `Coop_fixture_varnhold-lot` and
+  skipped every fixture whose tag holds a `-` ("no save named ...", PC run 2026-12-08). `Fixture.FileTag` now reads the
+  tag back with `_` as `-` (a tag has no `_` of its own, so this is exact).
+- [run] `VarnholdDLC2_Enter_Preset` leaves the party as PregenFighterLevel5 alone: Maegar Varn and Cephal are not party
+  members (the preset's companion list did not put them there). The build and check recipes no longer check them.
+- [run] Both DLC preset starts open a conversation on arrival; `fixture-save` was refused in game mode Dialog. The
+  recipes now run `fixture-dialog-close` first.
+- [run] `twins-link` in a party of six: Kalikke went to the reserve, so the switch changed no party member and the
+  follow rule (which needs the incoming twin in the party) did nothing. `twins-link` now makes room first.

@@ -28,17 +28,33 @@ namespace KingmakerCoop
         /// <summary>The save's name in the game's load list.</summary>
         public static string SaveName(string tag) { return Prefix + tag; }
 
-        /// <summary>The newest of <paramref name="files"/> (name, written-at) whose name holds the fixture's save name (the game turns spaces into '_'), or null.</summary>
+        /// <summary>
+        /// The tag a save file holds, in the file's own spelling with '-' as '_', or null when it is not a fixture. The game
+        /// names a new save's file "{type}_{number}_{name}.zks" with every character but letters and digits of the name
+        /// turned into '_' (SaveManager.PrepareSave, Regex "[^a-zA-Z0-9]" -> "_", read in its code 2026-12-08), so
+        /// "Coop fixture varnhold-lot" is written as "Manual_7_Coop_fixture_varnhold_lot.zks". A tag has no '_' of its
+        /// own, so turning '_' back into '-' gives the tag exactly. Files copied by hand with the '-' kept are read too.
+        /// </summary>
+        public static string FileTag(string fileName)
+        {
+            if (fileName == null) return null;
+            string part = Prefix.Replace(' ', '_');
+            int at = fileName.IndexOf(part, StringComparison.Ordinal);
+            if (at < 0) return null;
+            int i = at + part.Length, j = i;
+            while (j < fileName.Length && (char.IsLetterOrDigit(fileName[j]) || fileName[j] == '-' || fileName[j] == '_')) j++;
+            string tag = fileName.Substring(i, j - i).Replace('_', '-');
+            return TagOk(tag) ? tag : null;
+        }
+
+        /// <summary>The newest of <paramref name="files"/> (name, written-at) that holds this fixture's save (see FileTag), or null.
+        /// "Coop fixture ch2" never matches "Coop fixture ch2-late": the whole tag must be the same.</summary>
         public static string Newest(IEnumerable<KeyValuePair<string, DateTime>> files, string tag)
         {
-            string part = SaveName(tag).Replace(' ', '_');
             string best = null; DateTime at = DateTime.MinValue;
             foreach (var f in files)
             {
-                if (f.Key == null || f.Key.IndexOf(part, StringComparison.Ordinal) < 0) continue;
-                // "Coop fixture ch2" must not match "Coop fixture ch2-late": the tag ends at the file's extension or a save-number suffix
-                int i = f.Key.IndexOf(part, StringComparison.Ordinal) + part.Length;
-                if (i < f.Key.Length && (char.IsLetterOrDigit(f.Key[i]) || f.Key[i] == '-')) continue;
+                if (FileTag(f.Key) != tag) continue;
                 if (best == null || f.Value > at) { best = f.Key; at = f.Value; }
             }
             return best;
@@ -87,17 +103,11 @@ namespace KingmakerCoop
         /// <summary>The fixtures among <paramref name="files"/> (name, written-at): tag and newest write, tags in order. Files that are not fixtures are ignored.</summary>
         public static List<KeyValuePair<string, DateTime>> List(IEnumerable<KeyValuePair<string, DateTime>> files)
         {
-            string part = Prefix.Replace(' ', '_');
             var best = new Dictionary<string, DateTime>();
             foreach (var f in files)
             {
-                if (f.Key == null) continue;
-                int at = f.Key.IndexOf(part, StringComparison.Ordinal);
-                if (at < 0) continue;
-                int i = at + part.Length, j = i;
-                while (j < f.Key.Length && (char.IsLetterOrDigit(f.Key[j]) || f.Key[j] == '-')) j++;
-                string tag = f.Key.Substring(i, j - i);
-                if (!TagOk(tag)) continue;
+                string tag = FileTag(f.Key);
+                if (tag == null) continue;
                 DateTime old;
                 if (!best.TryGetValue(tag, out old) || f.Value > old) best[tag] = f.Value;
             }
