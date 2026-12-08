@@ -40,12 +40,25 @@ fails=""
 while IFS=$'\t' read -r id name; do
   [ -z "$id" ] && continue
   [ "$name" = tests ] && continue   # the summary job only says a shard failed
-  lines=$(api "repos/$REPO/actions/jobs/$id/logs" 2>/dev/null | sed 's/^[0-9T:.Z-]* //' | grep -E '^([0-9]+:)?(FAIL|ERROR|error CS)|^test-quiet: [0-9]' | head -n 15)
+  # The job log (plain text, a redirect to storage); on failure say why instead of hiding it.
+  log=$(api "repos/$REPO/actions/jobs/$id/logs" 2>&1) || log="could not read the job log: $(printf '%s' "$log" | head -c 300)"
+  lines=$(printf '%s\n' "$log" | tr -d '\r' | sed 's/^[0-9][0-9T:.Z-]* //' | grep -E '^([0-9]+:)?(FAIL|ERROR|error CS)|^test-quiet: [0-9]|^could not read' | head -n 15)
   fails+=$'\n'"**$name**"$'\n```\n'"${lines:-(no FAIL lines found; open the run)}"$'\n```'
 done <<< "$jobs"
 
+# Main may have moved on (runs on main wait their turn in the queue), and a fix may already be merged.
+head=$(api "repos/$REPO/commits/main" --jq .sha 2>/dev/null) || head=""
+later=""
+if [ -n "$head" ] && [ "$head" != "$SHA" ]; then
+  later=$(api "repos/$REPO/compare/$SHA...$head" --jq '.commits[] | "- \(.sha[0:7]) \(.commit.message | split("\n")[0])"' 2>/dev/null | tail -n 15) || later=""
+  later="Main has moved on to ${head:0:7} since this run started; one of these may already fix it (check before fixing again):
+${later:-(could not list them)}
+"
+fi
+
 body="Main is red at $short ([run]($RUN_URL)).
 
+$later
 Commits since the last green main${green:+ (${green:0:7})}:
 ${suspects:-(could not list them)}
 
