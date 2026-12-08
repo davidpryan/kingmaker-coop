@@ -16,7 +16,7 @@ static class ArealistTest {
     }
 
     public static int Run() {
-        try { Wire(); Matching(); Deciding(); Sending(); Following(); StrayAndMissing(); Stale(); Switch(); }
+        try { Wire(); Matching(); Fallback(); Watch(); Deciding(); Sending(); Following(); StrayAndMissing(); Stale(); Switch(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "AREALIST PASSED" : "AREALIST: " + failed + " FAILED");
         return failed;
@@ -27,9 +27,9 @@ static class ArealistTest {
         var a = A(null, Web, "h-1", 10.04, -3.66, "u2", "u1", "u1", "bad;id", "");
         a.OnUnit = true;
         string s = Arealist.EncodeArea(a);
-        Check(s == "web-area-guid;h-1;10.0;-3.7;u;f;u1,u2", "one area: blueprint, caster, position to 0.1 m, on a unit, sorted ids without bad or doubled ones (" + s + ")");
+        Check(s == "web-area-guid;h-1;10.04;-3.66;u;f;u1,u2", "one area: blueprint, caster, position to 0.01 m, on a unit, sorted ids without bad or doubled ones (" + s + ")");
         AreaInfo b = Arealist.DecodeArea(s);
-        Check(b != null && b.Blueprint == Web && b.Caster == "h-1" && Math.Abs(b.X - 10.0) < 1e-9 && Math.Abs(b.Z + 3.7) < 1e-9 && b.OnUnit && !b.Cut && b.Inside.SequenceEqual(new[] { "u1", "u2" }), "and back");
+        Check(b != null && b.Blueprint == Web && b.Caster == "h-1" && Math.Abs(b.X - 10.04) < 1e-9 && Math.Abs(b.Z + 3.66) < 1e-9 && b.OnUnit && !b.Cut && b.Inside.SequenceEqual(new[] { "u1", "u2" }), "and back");
         Check(Arealist.DecodeArea("x;y") == null && Arealist.DecodeArea(null) == null && Arealist.DecodeArea(";c;0;0;p;f;") == null && Arealist.DecodeArea("g;c;nan?;0;p;f;") == null, "a broken entry is null");
         var many = A(null, Web, "c", 0, 0, Enumerable.Range(0, Arealist.MaxIds + 5).Select(i => "u" + i.ToString("000")).ToArray());
         AreaInfo cut = Arealist.DecodeArea(Arealist.EncodeArea(many));
@@ -50,8 +50,69 @@ static class ArealistTest {
         int[] m = Arealist.Match(host, here);
         Check(m[0] == 1 && m[1] == -1 && m[4] == 0, "same blueprint and caster pair with the nearest; a second area near a taken host area is left unpaired (" + string.Join(",", m.Select(i => i.ToString()).ToArray()) + ")");
         Check(m[2] == -1, "another caster does not pair");
-        Check(m[3] == -1, "further than MatchMeters does not pair");
+        Check(m[3] == 3, "further than MatchMeters, but the only unpaired pair of that blueprint and caster on the ground: paired by the second pass");
         Check(Arealist.Match(null, null).Length == 0 && Arealist.Match(host, new List<AreaInfo>()).Length == 0, "empty lists");
+    }
+
+    /// <summary>
+    /// The PC soak, 2026-12-08: Valerie's Stinking Cloud at a charging kobold stood metres apart on the two copies (each
+    /// places it where the target stands when the cast lands). Host "in6", joined "in0", then ended as a stray.
+    /// </summary>
+    static void Fallback()
+    {
+        const string Cloud = "stinking-cloud-area";
+        var host = new List<AreaInfo> { A(null, Cloud, "valerie", 20, 20, "k1", "k2", "k3", "k4", "k5", "k6") };
+        var here = new List<AreaInfo> { A("l1", Cloud, "valerie", 23.5, 21.0) };
+        int[] m = Arealist.Match(host, here);
+        Check(m[0] == 0, "a cloud 3.6 m off pairs with the host's (second pass)");
+        Check(Arealist.Match(host, new List<AreaInfo> { A("far", Cloud, "valerie", 20 + Arealist.FallbackMeters + 1, 20) })[0] == -1, "beyond FallbackMeters: not paired (a stray stays a stray)");
+        Check(Arealist.Match(host, new List<AreaInfo> { A("o", Cloud, "someone-else", 21, 20) })[0] == -1, "the second pass still needs the same caster");
+        var onUnitHost = A(null, Cloud, "valerie", 20, 20); onUnitHost.OnUnit = true;
+        var onUnitHere = A("u", Cloud, "valerie", 24, 20); onUnitHere.OnUnit = true;
+        Check(Arealist.Match(new List<AreaInfo> { onUnitHost }, new List<AreaInfo> { onUnitHere })[0] == -1, "areas on a unit are left to the first pass (they move with the unit)");
+        // two clouds by the same caster: the close pair keeps its partner; the far ones pair with each other
+        var host2 = new List<AreaInfo> { A(null, Cloud, "valerie", 0, 0), A(null, Cloud, "valerie", 30, 0) };
+        var here2 = new List<AreaInfo> { A("near", Cloud, "valerie", 1, 0), A("off", Cloud, "valerie", 35, 0) };
+        int[] m2 = Arealist.Match(host2, here2);
+        Check(m2[0] == 0 && m2[1] == 1, "the second pass never takes a host area the first pass paired (" + m2[0] + "," + m2[1] + ")");
+        // a stray made 6 m east of a paired area (the bot's area-stray) is still a stray: its only candidate is taken
+        int[] m3 = Arealist.Match(new List<AreaInfo> { A(null, Cloud, "valerie", 0, 0) }, new List<AreaInfo> { A("own", Cloud, "valerie", 0.2, 0), A("stray", Cloud, "valerie", 6.2, 0) });
+        Check(m3[0] == 0 && m3[1] == -1, "a stray next to a paired area stays unpaired");
+
+        // the follow: paired, membership the host's, moved onto the host's point
+        var f = new AreaFollow();
+        f.OnMessage(Msg("m", host[0]), 0);
+        AreaPlan p = f.Plan(here, 0.1, "m");
+        Check(p.Follow.SequenceEqual(new[] { "l1" }) && p.End.Count == 0 && p.Missing.Count == 0, "the cloud is followed, not ended, not missing");
+        Check(f.Inside("l1", "k1") == true && f.Inside("l1", "k6") == true && f.Inside("l1", "party") == false, "all six kobolds inside here as on the host (was in0)");
+        Check(p.Move.Count == 1 && p.Move[0].Id == "l1" && p.Move[0].X == 20 && p.Move[0].Z == 20 && Math.Abs(p.Move[0].From - Math.Sqrt(3.5 * 3.5 + 1)) < 1e-9 && f.Moved == 1,
+            "and moved onto the host's point, so the game asks the units at the host's spot");
+        p = f.Plan(here, 0.3, "m");
+        Check(p.Move.Count == 1 && f.Moved == 1, "asked again while still off (each plan), counted once");
+        p = f.Plan(new List<AreaInfo> { A("l1", Cloud, "valerie", 20.1, 20) }, 0.5, "m");
+        Check(p.Move.Count == 0, "within MoveMeters: left where it is");
+        var g = new AreaFollow();
+        var onUnitList = A(null, Cloud, "valerie", 0, 0, "k1"); onUnitList.OnUnit = true;
+        var onUnitMine = A("a", Cloud, "valerie", 1.5, 0); onUnitMine.OnUnit = true;
+        g.OnMessage(Msg("m", onUnitList), 0);
+        p = g.Plan(new List<AreaInfo> { onUnitMine }, 0.1, "m");
+        Check(p.Follow.Contains("a") && p.Move.Count == 0, "an area on a unit is never moved (it follows its unit)");
+        Check(f.Report().Contains("moved 1"), "the report counts moves");
+        f.Reset(); Check(f.Moved == 1 && f.Plan(here, 0, "m").Move.Count == 0, "reset: nothing planned without a list");
+    }
+
+    static void Watch()
+    {
+        var w = new AreaInsideWatch();
+        Check(!w.Note("a", 6, 0, 0) && !w.Note("a", 6, 0, 2.9), "a difference shorter than 3 s is not told");
+        Check(w.Note("a", 6, 0, 3.0) && w.Differing == 1, "6 inside on the host, 0 here for 3 s: told once");
+        Check(!w.Note("a", 6, 0, 10), "and not again for that area");
+        Check(!w.Note("b", 2, 2, 0) && !w.Note("b", 2, 2, 10), "the same count is never told");
+        w.Note("c", 3, 0, 0); w.Note("c", 3, 3, 2); Check(!w.Note("c", 3, 0, 4), "a difference that went away starts its clock again");
+        for (int i = 0; i < 20; i++) { w.Note("x" + i, 1, 0, 0); w.Note("x" + i, 1, 0, 5); }
+        Check(w.Logged == AreaInsideWatch.MaxLogs && w.Differing == 21, "at most MaxLogs log lines a session, every one counted (" + w.Logged + ", " + w.Differing + ")");
+        w.Keep(new List<string>()); w.Reset();
+        Check(!w.Note("a", 6, 0, 20), "reset: starts afresh");
     }
 
     static void Deciding()
