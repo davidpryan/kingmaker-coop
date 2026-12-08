@@ -1211,6 +1211,7 @@ namespace KingmakerCoop
                 _session.AllowOtherModVersions = _allowOtherMods;
                 SteamGlue.AllowOtherVersions(_allowOtherMods);   // issue #121: the Steam lobby says so to joiners
                 if (GUILayout.Button("Send my newest save to everyone now", GUILayout.Width(300))) _session.SendLatestSave();
+                BackupGUI();
             }
             else
             {
@@ -1454,6 +1455,28 @@ namespace KingmakerCoop
                 _session.Leave("quit the game");
             }
             catch (Exception) { }
+        }
+
+        static float _restoreAskedAt = -100f;
+
+        /// <summary>The host's backups: what the newest one is, and "Restore last backup for everyone" with a second click to confirm (it replaces everyone's progress since then).</summary>
+        static void BackupGUI()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.AutoBackup)) return;
+            GUILayout.Label(_session.RestoreOffer());
+            if (!string.IsNullOrEmpty(_session.BackupNotice)) GUILayout.Label(_session.BackupNotice);
+            bool asked = Time.realtimeSinceStartup - _restoreAskedAt < 10f;
+            if (_session.BackupBusy) { GUILayout.Label("A backup or restore is under way..."); return; }
+            if (!asked)
+            {
+                if (GUILayout.Button("Restore last backup for everyone", GUILayout.Width(300))) _restoreAskedAt = Time.realtimeSinceStartup;
+                return;
+            }
+            GUILayout.Label("This loads the newest backup on your game and on every connected player's. Progress since then is lost. Sure?");
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Yes, restore it", GUILayout.Width(150))) { _restoreAskedAt = -100f; _session.RestoreLastBackup(); }
+            if (GUILayout.Button("No", GUILayout.Width(80))) _restoreAskedAt = -100f;
+            GUILayout.EndHorizontal();
         }
 
         static void LeaveGUI()
