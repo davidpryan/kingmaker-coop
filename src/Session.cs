@@ -2340,6 +2340,7 @@ namespace KingmakerCoop
                     if (m.Text != FreshSaveAsk && TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
                     if (m.Text == FreshSaveAsk) _game.Log("Co-op: " + player.Name + " asked for a freshly made save (not the one kept ready)");
                     RequestHandoff(player.Name + " asked to resync", player.Id);
+                    _handoffResync = true;   // audit F1: a resync's save still goes to everyone (a player with automatic loading off keeps a copy)
                     if (m.Urgent) { _newcomerWaiting = true; _needSave.Add(player.Id); }   // cannot play on: an existing save of this session beats waiting for a fight to end
                     break;
                 }
@@ -2904,8 +2905,25 @@ namespace KingmakerCoop
             if (Warnings.Count < 20) Warnings.Add(player.Name + " could not " + verb + " the host's save: " + why);
         }
 
-        /// <summary>Host only: send the most recently written save file to every joined player.</summary>
-        public void SendLatestSave()
+        /// <summary>Audit 2026-12-08 F1: who the save just written for a hand-over goes to. Null (everyone) when travel, a resync
+        /// ask or any request not tied to one player asked for it; otherwise (joins only) the players who joined, plus newcomers
+        /// and urgent askers still waiting for a save. Before, a save made for one player's join was loaded by every joined
+        /// copy, which with three or four players gave the bystanders a loading screen at every join.</summary>
+        HashSet<int> HandoffRecipients()
+        {
+#if COOP_MUT
+            if (Mut.On("handoff_to_everyone")) return null;   // twin: a join's save is loaded by everyone again
+#endif
+            if (_handoffForAll || _handoffResync || _travelDue || _handoffFor.Count == 0) return null;
+            var only = new HashSet<int>(_handoffFor);
+            only.UnionWith(_joining); only.UnionWith(_needSave);
+            return only;
+        }
+
+        /// <summary>Host only: send the most recently written save file to every joined player (or only to <paramref name="only"/>).</summary>
+        public void SendLatestSave() { SendLatestSave(null); }
+
+        void SendLatestSave(HashSet<int> only)
         {
             if (Mode != SessionMode.Host) return;
             if (_connToPlayer.Count == 0) { SaveNotice = "Nobody has joined yet."; return; }
@@ -2917,7 +2935,7 @@ namespace KingmakerCoop
                     ? dir.GetFiles("*.zks").Where(f => f.Name != ReceivedSaveFile).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()
                     : null;
                 if (newest == null) { SaveNotice = "No save files found in " + _game.SaveFolder; return; }
-                SendSaveFile(newest);
+                SendSaveFile(newest, only);
             }
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
         }
@@ -5088,6 +5106,8 @@ namespace KingmakerCoop
         /// (DropPlayer): the others are in step and would otherwise load a save made for nobody.</summary>
         readonly HashSet<int> _handoffFor = new HashSet<int>();
         bool _handoffForAll;
+        /// <summary>Audit F1: a resync ask is among the reasons for the save due; only a save made for joins alone goes to the joiners only.</summary>
+        bool _handoffResync;
 
         public void RequestHandoff(string reason, int forPlayer = 0)
         {
@@ -5095,8 +5115,9 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Host || !AutoSendSaves || _connToPlayer.Count == 0) return;
             if (_turnEnd != TurnEndStep.Idle) return;   // #396: the hand-over save is the last one
             _handoffReason = reason;
-            if (_handoff == Handoff.Saving) return;
-            if (_handoff == Handoff.Idle) { _handoffRefusedSince = -1; _handoffFor.Clear(); _handoffForAll = false; }   // #233: a fresh request, not yet refused
+            // audit 2026-12-08 F1: an asker who arrives while the save is being written is still a recipient of that save
+            if (_handoff == Handoff.Saving) { if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true; return; }
+            if (_handoff == Handoff.Idle) { _handoffRefusedSince = -1; _handoffFor.Clear(); _handoffForAll = false; _handoffResync = false; }   // #233: a fresh request, not yet refused
             if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true;
             _handoff = Handoff.Settling;
             _handoffTimer = 0;
@@ -5185,7 +5206,7 @@ namespace KingmakerCoop
                 {
                     _handoff = Handoff.Idle;
                     RecoverSaveFinished();
-                    SendLatestSave();
+                    SendLatestSave(HandoffRecipients());
                 }
                 else if (_handoffTimer > HandoffSaveTimeout)
                 {
