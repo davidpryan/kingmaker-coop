@@ -25,7 +25,8 @@ H recruit Valerie|Amiri|Harrim|Linzi|any any
 wait 10
 H party-screen close
 H party-print
-retry 60 C party-has Valerie|Amiri|Harrim|Linzi|Ekun
+retry 60 C party-has Valerie|Amiri|Harrim|Linzi|any
+H pick recruited Valerie|Amiri|Harrim|Linzi|any owned H
 H pick theirs any owned H not-main
 H pick mine 0
 H assign {theirs} C
