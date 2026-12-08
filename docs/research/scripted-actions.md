@@ -90,7 +90,7 @@ Found as every caller of `ActionList.Run` and every type with an `ActionList` fi
 
 | Entry point | Fires on player 2's copy? | Notes |
 |---|---|---|
-| `ScriptZone.OnUnitEnter/OnUnitExit`, `ScriptZoneTrigger`, `BlueprintScriptZone.EnterActions/ExitActions` | yes, from that copy's own unit positions | positions are close but not equal; an edge crossed only on one copy fires only there |
+| `ScriptZone.OnUnitEnter/OnUnitExit`, `ScriptZoneTrigger`, `BlueprintScriptZone.EnterActions/ExitActions` | yes, from that copy's own unit positions; with switch `zonehost` (2026-12-07) no: the host's enters and exits (`ScriptZone.AddUnit/RemoveUnit`) run here once each | positions are close but not equal; an edge crossed only on one copy fires only there (without `zonehost`) |
 | `AreaDidLoadTrigger.OnAreaActivated`, `BlueprintAreaPreset.StartGameActions` | yes, on player 2's own area load or save load | |
 | `UnitDeathTrigger`, `AnyUnitDeathTrigger`, `EvaluatedUnitDeathTrigger`, `CompanionUnrecruitTrigger`, `DeathActions`, `UnitPartEndlessDungeon` | yes, a little later: the death comes from the host's correction | |
 | **`UnitHealthTrigger`, `EvaluatedUnitHealthTrigger`, `DamageTypeTrigger`, `DamageToMapObjectTrigger` (via `InvisibleKittenComponent`)** | **never** on their own; with the opt-in switch `healthtrig` the host's firing (`trigger.fired`) runs the same list here once | #386 |

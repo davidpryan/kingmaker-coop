@@ -1,0 +1,35 @@
+# Scenario: p2-lever - player 2's own click on a map object that is used at once (Direct) and does not roll runs on
+#   the host's game (game-data scan row 3, switch "clickhost"; never run in the game).
+# features: clickhost
+# Needs: a Direct map object that does not roll (a lever, button, door used without walking; not a loot container or
+#   the camp fire) within 30 m of the first party member. Which objects are Direct is a field value the data scan
+#   cannot read, so the bot looks in the loaded area: "C click {mine} direct 30" answers "skip: no Direct map object
+#   ..." when there is none, and the rest is SKIPped, not failed. The objects lists (H/C objects 30) are there to
+#   find one for a later run (each line names its component types).
+# Passing: every step PASS: the client's click says "sent to the host"; the host ran it (clickhost-ran 1); both copies
+#   show the same state for that object afterwards (expect-same last 2: tag and state); a second click turns it back
+#   the same way; the state check is in step (flags, units, quests the object's story triggers changed).
+H pick mine 0
+H assign {mine} C
+wait 2
+H objects 30
+C objects 30
+H clickhost-stats reset
+C clickhost-stats reset
+C click {mine} direct 30
+wait 4
+C clickhost-stats
+H clickhost-stats
+H clickhost-ran 1
+H clickhost-last
+C clickhost-last
+expect-same last 2
+expect-instep 30
+C click {mine} direct 30
+wait 4
+H clickhost-ran 2
+H clickhost-last
+C clickhost-last
+expect-same last 2
+expect-instep 30
+always H assign {mine} {mine.owner}

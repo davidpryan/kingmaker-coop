@@ -320,6 +320,16 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Soak 15 min: mod time per frame 3.2 ms (host), 2.5 ms (client); one 1.5 s host frame in `bridge.itemstate` during a
   garbage collection.
 
+## Learned from the game's code on 2026-12-07 (game data scan rows 4 to 14; IL read, not run)
+
+- No unnamed story-travel action loads an area (`TranslocatePlayer`, `CommandTeleportParty`, `GlobalMapTeleportLast`,
+  `AreaEntranceChange`, `CommandMoveOnGlobalMap`, `CommandStartSpecialEncounter`, `ShowMultiMap`).
+- Dungeon DLC: `PlayerDungeonState.m_Seed` and boons are saved; a stage rolls its contents only on its first load
+  (`StageArea != CurrentlyLoadedArea`), so a joined copy that takes the host's save does not roll its own [guess until run].
+- `Demoralize.RunAction` rolls its own `RuleSkillCheck` and adds buffs with `UnitHelper.AddBuff`; `ContextActionSkillCheck`
+  has Success / Failure lists. `ItemTrigger` handles `IItemsCollectionHandler.HandleItemsAdded/Removed`.
+- Details and the switches made from this: `docs/research/data-scan-rows-4-14.md`.
+
 ## Learned from the game's code on 2026-11-29 night (round 7 helpers; read, not run)
 
 - Observed in IL: every rules die goes through private static `RulebookEvent.Dice.D(int rolls, DiceType dice)`, one
@@ -336,6 +346,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Guessed: Unity's Mono gives the same normalized IL hashes as desktop Mono (if not, the same-build rule logs it as
   the check's own fault and switches nothing off).
 
+## Learned from the game's code on 2026-12-07: script zones (IL read with Mono.Cecil; not run)
+
+- Observed in IL (2.1.7b): every enter and exit of a script zone goes through two private methods of
+  `Kingmaker.View.MapObjects.SriptZones.ScriptZone` (namespace spelled so), `AddUnit(UnitEntityData unit)` and
+  `RemoveUnit(UnitEntityData unit)`. Each changes `m_Inside` (private `HashSet<UnitEntityData>`), runs the zone
+  blueprint's `EnterActions`/`ExitActions` (`BlueprintScriptZone`, under `TriggerConditions`, in a
+  `ScriptZoneTriggerData` context), invokes `OnUnitEntered`/`OnUnitExited` (UnityEvent), raises
+  `IScriptZoneHandler.OnUnitEnteredScriptZone/OnUnitExitedScriptZone` (`ScriptZoneTrigger` and other listeners), and
+  for `m_OnceOnly` sets `IsActive` false.
+- Observed: callers are `CheckUnit(unit)` (from `ScriptZoneController.Tick`, for each `AwakeUnits` unit with
+  `HasMotionThisTick`, or every unit when the zone's `ActiveChanged`; tests not dead, `m_PlayersOnly` →
+  `IsPlayerFaction`, `ContainsPosition(unit.Position)`, not untargetable) and `HandleUnitDestroyed`/`HandleUnitDeath`.
+- Observed: `m_Inside` is not saved; `OnAreaDidLoad` fills it from positions without running anything,
+  `OnAreaBeginUnloading` clears it. `ContainsUnit(unit)` = `IsActive && m_Inside.Contains(unit)`.
+- Confirmed by the compiler (cloud build against the owner's 2.1.7b libraries, 2026-12-07): `ScriptZone.Data` (a
+  `MapObjectEntityData`), `IsActive`, `OnceOnly`, `Blueprint`, `ContainsPosition(Vector3)`, `ActionList.HasActions`,
+  `MapObjectEntityData.View`. Used by switch `zonehost` (`src/Zonesync.cs`, `GameBridge.Zonesync.cs`).
+- Guessed: a scene zone's `MapObjectEntityData.UniqueId` is the same on both copies (it comes from the scene, as for
+  the other map objects the mod already pairs by id).
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
@@ -346,6 +376,40 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   save (about 4 s seen in an earlier game run); this caused #42 and #23.
 - Observed (Mono 6.8, offline): a missing type in a class-level field or an mcs lambda cache field makes the whole
   class fail to load; guessed that Unity 2018.4's Mono behaves the same.
+
+## Learned from the game's code on 2026-12-07 (cutscene internals; IL read with Mono.Cecil, compiled against, not run)
+
+- A cutscene is gates and tracks: `CutscenePlayerData.TrackData.Tick` runs one command at a time; the private
+  `StartNextCommand()` moves `CommandIndex` on and starts the next (its `EntryCondition` can remove, finish or skip);
+  past the last command the track signals its `EndGate` once. `GateData.Activate()` force-stops the incoming tracks and
+  sets each started track's `CommandIndex` to -1. `ActivateGate` then calls `GateData.StopExtraTracksOnStart()` unless
+  the gate's `ActivationMode` is `AllTracks`: one track kept (`FirstTrack`, or `RandomTrack` with `Random.Range`), the
+  others set to `Commands.Count`. [IL, compiler]
+- Random per copy inside cutscenes: `CommandDelay.OnRun` (`Random.Range(Time, MaxTime)` when `Random`, into a private
+  nested `Data.Time`), `CommandUnitPlayCutsceneAnimation.OnRun` (`Data.FiniteLoopDuration` when
+  `m_FiniteLoopRandomDuration`), the gate pick above. Command data lives in `CutscenePlayerData.m_CommandData`. [IL]
+- `CutscenePlayerData` is an entity (`UniqueId`); [guess] the id survives a save, so a joined copy that loaded the
+  host's save mid-cutscene has the host's id. Used by "scenestep" to pair cutscenes; not seen in a run.
+
+## Learned from the game's code on 2026-12-07 (map-object clicks, thread "clickhost"; IL read, compiled against, not run)
+
+- Observed (IL, 2.1.7b): every map-object use is `InteractionComponent.Interact(user)`: the component's own `OnInteract`,
+  then `EventBus.RaiseEvent<IInteractionHandler>(h => h.OnInteract(user, this))` (or `OnInteractionRestricted` when a
+  restriction refuses). Only three types implement `IInteractionHandler`: `GenericInteractionTrigger`,
+  `DeviceInteractionTrigger`, `DoorInteractionViewTrigger`; their action lists are the object's story consequences.
+- Observed (IL): `Interact` is called from `UnitInteractWithObject.OnAction` (an order), `ClickMapObjectHandler.TryInteract`
+  (private static), `InteractiveObjectOvertipController.OnClick`, `EntityOvertipVM.Interact`, `OpenLootContainer.RunAction`
+  and `MapObjectProximityController.ProcessUnitProximity`. In the three click paths a `Direct` (0) component is used at
+  once with `Interact(user)` and an `Approach` (1) one becomes a `UnitInteractWithObject` order (relayed by the mod).
+- Observed (IL): `InteractionComponent` subclasses: BuffingArea, DisableTrapInteractionComponent, HiddenComponent,
+  InteractionSkillCheck, LootComponent, RestInteraction, ShowBark, ShowDialog, StandardButton, StandardChest,
+  StandardDevice, StandardDoor, AggroButton. `LootComponent.OnInteract` and `StandardChest.OnInteract` open the loot
+  window through EventBus (so the host must not run them for player 2).
+- Observed (IL): unit interactions (`ActionsOnClick`, `DialogOnClick`, `SpawnerInteraction*`, all `IUnitInteraction`) are
+  reached only from `UnitInteractWithUnit.OnAction` (a relayed order) and `UnitsProximityController.TickOnUnit`: not a
+  Direct-click path, so the scan's row 3 is only about map objects.
+- Compiled against the real 2.1.7b dlls in the cloud on 2026-12-07 (`tools/build-mcs.sh`, coretypes ok, 210 of 210
+  hooks match). Which objects in the story are Direct is still unknown (scenario `p2-lever` lists and uses one).
 
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
@@ -429,3 +493,20 @@ keeps playing and corrections cover the difference; if joins start out of step, 
 
 - No fork, claim issue, directory entry or pull request: those publish under the owner's account and need their say-so.
 - No in-game bot yet. The isolated test install now exists (a copy of the owner's install, made by the owner).
+
+## Read from the 2.1.7b IL on 2026-12-07 (summons and the character lists; not seen in a game run)
+
+Read with Mono.Cecil from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
+- `RuleSummonUnit.OnTrigger` spawns the unit with `EntityCreator.SpawnUnit(bp, pos, rot, Initiator.HoldingState)`: the summoner's own entity
+  state. `Player.UpdateCharacterLists` (run on every read of `ControllableCharacters`/`AllCharacters` after an invalidation) rebuilds both
+  lists from `PartyCharacters` plus EVERY `UnitEntityData` in `Player.CrossSceneState.AllEntityData`; `AddCharacterToLists` puts a unit in
+  `AllCharacters` always and in `ControllableCharacters` when it is in game, not detached and not an ex-companion. So a summon of a party
+  member (whose state is the cross-scene one: `Game.AddUnitToPersistentSate` adds to it) is probably IN both lists, alive or dead. This
+  contradicts #445's guess that a summon is not in `ControllableCharacters` (the design's A5 row says the same). GUESSED: that the party
+  members' `HoldingState` is the cross-scene state (the adding path is read, the holding of the party was not).
+- What removes a dead summon is `EntityDataBase.Destroy()` (picked up by `EntityDestructionController.Tick`, which scans the area's states AND
+  the cross-scene state). Callers read: `UnitEntityView.PlayDeathEffect` (started by `HandleDeath` only when the view `IsVisible`),
+  `DropLootAndDestroyOnDeactivate.OnFactDeactivate` (a buff component; which buff carries it is blueprint data, not in the DLL),
+  `UnitPartSummonedMonster.PostLoad`, `ContextActionUnsummon`, `SummonedUnitsController.DestroyUnitIfCasterUnconsciousOrMissing`.
+  So a killed summon that is not visible on a copy (or whose buff does not carry the component) may stay in that copy's lists: UNKNOWN for
+  normal play; scenario `summon-death` (PR 607) shows it on the two copies.
