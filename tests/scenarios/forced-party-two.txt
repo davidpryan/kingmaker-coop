@@ -50,3 +50,4 @@ expect-instep 30
 always H party-screen close
 always H assign {mine} {mine.owner}
 always H cleanup
+always H backup-load forcedparty

@@ -1,0 +1,26 @@
+# Scenario: backup-events (switch "autobackup", host) - the risky moments each make a backup of their own kind: a new chapter, a
+#   boss area, a kingdom day two days before a game-over day. The moment itself is made by a bot step; the backup follows at the
+#   first quiet moment, without a "backup-now".
+# features: autobackup
+# Needs: a save with a kingdom (chapter 2 or later), out of combat, both copies joined. Not part of "all": it moves the kingdom
+#   day and the chapter number (the storyfix scenarios do the same), so BACKUP FIRST ("always" loads it back).
+# Not run in the game (written 2026-12-08 against the fake game). "chapter-set" and "calendar-jump" are the bot's own risk actions
+#   (docs/risks/deadline-calendar.md; chapter-set takes the number to write: one more than the save's chapter, 3 for a chapter-2 save); the boss area is entered by "map-go" to a place the mod's list names (docs/risks/walkthrough-late.md
+#   item 8, 9, 10) once a fixture stands before it; until then only the first two parts run and the third is left as a comment.
+# Passing: every step PASS. After "chapter-set 3" a "Coop auto backup chapter" save is listed within a minute; after
+#   "calendar-jump troll over before 2" a "Coop auto backup kingdom event" one; the players never load a save for a backup (expect-instep holds).
+H backup-save backupevents
+wait 15
+H feature autobackup on
+H backup-list
+H chapter-set 3
+retry 90 H backup-list chapter
+expect-instep 60
+wait 50
+H calendar-jump troll over before 2
+retry 90 H backup-list kingdom
+expect-instep 60
+# Boss area, once a fixture stands before one (area names: IrovettiPalace, NyrissaHide, FinalDungeon, ...):
+#   H map-go IrovettiPalace
+#   retry 90 H backup-list boss
+always H backup-load backupevents
