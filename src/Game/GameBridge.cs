@@ -165,6 +165,7 @@ namespace KingmakerCoop
             if (ApplyingRemote || session.Mode == SessionMode.Offline || cmd == null || !InGame) return true;
 #if !COOP_STUBS
             if (session.HostDecidesOutcomes && RelayExit(cmd)) return false;
+            if (session.Mode == SessionMode.Host && HostExitHeld(cmd)) return false;   // n-edge E7, fourth review pass O1: the host's own exit too
 #endif
 
             // Leave cutscenes, dialogue, the global map and so on alone.
@@ -505,6 +506,7 @@ namespace KingmakerCoop
             d["story.kingdom"] = KingdomPrint();
             MapkeyDigest(d);   // story.map (#214)
             RestdriftDigest(d);   // story.encounters, story.camp, story.compstories, info.vendors (thread "restdrift")
+            PackdeathDigest(d);   // story.dungeon (fourth review pass O2): stage, delve, boon, vendor slots after pack deaths
             var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
@@ -2554,6 +2556,29 @@ namespace KingmakerCoop
         readonly Firstclaim _exitClaim = new Firstclaim(8);   // n-edge A6/E6: host, the exit a joined player chose a moment ago
         readonly Exitbusy _exitBusy = new Exitbusy();          // n-edge E7: host, an exit held once while someone levels up or trades
 
+        float _hostExitHeldAt = -100f, _hostExitPassedAt = -100f;
+
+        /// <summary>
+        /// n-edge E7 for the host's own exit (fourth review pass O1): E7 held only a joined player's exit request, so the
+        /// host clicking an exit still closed another player's level-up or vendor window. Held once with the same rule
+        /// (click again within 20 s to leave anyway). One click makes one order per party member: the others of a held
+        /// click are cancelled too, and those of a passed click (or of an exit the host carries out for a joined player)
+        /// go through.
+        /// </summary>
+        bool HostExitHeld(UnitCommand cmd)
+        {
+            if (!(cmd is UnitAreaTransition) || Session.PlayerCount < 2) return false;
+            float now = Time.realtimeSinceStartup;
+            if (now - _hostExitHeldAt < 1f) return true;
+            if (now - _hostExitPassedAt < 1f) return false;
+            string held = _exitBusy.Refuse(Session.HostId, ExitOthers(), now);
+            if (held == null) { _hostExitPassedAt = now; return false; }
+            _hostExitHeldAt = now;
+            Log("Co-op: the host's exit held once: " + held);
+            LocalRefuseShow("exit-held", "Co-op: exit not taken yet: " + held, LocalRefusals.DefaultSeconds, false);
+            return true;
+        }
+
         /// <summary>n-edge E7: every player in the session with their activity code (the host's own from LocalActivity).</summary>
         List<KeyValuePair<int, KeyValuePair<string, string>>> ExitOthers()
         {
@@ -2641,6 +2666,7 @@ namespace KingmakerCoop
                 Session.Refuse(fromPlayer, "exit not taken yet: " + heldFor, new Dictionary<string, string> { { "kind", "exit" } });
                 return;
             }
+            _hostExitPassedAt = Time.realtimeSinceStartup;   // the party's orders for this exit are not held again as the host's own
             string result = ConfirmExitNote(StartExit(best));
             if (result == null || !result.StartsWith("fail")) _exitClaim.Took(claimKey, Value(v, "name"), fromPlayer, Session.PlayerName(fromPlayer), Time.realtimeSinceStartup);
             FeedbackAnswerFailed(fromPlayer, "exit", result);

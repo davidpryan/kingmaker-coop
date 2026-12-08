@@ -61,7 +61,7 @@ namespace KingmakerCoop
             var ability = context.AbilityBlueprint;
             if (ability != null && ability.StickyTouch != null) return false;   // the game makes no check for these
             string dispelKey = DispelWaitKey(b, context, caster, unit);   // a dispel: the host's result is the "dispel" domain's, whatever the target's spell resistance
-            if (dispelKey == null && unit.Get<Kingmaker.UnitLogic.Parts.UnitPartSpellResistance>() == null) return false;   // no roll, never resisted
+            if (!SrWait.Holds(dispelKey != null, unit.Get<Kingmaker.UnitLogic.Parts.UnitPartSpellResistance>() != null, ability != null && ability.SpellResistance)) return false;   // fourth review pass O3: the host's target may have it already
             // The same subject as the rule's (GameBridge.Spellres.cs SrSubject: the context's caster, the target, rule.Ability = context.SourceAbility).
             var source = context.SourceAbility;
             string subject = dispelKey ?? Spellres.Subject(b.HostId(caster), b.HostId(unit), source != null ? source.AssetGuid : null);
