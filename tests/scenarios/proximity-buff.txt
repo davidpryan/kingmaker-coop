@@ -1,0 +1,25 @@
+# Scenario: proximity-buff (risk walkthrough-middle item 19: auras that work within 3 m) - a unit just inside and a unit
+#   just outside the range of an aura of a host unit; each copy measures from its own corrected positions, so the edge
+#   can flip. Compare the units' buffs and distances.
+# features: summonids, snapdelta
+# Needs: any save in an area in the normal mode, both bots running. Two neutral test units are placed 3.0 m and 3.1 m from
+#   the first party member (host-owned). Whether any aura applies depends on the unit; the buff count in mid-state is compared.
+# Passing: every step PASS. Both copies show the same buff count ("b" in the fingerprint) and distances within 0.2 m.
+H pick mine 0|any
+H spawn enemy near {mine} dist 3.0 neutral
+wait 2
+H mid-near 3.0
+H spawn enemy near {mine} dist 3.1 neutral
+wait 4
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H mid-near 3.1
+C mid-near 3.1
+H mid-state all
+C mid-state all
+expect-same fp
+expect-instep 30
+always H clear-enemies 30
+always H cleanup

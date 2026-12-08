@@ -1,0 +1,42 @@
+# Scenario: detach-reattach-owner (coverage audit, game-data scan row 10 "party changes by the story") - a companion that player 2
+#   owns leaves the party and comes back; who owns it afterwards, and whether player 2 can order it again, must agree on both copies.
+# shortcuts: recruit, dismiss, assign, owners, party-print, party-has (see story-guest-leaves, party-change).
+# features: partyundo, repairroster
+# Changes the party: "recruit-undo" and "H cleanup" at the end; `H backup-load detachowner` goes back fully.
+# Needs: as story-guest-leaves (a save out of combat, fewer than six in the party, a recruit-line companion not in it, both bots).
+#   WRITTEN, NOT RUN in the game. What the game does with the owner of a companion that leaves and returns is not known.
+# Passing: every step PASS. Right after the dismiss the guest is in neither party line; after the second recruit both copies list it
+#   again (expect-same party) and the state check is in step. Read "owners" on both copies after the return: the same owner on
+#   both is the pass; the guest back with the host while player 2's copy still lists it as its own is the bug this row guards.
+#   Then an order from the owner named there must be "run and sent".
+H backup-save detachowner
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick guest Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
+H assign {guest} C
+wait 2
+H owners
+C owners
+expect-instep 30
+H dismiss {guest}
+wait 4
+H party-print
+C party-print
+expect-same party 3
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+wait 3
+H owners
+C owners
+H party-print
+C party-print
+expect-same party 3
+expect-instep 30
+C move {guest} 2 0
+wait 1
+C last-order {guest}
+H last-order {guest}
+expect-instep 30
+always H assign {guest} {guest.owner}
+always H recruit-undo
+always H cleanup

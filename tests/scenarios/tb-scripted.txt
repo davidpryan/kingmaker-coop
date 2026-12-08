@@ -1,0 +1,62 @@
+# Scenario: tb-scripted (docs/risks walkthrough-middle item 27) - turn-based mode in a fight that also has scripted
+#   reinforcements: the host's bot spawns a second enemy while a turn-based fight is already running, as a scripted
+#   wave would, and both copies must put the newcomer into the same turn order. spawn-turns has one enemy from the
+#   start; this adds one in the middle of the rounds.
+# features: turns, tbhost, hostturns, summonids
+# Needs: as spawn-turns (any save where the party stands in an area in the normal mode, outside combat; "enemy" is the
+#   game's own test enemy; hp 30). A late joiner in the turn order is a guess of this scenario: if the game puts the
+#   newcomer in only on the next round, "expect-same order" still holds as long as both copies agree.
+#   NEVER RUN IN THE GAME: written from spawn-turns.txt; steps may need adjusting. If the party kills the first enemy
+#   before the second is spawned, the later steps answer "no living enemy": raise "hp 30".
+# Passing: every step PASS. `C ids-expect-same 1` after each spawn; the same order on both copies after the first enemy
+#   ("expect-same order 3") and after the reinforcement; both "tb-set restore" answer "(as before the run)"; in step.
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
+wait 2
+H tb-set on
+C tb-set on
+wait 3
+H spawn enemy near {mine} dist 8 hp 30
+wait 3
+C ids-expect-same 1
+H units
+C attack {mine}
+wait 8
+H tb-state
+C tb-state
+expect-same order 3
+H spawn enemy near {mine} dist 10 hp 30
+wait 3
+C ids-expect-same 1
+wait 4
+H tb-state
+C tb-state
+expect-same order 3
+H tb-end-mine
+C tb-end-mine
+wait 4
+H tb-end-mine
+C tb-end-mine
+wait 4
+H tb-state
+C tb-state
+expect-same order 3
+H tbm-state
+C tbm-state
+expect-instep 30
+H kill-enemy {hosts}
+wait 3
+H kill-enemy {hosts} if-any
+wait 5
+H tb-state
+C tb-state
+expect-instep 30
+always H tb-set restore
+always C tb-set restore
+wait 2
+H rest
+wait 4
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H cleanup
