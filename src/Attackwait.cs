@@ -54,6 +54,14 @@ namespace KingmakerCoop
         /// <summary>Swings held at least one frame, swings let go because the host's result came, swings let go after the wait ran out, frames held, the longest wait that ended with the result.</summary>
         public int Swings, Released, TimedOut, Frames;
         public double LongestSeconds;
+        /// <summary>
+        /// The delay counter (mod-lag run, 2026-12-08: the extra delay before a joined player's swing resolves could not be
+        /// reported): swings whose host result was already there when they were about to act (no delay), and the real
+        /// seconds all held swings waited in total (released and timed out alike). Every swing that asked is
+        /// <see cref="Immediate"/> + <see cref="Swings"/>.
+        /// </summary>
+        public int Immediate;
+        public double HeldSeconds;
 
         /// <summary>A gap between two asks of one swing longer than this is time the game did not run (a pause, a load
         /// hitch); it is not counted towards the wait (third review pass: a pause of 1.5-6 s timed out a held swing at once).</summary>
@@ -82,14 +90,15 @@ namespace KingmakerCoop
             {
                 if (known)
                 {
-                    _since.Remove(swing); Released++;
+                    _since.Remove(swing); Released++; HeldSeconds += now - h.Since;
                     if (now - h.Since > LongestSeconds) LongestSeconds = now - h.Since;
                 }
+                else Immediate++;
                 return false;
             }
             if (!known) { Prune(now); h = new Held { Since = now }; _since[swing] = h; Swings++; }
             h.Last = now;
-            if (now - h.Since >= Limit) { _since.Remove(swing); TimedOut++; return false; }
+            if (now - h.Since >= Limit) { _since.Remove(swing); TimedOut++; HeldSeconds += now - h.Since; return false; }
             Frames++;
             return true;
         }
@@ -106,10 +115,38 @@ namespace KingmakerCoop
 
         public void Clear() { _since.Clear(); }
 
+        /// <summary>Every swing that asked (held or not).</summary>
+        public int Asked { get { return Immediate + Swings; } }
+
+        /// <summary>The mean extra delay per swing that asked, in milliseconds (held ones count their wait, the others 0).</summary>
+        public double MeanMs { get { return Asked == 0 ? 0 : HeldSeconds * 1000.0 / Asked; } }
+
+        /// <summary>The mean wait of the held swings only, in milliseconds.</summary>
+        public double MeanHeldMs { get { return Swings == 0 ? 0 : HeldSeconds * 1000.0 / Swings; } }
+
+        /// <summary>
+        /// The bot's METRICS keys (src/TestBot.cs): counters (per minute in a METRICS line) atkwait.swings (every swing that
+        /// asked), .held, .timedout, .wait_s (seconds waited in total); levels (the session's value at the end, as every
+        /// key ending in _ms) atkwait.mean_ms (per swing that asked), .meanheld_ms (per held swing), .longest_ms.
+        /// </summary>
+        public void Metrics(IDictionary<string, double> m)
+        {
+            if (m == null) return;
+            m["atkwait.swings"] = Asked;
+            m["atkwait.held"] = Swings;
+            m["atkwait.timedout"] = TimedOut;
+            m["atkwait.wait_s"] = HeldSeconds;
+            m["atkwait.mean_ms"] = System.Math.Round(MeanMs);
+            m["atkwait.meanheld_ms"] = System.Math.Round(MeanHeldMs);
+            m["atkwait.longest_ms"] = System.Math.Round(LongestSeconds * 1000.0);
+        }
+
         public string Report()
         {
-            return "swings held " + Swings + " released " + Released + " timedOut " + TimedOut + " frames " + Frames + " longest "
-                + LongestSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s waiting " + Waiting;
+            return "swings asked " + Asked + " held " + Swings + " released " + Released + " timedOut " + TimedOut + " frames " + Frames + " longest "
+                + LongestSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s waiting " + Waiting
+                + " delay mean " + MeanMs.ToString("0", CultureInfo.InvariantCulture) + " ms per swing, " + MeanHeldMs.ToString("0", CultureInfo.InvariantCulture) + " ms per held swing, total "
+                + HeldSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s";
         }
     }
 }
