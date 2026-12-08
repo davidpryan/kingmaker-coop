@@ -38,6 +38,7 @@ namespace KingmakerCoop
                 case "save-kinds": return BotLoadsaveKinds();
                 case "load-save": return BotLoadsaveLoad(w, session);
                 case "loaded-save": return BotLoadsaveLoaded(w);
+                case "own-save": return BotLoadsaveOwn(w, session);
             }
             return null;
         }
@@ -96,6 +97,32 @@ namespace KingmakerCoop
                     : "fail: could not load '" + pick.Name + "' (" + Path.GetFileName(pick.Path) + "; see the log)";
             }
             catch (Exception ex) { Log("Co-op: test bot: load-save threw " + ex); return "fail: load-save threw " + ex.GetType().Name + ": " + ex.Message; }
+        }
+
+        // own-save <name> [in-combat]: the host writes a plain manual save under the player's own name (letters and digits, not starting with
+        // "coop"), as a game without the mod would leave one, so a test copy with no save of its own can still run load-save manual.
+        // in-combat: for the host in a fight only ("fail: not in combat yet" otherwise, so "retry" waits for the fight): the game's own
+        // SaveManager.IsSaveAllowed refuses in combat, which is why no player can make such a save by hand either [IL, docs/game/README.md],
+        // so this calls Game.SaveGame directly, as every other save does, past that check. GUESSED: that SaveGame itself does not refuse and
+        // that the file loads into the same fight; the answer after the write ("own save ... written", or the exception) is the first sight of it.
+        string BotLoadsaveOwn(string[] w, Session session)
+        {
+            bool inCombat = w.Length == 3 && w[2] == "in-combat";
+            if (!(w.Length == 2 || inCombat) || !BotgiveLib.NameOk(w[1]) || w[1].StartsWith("coop", StringComparison.OrdinalIgnoreCase)) return "fail: own-save <name: letters and digits, not starting with Coop> [in-combat]";
+            if (session.Mode != SessionMode.Host) return "fail: only the host saves";
+            if (inCombat)
+            {
+                if (!InGame || LoadingProcess.Instance.IsLoadingInProcess) return "fail: not in a game, or still loading";
+                if (!Game.Instance.Player.IsInCombat) return "fail: not in combat yet";
+                if (Dialogs.Dialog != null) return "fail: a conversation is open";
+            }
+            else if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load)";
+            if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds";
+            SaveInfo save = Game.Instance.SaveManager.CreateNewSave(w[1]);
+            _fixtureWriting = w[1];
+            try { Game.Instance.SaveGame(save, () => { _fixtureWriting = null; Log("Co-op: test bot: own save '" + w[1] + "' written" + (inCombat ? " in combat" : "")); }); }
+            catch (Exception ex) { _fixtureWriting = null; Log("Co-op: test bot: own-save threw " + ex); return "fail: the game could not save: " + ex.Message; }
+            return "ok: writing the plain manual save '" + w[1] + "'" + (inCombat ? " (made in combat)" : "") + " (wait a few seconds before load-save)";
         }
 
         string BotLoadsaveLoaded(string[] w)

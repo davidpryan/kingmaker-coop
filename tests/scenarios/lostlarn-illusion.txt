@@ -1,0 +1,32 @@
+# Scenario: lostlarn-illusion - random picks in a spawner's own actions (scene scan row 3, switch "spawnpicks" with
+#   "scriptrolls", src/Spawnpick.cs). The Lostlarn Keep spawners put one of the illusion shapes on the unit they make
+#   (a RandomAction in SpawnActions: RichMan1..6_IllusionShape*, RichWoman1..6_IllusionShape*); 31 of them make the
+#   later FakeMaegarGroup waves, 20 share one name. The host makes the wave in scene-id order, the joined copy in the
+#   reverse order: with the picks paired per spawner, every unit carries the same shape on both copies.
+# features: spawnpicks, scriptrolls
+# Needs: a save from which goto-area can load LostlarnKeep_Level2 (or _Level1); the rest is skipped when it refuses
+#   or the area has no FakeMaegarGroup spawner. Both copies' test bots running. The units are made on each copy by
+#   the bot (the game's own UnitSpawner.Spawn(), not the story's Spawn action), so they are not paired by
+#   "scriptunits": only their buffs are compared.
+# Passing: every step PASS: both copies made the same number of units, the joined copy keyed its picks by spawner
+#   (keyed at least 1), and "buffs" (a hash over each spawner's illusion buffs) is the same on both. Never run in the
+#   game (written 2026-12-08).
+H goto-area LostlarnKeep_Level2|LostlarnKeep_Level1 first try
+wait 5
+retry 120 C expect-with-host
+H protect all
+H spawnpick-run FakeMaegar max 12
+wait 6
+C spawnpick-run FakeMaegar reverse max 12
+expect-same of
+H spawnpick-state
+C spawnpick-state
+expect-min keyed 1 C
+H spawnpick-buffs Illusion
+C spawnpick-buffs Illusion
+expect-same units
+expect-same buffs
+H script-rolls
+C script-rolls
+H clear-enemies 80
+always H protect all off

@@ -11,7 +11,7 @@ static class KingdomstepsTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[kingdomsteps] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Claim(); Resolve(); DaysAndVerdict(); Files(); }
+        try { Claim(); Resolve(); DaysAndVerdict(); Files(); OrOk(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "KINGDOMSTEPS PASSED" : "KINGDOMSTEPS: " + failed + " FAILED");
         return failed;
@@ -80,5 +80,13 @@ static class KingdomstepsTest {
             Check(setup >= 0 && setup + 2 < lines.Length && lines.Skip(setup + 1).Take(3).Any(l => l.StartsWith("expect-instep")), name + ": the client is waited for after kingdom-setup (it loads the host's save)");
             Check(File.ReadAllLines(f).Any(l => l.StartsWith("# shortcuts:")), name + ": the header says which shortcuts it uses");
         }
+    }
+
+    static void OrOk()
+    {
+        Check(Kingdomsteps.Soften("skip: Bandits needs no advisor") == "ok: not done here (Bandits needs no advisor)", "or-ok: a skip passes and keeps its reason");
+        Check(Kingdomsteps.Soften("fail: still loading") == "fail: still loading" && Kingdomsteps.Soften("ok: done") == "ok: done" && Kingdomsteps.Soften(null) == null, "or-ok: a fail stays a fail, an ok stays");
+        Check(TestBot.IsSkip("skip: x") && !TestBot.IsSkip(Kingdomsteps.Soften("skip: x")), "or-ok: the bot does not count it as a skip (the rest of the scenario runs)");
+        Check(Kingdomsteps.Soften("skip:") == "ok: not done here (nothing to act on)", "or-ok: a skip without a reason");
     }
 }

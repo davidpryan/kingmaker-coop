@@ -432,6 +432,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   2026-12-08 Windows run), so "srhost" alone left those checks to the joined copy. "srwait" holds the call until the
   host's result is there.
 
+## Learned from the game's code on 2026-12-08: party lists, the party screen, negative levels (IL read with Mono.Cecil; compiled against, not run)
+
+- Observed in the game (PC run, PR 738 scenarios, table of 3, run twice): the host listed Nok-Nok twice in the reserve
+  after the bot's "dismiss" of a Nok-Nok already in the reserve; "party-screen close" found the screen flag open but no
+  GroupManager object; "negl-apply" threw NullReferenceException on a member under the "protect" cheat buff.
+- `Player.RemoveCompanionInternal(unit, stayInGame)`: `PartyCharacters.Remove(unit)` then `RemoteCompanions.Add(unit)`
+  with no check that the remove happened, so on a reserve member it adds a second entry. `AddCompanion` does
+  `RemoteCompanions.Remove` then `PartyCharacters.Add`. The bot now calls RemoveCompanion only for party members.
+- `GroupManagerBase.Show(bool)` is `gameObject.SetActive(state)` (and fills or clears the screen); `GroupManager.Close()`
+  returns early, still open, while a required companion is left out. A screen whose object goes away without
+  `Show(false)` left the mod's flag open for good (guess for the cause: the mechanics reload between the open and the
+  close); the flag now checks for the object (`GroupScreenOpen`).
+- `UnitPartNegativeLevels.Add` -> `UpdateBuff` -> `UnitHelper.AddBuff(owner, NegativeLevelsBuff, ParentContext, ...)`
+  (a null context is fine) -> `BuffCollection.TriggerRuleApplyBuff`, which answers null when buffs are disabled, the
+  unit is dead, or `RuleApplyBuff` refuses; UpdateBuff then calls `RelatedBuff.CallComponents` with no null check
+  (NullReferenceException). The level's data is added after UpdateBuff, so a throw leaves no level behind. Guess: the
+  invulnerability cheat buff (`BlueprintRoot.Cheats.Iddqd`, "protect") is what refused it; not confirmed.
+- `Add` with `EnergyDrainType.Permanent` and `SavingThrowType.Unknown` logs "Saving throw type is missing" and uses the
+  next value (Fortitude).
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
@@ -514,6 +534,28 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Compiled against the real 2.1.7b dlls in the cloud on 2026-12-08 (`tools/build-mcs.sh`, coretypes ok). Guess, not seen:
   `SceneManager.GetSceneByName(SceneName).isLoaded` tells which extra scenes a copy really has (scenes-print relies on it).
   Still unknown: whether a copy without a DLC can load that DLC's scenes at all (the switch avoids needing to).
+
+## Learned from the game's code and data on 2026-12-08: the Wildcards twins and Varnhold's Lot (IL read with monodis, blueprint dump; compiled against, not run)
+
+- [IL] Kalikke and Kanerah are two units (`Kalikke_Companion`, `Kanerah_Companion`) linked by `UnitPartDualCompanion`
+  (`IsActive`, `PairCompanion`). `SwitchOut()` returns early without a pair, when not active or while a switch plays; else
+  it moves the pair to its own place, calls `Player.ReplaceCompanion(this, pair)` when this unit is in `PartyCharacters`,
+  and swaps `IsInGame`/`IsActive` (through the switch ability's visual when in the game). Callers: game action
+  `SwitchDualCompanion` (abilities `SwitchTo_Kalikke_Ability`/`SwitchTo_Kanerah_Ability`), `ContextActionSwitchDualCompanion`,
+  `UnitLifeController.SetLifeState` (the active twin falls) and `DialogController.TurnUnit`. `LinkDualCompanions.DoLink(a, b)`
+  is public static; `RecruitInactive` spawns a companion out of the game onto `RemoteCompanions`. Used by switch `dualowner`.
+- [data] Wildcards quest area is `TaldorTower` (preset `TaldorTower_Enter_Preset`); companions are sent away in
+  `Kalikke_TT_enter_dialog` (flag `KaessyQ1_CompanionsLeave`, `PartyMembersDetachEvaluated`) and come back by the area's
+  `DeactivateTrigger` (`PartyMembersAttach`). `TOF_Cleared_Twins` is set in `TwinsTOS_dialog`.
+- [data] Varnhold's Lot: quartermaster `Dialogue_DLC2_Quartermaster` runs `CreateCustomCompanion(ForFree, MatchPlayerXpExactly)`;
+  `CentaursvsSettlers_DLC2_end_dialog` has Intimidate DC 25 (flag `Centaur2ndAttacked` 1 fight / 2 peace); book event
+  `Bulette_DLC2_GMBE` sets `CentaurSavedFromBulette`, read by the `NomenTribe` area trigger; the ending is flag `DLC2_Ending`
+  (1-4, `Dialogue_DLC2_LK_Final`), read by `CapitalTavern_Indoor` (the general's spawner with `FightFinish_flag`) and others;
+  Lostlarn Keep trap teleports go to fixed locators (not random); trap and panel state are flags
+  (`LostlarnKeep_TrapI..VI_disabled`, `Trigger_<colour>_disabled`, `TowerPortalActivated`). No random conditions in the DLC2
+  dialogs were found (random actions only in cutscenes).
+- Guessed: whether a game started from `LostlarnKeep_Level1_Enter_Preset` counts as the Varnhold campaign (the preset has no
+  DlcCampaign field in the dump).
 
 ## Measured on 2026-12-08: the game's save files and DotNetZip (cloud Mono with the game's DotNetZip.dll; not in the game)
 

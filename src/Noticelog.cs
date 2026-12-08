@@ -20,13 +20,22 @@ namespace KingmakerCoop
             public string Kind = "", Text = "";
             public double At;
             public int Count = 1;   // the same line again soon after is counted, not repeated
+            public bool Counting;   // set by Counter: a line whose numbers tick (seconds, attempts)
         }
 
         readonly List<Line> _lines = new List<Line>();
 
         /// <summary>A new line of this kind at this time. Empty text (a line taken away) adds nothing; the same text
         /// as the newest line within ShowSeconds counts it once more instead.</summary>
-        public void Add(string kind, string text, double now)
+        public void Add(string kind, string text, double now) { Add(kind, text, now, false); }
+
+        /// <summary>A line whose numbers tick every frame ("No word from the host for 12 s", "attempt 3"): it updates the
+        /// newest counting line of its kind with the same shape in place instead of pushing the others out. Only lines
+        /// added this way merge: two plain lines that differ only in digits ("Player 2 left", "Player 3 left") are
+        /// different players and both stay.</summary>
+        public void Counter(string kind, string text, double now) { Add(kind, text, now, true); }
+
+        void Add(string kind, string text, double now, bool counting)
         {
             text = (text ?? "").Trim();
             if (text.Length == 0) return;
@@ -37,9 +46,9 @@ namespace KingmakerCoop
                 if (last.Text == text && now - last.At < ShowSeconds) { last.Count++; last.At = now; return; }
                 // A line that counts (seconds of silence, of a hold, attempts) is set every frame with new numbers: it
                 // updates the newest line of its kind in place instead of pushing the others out.
-                if (last.Kind == (kind ?? "") && Shape(last.Text) == Shape(text) && now - last.At < ShowSeconds) { last.Text = text; last.At = now; return; }
+                if (counting && last.Counting && last.Kind == (kind ?? "") && Shape(last.Text) == Shape(text) && now - last.At < ShowSeconds) { last.Text = text; last.At = now; return; }
             }
-            _lines.Add(new Line { Kind = kind ?? "", Text = text, At = now });
+            _lines.Add(new Line { Kind = kind ?? "", Text = text, At = now, Counting = counting });
             while (_lines.Count > Keep) _lines.RemoveAt(0);
         }
 

@@ -27,8 +27,17 @@ static class ExitbusyTest
         Check(e.Refuse(1, P(0, "Host", "", 2, "P3", "", 3, "P4", "levelup"), 14) == null, "P2 clicks again 4 s later: the exit is taken");
         Check(e.Refuse(1, P(3, "P4", "levelup"), 15) != null, "the next request after a forced one warns again");
         Check(e.Refuse(2, P(3, "P4", "levelup"), 16) != null, "another asker's click is not P2's repeat");
-        Check(e.Refuse(1, P(3, "P4", "levelup"), 17) != null, "P2's warning was replaced by P3's: P2 is warned again");
-        Check(e.Refuse(1, P(3, "P4", "levelup"), 17 + Exitbusy.RepeatSeconds + 1) != null, "a click long after the warning warns again");
+        Check(e.Refuse(1, P(3, "P4", "levelup"), 17) == null, "P3's warning does not disarm P2's: P2's click 2 s after its own warning is taken");
+        Check(e.Refuse(2, P(3, "P4", "levelup"), 18) == null, "P3's own repeat is taken too");
+        Check(e.Refuse(1, P(3, "P4", "levelup"), 19) != null, "P2 asks again after its forced exit: warned again");
+        Check(e.Refuse(1, P(3, "P4", "levelup"), 19 + Exitbusy.RepeatSeconds + 1) != null, "a click long after the warning warns again");
+        var alt = new Exitbusy();
+        alt.Refuse(1, P(0, "Host", "levelup"), 10); alt.Refuse(3, P(0, "Host", "levelup"), 11);
+        Check(alt.Refuse(1, P(0, "Host", "levelup"), 12) == null && alt.Refuse(3, P(0, "Host", "levelup"), 13) == null,
+            "host levelling up, P2 and P4 alternate: each one's second click leaves (one shared warning kept both refused)");
+        var old = new Exitbusy();
+        old.Refuse(1, P(0, "Host", "vendor"), 0); old.Refuse(2, P(0, "Host", "vendor"), 30);
+        Check(old.Refuse(1, P(0, "Host", "vendor"), 31) != null, "an expired warning is dropped when another asker is warned");
         string host = new Exitbusy().Refuse(2, P(0, "Host", "vendor", 1, "P2", ""), 5);
         Check(host != null && host.StartsWith("Host is trading with a vendor"), "the host trading counts too: " + host);
         Check(new Exitbusy().Refuse(3, P(3, "P4", "levelup"), 5) == null, "the asker's own activity does not hold its own exit");

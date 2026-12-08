@@ -41,8 +41,9 @@ namespace KingmakerCoop
     //   mid-zones                this copy: the area's script zones (the stand-on plates and trigger zones) with how many
     //                            units each holds now
     //   mid-zone-go <member> [n] this copy: that member walks (a script move) to the middle of script zone n (default 0, as
-    //                            listed by mid-zones) and stays there
-    //   mid-zone-in <n> <count>  this copy: ok when zone n holds that many party units now
+    //                            listed by mid-zones) and stays there; n "active": the first zone that is active here
+    //                            (an inactive zone never counts anyone; skip when there is none)
+    //   mid-zone-in <n> <count>  this copy: ok when zone n ("active": as above) holds that many party units now
     //   mid-near <metres>        host: the unit last spawned and every party member's distance, checked against the gap
     //                            (proximity-buff: units at 3.0 m and 3.1 m from a host unit)
     //
@@ -218,12 +219,27 @@ namespace KingmakerCoop
             return "ok: " + zones.Count + " zone(s): " + string.Join("; ", parts.ToArray());
         }
 
+        /// <summary>A zone number, or "active": the first zone that is active here (-2 when there is none).</summary>
+        static bool BotmidZoneIndex(string arg, List<ScriptZone> zones, out int n)
+        {
+            n = -1;
+            if (arg == "active")
+            {
+                // A loop, not FindIndex with a lambda: a cached lambda would put ScriptZone on GameBridge (coretypes).
+                n = -2;
+                for (int i = 0; i < zones.Count; i++) if (zones[i] != null && zones[i].IsActive) { n = i; break; }
+                return true;
+            }
+            return int.TryParse(arg, out n);
+        }
+
         string BotmidZoneGo(string[] w)
         {
             int n = 0;
-            if (w.Length < 2 || (w.Length > 2 && !int.TryParse(w[2], out n))) return "fail: mid-zone-go <member> [zone n]";
             List<ScriptZone> zones = BotmidZoneList();
+            if (w.Length < 2 || (w.Length > 2 && !BotmidZoneIndex(w[2], zones, out n))) return "fail: mid-zone-go <member> [zone n|active]";
             if (zones.Count == 0) return "skip: this area has no script zone";
+            if (n == -2) return "skip: no script zone here is active";
             if (n < 0 || n >= zones.Count) return "fail: zone " + n + " of " + zones.Count;
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
@@ -235,8 +251,9 @@ namespace KingmakerCoop
         string BotmidZoneIn(string[] w)
         {
             int n, want;
-            if (w.Length != 3 || !int.TryParse(w[1], out n) || !int.TryParse(w[2], out want)) return "fail: mid-zone-in <zone n> <count>";
             List<ScriptZone> zones = BotmidZoneList();
+            if (w.Length != 3 || !BotmidZoneIndex(w[1], zones, out n) || !int.TryParse(w[2], out want)) return "fail: mid-zone-in <zone n|active> <count>";
+            if (n == -2) return "skip: no script zone here is active";
             if (n < 0 || n >= zones.Count) return "skip: no zone " + n + " here (" + zones.Count + " zones)";
             int inside = 0;
             foreach (UnitEntityData u in Game.Instance.Player.ControllableCharacters) if (zones[n].ContainsUnit(u)) inside++;
