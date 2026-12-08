@@ -16,13 +16,20 @@ static class SrwaitTest
 
     public static int Run()
     {
-        try { Rule(); Order(); Pause(); Full(); Flow(false); Flow(true); FourPlayers(); Wiring(); }
+        try { Rule(); Holds(); Order(); Pause(); Full(); Flow(false); Flow(true); FourPlayers(); Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "SRWAIT PASSED" : "SRWAIT: " + failed + " FAILED");
         return failed;
     }
 
     static Func<string, bool> Set(HashSet<string> ready) { return s => ready.Contains(s); }
+
+    static void Holds()
+    {
+        Check(SrWait.Holds(false, true, false) && SrWait.Holds(true, false, false), "held: a target with spell resistance here, and a dispel");
+        Check(SrWait.Holds(false, false, true), "fourth review pass O3: a spell that allows spell resistance waits even when the target has none here yet (the host's buff may not have reached this copy)");
+        Check(!SrWait.Holds(false, false, false), "a spell that allows no spell resistance on a target without it is not held");
+    }
 
     static void Rule()
     {

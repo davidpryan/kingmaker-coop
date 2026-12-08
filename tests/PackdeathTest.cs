@@ -8,10 +8,19 @@ static class PackdeathTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[packdeath] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Decide(); Save(); Lines(); Switch(); }
+        try { Decide(); Save(); Lines(); Switch(); Key(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "PACKDEATH PASSED" : "PACKDEATH: " + failed + " FAILED");
         return failed;
+    }
+
+    static void Key()
+    {
+        Check(Packdeath.DungeonValue(0, 0, null, 0, 0) == null, "key: no delve, no key (saves without the DLC add nothing)");
+        string a = Packdeath.DungeonValue(3, 1, "BoonA", 0, 0), b = Packdeath.DungeonValue(3, 1, "BoonA", 1, 0), c = Packdeath.DungeonValue(3, 1, "BoonA", 0, 1);
+        Check(a != null && a != b && a != c && b != c, "key: a vendor slot the host's pack death made shows as a difference (" + a + " / " + b + " / " + c + ")");
+        Check(Packdeath.DungeonValue(4, 1, "BoonA", 0, 0) != a && Packdeath.DungeonValue(3, 2, "BoonA", 0, 0) != a && Packdeath.DungeonValue(3, 1, "BoonB", 0, 0) != a, "key: stage, delve and boon count");
+        Check(Packdeath.DungeonKey.StartsWith("story."), "key: a story key (a lasting difference brings the host's save)");
     }
 
     static void Decide()
