@@ -327,7 +327,10 @@ static class BlackboxTest
         {
             Recording r = Recording.Load(second.CurrentFile);
             bool note = r.Entries.Any(e => e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == "continues" && e.Msg.Values != null && e.Msg.Values.ContainsKey("of") && e.Msg.Values["of"] == first.SessionKeyName);
-            bool clean = !File.ReadAllText(second.CurrentFile, System.Text.Encoding.UTF8).Contains("Hostname Secret");
+            string text;   // the recorder still has the file open: Windows refuses File.ReadAllText, so share it
+            using (var fs = new FileStream(second.CurrentFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8)) text = sr.ReadToEnd();
+            bool clean = !text.Contains("Hostname Secret");
             Check(note && clean, "#125: the new recording names the one it continues and keeps hiding the players' names (" + note + ", " + clean + ")");
         }
         else Check(false, "#125: the new recording names the one it continues and keeps hiding the players' names");

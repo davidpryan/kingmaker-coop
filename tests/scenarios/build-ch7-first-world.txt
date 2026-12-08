@@ -28,6 +28,11 @@ H fixture-set flag AcceptedTruEndingAtTheEdge 0
 H goto-area CapitalSquareFW_Enter
 wait 5
 retry 120 C expect-with-host
+wait 8
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+# an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 expect-instep 90
 H fixture-state
 H fixture-check chapter 7 area CapitalSquareFW kingdom yes quest AgainstAllOdds started objective 03_GoToFW started dlc none

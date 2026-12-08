@@ -176,7 +176,7 @@ namespace KingmakerCoop
         {
             var site = new ScriptSite { Domain = Decisions.Script, Subject = Scriptroll.KeyIn(name, kind, InGame ? AreaId : null), Name = name, Kind = kind };
             RoundScopes.Scope round = _roundScopes.Current(Time.frameCount);
-            if (round == null || round.Tag == null || round.Round < 0) return site;
+            if (round == null || round.Tag == null || round.Round < 0) { SpawnpickSite(site); return site; }   // scene scan row 3: inside a spawner's actions, by the spawner
             var data = ElementsContext.GetData<MechanicsContext.Data>();
             UnitEntityData unit = data != null && data.CurrentTarget != null ? data.CurrentTarget.Unit : null;
             string unitId = unit != null ? HostId(unit) : null;
