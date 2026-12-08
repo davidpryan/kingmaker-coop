@@ -28,6 +28,9 @@ static class RoundsaveTest {
         Check(!L(true, true, true, S, true, false, true), "a unit whose buffs the corrections do not carry keeps its own save (else the condition would never end here)");
         Check(L(true, true, true, D, false, false, true), "save-or-die: the host's death comes with every correction, buffs or not");
         Check(!L(true, true, true, D, false, true, false), "save-or-die for a unit no correction named lately: rolled here");
+        var P = Roundsave.Kind.PoisonStat;
+        Check(L(true, true, true, P, true, true, true) && !L(true, true, true, P, true, false, true) && !L(false, true, true, P, true, true, true) && !L(true, true, false, P, true, true, true),
+            "poison or disease: left to the host only on a joined copy whose buffs are carried, switch on");
         Check(Roundsave.WhyKept(true, true, true, S, true, true, true) == "", "WhyKept: empty when the save is left to the host");
         Check(Roundsave.WhyKept(true, true, true, S, true, false, true).Contains("did not carry this unit's buffs"), "WhyKept names an uncovered unit");
         Check(Roundsave.WhyKept(true, true, false, S, true, true, true).Contains("off") && Roundsave.WhyKept(false, true, true, S, true, true, true).Contains("not a joined"), "WhyKept names the switch and the host");

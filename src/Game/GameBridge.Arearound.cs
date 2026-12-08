@@ -39,6 +39,7 @@ namespace KingmakerCoop
         readonly RoundScopes _roundScopes = new RoundScopes();
         readonly RoundTags _roundTags = new RoundTags();
         readonly RoundPickLog _roundPicks = new RoundPickLog();
+        readonly AreaRoundCounter _roundCounts = new AreaRoundCounter();
         float _roundPruneAt;
         int _roundFallbackSaid, _roundRunsKeyed, _roundRunsCounted;
         public const float RoundPruneEvery = 5f;
@@ -48,10 +49,10 @@ namespace KingmakerCoop
         /// on every tick of a host (it clears what only a joined copy uses), and cleared the host's pick list and tags
         /// each frame (PC run 3, 2026-12-08: the host's "area-picks" listed nothing after sending 185 picks).
         /// </summary>
-        void ArearoundForget() { _roundScopes.Clear(); _roundTags.Clear(); _roundPicks.Clear(); }
+        void ArearoundForget() { _roundScopes.Clear(); _roundTags.Clear(); _roundPicks.Clear(); _roundCounts.Clear(); }
 
         /// <summary>This copy loaded a save: open rounds go; the round counts come with the host's table (DecisionStore.Loaded).</summary>
-        void ArearoundRealign() { _roundScopes.Clear(); }
+        void ArearoundRealign() { _roundScopes.Clear(); _roundCounts.Clear(); }   // the next round of each area is seeded from the loaded table
 
         /// <summary>For the bot's "area-picks": a keyed run's value and whether it was the host's.</summary>
         void ScriptNoteRoundPick(ScriptSite site, string value, bool fromHost)
@@ -67,16 +68,19 @@ namespace KingmakerCoop
             float now = Time.realtimeSinceStartup;
             if (now - _roundPruneAt < RoundPruneEvery) return;
             _roundPruneAt = now;
-            if (_roundTags.Count == 0) return;
+            if (_roundTags.Count == 0 && _roundCounts.Count == 0) return;
 #if !COOP_STUBS
             if (!InGame) return;
             var live = new HashSet<string>(StringComparer.Ordinal);
+            var liveIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (AreaEffectEntityData area in Game.Instance.State.AreaEffects)
             {
                 if (area == null || area.IsEnded) continue;
+                if (area.UniqueId != null) liveIds.Add(area.UniqueId);
                 string tag = ArearoundTag(area);
                 if (tag != null) live.Add(tag);
             }
+            _roundCounts.Retain(liveIds);
             List<string> stale = _roundTags.TakeStale(live, now);
             if (stale.Count == 0) return;
             var gone = new HashSet<string>(StringComparer.Ordinal);
@@ -148,7 +152,13 @@ namespace KingmakerCoop
                 {
                     string subject = Arearound.RoundSubject(tag);
                     if (role == "host") round = Session.DecideHost.Count(Arearound.Domain, subject);
-                    else { round = Session.DecideStore.Next(Arearound.Domain, subject); Session.DecideStore.Pass(Arearound.Domain, subject); }
+                    else
+                    {
+                        // Review M6: counted per local area (its tag can change during its life here); the store's
+                        // count for the tag only seeds it (after a load it is the host's) and is kept going for the table.
+                        round = _roundCounts.Begin(area.UniqueId, tag, Session.DecideStore.Next(Arearound.Domain, subject));
+                        Session.DecideStore.Pass(Arearound.Domain, subject);
+                    }
                     _roundTags.Seen(tag, Time.realtimeSinceStartup);
                 }
             }
@@ -240,7 +250,7 @@ namespace KingmakerCoop
                     string tag = ArearoundTag(area);
                     long rounds = tag == null || session == null ? -1 : session.Mode == SessionMode.Host
                         ? session.DecideHost.Occurrences(Arearound.Domain, Arearound.RoundSubject(tag))
-                        : session.DecideStore.Next(Arearound.Domain, Arearound.RoundSubject(tag));
+                        : _roundCounts.Next(area.UniqueId) >= 0 ? _roundCounts.Next(area.UniqueId) : session.DecideStore.Next(Arearound.Domain, Arearound.RoundSubject(tag));
                     lines.Add((area.Blueprint != null ? area.Blueprint.name : "?") + " rounds " + rounds);
                 }
                 return "ok: switch " + (ScriptRollOn ? "on" : "off") + "; rolls in area rounds here: " + _roundRunsKeyed + " keyed, " + _roundRunsCounted + " counted; " + lines.Count + " area(s): " + (lines.Count == 0 ? "none" : string.Join(", ", lines.ToArray()))
