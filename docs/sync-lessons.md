@@ -1,0 +1,94 @@
+# Sync lessons: what the bugs of PRs 640-794 have in common
+
+Written 2026-12-08 from a survey of about 60 bug fixes and reports (merged and open PRs 640-794, issues 744 and 745).
+Most of those fixes were read from the IL and have not run in the game yet, so the classes say where bugs were
+*found*, not that the fixes work. Read this before you write code that sends, takes or skips game state. The
+checklist at the end is the short form.
+
+## The classes, with how often each came up
+
+| # | Class | Seen | Examples |
+|---|---|---|---|
+| 1 | The host's state is sent, but no state check compares it, so drift stays unnoticed | 6 | clock ahead (673), script zones and dialog history (676), kingdom days, buffs and decks (719), alignment (781); this survey added toggles, weapon sets and map objects |
+| 2 | Each copy rolls its own dice or makes its own ids or objects | 11 | spell resistance, dispel and saves (670, 674, 678), conversation speaker and cue (681, 682), area scenes (675), dungeon stages and pack loot (690, 775) |
+| 3 | The joined copy acts before the host's result arrives | 7 | spell resistance roll (761), zone condition (698), late zone events sent as "skip" (671), exit during a level-up (754) |
+| 4 | A new or swapped unit or player gets the host as owner, or loses its id | 7 | twins Kalikke and Kanerah (784), same-name players (726, 740), stand-ins after a rehost (756), bot letters after a rejoin (779) |
+| 5 | A removal, death or end is not carried over | 4 | unit removed in a script zone (664), sleeping units that do not die (711), enemy only on a joined copy (747) |
+| 6 | A host-only event is not forwarded, or a joined copy's own event is refused | 2 | the epilogue's game over (763), trigger events (671) |
+| 7 | A scenario fails because of its setup, not because of the mod | 11 | kingdom stats falling to zero over long day runs (749), no wait for a loot window (753), a fixture's party (781) |
+| 8 | Code assumes one joined player | 13 | the conversation speaker falls back to the host (757-776), pick-up notes per item (764), save recipients (769), only the host's activity relayed (765) |
+
+The biggest groups were class 8 in the newest work and class 2 in the work before it.
+
+## Lessons
+
+**1. Every value the host sends needs a second way to be put right.** A value sent only when it changes is lost
+for good when one change is missed: a copy was loading, a third or fourth player joined after the change, or the
+copy's own game changed the value back. For each value, either a state-check key compares it (`story.*` brings a
+save or a repair; `info.*` is report-only), or the sender sends the whole value again every few seconds and when a
+player arrives (`src/Backstop.cs`). Most bugs in class 1 were a value that had neither.
+The survey fixed three such values: toggles and the weapon set in hand (sent on change only, so a third or fourth
+player who joined later never got them) and map objects (a joined copy's own change after the host's last word
+stayed). Each now has a backstop.
+*Guard rail:* `src/Topicdrift.cs` and `tests/TopicdriftTest.cs`. Every message topic in the source must be declared
+with its kind. A state or event topic must also say how drift is caught, with one of `Checked(key)`, `Resent(s)`,
+`Because(why)` or `Gap(what)`. A new topic that is not declared fails the suite.
+
+**2. If game code rolls dice or makes an id or object, only the host runs it.** The joined copy skips it and takes the
+host's result: a decision on `src/Decisions.cs`, a units message, or a save. Look for `UnityEngine.Random`,
+`Guid.NewGuid`, `PFStatefulRandom`, `RuleRollDice` and spawners in the method you hook and in everything it calls.
+Search `docs/research/rng.md` and `docs/risks/game-data-scan.md` for the method first. Every fix in class 2 was a
+method nobody had checked for randomness before it was found in a run or a scan.
+
+**3. Waiting comes with every decision the host makes.** When a joined player's own character acts, its copy reaches
+the roll about one round trip before the host. A rule made host-only (lesson 2) also needs a hold on the joined copy
+until the host's result is in the store (`DecisionStore.Ready`, see `attackwait` and `srwait`), with a time limit and
+a log line when the limit is reached. `srhost` shipped without its wait and needed `srwait` (761). Make the hold and
+its twin part of the same pull request.
+
+**4. Ownership is decided on purpose, never by default.** Any path that makes a unit or player id (the game replacing
+a companion, a summon, a rejoin, a rehost, a stand-in, a second key-less player with the same name) must say who
+owns the result. Falling back to the host is a bug, unless the player is away, and then it is written down. Keep an
+owner keyed by the player's id, not by the unit's id, so it survives the game swapping units.
+
+**5. Removals need a live path, not only the save.** The game often skips a removal, death or end on a joined copy
+for its own reasons: units that are asleep, `RemoveUnit` skipped on the joined copy, buffs ended by a rule the copy
+does not run. A one-sided unit, buff or bag has to be removed during play. Counting it in a state check is not
+enough, because the last resort (loading the host's save) is limited and runs out in long sessions (747).
+
+**6. Every end the host reaches is sent with its reason.** Game over, the end of a conversation, the end of a
+cutscene, the end of a camp: map every reason the game has, not only the ones seen so far. Do not refuse a joined
+copy's own end while the host's has not arrived yet (763: `GameOver(Won)` was `gameover-other`).
+
+**7. A failing scenario is not a sync bug until its setup is ruled out.** Before you blame the mod, check the
+fixture: the party, the DLC, the kingdom stats over long day runs, waits for windows, and whether a shortcut that
+finds nothing should use `or-ok`. Write the setup a scenario needs in its header.
+
+**8. Write for up to four players from the first line.** Key per-player state by the player's id. Never assume "the
+other copy" or a single "player 2". A fallback goes to the first present player, host first, and never to the host
+alone. A set of recipients is made when the action starts. Test every new rule with a host and three joined players
+(the fake party has six members, `FakeGame.FullParty`).
+
+## Checklist for a pull request that touches sync
+
+- [ ] New message topic: declared in `src/Topicdrift.cs`, or in a `TopicPart` beside the feature, with how drift is caught.
+- [ ] Value sent on change: also resent (`Backstop`) or compared by a state-check key.
+- [ ] Hooked game method: checked for randomness, new ids and spawns (lesson 2); the joined copy skips it.
+- [ ] A host decision: the joined copy waits for it (lesson 3), and the wait has a mutation twin.
+- [ ] New unit or id: owner set on purpose (lesson 4).
+- [ ] A removal, death or end: a live path on every copy (lessons 5 and 6).
+- [ ] Tested with a host and three joined players (lesson 8).
+
+## Known gaps (follow-up work)
+
+These are the `Gap(...)` entries of `src/Topicdrift.cs`. The suite prints them as a note line, and fixing one means
+changing its entry.
+
+- `trigger.fired`: when a health trigger's actions did not run on a joined copy, only the units they spawn show up,
+  as one-sided units.
+- `local.hostlist`: the host's skill check or trap result on an object.
+- `lootwin.gone`: a bag that is gone on the host can stay on a joined copy as an empty ghost bag.
+- `cast.fizzle`: when the fizzle message is lost, the cast goes through on the joined copy.
+
+Still open according to the PR texts: the dungeon DLC's other systems (`docs/research/dungeon-random.md`; pack deaths
+are in PR 775), and a reaper for a dead summon dropped on one copy only (651).
