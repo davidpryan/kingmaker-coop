@@ -417,6 +417,19 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   host's save for that copy. Guessed: "deep" changes at about the moments an event starts or ends, so few extra loads
   come of it (an artisan's production end day is left out because a help project moves it daily). To check in the game: `kingdom-long`, `kingdom-table` (save loads per block).
 
+## Learned from the game's code on 2026-12-08: when a unit dies of damage (IL read with ikdasm; compiled against, not run)
+
+- `UnitLifeController.TickOnUnit` (2.1.7b): `Damage >= HitPoints + Constitution` is death for anyone. A regenerating unit
+  (`UnitState.IsRegenerate`) at `Damage >= HitPoints` is only down. Otherwise `Damage + DamageNonLethal >= HitPoints` is
+  down (unconscious) for a unit with `UnitState.AllowDyingCondition` (party members, pets) and death for the rest, unless
+  `TryUseFerocity`. `HitPoints` is the stat's modified value; temporary hit points are not in the comparison.
+- So a joined copy that copies the host's `Damage` kills a non-party unit whose `HitPoints` are lower on that copy while
+  the host's still stands. Seen (2026-12-08 PC runs on main ce3c63d3, drop-hold-fight and the travel-into-fight rerun):
+  the bot's `spawn ... hp 2000` raised the base hit points on the host only; joined copies showed `units.dead` +1 and
+  `units.inCombat` -1, "no living enemy" for the bot's attack, and the "left the fight on this copy ... put back" line for
+  every party member, over and over. Switch "hpgap" (`src/Hpgap.cs`) holds such a unit one hit point short of death
+  here; the bot's spawn now sends the raise. Not yet run in the game.
+
 ## Learned from the game's code on 2026-12-08: where a spell reaches its target, and spell resistance (IL read with ikdasm; compiled against, not run)
 
 - Every ability effect on a target ends in private static `AbilityExecutionProcess.DoApplyEffect(AbilityExecutionContext
