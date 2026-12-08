@@ -46,7 +46,9 @@ namespace KingmakerCoop
     //   objective-start [part|any]       host: starts an objective blueprint with a deadline that the quest book does
     //                                    not hold (Questclock.PickToStart), with the game's GiveObjective action;
     //                                    refused until a `backup-save` of this run (run B on 0.9.4)
-    //   gameover-try                     client only: runs a GameOver action made in code on this copy; "ok" when it
+    //   gameover-run [reason]            host only, after a backup-save: runs a GameOver action (default PartyIsDefeated;
+    //                                    Won is the Epilogues book's) on the host; the joined copies must follow
+    //   gameover-try [reason]            client only: runs a GameOver action made in code on this copy; "ok" when it
     //                                    was refused, "fail" when it ended this copy's game
     public partial class GameBridge
     {
@@ -167,6 +169,22 @@ namespace KingmakerCoop
                             return "ok: started objective " + bps[at].name + " (" + bps[at].AutoFailDays + " day(s)); go back with `H backup-load " + _botgiveBackupName + "`";
                 return "fail: the game's GiveObjective did not start " + bps[at].name + " (go back with `H backup-load " + _botgiveBackupName + "`)";
             }
+            if (w[0] == "gameover-run")
+            {
+                // Chapter 7 thread: the story's own GameOver action on the HOST (the Epilogues book ends with Won), for
+                // the scenarios that cannot reach the story's real place; every joined copy must follow (showgameover).
+                if (!InGame) return "fail: not in a game";
+                if (session == null || session.Mode != SessionMode.Host) return "fail: gameover-run is for the host (a joined copy: gameover-try)";
+                if (_botgiveBackupName == null) return "fail: gameover-run ends the game; first `H backup-save <name>` in this run and wait for it";
+                if (Game.Instance.CurrentMode == Kingmaker.GameModes.GameModeType.GameOver) return "skip: this copy's game is over already (" + ActivityNow() + ")";
+                Kingmaker.Player.GameOverReasonType why;
+                string bad = BotGameOverReason(w, out why);
+                if (bad != null) return bad;
+                var action = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver>();
+                action.Reason = why;
+                action.RunAction();
+                return "ok: GameOver(" + why + ") run on the host; mode " + Game.Instance.CurrentMode + ", activity " + ActivityNow();
+            }
             if (w[0] == "gameover-try")
             {
                 if (!InGame) return "fail: not in a game";
@@ -176,6 +194,10 @@ namespace KingmakerCoop
                 if (Activity.IsGameOver(session.HostActivity ?? "")) return "skip: the host's game is over (" + session.HostActivity + "), so a game-over action is not refused here; not run";
                 int before = GameOverActionsRefused;
                 var action = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver>();
+                Kingmaker.Player.GameOverReasonType why;
+                string bad = BotGameOverReason(w, out why);
+                if (bad != null) return bad;
+                action.Reason = why;
                 action.RunAction();
                 if (GameOverActionsRefused > before) return "ok: the game-over action was refused here (host: " + (session.HostActivity == "" ? "none" : session.HostActivity) + ")";
                 return Game.Instance.CurrentMode == Kingmaker.GameModes.GameModeType.GameOver
@@ -183,6 +205,15 @@ namespace KingmakerCoop
                     : "fail: the game-over action was not refused (switch hostgameover " + (FeatureSwitches.On(FeatureSwitches.HostGameOver) ? "on" : "off") + ")";
             }
             return null;
+        }
+
+        /// <summary>The reason word of gameover-try / gameover-run (default PartyIsDefeated), or a "fail:" line.</summary>
+        static string BotGameOverReason(string[] w, out Kingmaker.Player.GameOverReasonType why)
+        {
+            why = Kingmaker.Player.GameOverReasonType.PartyIsDefeated;
+            if (w.Length < 2) return null;
+            try { why = (Kingmaker.Player.GameOverReasonType)Enum.Parse(typeof(Kingmaker.Player.GameOverReasonType), w[1], true); return null; }
+            catch (Exception) { return "fail: no game-over reason '" + w[1] + "' (PartyIsDefeated, EssentialUnitIsDead, KingdomIsDestroyed, Won, QuestFailed)"; }
         }
 #endif
     }

@@ -7,16 +7,21 @@
 #   "hostgameover" when its book closed before the host's. Every joined copy (C*) must now show the end screen with the
 #   host and see the same pages on the way.
 # fixture: epilogue chapter 7
-# features: showgameover, hostgameover, dlgcross, scriptrolls
+# features: showgameover, hostgameover, scriptrolls
 # Needs: the fixture "epilogue" (build-epilogue) in the HOST test copy's save folder; without it SKIPPED. Any table size
 #   (2 to 4 copies): every check runs on each joined copy. The book is opened out of its place with "dialog-open" (its
 #   cutscene gate CueSequence_0001_MainFinal is not run); the host clicks the first answer until the book closes
 #   ("answer 0 until-closed", new for this scenario in src/Game/GameBridge.cs).
 #   IT ENDS THE GAME ON EVERY COPY: the "always" lines load the backup on the host (the joined copies follow its save).
 #   Run it LAST in a run. Not part of "all". Never run in the game (written 2026-12-08, chapter 7 thread).
-# Passing: every step PASS or SKIP. Before the book: the epilogue's input flags, quests, roster and kingdom are the same
-#   on every copy. In the book: the same cue on every copy after the host's first answers, and no answer of a joined copy
-#   runs (dlgcross). After it: the host is in mode GameOver with activity "gameover-won"; every joined copy reports
+# Passing: every step PASS or SKIP ("C* gameover-try Won" answers "ok: ... refused"). Before the book: the epilogue's input flags, quests, roster and kingdom are the same
+#   on every copy. In the book: the same first cue on every copy. (PC run 2026-12-08, table of 3: with crossed clicks the
+#   book closed after the host's first answer on every copy and the end-screen checks never ran; the crossed clicks
+#   are gone. The rerun showed the real cause: opened out of its story place the book closes at once, before any
+#   answer (mode Default, no GameOver). So after the book the host runs the book's own finish action itself,
+#   "H gameover-run Won" (it skips when the book already ended the game), after "C* gameover-try Won" checked that a
+#   joined copy's own GameOver(Won) is refused while the host plays on. The epilogue's pages are therefore only
+#   compared when the book does open; the end of the game is checked either way.) After it: the host is in mode GameOver with activity "gameover-won"; every joined copy reports
 #   "expect-host-activity gameover-won" and is in mode GameOver itself (by the host's reason Won through "showgameover",
 #   or by its own book's GameOver(Won), which "hostgameover" lets run once the host's game is over; "C* activity" and the
 #   copy's log line "your game ends with the host's (Won)" say which). "C* script-rolls" names no pick drawn by the joined copy itself.
@@ -40,23 +45,15 @@ wait 6
 H dialog-state
 C* dialog-state
 expect-same cue
-C* dlgcross-mark
-C* answer 1 if-open
-H answer 0 if-open
-wait 5
-H dialog-state
-C* dialog-state
-expect-same cue
-C* dlgcross-quiet
-H answer 0 if-open
-wait 5
-H dialog-state
-C* dialog-state
-expect-same cue
 retry 600 H answer 0 until-closed
+H dialog-state
+C* dialog-state
 wait 8
+C* gameover-try Won
+H gameover-run Won
+wait 5
 H activity
-H mode-check GameOver
+retry 30 H mode-check GameOver
 retry 30 C* expect-host-activity gameover-won
 retry 30 C* mode-check GameOver
 C* activity
