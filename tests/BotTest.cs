@@ -883,6 +883,20 @@ static class BotTest
             Check(sk.Any(l => l.StartsWith("FAIL") && l.Contains("cannot read script line: soak: 15") && l.Contains(TestBot.SoakNotFirst)),
                 "run A: a soak line that is not run.txt's first line fails with the reason (" + string.Join(" | ", sk.Where(l => l.StartsWith("FAIL")).ToArray()) + ")");
 
+            // (a1b) review 2026-12-08: a switch a scenario changed is put back before the next scenario named in run.txt (and at
+            // the run's end), so an "always ... feature x off" no longer leaves a switch that is on by default off for every
+            // later scenario. Host lines only: both test copies share the one static FeatureSwitches.
+            bool glideWas = FeatureSwitches.Find("glide").On;
+            FeatureSwitches.Find("glide").On = true;
+            File.WriteAllText(Path.Combine(scen, "swoff.txt"), "H feature glide off\nH feature-expect glide off\nalways H feature glide off\n");
+            File.WriteAllText(Path.Combine(scen, "swafter.txt"), "H feature-expect glide on\n");
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "sw1\nscenarios: swoff, swafter\n");
+            runUntil(90, () => resultOf("sw1") != null);
+            string[] rs = resultOf("sw1") != null ? File.ReadAllLines(resultOf("sw1")) : new string[0];
+            Check(rs.Contains("SCENARIO swoff: 3 passed, 0 failed") && rs.Contains("SCENARIO swafter: 1 passed, 0 failed") && FeatureSwitches.Find("glide").On,
+                "a switch a scenario turned off is on again for the next scenario and after the run (" + string.Join(" | ", rs.Where(l => l.StartsWith("SCENARIO") || l.StartsWith("FAIL")).ToArray()) + ")");
+            FeatureSwitches.Find("glide").On = glideWas;
+
             // (a2) names, and steps with nothing to act on in this save
             Check(TestBot.FillNames("C expect-paused-by {host}", "Host bot", "Client bot") == "C expect-paused-by Host bot" && TestBot.FillNames("H say {client} {host} {other}", "A", "B") == "H say B A {other}"
                 && TestBot.FillNames("H x {client}", "A", null) == "H x {client}" && TestBot.FillNames("wait 3", "A", "B") == "wait 3", "{host} and {client} become the players' names; an unknown name or token stays");
@@ -980,6 +994,7 @@ static class BotTest
         string st;
         Check(TestBot.SplitStep("12@2", out st, out l) && st == "12" && l == 2 && TestBot.SplitStep("7", out st, out l) && st == "7" && l == 1 && !TestBot.SplitStep("7@x", out st, out l), "tables: an answer's step names its copy (\"12@2\"); none is C1");
 
+        Check(TestBot.CopyTag(@"D:\kc\copy-1") != TestBot.CopyTag(@"D:\kc\copy-2") && TestBot.CopyTag("/a/b/") == TestBot.CopyTag("/a/b") && TestBot.CopyTag("/a/b").Length == 4, "tables: each copy's bot joins under a name of its own, the same run after run (PC run: shared names lost a rejoin's characters)");
         string folder = TestTemp.New("bottable");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);

@@ -39,6 +39,7 @@ namespace KingmakerCoop
             Hook(harmony, "camp marker (a client could camp on its own)", rest, "SpawnCampPlace", new[] { typeof(Vector3) }, "SpawnCampPlacePrefix");
             Hook(harmony, "camp fire (a client could camp on its own)", typeof(RestInteraction), "OnInteract", new[] { typeof(UnitEntityData) }, "RestInteractPrefix");
             Hook(harmony, "camp start", rest, "Start", new[] { typeof(CampPlaceView) }, "RestStartPrefix", false, "RestStartPostfix");
+            Hook(harmony, "scripted camp (a client's FakePartyRest would roll its own hunting, cooking and building)", rest, "StartScripted", new[] { typeof(bool) }, "RestScriptedPrefix", true);
             Hook(harmony, "camp end (no save is sent after the host camps)", rest, "Stop", new Type[0], "NothingPrefix", false, "RestStopPostfix");
             Hook(harmony, "camp encounter", rest, "StartRandomEncounter", new[] { typeof(bool) }, "CampEncounterPrefix", true, "CampEncounterPostfix");
             var cutscene = typeof(CutscenePlayerData);
@@ -308,6 +309,14 @@ namespace KingmakerCoop
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
+        static void InstallDlgactorHooks(HarmonyInstance harmony)
+        {
+            // Risk walkthrough-middle 7 (switch "dlgactor"), checked in 2.1.7b: public UnitEntityData CharacterSelection.SelectUnit(
+            // BlueprintAnswer answer, UnitEntityData manualSelection, bool forceManual). The host notes a Random answer's draw; a
+            // joined copy playing the host's answer returns the host's unit.
+            Hook(harmony, "random speakers of conversation answers (each copy would pick its own)", typeof(Kingmaker.DialogSystem.CharacterSelection), "SelectUnit", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData), typeof(bool) }, "DlgactorSelectPrefix", false, "DlgactorSelectPostfix");
+        }
+
         static void InstallZonesyncHooks(HarmonyInstance harmony)
         {
             // Switch "zonehost" (src/Zonesync.cs), checked in the 2.1.7b IL: private void ScriptZone.AddUnit(UnitEntityData unit)
@@ -316,6 +325,10 @@ namespace KingmakerCoop
             Type zone = typeof(Kingmaker.View.MapObjects.SriptZones.ScriptZone);
             Hook(harmony, "script zone entered (each copy will decide from its own positions)", zone, "AddUnit", new[] { typeof(UnitEntityData) }, "ZoneAddPrefix");
             Hook(harmony, "script zone left (each copy will decide from its own positions)", zone, "RemoveUnit", new[] { typeof(UnitEntityData) }, "ZoneRemovePrefix");
+            // Review 2026-12-08: the zone's own TriggerConditions are checked once, on the host, and the joined copy runs the
+            // actions by the host's verdict (private void OnUnitEnter/OnUnitExit(UnitEntityData), 2.1.7b IL).
+            Hook(harmony, "script zone actions (each copy will check the zone's conditions against its own state)", zone, "OnUnitEnter", new[] { typeof(UnitEntityData) }, "ZoneEnterActionsPrefix");
+            Hook(harmony, "script zone actions (each copy will check the zone's conditions against its own state)", zone, "OnUnitExit", new[] { typeof(UnitEntityData) }, "ZoneExitActionsPrefix");
         }
 
         static void InstallHealthtrigHooks(HarmonyInstance harmony)
@@ -342,6 +355,7 @@ namespace KingmakerCoop
         /// </summary>
         static void InstallAreadecideHooks(HarmonyInstance harmony)
         {
+            Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
         }
 
@@ -409,6 +423,11 @@ namespace KingmakerCoop
             Hook(harmony, "scripted rewards on a joined copy (each would be reported to the host as a pick-up)", typeof(Kingmaker.ElementsSystem.ActionList), "Run", new Type[0], "RewardListPrefix", false, "RewardListPostfix");
         }
 
+        static void InstallD20chanceHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "d20 replacement chance of buffs such as the Lantern King's curse (each copy will draw its own)", typeof(Kingmaker.Designers.Mechanics.Facts.ModifyD20), "OnEventAboutToTrigger", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleRollD20) }, "D20ChancePrefix", false, "D20ChancePostfix");
+        }
+
         static void InstallPitHooks(HarmonyInstance harmony)
         {
             Type pit = typeof(Kingmaker.Controllers.Units.UnitInPitController);
@@ -453,6 +472,7 @@ namespace KingmakerCoop
             Hook(harmony, "scripted party skill checks (each copy will roll its own outside conversations)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RollPartySkillCheck), "RunAction", new Type[0], "ScriptPartyActionPrefix", false, "ScriptCheckPostfix");
             Hook(harmony, "party skill check result (each copy will roll its own outside conversations)", typeof(Kingmaker.RuleSystem.Rules.RulePartySkillCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "ScriptPartyRulePrefix", false, "ScriptPartyRulePostfix");
             Hook(harmony, "scripted random branches (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction), "RunAction", new Type[0], "ScriptRandomPrefix");
+            Hook(harmony, "area scripts with random picks (a joined copy would run them before the host's picks come)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ActivateTrigger), "OnFactActivate", new Type[0], "TriggerHoldPrefix");
             Hook(harmony, "random party member in scripts (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit), "GetValue", new Type[0], "ScriptPartyUnitPrefix", false, "ScriptPartyUnitPostfix");
         }
 
@@ -837,6 +857,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallD20chanceHooks", () => InstallD20chanceHooks(harmony));
             Safely("InstallCloudskipHooks", () => InstallCloudskipHooks(harmony));   // issue #351
             Safely("InstallDlcimportHooks", () => InstallDlcimportHooks(harmony));   // issue #374
             Safely("InstallAreadecideHooks", () => InstallAreadecideHooks(harmony));
@@ -844,6 +865,7 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
@@ -1222,6 +1244,7 @@ namespace KingmakerCoop
                 _session.AllowOtherModVersions = _allowOtherMods;
                 SteamGlue.AllowOtherVersions(_allowOtherMods);   // issue #121: the Steam lobby says so to joiners
                 if (GUILayout.Button("Send my newest save to everyone now", GUILayout.Width(300))) _session.SendLatestSave();
+                BackupGUI();
             }
             else
             {
@@ -1466,6 +1489,28 @@ namespace KingmakerCoop
                 _session.Leave("quit the game");
             }
             catch (Exception) { }
+        }
+
+        static float _restoreAskedAt = -100f;
+
+        /// <summary>The host's backups: what the newest one is, and "Restore last backup for everyone" with a second click to confirm (it replaces everyone's progress since then).</summary>
+        static void BackupGUI()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.AutoBackup)) return;
+            GUILayout.Label(_session.RestoreOffer());
+            if (!string.IsNullOrEmpty(_session.BackupNotice)) GUILayout.Label(_session.BackupNotice);
+            bool asked = Time.realtimeSinceStartup - _restoreAskedAt < 10f;
+            if (_session.BackupBusy) { GUILayout.Label("A backup or restore is under way..."); return; }
+            if (!asked)
+            {
+                if (GUILayout.Button("Restore last backup for everyone", GUILayout.Width(300))) _restoreAskedAt = Time.realtimeSinceStartup;
+                return;
+            }
+            GUILayout.Label("This loads the newest backup on your game and on every connected player's. Progress since then is lost. Sure?");
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Yes, restore it", GUILayout.Width(150))) { _restoreAskedAt = -100f; _session.RestoreLastBackup(); }
+            if (GUILayout.Button("No", GUILayout.Width(80))) _restoreAskedAt = -100f;
+            GUILayout.EndHorizontal();
         }
 
         static void LeaveGUI()
@@ -1757,6 +1802,8 @@ namespace KingmakerCoop
             Hook(harmony, "clickhost: a click on a map object", typeof(Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler), "TryInteract", new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) }, "ClickhostClickPrefix", false, "ClickhostClickPostfix");
             Hook(harmony, "clickhost: a click on a map object's overtip", typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", new Type[0], "ClickhostClickPrefix", false, "ClickhostClickPostfix");
             Hook(harmony, "clickhost: a console overtip's use", typeof(Kingmaker.UI._ConsoleUI.Overtips.EntityOvertipVM), "Interact", new[] { typeof(InteractionComponent) }, "ClickhostClickPrefix", true, "ClickhostClickPostfix");
+            // Walk-up objects (2026-12-08): the arrival of a UnitInteractWithObject order (OnAction calls Interact(Executor)).
+            Hook(harmony, "clickhost: the use at the end of a walk-up order", typeof(Kingmaker.UnitLogic.Commands.UnitInteractWithObject), "OnAction", new Type[0], "ClickhostArrivalPrefix", false, "ClickhostArrivalPostfix");
             Hook(harmony, "clickhost: GenericInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
             Hook(harmony, "clickhost: GenericInteractionTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
             Hook(harmony, "clickhost: DeviceInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DeviceInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
@@ -1780,6 +1827,13 @@ namespace KingmakerCoop
         {
             if (!_enabled || _session == null || !GameBridge.ShowSyncLight) return new Session.SyncLightInfo();
             try { return _session.SyncLight; } catch (Exception) { return new Session.SyncLightInfo(); }
+        }
+
+        /// <summary>Switch "syncpanel": the rows under the corner light now (empty: nothing).</summary>
+        internal static List<Syncpanel.Row> SyncPanelNow()
+        {
+            if (!_enabled || _session == null || !GameBridge.ShowSyncLight) return new List<Syncpanel.Row>();
+            try { return _session.SyncRows(); } catch (Exception) { return new List<Syncpanel.Row>(); }
         }
 
         static string _readyMinutesText, _recoverNote = "";
@@ -1837,6 +1891,9 @@ namespace KingmakerCoop
     class SyncLightView : MonoBehaviour
     {
         Session.SyncLightInfo _light;
+        List<Syncpanel.Row> _rows = new List<Syncpanel.Row>();
+        string[] _rowText = new string[0];
+        string _advice = "";
         float _next;
         string _text = "";
         Vector2 _size;
@@ -1847,6 +1904,41 @@ namespace KingmakerCoop
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 0.25f;
             _light = Main.SyncLightNow();
+            _rows = Main.SyncPanelNow();
+            _rowText = new string[_rows.Count];
+            for (int i = 0; i < _rows.Count; i++) _rowText[i] = Syncpanel.Line(_rows[i]);
+            _advice = _rows.Count == 0 ? "" : Syncpanel.Advice(_rows, _rows[0].IsHost);
+        }
+
+        static Color LevelColour(int level) { return level == 1 ? new Color(0.25f, 0.85f, 0.3f) : level == 2 ? new Color(1f, 0.8f, 0.15f) : level == 3 ? new Color(1f, 0.25f, 0.2f) : new Color(0.6f, 0.6f, 0.6f); }
+
+        /// <summary>Switch "syncpanel": one small row per player under the light, a dot coloured by the row's worst state.</summary>
+        void DrawRows(float top)
+        {
+            if (_rows.Count == 0) return;
+            float y = top;
+            Color before = GUI.color;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                Vector2 size = _style.CalcSize(new GUIContent(_rowText[i]));
+                var box = new Rect(6f, y, size.x + 26f, Mathf.Max(16f, size.y + 2f));
+                GUI.color = new Color(0f, 0f, 0f, 0.5f);
+                GUI.DrawTexture(box, Texture2D.whiteTexture);
+                GUI.color = LevelColour(Syncpanel.Level(_rows[i]));
+                GUI.DrawTexture(new Rect(box.x + 6f, box.y + (box.height - 7f) / 2f, 7f, 7f), Texture2D.whiteTexture);
+                GUI.color = before;
+                GUI.Label(new Rect(box.x + 19f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _rowText[i], _style);
+                y += box.height + 1f;
+            }
+            if (_advice != "")
+            {
+                Vector2 size = _style.CalcSize(new GUIContent(_advice));
+                var box = new Rect(6f, y, size.x + 12f, Mathf.Max(16f, size.y + 2f));
+                GUI.color = new Color(0f, 0f, 0f, 0.5f);
+                GUI.DrawTexture(box, Texture2D.whiteTexture);
+                GUI.color = before;
+                GUI.Label(new Rect(box.x + 6f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _advice, _style);
+            }
         }
 
         void OnGUI()
@@ -1867,6 +1959,7 @@ namespace KingmakerCoop
             GUI.DrawTexture(new Rect(box.x + 6f, box.y + (box.height - 9f) / 2f, 9f, 9f), Texture2D.whiteTexture);
             GUI.color = before;
             GUI.Label(new Rect(box.x + 21f, box.y + (box.height - _size.y) / 2f, _size.x + 4f, _size.y), _text, _style);
+            DrawRows(box.y + box.height + 2f);
         }
     }
 #endif
@@ -2023,6 +2116,11 @@ namespace KingmakerCoop
         static bool RestStartPrefix(CampPlaceView campPlace)
         {
             try { return Main.Bridge.OnRestStart(campPlace); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); return true; }
+        }
+
+        static bool RestScriptedPrefix(bool immediate)
+        {
+            try { return Main.Bridge.OnRestScripted(immediate); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); return true; }
         }
 
         static void RestStartPostfix(CampPlaceView campPlace)
@@ -2493,6 +2591,16 @@ namespace KingmakerCoop
             try { if (Main.Bridge != null) Main.Bridge.ClickhostLeave(); } catch (Exception ex) { Main.Bridge.Log("Click hook (end) failed: " + ex); }
         }
 
+        static void ClickhostArrivalPrefix(Kingmaker.UnitLogic.Commands.UnitInteractWithObject __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostArrivalEnter(__instance.Executor); } catch (Exception) { }
+        }
+
+        static void ClickhostArrivalPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostArrivalLeave(); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Walk-up hook (end) failed: " + ex.Message); }
+        }
+
         static bool ClickhostTriggerPrefix(InteractionComponent interaction)
         {
             try { return Main.Bridge == null || Main.Bridge.ClickhostAllowTrigger(interaction, false); } catch (Exception) { return true; }
@@ -2702,7 +2810,7 @@ namespace KingmakerCoop
         {
             try
             {
-                if (!__instance.SaveEachRound) return true;   // nothing is rolled then
+                if (!__instance.SaveEachRound) { GameBridge.RoundsaveRule.Asked++; return true; }   // nothing is rolled then
                 var owner = __instance.Owner;
                 return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.StatusCondition, true, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
             }
@@ -2955,6 +3063,17 @@ namespace KingmakerCoop
             try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
         }
 
+        // Switch "dlgactor". Real parameter names: answer, manualSelection, forceManual. False returns the host's unit; any failure lets the game draw.
+        static bool DlgactorSelectPrefix(Kingmaker.DialogSystem.CharacterSelection __instance, Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, ref UnitEntityData __result)
+        {
+            try { return GameBridge.DlgactorBefore(__instance, answer, ref __result); } catch (Exception) { return true; }
+        }
+
+        static void DlgactorSelectPostfix(Kingmaker.DialogSystem.CharacterSelection __instance, UnitEntityData __result)
+        {
+            try { GameBridge.DlgactorAfter(__instance, __result); } catch (Exception) { }
+        }
+
         // Switch "zonehost". Real parameter name on both: unit. False skips a joined copy's own enter or exit.
         static bool ZoneAddPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
         {
@@ -2966,9 +3085,29 @@ namespace KingmakerCoop
             try { return GameBridge.ZoneBefore(__instance, unit, false); } catch (Exception) { return true; }
         }
 
+        static bool ZoneEnterActionsPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData triggeringUnit)   // the original's own parameter name (Harmony binds by name)
+        {
+            try { return GameBridge.ZoneActionsBefore(__instance, triggeringUnit, true); } catch (Exception) { return true; }
+        }
+
+        static bool ZoneExitActionsPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData triggeringUnit)   // the original's own parameter name (Harmony binds by name)
+        {
+            try { return GameBridge.ZoneActionsBefore(__instance, triggeringUnit, false); } catch (Exception) { return true; }
+        }
+
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
             try { GameBridge.HealthtrigListRuns(__instance); } catch (Exception) { }
+        }
+
+        static void SrCheckPrefix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SrCheckBefore(__instance); } catch (Exception) { }
+        }
+
+        static void SrCheckPostfix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SrCheckAfter(__instance); } catch (Exception) { }
         }
 
         // Part "areahost" (#368). Real parameter name: TryOvercomeSpellResistance(UnitEntityData unit). Harmony 2 runs this
@@ -3045,6 +3184,19 @@ namespace KingmakerCoop
         static void RewardListPostfix()
         {
             try { GameBridge.RewardScopeExit(); } catch (Exception) { }
+        }
+
+        // Blueprint scan 2026-12-08 (switch "d20chance"). ModifyD20.OnEventAboutToTrigger(RuleRollD20 evt), public override.
+        static bool D20ChancePrefix(Kingmaker.Designers.Mechanics.Facts.ModifyD20 __instance, Kingmaker.RuleSystem.Rules.RuleRollD20 evt, out GameBridge.D20State __state)
+        {
+            __state = null;
+            try { return Main.Bridge == null || Main.Bridge.D20Before(__instance, evt, out __state); }
+            catch (Exception) { return true; }
+        }
+
+        static void D20ChancePostfix(Kingmaker.Designers.Mechanics.Facts.ModifyD20 __instance, Kingmaker.RuleSystem.Rules.RuleRollD20 evt, GameBridge.D20State __state)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.D20After(__instance, evt, __state); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).
@@ -3125,6 +3277,12 @@ namespace KingmakerCoop
         static void ScriptPartyRulePostfix(Kingmaker.RuleSystem.Rules.RulePartySkillCheck __instance)
         {
             try { if (Main.Bridge != null) Main.Bridge.ScriptAfterPartyCheck(__instance); } catch (Exception) { }
+        }
+
+        static bool TriggerHoldPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ActivateTrigger __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.OnActivateTrigger(__instance); }
+            catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: holding an area script failed: " + ex.Message); return true; }
         }
 
         static bool ScriptRandomPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction __instance)

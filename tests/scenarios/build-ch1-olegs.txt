@@ -1,0 +1,9 @@
+# Scenario: build-ch1-olegs - BUILDS the fixture "ch1-olegs" (camp-cutscene-interrupt); tests nothing. Saves the early save (Oleg's Trading Post) as it is.
+#   Writes the save "Coop fixture ch1-olegs" in the HOST test copy's save folder; ask for it with "# fixture: ch1-olegs chapter 1".
+#   STATE ONLY (docs/fixtures/BUILDING.md): the scripted defence state is whatever the loaded save holds; the scenario's Needs line wants it after the defence, so load that save first. Names come from the game's blueprint list (2026-12-08); the early test save is
+#   in chapter code 11. Compare with a real save before calling a difference a co-op bug. A TEST copy only; run it alone;
+#   the fixture is never committed. An "H goto-area" that answers skip: or fail: means a wrong name: `H goto-area list <part>`.
+H fixture-state
+retry 30 H fixture-save ch1-olegs
+wait 25
+H fixture-list
