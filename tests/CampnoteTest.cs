@@ -8,10 +8,23 @@ static class CampnoteTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[campnote] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Answers(); State(); Light(); NoteCache(); Position(); Roles(); }
+        try { Answers(); State(); Light(); NoteCache(); Position(); Roles(); Placing(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CAMPNOTE PASSED" : "CAMPNOTE: " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>Audit 2026-12-08 F7: two players ask to camp within a moment: the second is told the party is already going.</summary>
+    static void Placing()
+    {
+        var c = new CampNotes();
+        Check(c.PlacingFor(2, 0f) == -1, "F7: nothing placed: any ask goes on");
+        c.NotePlaced(1, 10f);
+        Check(c.PlacingFor(2, 10.5f) == 1 && c.PlacingFor(1, 10.5f) == -1, "F7: a second player's ask half a second later finds the first one's fire on its way; the same player is the repeat check's business");
+        Check(c.PlacingFor(2, 10f + CampNotes.PlacingSeconds + 0.1f) == -1, "F7: after " + CampNotes.PlacingSeconds + " s a new ask goes on");
+        c.NotePlaced(1, 20f); c.ClearPlacing();
+        Check(c.PlacingFor(2, 20.5f) == -1, "F7: cleared when the camp starts");
+        Check(CampNotes.AlreadyPlacingRefusal("Ann") == "asked: the party is already going to camp (asked by Ann)" && CampNotes.AlreadyPlacingRefusal(null).Contains("another player"), "F7: the answer names the first asker");
     }
 
     static void Answers()

@@ -4253,13 +4253,18 @@ namespace KingmakerCoop
             CampunitsAfterEncounter();   // thread "campunits" (#211): the attackers, for the joined players to make
         }
 
+        /// <summary>Audit 2026-12-08 F7: host-wide, the camp fire being placed for one player (game-free rule in src/Campnote.cs).</summary>
+        readonly CampNotes _campPlacing = new CampNotes();
+
         void ApplyCampAsk(Dictionary<string, string> v, int fromPlayer)
         {
             Game game = Game.Instance;
             // thread "campnote" (#212): every outcome is answered to the asker ("camp.answer"); the rules are in src/Campnote.cs
             var ask = new CampNotes.Ask { Camping = game.CurrentMode == GameModeType.Rest, HasSpot = v.ContainsKey("x") };
-            if (ask.Camping) { CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
+            if (ask.Camping) { _campPlacing.ClearPlacing(); CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
             if (!ConfirmCampAskDue(fromPlayer)) return;
+            int first = _campPlacing.PlacingFor(fromPlayer, Time.realtimeSinceStartup);   // audit 2026-12-08 F7: another player's camp fire is on its way
+            if (first >= 0) { string who = Session != null ? Session.PlayerName(first) : null; Log("Co-op: player " + fromPlayer + " asks to camp while the fire asked by " + (who ?? "player " + first) + " is being placed; not a second one"); CampnoteAnswer(fromPlayer, CampNotes.AlreadyPlacingRefusal(who)); return; }
             if (!ask.HasSpot)
             {
                 Log("Player " + fromPlayer + " asks to camp (on the world map): use the camp button here");
@@ -4277,6 +4282,7 @@ namespace KingmakerCoop
             ApplyingRemote = true;
             try { RestController.SpawnCampPlace(p); }
             finally { ApplyingRemote = false; }
+            _campPlacing.NotePlaced(fromPlayer, Time.realtimeSinceStartup);   // audit F7
             ConfirmCampPlacedNote();
             bool forbids = CampnoteAreaForbids(game);
             if (!AutoCampOnRequest) { CampnoteAnswer(fromPlayer, CampNotes.Placed(false, true, forbids)); return; }
