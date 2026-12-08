@@ -1,0 +1,60 @@
+# Scenario: deadline-ladder - risk list item G (docs/risks/deadline-calendar.md): the story's day-based game-over ladders
+#   (Troll Trouble: warnings on days 218 to 271, the attack on day 278) are throne-room events on the KINGDOM day, which only
+#   the host runs (GameBridge.Local blocks KingdomTimelineManager.UpdateTimeline on a joined copy). The host jumps its kingdom
+#   day to the day before the first warning, then passes it with the game's own day step; both copies must show the same
+#   day and the same rungs fired ("calendar" word), the joined copy must not be AHEAD at any point, and a game-over action
+#   made in code on the joined copy is refused ("hostgameover"). A second part sets the host to three days before the
+#   game-over rung and passes it: the host's game may end; the joined copy follows by "showgameover" and the host's save,
+#   never by its own tick.
+# features: kingdomhold, kingdom, hostgameover, showgameover
+# fixture: ch2-kingdom chapter 2
+# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, kingdom founded,
+#   at least one claimed region; see ch2-kingdom-events.txt). Without it the scenario is SKIPPED. Both copies joined.
+#   "calendar-jump" sets the kingdom day directly (no day in between is run); the wiki's ladder days are
+#   [web, read, unverified] (src/Calendar.cs). IT CHANGES THE KINGDOM FOR GOOD and the second part may end the host's game:
+#   test copies only; the "always" lines load the fixture again. Not part of "all". Never run in the game (written 2026-12-07
+#   against the fake game; the bot words are in src/Game/GameBridge.BotCalendar.cs and not yet built against the game's dlls).
+#   A SKIP ("no kingdom", "the kingdom day is N already", "CanAdvanceTime") is the fixture's limit, not a sync bug.
+# Passing: every step PASS or SKIP; the "calendar" word is the same on both copies after each part (expect-same calendar);
+#   the joined copy's kingdom-loads at most 1 in the whole run; "C gameover-try" answers "ok: ... refused".
+H backup-save deadlineladder
+wait 15
+H calendar-print
+C calendar-print
+expect-same calendar
+C kingdom-loads mark
+H calendar-jump troll before 1
+wait 10
+expect-instep 90
+H calendar-print
+C calendar-print
+expect-same calendar
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-day 3
+wait 5
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+H calendar-print
+C calendar-print
+expect-same calendar
+C kingdom-loads at-most 1
+C gameover-try
+H calendar-jump troll over before 3
+wait 10
+expect-instep 90
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-day 4
+wait 5
+always H kingdom-leave if-open
+wait 30
+H calendar-print
+C calendar-print
+expect-same calendar
+C gameover-try
+always H fixture-load ch2-kingdom
+always wait 45

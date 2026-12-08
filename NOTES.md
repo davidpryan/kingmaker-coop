@@ -320,6 +320,16 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Soak 15 min: mod time per frame 3.2 ms (host), 2.5 ms (client); one 1.5 s host frame in `bridge.itemstate` during a
   garbage collection.
 
+## Learned from the game's code on 2026-12-07 (game data scan rows 4 to 14; IL read, not run)
+
+- No unnamed story-travel action loads an area (`TranslocatePlayer`, `CommandTeleportParty`, `GlobalMapTeleportLast`,
+  `AreaEntranceChange`, `CommandMoveOnGlobalMap`, `CommandStartSpecialEncounter`, `ShowMultiMap`).
+- Dungeon DLC: `PlayerDungeonState.m_Seed` and boons are saved; a stage rolls its contents only on its first load
+  (`StageArea != CurrentlyLoadedArea`), so a joined copy that takes the host's save does not roll its own [guess until run].
+- `Demoralize.RunAction` rolls its own `RuleSkillCheck` and adds buffs with `UnitHelper.AddBuff`; `ContextActionSkillCheck`
+  has Success / Failure lists. `ItemTrigger` handles `IItemsCollectionHandler.HandleItemsAdded/Removed`.
+- Details and the switches made from this: `docs/research/data-scan-rows-4-14.md`.
+
 ## Learned from the game's code on 2026-11-29 night (round 7 helpers; read, not run)
 
 - Observed in IL: every rules die goes through private static `RulebookEvent.Dice.D(int rolls, DiceType dice)`, one
@@ -366,6 +376,20 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   save (about 4 s seen in an earlier game run); this caused #42 and #23.
 - Observed (Mono 6.8, offline): a missing type in a class-level field or an mcs lambda cache field makes the whole
   class fail to load; guessed that Unity 2018.4's Mono behaves the same.
+
+## Learned from the game's code on 2026-12-07 (cutscene internals; IL read with Mono.Cecil, compiled against, not run)
+
+- A cutscene is gates and tracks: `CutscenePlayerData.TrackData.Tick` runs one command at a time; the private
+  `StartNextCommand()` moves `CommandIndex` on and starts the next (its `EntryCondition` can remove, finish or skip);
+  past the last command the track signals its `EndGate` once. `GateData.Activate()` force-stops the incoming tracks and
+  sets each started track's `CommandIndex` to -1. `ActivateGate` then calls `GateData.StopExtraTracksOnStart()` unless
+  the gate's `ActivationMode` is `AllTracks`: one track kept (`FirstTrack`, or `RandomTrack` with `Random.Range`), the
+  others set to `Commands.Count`. [IL, compiler]
+- Random per copy inside cutscenes: `CommandDelay.OnRun` (`Random.Range(Time, MaxTime)` when `Random`, into a private
+  nested `Data.Time`), `CommandUnitPlayCutsceneAnimation.OnRun` (`Data.FiniteLoopDuration` when
+  `m_FiniteLoopRandomDuration`), the gate pick above. Command data lives in `CutscenePlayerData.m_CommandData`. [IL]
+- `CutscenePlayerData` is an entity (`UniqueId`); [guess] the id survives a save, so a joined copy that loaded the
+  host's save mid-cutscene has the host's id. Used by "scenestep" to pair cutscenes; not seen in a run.
 
 ## Learned from the game's code on 2026-12-07 (map-object clicks, thread "clickhost"; IL read, compiled against, not run)
 
