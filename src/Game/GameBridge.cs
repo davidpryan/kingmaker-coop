@@ -2887,6 +2887,7 @@ namespace KingmakerCoop
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
             { string dlcimport = DlcimportBotAction(w, session); if (dlcimport != null) return dlcimport; }   // issue #374
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
+            { string botalign = BotalignAction(w, session); if (botalign != null) return botalign; }   // risk walkthrough-early item 17: alignment-set
             { string botswitches = BotswitchesAction(w, session); if (botswitches != null) return botswitches; }   // run C gaps list: stop/hold, wear-same, dlc-item-add, healthtrig-hit
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
