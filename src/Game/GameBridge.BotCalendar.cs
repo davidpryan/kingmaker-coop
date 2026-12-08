@@ -23,7 +23,8 @@ namespace KingmakerCoop
     //   quest-print [part]     any copy: "ok: quests <name>=<state>,..." for the quests whose blueprint name holds the part
     //                          (all when none), states 0 none, 1 started, 2 completed, 3 failed (for "expect-same quests")
     //   chapter-print          any copy: "ok: chapter <n>" (for "expect-same chapter")
-    //   chapter-set <n>        host: Player.Chapter = n (1 to 9, forward only), as the story's SwitchChapter action writes it
+    //   chapter-set <n>        host: Player.Chapter = n x 10 + 1 for a chapter 1 to 9, or n itself for 10 to 99 (the game keeps
+    //                          chapter x 10 + part: 11, 21, ... 71); forward only, as the story's SwitchChapter action writes it
     //                          (RepairChapter's note in GameBridge.Repair.cs); the joined copy follows by the state check.
     public partial class GameBridge
     {
@@ -37,7 +38,7 @@ namespace KingmakerCoop
                 switch (w[0])
                 {
                     case "calendar-print": return BotCalendarPrint();
-                    case "chapter-print": return "ok: chapter " + Game.Instance.Player.Chapter.ToString(CultureInfo.InvariantCulture);
+                    case "chapter-print": return "ok: chapter " + Game.Instance.Player.Chapter.ToString(CultureInfo.InvariantCulture) + " (chapter " + Fixture.ChapterOf(Game.Instance.Player.Chapter) + " part " + (Game.Instance.Player.Chapter % 10) + ")";
                     case "quest-print": return BotQuestPrint(w.Length > 1 ? string.Join(" ", w.Skip(1).ToArray()) : "");
                     case "calendar-jump": return BotCalendarJump(w, session);
                     case "chapter-set": return BotChapterSet(w, session);

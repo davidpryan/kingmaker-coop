@@ -31,7 +31,8 @@ namespace KingmakerCoop
             Check(la == "ok: 2 fixtures: ch2 (2026-12-02), ch2-late (2026-12-04)" && Fixture.ListAnswer(new List<KeyValuePair<string, DateTime>>()).StartsWith("ok: no fixtures"), "list: tags with their newest write, backups left out (" + la + ")");
             Check(Fixture.ListAnswer(new[] { new KeyValuePair<string, DateTime>("Coop_fixture_a.zks", t0) }).StartsWith("ok: 1 fixture:"), "list: one fixture, singular");
 
-            Check(Fixture.ChapterAnswer(2, 2).StartsWith("ok") && Fixture.ChapterAnswer(2, 1).StartsWith("fail") && Fixture.ChapterAnswer(2, 1).Contains("chapter 1"), "chapter answer");
+            Check(Fixture.ChapterAnswer(2, 21).StartsWith("ok") && Fixture.ChapterAnswer(2, 22).StartsWith("ok") && Fixture.ChapterAnswer(2, 11).StartsWith("fail") && Fixture.ChapterAnswer(2, 11).Contains("chapter 1") && Fixture.ChapterAnswer(2, 2).StartsWith("ok"), "chapter answer reads Player.Chapter as chapter x 10 + part");
+            Check(Fixture.ChapterOf(71) == 7 && Fixture.ChapterOf(11) == 1 && Fixture.ChapterOf(0) == 0, "chapter of the game's value");
 
             Check(Fixture.ParseHeader("ch2 chapter 2").Item2 == 2 && Fixture.ParseHeader("ch2").Item2 == 0 && Fixture.ParseHeader("ch2 chapter x") == null && Fixture.ParseHeader("a/b") == null && Fixture.ParseHeader("ch2 level 2") == null, "header items");
             Check(string.Join("|", Fixture.Steps("ch2 chapter 2").ToArray()) == "H fixture-load ch2|wait 45|expect-instep 90|retry 60 H fixture-chapter 2" && Fixture.Steps("ch2").Count == 3 && Fixture.Steps("bad tag!").Count == 0, "steps");
@@ -54,7 +55,7 @@ namespace KingmakerCoop
             int savedPort = TestBot.Port; float savedSettle = TestBot.ScenarioSettleSeconds;
             TestBot.Port = 12971; TestBot.ScenarioSettleSeconds = 1;
             var g1 = new FakeGame("fix-1"); var g2 = new FakeGame("fix-2");
-            g1.BotAnswer = w => w[0] == "fixture-load" ? (w[1] == "nosuch-fixture" ? "skip: no save named 'Coop fixture nosuch-fixture' in this copy's save folder" : "ok: loading the fixture") : w[0] == "fixture-chapter" ? Fixture.ChapterAnswer(int.Parse(w[1]), 2) : null;
+            g1.BotAnswer = w => w[0] == "fixture-load" ? (w[1] == "nosuch-fixture" ? "skip: no save named 'Coop fixture nosuch-fixture' in this copy's save folder" : "ok: loading the fixture") : w[0] == "fixture-chapter" ? Fixture.ChapterAnswer(int.Parse(w[1]), 21) : null;
             var s1 = new Session(g1); var s2 = new Session(g2);
             s1.AutoSendSaves = false; s2.AutoSendSaves = false;
             var b1 = new TestBot(folder, null, s1, g1, 311); var b2 = new TestBot(folder, null, s2, g2, 312);

@@ -44,10 +44,19 @@ namespace KingmakerCoop
             return best;
         }
 
-        /// <summary>The wanted chapter against the game's: "ok", "fail" naming both, or "wait" is left to the scenario's retry.</summary>
+        /// <summary>
+        /// The chapter of the game's Player.Chapter value. The game keeps chapter x 10 + part: the story's SwitchChapter
+        /// actions write 11, 21, ... 71 and its CurrentChapter conditions and banter MinChapter/MaxChapter compare against
+        /// the same numbers (game data dump, 2026-12-08). A value under 10 (the prologue, or an old save) is taken as is.
+        /// </summary>
+        public static int ChapterOf(int gameValue) { return gameValue >= 10 ? gameValue / 10 : gameValue; }
+
+        /// <summary>The wanted chapter (1 to 9) against the game's Player.Chapter (chapter x 10 + part): "ok", or "fail" naming both.</summary>
         public static string ChapterAnswer(int wanted, int actual)
         {
-            return wanted == actual ? "ok: chapter " + actual : "fail: chapter " + actual + ", the fixture should be at chapter " + wanted;
+            int chapter = ChapterOf(actual);
+            string seen = "chapter " + chapter + " (Player.Chapter " + actual + ")";
+            return wanted == chapter ? "ok: " + seen : "fail: " + seen + ", the fixture should be at chapter " + wanted;
         }
 
         /// <summary>One "# fixture:" header item "tag" or "tag chapter N" as (tag, chapter or 0); null when it does not read.</summary>
