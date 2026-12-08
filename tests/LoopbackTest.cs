@@ -1147,7 +1147,7 @@ static class LeaveTest {
             Check(host.Players.Count == 1 && host.OwnerOf("u-amiri") == Session.HostId && host.LeaveNotice.Contains("Cleo left the session") && host.LeaveNotice.Contains("Amiri"), "the host takes Amiri back and says so (" + host.LeaveNotice + ")");
             Until(() => c.Welcomed, 20, host, c); Fast(1.5, host, c);
             Check(c.Welcomed && !c.Rejoining && c.RejoinAttempts >= 1 && c.LeaveNotice.StartsWith("Back in the session"), "it reconnects by itself (" + c.RejoinAttempts + " attempt(s); " + c.LeaveNotice + ")");
-            Check(host.OwnerOf("u-amiri") == c.LocalId && c.OwnerOf("u-amiri") == c.LocalId && c.LocalId != firstId && host.LeaveNotice.Contains("Cleo is back"), "the returning player gets Amiri back (" + host.LeaveNotice + ")");
+            Check(host.OwnerOf("u-amiri") == c.LocalId && c.OwnerOf("u-amiri") == c.LocalId && c.WelcomeCount >= 2 && host.LeaveNotice.Contains("Cleo is back"), "the returning player gets Amiri back (" + host.LeaveNotice + ")");
             Check(host.Players.Count(p => p.Name == "Cleo") == 1, "and is listed once, under the same name");
             host.Stop(); c.Stop();
         }
@@ -3063,7 +3063,7 @@ static class SwitchesTest {
         File.WriteAllText(file, "glide=on\n");
         FeatureSwitches.Load(file);
         Check(FeatureSwitches.On("rng") && !FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default: on, except statehash (a diagnostic, off unless asked for)");
-        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "seats", "statehash" }), "statehash (run C), loadprobe (run D, a measurement mode) and seats (docs/design/N-PLAYER.md P0, until its rejoin paths are checked) are the opt-ins that are off by default");
+        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "statehash" }), "statehash (run C) and loadprobe (run D, a measurement mode) are the opt-ins that are off by default (seats is on since its rejoin checks were fixed)");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 

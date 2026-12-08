@@ -354,6 +354,7 @@ namespace KingmakerCoop
         bool _welcomed;            // client only
         int _nextPlayerId = 1;
         readonly Dictionary<string, int> _seatOf = new Dictionary<string, int>();   // host, switch "seats": a person's (identity's) player id this session
+        readonly HashSet<int> _seatsGiven = new HashSet<int>();   // host, switch "seats": every id handed out this session, a second live copy's too
         bool _lobbyDirty;
         string _lastPartyKey = "";
         float _lobbyTimer;
@@ -640,7 +641,7 @@ namespace KingmakerCoop
             _clientHeld.Clear(); _clientHeldEpisode = 0; _clientHeldOtherLoading = false;   // #381
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
-            _nextPlayerId = 1; _seatOf.Clear();
+            _nextPlayerId = 1; _seatOf.Clear(); _seatsGiven.Clear();
             _lastPartyKey = "";
             if (_incomingSave != null || (SaveNotice ?? "").StartsWith("Receiving the host's save")) SaveNotice = Rejoinnote.TransferCut;   // a percentage must not outlive the transfer
             DropIncomingSave();
@@ -2362,7 +2363,7 @@ namespace KingmakerCoop
             {
                 case MsgType.Welcome:
                     LocalId = m.PlayerId;
-                    _welcomed = true;
+                    _welcomed = true; WelcomeCount++;
                     SnapClient.Clear();   // #26: a new session's numbers
                     MixedVersions = false; HostModVersion = "";   // the host says so after each Welcome (issue #50)
                     Warnings.Clear();
@@ -3864,6 +3865,8 @@ namespace KingmakerCoop
         public void SendDigestNow() { _digestUrgent = false; _digestTimer = DigestInterval; }
 
         public bool Welcomed { get { return _welcomed; } }
+        /// <summary>How many Welcomes this copy has had since it started: a rejoin counts one more, even when seats give it its old id back.</summary>
+        public int WelcomeCount { get; private set; }
         public int PlayerCount { get { return Players.Count; } }
         /// <summary>Host: players let in this session, counted up and never down. Senders that send everything again to
         /// a newcomer compare it, not PlayerCount: with 3+ players one can leave and another join between two ticks.</summary>
@@ -6728,11 +6731,15 @@ namespace KingmakerCoop
                 ForgetSeatState(id);
                 return id;
             }
+            // Every id handed out this session is taken, not only the ones in _seatOf: an id a second live copy of one
+            // person had is never given to a new person, who would otherwise inherit what was left keyed by it.
             var taken = new HashSet<int>(_seatOf.Values);
+            taken.UnionWith(_seatsGiven);
             foreach (PlayerInfo p in Players) taken.Add(p.Id);
             id = 1;
             while (id == HostId || taken.Contains(id)) id++;
             if (key != "" && !_seatOf.ContainsKey(key)) _seatOf[key] = id;   // a second live copy of one person gets a fresh id and keeps none
+            _seatsGiven.Add(id);
             if (id >= _nextPlayerId) _nextPlayerId = id + 1;
             return id;
         }
@@ -6744,6 +6751,7 @@ namespace KingmakerCoop
             _sendWatch.Remove(id); _sendSentAt.Remove(id); _sendStartFor.Remove(id); _helloAt.Remove(id);
             _lastResync.Remove(id); _repairAnsweredAt.Remove(id); _checkAnsweredFor.Remove(id); _awaitingSinceFor.Remove(id);
             if (_saveFor != null) _saveFor.Remove(id);
+            _playerAct.Remove(id); _playerLight.Remove(id); _catchUpAnsweredAt.Remove(id); _partsResend.Remove(id);
             Loads.ForgetPeer(id);
         }
 
@@ -10858,7 +10866,7 @@ namespace KingmakerCoop
             O(FizzleHost, "Lost spells from the host", "both", "a spell the host's game loses to a failed concentration check (damage while casting, casting while entangled or grappled) is lost on your copy too, with the game's interrupt effect, and your combat log gets the host's concentration roll; your copy rolls no concentration checks of its own; needs it on on both copies; off: each copy rolls its own difficult-casting check and a spell lost on the host still goes off on yours; never run in the game yet").MustMatch(),
             O(FacingHost, "Standing units face the host's way", "both", "the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own characters, never a unit that is walking or that the host's enemies-walk part is turning); looks only, the host decides flanking; on on the host to send and on your copy to follow; off: each copy keeps its own facing; never run in the game yet"),
             O(ClickHost, "Your clicks on map objects run on the host", "client", "when you click a lever, button, door or other map object that is used at once without walking (no lock, trap or skill check) with your own character, your copy does not use it itself: the host's game uses it and its result (the object's state, flags, units, a conversation) reaches you a moment later; a loot container still opens here, and only the story actions it starts run on the host; such a click with another player's character does nothing; off: your copy uses it alone and the host never hears of it (its story actions run on your copy only); never run in the game yet"),
-            D(Seats, "A player keeps their number when they come back", "host", "off by default until the rejoin paths (quick reconnect, two live copies of one person, the give-back line) are checked with it on; the host gives each person the same player number for the whole session (the lowest free one at their first join, theirs again when they rejoin), so with three or four players the numbers stay 1 to 3 and a rejoin is the same player to every log, counter and test script; off: every join gets a new number, as before; never run in the game yet"),
+            O(Seats, "A player keeps their number when they come back", "host", "on by default since 2026-12-08 (the rejoin checks - quick reconnect, two live copies of one person, the give-back line - pass with it on); the host gives each person the same player number for the whole session (the lowest free one at their first join, theirs again when they rejoin), so with three or four players the numbers stay 1 to 3 and a rejoin is the same player to every log, counter and test script; off: every join gets a new number, as before; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };

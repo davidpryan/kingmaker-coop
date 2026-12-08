@@ -912,10 +912,11 @@ static class QuickReconnectTest
                 r.Step(0.3);
                 heldOrder &= r.H.HeldWhileSavingCount == 1;
             }
+            int wc = c.WelcomeCount;
             link().Drop();
             r.Step(1);
             bool noticed = c.Rejoining && r.H.Players.Count == 2;
-            bool back = r.Until(() => c.Welcomed && c.LocalId != firstId, 10);
+            bool back = r.Until(() => c.Welcomed && c.WelcomeCount > wc, 10);
             r.Step(3);
             Check(joined && had && noticed && back, tag + "only the client notices the drop, and it is back in within seconds (" + joined + ", " + had + ", " + noticed + ", " + back + ")");
             Check(r.H.Players.Count == 2 && r.H.Players.Count(p => p.Name == "Cleo") == 1 && !r.H.Players.Any(p => p.Name == "Cleo 2"),
@@ -971,16 +972,16 @@ static class QuickReconnectTest
             Session b = r.Client("qr-b", "Eli", "k1", true, out lb);
             r.Until(() => b.Welcomed, 10); r.Step(20);
             Check(r.H.Players.Count == 3 && r.H.OwnerOf("u-amiri") == a.LocalId && r.H.Players.Any(p => p.Name == "Eli 2"), tag + "the second does not push the first out (" + r.Names + ")");
-            int aId = a.LocalId;
+            int aId = a.LocalId, aWc = a.WelcomeCount;
             r.All.Remove(a); la().Drop();   // the first copy freezes for good: silent, no goodbye
             r.Step(50);
             Check(r.H.Players.Count == 2 && r.H.OwnerOf("u-amiri") == Session.HostId && r.H.Players.Any(p => p.Name == "Eli 2"),
                 tag + "when the first later goes silent, its character returns to the host, not to the other copy (" + r.Names + ", owner " + r.H.OwnerOf("u-amiri") + ")");
             // the first wakes up and reconnects; then the second copy's own quick reconnect replaces only itself
-            r.All.Add(a); r.Until(() => a.Welcomed && a.LocalId != aId, 10); r.Step(2);   // it wakes up, sees the dead link, reconnects
-            bool aBack = a.Welcomed && r.H.OwnerOf("u-amiri") == a.LocalId && a.LocalId != aId;
-            int bId = b.LocalId;
-            lb().Drop(); r.Until(() => b.Welcomed && b.LocalId != bId, 10); r.Step(3);
+            r.All.Add(a); r.Until(() => a.Welcomed && a.WelcomeCount > aWc, 10); r.Step(2);   // it wakes up, sees the dead link, reconnects
+            bool aBack = a.Welcomed && r.H.OwnerOf("u-amiri") == a.LocalId && a.WelcomeCount > aWc;
+            int bWc = b.WelcomeCount;
+            lb().Drop(); r.Until(() => b.Welcomed && b.WelcomeCount > bWc, 10); r.Step(3);
             Check(aBack && r.H.Players.Count == 3 && r.H.Players.Any(p => p.Id == a.LocalId) && r.H.Players.Any(p => p.Id == b.LocalId) && r.H.OwnerOf("u-amiri") == a.LocalId,
                 tag + "the first copy rejoins and gets it back; the second's quick reconnect replaces only its own old connection (" + aBack + ", " + r.Names + ")");
             foreach (Session s in r.All) s.Stop();
@@ -994,9 +995,9 @@ static class QuickReconnectTest
             Session c = r.Client("qr-full", "Cleo", "steam-9", true, out link);
             r.Until(() => c.Welcomed, 10);
             r.H.Assign("u-linzi", c.LocalId); r.Step(2);
-            int firstId = c.LocalId;
+            int wc = c.WelcomeCount;
             link().Drop();
-            bool back = r.Until(() => c.Welcomed && c.LocalId != firstId, 10); r.Step(2);
+            bool back = r.Until(() => c.Welcomed && c.WelcomeCount > wc, 10); r.Step(2);
             Check(back && r.H.Players.Count == 2 && r.H.OwnerOf("u-linzi") == c.LocalId && !r.HG.Logs.Any(l => l.Contains("session is full")),
                 tag + "a quick reconnect takes its own old place (" + back + ", " + r.Names + ")");
             Session extra = r.Client("qr-extra", "Dana", "steam-10", false, out l2);
@@ -1032,11 +1033,11 @@ static class ArrivalBeforeWelcomeTest
         bool joined = until(() => c.Welcomed, 10); step(2, true);
         hg.BeginSave(); h.SendLatestSave();
         bool loading = until(() => c.Phase == SessionPhase.LoadingHostSave && !cg.InGame, 10);
-        int firstId = c.LocalId;
+        int wc = c.WelcomeCount;
         cur.Drop();                    // the client's link goes while its game is in the loading screen of the host's save
         step(8, false);                // the host is held up (a hitch, a slow link): the load ends before the reconnect's Welcome
         bool outBeforeWelcome = cg.InGame && c.Rejoining && !c.Welcomed;
-        bool back = until(() => c.Welcomed && c.LocalId != firstId, 10);
+        bool back = until(() => c.Welcomed && c.WelcomeCount > wc, 10);
         step(30, true);
         check(joined && loading && outBeforeWelcome && back, tag + "set up: joined, loading the host's save, back in the game before the Welcome, then let in again ("
             + joined + ", " + loading + ", " + outBeforeWelcome + ", " + back + ")");
