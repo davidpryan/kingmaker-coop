@@ -316,6 +316,14 @@ namespace KingmakerCoop
             Hook(harmony, "story party screen (a joined copy would pick its own party)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowPartySelection), "RunAction", new Type[0], "PartyselPrefix");
         }
 
+        static void InstallDlgactorHooks(HarmonyInstance harmony)
+        {
+            // Risk walkthrough-middle 7 (switch "dlgactor"), checked in 2.1.7b: public UnitEntityData CharacterSelection.SelectUnit(
+            // BlueprintAnswer answer, UnitEntityData manualSelection, bool forceManual). The host notes a Random answer's draw; a
+            // joined copy playing the host's answer returns the host's unit.
+            Hook(harmony, "random speakers of conversation answers (each copy would pick its own)", typeof(Kingmaker.DialogSystem.CharacterSelection), "SelectUnit", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData), typeof(bool) }, "DlgactorSelectPrefix", false, "DlgactorSelectPostfix");
+        }
+
         static void InstallZonesyncHooks(HarmonyInstance harmony)
         {
             // Switch "zonehost" (src/Zonesync.cs), checked in the 2.1.7b IL: private void ScriptZone.AddUnit(UnitEntityData unit)
@@ -324,6 +332,10 @@ namespace KingmakerCoop
             Type zone = typeof(Kingmaker.View.MapObjects.SriptZones.ScriptZone);
             Hook(harmony, "script zone entered (each copy will decide from its own positions)", zone, "AddUnit", new[] { typeof(UnitEntityData) }, "ZoneAddPrefix");
             Hook(harmony, "script zone left (each copy will decide from its own positions)", zone, "RemoveUnit", new[] { typeof(UnitEntityData) }, "ZoneRemovePrefix");
+            // Review 2026-12-08: the zone's own TriggerConditions are checked once, on the host, and the joined copy runs the
+            // actions by the host's verdict (private void OnUnitEnter/OnUnitExit(UnitEntityData), 2.1.7b IL).
+            Hook(harmony, "script zone actions (each copy will check the zone's conditions against its own state)", zone, "OnUnitEnter", new[] { typeof(UnitEntityData) }, "ZoneEnterActionsPrefix");
+            Hook(harmony, "script zone actions (each copy will check the zone's conditions against its own state)", zone, "OnUnitExit", new[] { typeof(UnitEntityData) }, "ZoneExitActionsPrefix");
         }
 
         static void InstallHealthtrigHooks(HarmonyInstance harmony)
@@ -350,6 +362,7 @@ namespace KingmakerCoop
         /// </summary>
         static void InstallAreadecideHooks(HarmonyInstance harmony)
         {
+            Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
         }
 
@@ -860,6 +873,7 @@ namespace KingmakerCoop
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
+            Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
@@ -3012,6 +3026,17 @@ namespace KingmakerCoop
             try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
         }
 
+        // Switch "dlgactor". Real parameter names: answer, manualSelection, forceManual. False returns the host's unit; any failure lets the game draw.
+        static bool DlgactorSelectPrefix(Kingmaker.DialogSystem.CharacterSelection __instance, Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, ref UnitEntityData __result)
+        {
+            try { return GameBridge.DlgactorBefore(__instance, answer, ref __result); } catch (Exception) { return true; }
+        }
+
+        static void DlgactorSelectPostfix(Kingmaker.DialogSystem.CharacterSelection __instance, UnitEntityData __result)
+        {
+            try { GameBridge.DlgactorAfter(__instance, __result); } catch (Exception) { }
+        }
+
         // Switch "zonehost". Real parameter name on both: unit. False skips a joined copy's own enter or exit.
         static bool ZoneAddPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
         {
@@ -3023,9 +3048,29 @@ namespace KingmakerCoop
             try { return GameBridge.ZoneBefore(__instance, unit, false); } catch (Exception) { return true; }
         }
 
+        static bool ZoneEnterActionsPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData triggeringUnit)   // the original's own parameter name (Harmony binds by name)
+        {
+            try { return GameBridge.ZoneActionsBefore(__instance, triggeringUnit, true); } catch (Exception) { return true; }
+        }
+
+        static bool ZoneExitActionsPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData triggeringUnit)   // the original's own parameter name (Harmony binds by name)
+        {
+            try { return GameBridge.ZoneActionsBefore(__instance, triggeringUnit, false); } catch (Exception) { return true; }
+        }
+
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
             try { GameBridge.HealthtrigListRuns(__instance); } catch (Exception) { }
+        }
+
+        static void SrCheckPrefix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SrCheckBefore(__instance); } catch (Exception) { }
+        }
+
+        static void SrCheckPostfix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SrCheckAfter(__instance); } catch (Exception) { }
         }
 
         // Part "areahost" (#368). Real parameter name: TryOvercomeSpellResistance(UnitEntityData unit). Harmony 2 runs this
