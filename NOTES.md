@@ -605,3 +605,17 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
   (`CheatsCutscenes.StopCutscenes`), not by a key or button. The skippable things are the rest camp's phase skip
   (`RestController.SkipPhase`, `IRestCampUIHandler.HandleSkipPhase`), the kingdom's skip-day and dialogue lines. So design 5.2's
   unanimous cutscene skip has nothing to hook; not built. GUESSED: none of the DLC areas adds a skip (not read: blueprint data).
+
+## Observed on the Windows PC on 2026-12-08 (camp-camouflage, PR 685; two copies)
+
+- Host `leader.Commands.Run(new UnitInteractWithObject(fire))` on a `RestInteraction` threw `NullReferenceException` in
+  `UnitInteractWithObject.get_TargetObject` (from `Init`), at once and on every later try (PR 716 run, 2026-12-08), with
+  the fire's `MapObjectView.Data` set. Cause (IL): `RestInteraction` is a Direct interaction, and the
+  `UnitInteractWithObject(InteractionComponent)` constructor logs "map object doesn't support Approach interaction" and
+  returns before setting `Interaction` for anything but `InteractionType` 1 (Approach); `get_TargetObject` then reads
+  `null.MapObject`. The same order was in `ApplyCampAsk`, so a joined player's camp request never walked the leader
+  (the 2026-12-02 "paused" reading of it was wrong). The game's own path: `InteractionComponent.Interact(user)` (public)
+  -> `RestInteraction.OnInteract` -> a `UnitApproachCamp` group order. Both now call `Interact`; not yet run.
+- `CampingState` builders differ between copies after the bot's `camp-role` on the host (host "Valerie", client none).
+  Expected: camp jobs are set only in the host's camp screen and reach the others with the save at every camp's end
+  (`AfterRestStop` -> handoff). Not yet seen agreeing after a camp in a run.
