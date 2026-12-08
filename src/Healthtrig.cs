@@ -19,6 +19,9 @@ namespace KingmakerCoop
     {
         public const string Topic = "trigger.fired";
         public const string Unit = "unit", EvaluatedUnit = "evunit", DamageType = "dmgtype", MapObject = "mapobj";
+        /// <summary>Game data scan row 11 (switch "itemtrig", src/Itemtrig.cs): an ItemTrigger's OnAddActions / OnRemoveActions
+        /// ran on the host. They use this channel and these lines; only the game part differs.</summary>
+        public const string ItemAdd = "itemadd", ItemRemove = "itemrem";
 
         public struct Fired
         {
@@ -26,7 +29,10 @@ namespace KingmakerCoop
             public int Index;
         }
 
-        public static bool KnownKind(string kind) { return kind == Unit || kind == EvaluatedUnit || kind == DamageType || kind == MapObject; }
+        public static bool KnownKind(string kind) { return kind == Unit || kind == EvaluatedUnit || kind == DamageType || kind == MapObject || IsItem(kind); }
+
+        /// <summary>An ItemTrigger's firing (src/Itemtrig.cs), not a health or damage trigger.</summary>
+        public static bool IsItem(string kind) { return kind == ItemAdd || kind == ItemRemove; }
 
         /// <summary>The game's class name for a kind (for the log).</summary>
         public static string ClassOf(string kind)
@@ -37,6 +43,8 @@ namespace KingmakerCoop
                 case EvaluatedUnit: return "EvaluatedUnitHealthTrigger";
                 case DamageType: return "DamageTypeTrigger";
                 case MapObject: return "DamageToMapObjectTrigger";
+                case ItemAdd: return "ItemTrigger (item added)";
+                case ItemRemove: return "ItemTrigger (item removed)";
                 default: return "?";
             }
         }

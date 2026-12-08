@@ -1,0 +1,24 @@
+# Scenario: random-ally-arrival - a random branch (an ally "joins at random", risk #28 of docs/risks/walkthrough-late.md) is the host's pick,
+#   and both copies end with the same units and the same flags (switch "scriptrolls" makes the pick; the joined copy follows).
+# features: scriptrolls
+# Needs: a save in the Ravaged Capital (A Dangerous Apology, chapter 6) for the real ally arrival; the steps below also pass on
+#   any save and then only prove the random pick and the unit/flag match (no Ravaged Capital fixture exists; the arrival of
+#   Armag/Dugath/Jamandi/Surtova/Darven is by eye: both copies must list the same ally in the units listed by `onesided`).
+#   Never run in the game (written 2026-12-07).
+# Passing: every step PASS: the client's picks are the host's (`expect-same picks`), "script-rolls" on the client shows "own 0",
+#   and the state check ends in step. In the Ravaged Capital, after the host's arrival, `C onesided expect 0` must hold (the same allies).
+H feature scriptrolls on
+C feature scriptrolls on
+H pause
+wait 1
+H script-pick 20
+retry 10 C script-ready pick 20
+C script-pick 20
+expect-same picks
+H script-rolls
+C script-rolls
+wait 10
+expect-instep 30
+C onesided expect 0
+always H feature scriptrolls off
+always C feature scriptrolls off

@@ -217,6 +217,14 @@ controller class at a time (buffs next). Rejects lockstep and a JSON-patch repli
 `authority-drop` scenario. Also asks the next game run for the never-run `rng-check` and `statehash-expect-same` data.
 Nothing ran in the game. Tests: whole suite 5676 ok, 0 failed (cloud, offset 7000). `docs/generated/codemap.md` was already out of date on main; left for a regen PR.
 
+## 2026-12-07 — roundsave: the host's character attacks the held kobold so a combat round runs
+
+Run E and F: Hold Person landed on the spawned kobold but the joined copy never logged "a per-round saving throw ... left to the host" (0
+conditions). GUESSED cause: no combat round ever ran (a held kobold does not fight, the party does not start one), and the condition's round save
+only runs in a round. `tests/scenarios/roundsave.txt` now has `H attack {hosts}` (the bot's existing UnitAttack at the nearest living enemy) before the
+wait, and `always H clear-enemies 40` before the cleanup. Scenario only, no code; not run in the game, so whether it makes the line appear is open.
+Tests: whole suite 6083 ok, 0 failed (tools/test-quiet.sh, cloud).
+
 ## 2026-12-07 — run F failures (main fa44fbe): cutscene baseline, state-hash DeathTime, scenario hygiene; dialog-check-decide traced to summon-owner
 
 Read `runs/runF`. Passing now: buffparams, confusion, stealth, party-ai-p2, book-event, interchapter.

@@ -275,11 +275,13 @@ namespace KingmakerCoop
                 SetArea(areaNow);
                 return steps;
             }
+            for (int i = _host.Count - 1; i >= 0; i--)
+                if (known != null && known(_host[i].Id)) { Known++; _host.RemoveAt(i); }
+            if (Closest) PairClosest(steps);
             for (int i = 0; i < _host.Count; )
             {
                 Entry h = _host[i];
-                if (known != null && known(h.Id)) { Known++; _host.RemoveAt(i); continue; }
-                Entry mine = Nearest(_local, h);
+                Entry mine = Closest ? null : Nearest(_local, h);
                 if (mine != null)
                 {
                     steps.Add(new ScriptStep { Kind = Pair, HostId = h.Id, LocalId = mine.Id, Blueprint = h.Blueprint, Via = h.Via, X = h.X, Y = h.Y, Z = h.Z });
@@ -308,6 +310,30 @@ namespace KingmakerCoop
             }
             if (paced) PacedFrames++;
             return steps;
+        }
+
+        /// <summary>Switch "pairclosest" (src/Pairing.cs): pair the closest host and local units of a kind first, not
+        /// each host unit in turn with its nearest. The game part sets it each frame; true unless told otherwise.</summary>
+        public bool Closest = true;
+
+        static Pairing.Spot SpotOf(Entry e) { return new Pairing.Spot(e.Id, e.Blueprint, e.X, e.Y, e.Z); }
+
+        /// <summary>Pairs every host unit that has a local twin, closest pairs first (Pairing.Pair), and removes them.</summary>
+        void PairClosest(List<ScriptStep> steps)
+        {
+            if (_host.Count == 0 || _local.Count == 0) return;
+            var hs = new List<Pairing.Spot>(); foreach (Entry e in _host) hs.Add(SpotOf(e));
+            var ls = new List<Pairing.Spot>(); foreach (Entry e in _local) ls.Add(SpotOf(e));
+            List<Pairing.Match> pairs = Pairing.Pair(hs, ls, PairRadius, true);
+            if (pairs.Count == 0) return;
+            var hostGone = new HashSet<Entry>(); var localGone = new HashSet<Entry>();
+            foreach (Pairing.Match m in pairs)
+            {
+                Entry h = _host[m.Host], mine = _local[m.Local];
+                steps.Add(new ScriptStep { Kind = Pair, HostId = h.Id, LocalId = mine.Id, Blueprint = h.Blueprint, Via = h.Via, X = h.X, Y = h.Y, Z = h.Z });
+                Paired++; hostGone.Add(h); localGone.Add(mine);
+            }
+            _host.RemoveAll(hostGone.Contains); _local.RemoveAll(localGone.Contains);
         }
 
         /// <summary>The counts for the log and the bot.</summary>
