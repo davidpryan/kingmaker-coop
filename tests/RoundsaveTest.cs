@@ -31,6 +31,10 @@ static class RoundsaveTest {
         var P = Roundsave.Kind.PoisonStat;
         Check(L(true, true, true, P, true, true, true) && !L(true, true, true, P, true, false, true) && !L(false, true, true, P, true, true, true) && !L(true, true, false, P, true, true, true),
             "poison or disease: left to the host only on a joined copy whose buffs are carried, switch on");
+        Check(Roundsave.WhyKept(true, true, true, S, true, true, true) == "", "WhyKept: empty when the save is left to the host");
+        Check(Roundsave.WhyKept(true, true, true, S, true, false, true).Contains("did not carry this unit's buffs"), "WhyKept names an uncovered unit");
+        Check(Roundsave.WhyKept(true, true, false, S, true, true, true).Contains("off") && Roundsave.WhyKept(false, true, true, S, true, true, true).Contains("not a joined"), "WhyKept names the switch and the host");
+        Check(Roundsave.WhyKept(true, true, true, D, false, true, false).Contains("did not name"), "WhyKept names a save-or-die unit no correction named");
     }
 
     static void Cover()

@@ -1,0 +1,28 @@
+# Scenario: build-ch4 - BUILDS a fixture, tests nothing: from the early save it founds a kingdom, sets the story state
+#   below with the fixture-set shortcuts (src/Fixtureedit.cs), and writes the save "Coop fixture ch4-synth" in the HOST test
+#   copy's save folder. Later scenarios ask for it with "# fixture: ch4-synth chapter 4".
+# synthetic: chapter 4, game day 560, kingdom founded by the shortcut, kingdom day = game day - start day. Chapter 4 is reached at about this day on a normal run [guess]; the throne room needs the kingdom's crown too, which this does not set.
+#   No area script, cutscene or dialog ran for any of it: the fixture is STATE ONLY and the numbers are guesses
+#   (docs/fixtures/BUILDING.md). A difference seen only on it must be checked against a real save before it is called
+#   a co-op bug.
+# Needs: the early test save loaded by both copies, nothing else; run it alone, ahead of the scenarios that use the
+#   fixture. Run it on a TEST copy only (never the real install). The fixture is never committed (saves are git-ignored).
+# Passing: every step PASS; "fixture-state" shows the chapter and day above; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+H fixture-state
+H fixture-set chapter 4
+H fixture-set day 560
+wait 10
+H fixture-set kingdom-sync-day
+H fixture-state
+retry 30 H fixture-save ch4-synth
+wait 25
+H fixture-list
+always H backup-load beforebuild
+always wait 45

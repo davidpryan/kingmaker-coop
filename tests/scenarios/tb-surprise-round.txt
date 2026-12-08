@@ -1,0 +1,50 @@
+# Scenario: tb-surprise-round (risk walkthrough-early item 20) - turn-based combat's surprise round (2.1.5d, 2.1.7 fixes: pre-battle
+#   commands, characters losing turns in it, enemies not using all actions): the host's party is given an attack order before the
+#   fight starts (a pre-battle command) as an ambush begins with turn-based mode on, and both copies agree on whether a surprise round
+#   was decided, on who acted in it and on the first turn order. The initiative roll itself is the combat dice thread's job.
+# features: turns, tbhost
+# Needs: any save, party of two or more, out of combat, in an area where the host can spawn an enemy; both copies joined; turn-based
+#   mode is switched on and put back by the scenario. Best on a Ch1 save with an ambush to start (the bot's own "spawn enemy" is the
+#   ambush here: a story ambush is not started by the bot). NO FIXTURE.
+# Not part of "all". Never run in the game (written 2026-12-07 against the fake game). If no surprise round is decided ("surprise
+#   round no" on both) the scenario still passes: the check is that both copies say the same.
+# Passing: every step PASS; "tbm-state" names the same surprise round (yes/no) on both copies; "tb-state" the same order; both in step.
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H tb-set on
+C tb-set on
+wait 3
+H unpause
+H spawn enemy near {hosts} dist 7 hp 30
+wait 2
+H attack {hosts}
+H unpause
+retry 20 H spawn-check
+retry 20 C spawn-check
+C attack {mine}
+wait 8
+H tb-state
+C tb-state
+expect-same order 3
+H tbm-state
+C tbm-state
+expect-same surprise 2
+H tb-end-mine
+C tb-end-mine
+wait 4
+H tb-state
+C tb-state
+expect-same order 3
+H tbm-state
+C tbm-state
+expect-same surprise 2
+expect-instep 30
+H kill-enemy {hosts} if-any
+wait 5
+expect-instep 30
+always H tb-set restore
+always C tb-set restore
+always H assign {mine} {mine.owner}
+always H cleanup
