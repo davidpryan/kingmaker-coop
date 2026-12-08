@@ -1598,7 +1598,7 @@ namespace KingmakerCoop
             {
                 int named = _session.StandinWanted;
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("While you are away (Esc menu, a window) or gone, your characters are played by:", GUILayout.Width(460));
+                GUILayout.Label("While you are in the Esc menu or the kingdom screens, or gone, your characters are played by:", GUILayout.Width(460));
                 if (GUILayout.Button(named < 0 ? "the host" : _session.PlayerName(named), GUILayout.Width(200)))
                 {
                     int next = NextPlayer(named < 0 ? Session.HostId : named);

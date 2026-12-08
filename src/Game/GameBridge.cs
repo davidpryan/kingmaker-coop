@@ -1816,7 +1816,7 @@ namespace KingmakerCoop
         public void OnDialogStop()
         {
             _announcedDialog = null;
-            DlgspeakerEnd();   // thread "dlgspeaker"
+            DlgspeakerEnd(Dialogs.Dialog != null ? Dialogs.Dialog.AssetGuid : "");   // thread "dlgspeaker"
             _dlgcrossGate.Forget();   // thread "dlgcross" (#148): the next conversation's first click is always sent
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
             Session.SendGame("dialog.end", new Dictionary<string, string>());

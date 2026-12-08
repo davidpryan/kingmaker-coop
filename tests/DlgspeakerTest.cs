@@ -14,7 +14,7 @@ static class DlgspeakerTest
     public static int Run()
     {
         failed = 0;
-        try { Speaker(); Answers(); Suggestions(); Handing(); Away(); View(); Lines(); }
+        try { Speaker(); Chain(); Answers(); Suggestions(); Handing(); Away(); View(); Lines(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "DLGSPEAKER PASSED" : "DLGSPEAKER " + failed + " FAILED");
         return failed;
@@ -30,6 +30,22 @@ static class DlgspeakerTest
         Check(d.Begin("dlg-1", Bo, H) == Bo && d.Open && d.Dialog == "dlg-1" && d.LastWhy == DialogSpeaker.WhyStarted, "begin: Bo started it");
         d.End();
         Check(!d.Open && d.Dialog == "", "end: closed");
+    }
+
+    static void Chain()
+    {
+        var d = new DialogSpeaker();
+        d.Begin("a", Ann, H, 10);
+        d.End(20);
+        Check(d.Begin("b", -1, H, 21) == Ann && d.LastWhy == DialogSpeaker.WhyChained, "chain: a script's next conversation 1 s later keeps Ann");
+        d.End(30);
+        Check(d.Begin("c", -1, H, 30 + DialogSpeaker.ChainSeconds + 0.5) == H, "chain: later than " + DialogSpeaker.ChainSeconds + " s it is the host's");
+        d.End(40);
+        Check(d.Begin("d", Bo, H, 41) == Bo, "chain: a party initiator always wins");
+        d.End(50);
+        Check(d.Begin("e", -1, H, 50.5, p => p != Bo) == H, "chain: not to a speaker who is no longer present");
+        d.End();
+        Check(d.Begin("f", -1, H, 0) == H, "chain: after a session end nothing is kept");
     }
 
     static void Answers()
@@ -102,6 +118,11 @@ static class DlgspeakerTest
         Check(v.SuggestionsHeard == 1 && v.WindowLine(Ann).Contains("Bo suggests 'Yes'"), "view: the newest suggestion in the window (" + v.WindowLine(Ann) + ")");
         v.End();
         Check(v.Speaker == -1 && v.WindowLine(Ann) == "", "view: end clears it");
+        v.OnSpeaker(DialogSpeaker.SpeakerMessage(Bo, "Bo", DialogSpeaker.WhyStarted, "dlg-2"));
+        v.Closed("dlg-1");
+        Check(v.Speaker == Bo && v.Dialog == "dlg-2", "view: closing the previous conversation late keeps the next one's speaker");
+        v.Closed("dlg-2");
+        Check(v.Speaker == -1, "view: closing that conversation forgets it");
         Check(DialogSpeaker.Id(new Dictionary<string, string> { { "s", "x" } }, "s") == -1 && DialogSpeaker.Id(null, "s") == -1 && DialogSpeaker.Id(DialogSpeaker.SpeakerMessage(3, "", ""), "s") == 3, "ids: read safely");
     }
 

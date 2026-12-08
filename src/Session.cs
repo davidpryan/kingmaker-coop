@@ -849,7 +849,7 @@ namespace KingmakerCoop
                 bool away = connected && _standins.AwayLongEnough(owner, Standin.Away(PlayerActivity(owner)), _now);
                 if (!connected) _standins.Back(owner);
                 int named = _standins.NamedFor(owner);
-                bool namedPresent = named >= 0 && Players.Any(p => p.Id == named) && !Standin.Away(PlayerActivity(named));
+                bool namedPresent = named >= 0 && Players.Any(p => p.Id == named) && !_standins.AwayLongEnough(named, Standin.Away(PlayerActivity(named)), _now);   // the same 5 s grace: no flapping when the stand-in opens the menu briefly
                 int who = Standin.Who(owner, connected && !away, named, namedPresent, HostId);
                 StandinApply(owner, connected, who);
             }
@@ -4340,6 +4340,8 @@ namespace KingmakerCoop
 
         /// <summary>Host: the area this player last reported (Hello, then each keep-alive), or null if none yet.</summary>
         public string PlayerArea(int playerId) { string area; return _playerArea.TryGetValue(playerId, out area) ? area : null; }
+        /// <summary>Host: false only when the player reported an area and it is not the host's (as the order check reads it).</summary>
+        public bool PlayerInHostArea(int playerId) { string area; return !_game.InGame || !_playerArea.TryGetValue(playerId, out area) || area == (_game.AreaId ?? ""); }
 
         void NotePlayerArea(int playerId, Dictionary<string, string> v)
         {
@@ -10835,7 +10837,7 @@ namespace KingmakerCoop
             F(AutoBackup, "Back up the host's game before risky moments", "host", "the host's game makes its own saves named 'Coop auto backup ...' (not 'Coop sync', so the sync tidy-up leaves them) when the chapter changes, the party enters a boss area, the kingdom day is two days before a game-over day, and every ten minutes, at the first quiet moment; the newest backup is kept when a conversation or cutscene begins; the newest 3 rolling and 6 other backups are kept; the mod window's 'Restore last backup for everyone' loads the newest on the host and hands it to every connected player through the save handoff; off: no automatic backups, no restore button"),
             F(EnterNow, "Host's summons appear while paused", "client", "a unit the host's game made (a summon) is added to your area at once when your game is paused; off: the game adds it when unpaused, and until then it cannot be seen or targeted"),
             F(DlgSpeaker, "The player who starts a conversation answers", "host", "in a conversation, only the player who controls the character that started it (the host for book events and story conversations with no party member) picks the answers; another player's click on an answer is shown to everyone as 'X suggests ...' and runs nothing; 'continue' and 'exit' work for anyone; the mod window can hand the conversation to another player, and a speaker who is away or gone for 10 s hands it to the host; off: whoever clicks first answers, as before; never run in the game yet"),
-            F(Standin, "A player of your choice plays your characters while you are away", "host", "a joined player can name another joined player in the mod window; while the first is away for 5 s (Esc menu, a full-screen window, the game in the background) or gone, the named player controls their characters, and control comes back the moment they are present again; with nobody named, or the named player away or gone too, the host plays them as before; needs 'Every copy knows whose characters are whose' (entitytable); off: the host always plays an away player's characters; never run in the game yet"),
+            F(Standin, "A player of your choice plays your characters while you are away", "host", "a joined player can name another joined player in the mod window; while the first is in the Esc menu or the kingdom screens for 5 s, or gone (not their own inventory, character sheet or other windows, and not the game in the background), the named player controls their characters, and control comes back the moment they are present again; with nobody named, or the named player away or gone too, the host plays them as before; needs 'Every copy knows whose characters are whose' (entitytable); off: the host always plays an away player's characters; never run in the game yet"),
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
             F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
             F(TravelFollow, "Follow the host when it cannot save", "client", "when the host arrived in another area and its game has refused to save for 8 s, your copy changes area by itself and is corrected live until the host's save comes; off: you stay in the old area until the save comes"),

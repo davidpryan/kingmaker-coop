@@ -41,7 +41,8 @@ namespace KingmakerCoop
                 string id = HostId(d.Initiator);
                 if (Session.Party.Any(s => s.UnitId == id)) controller = Session.OwnerOf(id);
             }
-            int speaker = _dlgspeaker.Begin(d.Dialog.AssetGuid, controller, Session.HostId);
+            if (controller >= 0 && !DlgspeakerPresent(controller)) controller = -1;   // loading, elsewhere or in the menu: the host answers
+            int speaker = _dlgspeaker.Begin(d.Dialog.AssetGuid, controller, Session.HostId, Time.realtimeSinceStartup, DlgspeakerPresent);
             DlgspeakerTell(speaker);
         }
 
@@ -49,17 +50,31 @@ namespace KingmakerCoop
         {
             string name = Session.PlayerName(speaker);
             Log("Conversation: " + name + " picks the answers (" + _dlgspeaker.LastWhy + ")");
-            Session.SendGame("dialog.speaker", DialogSpeaker.SpeakerMessage(speaker, name, _dlgspeaker.LastWhy));
-            var v = DialogSpeaker.SpeakerMessage(speaker, name, _dlgspeaker.LastWhy);
+            var v = DialogSpeaker.SpeakerMessage(speaker, name, _dlgspeaker.LastWhy, _dlgspeaker.Dialog);
+            Session.SendGame("dialog.speaker", v);
             if (_dlgspeakerView.OnSpeaker(v) || _dlgspeaker.LastWhy != DialogSpeaker.WhyStarted)
                 FeedbackShow(DialogSpeaker.SpeakerLine(speaker, name, _dlgspeaker.LastWhy, Session.LocalId), ScreenLines.Notice, "dlgspeaker");
         }
 
-        /// <summary>Host, from OnDialogStop.</summary>
-        void DlgspeakerEnd()
+        /// <summary>From OnDialogStop (every copy; dialog: the conversation closing here) and when the rule is off.</summary>
+        void DlgspeakerEnd(string dialog)
         {
-            _dlgspeaker.End();
-            _dlgspeakerView.End();
+            if (_dlgspeaker.Open) _dlgspeaker.End(Time.realtimeSinceStartup);
+            if (Session != null && Session.Mode == SessionMode.Client) _dlgspeakerView.Closed(dialog);
+            else _dlgspeakerView.End();
+        }
+
+        /// <summary>
+        /// Host: can this player answer now? The host always; a joined player who is connected, not loading, in the
+        /// host's area and not in the Esc menu or the kingdom screens (Standin.Away).
+        /// </summary>
+        bool DlgspeakerPresent(int player)
+        {
+            if (player == Session.HostId) return true;
+            if (!Session.Players.Any(p => p.Id == player)) return false;
+            if (Standin.Away(Session.PlayerActivity(player))) return false;
+            if (PhaseRules.IsPlayerBusyLoading(Session.PlayerPhase(player))) return false;
+            return Session.PlayerInHostArea(player);
         }
 
         /// <summary>
@@ -150,7 +165,7 @@ namespace KingmakerCoop
         /// <summary>Host: hand the conversation from player "from" to player "to". Refuses a joined player in plain words.</summary>
         string DlgspeakerHand(int from, int to)
         {
-            string why = _dlgspeaker.HandTo(from, to, to == Session.HostId || Session.Players.Any(p => p.Id == to), Session.HostId);
+            string why = _dlgspeaker.HandTo(from, to, DlgspeakerPresent(to), Session.HostId);
             if (why != null)
             {
                 Log("Conversation: " + Session.PlayerName(from) + " could not hand it to " + Session.PlayerName(to) + ": " + why);
@@ -165,10 +180,10 @@ namespace KingmakerCoop
         void DlgspeakerTick()
         {
             if (!_dlgspeaker.Open || Session == null || Session.Mode != SessionMode.Host) return;
-            if (!DlgspeakerOn || Dialogs.Dialog == null) { DlgspeakerEnd(); return; }
+            if (!DlgspeakerOn || Dialogs.Dialog == null) { DlgspeakerEnd(""); return; }
             int s = _dlgspeaker.Speaker;
             bool connected = s == Session.HostId || Session.Players.Any(p => p.Id == s);
-            bool away = connected && s != Session.HostId && Standin.Away(Session.PlayerActivity(s));   // not the game in the background
+            bool away = connected && !DlgspeakerPresent(s);   // the menu, loading, another area; not the game in the background
             if (_dlgspeaker.Tick(Time.realtimeSinceStartup, connected, away, Session.HostId)) DlgspeakerTell(_dlgspeaker.Speaker);
         }
 
