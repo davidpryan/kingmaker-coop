@@ -11,6 +11,13 @@ namespace KingmakerCoop
             .Patches("LoottrigTakenPrefix", "LoottrigTakenPostfix", "LoottrigClosedPrefix", "LoottrigClosedPostfix");
     }
 
+    public static partial class Topicdrift
+    {
+        /// <summary>The joined copy's close goes to the host (src/Loottrig.cs).</summary>
+        static readonly TopicPart LoottrigTopics = new TopicPart("src/Loottrig.cs").Add(
+            T("loot.closed", TopicKind.Request));
+    }
+
     /// <summary>
     /// Scene scan High risk (docs/risks/scene-scan.md row 1, switch "loottrig"), free of game types. A loot container
     /// placed in a level (LootComponent) can carry two action lists of its own: m_ItemTakenTrigger runs when an item is
