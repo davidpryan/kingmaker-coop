@@ -13,17 +13,17 @@
 # Needs: the fixture above in the HOST test copy's save folder; three or more party members (else a random pick proves
 #   little); both copies joined. The conversation Dialogue_Raven_FirstTalk is opened out of its place ("dialog-open"; the
 #   others are Dialogue_Raven_SecondTalk, Dialogue_RavenVarnhold). Flags that may record a name given: RavenKnowsName,
-#   RavenSeen and the companions' <Name>NameRevealed flags [guess from the names]. IT CHANGES THE STORY STATE: "always"
+#   RavenSeen, RavenVisit_happened (no per-companion NameRevealed flag exists in the flag list). IT CHANGES THE STORY STATE: "always"
 #   loads the backup. Not part of "all". Never run in the game (written 2026-12-08).
 # Passing: every step PASS or SKIP; "acting" (the drawn speaker) the same on both copies; "C dlgactor" ok with 1 or more
-#   "from the host" and 0 "drawn here"; the raven's and the NameRevealed flags the same; both in step.
+#   "from the host" and 0 "drawn here"; the Raven* flags the same; both in step.
 H backup-save ravenname
 wait 15
 H pick mine 0
 H assign {mine} C
 wait 2
-H choice-print Raven|NameRevealed
-C choice-print Raven|NameRevealed
+H choice-print Raven
+C choice-print Raven
 expect-same flags
 H dialog-open Dialogue_Raven_FirstTalk ravenname
 wait 4
@@ -45,8 +45,8 @@ wait 4
 H end-dialog
 wait 4
 expect-instep 60
-H choice-print Raven|NameRevealed
-C choice-print Raven|NameRevealed
+H choice-print Raven
+C choice-print Raven
 expect-same flags
 always H end-dialog
 always H close-trade
