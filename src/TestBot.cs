@@ -1098,7 +1098,19 @@ namespace KingmakerCoop
         {
             { string feature = FeatureAction(w, session); if (feature != null) return feature; }   // thread "switches"
             { string parts = SavePartsAction(w, session); if (parts != null) return parts; }   // #25
-            if (w != null && w.Length > 0 && w[0] == "decisions") return "ok: " + session.DecisionsReport(w.Length > 1 ? w[1] : null);   // #433: the host decision channel's counters
+            if (w != null && w.Length > 0 && w[0] == "decisions")
+            {
+                // #433: the host decision channel's counters. "decisions <domain> noskip" (review 2026-12-08): fails when an
+                // item of that domain went as a skip (host: Skipped; joined copy: HostSkipped).
+                string report = session.DecisionsReport(w.Length > 1 ? w[1] : null);
+                if (w.Length > 2 && w[2] == "noskip")
+                {
+                    DecisionCounters c = session.Mode == SessionMode.Host ? session.DecideHost.Counters(w[1]) : session.DecideStore.Counters(w[1]);
+                    int skips = session.Mode == SessionMode.Host ? c.Skipped : c.HostSkipped;
+                    if (skips > 0) return "fail: " + skips + " " + w[1] + " item(s) went as skips (" + report + ")";
+                }
+                return "ok: " + report;
+            }
             { string turn = TurnAction(w, session); if (turn != null) return turn; }   // #396
             { string sw = BotSwitches.Action(w, session); if (sw != null) return sw; }   // diskroom, requestwait, partymemory (src/Botswitches.cs)
             if (w == null || w.Length == 0 || w[0] != "phase") return null;

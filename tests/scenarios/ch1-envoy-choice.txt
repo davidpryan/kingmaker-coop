@@ -1,0 +1,94 @@
+# Scenario: ch1-envoy-choice (risk walkthrough-early item 11 addendum: the end-of-chapter-1 envoy choice, Dovan, the cartloads)
+#   - Jamandi's three-way envoy choice (Kassil Aldori, Shandra Mervey or Lander) rewrites later chapters: the story flag
+#   "Envoy" keeps the pick as a value (1, 2 or 3; the area scripts test each value: CapitalThroneRoom_Stone,
+#   KamelandsSafariHuntingLodge, BrevoyBorderlandsOutdoor, where "Envoy is not 1" brings EvilLebedaComes, so 1 is very
+#   likely Lander [guess]), and the flags Displeasure_GeneralKassil / Displeasure_CounsilorShandra / Displeasure_RegentLander
+#   name the envoys passed over [guess from the names]. Joseph Sellemius's 500 cartloads (1 cartload = 1 BP) are the
+#   flag SellemiusDealFlag, the kingdom projects AcceptingSellemiusDeal / FixingSellemiusDeal and the kingdom buff
+#   SellemiusDebuff [names from the game's blueprint list; what sets them not read]. Dovan spared or killed: flag DovanFled
+#   (the TuskersRaiders area tests it), conversation Dialogue_AuchDovan, objective 12add4_AuchAndDovanAreNoLongerAThreat.
+#   Both players click different answers; the host's answer wins on both copies, and the flags and the kingdom's build
+#   points agree. ch1-stag-lord-choice (#635) talks to whoever is nearest; this one opens the named conversation.
+# fixture: ch1-envoy chapter 1
+# features: dlgdecide, dlgcross, dlgactor, kingdom
+# synthetic: no chapter-1 end save exists. Recipe (host, from the early save, then "H fixture-save ch1-envoy"): H backup-save
+#   envoybuild / H kingdom-found / H kingdom-setup / H fixture-set objective 12add4_AuchAndDovanAreNoLongerAThreat complete /
+#   H fixture-set flag DovanFled 1 (the "spared" side; leave it out for the "killed" side). State only: no Stag Lord fight, no
+#   Baronation scene ran (docs/fixtures/BUILDING.md). Without the fixture the scenario is SKIPPED.
+# Needs: the fixture above in the HOST test copy's save folder; both copies joined. The conversation is opened out of its
+#   place with "dialog-open" (new in src/Game/GameBridge.Dlgactor.cs); Dialogue_Jamandi_Official is the guess for the
+#   conversation that holds the envoy choice (Dialogue_JamandisDialog_Start and Dialogue_Sellemius are the other names;
+#   "H list-dialogs any Jamandi" lists them). Which answer index is which envoy is not known: the host takes 0, the client
+#   asks for 1. IT CHANGES THE STORY STATE: "always" loads the backup. Not part of "all".
+#   Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP; the same cue on both copies after each crossed click; "dlgcross-quiet" reports no
+#   refusal other than "the host had already answered this line"; flags (Envoy, Displeasure_*, Sellemius*, Dovan*) and the
+#   kingdom's build points the same on both copies at the end; both in step.
+H backup-save envoychoice
+wait 15
+H pick mine 0
+H assign {mine} C
+wait 2
+H choice-print Envoy|Displeasure|Sellemius|Dovan
+C choice-print Envoy|Displeasure|Sellemius|Dovan
+expect-same flags
+H kingdom-state
+C kingdom-state
+expect-same points
+H dialog-open Dialogue_Jamandi_Official envoychoice
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-mark
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-quiet
+H dlgcross-quiet
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 4
+expect-instep 60
+H choice-print Envoy|Displeasure|Sellemius|Dovan
+C choice-print Envoy|Displeasure|Sellemius|Dovan
+expect-same flags
+expect-same quests
+H kingdom-state
+C kingdom-state
+expect-same points
+H dialog-open Dialogue_Sellemius envoychoice
+wait 4
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 4
+expect-instep 60
+H choice-print Sellemius|Envoy
+C choice-print Sellemius|Envoy
+expect-same flags
+H kingdom-state
+C kingdom-state
+expect-same points
+H decisions dlgcheck
+C decisions dlgcheck
+always H end-dialog
+always H close-trade
+always C close-trade
+always H assign {mine} {mine.owner}
+always H backup-load envoychoice
+always wait 45
