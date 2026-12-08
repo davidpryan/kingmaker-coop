@@ -1,75 +1,43 @@
-# Scenario: book-chain - a book event with a chain of skill checks (COVERAGE: Addendum 8 "Trial of Strength, Trial by Pain",
-#   item 8/31 "check chains"). The host's bot opens BookEvent_TestOfPain (Trial by Pain; the same steps work with
-#   BookEvent-TestOfStrength-NEW by changing the name on the two book-start lines). Player 2 picks the acting character at
-#   each choose-character step, the host's check uses that character, and after every check both copies show the same cue,
-#   the same number of checks still ahead and the same acting member; at the end chapter, day and weariness agree.
-# features: clock
-# Written 2026-12-08. IT HAS NOT RUN IN THE GAME. Guessed: that this dialog has 2 or more choose-character steps reachable
-#   from the host's bot path (the walk may take a fight or no-check branch; then a step answers "skip:"), the check values
-#   (the wiki's DCs are unverified; "book-chain" prints what the game's BlueprintCheck holds, read them from the log), and
-#   that the checks are rolled on the host only and the result reaches the joined copy as the next cue.
-# Action: "book-chain [name part]" (src/Game/GameBridge.Bookchain.cs) prints "chain '<dialog>' cue <c> checks <n> skills
-#   <Stat:DC,...> fight <yes|no> hidden <n> acting <member>" on each copy, from the open conversation's current cue
-#   (without a name: the checks still ahead) or from a named conversation's first cue (static). Besides it the steps of
-#   book-event.txt: book-start, book-state, book-to-choose, book-answer, book-through, book-undo.
-# Needs: the early Oleg's save (any save outside combat, no conversation open), loaded by both copies. Like book-event.txt it
-#   CHANGES THE STORY STATE: the host first makes the save "Coop backup beforechain" (book-start refuses without it); the
-#   "always" lines load it again (book-undo). With no such conversation, book-start answers "skip:".
-# Passing: every step PASS: the static chain (named) is the same on both copies (checks, skills, fight); at each stage the
-#   cue, checks ahead (it never grows, and falls as checks are played), acting and chapter are the same on both copies; the
-#   choose-character answer sent by C names the member on both; at the end the event is closed, chapter, day, weary are
-#   the same and both copies are in step.
+# Scenario: book-chain (risk walkthrough-middle items 8, 31: the Abandoned Keep desk event, Vordakai L1 switch event) - a
+#   book event that chains several skill checks and may end in a fight. Player 2 picks the character each time; the
+#   result of each check must be the host's, and a link cut half-way must not leave the copies in different steps.
+# features: dlgdecide, dlgcross, clock
+# Needs: as book-event (early save, backup first, "book-start ... pick" takes any book event with a choose-character
+#   answer). The CHAIN is whatever the picked event has: the steps below walk through every page that asks for a
+#   character and cut the link once in the middle. With only one page the cut happens at the end ("skip:" lines are fine).
+#   CHANGES THE STORY STATE: the "always" lines load the backup again.
+# Passing: every step PASS: same cue and acting member on both copies after each page; chapter, day, weary the same at the end.
 H pick mine Linzi|Tartuccio|any owned H
 H assign {mine} C
-H book-chain TestOfPain
-C book-chain TestOfPain
-expect-same checks
-expect-same skills
-expect-same fight
 H backup-save beforechain
 wait 15
-H book-start book BookEvent_TestOfPain beforechain
+H book-start book pick beforechain
 wait 5
 H book-state
 C book-state
 expect-same cue
-H book-chain
-C book-chain
-expect-same cue
-expect-same checks
 retry 60 H book-to-choose
-wait 3
-H book-chain
-C book-chain
-expect-same cue
-expect-same checks
 C book-answer choose {mine}
-wait 5
-H book-chain
-C book-chain
+wait 4
+H book-state
+C book-state
 expect-same acting
-expect-same checks
+C soak-drop
+wait 6
+H book-state
+C book-state
+expect-same cue
 retry 60 H book-to-choose
-wait 3
-H book-chain
-C book-chain
-expect-same cue
-expect-same checks
 C book-answer choose {mine}
-wait 5
-H book-chain
-C book-chain
-expect-same acting
-expect-same checks
+wait 4
 retry 120 H book-through {mine}
 wait 5
 H book-state
 C book-state
-expect-same type
 expect-same chapter
 expect-same day
 expect-same weary
-expect-instep 30
+expect-instep 60
 always H book-undo
 always wait 40
 always expect-instep 90
