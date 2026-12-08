@@ -2554,6 +2554,7 @@ namespace KingmakerCoop
                 Arrivals++;
                 _playerKeys[player.Id] = identity;
                 PackNoteHello(player.Id, m);   // savepack: can this copy unpack?
+                try { _copyFacts[player.Id] = JoinerFacts(m); } catch (Exception) { }   // weak-spot sweep item 13: the report's README
                 if (m.RejoinOf > 0 && m.RejoinOf != player.Id) _rejoinedFrom[player.Id] = m.RejoinOf;   // a drop wait kept by id (DropWaitKey)
                 NoteSharedIdentity(player, identity);   // #390
                 _letInIdentities.Add(identity);   // #49: comes back without asking again this session
@@ -3650,6 +3651,63 @@ namespace KingmakerCoop
             try { return JoinCheck.MustChange(HostJoinFacts(), JoinerFacts(hello), Clean(hello.Text), AllowOtherModVersions); }
             catch (Exception ex) { _game.Log("Co-op: the join check failed: " + ex.Message); return new List<string>(); }
         }
+
+        readonly Dictionary<int, JoinFacts> _copyFacts = new Dictionary<int, JoinFacts>();   // host: what each player's Hello said (mod, build, OS)
+
+        /// <summary>
+        /// Weak-spot sweep item 13: one line for the report README about a copy: mod version, build, OS, game version and
+        /// how its must-match switches stand against the host's. "" when nothing is known. A joined copy knows only its own.
+        /// </summary>
+        public string CopyFactsLine(int playerId)
+        {
+            try
+            {
+                JoinFacts f = null;
+                bool me = Mode == SessionMode.Client ? playerId == LocalId : playerId == HostId;
+                if (me) f = HostJoinFacts(); else if (!_copyFacts.TryGetValue(playerId, out f)) f = null;
+                if (f == null) return "";
+                string sw = "";
+                if (Mode == SessionMode.Host && !me)
+                {
+                    string theirs;
+                    if (!_bothTheirs.TryGetValue(playerId, out theirs)) sw = "; must-match switches: not reported";
+                    else
+                    {
+                        List<KeyValuePair<string, bool>> d = FeatureSwitches.BothCopiesDiffer(BothSwitchesNow(), theirs);
+                        sw = d == null || d.Count == 0 ? "; must-match switches: same as the host's"
+                            : "; must-match switches differ from the host's: " + string.Join(", ", d.Select(x => FeatureSwitches.Shown(x.Key) + (x.Value ? " (host on)" : " (host off)")).ToArray());
+                    }
+                }
+                string os = JoinCheck.OsName(f.Os);
+                return "mod " + (string.IsNullOrEmpty(f.Mod) ? "unknown" : f.Mod) + ", build " + (string.IsNullOrEmpty(f.Build) ? "unknown" : f.Build)
+                    + ", " + (string.IsNullOrEmpty(os) ? "OS unknown" : os) + (string.IsNullOrEmpty(f.Game) ? "" : ", game " + f.Game) + sw;
+            }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>
+        /// Weak-spot sweep item 10: a wait that outlived its own limit (the rejoin hold, the host-save load wait, the
+        /// host's loading pause), as words, with how long it has lasted. "" when none. The playtest report makes a
+        /// "stall" report of it.
+        /// </summary>
+        public string StallNow(out double seconds)
+        {
+            seconds = 0;
+            try
+            {
+                if (_holdActive && _now - _holdStart > RejoinHoldSeconds + Playreport_StallSlack) { seconds = _now - _holdStart; return "rejoin hold"; }
+                if (_loadWaitTarget != null && _now - (_loadWaitUntil - LoadWaitForOwnSaveSeconds) > LoadWaitForOwnSaveSeconds + Playreport_StallSlack)
+                { seconds = _now - (_loadWaitUntil - LoadWaitForOwnSaveSeconds); return "waiting for this copy's own save before loading the host's"; }
+                if (Mode == SessionMode.Host && _loadPauseOwned && _loadEpisodeStart >= 0)
+                {
+                    double max = Loadpause.MaxSeconds(MaxLoadPauseSeconds, Loads.Scale(MaxLoadPauseSeconds), JoinedInGame());
+                    if (_now - _loadEpisodeStart > max + Playreport_StallSlack) { seconds = _now - _loadEpisodeStart; return "loading pause"; }
+                }
+            }
+            catch (Exception) { }
+            return "";
+        }
+        const double Playreport_StallSlack = 60;
 
         JoinFacts HostJoinFacts()
         {
