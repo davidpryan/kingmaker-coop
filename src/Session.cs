@@ -5470,10 +5470,9 @@ namespace KingmakerCoop
         void ExpireAwaitingReady()
         {
             if (_awaitingReady.Count == 0) return;
-            double limit = Loads.Scale(AwaitReadySeconds);
             foreach (int id in _awaitingReady.ToList())
             {
-                double since;
+                double limit = Loads.ScaleFor(AwaitReadySeconds, id), since;   // that player's own loads (C5)
                 if (!_awaitingSinceFor.TryGetValue(id, out since)) since = _lastHandoffAt;
                 if (_now - since <= limit) continue;
                 _awaitingReady.Remove(id); _awaitingSinceFor.Remove(id);
@@ -8119,7 +8118,7 @@ namespace KingmakerCoop
                     bool loading;
                     _connLoading.TryGetValue(kv.Key, out loading);
                     // While the host itself is loading, the others usually are too (an area change, a save handed out).
-                    double limit = loading || !inGame || _awaitingReady.Contains(kv.Value.Id) ? Loads.Scale(PlayerLostLoadingSeconds) : PlayerLostSeconds;   // #397
+                    double limit = loading || !inGame || _awaitingReady.Contains(kv.Value.Id) ? Loads.ScaleFor(PlayerLostLoadingSeconds, kv.Value.Id) : PlayerLostSeconds;   // #397, that player's own loads (C5)
                     DropSilenceCheck(kv.Key, kv.Value, _now - Math.Max(heard, _backInGameAt), loading || !inGame);   // switch "rejoinhold" (M7)
                     if (_now - Math.Max(heard, _backInGameAt) <= limit) continue;
                     _leaveSilent.Add(kv.Key);
