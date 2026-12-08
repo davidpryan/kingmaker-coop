@@ -995,6 +995,21 @@ class LaneRecorder : ITransport, ISendLanes
 }
 
 /// <summary>A fake Steam that also says how much it holds for sending (like SteamBackend's GetP2PSessionState).</summary>
+/// <summary>C7: records (time, connection, bulk) of what a LagTransport hands on.</summary>
+class ConnRecorder : ITransport, ISendLanes
+{
+    public Func<double> Clock;
+    public List<Tuple<double, int, bool, byte[]>> Out = new List<Tuple<double, int, bool, byte[]>>();
+    public int ConnectionCount { get { return 3; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { e = null; return false; }
+    public void Send(int connId, byte[] payload) { Out.Add(Tuple.Create(Clock(), connId, false, payload)); }
+    public void SendBulk(int connId, byte[] payload) { Out.Add(Tuple.Create(Clock(), connId, true, payload)); }
+    public long BulkBytesWaiting(int connId) { return 0; }
+    public void Disconnect(int connId) { }
+    public void Dispose() { }
+}
+
 class QueuedFakeSteam : FakeSteam, IP2PQueueInfo
 {
     public int Queued;
@@ -1071,6 +1086,7 @@ static class LanesTest
             Check(held.Count == 0, "held parts: cleared on leaving the area");
         }
         LinkChecks();
+        SharedUploadChecks();   // C7
         SaveUnderBandwidth(12120);
         SteamChecks();
         SteamOutboxCap();
@@ -1109,6 +1125,70 @@ static class LanesTest
         Check(Math.Abs(last - expected) < 0.2, "and take as long as the speed says (" + last.ToString("0.00") + " s, expected about " + expected.ToString("0.00") + ")");
         double l, j, p, up;
         Check(LagTransport.TryParseSettings("150 50 5 1024", out l, out j, out p, out up) && up == 1024 && LagTransport.TryParseSettings("150", out l, out j, out p, out up) && up == 0, "lag.txt may give an upload speed in KB/s as a fourth number");
+    }
+
+    /// <summary>
+    /// C7 (docs/risks/n-player-edge-cases.md): BytesPerSecond is per connection, so a host with three joiners had three
+    /// times its upload. SharedUploadBytesPerSecond is one budget for all links; SetLinkBytesPerSecond / SlowLinkOrdinal
+    /// make one link slow. Three 1 MB saves sent at once, 50 ms one way, polled every 10 ms.
+    /// </summary>
+    static void SharedUploadChecks()
+    {
+        const int MB = 1024 * 1024;
+        Func<Action<LagTransport>, int[], double[]> fanOut = (setUp, conns) =>
+        {
+            double now = 0;
+            var inner = new ConnRecorder { Clock = () => now };
+            var lag = new LagTransport(inner, 0.05, 0, 0, () => now, 5);
+            setUp(lag);
+            foreach (int c in conns) lag.SendBulk(c, new byte[MB]);
+            for (int i = 0; i < 1000 && inner.Out.Count(o => o.Item3) < conns.Length; i++) { now += 0.01; lag.Poll(); }
+            return conns.Select(c => { var got = inner.Out.FirstOrDefault(o => o.Item2 == c && o.Item3); return got == null ? -1 : got.Item1; }).ToArray();
+        };
+        Func<double[], string> show = a => string.Join(", ", a.Select(x => x.ToString("0.00")).ToArray());
+        int[] three = { 1, 2, 3 };
+
+        // the old per-connection speed, unchanged: every link has the whole 256 KB/s, so all three finish at ~4 s together
+        double[] old = fanOut(l => l.BytesPerSecond = 256 * 1024, three);
+        Check(old.All(t => Math.Abs(t - 4.05) < 0.1), "C7 per-connection upload as before: three 1 MB saves at 256 KB/s each arrive at ~4 s (" + show(old) + ")");
+
+        // one shared 1.2 MB/s upload: 3 MB take ~2.5 s in all, and the links take turns (none is done long before the others)
+        double[] shared = fanOut(l => l.SharedUploadBytesPerSecond = 1200 * 1024, three);
+        double sharedEnd = 3.0 * (MB + 4 * 32) / (1200 * 1024) + 0.05;
+        Check(shared.All(t => t > 0) && Math.Abs(shared.Max() - sharedEnd) < 0.1 && shared.Min() > sharedEnd - 0.2,
+            "C7 a shared 1.2 MB/s upload: the three saves share it and all arrive near " + sharedEnd.ToString("0.00") + " s, not at 1 MB / 1.2 MB/s each (" + show(shared) + ")");
+
+        // one slow link (250 KB/s) under the shared upload: it is done at ~4 s; the other two use what it leaves
+        double[] slow = fanOut(l => { l.SharedUploadBytesPerSecond = 1200 * 1024; l.SetLinkBytesPerSecond(2, 250 * 1024); }, three);
+        Check(slow.All(t => t > 0) && Math.Abs(slow[1] - (MB + 4 * 32) / (250.0 * 1024) - 0.05) < 0.15 && slow[0] < 2.6 && slow[2] < 2.6,
+            "C7 one joiner's link at 250 KB/s: its save arrives at ~4.1 s, the other two by 2.6 s (" + show(slow) + ")");
+
+        // a small priority message to an idle joiner waits at most about one slice of the shared upload behind the others' bulk
+        {
+            double now = 0;
+            var inner = new ConnRecorder { Clock = () => now };
+            var lag = new LagTransport(inner, 0.05, 0, 0, () => now, 5) { SharedUploadBytesPerSecond = 1200 * 1024 };
+            lag.SendBulk(1, new byte[4 * MB]); lag.SendBulk(2, new byte[4 * MB]);
+            for (int i = 0; i < 50; i++) { now += 0.01; lag.Poll(); }
+            lag.Send(3, new byte[] { 42 });
+            double at = now;
+            for (int i = 0; i < 100; i++) { now += 0.01; lag.Poll(); }
+            var small = inner.Out.FirstOrDefault(o => o.Item2 == 3);
+            double wait = small == null ? -1 : small.Item1 - at;
+            double slice = (Transport.SliceBytes + 4) / (1200.0 * 1024);
+            Check(small != null && wait <= 0.05 + 2 * slice + 0.02, "C7 a priority message to a third joiner is not stuck behind two others' bulk on the shared upload (" + wait.ToString("0.000") + " s)");
+        }
+
+        // the profile: the host's links share 1.2 MB/s and the second connection it sends to is the slow one
+        NetProfile home, bad;
+        bool named = NetProfile.TryGet("four-home", out home) & NetProfile.TryGet("bad-link", out bad);
+        var w = home.Wrap(new ConnRecorder { Clock = () => 0 }, () => 0, 3);
+        foreach (int c in new[] { 7, 4, 9 }) w.Send(c, new byte[] { 1 });
+        Check(named && Math.Abs(w.SharedUploadBytesPerSecond - 1200 * 1024) < 1e-6 && w.BytesPerSecond == 0 && w.LinkBytesPerSecond(4) == 250 * 1024 && w.LinkBytesPerSecond(7) == 0 && w.LinkBytesPerSecond(9) == 0,
+            "C7 four-home: 1.2 MB/s shared upload, the second joiner sent to (conn 4 here) at 250 KB/s, the others only shared (" + w.Describe() + ")");
+        var b = bad.Wrap(new ConnRecorder { Clock = () => 0 }, () => 0, 3);
+        Check(b.SharedUploadBytesPerSecond == 0 && b.SlowLinkOrdinal == 0 && b.BytesPerSecond == 256 * 1024 && !NetProfile.All.Any(p => p.Name == "four-home"),
+            "C7 the two-player profiles are unchanged (no shared upload, no slow link) and four-home is not in NetProfile.All");
     }
 
     /// <summary>A 5 MB save over TCP at 1 MB/s with 100 ms latency: a pause, an order and a conversation step sent during it are not held up.</summary>

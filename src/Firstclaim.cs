@@ -26,9 +26,17 @@ namespace KingmakerCoop
         public string Who { get; private set; } = "";
 
         /// <summary>Host: true if <paramref name="asker"/>'s choice <paramref name="key"/> must be refused (see Name, Who).</summary>
-        public bool Refuses(string key, int asker, double now)
+        public bool Refuses(string key, int asker, double now) { return Refuses(key, asker, now, null); }
+
+        /// <summary>Host: as above; with <paramref name="present"/>, a choice of a player who has left since does not
+        /// refuse the others in their name (dropasks: nobody is left to protect, and the line would name someone gone).</summary>
+        public bool Refuses(string key, int asker, double now, Func<int, bool> present)
         {
             if (_by < 0 || now - _at > HoldSeconds) return false;
+#if COOP_MUT
+            if (!Mut.On("firstclaim_gone_refuses"))   // twin: a gone player's claim still refuses the others
+#endif
+            if (present != null && !present(_by)) return false;
             return asker != _by && (key ?? "") != _key;
         }
 

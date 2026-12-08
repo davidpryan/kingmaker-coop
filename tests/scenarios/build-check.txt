@@ -1,0 +1,33 @@
+# Scenario: build-check (weak spots 6, 7 and 14 of 2026-12-08) - each party member's build (classes, base ability
+#   scores, skill ranks, features), temporary hit points, nonlethal damage, conditions, load and weariness are in the
+#   state check, report only (info.party.<who>.build.*, .temphp, .nonlethal, .cond, .carry, .weary, info.camp). It
+#   measures; nothing is corrected.
+# features: buildcheck
+# Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat; a party
+#   of two or more (one character is given to the joined player and back at the end).
+# Passing: every step PASS. The build, buffers, conditions and load of a member both copies loaded from the same save
+#   are the same (expect-same); the state check stays in step (report-only keys never count). What to read in the
+#   result file: the "build-print" lines of both copies side by side; the client's log has "State check note (report
+#   only, never reloads): info.party.<who>...: host=... here=..." lines for any that lasted two checks.
+H pick mine 0|any
+H assign {mine} C
+H pick other 1|any owned H
+wait 3
+H build-print {mine}
+C build-print {mine}
+expect-same cls
+expect-same stats
+expect-same skills
+expect-same feats
+expect-same temphp
+expect-same nonlethal
+expect-same cond
+expect-same carry
+H build-print {other}
+C build-print {other}
+expect-same cls
+expect-same feats
+expect-same cond
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H cleanup
