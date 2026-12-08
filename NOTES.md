@@ -611,6 +611,17 @@ Read with a small reflection dumper (method bodies as IL) from `/mnt/project-fil
   `AreaEffectsController.SpawnAttachedToTarget(context, blueprint, unit, duration)` calls `Spawn(context, blueprint, unit, duration, true)`.
 - Used by the area round pairing (src/Arearound.cs, switch "scriptrolls"). GUESSED: that `HandleRound` is the only caller of the `Round`
   lists; that `m_Target` is never replaced after an area is made.
+- Who is inside (read with monodis for #745): the execution process calls the private `UpdateUnits()` on every tick before the round
+  check. `UpdateUnits` asks every unit of `State.Units` (`State.AwakeUnits` when the blueprint has `IgnoreSleepingUnits`) through
+  `UpdateSingleUnit` -> `ShouldUnitBeInside` (in the game; awake if `IgnoreSleepingUnits`; alive or `AffectDead`; unless the shape is 3,
+  `Shape.Contains(position, corpulence)` and no line-of-sight obstacle from the view's point; not untargetable) and, for a unit not yet
+  inside, `TryOvercomeSpellResistance`. The bounds query in it (`Area.InteractiveObjectGrid.GetInBounds`) is for map objects, not units:
+  the older guess that only units in the shape's bounds are asked was wrong.
+- `AreaEffectsController` is registered for the game modes Default, Dialog and Rest only (`GameModesFactory.Register`, array
+  1, 3, 8), not Pause: while the game is paused no area ticks, so nobody enters or leaves and no round runs. A joined copy's new area,
+  held empty by "areafollow" until it is paired with the host's, stays empty through a pause that came before the pairing (the soak's
+  `info.areas ... in6` on the host, `in0` on every joined copy, after the host's auto-pause at the fight's start; #745). Not seen
+  directly in a run: the soak logs show the pause, the empty cloud and the host's buffs copied (+4), and no area note after the unpause.
 ## Read from the 2.1.7b IL on 2026-12-08 (group rules for 3-4 players, N-PLAYER P2; reflection on the DLL, not run)
 
 Read with System.Reflection (member lists, and call sites found by scanning method bodies for call tokens) from
