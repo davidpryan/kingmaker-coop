@@ -1,0 +1,165 @@
+<#
+Nightly run on the Windows test PC (docs/overnight.md). Meant to be started by Task Scheduler (register-task.ps1),
+also fine by hand. Steps: pull main into its own worktree, build with the real game dlls, run the game-free suite,
+start as many test copies as free memory allows (2 to 4), run the full scenario suite on that table, then a soak on
+the same table, and write a summary to <repo>\local\overnight\<date>\summary.md (copied to local\overnight\latest.md
+and latest.json). The summary is written whatever fails; its first line says GREEN, RED or SKIPPED.
+
+  overnight.ps1 [-Config path] [-DryRun] [-Force] [-NoGame]
+    -DryRun  read the config, check every path, say how many copies memory allows, do nothing else
+    -Force   run although a game process is already running (never use while a soak runs: it would be disturbed)
+    -NoGame  only pull, build and run the game-free suite
+
+It never touches the real game install or saves: only the test copies in the config. Not yet run on the PC.
+#>
+param(
+  [string]$Config = "D:\kingmaker-coop\local\overnight\config.json",
+  [switch]$DryRun, [switch]$Force, [switch]$NoGame
+)
+$ErrorActionPreference = "Continue"
+$cfg = Get-Content -Raw $Config | ConvertFrom-Json
+$stamp = Get-Date -Format "yyyy-MM-dd"
+$root = Join-Path $cfg.repo "local\overnight"
+$out = Join-Path $root $stamp
+$work = Join-Path $root "main-checkout"
+$script:started = @()
+$script:notes = New-Object System.Collections.ArrayList
+$script:red = New-Object System.Collections.ArrayList
+$script:sections = [ordered]@{}
+
+function Log($m) { $l = "{0} {1}" -f (Get-Date -Format "HH:mm:ss"), $m; Write-Host $l; if (Test-Path $out) { Add-Content (Join-Path $out "run.log") $l } }
+function Red($m) { [void]$script:red.Add($m); Log "RED: $m" }
+function Bash($cmd, $logName) {
+  # Runs a command line in Git Bash inside the worktree with Mono on PATH; returns the exit code; output to a log file.
+  $mono = ($cfg.monoBin -replace '\\', '/') -replace '^([A-Za-z]):', '/$1'
+  $w = ($work -replace '\\', '/') -replace '^([A-Za-z]):', '/$1'
+  $full = "export PATH=`"$mono`":`$PATH; cd `"$w`"; $cmd"
+  $lf = Join-Path $out $logName
+  & $cfg.bash -lc $full *> $lf
+  return $LASTEXITCODE
+}
+function FreeGB { [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1) }
+function CopiesWanted {
+  $n = [math]::Floor(((FreeGB) - $cfg.reserveGB) / $cfg.perCopyGB)
+  return [int][math]::Max($cfg.minCopies, [math]::Min([math]::Min($cfg.maxCopies, $cfg.copies.Count), $n))
+}
+function Write-Summary($verdict) {
+  $lines = New-Object System.Collections.ArrayList
+  [void]$lines.Add("$verdict overnight $stamp")
+  [void]$lines.Add("")
+  if ($script:red.Count) { [void]$lines.Add("Red flags:"); foreach ($r in $script:red) { [void]$lines.Add("- $r") }; [void]$lines.Add("") }
+  foreach ($k in $script:sections.Keys) { [void]$lines.Add("## $k"); [void]$lines.Add($script:sections[$k]); [void]$lines.Add("") }
+  if ($script:notes.Count) { [void]$lines.Add("Notes:"); foreach ($n in $script:notes) { [void]$lines.Add("- $n") } }
+  $text = ($lines -join "`r`n")
+  Set-Content -Path (Join-Path $out "summary.md") -Value $text -Encoding UTF8
+  Copy-Item (Join-Path $out "summary.md") (Join-Path $root "latest.md") -Force
+  $json = [ordered]@{ date = $stamp; verdict = $verdict; red = @($script:red); folder = $out } | ConvertTo-Json
+  Set-Content -Path (Join-Path $root "latest.json") -Value $json -Encoding UTF8
+}
+function Tail($path, $n) { if (Test-Path $path) { (Get-Content $path -Tail $n) -join "`r`n" } else { "(no $path)" } }
+
+function Wait-Result($pattern, $sinceTime, $timeoutMin) {
+  $end = (Get-Date).AddMinutes($timeoutMin)
+  while ((Get-Date) -lt $end) {
+    $f = Get-ChildItem $cfg.tableDir -Filter $pattern -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $sinceTime } | Sort-Object LastWriteTime | Select-Object -Last 1
+    if ($f) { Start-Sleep -Seconds 5; return $f.FullName }
+    Start-Sleep -Seconds 20
+  }
+  return $null
+}
+
+# --- checks -------------------------------------------------------------------------------------------------------
+$problems = @()
+foreach ($p in @($cfg.repo, $cfg.bash, $cfg.managed, $cfg.harmony, $cfg.umm, $cfg.tableDir)) { if (-not (Test-Path $p)) { $problems += "missing: $p" } }
+foreach ($c in $cfg.copies) { if (-not (Test-Path $c.modDir)) { $problems += "missing mod folder: $($c.modDir)" }; if (-not (Test-Path $c.exe)) { $problems += "missing exe: $($c.exe)" } }
+$want = CopiesWanted
+Write-Host ("free memory {0} GB -> {1} copies" -f (FreeGB), $want)
+if ($DryRun) { if ($problems) { $problems | ForEach-Object { Write-Host $_ }; exit 1 } else { Write-Host "dry run ok"; exit 0 } }
+
+New-Item -ItemType Directory -Force $out | Out-Null
+if ($problems) { $problems | ForEach-Object { Red $_ }; Write-Summary "RED"; exit 1 }
+$busy = Get-Process -Name $cfg.gameProcessName -ErrorAction SilentlyContinue
+if ($busy -and -not $Force -and -not $NoGame) {
+  [void]$script:notes.Add("A game process was already running ($($busy.Count)); this night's run was skipped so a running soak is not disturbed.")
+  Write-Summary "SKIPPED"; exit 0
+}
+
+try {
+  # --- pull and build ---------------------------------------------------------------------------------------------
+  Log "fetch main"
+  & git -C $cfg.repo fetch origin main 2>&1 | Out-Null
+  if (-not (Test-Path $work)) { & git -C $cfg.repo worktree add --detach $work origin/main 2>&1 | Out-Null }
+  else { & git -C $work checkout --detach origin/main 2>&1 | Out-Null }
+  $sha = (& git -C $work rev-parse --short HEAD).Trim()
+  $script:sections["Build"] = "main at $sha"
+  $regen = if ($cfg.skipRegen) { "COOP_SKIP_REGEN=1 " } else { "" }
+  $code = Bash "$regen tools/build-mcs.sh `"$($cfg.managed -replace '\\','/')`" `"$($cfg.harmony -replace '\\','/')`" `"$($cfg.umm -replace '\\','/')`"" "build.log"
+  $dll = Join-Path $work "bin\mcs\KingmakerCoop.dll"
+  if ($code -ne 0 -or -not (Test-Path $dll)) { Red "build failed (exit $code), main $sha"; $script:sections["Build"] += "`r`n" + (Tail (Join-Path $out "build.log") 15); Write-Summary "RED"; exit 1 }
+  $script:sections["Build"] += "`r`n" + (Tail (Join-Path $out "build.log") 4)
+
+  # --- game-free suite ---------------------------------------------------------------------------------------------
+  Log "game-free suite"
+  $code = Bash "tools/test-quiet.sh" "suite.log"
+  $script:sections["Game-free suite"] = Tail (Join-Path $out "suite.log") 12
+  if ($code -ne 0) { Red "game-free suite failed (exit $code)" }
+  if ($NoGame) { Write-Summary $(if ($script:red.Count) { "RED" } else { "GREEN" }); exit 0 }
+
+  # --- the table ---------------------------------------------------------------------------------------------------
+  $n = CopiesWanted
+  Log "table of $n copies (free memory $(FreeGB) GB)"
+  $copies = @($cfg.copies | Select-Object -First $n)
+  Remove-Item (Join-Path $cfg.tableDir "lag.txt") -ErrorAction SilentlyContinue
+  Set-Content (Join-Path $cfg.tableDir "table.txt") "size $n"
+  foreach ($c in $copies) {
+    Copy-Item $dll (Join-Path $c.modDir "KingmakerCoop.dll") -Force
+    Set-Content (Join-Path $c.modDir "autotest\enable.txt") "on" -ErrorAction SilentlyContinue
+  }
+  foreach ($c in $copies) {
+    $p = Start-Process -FilePath $c.exe -WorkingDirectory (Split-Path $c.exe) -PassThru
+    $script:started += $p.Id
+    Start-Sleep -Seconds 20
+  }
+  Log "copies started, waiting $($cfg.startupSeconds) s"
+  Start-Sleep -Seconds $cfg.startupSeconds
+  $script:sections["Table"] = "$n copies; main $sha"
+
+  # --- scenario suite ----------------------------------------------------------------------------------------------
+  $t0 = Get-Date
+  $id = "night" + (Get-Date -Format "MMddHHmm")
+  Set-Content (Join-Path $cfg.tableDir "run.txt") ("$id`ninclude all")
+  Log "scenario suite $id"
+  $res = Wait-Result "result-$id.txt" $t0.AddSeconds(-5) $cfg.suiteTimeoutMinutes
+  if (-not $res) { Red "scenario suite: no result within $($cfg.suiteTimeoutMinutes) min"; $script:sections["Scenario suite"] = "no result" }
+  else {
+    $copyTo = Join-Path $out (Split-Path $res -Leaf); Copy-Item $res $copyTo -Force
+    $sumFile = Join-Path $out "scenario-summary.txt"
+    $old = Get-ChildItem $root -Recurse -Filter "result-night*.txt" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $copyTo } | Sort-Object LastWriteTime | Select-Object -Last 1
+    $oldArg = if ($old) { "--old `"$($old.FullName -replace '\\','/')`"" } else { "" }
+    $code = Bash "tools/gamerun.sh summary `"$($copyTo -replace '\\','/')`" $oldArg" "scenario-summary.txt"
+    $script:sections["Scenario suite"] = (Tail $sumFile 40)
+    if ($code -ne 0) { Red "scenario suite has failed steps or regressions (see summary)" }
+  }
+
+  # --- soak --------------------------------------------------------------------------------------------------------
+  $t1 = Get-Date
+  Set-Content (Join-Path $cfg.tableDir "run.txt") "soak: $($cfg.soakMinutes) $($cfg.soakOptions)"
+  Log "soak of $($cfg.soakMinutes) min"
+  $res = Wait-Result "result-soak-*.txt" $t1.AddSeconds(-5) ($cfg.soakMinutes + 45)
+  if (-not $res) { Red "soak: no result within $($cfg.soakMinutes + 45) min"; $script:sections["Soak"] = "no result" }
+  else {
+    $copyTo = Join-Path $out (Split-Path $res -Leaf); Copy-Item $res $copyTo -Force
+    $rep = Join-Path $out "soak-report.txt"
+    $prev = Get-ChildItem $root -Recurse -Filter "result-soak-*.txt" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $copyTo } | Sort-Object LastWriteTime | Select-Object -Last 1
+    $prevArg = if ($prev) { "`"$($prev.FullName -replace '\\','/')`"" } else { "" }
+    $code = Bash "python3 tools/soak-report.py $prevArg `"$($copyTo -replace '\\','/')`"" "soak-report.txt"
+    $script:sections["Soak"] = (Tail $rep 60)
+    if ($code -ne 0) { Red "soak has RED FLAGS (see report)" }
+  }
+}
+catch { Red "script error: $($_.Exception.Message)" }
+finally {
+  foreach ($id in $script:started) { Stop-Process -Id $id -ErrorAction SilentlyContinue }
+  Get-ChildItem $root -Directory | Where-Object { $_.Name -match '^\d{4}-\d\d-\d\d$' -and $_.LastWriteTime -lt (Get-Date).AddDays(-$cfg.keepDays) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  if (-not (Test-Path (Join-Path $out "summary.md")) -or $script:sections.Count) { Write-Summary $(if ($script:red.Count) { "RED" } else { "GREEN" }) }
+}

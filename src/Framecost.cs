@@ -498,7 +498,7 @@ namespace KingmakerCoop
         /// an order for a unit this copy does not have, a buff correction given up on). One line per unit for the whole
         /// process; once the set is past `over`, these may go: a line said again after a trim is harmless.
         /// </summary>
-        public static readonly string[] UnitOnceKeyPrefixes = { "join-", "attack-", "combat-", "unknown-unit-", "audit-stuck-" };
+        public static readonly string[] UnitOnceKeyPrefixes = { "join-", "attack-", "combat-", "unknown-unit-", "audit-stuck-", "snap-unit-", "apply-unit-" };   // the last two: audit 2026-12-08 R4
 
         /// <summary>#272: once the set has more than `over` keys, removes those that start with one of `prefixes`. Returns how many went.</summary>
         public static int TrimOnce(HashSet<string> said, string[] prefixes, int over = Over)

@@ -92,6 +92,7 @@ not this shape of it. "Gap": nothing found by grep. Item order is (chance it bre
   a companion removed from control for a quest scene.
 - *Suggest:* `crowd-allies` (40 friendly + 40 hostile under AI with a wave timer) and `companion-away` (a party member
   made uncontrollable by script, P2's order is refused with a reason, then restored).
+*Corrected by item 38 (2026-12-08).*
 
 **6. Companions turn hostile or fight each other [ch4 "Chase my Shadow"; Amiri restraint] (Fextralife only, Chase my Shadow page unread)**
 - *What:* in the Valley of the Dead, with Jaethal in the party, you decide Taneka's fate (make her undead for
@@ -470,6 +471,14 @@ quest and is not placed here. Nothing here has run in the game.
   real time**, so short buffs expire during it, and Vordakai gains an extra spell [web, read, unverified]. That is a
   cutscene that runs the buff clock on both copies; `cutscene` and `buffends` exist but not together.
 
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+- **Item 5 (Hour of Rage):** see item 38 above; the "allied mass battle with waves" reading is not supported by the Gamer Guides page; it is five consecutive skirmishes with allies.
+- **Collapsed Passage (Fextralife, a stored copy read 2026-12-06 per the fetch note):** the tomb has zombies and a Cyclops and a trap that "channels negative energy repeatedly"; the trap is turned off by four switches. The page says nothing about timers or whether switches are held. Other fields "??". Lure the zombies out or use negative-energy resistance. Still unresolved.
+- **Nok-Nok and the Trouble with Goblins (Fextralife, stub):** at Oleg's Trading Post with Nok-Nok, drunken goblins and a Giant; if Nok-Nok handles the Giant he sends it to the capital, "which creates a new problem for your barony"; otherwise kill it. This is a chosen branch that adds a kingdom problem; rewards and trigger are "??". [web, unverified]
+- **Patch 1.3 (steamdb.info/patchnotes/3697177, read 2026-12-08):** "Skill checks in the Candlemere dialogue could be repeated for XP" (fixed): remembered check results (item 15 shape). A Maegar Varn copy stayed in Vordakai's Tomb after becoming a capital advisor (fixed): duplicated NPC on advisor appointment. "Maegar Varn and his warriors could flee to random map locations before the final Varnhold dialogue" (fixed): a random-location behaviour in this area. [web]
+- **Patch 2.1.2 (gogdb, read 2026-12-08):** fixed "impossible to exit the Abandoned Keep" after Betrayer's Flight; fixed Tristian stuck at Candlemere Tower during Betrayer's Flight; fixed Nok-Nok and the Great Mother not completable if the Goblin Clearing was entered without Nok-Nok. (Partly in earlier passes; the Abandoned Keep exit and Tristian items are new here.) Patch 2.1.5: *A Bard's Calling* at Rushlight Fields could be impossible to complete "when certain conditions weren't met" (fixed).
+- **Hotfix 1.2.6 (gogdb):** Jaethal's "Chase My Shadow" finale: siding with Enneo led to an unkillable Jaethal fight (fixed). Already noted in `walkthrough-early.md`; confirmed by gogdb.
+
 ### Added in the fourth pass
 
 **34. Hour of Rage ending: an exclusive alliance choice that seeds a project chain [ch4]**
@@ -536,6 +545,37 @@ quest and is not placed here. Nothing here has run in the game.
 - *Suggest:* `unrecruit-return`: unrecruit a P2-owned companion by script, pass 8 days, re-recruit; roster, owner table
   and orders agree at each step.
 
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+
+**38. Hour of Rage is five fights, not a timed wave battle (corrects item 5) [web]**
+- *What / where:* Gamer Guides *Hour of Rage (early)*, read 2026-12-08 (a stored copy). Jamandi takes command and sends the player to the barbarian camp. Fights in order:
+  manticore pack in the southeast (poisonous; may ambush), barbarian skirmish with Brevoy soldiers, Barbarian Hill Giants, a larger combined battle with giants, clerics of Gorum and
+  Brevoy casters (reinforcements from the northeast; the guide says to wait for lines to form so the soldiers absorb damage), then Byrk's Hill Giants and the camp. The player commands
+  the party; Jamandi's forces fight alongside. No timer, wave count or soft-lock is described. Perception DCs of 24, 25, 26, 29 and 33 reveal hidden loot and ambushes.
+  Ending: Armag has fled but lives, the barbarian army is routed, Jamandi and Natala Surtova meet the player, and one of them suggests kingship by earlier choices; then *The Twice-Born Warlord* and *Coronation* start.
+- *Risk:* The ally AI fights run on the host (see item 5), and "wait for the lines to form, then intervene" makes the timing of the player's entry decide how many allies survive. The two copies see the same
+  fight only if ally positions and HP are synced; the surviving-ally count feeds nothing the guide names, so the risk is the fight's own state, not a story flag. The camp-ending suggestion (king or queen) depends on earlier
+  choices and is the same shape as item 10's earlier-choice branches.
+- *Covered:* **Partial.** `build-ch4-rage-end` and `boss-phase` exist; no scenario found by grep that starts the larger combined battle and checks allied survivor counts on both copies.
+- *Suggested scenario:* `rage-allies-sync`: from `build-ch4`, start the combined battle, let the host enter after the lines form; at the end assert the allied soldier count, the remaining HP of Jamandi's group and the offered king/queen line are equal on both copies.
+
+**39. Judgment of the Gods needs Valerie; diplomacy can remove her scar; the follow-up fight size depends on performance [web, thin]**
+- *What / where:* Fextralife *Judgment of the Gods*, a stored copy read 2026-12-08, mostly "??" fields. Steps: go to the Temple of Prisms with Valerie, face the trial with her, optionally use diplomacy to help Valerie (success "removes her scar"),
+  and "depending on your performance in the trial" face some or all of Shelyn's followers, then return to the capital and talk to Valerie. No DC, timer or trigger is given.
+- *Risk:* "Performance" is a skill-check count made by whichever character speaks; who speaks, and Valerie's presence, can differ between copies. The number of followers fought and the scar flag are state both copies need to agree on.
+- *Covered:* **Gap** (by grep: no scenario for the Shelyn trial). `dialog-check-chain` covers the shape of several checks in a row.
+- *Suggested scenario:* `valerie-trial-checks`: host with Valerie in party, player 2 controls a character with a different Diplomacy; run the trial; assert the number of followers spawned and the scar flag match on both copies.
+- Confidence: [web, unverified], one thin source.
+
+**40. Amiri's *Pariah*: a timer from An Ancient Curse Part 3 and a combat gate on the cutscene [web, steamdb]**
+- *What / where:* Gamer Guides *Pariah*, read 2026-12-08: starts when "about 135 days" are left on *An Ancient Curse, Part 3* (Amiri asks to meet in the tavern); the quest "expires a few months after The Varnhold Vanishing begins",
+  margin "uncomfortably close", no exact date. Amiri must be in the party. Skeletons, then the ghost Fionn (incorporeal giant, high AC, cold-immune), loot, then Nilak and Chief Akaia. Patch 2.0.2 (steamdb.info/patchnotes/3904764, read 2026-12-08):
+  "the cutscene where Amiri kills the Defaced Sister at Flintrock Grassland failed to start if Amiri was in combat"; fixed. Patch 1.3 (steamdb.info/patchnotes/3697177): companions who were not in the party were speaking in dialogues
+  (Tristian, Valerie); fixed. Patch 2.0.8: after an `Investigate My Death` save and reload at Capital Square, Jaethal disappeared until the area was re-entered (this is already in item 12's neighbourhood; see the earlier entry).
+- *Risk:* A day-count trigger ("135 days left") and a companion-in-combat gate are both "what each copy sees at that moment" conditions. The deadline here is day arithmetic on the shared clock; the combat gate is per-copy combat state.
+- *Covered:* **Partial.** `jaethal-quest-needs-party` and the deadline scenarios (`deadline-rest`) cover the shape; not this combination.
+- *Suggested scenario:* `amiri-pariah-gate`: advance the clock on the host to the trigger day with Amiri in combat on one copy only (fake); assert the talk is offered on neither or both, and that the cutscene starts on both once combat ends.
+
 ### Not an item
 
 The Fextralife pages *Precipice Trail* (Mature Athach, Belt of Physical Might +4) and *Collapsed Passage* (a trap that
@@ -545,10 +585,9 @@ beyond items 2 and 13; the switches are the only new fact (held or timed is not 
 
 ### Still unread after this pass
 
-- Kingdom event card pages (individual events, expiry, the recurring stat loss rates): only the overview and the
-  throne-room page were read; ludo.guide was an index only.
-- The Chase my Shadow quest body; the Judgment of the Gods trial thresholds; Great Mother and Nok-Nok choices (stubs).
-- Candlemere Tower, The Traitor and the Invader, and the Twice-Born Warlord sections of the Fextralife walkthrough.
-- Reader comments (`/comments`) on any Chapter 3 or 4 page; Steam and Owlcat reports for Hour of Rage and Vordakai.
-- Whether the day 880 start of The Twice-Born Warlord is fixed or moves when chapter 3 is finished early.
-- The Collapsed Passage switches (held or timed?) and whether *Shrewish* and *Shallow* Gulch are one place.
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+- Collapsed Passage switch mechanics (page is a stub); *Nok-Nok and the Trouble with Goblins* trigger.
+- Fextralife Candlemere and Twice-Born Warlord sections of the Walkthrough (not re-fetched in this pass); `/comments` pages.
+- Kingdom event card pages: the Gamer Guides `events-projects-and-regions` page was read and is general only (events are partly random, main-quest events have time limits "measured in weeks, if not months", unresolved threats cause growing stat damage and "ignoring the problem entirely will cause the situation to deteriorate faster", some projects need the leader and the protagonist and "automatically skip the time"). No numbers. ludo.guide mirror not fetched separately.
+- Steam discussions: S (content-preference wall; thread 6765053077089123621 tried again).
+

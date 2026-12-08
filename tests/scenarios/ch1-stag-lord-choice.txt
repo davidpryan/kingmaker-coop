@@ -16,6 +16,8 @@ H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
 H need talker {hosts}
+# dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
+H feature dlgspeaker off
 H talk {hosts} now
 wait 4
 H dialog-state
@@ -50,3 +52,4 @@ always C close-trade
 always H assign {mine} {mine.owner}
 always H fixture-load ch1-stag-lord-end
 always wait 45
+always H feature dlgspeaker on

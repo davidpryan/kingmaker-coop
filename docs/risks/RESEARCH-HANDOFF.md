@@ -215,3 +215,44 @@ Still failing, with codes:
 
 Open questions this pass raised: what happens when the Chapter 7 curse's 15 days run out; what starts the "X+60" War
 of the River Kings timer; whether the Day 880 Twice-Born Warlord timer moves when chapter 3 ends early.
+
+## 9. Status after the overnight pass of 2026-12-08
+
+Nothing here has run in the game. Tools: WebFetch and WebSearch only. Code: R refused, F failed, T truncated, N not reached, S stub or shell.
+Search note: a WebSearch with allowed_domains for reddit/nexus/owlcat was rejected by the proxy (HTTP 400); it was not retried.
+
+### 4a Prologue to Chapter 2
+- Fandom wiki (Stag Lord, Camping): still failing, F ("client_error", tried Stag_Lord once). Not retried.
+- Fextralife Camping: still failing, F ("client_error"). Substitute: gameplay.tips camping guide fetched, findings in walkthrough-early.additions.md (addenda).
+- Steam discussion threads: still S (content-preference gate; thread 6765053077089123621 retried). Search results listed many thread URLs, none readable.
+- Reddit, Owlcat forum, Nexus bug pages: Reddit/Owlcat N (proxy rejected the domain-filtered search); Nexus mod 36 (Bugfixes/kingdom mod) fetched, small value (addenda in wiki-systems.additions.md).
+- GOG changelog: gogdb.org/product/1982293831/releasenotes fetched instead (2.1.5, 2.1.3, 2.1.2, 2.1.1, 2.1.0h summaries; the tail from offset 100000 is versions 1.2.x). Findings in walkthrough-early items 22 and 23 and the middle addenda. The 2.1.7 and 2.1.7b entries are not on that site.
+- Fextralife patch page 2.1.7b entry: still F/S. steamdb.info patch pages 1.3, 2.0.2, 2.0.8 fetched (not 2.1.7b). Other steamdb ids tried were other games (Wrath, others).
+- Gamer Guides Chapter 1 to 2 pages: Baronation fetched (end of Chapter 1); Mother of Monsters fetched; the Stag Lord's Fort page and others not fetched this pass.
+- No-source list: hex claiming, day 90 outcome, Linzi, Chapter 2 camp scenes: still no source.
+
+### 4b Chapters 3 and 4
+- Kingdom event pages: gamerguides events-projects-and-regions fetched (general, no numbers, stored Oct 2026 copy); ludo.guide not fetched separately. Findings in wiki-systems item N.
+- Companion quests: Judgment of the Gods fetched (Fextralife stub, middle item 39); Nok-Nok (Fextralife stub and gamerguides Nok-Nok page and Mother of Monsters) fetched (early item 21); Pariah (Amiri) fetched (middle item 40). Unbreakable Metal, The Lost Brother, The Lost Relic: N (not searched).
+- Chapter 3 minor locations: Collapsed Passage fetched (stub, "four switches"); Shallow Gulch, Precipice Trail, Varnhold town: N.
+- gamerguides `jaethal` page: N. Reader comments pages: N (comments URLs appear in search results; not fetched).
+- Steam discussions on Hour of Rage and Vordakai: S/N.
+- Fextralife Walkthrough Candlemere/Twice-Born sections (offset read): N this pass.
+- Hour of Rage (early): fetched (middle item 38; numbered 34 in the additions file, renumbered because 34 to 37 were taken); (late): not fetched.
+- Fextralife Chase my Shadow: N this pass (GOG 1.2.6 confirms the Enneo-side unkillable fight fix).
+- Repo checks: alignment in the state check and item 10: not done (repo is read-only for this task and no time was spent on it).
+
+### 4c Chapters 5 to 7 and DLCs
+- Fandom (Nyrissa, Cursed King/Queen, How to Build a Kingdom, Varnhold's Lot): F, not retried. GameFAQs, Neoseeker: R/N, not retried.
+- Steam discussions: S.
+- Fextralife Lantern King, Irovetti, Endings: not retried (known 404/refused). Substitute: Gamer Guides Showdown with the Lantern King fetched, A Dangerous Apology fetched, Lifting the Curse (ludo.guide) fetched, The River's Justice fetched. Findings in walkthrough-late items 29 and addenda.
+- Gamer Guides Royal Palace: the URL guessed from memory failed (client_error); the search-listed URL `.../chapter-5-war-of-the-river-kings/war-of-the-river-kings-pitax-royal-palace` fetched at offset 100000: only check values, no Irovetti phases or endings. T still (beyond the tool's reach).
+- Whiterose Abbey: N. Fextralife chapters 5 and 6: N.
+- Owlcat forum, Reddit, epilogue, New Game Plus: N/S. Battle of Words rounds, DCs, penalty: still not given by any page. Curse timeout: still unknown (two more pages say only "fifteen days"). Dungeon DLC seed, Irovetti kingdom effects: N.
+- Varnhold's Lot walkthroughs: still N (two searches returned store pages only).
+- Systems pass leftovers (bard Perform, crafting, Alchemy): N.
+
+### 4d Game systems
+- All Fandom pages (Throne room events, Artisans, Kingdom projects, Romance, Animal Companions, Companions, Kingdom events/opportunities/problems/buffs, companion deadline quests, mechanics pages): not fetched. The cloud fetch is refused for this site and the built-in browser was off limits for this task. Still N/R.
+- Patch Notes: steamdb pages for 1.3, 2.0.2, 2.0.8 read; Fextralife Patch Notes not retried.
+- Random encounters / world map / weather: search found only Paizo tabletop threads; Gamer Guides first-night page not fetched. Camp: gameplay.tips page read.

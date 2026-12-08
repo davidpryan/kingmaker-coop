@@ -82,6 +82,13 @@ namespace KingmakerCoop
             {
                 why = "";
                 BlueprintRandomEncounter bp = data.Blueprint;
+                if (bp != null && bp.IsCustom && !bp.IsBookEvent && bp.AreaEntrance)
+                {
+                    // A custom encounter (RE_Trader*, ...): its area runs its own scripts. The game wipes the area's saved state before it
+                    // loads it, so the script runs as a first visit; a joined copy that only follows by an area change would run just the
+                    // AlsoOnAreaLoad ones (PC run 2026-12-08: 1 area script there against 12 on the host). Sent with no spawns.
+                    return new EncounterNote { Blueprint = bp.AssetGuid, EnterPoint = bp.AreaEntrance.AssetGuid, CR = 0, Avoidance = (int)data.AvoidanceCheckResult };
+                }
                 if (bp == null || bp.IsBookEvent || bp.IsCustom || !bp.IsRandomizedCombat) return null;   // not a rolled fight: nothing to rebuild
                 BlueprintAreaEnterPoint enter = EnterPoint(data);
                 if (enter == null) { why = "the encounter " + bp.name + " names no enter point"; return null; }
@@ -108,6 +115,15 @@ namespace KingmakerCoop
             {
                 enter = null; why = "";
                 var bp = ResourcesLibrary.TryGetBlueprint<BlueprintRandomEncounter>(note.Blueprint);
+                if (bp != null && bp.IsCustom && !bp.IsBookEvent && bp.AreaEntrance)
+                {
+                    enter = ResourcesLibrary.TryGetBlueprint<BlueprintAreaEnterPoint>(note.EnterPoint);
+                    if (enter == null || enter != bp.AreaEntrance || note.Spawns.Count != 0) { enter = null; why = "the place the host entered by is not " + bp.name + "'s entrance on this copy"; return null; }
+                    var custom = new RandomEncounterData(bp, null);
+                    custom.AvoidanceCheckResult = (RandomEncounterAvoidanceCheckResult)note.Avoidance;
+                    custom.UserEnter = true;
+                    return custom;
+                }
                 if (bp == null || !bp.IsRandomizedCombat || bp.CombatSettings == null) { why = "this copy does not know that encounter"; return null; }
                 CombatEncounterSettings settings = bp.CombatSettings;
                 enter = ResourcesLibrary.TryGetBlueprint<BlueprintAreaEnterPoint>(note.EnterPoint);
@@ -143,7 +159,7 @@ namespace KingmakerCoop
                 BlueprintArea area = enter.Area;
                 game.State.SavedAreaStates.RemoveAll(s => s.Blueprint == area);   // a fresh arena, as on the host
                 game.LoadArea(enter, AutoSaveMode.None);
-                CombatEncounterInitializer.InitializeOnAreaLoaded(data);
+                if (!data.Blueprint.IsCustom) CombatEncounterInitializer.InitializeOnAreaLoaded(data);   // a custom encounter has no spawner data: its area scripts do the rest
             }
 
             internal static string AreaOf(string enterPointGuid)

@@ -1,0 +1,37 @@
+# Scenario: n-standin - tables of 3 copies (docs/design/N-PLAYER.md section 2.3, decision D3, switch "standin"): C1
+#   names C2 as its stand-in; while C1 is in a full-screen window C2 controls C1's character, and C1 gets it back
+#   when the window closes.
+# players: 3
+# features: standin, entitytable, hostwindows
+# Needs: a table of 3 copies (autotest/table.txt "size 3"), any save with two or more party members, no fight.
+# Passing: every step PASS. After 5 s in the inventory, "owner-is {p1} C2" passes (the host granted control; "H
+#   owners" shows authority C2's id and owner C1's), C2's move of {p1} runs, and every copy's "standin" line says C2
+#   plays C1's characters. After "fullscreen off", {p1} is C1's again and C1's move runs. The game in the background
+#   does not count as away (copies on one PC always are). Nothing here ran in the game yet.
+H feature standin on
+H pick p1 1
+H pick p2 2
+H assign {p1} C1
+H assign {p2} C2
+wait 3
+C1 standin {c2}
+wait 2
+H standin
+H owner-is {p1} C1
+C1 fullscreen Inventory
+wait 8
+H owner-is {p1} C2
+C2 move {p1} 2 0
+wait 3
+C* standin-line plays
+C1 fullscreen off
+wait 3
+H owner-is {p1} C1
+C1 move {p1} -2 0
+wait 3
+C1 standin-line back
+expect-instep 30
+always C1 fullscreen off if-open
+always C1 standin host
+always H assign {p1} {p1.owner}
+always H assign {p2} {p2.owner}

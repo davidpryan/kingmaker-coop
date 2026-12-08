@@ -187,6 +187,16 @@ Where to go next:
   list at the top of `GameBridge.Kingdom.cs`). [IL]
 - The kingdom screen and settlement screens are areas (`BlueprintRoot.Kingdom.EntryPoint`, each region's
   `SettlementBuildArea`), entered with `GameHelper.EnterKingdomArea` (`GameBridge.Kingdomscreen.cs`). [IL]
+- A kingdom day passes only while the party's world-map place is a claimed region's settlement:
+  `KingdomTimelineManager.CanAdvanceTime()` is `PartyLocation != null && Regions.Any(r => r.IsClaimed &&
+  r.Settlement?.Location == PartyLocation)`. The founding call (`KingdomStarter.FoundKingdom`) claims
+  `KingdomRoot.BlueprintRegionCapital`, whose prebuilt settlement's `Location` is the region's
+  `SettlementGlobalmapLocations[0]`. Off the world map, the game's own `GlobalMapTeleport` action only sets
+  `Player.GlobalMap.PartyPosition = new MapPosition(location)`; the bot's `kingdom-capital` does the same. [IL]
+- A kingdom day on the host also ends kingdom buffs (`EndsOnDay`), updates artisans (`Artisan.Update`; a help project
+  moves `ProductionEndsOn` every day), draws the event decks at a month's start (`RollRandomEvents`) and stores timeline
+  history; none of it was in the story fingerprint before switch `kingdomdeep` (`src/Kingdomdeep.cs`), which copies buffs
+  that ran out, decks and timeline in place and leaves the rest to the host's save. [IL]
 - No kingdom scenario has passed in the game yet; each kingdom scenario must run last (it founds a kingdom); go back
   with `H backup-load beforekingdom`.
 

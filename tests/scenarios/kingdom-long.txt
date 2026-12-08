@@ -1,0 +1,183 @@
+# Scenario: kingdom-long - a long stretch of the kingdom (about 220 kingdom days) on every copy of a table: events and
+#   their resolution (the game's own roll and a forced result), advisors (appointed, assigned, one quits, the kingdom AI
+#   plays days alone), projects (Feast) and a region upgrade (Capital_Upgrade_Money), a claim, buildings, a kingdom buff
+#   that runs out, stat and unrest changes, month ends (the event deck is drawn again). The host runs the kingdom screen;
+#   every other copy watches and must end with the WHOLE kingdom the host has: after each block every copy's
+#   `kingdom-full` must match the host's part by part (day, econ, stats, seats, events, tasks, finished, regions,
+#   resources, unrestlog, buffs, history, decks, timeline, artisans, align, npcs, free), not only the story fingerprint.
+#   Blocks B to D pass kingdom days while the host is OUT of the kingdom screen: that is the path where a joined copy
+#   copies the plain numbers in place (KingdomPatch) without loading a save, and where a buff that ran out, a drawn deck
+#   or a longer timeline used to stay behind (switch kingdomdeep: those are now copied in place too, and what cannot be
+#   copied - event history, artisans - loads the host's save for that copy only; with the switch off, expect buffs,
+#   decks and timeline to differ there - that difference is the bug the switch fixes).
+# features: kingdomhold, hostwindows, kingdom, kingdomdeep
+# Needs: any save outside combat, in an area in the normal mode, all copies joined (2 copies, or a table of 3 or 4:
+#   autotest/table.txt "size 4"; the C* lines then run on every joined copy and expect-same compares each with the host).
+#   No fixture: the kingdom is made by `H kingdom-found` and `H kingdom-setup`, whose last step `kingdom-capital` puts
+#   the party's world-map place at the capital (without it the game passes no kingdom day: KingdomTimelineManager.
+#   CanAdvanceTime, read in the IL 2026-12-08). Event names are the game's blueprint names (bp dump 2026-12-08:
+#   EventDeckBasic1 Bandits, project Feast, upgrade Capital_Upgrade_Money, buff TradingWithRazmiran).
+#   IT CHANGES THE STORY STATE FOR GOOD: test copies only; the "always" lines go back with `H backup-load kingdomlong`.
+#   Not part of "all". Never run in the game (written 2026-12-08; compiled against the 2.1.7b libraries in the cloud).
+#   A SKIP ("cannot start in any claimed region", "no free appointed advisor", "has not started") is the shortcut
+#   kingdom's limit, not a sync bug; a FAIL of an expect-same names the part - `C* kingdom-full <part>` and
+#   `H kingdom-full <part>` list its entries.
+# Passing: every step PASS or SKIP; kingdom-loads at most 0 on every joined copy while the host is in the screen and
+#   at most 1 after it; in block B (5 plain days, a buff runs out) NO save loads on any joined copy (the buff, decks
+#   and timeline are copied in place); every expect-same agrees on every joined copy. The `C* kingdom-patch` and
+#   `C* kingdom-loads` lines report, per copy, the in-place copies, refusals (each one a save asked for) and loads, and
+#   the run's METRICS lines count saves.loaded and storyfix.story.kingdom.* per copy: read them for reload storms. After block A (the joined copies load the host's
+#   save) all parts and "kfull" must agree; in blocks B to D the unrest log (the kingdom screen's list of unrest changes,
+#   which the in-place copy of the unrest level does not add to) is printed but not compared.
+H backup-save kingdomlong
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-capital
+H kingdom-state
+wait 15
+expect-instep 90
+H kingdom-full
+C* kingdom-full
+expect-same kfull
+# Block A, in the kingdom screen (about 52 days): events, advisors, a project, an upgrade, the claim, buildings
+C* kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-event start Bandits
+H kingdom-assign Bandits
+H kingdom-event start Feast
+H kingdom-assign Feast
+H kingdom-event start Capital_Upgrade_Money
+H kingdom-assign Capital_Upgrade
+H kingdom-day 1
+H kingdom-roll Bandits
+H kingdom-days 7
+H kingdom-resolve Feast
+H kingdom-resolve claim
+H kingdom-build
+H kingdom-days 14
+H kingdom-event start TaxEvasion
+H kingdom-assign TaxEvasion
+H kingdom-days 30
+C* kingdom-poke day
+C* kingdom-poke advisor
+C* kingdom-loads at-most 0
+H kingdom-full
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C* kingdom-loads at-most 1
+H kingdom-full
+C* kingdom-full
+expect-same day
+expect-same econ
+expect-same stats
+expect-same seats
+expect-same events
+expect-same tasks
+expect-same finished
+expect-same regions
+expect-same resources
+expect-same buffs
+expect-same history
+expect-same decks
+expect-same timeline
+expect-same artisans
+expect-same align
+expect-same npcs
+expect-same free
+expect-same unrestlog
+expect-same kfull
+# Block B, out of the screen (5 days): a kingdom buff runs out on the host's day only
+H kingdom-buff TradingWithRazmiran 3
+wait 20
+expect-instep 90
+H kingdom-full buffs
+C* kingdom-full buffs
+expect-same buffs
+C* kingdom-loads mark
+H kingdom-days 5
+wait 30
+expect-instep 90
+C* kingdom-patch
+C* kingdom-loads at-most 0
+H kingdom-full
+C* kingdom-full
+expect-same day
+expect-same econ
+expect-same stats
+expect-same buffs
+expect-same history
+expect-same decks
+expect-same timeline
+# Block C, out of the screen (35 days, a month end): low stats, unrest, the deck drawn again
+H kingdom-stat Loyalty 2
+H kingdom-unrest 2
+wait 20
+expect-instep 90
+H kingdom-days 35
+wait 30
+expect-instep 90
+C* kingdom-patch
+C* kingdom-loads
+H kingdom-full
+C* kingdom-full
+expect-same day
+expect-same econ
+expect-same stats
+expect-same events
+expect-same finished
+expect-same history
+expect-same decks
+expect-same timeline
+# Block D, out of the screen (about 130 days): an advisor quits, the kingdom AI plays days alone, then a long run
+H kingdom-quit
+H kingdom-auto
+H kingdom-auto
+H kingdom-auto
+H kingdom-auto
+H kingdom-auto
+H kingdom-auto
+H kingdom-auto
+wait 30
+expect-instep 90
+H kingdom-full
+C* kingdom-full
+expect-same seats
+expect-same npcs
+expect-same events
+expect-same finished
+H kingdom-days 60
+wait 30
+expect-instep 90
+H kingdom-days 60
+wait 30
+expect-instep 90
+H kingdom-state
+C* kingdom-patch
+C* kingdom-loads
+H kingdom-full
+C* kingdom-full
+expect-same day
+expect-same econ
+expect-same stats
+expect-same seats
+expect-same events
+expect-same tasks
+expect-same finished
+expect-same regions
+expect-same buffs
+expect-same history
+expect-same decks
+expect-same timeline
+expect-same artisans
+expect-same align
+expect-same npcs
+always H backup-load kingdomlong
+always wait 45
