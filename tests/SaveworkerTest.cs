@@ -195,7 +195,10 @@ static class SaveworkerTest {
                 File.WriteAllBytes(path, three); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(stamp += 5));
                 ag.Loaded = null; ag.LoadedBytes = null;
                 host.SendLatestSave();
-                for (double t = 0; t < 60 && !(ag.LoadedBytes != null && host.SaveNotice.StartsWith("Sent")); t += 0.05) { host.Update(0.05f); a.Update(0.05f); Thread.Sleep(1); }
+                // Bounded by real time as well: the refused parts, the whole save and its store run on worker threads, which a
+                // loaded machine (the whole suite) slows down while 60 simulated seconds of 1 ms sleeps pass in about 2 s.
+                var missWatch = Stopwatch.StartNew();
+                for (double t = 0; (t < 60 || missWatch.ElapsedMilliseconds < 30000) && !(ag.LoadedBytes != null && host.SaveNotice.StartsWith("Sent")); t += 0.05) { host.Update(0.05f); a.Update(0.05f); Thread.Sleep(1); }
                 st.MissOk = ag.LoadedBytes != null && ag.LoadedBytes.SequenceEqual(three) && a.PartsRebuildMisses == 1 && host.PartsMisses == 1
                     && !Directory.GetFiles(ag.SaveFolder).Any(f => f.EndsWith(".store"));
                 for (int i = 0; i < 12; i++) { host.Update(0.25f); a.Update(0.25f); Thread.Sleep(3); }
