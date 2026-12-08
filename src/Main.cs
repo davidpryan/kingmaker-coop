@@ -343,6 +343,7 @@ namespace KingmakerCoop
         /// </summary>
         static void InstallAreadecideHooks(HarmonyInstance harmony)
         {
+            Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
         }
 
@@ -3012,6 +3013,16 @@ namespace KingmakerCoop
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
             try { GameBridge.HealthtrigListRuns(__instance); } catch (Exception) { }
+        }
+
+        static void SrCheckPrefix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SrCheckBefore(__instance); } catch (Exception) { }
+        }
+
+        static void SrCheckPostfix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SrCheckAfter(__instance); } catch (Exception) { }
         }
 
         // Part "areahost" (#368). Real parameter name: TryOvercomeSpellResistance(UnitEntityData unit). Harmony 2 runs this
