@@ -31,8 +31,8 @@ expect-same members 2
 # One copy alone hides the pool (a HideUnit the other copy missed): the state check shows it, report only.
 H npc-print
 C npc-print
-expect-same out 3
+expect-same out 1
 C pool-hide Pool
 H npc-print
 C npc-print
-always C bot-cleanup
+always H bot-cleanup
