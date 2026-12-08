@@ -2947,6 +2947,7 @@ namespace KingmakerCoop
             { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
 #if !COOP_STUBS
             { string bpdump = BpdumpAction(w); if (bpdump != null) return bpdump; }   // part "bpdump": blueprint contents to text (docs/bpdump.md)
+            { string scenedump = ScenedumpAction(w); if (scenedump != null) return scenedump; }   // part "scenedump": level scene contents to text (docs/scenedump.md)
 #endif
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
