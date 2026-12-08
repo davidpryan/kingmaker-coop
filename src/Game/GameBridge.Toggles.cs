@@ -175,14 +175,16 @@ namespace KingmakerCoop
         /// <summary>
         /// Owner: the host has the toggle off while this copy has it on (refused there): switch it off here too. With
         /// "follow" (the host could not take the click at all, #110) this copy takes the host's state in both
-        /// directions, so a lost "off" does not leave the toggle on at the host only.
+        /// directions, so a lost "off" does not leave the toggle on at the host only. A watcher (3+ players) takes an
+        /// answer with no refusal like the host list (A8, <see cref="Togglesync.Route"/>).
         /// </summary>
         void TogglesState(Dictionary<string, string> v)
         {
             string id = Value(v, "unit");
             bool hostOn = Value(v, "on") == "1";
-            if (Value(v, "host") == "1") { TogglesFromHostList(id, Value(v, "guid"), hostOn); return; }
-            if (!InGame || Session.OwnerOf(id) != Session.LocalId || (hostOn && Value(v, "follow") != "1")) return;
+            var route = Togglesync.Route(Value(v, "host") == "1", Session.OwnerOf(id) == Session.LocalId, Value(v, "why"), Value(v, "follow") == "1");
+            if (route == Togglesync.StateRoute.AsHostList) { TogglesFromHostList(id, Value(v, "guid"), hostOn); return; }
+            if (route != Togglesync.StateRoute.OwnerAnswer || !InGame || (hostOn && Value(v, "follow") != "1")) return;
             var toggle = TogglesFind(FindUnit(id), Value(v, "guid"));
             if (toggle == null || toggle.IsOn == hostOn) return;
             ApplyingRemote = true;
