@@ -66,6 +66,6 @@ always H assign {mine} {mine.owner}
 always H end-dialog
 always H close-trade
 always C close-trade
+always H feature dlgspeaker on
 always H cleanup
 always H backup-load dlgstory
-always H feature dlgspeaker on

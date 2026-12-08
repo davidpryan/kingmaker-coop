@@ -52,5 +52,5 @@ always C close-trade
 always retry 10 H mode-check
 always retry 10 C mode-check
 always H assign {mine} {mine.owner}
-always H cleanup
 always H feature dlgspeaker on
+always H cleanup
