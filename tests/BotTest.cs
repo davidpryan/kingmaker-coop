@@ -994,6 +994,10 @@ static class BotTest
         string st;
         Check(TestBot.SplitStep("12@2", out st, out l) && st == "12" && l == 2 && TestBot.SplitStep("7", out st, out l) && st == "7" && l == 1 && !TestBot.SplitStep("7@x", out st, out l), "tables: an answer's step names its copy (\"12@2\"); none is C1");
 
+        Check(TestBot.TableKey("7656", 3, "/a/c1") == "7656#" + TestBot.CopyTag("/a/c1") && TestBot.TableKey("7656", 3, "/a/c1") != TestBot.TableKey("7656", 3, "/a/c2"),
+            "tables: over TCP each copy joins with a key of its own (sweep B6: copies on one Steam account swapped characters and seats)");
+        Check(TestBot.TableKey(TestBot.TableKey("7656", 4, "/a/c1"), 4, "/a/c1") == TestBot.TableKey("7656", 4, "/a/c1") && TestBot.TableKey("7656#beef", 2, "/a/c1") == "7656" && TestBot.TableKey("7656", 2, "/a") == "7656" && TestBot.TableKey("", 4, "/a") == "",
+            "tables: the tag is never stacked, a table of two keeps the plain key, no key stays none");
         Check(TestBot.CopyTag(@"D:\kc\copy-1") != TestBot.CopyTag(@"D:\kc\copy-2") && TestBot.CopyTag("/a/b/") == TestBot.CopyTag("/a/b") && TestBot.CopyTag("/a/b").Length == 4, "tables: each copy's bot joins under a name of its own, the same run after run (PC run: shared names lost a rejoin's characters)");
         string folder = TestTemp.New("bottable");
         string auto = Path.Combine(folder, "autotest");
