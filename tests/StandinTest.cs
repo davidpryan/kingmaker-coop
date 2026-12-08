@@ -16,7 +16,7 @@ static class StandinTest
     {
         failed = 0;
         bool tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable), standinWas = FeatureSwitches.On(FeatureSwitches.Standin), windowsWas = FeatureSwitches.On(FeatureSwitches.HostWindows);
-        try { Rule(); Book(); FeatureSwitches.Set(FeatureSwitches.Entitytable, true); FeatureSwitches.Set(FeatureSwitches.Standin, true); FeatureSwitches.Set(FeatureSwitches.HostWindows, true); Copies(); NextSession(); NextSessionSameName(); StandinRejoins(); StandinRejoinsOwnerGone(); Off(); }
+        try { Rule(); Book(); FeatureSwitches.Set(FeatureSwitches.Entitytable, true); FeatureSwitches.Set(FeatureSwitches.Standin, true); FeatureSwitches.Set(FeatureSwitches.HostWindows, true); Copies(); NextSession(); NextSessionSameName(); NextSessionOtherSameName(); StaleIdTag(); StandinRejoins(); StandinRejoinsOwnerGone(); Off(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.Entitytable, tableWas); FeatureSwitches.Set(FeatureSwitches.Standin, standinWas); FeatureSwitches.Set(FeatureSwitches.HostWindows, windowsWas); }
         Console.WriteLine(failed == 0 ? "STANDIN PASSED" : "STANDIN " + failed + " FAILED");
@@ -61,6 +61,15 @@ static class StandinTest
         b.Forget(3);
         Check(b.NamedFor(2) == -1 && b.Count == 0, "book: forgetting Bo forgets him as anyone's stand-in");
 
+        Check(Standin.Tag("key-bo|") == Standin.Tag("key-bo|") && Standin.Tag("key-bo|") != Standin.Tag("key-bo2|") && Standin.Tag("key-bo|").Length == 16 && !Standin.Tag("key-bo|").Contains("bo") && Standin.Tag("") == "" && Standin.Tag(null) == "",
+            "tag: the same key gives the same 16 hex digits, another key another, no key none, and the key does not show");
+        var lobby = new List<PlayerInfo> { new PlayerInfo { Id = 1, Name = "Host" }, new PlayerInfo { Id = 2, Name = "Ann", Tag = "aa" }, new PlayerInfo { Id = 3, Name = "Bo", Tag = "b2" }, new PlayerInfo { Id = 4, Name = "Cy" }, new PlayerInfo { Id = 5, Name = "Cy 2" } };
+        Check(Standin.Find(lobby, 2, "b1", "Bo") == -1, "find: B3, the one Bo here has another tag: not taken");
+        Check(Standin.Find(lobby, 2, "b2", "Bob") == 3, "find: by tag, whatever the name now");
+        Check(Standin.Find(lobby, 2, "aa", "Ann") == -1, "find: never oneself");
+        Check(Standin.Find(lobby, 2, "", "Bo") == -1 && Standin.Find(lobby, 2, "", "Cy") == -1 && Standin.Find(lobby, 2, "", null) == -1, "find: no tag: a name only when exactly one tag-less player has it");
+        lobby.RemoveAt(4);
+        Check(Standin.Find(lobby, 2, "", "Cy 2") == 4, "find: no tag, one tag-less Cy: found by base name");
         Check(Standin.BaseName("Bo 2") == "Bo" && Standin.BaseName("Bo") == "Bo" && Standin.BaseName("R2") == "R2" && Standin.BaseName("Bo 12") == "Bo" && Standin.BaseName(" 7") == " 7" && Standin.BaseName("") == "",
             "base name: the host's \" 2\" suffix is left out, nothing else");
 
@@ -275,8 +284,59 @@ static class StandinTest
             P boA2 = r2.Join("Bo", "key-boA");
             r2.Until(() => boA2.S.Welcomed, 10); r2.Step(2);
             Check(r2.Host.StandinOf(ann2.S.LocalId) != boB2.S.LocalId, "same name: the other Bo (now listed first) is not Ann's stand-in (" + r2.Host.StandinSummary() + ")");
+            Check(r2.Host.StandinOf(ann2.S.LocalId) == boA2.S.LocalId, "same name: the Bo Ann named is found by his tag, though he is \"Bo 2\" now (" + r2.Host.StandinSummary() + ")");
         }
         finally { r2.Stop(); }
+    }
+
+    /// <summary>Risk B3, the case a name cannot settle: Ann named the only Bo yesterday; today another player called Bo
+    /// joins while hers is not there. He must not be taken; hers is, once he comes.</summary>
+    static void NextSessionOtherSameName()
+    {
+        var r = new Rig();
+        P ann = r.Join("Ann"), boA = r.Join("Bo", "key-boA");
+        try
+        {
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(2);
+            ann.S.NameStandin(boA.S.LocalId);
+            r.Step(1);
+            Check(r.Host.StandinOf(ann.S.LocalId) == boA.S.LocalId, "other same name: Ann named Bo (" + r.Host.StandinSummary() + ")");
+        }
+        finally { r.Stop(); }
+        var r2 = new Rig();
+        try
+        {
+            var ann2 = new P { Name = "Ann", G = ann.G, S = ann.S };
+            Func<ITransport> connect = () => { ann2.End = r2.Hub.Connect(); return ann2.End; };
+            ann2.S.Join(connect(), "Ann", "joining", connect, "mem:Ann");
+            r2.Players.Add(ann2);
+            r2.Until(() => ann2.S.Welcomed, 10);
+            P boB2 = r2.Join("Bo", "key-boB");
+            r2.Until(() => boB2.S.Welcomed, 10); r2.Step(2);
+            Check(r2.Host.Players.Any(p => p.Id == boB2.S.LocalId && !string.IsNullOrEmpty(p.Tag)) && ann2.S.Players.Any(p => p.Id == boB2.S.LocalId && !string.IsNullOrEmpty(p.Tag)), "other same name: the lobby lists a tag for the other Bo");
+            Check(r2.Host.StandinOf(ann2.S.LocalId) != boB2.S.LocalId, "other same name: the other Bo, alone of that name here, is not Ann's stand-in (" + r2.Host.StandinSummary() + ")");
+            P boA2 = r2.Join("Bo", "key-boA");
+            r2.Until(() => boA2.S.Welcomed, 10); r2.Step(2);
+            Check(r2.Host.StandinOf(ann2.S.LocalId) == boA2.S.LocalId, "other same name: Ann's Bo is named once he joins (" + r2.Host.StandinSummary() + ")");
+        }
+        finally { r2.Stop(); }
+    }
+
+    /// <summary>Risk B3, host side: an ask whose id is someone else by now (its tag says who was meant) names the player
+    /// with that tag, or is refused; never the player on that id.</summary>
+    static void StaleIdTag()
+    {
+        P ann, bo, cy;
+        Rig r = Three(out ann, out bo, out cy);
+        try
+        {
+            string boTag = r.Host.Players.Where(p => p.Id == bo.S.LocalId).Select(p => p.Tag).FirstOrDefault() ?? "";
+            Check(boTag != "", "stale id: Bo has a tag in the host's list (" + boTag + ")");
+            Check(r.Host.NameStandin(cy.S.LocalId, ann.S.LocalId, boTag) == null && r.Host.StandinOf(ann.S.LocalId) == bo.S.LocalId, "stale id: Cy's id with Bo's tag names Bo (" + r.Host.StandinSummary() + ")");
+            Check(r.Host.NameStandin(cy.S.LocalId, ann.S.LocalId, "0123456789abcdef") != null && r.Host.StandinOf(ann.S.LocalId) == bo.S.LocalId, "stale id: a tag nobody here has is refused, Cy is not named (" + r.Host.StandinSummary() + ")");
+            Check(r.Host.NameStandin(cy.S.LocalId, ann.S.LocalId) == null && r.Host.StandinOf(ann.S.LocalId) == cy.S.LocalId, "stale id: without a tag (older ask) the id counts as before");
+        }
+        finally { r.Stop(); }
     }
 
     /// <summary>Risk B4: with "seats" off, Bo (Ann's stand-in) loses his link and comes back with a new id. The host

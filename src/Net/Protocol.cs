@@ -27,6 +27,10 @@ namespace KingmakerCoop.Net
     {
         public int Id;
         public string Name = "";
+        /// <summary>Risk B3 (protocol 18): who this player is, as an opaque tag the host makes from their party-memory key
+        /// (Standin.Tag); the same person has the same tag in every session and after a rejoin. Empty when nothing tells
+        /// them apart (no key, or a key-less name two players held), and for the host.</summary>
+        public string Tag = "";
     }
 
     /// <summary>One controllable party member and the player who owns it.</summary>
@@ -224,7 +228,7 @@ namespace KingmakerCoop.Net
 
     public static class Protocol
     {
-        public const int Version = 17;
+        public const int Version = 18;   // 18: the lobby lists each player's tag (PlayerInfo.Tag, risk B3)
 
         // Issue #50 / #121: the words for a refused join, shared by the host's answer to a Hello (Session) and the
         // joiner's own reading of the Steam lobby (P2PTransport), so both say the same thing.
@@ -390,7 +394,7 @@ namespace KingmakerCoop.Net
                     case MsgType.Lobby:
                         w.Write(m.Area ?? "");
                         w.Write(m.Players.Count);
-                        foreach (var p in m.Players) { w.Write(p.Id); w.Write(p.Name ?? ""); }
+                        foreach (var p in m.Players) { w.Write(p.Id); w.Write(p.Name ?? ""); w.Write(p.Tag ?? ""); }
                         w.Write(m.Party.Count);
                         foreach (var s in m.Party) { w.Write(s.UnitId ?? ""); w.Write(s.Name ?? ""); w.Write(s.OwnerId); }
                         break;
@@ -577,7 +581,7 @@ namespace KingmakerCoop.Net
                         m.Area = r.ReadString();
                         int players = ReadCount(r, 64);
                         for (int i = 0; i < players; i++)
-                            m.Players.Add(new PlayerInfo { Id = r.ReadInt32(), Name = r.ReadString() });
+                            m.Players.Add(new PlayerInfo { Id = r.ReadInt32(), Name = r.ReadString(), Tag = r.ReadString() });
                         int slots = ReadCount(r, 256);
                         for (int i = 0; i < slots; i++)
                             m.Party.Add(new PartySlot { UnitId = r.ReadString(), Name = r.ReadString(), OwnerId = r.ReadInt32() });
