@@ -6,7 +6,7 @@
 #   run it alone; the fixture is never committed. `H goto-area` answering skip: or fail: means a wrong name: `H goto-area list <part>`.
 H backup-save beforebuild
 wait 15
-H fixture-set objective 02_DefendOTP give
+retry 60 H fixture-set objective 02_DefendOTP give
 H goto-area OlegsTradingPost_Enter
 wait 5
 retry 120 C expect-with-host
@@ -15,5 +15,5 @@ retry 30 H fixture-save ch1-oleg-defence
 wait 25
 H fixture-list
 H fixture-state
-always H backup-load beforebuild
+always retry 120 H backup-load beforebuild
 always wait 45
