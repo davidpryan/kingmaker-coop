@@ -6,6 +6,11 @@
 # Shortcut: play-cutscene starts a cutscene out of its story place (see cutscene.txt: "pick" takes a short, safe one
 #   whose commands move, animate, wait, bark, lock the controls or move the camera; no game actions). A difference seen
 #   only after this shortcut must be checked against a cutscene the story starts before it is called a co-op bug.
+# Cutscene: Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game. LinziQ2_BardsFear (guid b112d149...) is
+#   five CommandDelay commands, four with a random range (0-2 s, 0-3 s, 0-2 s, 1-3 s, 0-3 s), no unit, no lock, no parameter,
+#   so "host values used" > 0 can show and it should be playable in any area (not shown in the game). Its total is only
+#   about 3-13 s: round 2's 3 s head start for C can leave nothing for the host's copy; then that round answers "skip:"
+#   or fails on "synced" and needs a longer scene (the dump has none without a unit).
 # Needs: any save outside combat in an area in the normal mode (the early Oleg's save), loaded by both copies, with the
 #   switch scenesteps on on both. No lasting state changes; the "always" lines stop what still plays.
 # Passing: every step PASS. Round 1 (host first): the host plays it, player 2 a moment later; "cutscene-steps synced"
@@ -17,7 +22,7 @@
 # Not covered here: a cutscene the story starts (zones, conversations), a gate with a random track (the safe pick has
 #   none that the bot can see), a conversation inside a cutscene, the host's save loaded mid-cutscene.
 H list-cutscenes
-H play-cutscene pick
+H play-cutscene LinziQ2_BardsFear
 retry 10 H cutscene-state playing
 retry 90 H cutscene-state none
 retry 30 C cutscene-state none

@@ -6,8 +6,12 @@
 # fixture: ch2-kingdom chapter 2
 # features: kingdom, dlgdecide, clock
 # Needs: the fixture of ch2-kingdom-day ("Coop fixture ch2-kingdom"), a conversation or event card with alignment-dependent options
-#   reachable: the scenario opens the nearest conversation ("H talk") and then the kingdom's events ("kingdom-event list tax" names the
-#   Problem with Taxes event if the game has it; "kingdom-event start tax" starts it). Without the fixture SKIPPED. Both copies joined.
+#   reachable: the scenario opens the nearest conversation ("H talk") and then the kingdom's events ("kingdom-event list Overtaxed" names the
+#   Problem with Taxes event if the game has it; "kingdom-event start Overtaxed" starts it). Without the fixture SKIPPED. Both copies joined.
+#   The event is Overtaxed (BlueprintKingdomEvent df57ef87...), the nearest real name to "Problem with Taxes"; the part "tax"
+#   would have matched the Pitax events first, so it is not used. No chapter-2 event with alignment-gated options is established
+#   (KingdomAsCompanion_*AlignmentEvaluation exist but are the companion's). Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game. Whether the story
+#   state lets it start is unproven.
 #   IT CHANGES THE STORY STATE (a conversation, an event): "always" lines put the alignment back, close the screens and load the
 #   fixture again. Not part of "all". Never run in the game (written 2026-12-07); "alignment-set" is new and not yet built.
 # Passing: every step PASS; both copies print the alignment each is set to (they differ on purpose); the cue and the active events line
@@ -33,11 +37,11 @@ H end-dialog
 wait 3
 H kingdom-advisors
 wait 5
-H kingdom-event list tax
+H kingdom-event list Overtaxed
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
-H kingdom-event start tax
+H kingdom-event start Overtaxed
 wait 3
 H kingdom-state
 C kingdom-state
