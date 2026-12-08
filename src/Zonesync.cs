@@ -9,7 +9,7 @@ namespace KingmakerCoop
     {
         /// <summary>The script zone hooks and lookups (src/Game/GameBridge.Zonesync.cs) belong to the switch "zonehost".</summary>
         static readonly OwnerPart ZonesyncOwners = new OwnerPart(FeatureSwitches.ZoneHost, "src/Zonesync.cs")
-            .Patches("ZoneAddPrefix", "ZoneRemovePrefix").Files("GameBridge.Zonesync.cs");
+            .Patches("ZoneAddPrefix", "ZoneRemovePrefix", "ZoneEnterActionsPrefix", "ZoneExitActionsPrefix").Files("GameBridge.Zonesync.cs");
     }
 
     /// <summary>
@@ -37,7 +37,7 @@ namespace KingmakerCoop
     public static class Zonesync
     {
         /// <summary>The host decision channel's domain for zone events.</summary>
-        public const string Domain = "zone";
+        public const string Domain = Decisions.ZoneDomain;
         /// <summary>The record stream's type for the host's inside sets (key: zone id, payload: unit ids, sorted, comma separated).</summary>
         public const string RecordType = "zone";
         public const string In = "in", Out = "out";
@@ -54,7 +54,17 @@ namespace KingmakerCoop
         {
             public string ZoneId, UnitId;
             public bool Enter;
+            /// <summary>
+            /// Whether the zone blueprint's TriggerConditions held on the host for this enter or exit (1), did not (-1), or
+            /// is not known (0, the default: an older host, or a zone without a blueprint). Review 2026-12-08, finding 4: the game's
+            /// OnUnitEnter/OnUnitExit check the conditions on each copy, so without this a joined copy whose flags or units
+            /// were a moment behind ran the enter or exit actions where the host did not, or skipped them where it ran them.
+            /// </summary>
+            public int Held;
         }
+
+        /// <summary>The value's suffix for <see cref="Event.Held"/>: "in:1", "out:0"; none when not known.</summary>
+        public const char HeldMark = ':';
 
         static bool Plain(string s) { return !string.IsNullOrEmpty(s) && s.IndexOf('|') < 0 && s.IndexOf(',') < 0; }
 
@@ -66,16 +76,41 @@ namespace KingmakerCoop
             return s.Length <= Decisions.MaxSubject ? s : null;
         }
 
-        public static string Value(Event e) { return e.Enter ? In : Out; }
+        public static string Value(Event e)
+        {
+            string v = e.Enter ? In : Out;
+            return e.Held > 0 ? v + HeldMark + "1" : e.Held < 0 ? v + HeldMark + "0" : v;
+        }
 
         public static bool FromDecision(string subject, string value, out Event e)
         {
             e = default(Event);
-            if (string.IsNullOrEmpty(subject) || (value != In && value != Out)) return false;
+            if (string.IsNullOrEmpty(subject) || value == null) return false;
+            string dir = value; int held = 0;
+            int mark = value.IndexOf(HeldMark);
+            if (mark >= 0)
+            {
+                string h = value.Substring(mark + 1);
+                if (h == "1") held = 1; else if (h == "0") held = -1; else return false;
+                dir = value.Substring(0, mark);
+            }
+            if (dir != In && dir != Out) return false;
             string[] p = subject.Split('|');
             if (p.Length != 2 || p[0].Length == 0 || p[1].Length == 0) return false;
-            e.ZoneId = p[0]; e.UnitId = p[1]; e.Enter = value == In;
+            e.ZoneId = p[0]; e.UnitId = p[1]; e.Enter = dir == In; e.Held = held;
             return true;
+        }
+
+        /// <summary>
+        /// The zone's own enter or exit actions on this copy (the prefix on ScriptZone.OnUnitEnter/OnUnitExit): null lets
+        /// the game check the conditions itself; true runs the actions without checking; false runs none. The host uses
+        /// the verdict it worked out (and sent) for this very call; a joined copy running the host's event uses the
+        /// host's; anything else (switch off, an older host, a call nobody decided) is left to the game.
+        /// </summary>
+        public static bool? ActionsVerdict(bool switchOn, bool decidedForThisCall, int held)
+        {
+            if (!switchOn || !decidedForThisCall || held == 0) return null;
+            return held > 0;
         }
 
         public static string Describe(Event e) { return (e.Enter ? "enters" : "leaves") + " zone " + e.ZoneId + ": unit " + e.UnitId; }
