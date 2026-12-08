@@ -7,7 +7,14 @@
 #   party able to camp ("camp-area" finds one) (`H fixture-save ch1-olegs`). Both copies joined. Without it the scenario is
 #   SKIPPED. Not part of "all". IT CHANGES THE STORY STATE (a night, rations, maybe a cutscene's effects): the "always" lines end the
 #   camp, stop the cutscene and load the fixture again. Never run in the game (written 2026-12-07). The story's own cutscene is
-#   not started by the bot (it fires from the rest event): "play-cutscene pick" stands in for it, as in the cutscene scenario.
+#   not started by the bot (it fires from the rest event): "play-cutscene WereratLeader" stands in for it, as in the cutscene scenario.
+# Cutscene: Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game. The game's own rest scenes are CampRest (bdab2a7c...)
+#   and Rest (630e8f10...): fade, lock, sounds and FakePartyRest in CommandAction, so Scenepick.Why refuses them without
+#   "force" and they heal the party (not used). The dump has no camping encounter that plays a cutscene except
+#   DLC1_KalikkeCampingEncounter (DLC, CommandAction), and no "Guardian of the Bloom" cutscene or rest event by that name
+#   (names with Bloom: KTC22-3_BloomDiscussion*, KTC61_BloomInvasion, SeasonOfBloom_BloomDiscussion dialog). So the stand-in
+#   is WereratLeader (lock + 2 s delay, nothing else); it ends by itself about 2 s after it starts, so the "wait 5" lines
+#   see no cutscene; the checks right after the play line are the ones that count.
 # Passing: every step PASS; the camp note says the host is camping while the cutscene plays; after "cutscene-stop" and the camp's end
 #   both copies agree on jobs and slots, the cutscene lock is off on both; both in step.
 retry 300 H camp-area
@@ -20,7 +27,7 @@ H camp-start
 retry 60 H camp-go 8
 wait 2
 H list-cutscenes
-H play-cutscene pick
+H play-cutscene WereratLeader
 retry 10 H cutscene-state playing
 C cutscene-state
 C camp-note

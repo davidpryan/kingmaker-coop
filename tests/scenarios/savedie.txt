@@ -2,8 +2,8 @@
 # features: killhost
 # Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat, and
 #   both copies' test bots running. The host's character is given Phantasmal Killer as an own ability on both copies
-#   ("PhantasmalKiller", by name; GUESSED: that this is its blueprint name and that it ends in ContextActionKillTarget;
-#   if ability-add fails, `H ability-add {hosts} Phantasmal` lists the names). The save DC differs on purpose: 1 on the
+#   ("PhantasmalKiller", by name: BlueprintAbility 6717dbaef00c0eb4897a1c908a75dfe5, confirmed in the blueprint list
+#   (blueprint-names.tsv, 2026-12-08), not yet run in the game; GUESSED: that it ends in ContextActionKillTarget). The save DC differs on purpose: 1 on the
 #   host (the enemy passes there and lives) and 60 on the joined copy (its own save fails there). Before the fix the
 #   enemy died on player 2's screen and was stood up again by the corrections; with "killhost" on (default) it must
 #   stay alive on both copies.

@@ -11,6 +11,12 @@
 //   loading    a drop while the joined copy is in a loading screen: paused when the load ends, back in, in the game
 //   host stall the host's frames stop for 20 s: nobody drops; for 40 s: the players hold, and are back with no load
 //              once the host's frames run again
+//   silent     (review M7) Ann's link goes silent mid-fight (no disconnect seen anywhere, as over Steam): the host
+//              pauses after a few seconds without dropping her; her word again ends it; silent for good, her copy
+//              notices at 30 s, rejoins, and the host takes no second pause for the old connection at 45 s
+//   rejoinfirst (review M7) Ann's copy notices the drop first and rejoins before the host notices (old connection
+//              silent, she was loading): the host drops the old connection and waits for her in the fight
+//   pausewish  (review L 668) a second drop after an unpause still pauses; a player's own pause during the wait stays
 //   off        switch off: the old way (no hold, the host's fight runs on)
 //   bot        the bot verbs answer
 using System;
@@ -26,7 +32,27 @@ static class RejoinholdTest
 
     sealed class P
     {
-        public string Name; public RecoverFakeGame G; public Session S; public PartyHubEnd End; public bool Blocked; public OneWayEnd Wire;
+        public string Name; public RecoverFakeGame G; public Session S; public PartyHubEnd End; public QuietEnd Q; public bool Blocked; public QuietEnd Wire;
+    }
+
+    /// <summary>A joined end whose link can go silent (nothing either way, no disconnect seen; as a Steam link that dies)
+    /// or half-open (only this side sees the disconnect).</summary>
+    sealed class QuietEnd : ITransport
+    {
+        public readonly PartyHubEnd Inner; public bool Silent; public bool MuteSend;   // MuteSend: only what this side sends is lost (OneWay)
+        public QuietEnd(PartyHubEnd inner) { Inner = inner; }
+        public int ConnectionCount { get { return Inner.ConnectionCount; } }
+        public void Poll() { }
+        public bool TryDequeue(out NetEvent e)
+        {
+            while (Inner.TryDequeue(out e)) if (!Silent) return true;
+            e = null; return false;
+        }
+        public void Send(int conn, byte[] p) { if (!Silent && !MuteSend) Inner.Send(conn, p); }
+        public void Disconnect(int conn) { if (Silent) Inner.Up = false; else Inner.Disconnect(conn); }   // a dead link: the host hears nothing
+        public void Dispose() { Disconnect(0); }
+        /// <summary>Only this side sees the connection close; the host's side stays open and silent.</summary>
+        public void HalfOpen() { Silent = true; Inner.Up = false; Silent = false; Inner.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 }); }
     }
 
     sealed class Rig
@@ -53,9 +79,10 @@ static class RejoinholdTest
             Func<ITransport> connect = () =>
             {
                 me.End = Hub.Connect();
+                me.Q = new QuietEnd(me.End);
                 if (me.Blocked) me.End.Disconnect(0);   // the host cannot be reached: the attempt fails at once
-                me.Wire = new OneWayEnd(me.End);
-                return me.Wire;
+                me.Wire = me.Q;
+                return me.Q;
             };
             p.S.Join(connect(), name, "joining", connect, "mem:" + name);
             Players.Add(p);
@@ -88,7 +115,7 @@ static class RejoinholdTest
         try
         {
             FeatureSwitches.Set(FeatureSwitches.RejoinHold, true);
-            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Off(); Bot();
+            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Silent(); RejoinFirst(); PauseWish(); Off(); Bot();
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.RejoinHold, was); }
@@ -280,6 +307,85 @@ static class RejoinholdTest
         int before = Ran(r.HG, "u-amiri");
         a.S.OnLocalCommand("u-amiri", Move("u-amiri")); r.Step(1);
         Check(Ran(r.HG, "u-amiri") == before + 1, "one-way: her order reaches the host again");
+        r.Stop();
+    }
+
+    static void Silent()
+    {
+        P a, b, c; Rig r = Three(out a, out b, out c);
+        r.Fight = true; r.HG.Fighting = true;
+        r.Step(1);
+        a.Q.Silent = true;
+        r.Step(3);
+        Check(!r.HG.Paused && !r.H.DropPauseActive, "silent: 3 s of silence is not a drop yet");
+        bool paused = r.Until(() => r.H.DropPauseActive, 8);
+        Check(paused && r.HG.Paused && r.H.DropPauseWaitingFor.SequenceEqual(new[] { "Ann" }) && r.H.Players.Count == 4, "silent: a few seconds of silence in a fight: the host pauses for Ann without dropping her (" + r.H.LoadPauseNotice + ")");
+        a.Q.Silent = false;
+        bool spoke = r.Until(() => !r.H.DropPauseActive, 5);
+        Check(spoke && !r.HG.Paused && r.H.LoadPauseNotice.Contains("Ann is back") && a.S.Welcomed && r.H.OwnerOf("u-amiri") == a.S.LocalId, "silent: her word again ends the wait, unpaused, nothing dropped (" + r.H.LoadPauseNotice + ")");
+
+        int loads = a.G.Loads;
+        int pauses = r.H.DropPausesTaken;
+        a.Q.Silent = true;
+        r.Step(8);
+        Check(r.H.DropPauseActive && r.HG.Paused && r.H.DropPausesTaken == pauses + 1 && r.H.Players.Count == 4, "silent for good: paused again for Ann, still listed");
+        r.Step(20);
+        Check(!r.H.DropPauseActive && !r.HG.Paused, "silent for good: the host's wait ends at its limit (" + r.H.LoadPauseNotice + ")");
+        bool held = r.Until(() => a.S.RejoinHolding || a.S.Welcomed && a.S.RejoinHoldsTaken > 0, 10);
+        Check(held, "silent for good: her copy counts the host as lost at 30 s and holds (" + a.S.LeaveNotice + ")");
+        bool back = r.Until(() => a.S.Welcomed && !a.S.RejoinHolding && r.H.OwnerOf("u-amiri") == a.S.LocalId, 10);
+        r.Step(1);
+        Check(back && r.H.Players.Count == 4 && a.G.Loads == loads, "silent for good: she rejoins, the old connection is replaced, Amiri is hers, no load (" + r.H.Players.Count + " players)");
+        r.Step(25);
+        Check(r.H.DropPausesTaken == pauses + 1 && !r.HG.Paused && r.H.Players.Count == 4 && b.S.Welcomed && c.S.Welcomed, "silent for good: no second pause later for the old connection; Bo and Cy stayed in (pauses " + (r.H.DropPausesTaken - pauses) + ")");
+        r.Stop();
+    }
+
+    static void RejoinFirst()
+    {
+        P a, b, c; Rig r = Three(out a, out b, out c);
+        r.Fight = true; r.HG.Fighting = true;
+        a.G.InGame = false;   // a loading screen: the host makes no silence wait for a loading player
+        r.Step(1);
+        a.Blocked = true;
+        a.Q.HalfOpen();   // only her side sees the drop
+        r.Step(7);
+        Check(r.H.Players.Count == 4 && !r.H.DropPauseActive, "rejoinfirst: the host has not noticed the drop (" + r.H.Players.Count + " players)");
+        a.Blocked = false;
+        bool rejoined = r.Until(() => a.S.Welcomed, 10);
+        r.Step(0.1);
+        Check(rejoined && r.H.Players.Count == 4, "rejoinfirst: her rejoin replaces the old connection (" + r.H.Players.Count + " players)");
+        Check(r.H.DropPauseActive && r.HG.Paused && r.H.DropPauseWaitingFor.SequenceEqual(new[] { "Ann" }), "rejoinfirst: the old connection had gone silent: the fight waits for her (" + r.H.LoadPauseNotice + ")");
+        a.G.InGame = true;
+        bool done = r.Until(() => !r.H.DropPauseActive, 20);
+        r.Step(1);
+        Check(done && !r.HG.Paused && r.H.OwnerOf("u-amiri") == a.S.LocalId && b.S.Welcomed && c.S.Welcomed, "rejoinfirst: unpaused once she is in, with Amiri (" + r.H.LoadPauseNotice + ")");
+        r.Stop();
+    }
+
+    static void PauseWish()
+    {
+        P a, b, c; Rig r = Three(out a, out b, out c);
+        r.Fight = true;
+        a.Blocked = true;
+        r.Cut(a);
+        r.Step(0.3);
+        Check(r.H.DropPauseActive, "pausewish: paused for Ann");
+        r.HG.Paused = false;   // the host's player plays on
+        r.Step(0.3);
+        Check(!r.H.DropPauseActive && !r.HG.Paused, "pausewish: the unpause stands");
+        b.Blocked = true;
+        r.Cut(b);
+        r.Step(0.3);
+        Check(r.H.DropPauseActive && r.HG.Paused && r.H.DropPausesTaken == 2, "pausewish: Bo's drop after that unpause still pauses (" + r.H.DropPausesTaken + ")");
+        // Cy pauses on purpose during the wait (his Pause(true) reaches the host while the game is paused for Bo).
+        c.End.Send(0, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = true }));
+        r.Step(0.3);
+        Check(!r.H.DropPauseActive && r.HG.Paused && r.H.LoadPauseNotice.Contains("Cy paused"), "pausewish: Cy's own pause takes the pause over (" + r.H.LoadPauseNotice + ")");
+        b.Blocked = false;
+        bool back = r.Until(() => b.S.Welcomed, 10);
+        r.Step(1);
+        Check(back && r.HG.Paused, "pausewish: Bo back, the game stays paused for Cy");
         r.Stop();
     }
 
