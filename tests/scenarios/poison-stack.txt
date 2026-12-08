@@ -4,24 +4,26 @@
 # Needs: any save where the party stands in an area in the normal mode, out of combat, two or more in the party; both
 #   copies joined. The buff names are guesses: `H buffs {mine} poison` after the first dose shows what the game called
 #   it; if "buff-add" answers "N buff blueprints named like", pick a guid from its list and put it in place of the words.
+# PC run 2026-12-08: "Poison" and "Disease" matched 76 and 8 buff blueprints. Exact ids now (blueprint-names.tsv):
+#   GiantSpiderPoisonBuff 56ec8788092b6314e8f3c1c502e8433f, FilthFever 9545a5550d89feb47a84edaeb4e63d0b.
 # Passing: every step PASS; after each step `H buffs` and `C buffs` list the same names and guids and the same count
 #   (expect-same has: the count and the sorted names); after the rest both show no poison. Fail = the shape of risk M.
 H pick mine 0
 H assign {mine} C
 wait 2
-H buffs {mine} poison
-H buff-add {mine} Poison times 2
+H buffs {mine} GiantSpiderPoison
+H buff-add {mine} 56ec8788092b6314e8f3c1c502e8433f times 2
 wait 3
-H buffs {mine} poison
-C buffs {mine} poison
+H buffs {mine} GiantSpiderPoison
+C buffs {mine} GiantSpiderPoison
 expect-same has 40
 H abil {mine}
 C abil {mine}
 expect-instep 30
-H buff-add {mine} Disease
+H buff-add {mine} 9545a5550d89feb47a84edaeb4e63d0b
 wait 3
-H buffs {mine} disease
-C buffs {mine} disease
+H buffs {mine} FilthFever
+C buffs {mine} FilthFever
 expect-same has 40
 H rest
 wait 5
