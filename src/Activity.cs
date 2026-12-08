@@ -19,6 +19,10 @@ namespace KingmakerCoop
         public const string Kingdom = "kingdom";
         /// <summary>#215: that copy shows the game's game-over screen. GameOver = the party was defeated; the others name another reason.</summary>
         public const string GameOver = "gameover", GameOverMain = "gameover-main", GameOverKingdom = "gameover-kingdom", GameOverQuest = "gameover-quest", GameOverOther = "gameover-other";
+        /// <summary>The story's own end: the Epilogues conversation's finish actions run GameOver with the reason Won (blueprint
+        /// dump 2026-12-08; GameOverReasonType.Won = 4, read from the 2.1.7b assembly). Before this code it was "gameover-other",
+        /// which a joined copy does not copy (src/Showgameover.cs), so player 2 could be left in the last scene.</summary>
+        public const string GameOverWon = "gameover-won";
 
         static readonly Dictionary<string, string> Words = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -29,7 +33,7 @@ namespace KingmakerCoop
             { Away, "not in the game's window (alt-tabbed)" }, { Kingdom, "managing the kingdom" },
             { GameOver, "on the game-over screen (the party was defeated)" }, { GameOverMain, "on the game-over screen (a character the story needs has died)" },
             { GameOverKingdom, "on the game-over screen (the kingdom has fallen)" }, { GameOverQuest, "on the game-over screen (a quest the story needs has failed)" },
-            { GameOverOther, "on the game's end screen" },
+            { GameOverOther, "on the game's end screen" }, { GameOverWon, "on the game's end screen (the story is over: the epilogue has ended)" },
         };
 
         /// <summary>A code as sent: one of the known codes, else "" (unknown codes from newer builds are shown as a window).</summary>
@@ -64,6 +68,7 @@ namespace KingmakerCoop
                 case "EssentialUnitIsDead": return GameOverMain;
                 case "KingdomIsDestroyed": return GameOverKingdom;
                 case "QuestFailed": return GameOverQuest;
+                case "Won": return GameOverWon;
                 default: return GameOverOther;
             }
         }
@@ -102,6 +107,7 @@ namespace KingmakerCoop
         {
             string d = Describe(code);
             if (d == "") return "";
+            if (Clean(code) == GameOverWon) return "the host is " + d + "; the game is finished";
             if (IsGameOver(code)) return "the host is " + d + "; waiting for them to load a save";
             return "the host is " + d + (StopsWorld(code) ? " (its game is stopped)" : "");
         }
@@ -114,6 +120,8 @@ namespace KingmakerCoop
         {
             string d = Describe(code);
             if (d == "") return "";
+            if (Clean(code) == GameOverWon) return gameOverShown ? "The host is " + d + ". Your game ends with it: the story is finished for the whole table."
+                : "The host is " + d + ". Your copy plays on by design (switch 'showgameover' is off).";
             if (IsGameOver(code)) return gameOverShown ? "The host is " + d + ". Your game ends with it: wait for the host to load a save (yours follows)."
                 : "The host is " + d + ". Your copy plays on by design: wait for the host to load a save (yours follows).";
             if (Clean(code) == Kingdom) return "The host is managing the kingdom (only the host changes it). Its changes reach you when the host is back, with at most one loading screen.";   // #268

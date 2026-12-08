@@ -3452,6 +3452,10 @@ namespace KingmakerCoop
                 var d = Dialogs;
                 // #235: "answer <n> if-open" for scripts whose conversation is not known beforehand: an earlier answer may have ended it
                 if (d.Dialog == null && w.Length > 2 && w[w.Length - 1] == "if-open") return "skip: no conversation is open here (an earlier answer ended it or opened the trade window)";
+                // Chapter 7 thread: "retry <s> H answer <n> until-closed" clicks through a long conversation (the Epilogues
+                // book): "fail" while it stays open, so the retry answers again; "ok" once it has closed.
+                bool untilClosed = w.Length > 2 && w[w.Length - 1] == "until-closed";
+                if (d.Dialog == null && untilClosed) return "ok: no conversation is open here (it has closed)";
                 if (d.Dialog == null) return "fail: no conversation is open here";
                 List<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer> answers = d.Answers.ToList();
                 int pick = 0;
@@ -3489,7 +3493,8 @@ namespace KingmakerCoop
                 var chosen = answers.Count == 0 ? BlueprintRoot.Instance.Dialog.ContinueAnswer : answers[Math.Min(pick, answers.Count - 1)];
                 string inDialog = d.Dialog.name;   // the answer may end the conversation
                 d.SelectAnswer(chosen, null);   // through the hook: a client's choice goes to the host as a request
-                return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'";
+                if (untilClosed && Dialogs.Dialog != null) return "fail: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'; still open at cue " + (Dialogs.CurrentCue != null ? Dialogs.CurrentCue.name : "(none)");
+                return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'" + (untilClosed ? "; the conversation has closed" : "");
             }
             if (w[0] == "end-dialog")
             {
