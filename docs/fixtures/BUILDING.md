@@ -118,3 +118,23 @@ own save) never gets mixed up with a built one; `Fixture.Newest` matches the who
 ## Areas file findings (2026-12-08)
 
 `build-ch4-rage-end` still does not stand at the alliance NPC: the areas file holds no dialogs, and no area script names the alliance flags. Read from area scripts: Vordakai's tomb names `03_FindMissingInhabitantsOfVarnahold` and `04_ExploreVordakaiLair`; the capital square's area names `CoronationInProgress`, `StoneCapital`, `ThroneRoom_LoveEventInProgress`; the Irovetti palace names `Objective_FinalFight`, `IrovettiRevivedOnce`, `OculusShattered`. Days stay guesses: no area script holds a day number.
+
+## Early-chapter fixtures (recipes added 2026-12-08)
+
+| run.txt line | Fixture tag | Used by | What it sets |
+|---|---|---|---|
+| `build-prologue` | `prologue` | `prologue-join` | nothing: saves the loaded game. Load the NEW GAME save first |
+| `build-ch1-olegs` | `ch1-olegs` | `camp-cutscene-interrupt` | nothing: saves the early save (Oleg's) as loaded |
+| `build-ch1-companions` | `ch1-companions` | `jaethal-quest-needs-party` | recruits Valerie, Amiri, Linzi, Harrim, Ekun |
+| `build-ch1-road` | `ch1-road` | `ch1-thylacine-fork` | party on the world map with a road open |
+| `build-ch1-stag-fort` | `ch1-stag-fort` | `ch1-fort-checks` | party at `StagLordFort_Enter` |
+| `build-ch1-stag-lord` | `ch1-stag-lord` | `ch1-stag-lord-joiners` | party at `StagLordFort_DirectStagConfrontation` |
+| `build-ch1-tuskgutter` | `ch1-tuskgutter` | `gate-area-needs-companion` | recruits Amiri, party at `TuskguttersLair_Enter` |
+| `build-ch2-kingdom` | `ch2-kingdom` | the nine ch2-kingdom scenarios | kingdom founded, chapter 2 (code 21), day 100 [guess] |
+| `build-ch3-soul-jars` | `ch3-soul-jars` | `soul-jar-choice` (PR 680) | chapter 3, tomb objectives done, party at `VordakaiTombLevel2_Enter` |
+
+**Not buildable by state edits** (the moment is a running conversation, fight or cutscene, not a state): `ch1-oleg-defence`
+(mid-defence), `ch1-end` (just before the last conversation), `ch1-stag-lord-end` (the choice conversation open),
+`ch1-thornford` (Akiros present; no Thorn Ford area name matched the blueprint list), `prologue-hall` and `prologue-end`
+(positions inside the prologue; no area name for them was found). Make these by playing to the point with `H fixture-save <tag>`.
+`build-ch1-olegs` and `build-prologue` only copy what is loaded, so they are as real as the save you start from.
