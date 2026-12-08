@@ -16,7 +16,7 @@ namespace KingmakerCoop
             if (w.Length == 0 || w[0] != "rolls-stats") return null;
             if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
             string line = (session.Mode == SessionMode.Host ? "host" : "joined") + ": sr sent " + SrSent + " forced " + SrForced + " own " + SrOwn + " agreed " + SrAgreed
-                + "; dispel sent " + DsSent + " own " + DsOwn + " blocked " + DsBlocked
+                + "; sr seen " + SrSeen + " (no roll " + SrNoRoll + ")" + "; dispel seen " + DsSeen + " (no subject " + DsNoSubject + ") sent " + DsSent + " own " + DsOwn + " blocked " + DsBlocked
                 + "; dcue sent " + DcSent + " used " + DcUsed + " own " + DcOwn
                 + "; poison skipped " + RoundsaveRule.SkippedPoison;
             if (w.Length > 1 && w[1] == "expect-sent")

@@ -16,7 +16,7 @@ namespace KingmakerCoop
     // here (the host's buff list corrects), its own result is kept and compared when the host's comes.
     public partial class GameBridge
     {
-        public int DsSent, DsOwn, DsBlocked;
+        public int DsSeen, DsNoSubject, DsSent, DsOwn, DsBlocked;
         bool _dsOpen, _dsAllow, _dsClient; int _dsFrame; string _dsSubject; long _dsOcc;
 
         static bool DispelhostOn { get { return FeatureSwitches.On(FeatureSwitches.DispelHost); } }
@@ -40,6 +40,7 @@ namespace KingmakerCoop
         public void DispelBefore(RuleDispelMagic rule)
         {
             _dsOpen = false; _dsAllow = true; _dsClient = false; _dsSubject = null;
+            DsSeen++;
             if (!DispelhostOn || rule == null || Session == null) return;
             if (Session.Mode == SessionMode.Host) { _dsOpen = Session.PlayerCount > 1; return; }
             if (Session.Mode != SessionMode.Client || !Main.HostDecidesOutcomes || Session.DecideStore == null) return;
@@ -62,6 +63,7 @@ namespace KingmakerCoop
             if (Session.Mode == SessionMode.Host)
             {
                 string subject = DispelSubject(rule);
+                if (subject == null) DsNoSubject++;
                 if (subject != null && Session.DecideHost != null) { Session.DecideHost.Decide(Dispelres.Domain, subject, Dispelres.Value(rule.Success), Time.realtimeSinceStartup); DsSent++; }
                 return;
             }

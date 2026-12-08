@@ -17,7 +17,7 @@ namespace KingmakerCoop
     // Joined copy: asks in the prefix (never waits), and in the postfix forces its rule to the host's result.
     public partial class GameBridge
     {
-        public int SrSent, SrForced, SrOwn, SrAgreed;
+        public int SrSeen, SrNoSubject, SrNoRoll, SrSent, SrForced, SrOwn, SrAgreed;
         string _srSubject; long _srOcc; bool _srUse, _srHostOvercame; bool _srOpen;
         static MethodInfo _srImmuneSetter;
 
@@ -38,6 +38,7 @@ namespace KingmakerCoop
         public void SrCheckBefore(RuleSpellResistanceCheck rule)
         {
             _srOpen = false; _srSubject = null; _srUse = false;
+            SrSeen++;
             if (!SrhostOn || rule == null || Session == null || SrIsAreaCheck(rule)) return;
             if (Session.Mode == SessionMode.Host) { _srOpen = Session.PlayerCount > 1; return; }
             if (Session.Mode != SessionMode.Client || !Main.HostDecidesOutcomes || Session.DecideStore == null) return;
@@ -57,7 +58,7 @@ namespace KingmakerCoop
         {
             if (!_srOpen || rule == null || Session == null) return;
             _srOpen = false;
-            if (!(rule.HasSpellResistance || rule.TargetIsImmune)) { if (Session.Mode == SessionMode.Client && _srSubject != null) Session.DecideStore.Pass(Spellres.Domain, _srSubject); return; }   // no roll: counted, nothing sent
+            if (!(rule.HasSpellResistance || rule.TargetIsImmune)) { SrNoRoll++; if (Session.Mode == SessionMode.Client && _srSubject != null) Session.DecideStore.Pass(Spellres.Domain, _srSubject); return; }   // no roll: counted, nothing sent
             if (Session.Mode == SessionMode.Host)
             {
                 string subject = SrSubject(rule);
