@@ -1,0 +1,19 @@
+# Scenario: n-playreport - playtest problem reports on a table of 3 copies (switch "playreport"): one press collects
+#   every copy's bundle into one folder on the host; a joined player's press does the same.
+# features: playreport
+# players: 3
+# Needs: a table of 3 copies (autotest/table.txt "size 3"), any save, every copy joined and in step.
+# Passing: every step PASS; each report-expect counts host.zip and one player<id>.zip per joined copy.
+expect-instep 30
+H report-reset
+C1 report-reset
+C2 report-reset
+H report button scenario n-playreport host
+wait 20
+H report-expect 3 button
+C2 report button scenario n-playreport C2
+wait 20
+H report-expect 3 button
+C1 recover-report
+wait 20
+H report-expect 3 desync

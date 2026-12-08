@@ -1,0 +1,53 @@
+# Kingmaker (and DLC) quests: wiki name, quest blueprint, guid, what starts it, wiki "Time Limit". Source: fandom quest pages, read 2026-12-08 [web]. AAC = "An Ancient Curse" countdown part. Nothing ran in the game.
+An Ancient Curse (part 1)	BloodMoon1	644201d48181c60469ecc8084759bd1b	start of the barony
+An Ancient Curse, Part Two	BloodMoon2	387eb53e757c48e44a60e0fa92605c67	end of part 1 (Day 44); counts down 192 days; event Rotten Beasts at 14 days left
+An Ancient Curse, Part Three	BloodMoon3	281471611633f904284d3f2a18059b46	end of part 2; 279 days total; Legendary Scourge at 14 left
+An Ancient Curse, Part Four	BloodMoon4	d45aadd2ed2ad4248a84b20a3c492f86	third curse resolution; 232 days; Evil Pranksters at 14 left
+An Ancient Curse, Part Five	BloodMoon5	631c75e98f0dd3d4eba9ab2eda64a661	same day part 4 ends; 287 days; Creeping Death at 14 left
+An Ancient Curse, Part Six	BloodMoon6	158f2cd0124c0c94b837f329821e0714	?; 213 days; Hunting the Wild Hunt at 14 left
+An Ancient Curse, Part Seven	BloodMoon7	b85feced8f1f7e84abcc31f354c54d47	same day part 6 ends; 265 days; Battle for the Bald Hilltop at 14 left
+An Amusement for the Nobles	NobleSafari	0a2773d8fa950ea47b7b9939a6d826fc	Day 225, 11 days before AAC2 deadline
+Mother of Monsters	LamashtuFirst	d33459ea573751c478bd29612e54e119	Monster Invasion throne room event
+Season of Bloom	SeasonOfBloom	1779cbf59fb93f64cbaf02495ba6b8ec	after all previous quests; Game Over event "The Barony Was Consumed By The Bloom" at 28 days before AAC3 ends
+The Seed of Sorrow	SeedsOfLife	03d7c7f19bf667f46bdfee38700231cb	Monster Evasion throne room event
+Witch Hunt	C22_WitchHunt	60239e0dd6c3f164295a15d6db7cbd53	Monster Invasion throne room event
+A Bitter Rival	BitterRival	7ff3ad3e202ada04ba10f48774005c65	after The First Step on the Road to Glory; fails with Stolen Land
+Stolen Land	StolenLand	efe3170162d66de4f8226c28615f9ba0	after The First Step on the Road to Glory; 90 days; under 30 days gives extra reward
+Riverbed Nightmare	Quest_NettlesCrossing	b6132c646b063294a9493a3b42bb4d95	book event or Davik Nettle; a book-event choice fails the quest on purpose
+Troll Trouble	VS_TrollTrouble	f0f1959f7c6ced54cb0f587f38ba69a6	Troll Invasion event (day 27 after barony); Game Over "Massive Troll Attack" at 237 AAC3
+Lost Child	C22_MissingChild	50a7a2784e33ec844b281147aaef8af7	Jenna Tannersen, Day 50 (186 days before AAC2)
+The Curse of Candlemere	CursedTower	ca69959bba2ab214584aeec04f40e0d3	Day 200 visitor; limit Day 400 "Letter for the Ruler"
+A Score to Settle	VS_GrimRanger	573729d30417b0c4f9a6f7e28b652b7f	Ekundayo; limit An Amusement for the Nobles
+Renowned Explorer	VS_GnomeExplorers	afa88223ec0dd9141a14d4f17b078d79	gnomes at Skunk River ford; limit: start of The Varnhold Vanishing
+The Varnhold Vanishing	VarnholdVanished	d17bf30b5c2e33544be4524d3b43c4ff	Message from Jamandi Aldori; Game Over "The Call of Abaddon" at 57 AAC4
+The Lost Brother	LostNoble	de96ffde0ec0f6a4c86c3bec75a88e23	Visitor (Edrist Hanvaki); limit: end of Varnhold Vanishing
+The Lost Relic	RelicOfThePast	517081ee90834c841bdfa12061bcf342	Dugath, Kellid Barbarian Camp
+Along the Cold Trail	TrailGoneCold	43e4f704bf58a9b4ab909165c0dd4a0b	Defaced Sister, Kellid Barbarian Camp
+Hour of Rage	BlindedByRage	043b8aa0f3f7b6747900e4be2905e48d	Troubles in the Barony event; late arrival changes the battle (Addendum_0005/0006)
+The Twice-Born Warlord	TwiceBornWarlord	d0b158c96db81964f91208edc540cd6b	after Hour of Rage; Day 940 (94 days before AAC5); 60-day council timer from Linzi Waits in the Castle
+Betrayer's Flight	BetrayersFlight	f53b674c254fe474fa3af84c9cf52b4d	Troubles in the Barony
+Coronation	Coronation_quest	06d2bd987e75fe540a2ee2a6857830d2	after Hour of Rage
+Deal with the Devil	DealWithDevil	e3c9043b10a18c44e855c7d675741945	Hellknights Arrived event; Darven appears after 60 days
+War of the River Kings	WarStart_Quest	a78ca15e92890294081d042743e8b34a	Linzi Brought Bad News; deadline 150 / 210 / 240 days by Rushlight performance (bad / neutral / good)
+The Rushlight Tournament	Quest_Rushlight	2a2139eca99f7f04ea4c2f778095e017	Linzi Brought an Invitation; Day 1085 (162 days before AAC6)
+The River's Justice	TheRiversJustice	12f9bce02f947fa48aa3e22be9b42bbe	Eimar Deschamps; limit: end of War of the River Kings
+Runaway Throne	RunawayThrone_Quest	1635c5ee248f74f488b6c42776c0883b	Linzi is Terrified event
+The Path of the Dreams	Dreamscape	2cb42b93958b56e4e82e0c1087f86175	Linzi and the Storyteller Await event
+The Cursed King/Queen	CursedKing	9906a0166d7307f4b95e715f29dbb7c8	20 days to lift the curse, 15 if NyrissaAttackCounter >= 75
+So Shall You Reap	SoShallYouReap	4a8f95a4d0df8b54887149777ae364e4	enter Ravaged Capital with Nyrissa knowing how to defeat the Lantern King; Lore (Religion) 40 line can be picked repeatedly (XP grind bug in 2.1.7b)
+Against All Odds	AgainstAllOdds	6f9e487f28595d948bb55527ea394c3e	Day 1500 "Your Companions Await in the Castle"; Day 1600, 87 days after AAC7 resolves; point of no return
+Mirror Memories	WhatTheMirrorsMemorize	c8ddb62b377af0c4a86c63ec5367e988	magic mirror in House at the Edge of Time
+The First Crown	quest_TheFirstCrown	2589520f9370e1b4f97a52fe1ba74052	Shyka the Many, Castle of Knives; if Salim Ghadafar is not spoken to the Crag Linnorm loot vanishes
+The Secrets of Suramgamin	Quest_SecretsOfSuramgamin	708ac0a58ef4c7b45a60182b7b50eb6f	Kamala the Phoenix; trials: 8 days (and 5 days for Daksha point; Puja 5 days after Talon Peak); failure does not stop the quest
+The Sound of a Thousand Screams	SoundOfAThousandScreams	e73657bfbab7bbd41b7ae5f61248750e	enter House at the Edge of Time; companion "tests" depend on earlier companion quests; Kean appears about a minute after talking to Amiri whatever she chose (bug)
+A Matter of Principle (Wildcards)	Q2_TT_OnPrinciple	1db3e156cc8478d4e84924c052a210c3	throne-room event
+Equilibrium (Wildcards)	Q3_TT_Equilibrium	d00312dd185245d489b3b524f931dbc8	Camp at the Capital Gates; failing the Persuasion check (or a non-persuasion line) takes Kalikke away and ends Kanerah's romance
+Sorrowflow (Wildcards)	Q1_TT_DoingItWrong	2d566cea439233447ae1fa7d0b3aa920	Kaessi dialogue in A Noble Welcome; a Neutral Evil choice fails the quest and loses the tiefling twins
+A Task for the Sweet Teeth	Errand_SweetTooth	d6239dfac7ec61144aaaad84e7a2038f	hidden timers between objectives (Marches, Bones, Lake, Talon, OTP)
+Beneath the Stolen Lands (DLC3)	Quest_DLC3_KillBosses	fd4afbb77e938a6488479be50476cc3b	3 days after Troll Invasion: floors 1-4; floors 5-8 3 days after Season of Bloom ends; 9-12 3 days after Troubles in the Barony; 13-16 3 days after Linzi Brought an Invitation; last floor after 4 bosses
+The Beginning (Varnhold's Lot)	DLC2_Q1_Baronation	da5e1a3a844089d469753f503a66d52c	start of the DLC (its own campaign)
+Ripples on the Water (VL)	DLC2_Q2_Dunsward	ca9e8db7d6aec6a4aa860fae229df203	arrive in Varnhold
+Of Cows and Other Matters of Political Importance (VL)	DLC2_Q3_KingsQuest	fb25b5ea3b85d674abaf1a0d5a68701e	return to Varnhold; errands Look into Willas Gunderson and Talk to Cephal fail if you "go right away" without finishing them
+Whispers of the Past (VL)	DLC2_Q4_Village	ed0296e84e3a10d4ea162bc14a3c180f	after Of Cows...
+Forgotten, Forbidden, Forsworn (VL)	DLC2_Q5_Dungeon	1c52e8159da11db4e902793ffc2b974f	enter Lostlarn Keep
+Heroes' Fate (VL)	Quest_DLC2_Back_To_Lostlarn	bdb0dc2ba6964134f9f79663333231ad	main game, Maegar Varn Requests an Audience, 1 day after Troubles in the Barony, only if Maegar was saved in Vordakai's Tomb

@@ -1,0 +1,40 @@
+# Scenario: pet-rejoin (old bugs triage, docs/risks/old-bugs-triage.md B6: "Ekundayo's pet uncontrollable after he left", fixed
+#   in 2.0.5) - a pet's owner leaves the party and comes back; the pet must be the same unit with the same master on both
+#   copies, and the master must go back to player 2 (who owned it before the leave) without a state-check difference. The leave and the return are the host's
+#   (dismiss, recruit); the joined copy gets both through the host's save.
+# shortcuts: recruit, dismiss, assign, pet-print (Botchange), party-has, expect-same pet.
+# features: summonowner, partyundo, repairroster
+# Changes the party: recruit-undo at the end; "H backup-load petrejoin" goes back to the start.
+# Needs: a save out of combat where Ekundayo can join (as pet-owner). Without him "pets 0" on both copies: the scenario
+#   still passes but proves nothing; look for "pets 0" in the result lines.
+# Passing: every step PASS; the pet lines (blueprint, id) agree on both copies before the leave and after the return, and the
+#   state check is in step at the end. Never run in the game (written 2026-12-08).
+H backup-save petrejoin
+H recruit Ekundayo any
+retry 120 C party-has Ekundayo
+H pick owner Ekundayo owned H
+H assign {owner} C
+wait 3
+H protect all
+H unpause
+wait 2
+H pet-print {owner}
+C pet-print {owner}
+expect-same pet 3
+H assign {owner} {owner.owner}
+wait 2
+H dismiss {owner}
+wait 20
+H recruit Ekundayo any
+retry 120 C party-has Ekundayo
+H pick owner2 Ekundayo owned H
+H assign {owner2} C
+wait 3
+H unpause
+H pet-print {owner2}
+retry 20 C pet-print {owner2}
+expect-same pet 3
+expect-instep 30
+always H assign {owner2} {owner2.owner}
+always H recruit-undo
+always H cleanup
