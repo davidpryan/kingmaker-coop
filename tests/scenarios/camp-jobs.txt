@@ -22,6 +22,9 @@
 #   with the client's line (it says "the healers' spells will be spent" only when the host's camp has UseSpells on and
 #   the game counts a healer in the party). If the camp window stays open
 #   on the host, close it by hand and say so in the result.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H camp-area
 retry 120 C expect-with-host
 expect-instep 120
@@ -45,3 +48,5 @@ C camp-jobs
 expect-same jobs
 expect-same slots
 always H assign {member} {member.owner}
+always H backup-load mapreturn
+always wait 45

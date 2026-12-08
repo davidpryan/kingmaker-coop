@@ -9,6 +9,9 @@
 # Never run in the game (written 2026-12-07). If the guard's Perception stops the attack, "C camp-note expect attacked" fails and
 #   the host's log says "Try roll camping RE": a result about the game, not about the mod; say so in the report.
 # Passing: every step PASS; "C camp-check" says 0 attackers missing; "expect-same rations", "weary", "day" PASS after the fight.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H camp-area ambush
 retry 120 C expect-with-host
 expect-instep 120
@@ -39,3 +42,5 @@ expect-same rations
 expect-same weary
 expect-same day
 always H assign {mine} {mine.owner}
+always H backup-load mapreturn
+always wait 45

@@ -8,6 +8,9 @@
 # Never run in the game (written 2026-12-07). The weather on the world map may be capped differently from an area's: a "skip:" from
 #   weather-set is fine, the arrival check still runs.
 # Passing: every step PASS or SKIP; "expect-same weather" and "day" PASS on arrival (the client's weather is the host's within 3 s).
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H map-ready road
 retry 120 C expect-with-host
 expect-instep 120
@@ -31,3 +34,5 @@ expect-same weather
 expect-same day
 expect-same meals
 always H weather-set 0
+always H backup-load mapreturn
+always wait 45

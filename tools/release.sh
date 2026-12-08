@@ -86,7 +86,7 @@ same version number. **Check before playing** shows the build (\`$BUILD\` for th
 - **Windows:** unzip \`KingmakerCoop-$VERSION-Windows.zip\`, quit the game, double-click **Install Kingmaker Co-op.bat**.
 $MACLINE
 - **Already use Unity Mod Manager:** unzip \`KingmakerCoop-$VERSION-ModOnly.zip\` into the game's \`Mods\` folder.
-- Start the game, press **Ctrl+F10** (laptop: Fn+Ctrl+F10) for the co-op window. Full guide: \`docs/PLAYTEST.md\`.
+- Start the game, press **Ctrl+F10** (laptop: Fn+Ctrl+F10) for the co-op window. One-page quick-start: \`docs/QUICKSTART.md\`. Full guide: \`docs/PLAYTEST.md\`.
 
 No game files are in these zips. Check them against \`SHA256SUMS.txt\`.
 NOTES
