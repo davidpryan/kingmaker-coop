@@ -1,0 +1,36 @@
+# Scenario: tb-init-compare (coverage audit, PR 613 E20 and the partly covered "turn-based initiative and surprise round") - in a
+#   turn-based fight both copies hold the same initiative rolls and the same surprise-round flags, the host's.
+# features: turns, tbhost
+# Shortcut: `tb-init` (new) lists every unit of the fight as "Name=initiative/random/flags" (flags: g the fight has a surprise round,
+#   s surprising, d surprised, a acts in it, - none), names with their spaces turned to "_". Read for "expect-same init".
+# Needs: the early save, both copies joined, party out of combat; turn-based mode is switched on by the scenario (tb-set) and put back.
+#   WRITTEN, NOT RUN in the game (the action compiles against 2.1.7b only). The host spawns an enemy 15 m away so a fight starts.
+# Passing: every step PASS. While the fight runs both copies' `tb-init` lines are equal after "init" (the list can be long: the
+#   count after "init" is raised to 8). A copy that rolled its own initiative or its own surprise flags shows different numbers
+#   or flags: the finding (the host's list should replace them within 2 s).
+H tb-set on
+C tb-set on
+H pick mine 0
+H protect all
+H unpause
+wait 2
+H spawn enemy near {mine} dist 15
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+wait 6
+retry 30 H tb-init
+wait 3
+C tb-init
+H tb-init
+expect-same init 8
+H tb-state
+C tb-state
+expect-same order 6
+expect-instep 30
+H kill-enemy {mine} if-any
+H cleanup fight
+always H tb-set restore
+always C tb-set restore
+always H cleanup
