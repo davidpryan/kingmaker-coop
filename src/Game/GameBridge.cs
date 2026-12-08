@@ -2421,11 +2421,11 @@ namespace KingmakerCoop
         /// Point the game at another folder for saves (a test copy should not write into the real saves).
         /// If the new folder has no saves yet, the newest co-op save is copied over so there is something to load.
         /// </summary>
-        public string UseSaveFolder(string folder, string usual)
+        public string UseSaveFolder(string folder, string usual, bool seedFromUsual = true)
         {
             Directory.CreateDirectory(folder);
             int copied = 0;
-            if (Directory.GetFiles(folder, "*.zks").Length == 0 && Directory.Exists(usual) && Path.GetFullPath(usual) != Path.GetFullPath(folder))
+            if (seedFromUsual && Directory.GetFiles(folder, "*.zks").Length == 0 && Directory.Exists(usual) && Path.GetFullPath(usual) != Path.GetFullPath(folder))
             {
                 FileInfo newest = new DirectoryInfo(usual).GetFiles("*Coop_sync*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
                 if (newest != null) { File.Copy(newest.FullName, Path.Combine(folder, newest.Name), false); copied = 1; }
