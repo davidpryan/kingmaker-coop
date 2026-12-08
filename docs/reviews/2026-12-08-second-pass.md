@@ -51,6 +51,7 @@ players in mind and the new switches taken together. It does not repeat `2026-12
 - 681 dlgactor records the last speaker drawn during an answer, not the first. **Fixed**: `Dlgactor.KeepDrawn` keeps the first.
 - 682 dialogcue's cue goes out on the decision flush while `dialog.answered` is sent at once; on a backed-up channel the 1 s wait can lapse.
 - 668: once anyone unpauses during a drop wait, a second player dropping gets no pause; the host unpauses at the end even if a player paused on purpose meanwhile. **Fixed**: a new identity in the wait clears the unpause mark; a player's `Pause(true)` during the wait gives up the mod's pause. Test: `RejoinholdTest.PauseWish`.
+- 668: two players without a key who share a name (#390): when one drops in a fight, the other one still in ended the host's wait at once, so no pause. **Fixed**: for a shared key-less name the wait is kept by player id, and only a reconnect naming that id (Hello's `RejoinOf`) ends it; the silence check no longer skips them. #722 (per-copy keys) covers only bot tables on one PC, not real key-less players (GOG, LAN without Steam). Test: `RejoinholdTest.SharedName`.
 - 671: zone/trigger events are still sent as skips when the store is full or a value is too long (named in the earlier review, not fixed).
 - 671: the fallen-character refusal also covers "triggers" mode, where the joined copy already opened the loot window.
 - 665: `exit.answer` with loot=1 now goes only to the asker; its comment still says it tells the others.
