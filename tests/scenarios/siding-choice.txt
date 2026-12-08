@@ -14,7 +14,15 @@
 #   after siding, the chosen flag should show and `hostile` should be 0 for the party (a member left hostile after the
 #   fight is the finding to file); `party` shows each faction name, so a faction that stayed on the mob side after
 #   the scene shows here.
-# Real flags (blueprint list, 2026-12-08): PlayerChoseJaethalSide, PlayerChoseEnneoSide. The dialog that sets them is still unknown.
+# Skips at once (first step, no wait) when neither PlayerChose*Side flag is set: the 2026-12-08 run passed 12 steps with
+#   both "none" and then hit the time limit on the 30 s wait. A save that sets them must be one made AFTER the choice.
+# Real flags (blueprint list, 2026-12-08): PlayerChoseJaethalSide, PlayerChoseEnneoSide. Dumps (dialog.jsonl.gz) show the
+#   game sets them by UnlockFlag actions on unnamed nodes of the Valley of the Dead dialogue: PlayerChoseJaethalSide on
+#   Answer_0004, Answer_0016 and Cue_0032, PlayerChoseEnneoSide on Cue_0028 (the dialogue owning them is not named in
+#   the dump; read from the data, never seen in the game). No existing fixture recipe sets them: a save made by hand after
+#   siding with Jaethal (or Enneo) is needed; a build-ch4-style scenario could set the flag, but none does yet.
+H siding-state needchoice
+C siding-state needchoice
 H siding-state
 C siding-state
 expect-same flags
@@ -22,7 +30,7 @@ expect-same party
 expect-same hostile
 expect-same enneo
 expect-instep 60
-wait 30
+wait 10
 H siding-state
 C siding-state
 expect-same flags

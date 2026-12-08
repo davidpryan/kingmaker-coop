@@ -354,6 +354,13 @@ namespace KingmakerCoop
         /// order hook or the host) and spend nothing anywhere, so "expect-same slots" would pass without a cast.</summary>
         string SpellcastNotOwn(UnitEntityData unit, Session session)
         {
+            if (session != null && session.Mode == SessionMode.Host)
+            {
+                // The host's own bot order for a character a joined player owns is cancelled by the game side ("cancelled here: belongs to ...") while the bot said ok (PC run 2026-12-08).
+                int owner = session.OwnerOf(HostId(unit));
+                if (owner != session.LocalId && owner != Session.HostId) return "skip: " + unit.CharacterName + " belongs to a joined player; the host's order would be cancelled (give the character back with assign, or order it from that copy)";
+                return null;
+            }
             if (session == null || session.Mode != SessionMode.Client) return null;
             if (session.OwnerOf(HostId(unit)) == session.LocalId) return null;
             return "skip: " + unit.CharacterName + " is not controlled by this player (a cast for another player's character is refused)";

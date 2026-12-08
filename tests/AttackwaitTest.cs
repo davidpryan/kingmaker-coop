@@ -18,7 +18,7 @@ static class AttackwaitTest
 
     public static int Run()
     {
-        try { Rule(); Ready(); Extra(false); Extra(true); Lag(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
+        try { Rule(); Delay(); Ready(); Extra(false); Extra(true); Lag(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "ATTACKWAIT PASSED" : "ATTACKWAIT: " + failed + " FAILED");
         return failed;
@@ -42,6 +42,25 @@ static class AttackwaitTest
         var late = new AttackWait(); var c = new object();
         late.Hold(c, false, 10);
         Check(!late.Hold(c, false, 10 + AttackWait.MaxSeconds * 5) || late.Waiting == 1, "an entry that is far older than the wait starts afresh instead of timing out at once");
+    }
+
+    /// <summary>The delay counter (mod-lag run, 2026-12-08, could not report the wait): every swing that asked, the seconds waited, the means.</summary>
+    static void Delay()
+    {
+        var w = new AttackWait();
+        object a = new object(), b = new object(), c = new object();
+        var m0 = new Dictionary<string, double>(); w.Metrics(m0);
+        Check(m0["atkwait.swings"] == 0 && m0["atkwait.mean_ms"] == 0 && m0["atkwait.meanheld_ms"] == 0, "delay: no swing, every counter 0 and no division by zero");
+        w.Hold(a, true, 0.0);                                         // result already there: no delay
+        w.Hold(b, false, 1.0); w.Hold(b, false, 1.1); w.Hold(b, true, 1.2);   // held 0.2 s, released
+        w.Hold(c, false, 2.0); w.Hold(c, false, 3.4); w.Hold(c, false, 3.6);  // held until the wait ran out (1.6 s)
+        Check(w.Immediate == 1 && w.Asked == 3 && w.Swings == 2 && w.Released == 1 && w.TimedOut == 1, "delay: one swing at once, one released, one timed out (" + w.Report() + ")");
+        Check(Math.Abs(w.HeldSeconds - 1.8) < 1e-9, "delay: the waits add up, timed-out ones included (" + w.HeldSeconds + " s)");
+        var m = new Dictionary<string, double>(); w.Metrics(m);
+        Check(m["atkwait.swings"] == 3 && m["atkwait.held"] == 2 && m["atkwait.timedout"] == 1 && Math.Abs(m["atkwait.wait_s"] - 1.8) < 1e-9, "delay: METRICS counters");
+        Check(m["atkwait.mean_ms"] == 600 && m["atkwait.meanheld_ms"] == 900 && m["atkwait.longest_ms"] == 200, "delay: METRICS levels (mean per swing 600 ms, per held swing 900 ms, longest released 200 ms)");
+        Check(SoakReport.IsLevel("atkwait.mean_ms") && SoakReport.IsLevel("atkwait.longest_ms") && !SoakReport.IsLevel("atkwait.wait_s") && !SoakReport.IsLevel("atkwait.swings"), "delay: the _ms keys are levels, the rest per-minute counters");
+        Check(w.Report().Contains("delay mean 600 ms per swing"), "delay: the bot's attack-state line shows the mean");
     }
 
     static void Ready()
@@ -188,6 +207,8 @@ static class AttackwaitTest
         Check(g.Contains("_atkWait.Limit = b.Session.LagAllowance(AttackWait.MaxSeconds"), "wiring: the wait is scaled with the link each frame");
         Check(g.Contains("IsActed") && g.Contains("m_IsAnimationActHandled"), "wiring: only a swing whose animation has acted and not yet been handled is held");
         Check(a.Contains("DecideStore.Ask(Attackroll.Domain, subject, false, 0,"), "wiring: the attack roll itself still never holds");
+        string sc = File.ReadAllText(Path.Combine(dir, "src", "Game", "GameBridge.Scenarios.cs"));
+        Check(sc.Contains("_atkWait.Metrics(m)"), "wiring: the delay counter is in the bot's METRICS");
     }
 
     static string FindRoot()

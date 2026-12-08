@@ -33,5 +33,37 @@ namespace KingmakerCoop
             return switchOn && paused && !playerFaction;
         }
 
+        /// <summary>
+        /// Switch "sleepdeath" (2026-12-08 PC run, book-chain-checks): the joined copy, matching a unit the host says is
+        /// dead: true when the unit is asleep here and should be woken for a moment. The game's life controller
+        /// (UnitLifeController, a BaseUnitController with TickSleeping false) ticks only Game.State.AwakeUnits, and
+        /// SleepingUnitsController puts a unit to sleep while it stands in the fog of war, out of combat, with no orders.
+        /// So GameHelper.KillUnit (ForceKill) on a sleeping unit is never settled: in the run, four vandals in
+        /// ArmagsTomb_Level2 were dead on the host and "killed to match the host" here every five seconds, and the state
+        /// check differed in units.dead (host 4, here 0). Waking it (UnitEntityData.AwakeTimer) lets the game's own tick
+        /// run the death. Any unit, party members too: it is the game's death either way.
+        /// </summary>
+        public static bool WakeToDie(bool switchOn, bool asleep)
+        {
+#if COOP_MUT
+            if (Mut.On("sleepdeath_never")) return false;
+#endif
+            return switchOn && asleep;
+        }
+
+        /// <summary>
+        /// Both rules together: true when the joined copy should set a host-killed unit's life state dead at once,
+        /// because no tick of its game would settle the kill soon: paused (switch "pausedeath", #450) or asleep (switch
+        /// "sleepdeath"; the wake from <see cref="WakeToDie"/> may need a frame or two, and the state check should not
+        /// wait on it). Never for a party member (death's door and the revive rules decide those).
+        /// </summary>
+        public static bool DeadNow(bool pauseOn, bool paused, bool sleepOn, bool asleep, bool playerFaction)
+        {
+#if COOP_MUT
+            if (Mut.On("sleepdeath_party_too")) return DeadNow(pauseOn, paused, playerFaction) || (sleepOn && asleep);
+#endif
+            return DeadNow(pauseOn, paused, playerFaction) || (sleepOn && asleep && !playerFaction);
+        }
+
     }
 }

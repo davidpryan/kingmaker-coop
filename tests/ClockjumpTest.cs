@@ -7,7 +7,7 @@ static class ClockjumpTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[clockjump] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rule(); Hold(); Simulated(); }
+        try { Rule(); Hold(); Simulated(); Back(); SimulatedBack(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CLOCKJUMP PASSED" : "CLOCKJUMP: " + failed + " FAILED");
         return failed;
@@ -125,5 +125,62 @@ static class ClockjumpTest {
             if (est.Known) { double s = jump.Decide(t, true, est.Offset, true); if (s > 0) { here += s; jumps++; } }
         }
         Check(jumps == 0, "2 hours behind: no jump (the state check's story.hours repair is for that)");
+    }
+
+    /// <summary>Blueprint scan S3 (switch "clockback"): the back rule steps a clock that is a minute to an hour ahead back.</summary>
+    static void Back()
+    {
+        double t = 1000, at;
+        Check(Feed(new ClockJump(true), ref t, 30, true, 30, true, out at) == 0, "back: 30 s ahead is the easing's");
+        Check(Feed(new ClockJump(true), ref t, 30, true, ClockJump.MinSeconds, true, out at) == 0, "back: exactly a minute ahead is still the easing's");
+        Check(Feed(new ClockJump(true), ref t, 30, true, -900, true, out at) == 0, "back: 900 s behind is the forward rule's, never this one's");
+        Check(Feed(new ClockJump(), ref t, 30, true, 900, true, out at) == 0, "forward rule: 900 s ahead still never stepped back");
+        var far = new ClockJump(true);
+        Check(Feed(far, ref t, 30, true, 8 * 3600, true, out at) == 0 && far.Why.Contains("story.hours"), "back: 8 h ahead (KamelandsSafari's 480 minutes) is left to the state check (" + far.Why + ")");
+        var fight = new ClockJump(true);
+        Check(Feed(fight, ref t, 30, true, 900, false, out at) == 0 && fight.Why.StartsWith("not now"), "back: not in a fight or out of ordinary play (" + fight.Why + ")");
+        Check(Feed(new ClockJump(true), ref t, 30, false, 900, true, out at) == 0, "back: offset not known, no step");
+        var j = new ClockJump(true); double t0 = t;
+        double s = Feed(j, ref t, 30, true, 3000, true, out at);
+        Check(s == -3000 && j.Jumps == 1 && j.Moved == -3000, "back: 3000 s ahead (the bot's clock-ahead 3000) is set back by the whole gap (" + s + ")");
+        Check(at - t0 >= ClockJump.BackHoldSeconds - 1e-9 && at - t0 < ClockJump.BackHoldSeconds + 0.5, "back: the gap must hold " + ClockJump.BackHoldSeconds + " s first (came after " + (at - t0) + " s)");
+        Check(ClockJump.BackHoldSeconds > ClockJump.HoldSeconds, "back waits longer than forward (the host's own run of the skip may come a moment later)");
+        Check(Feed(new ClockJump(true), ref t, 30, true, ClockJump.MaxSeconds, true, out at) == -ClockJump.MaxSeconds, "back: exactly an hour ahead is still stepped back");
+        Check(ClockJump.CoversAhead(61) && ClockJump.CoversAhead(3600) && !ClockJump.CoversAhead(60) && !ClockJump.CoversAhead(3601) && !ClockJump.CoversAhead(-120), "CoversAhead: more than a minute and at most an hour ahead");
+        // a gap that appears for under the hold and goes (the host ran the same skip a moment later): no step
+        var k = new ClockJump(true); t += 100;
+        for (int i = 0; i < 20; i++) { k.Decide(t, true, 900, true); t += 0.25; }
+        for (int i = 0; i < 40; i++) { k.Decide(t, true, 0.1, true); t += 0.25; }
+        Check(k.Jumps == 0, "back: a gap gone within the hold (the host skipped too) is never acted on");
+    }
+
+    /// <summary>The joined copy skips 3000 s on its own; host and estimator as in Simulated: one step back, then in step.</summary>
+    static void SimulatedBack()
+    {
+        var est = new GameClockEstimator();
+        var jump = new ClockJump(); var back = new ClockJump(true);
+        bool following = false;
+        double host = 20000, here = 20000, t = 0, dt = 0.05, nextSnap = 0;
+        int jumps = 0, backs = 0; bool skipped = false;
+        for (; t < 60; t += dt)
+        {
+            host += dt; here += dt;
+            if (!skipped && t >= 10) { here += 3000; skipped = true; }   // the TimeSkip on this copy only; the estimator is not told
+            if (t >= nextSnap) { est.Add(t, host, t, here, 0); nextSnap += 0.25; }
+            if (!est.Known) continue;
+            double off = est.Offset;
+            if (Math.Abs(off) > ClockFollow.MaxSeconds)
+            {
+                double s = off < 0 ? jump.Decide(t, true, off, true) : back.Decide(t, true, off, true);
+                if (s > 0) jumps++;
+                if (s < 0) backs++;
+                if (s != 0) { here += s; est.Shift(s); }
+                continue;
+            }
+            jump.Reset(); back.Reset();
+            double step = ClockFollow.Step(off, dt, ref following);
+            if (step != 0) { here += step; est.Shift(step); }
+        }
+        Check(backs == 1 && jumps == 0 && Math.Abs(here - host) < 0.5, "3000 s skip on the joined copy only: one step back, no forward jump after it, in step within 0.5 s (" + (here - host).ToString("0.00") + " s, backs " + backs + ", jumps " + jumps + ")");
     }
 }

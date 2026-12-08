@@ -186,6 +186,11 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   regenerating units only fall unconscious; party members are finally dead only by `ForceKill` or the true-death
   setting; outside combat the game stands unconscious units back up. `GameHelper.KillUnit(unit, killer, byCrit)`
   sets `ForceKill`. `UnitDescriptor.ResurrectAndFullRestore()` and `Resurrect(float, bool)` exist.
+- Observed 2026-12-08 (PC run, book-chain-checks): after the host's save of ArmagsTomb_Level2, four vandals dead on the
+  host stayed alive on the joined copy although its corrections "killed" them every 5 s; units.dead host 4, here 0.
+  IL: the life controller ticks only `AwakeUnits`; a unit in the fog of war, out of combat and without orders is
+  asleep. Fix (switch `sleepdeath`): wake it (`AwakeTimer`) and set it dead at once. Guessed, not yet run: that the
+  game's next awake tick then runs its death as for a paused unit (#450).
 - Level-up without the window: `LevelUpController.StartWithoutAssigningStaticInstance(unit, instantCommit, unitJson,
   onSuccess, mode)`, then the calls the game's own `AddClassLevels` makes. Experience alone never levels anyone.
 

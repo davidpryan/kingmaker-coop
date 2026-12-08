@@ -1,0 +1,29 @@
+# Scenario: disease-save (poison and disease round saves under "roundsavehost", PR 678) - a poison's repeating save is
+#   rolled by the host only; the joined copy rolls none of its own, and both copies' poison and ability damage agree.
+# features: roundsavehost
+# Needs: as poison-stack (the poison and disease buff names are guesses there too). Self-sufficient: roundsavehost on at
+#   both copies and off at the end. NOT RUN IN THE GAME. Whether a disease uses the component BuffPoisonStatDamage is a
+#   guess; "rolls-stats" on the joined copy shows "poison skipped" 1 or more when one did (0 after GiantCentipedePoisonBuff (2a31331cf5478d6498278f5352f7407c, one of 59 buffs with a BuffPoisonStatDamage component in the dump; PoisonBuff ba1ae42c... has none, so it left nothing to test) means
+#   the poison does not use it either: say so in the progress entry).
+# Passing: every step PASS: the buff lists and the ability damage (abil) are the same on both copies after each wait.
+H feature roundsavehost on
+C feature roundsavehost on
+H pick mine 0
+H assign {mine} C
+wait 2
+H buff-add {mine} 2a31331cf5478d6498278f5352f7407c times 2
+wait 14
+H buffs {mine} poison
+C buffs {mine} poison
+expect-same has 40
+H unpause
+wait 20
+H buffs {mine}
+C buffs {mine}
+expect-same has 40
+expect-instep 30
+C rolls-stats
+H rolls-stats
+always H feature roundsavehost off
+always C feature roundsavehost off
+always H assign {mine} {mine.owner}
