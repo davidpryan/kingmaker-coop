@@ -70,6 +70,7 @@ static class NedgeTest
         Run("C3 travel and a loader", TravelWhileOneLoads);
         Run("A7 same item", TwoTakeTheLastItem);
         Run("E2 two buyers", TwoBuyersAtOnce);
+        Run("B1 resync while saving", ResyncWhileJoinSaveIsWritten);
         Console.WriteLine(failed == 0 ? "NEDGE PASSED" : "NEDGE " + failed + " FAILED");
         return failed;
     }
@@ -288,6 +289,34 @@ static class NedgeTest
             a.S.NoteLocalTrade(new[] { "scroll" }); a.G.Inv.Gold = 540; a.G.Inv.Items["scroll"] = 2;
             r.Step(3);
             Check(a.G.Inv.Gold == 540, "E2: without a confirmation the deal made here is held as before (" + a.G.Inv.Gold + ")");
+        }
+        finally { r.Stop(); }
+    }
+
+    // B1 with audit F1: Cy rejoins from another area and the host writes a save for her alone. While it is being written,
+    // Ann asks for a resync. Ann must get that save too (before the fix her ask was dropped while saving, and the save
+    // went to Cy only).
+    static void ResyncWhileJoinSaveIsWritten()
+    {
+        var r = new Rig("b1s");
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo"), c = r.Join("Cy");
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(30);
+            int la = a.G.Loads, lc = c.G.Loads;
+            c.S.Stop(); r.Step(2);
+            c.G.AreaId = "Tavern"; c.G.Digest["area"] = "Tavern";
+            r.HG.SaveInProgress = true;   // the save the host is about to start takes a while to write
+            r.Rejoin(c);
+            bool saving = r.Until(() => r.H.SaveNotice.StartsWith("Saving for the others"), 60);
+            Check(saving, "B1s: the host starts the save for Cy (" + r.H.SaveNotice + ")");
+            r.Step(0.5);
+            a.S.SendResync();   // an ask for the host's save (no catch-up first)
+            r.Step(2);
+            r.HG.SaveInProgress = false;
+            bool cy = r.Until(() => c.G.Loads > lc, 30), ann = r.Until(() => a.G.Loads > la, 30);
+            Check(cy, "B1s: Cy loads the save (" + c.G.Loads + ")");
+            Check(ann, "B1s: Ann, who asked while it was being written, loads it too (" + la + "->" + a.G.Loads + ")");
         }
         finally { r.Stop(); }
     }

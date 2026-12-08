@@ -5170,7 +5170,9 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Host || !AutoSendSaves || _connToPlayer.Count == 0) return;
             if (_turnEnd != TurnEndStep.Idle) return;   // #396: the hand-over save is the last one
             _handoffReason = reason;
-            if (_handoff == Handoff.Saving) return;
+            // n-edge B1 (with audit F1, PR 717): an asker who arrives while the save is being written is a recipient of
+            // that save. Before B1 the save went to everyone anyway; now a save made only for joiners would miss them.
+            if (_handoff == Handoff.Saving) { if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true; return; }
             if (_handoff == Handoff.Idle) { _handoffRefusedSince = -1; _handoffFor.Clear(); _handoffForAll = false; }   // #233: a fresh request, not yet refused
             if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true;
             _handoff = Handoff.Settling;
