@@ -39,6 +39,7 @@ namespace KingmakerCoop
             Hook(harmony, "camp marker (a client could camp on its own)", rest, "SpawnCampPlace", new[] { typeof(Vector3) }, "SpawnCampPlacePrefix");
             Hook(harmony, "camp fire (a client could camp on its own)", typeof(RestInteraction), "OnInteract", new[] { typeof(UnitEntityData) }, "RestInteractPrefix");
             Hook(harmony, "camp start", rest, "Start", new[] { typeof(CampPlaceView) }, "RestStartPrefix", false, "RestStartPostfix");
+            Hook(harmony, "scripted camp (a client's FakePartyRest would roll its own hunting, cooking and building)", rest, "StartScripted", new[] { typeof(bool) }, "RestScriptedPrefix", true);
             Hook(harmony, "camp end (no save is sent after the host camps)", rest, "Stop", new Type[0], "NothingPrefix", false, "RestStopPostfix");
             Hook(harmony, "camp encounter", rest, "StartRandomEncounter", new[] { typeof(bool) }, "CampEncounterPrefix", true, "CampEncounterPostfix");
             var cutscene = typeof(CutscenePlayerData);
@@ -417,6 +418,11 @@ namespace KingmakerCoop
             Hook(harmony, "scripted rewards on a joined copy (each would be reported to the host as a pick-up)", typeof(Kingmaker.ElementsSystem.ActionList), "Run", new Type[0], "RewardListPrefix", false, "RewardListPostfix");
         }
 
+        static void InstallD20chanceHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "d20 replacement chance of buffs such as the Lantern King's curse (each copy will draw its own)", typeof(Kingmaker.Designers.Mechanics.Facts.ModifyD20), "OnEventAboutToTrigger", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleRollD20) }, "D20ChancePrefix", false, "D20ChancePostfix");
+        }
+
         static void InstallPitHooks(HarmonyInstance harmony)
         {
             Type pit = typeof(Kingmaker.Controllers.Units.UnitInPitController);
@@ -461,6 +467,7 @@ namespace KingmakerCoop
             Hook(harmony, "scripted party skill checks (each copy will roll its own outside conversations)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RollPartySkillCheck), "RunAction", new Type[0], "ScriptPartyActionPrefix", false, "ScriptCheckPostfix");
             Hook(harmony, "party skill check result (each copy will roll its own outside conversations)", typeof(Kingmaker.RuleSystem.Rules.RulePartySkillCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "ScriptPartyRulePrefix", false, "ScriptPartyRulePostfix");
             Hook(harmony, "scripted random branches (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction), "RunAction", new Type[0], "ScriptRandomPrefix");
+            Hook(harmony, "area scripts with random picks (a joined copy would run them before the host's picks come)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ActivateTrigger), "OnFactActivate", new Type[0], "TriggerHoldPrefix");
             Hook(harmony, "random party member in scripts (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit), "GetValue", new Type[0], "ScriptPartyUnitPrefix", false, "ScriptPartyUnitPostfix");
         }
 
@@ -806,6 +813,18 @@ namespace KingmakerCoop
                 if (reload != null) reload.Invoke(modEntry, null);
                 else UmmLog(modEntry, "Cannot reload: the mod manager has no Reload method");
             }, _session, _bridge);
+            try
+            {
+                // Test pairs on one PC: autotest/port.txt gives this copy's pair its own port (both copies of a pair carry the same one).
+                string portFile = System.IO.Path.Combine(System.IO.Path.Combine(modEntry.Path, "autotest"), Pairtag.PortFile);
+                if (System.IO.File.Exists(portFile))
+                {
+                    TestBot.Port = Pairtag.ParsePort(System.IO.File.ReadAllText(portFile), TestBot.Port);
+                    _port = TestBot.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    _bridge.Log("Bot port: " + TestBot.Port + " (autotest/port.txt)");
+                }
+            }
+            catch (Exception ex) { UmmLog(modEntry, "Could not read autotest/port.txt: " + ex.Message); }
             _bot.Steam = new BotSteam();   // the bot's Steam mode (autotest/steam.txt) hosts and joins through SteamGlue
             TestBot bot = _bot; _bridge.LogTap = bot.Heard;   // log-seen, marker-seen
             GameBridge.BotRunning = () => _bot != null && _bot.Running;   // thread "botspawn" (#141): a client makes the host bot's test units only then
@@ -833,6 +852,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallD20chanceHooks", () => InstallD20chanceHooks(harmony));
             Safely("InstallCloudskipHooks", () => InstallCloudskipHooks(harmony));   // issue #351
             Safely("InstallDlcimportHooks", () => InstallDlcimportHooks(harmony));   // issue #374
             Safely("InstallAreadecideHooks", () => InstallAreadecideHooks(harmony));
@@ -1127,16 +1147,15 @@ namespace KingmakerCoop
                 try
                 {
                     string file = System.IO.Path.Combine(modEntry.Path, "savefolder.txt");
-                    if (System.IO.File.Exists(file))
+                    string pairFile = System.IO.Path.Combine(modEntry.Path, Pairtag.PairFile);
+                    string pair = System.IO.File.Exists(pairFile) ? Pairtag.ParseId(System.IO.File.ReadAllText(pairFile)) : "";
+                    string gameFolder = System.IO.Path.GetFullPath(System.IO.Path.Combine(modEntry.Path, "..", ".."));
+                    string folder = Pairtag.ResolveSaveFolder(gameFolder, System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : "", pair);
+                    if (pair != "") _bridge.Log("Test pair \"" + pair + "\": own save folder and port (pair.txt)");
+                    if (folder.Length > 0)
                     {
-                        string wanted = System.IO.File.ReadAllText(file).Trim();
-                        if (wanted.Length > 0)
-                        {
-                            string gameFolder = System.IO.Path.GetFullPath(System.IO.Path.Combine(modEntry.Path, "..", ".."));
-                            string folder = System.IO.Path.IsPathRooted(wanted) ? wanted : System.IO.Path.Combine(gameFolder, wanted);
-                            string usual = Kingmaker.Game.Instance.SaveManager.SavePath;
-                            _bridge.Log("Save folder: " + _bridge.UseSaveFolder(folder, usual));
-                        }
+                        string usual = Kingmaker.Game.Instance.SaveManager.SavePath;
+                        _bridge.Log("Save folder: " + _bridge.UseSaveFolder(folder, usual, Pairtag.MaySeedFromUsual(pair)));
                     }
                 }
                 catch (Exception ex) { _bridge.Log("Could not switch the save folder: " + ex.Message); }
@@ -1220,6 +1239,7 @@ namespace KingmakerCoop
                 _session.AllowOtherModVersions = _allowOtherMods;
                 SteamGlue.AllowOtherVersions(_allowOtherMods);   // issue #121: the Steam lobby says so to joiners
                 if (GUILayout.Button("Send my newest save to everyone now", GUILayout.Width(300))) _session.SendLatestSave();
+                BackupGUI();
             }
             else
             {
@@ -1463,6 +1483,28 @@ namespace KingmakerCoop
                 _session.Leave("quit the game");
             }
             catch (Exception) { }
+        }
+
+        static float _restoreAskedAt = -100f;
+
+        /// <summary>The host's backups: what the newest one is, and "Restore last backup for everyone" with a second click to confirm (it replaces everyone's progress since then).</summary>
+        static void BackupGUI()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.AutoBackup)) return;
+            GUILayout.Label(_session.RestoreOffer());
+            if (!string.IsNullOrEmpty(_session.BackupNotice)) GUILayout.Label(_session.BackupNotice);
+            bool asked = Time.realtimeSinceStartup - _restoreAskedAt < 10f;
+            if (_session.BackupBusy) { GUILayout.Label("A backup or restore is under way..."); return; }
+            if (!asked)
+            {
+                if (GUILayout.Button("Restore last backup for everyone", GUILayout.Width(300))) _restoreAskedAt = Time.realtimeSinceStartup;
+                return;
+            }
+            GUILayout.Label("This loads the newest backup on your game and on every connected player's. Progress since then is lost. Sure?");
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Yes, restore it", GUILayout.Width(150))) { _restoreAskedAt = -100f; _session.RestoreLastBackup(); }
+            if (GUILayout.Button("No", GUILayout.Width(80))) _restoreAskedAt = -100f;
+            GUILayout.EndHorizontal();
         }
 
         static void LeaveGUI()
@@ -1970,6 +2012,11 @@ namespace KingmakerCoop
         static bool RestStartPrefix(CampPlaceView campPlace)
         {
             try { return Main.Bridge.OnRestStart(campPlace); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); return true; }
+        }
+
+        static bool RestScriptedPrefix(bool immediate)
+        {
+            try { return Main.Bridge.OnRestScripted(immediate); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); return true; }
         }
 
         static void RestStartPostfix(CampPlaceView campPlace)
@@ -2649,7 +2696,7 @@ namespace KingmakerCoop
         {
             try
             {
-                if (!__instance.SaveEachRound) return true;   // nothing is rolled then
+                if (!__instance.SaveEachRound) { GameBridge.RoundsaveRule.Asked++; return true; }   // nothing is rolled then
                 var owner = __instance.Owner;
                 return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.StatusCondition, true, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
             }
@@ -3005,6 +3052,19 @@ namespace KingmakerCoop
             try { GameBridge.RewardScopeExit(); } catch (Exception) { }
         }
 
+        // Blueprint scan 2026-12-08 (switch "d20chance"). ModifyD20.OnEventAboutToTrigger(RuleRollD20 evt), public override.
+        static bool D20ChancePrefix(Kingmaker.Designers.Mechanics.Facts.ModifyD20 __instance, Kingmaker.RuleSystem.Rules.RuleRollD20 evt, out GameBridge.D20State __state)
+        {
+            __state = null;
+            try { return Main.Bridge == null || Main.Bridge.D20Before(__instance, evt, out __state); }
+            catch (Exception) { return true; }
+        }
+
+        static void D20ChancePostfix(Kingmaker.Designers.Mechanics.Facts.ModifyD20 __instance, Kingmaker.RuleSystem.Rules.RuleRollD20 evt, GameBridge.D20State __state)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.D20After(__instance, evt, __state); } catch (Exception) { }
+        }
+
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).
         static bool PitTickPrefix(UnitEntityData unit, out object __state)
         {
@@ -3083,6 +3143,12 @@ namespace KingmakerCoop
         static void ScriptPartyRulePostfix(Kingmaker.RuleSystem.Rules.RulePartySkillCheck __instance)
         {
             try { if (Main.Bridge != null) Main.Bridge.ScriptAfterPartyCheck(__instance); } catch (Exception) { }
+        }
+
+        static bool TriggerHoldPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ActivateTrigger __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.OnActivateTrigger(__instance); }
+            catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: holding an area script failed: " + ex.Message); return true; }
         }
 
         static bool ScriptRandomPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction __instance)
