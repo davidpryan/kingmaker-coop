@@ -176,15 +176,21 @@ namespace KingmakerCoop
             return null;
         }
 
-        /// <summary>Host, every frame: a speaker away or gone for 10 s hands the conversation to the host.</summary>
+        /// <summary>Host, every frame: a speaker away or gone for 10 s hands the conversation to the first present player, host first.</summary>
         void DlgspeakerTick()
         {
             if (!_dlgspeaker.Open || Session == null || Session.Mode != SessionMode.Host) return;
             if (!DlgspeakerOn || Dialogs.Dialog == null) { DlgspeakerEnd(""); return; }
             int s = _dlgspeaker.Speaker;
             bool connected = s == Session.HostId || Session.Players.Any(p => p.Id == s);
-            bool away = connected && !DlgspeakerPresent(s);   // the menu, loading, another area; not the game in the background
-            if (_dlgspeaker.Tick(Time.realtimeSinceStartup, connected, away, Session.HostId)) DlgspeakerTell(_dlgspeaker.Speaker);
+            bool away = connected && !DlgspeakerCanAnswer(s);   // the menu, loading, another area; not the game in the background
+            if (_dlgspeaker.Tick(Time.realtimeSinceStartup, connected, away, Session.HostId, DlgspeakerCanAnswer, Session.Players.Select(p => p.Id))) DlgspeakerTell(_dlgspeaker.Speaker);
+        }
+
+        /// <summary>Host: DlgspeakerPresent, and for the host itself not in the Esc menu or the kingdom screens (D7).</summary>
+        bool DlgspeakerCanAnswer(int player)
+        {
+            return DlgspeakerPresent(player) && (player != Session.HostId || !Standin.Away(Session.LocalActivity));
         }
 
         // ------------------------------------------------------------ mod window and bot
