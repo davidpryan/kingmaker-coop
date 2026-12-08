@@ -606,6 +606,7 @@ namespace KingmakerCoop
             PartsReset();   // #25 step 2: what each player keeps is forgotten; this copy's kept save is removed
             LoadMem.Cancel(); Deferred.Quiet = false; Deferred.Flush();   // #424
             ReleaseDropPause();   // switch "rejoinhold"
+            _panelTracker.Clear();   // switch "syncpanel" (review L5): the next session's panel starts with nobody gone
             ReleaseLoadPause();
             ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
@@ -8115,6 +8116,7 @@ namespace KingmakerCoop
 
         // ---- the sync panel (switch "syncpanel")
         readonly Syncpanel.Tracker _panelTracker = new Syncpanel.Tracker();
+        SessionMode _panelMode = SessionMode.Offline;   // review L5 (669): a new mode starts a fresh list
 
         /// <summary>One row per player for the on-screen panel and the bot: this copy first, then the host (on a joined copy),
         /// then every other player, with whoever dropped within the last two minutes shown as disconnected. Empty when the
@@ -8123,6 +8125,7 @@ namespace KingmakerCoop
         {
             var rows = new List<Syncpanel.Row>();
             if (!FeatureSwitches.On(FeatureSwitches.SyncPanel)) return rows;
+            if (Mode != _panelMode) { _panelTracker.Clear(); _panelMode = Mode; }
             if (Mode == SessionMode.Offline)
             {
                 if (!Rejoining) { _panelTracker.Clear(); return rows; }
@@ -8152,8 +8155,19 @@ namespace KingmakerCoop
         void AddOtherPlayerRows(List<Syncpanel.Row> rows, bool asHost)
         {
             var connected = new List<KeyValuePair<int, string>>();
-            foreach (PlayerInfo p in Players) if (p.Id != HostId && p.Id != LocalId) connected.Add(new KeyValuePair<int, string>(p.Id, p.Name));
-            if (asHost) { connected.Clear(); foreach (var kv in _connToPlayer) connected.Add(new KeyValuePair<int, string>(kv.Value.Id, kv.Value.Name)); }
+            var seen = new List<Syncpanel.Seen>();   // review M11: who each one is across rejoins (the host's identity; the name on a joined copy)
+            foreach (PlayerInfo p in Players) if (p.Id != HostId && p.Id != LocalId) { connected.Add(new KeyValuePair<int, string>(p.Id, p.Name)); seen.Add(new Syncpanel.Seen(p.Id, "name:" + p.Name, p.Name)); }
+            if (asHost)
+            {
+                connected.Clear(); seen.Clear();
+                foreach (var kv in _connToPlayer)
+                {
+                    connected.Add(new KeyValuePair<int, string>(kv.Value.Id, kv.Value.Name));
+                    string identity; string key = null;
+                    if (_playerKeys.TryGetValue(kv.Value.Id, out identity) && !_sharedIdentities.Contains(MemoryKey(identity))) key = "id:" + MemoryKey(identity);
+                    seen.Add(new Syncpanel.Seen(kv.Value.Id, key, kv.Value.Name));
+                }
+            }
             connected.Sort((a, b) => a.Key.CompareTo(b.Key));
             foreach (var c in connected)
             {
@@ -8169,7 +8183,7 @@ namespace KingmakerCoop
                 }
                 rows.Add(row);
             }
-            foreach (var g in _panelTracker.Gone(connected, _now))
+            foreach (var g in _panelTracker.Gone(seen, _now))
                 rows.Add(new Syncpanel.Row { Id = g.Key, Name = g.Value, Conn = Syncpanel.Conn.Disconnected, PingMs = -1 });
         }
 
