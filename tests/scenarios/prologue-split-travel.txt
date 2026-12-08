@@ -1,0 +1,44 @@
+# Scenario: prologue-split-travel (risk walkthrough-early item 7) - the party split after the prologue with forced travel
+#   (the story sends the player's group to Oleg's and the others elsewhere): a story teleport and area change that runs on the
+#   host, and the joined copy arrives in the same area with the same party, the same owners and the same positions' state.
+# fixture: prologue-end chapter 1
+# features: scripttravel, travelsave, travelfollow, areafollow
+# Needs: a save named "Coop fixture prologue-end" in the HOST test copy's save folder, made just before the conversation or
+#   cutscene that ends the prologue and splits the party (`H fixture-save prologue-end`). Both copies joined. Without it the
+#   scenario is SKIPPED. IT MOVES THE CHAPTER'S STORY FOR GOOD: the "always" lines load the fixture again at the end.
+# Not part of "all". Never run in the game (written 2026-12-07). The story step is played with "H book-start"/"H talk": if
+#   the fixture stands in front of the speaker who ends the prologue, "H talk" starts it; "list-cutscenes" and "list-dialogs
+#   interchapter" name what else could start here and are reports only.
+# Passing: every step PASS; after the forced travel both copies are in the same area ("expect-same area"), the same party
+#   ("expect-same party 3"), both in step, and the joined copy's travel counters name one area change, not two.
+H backup-save beforesplit
+wait 15
+H where
+C where
+expect-same area
+H party-print
+C party-print
+expect-same party 3
+C travel-stats
+H list-dialogs interchapter
+H list-cutscenes
+H book-start interchapter pick beforesplit
+wait 5
+retry 180 H book-through
+wait 10
+retry 240 C expect-with-host
+H where
+C where
+expect-same area
+H party-print
+C party-print
+expect-same party 3
+H travel-stats
+C travel-stats
+C script-travel-stats
+expect-instep 90
+always H book-undo
+always wait 40
+always expect-instep 90
+always H fixture-load prologue-end
+always wait 45

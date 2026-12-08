@@ -111,8 +111,8 @@ namespace KingmakerCoop
                 else if (x == "hp" && more) { if (!int.TryParse(w[++i], NumberStyles.Integer, inv, out o.Hp) || o.Hp < 1) return "fail: hp must be 1 or more"; }
                 else if (x == "rings") o.Cluster = false;
                 else if (x == "cluster") o.Cluster = true;
-                else if (x == "enemy" || x == "neutral" || x == "asis") o.Side = x;
-                else return "fail: crowd does not know '" + x + "' (bp <blueprint>, rings|cluster, near <member>, dist <m>, gap <m>, hp <n>, enemy|neutral|asis)";
+                else if (x == "enemy" || x == "neutral" || x == "asis" || x == "friend") o.Side = x;
+                else return "fail: crowd does not know '" + x + "' (bp <blueprint>, rings|cluster, near <member>, dist <m>, gap <m>, hp <n>, enemy|neutral|asis|friend)";
             }
             return null;
         }
