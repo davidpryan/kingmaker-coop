@@ -491,6 +491,8 @@ namespace KingmakerCoop
             CastcheckDigestKeys(d);   // info.party.<who>.res/slots/known: report only (thread "castcheck", #89)
             CombatcheckDigestKeys(d);   // info.areas, info.party.<who>.bufft/buffc/stealth: report only (thread "combatcheck", #368, #324, #216)
             NpccheckDigestKeys(d);   // info.npcs.out/side: other units hidden or switched sides, report only (game data scan row 5)
+            ZonecheckDigestKeys(d);   // info.zones.off: script zones switched off, report only (blueprint scan S4)
+            DialoghistDigestKeys(d);   // info.dialog.*: cues seen, answers chosen, report only (blueprint scan S5)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -2542,7 +2544,7 @@ namespace KingmakerCoop
             // lying in the area). That choice is the host's; tell the others why nothing happens yet.
             bool lootLeft = false;
             try { lootLeft = !best.SuppressLoot && Kingmaker.Utility.MassLootHelper.CanLootZone(); } catch (Exception) { }
-            Session.SendGame("exit.answer", new Dictionary<string, string> { { "result", result }, { "loot", lootLeft ? "1" : "0" } });
+            Session.SendGameTo(fromPlayer, "exit.answer", new Dictionary<string, string> { { "result", result }, { "loot", lootLeft ? "1" : "0" } });
         }
 #endif
 
@@ -2899,6 +2901,8 @@ namespace KingmakerCoop
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
             { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
+            { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
+            { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)

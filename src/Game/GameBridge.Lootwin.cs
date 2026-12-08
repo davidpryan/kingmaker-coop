@@ -415,7 +415,7 @@ namespace KingmakerCoop
             for (int i = 0; i < parts.Count; i++)
             {
                 parts[i]["part"] = LootwinNum(i + 1); parts[i]["parts"] = LootwinNum(parts.Count);
-                SendBulk("lootwin.bags", parts[i]);
+                SendBulkTo(fromPlayer, "lootwin.bags", parts[i]);
             }
             LootwinSay("sent-all-" + fromPlayer, "sent " + Session.PlayerName(fromPlayer) + " the loot bags of this area (" + parts.Count + " message(s))");
         }

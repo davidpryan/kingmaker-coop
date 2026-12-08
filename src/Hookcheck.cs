@@ -638,7 +638,7 @@ namespace KingmakerCoop
             { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
             { "OrderoriginFearPrefix", "orderorigin" }, { "OrderoriginFearPostfix", "orderorigin" }, { "OrderoriginClickPrefix", "orderorigin" }, { "OrderoriginClickPostfix", "orderorigin" }, { "OrderoriginFollowUpPrefix", "orderorigin" },
             // pithost: src/Pitwire.cs (OwnerPart)
-            { "AreaSrPrefix", "areahost" }, { "AreaSrPostfix", "areahost" },
+            { "SrCheckPrefix", "srhost" }, { "SrCheckPostfix", "srhost" }, { "AreaSrPrefix", "areahost" }, { "AreaSrPostfix", "areahost" },
             { "HostlistSkillCheckPostfix", "hostlists" }, { "HostlistTrapPostfix", "hostlists" }, { "HostlistDisarmPrefix", "hostlists" }, { "HostlistDisarmPostfix", "hostlists" },
             { "ScriptCheckPrefix", "scriptrolls" }, { "ScriptPartyActionPrefix", "scriptrolls" }, { "ScriptCheckPostfix", "scriptrolls" }, { "ScriptPartyRulePrefix", "scriptrolls" },
             { "ScriptPartyRulePostfix", "scriptrolls" }, { "ScriptRandomPrefix", "scriptrolls" }, { "TriggerHoldPrefix", "scriptrolls" }, { "ScriptPartyUnitPrefix", "scriptrolls" }, { "ScriptPartyUnitPostfix", "scriptrolls" },
