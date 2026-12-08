@@ -1,0 +1,50 @@
+# Scenario: dungeon-hub-rest (Beneath the Stolen Lands, the endless mode's hub; docs/research/dungeon-dlc-systems.md
+#   section 2) - the hub's rest table can be used once per stage: the cutscene DungeonStartHub_Rest rests the party
+#   (FakePartyRest, 8 hours skipped, full heal), swaps the table for the empty one and locks RestFlagRoguelike. A joined
+#   player uses it with their own character: the rest must run once, on the host, and every copy must end with the same
+#   clock, hit points, flag and table.
+# fixture: dlc3-endless
+# features: clickhost, campnote
+# Needs: the DLC on every test copy and the save "Coop fixture dlc3-endless" in the HOST test copy's save folder
+#   (build-dlc3-endless); without it SKIPPED. The table must be usable (RestFlagRoguelike not locked: the fixture starts
+#   a run in the hub). Two to four copies (C* runs on every joined copy). Changes the clock and the flag: the "always"
+#   line loads the fixture again. Not part of "all".
+# Never run in the game (written 2026-12-08 against the fake game). The object's name part "Rest" comes from the area
+#   dump; if "pick" answers "fail: no usable object named like", run "H objects 40" and change the part.
+# Passing: every step PASS. After the rest: every copy shows the same calendar, party hit points, rest state and
+#   RestFlagRoguelike value; the second use is refused or does nothing on every copy (the same flag and calendar).
+H pick mine 0
+H assign {mine} C
+wait 3
+H hurt {mine} 5
+wait 3
+H calendar-print
+C* calendar-print
+expect-same calendar
+C pick {mine} Rest
+wait 20
+retry 180 C* expect-with-host
+expect-instep 120
+H calendar-print
+C* calendar-print
+expect-same calendar
+H party-print
+C* party-print
+expect-same party 3
+H rest-state
+C* rest-state
+expect-same weary
+H get-flag RestFlagRoguelike
+C* get-flag RestFlagRoguelike
+expect-same RestFlagRoguelike 2
+H objects 15
+C* objects 15
+C pick {mine} Rest
+wait 10
+expect-instep 60
+H calendar-print
+C* calendar-print
+expect-same calendar
+always H assign {mine} {mine.owner}
+always H fixture-load dlc3-endless
+always wait 45

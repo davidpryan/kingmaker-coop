@@ -36,9 +36,9 @@ namespace KingmakerCoop
         public Func<bool> Enabled = () => true;
 
         /// <summary>This copy's longest load among the last Keep (0 when none was measured).</summary>
-        public double OwnLongest { get { return _own.Count == 0 ? 0 : _own.Max(); } }
+        public double OwnLongest { get { double m = 0; for (int i = 0; i < _own.Count; i++) if (_own[i] > m) m = _own[i]; return m; } }   // audit P12: read every frame, no LINQ
         /// <summary>The other side's longest load as it last said (the host: the slowest player's).</summary>
-        public double PeerLongest { get { return _peers.Count == 0 ? 0 : _peers.Values.Max(); } }
+        public double PeerLongest { get { double m = 0; foreach (KeyValuePair<int, double> kv in _peers) if (kv.Value > m) m = kv.Value; return m; } }
         /// <summary>The longest load either side measured: the slower copy's.</summary>
         public double Longest { get { return Math.Max(OwnLongest, PeerLongest); } }
         /// <summary>This copy's own loads, oldest first (for the file and the tests).</summary>

@@ -351,6 +351,7 @@ namespace KingmakerCoop
         void LocalTick(float dt)
         {
             if (Session == null) return;
+            LoottrigTick();   // loot container scripts (every copy: held take lists back; host: joined players' closes)
             if (Session.Mode == SessionMode.Host && InGame && Session.PlayerCount > 1)
             {
                 HostObjectsTick(dt);

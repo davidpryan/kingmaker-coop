@@ -73,6 +73,8 @@ static class NedgeTest
         Run("B1 resync while saving", ResyncWhileJoinSaveIsWritten);
         Run("C2 slow recipient, savedelta off", () => SlowRecipientDoesNotPaceOthers(false));
         Run("C2 slow recipient, savedelta on", () => SlowRecipientDoesNotPaceOthers(true));
+        Run("C6 one slow loader of three", LoadPauseFloorWithOthersInGame);
+        Run("C6 newcomer at the menu", MenuNewcomerDoesNotPause);
         Console.WriteLine(failed == 0 ? "NEDGE PASSED" : "NEDGE " + failed + " FAILED");
         return failed;
     }
@@ -355,5 +357,46 @@ static class NedgeTest
             Check(r.Until(() => !r.H.HandoffPending, 30), tag + "the host is not left with a save in hand (pending " + r.H.HandoffPending + ", notice '" + r.H.SaveNotice + "')");
         }
         finally { hub.Hold.Clear(); r.Stop(); FeatureSwitches.Set(FeatureSwitches.SaveParts, wasParts); }
+    }
+
+    // C6: Ann, Bo and Dee in the game; Dee goes into a long loading screen while the slowest load measured is 600 s
+    // (scaled limit 1200 s). With Ann and Bo in the game the pause is let go at the floor, 240 s.
+    static void LoadPauseFloorWithOthersInGame()
+    {
+        var r = new Rig("c6a");
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo"), d = r.Join("Dee");
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(5);
+            r.H.Loads.NotePeer(600, 99);
+            Check(r.H.Loads.Scale(r.H.MaxLoadPauseSeconds) == 1200, "C6: the scaled limit is 1200 s (" + r.H.Loads.Scale(r.H.MaxLoadPauseSeconds) + ")");
+            d.G.InGame = false;
+            r.Step(3);
+            Check(r.HG.Paused && r.H.LoadPauseActive, "C6: Dee loading pauses the host (" + r.H.LoadPauseNotice + ")");
+            r.Step(230);
+            Check(r.H.LoadPauseActive, "C6: still paused after 230 s (" + r.H.LoadPauseNotice + ")");
+            r.Step(15);
+            Check(!r.HG.Paused && !r.H.LoadPauseActive && r.H.LoadPauseNotice.Contains("after 240 s"), "C6: with Ann and Bo in the game the pause ends at 240 s, not 1200 s (" + r.H.LoadPauseNotice + ")");
+            d.G.InGame = true;
+        }
+        finally { r.Stop(); }
+    }
+
+    // C6: Ann in the game; Dee joins from the main menu while the host cannot save and has no save to fall back on, so
+    // no save is sent to her. Her "not in a game" keep-alives do not pause Ann and the host.
+    static void MenuNewcomerDoesNotPause()
+    {
+        var r = new Rig("c6b");
+        try
+        {
+            P a = r.Join("Ann");
+            r.Until(() => a.S.Welcomed, 10); r.Step(5);
+            r.HG.CanSave = false;
+            P d = r.Join("Dee", true);
+            r.Until(() => d.S.Welcomed, 10); r.Step(20);
+            Check(d.G.Loads == 0 && !d.G.InGame, "C6: Dee is at the menu and has been sent no save (" + r.H.SaveNotice + ")");
+            Check(!r.HG.Paused && !r.H.LoadPauseActive && r.H.LoadPausesTaken == 0, "C6: no loading pause for a newcomer at the menu with no save sent (" + r.H.LoadPauseNotice + ")");
+        }
+        finally { r.Stop(); }
     }
 }
