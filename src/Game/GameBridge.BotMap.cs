@@ -354,13 +354,16 @@ namespace KingmakerCoop
         {
             Game game = Game.Instance;
             if (game.IsModeActive(GameModeType.Rest)) return "ok: the host is camping already (phase " + game.RestController.CurrentPhase + ")";
+            if (game.Player == null || game.Player.MainCharacter == null) return "fail: no party yet (Game.Player or its main character is missing)";
             if (GlobalMapRules.Instance != null) return "fail: on the world map (camp-area first: the bot camps in an area)";
             if (CampnoteAreaForbids(game)) return "skip: camping is not allowed in " + BotmapHere();
             if (game.Player.IsInCombat) return "fail: the party is in combat";
             UnitEntityData leader = game.Player.MainCharacter.Value;
             if (leader == null) return "fail: no main character";
+            if (game.CurrentlyLoadedArea == null) return "fail: no area is loaded, so there is nowhere to put a camp fire";
             Vector3 p = leader.Position + new Vector3(1.5f, 0f, 0f);
-            RestController.SpawnCampPlace(p);
+            try { RestController.SpawnCampPlace(p); }
+            catch (Exception ex) { return "fail: the game could not place a camp fire in " + BotmapHere() + " (RestController.SpawnCampPlace threw " + ex.GetType().Name + ": " + ex.Message + ")"; }
             RestInteraction best = null;
             float bestDistance = 5f;
             foreach (RestInteraction fire in UnityEngine.Object.FindObjectsOfType<RestInteraction>())
@@ -370,6 +373,7 @@ namespace KingmakerCoop
                 if (d < bestDistance) { best = fire; bestDistance = d; }
             }
             if (best == null) return "fail: no camp fire appeared next to " + leader.CharacterName + " in " + BotmapHere();
+            if (leader.Commands == null) return "fail: " + leader.CharacterName + " has no command queue yet (cannot walk to the camp fire)";
             leader.Commands.Run(new UnitInteractWithObject(best));
             return "ok: camp fire placed in " + BotmapHere() + "; " + leader.CharacterName + " walks to it (the camp screen opens on the host)";
         }

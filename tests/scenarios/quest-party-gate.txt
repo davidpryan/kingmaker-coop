@@ -58,9 +58,9 @@ expect-same cue
 expect-same with
 H end-dialog
 wait 3
-H recruit {theirs}
-retry 120 C party-has {theirs}
-H pick theirs {theirs} owned H
+H recruit {theirs.name}
+retry 120 C party-has {theirs.name}
+H pick theirs {theirs.name} owned H
 wait 8
 expect-instep 30
 H party-print
