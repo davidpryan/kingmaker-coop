@@ -12,7 +12,7 @@ H pick mover 0|any
 H assign {mover} C
 wait 2
 H script-move {mover} 3 0
-C script-move {mover} 3 0
+C script-move {mover} 3 0 may-cancel
 wait 4
 H last-order {mover} expect [script]: host decides
 C last-order {mover} expect [script]: cancelled here

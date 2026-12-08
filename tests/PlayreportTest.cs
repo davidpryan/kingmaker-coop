@@ -191,21 +191,32 @@ static class PlayreportTest
             Check(until(() => host.R.Gathered == 2 && !host.R.Busy, 30) && host.R.LastCopies == 4, "the host collected from all four copies (" + host.R.Note + ")");
             Check(File.ReadAllText(Path.Combine(host.R.LastFolder, "README.txt")).Contains("asked by player " + ann.S.LocalId), "README says which player asked");
 
+            // ---- third review pass: a player's crash ask while the host is collecting waits, then runs
+            step(PlayreportRules.Gap(ReportWhy.Button) + 1);
+            Check(host.R.Start(ReportWhy.Button, "pressed again"), "busy: the host starts a report");
+            bo.S.SendGame(PlayreportRules.WantTopic, new Dictionary<string, string> { { "why", PlayreportRules.Word(ReportWhy.Crash) }, { "detail", "x" } });
+            bool waited = false;
+            for (int i = 0; i < 40 && !waited; i++) { step(0.05); waited = host.R.WantsWaiting == 1; }
+            Check(waited, "busy: the crash ask waits while the host collects");
+            Check(until(() => host.R.Gathered == 4 && !host.R.Busy && host.R.WantsWaiting == 0, 60) && Path.GetFileName(host.R.LastFolder).EndsWith("-crash"),
+                "busy: the waiting crash ask is collected after the first report (" + host.R.Note + ")");
+            host.R.ResetLimits();
+
             // ---- a desync on the host: automatic, once per gap
             int written = host.G.Reports.Count;
             host.S.WriteDiffReportNow("bot test");
             Check(host.G.Reports.Count == written + 1, "the host wrote its difference report");
-            Check(until(() => host.R.Gathered == 3 && !host.R.Busy, 30) && Path.GetFileName(host.R.LastFolder).EndsWith("-desync") && host.R.LastCopies == 4, "a difference report makes a desync report from everyone (" + host.R.Note + ")");
+            Check(until(() => host.R.Gathered == 5 && !host.R.Busy, 30) && Path.GetFileName(host.R.LastFolder).EndsWith("-desync") && host.R.LastCopies == 4, "a difference report makes a desync report from everyone (" + host.R.Note + ")");
             step(25);
             host.S.WriteDiffReportNow("bot test again");
             step(5);
-            Check(host.R.Gathered == 3 && !host.R.Busy, "a second difference within the gap makes no second report");
+            Check(host.R.Gathered == 5 && !host.R.Busy, "a second difference within the gap makes no second report");
 
             // ---- a player's difference report reaches the host and counts the same way
             host.R.ResetLimits();
             step(25);
             ann.S.WriteDiffReportNow("player's own");
-            Check(until(() => host.R.Gathered == 4 && !host.R.Busy, 30) && Path.GetFileName(host.R.LastFolder).EndsWith("-desync"), "a joined copy's difference report makes the host collect (" + host.R.Note + ")");
+            Check(until(() => host.R.Gathered == 6 && !host.R.Busy, 30) && Path.GetFileName(host.R.LastFolder).EndsWith("-desync"), "a joined copy's difference report makes the host collect (" + host.R.Note + ")");
 
             // ---- switched off: nothing automatic, the button still works
             FeatureSwitches.Set(FeatureSwitches.Playreport, false);
@@ -213,16 +224,16 @@ static class PlayreportTest
             step(25);
             host.S.WriteDiffReportNow("switch off");
             step(5);
-            Check(host.R.Gathered == 4 && !host.R.Busy, "with the switch off a difference makes no report");
+            Check(host.R.Gathered == 6 && !host.R.Busy, "with the switch off a difference makes no report");
             host.R.NoteErrors(50);
             step(2);
-            Check(host.R.Gathered == 4 && !host.R.Busy, "nor does an error burst");
-            Check(host.R.Start(ReportWhy.Button, "off") && until(() => host.R.Gathered == 5 && !host.R.Busy, 30), "the button does");
+            Check(host.R.Gathered == 6 && !host.R.Busy, "nor does an error burst");
+            Check(host.R.Start(ReportWhy.Button, "off") && until(() => host.R.Gathered == 7 && !host.R.Busy, 30), "the button does");
             FeatureSwitches.Set(FeatureSwitches.Playreport, true);
 
             // ---- an error burst on a player: it asks, the host collects
             ann.R.NoteErrors(PlayreportRules.ErrorBurstCount + 2);
-            Check(until(() => host.R.Gathered == 6 && !host.R.Busy, 30) && Path.GetFileName(host.R.LastFolder).EndsWith("-errors"), "a player's error burst makes an errors report (" + host.R.Note + ")");
+            Check(until(() => host.R.Gathered == 8 && !host.R.Busy, 30) && Path.GetFileName(host.R.LastFolder).EndsWith("-errors"), "a player's error burst makes an errors report (" + host.R.Note + ")");
 
             // ---- one copy does not answer (an older build): the others still arrive, README says so
             cy.G.Report = null;

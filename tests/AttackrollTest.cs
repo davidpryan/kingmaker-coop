@@ -167,7 +167,7 @@ static class AttackrollTest {
     static void Wiring()
     {
         string g = Src("src/Game/GameBridge.Attackroll.cs"), m = Src("src/Main.cs"), core = Src("src/Game/GameBridge.cs");
-        if (g == null || m == null || core == null) { Check(true, "wiring: sources not found here (skipped)"); return; }
+        if (g == null || m == null || core == null) { Check(false, "wiring: sources not found here (run the suite from the repository)"); return; }
         Check(g.Contains("DecideStore.Ask(Attackroll.Domain") && g.Contains(", false, 0,"), "wiring: the joined copy never holds a swing (canWait false)");
         Check(m.Contains("\"AttackDicePrefix\"") && m.Contains("\"AttackRollPrefix\"") && m.Contains("\"VholdLifePrefix\"") && m.Contains("\"VholdBuffPrefix\""), "wiring: the four hooks are installed");
         Check(core.Contains("VholdKillAnswer(") && core.Contains("VholdBuffAnswer(") && core.Contains("VholdBuffBypass"), "wiring: the correction loop answers the held deaths and buffs, and its own buff adds are not held");

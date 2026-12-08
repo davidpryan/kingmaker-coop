@@ -200,7 +200,7 @@ static class OrderoriginTest {
         var info = FeatureSwitches.Find(FeatureSwitches.OwnerAway);
         Check(info != null && !info.OptIn && FeatureSwitches.On(FeatureSwitches.OwnerAway) && info.Side == "both", "switch 'owneraway': default on (the owner's decision), both copies");
     }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
     static CommandMsg Move(string unit) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = 1, Y = 0, Z = 2 }; }
 
     /// <summary>Step 7 (#445, switch "summonowner"): a summon follows its summoner's owner, on both copies and at the host's check.</summary>

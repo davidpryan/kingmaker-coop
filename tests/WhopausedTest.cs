@@ -10,7 +10,7 @@ static class WhopausedTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[whopaused] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { HostOnly(); Units(); Flow(); AutoFlow(); AutoRelay(); Crossing(); HoldUnits(); HoldFlow(); }
+        try { HostOnly(); Units(); Flow(); AutoFlow(); AutoRelay(); Crossing(); PressBeforeMessage(); HoldUnits(); HoldFlow(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.WhoPaused, true); FeatureSwitches.Set(FeatureSwitches.HoldSlow, true); }
         Console.WriteLine(failed == 0 ? "WHOPAUSED PASSED" : "WHOPAUSED: " + failed + " FAILED");
@@ -45,6 +45,55 @@ static class WhopausedTest {
         r.Step(3);
         Check(joined && calm && r.HG.Paused && r.CG.Paused, "#342: crossing pause changes end with both paused, in the host's order (host " + r.HG.Paused + ", client " + r.CG.Paused + ")");
         Check(r.CG.PausesOff == offBefore, "#342: the client's game is not unpaused by the host's changes that crossed its own pause (" + (r.CG.PausesOff - offBefore) + " unpause(s))");
+    }
+
+    /// <summary>A pause pressed on a joined copy in the frame a Pause message reaches it (the echo of that player's own
+    /// earlier unpause, or another player's change) is not overwritten by the message: it is sent, and the host's order
+    /// of events decides. Four copies on an in-memory hub, updated one by one by hand, so which copy hears what in which
+    /// frame is fixed (no ports, no threads, no timing luck).</summary>
+    static void PressBeforeMessage()
+    {
+        var hub = new ManyHost();
+        var games = new List<LifeGame>();
+        var all = new List<Session>();
+        string[] names = { "Hosty", "Bob", "Carol", "Dan" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            var g = new LifeGame("pbm-" + i); var s = new Session(g) { AutoSendSaves = false, ReadySaveMinutes = 0 };
+            if (i == 0) s.StartHost(hub, names[i], "hosting"); else s.Join(hub.Connect(), names[i], "joining");
+            games.Add(g); all.Add(s);
+        }
+        Action<Session> up = s => { LifeGame.Clock += 0.02; s.Update(0.02f); };
+        Action<double> step = secs => { for (double e = 0; e < secs; e += 0.02) foreach (Session s in all) up(s); };
+        for (int i = 0; i < 300 && !all.Skip(1).All(s => s.Welcomed); i++) step(0.1);
+        step(2);
+        Session host = all[0], bob = all[1], carol = all[2];
+        LifeGame hg = games[0], bg = games[1], cg = games[2];
+        Func<bool> same = () => games.All(g => g.Paused == bg.Paused);
+        Func<string> states = () => string.Join(" ", games.Select((g, i) => names[i] + "=" + (g.Paused ? "paused" : "running")).ToArray());
+        Check(all.Skip(1).All(s => s.Welcomed) && !games.Any(g => g.Paused), "press before message: four copies joined, nobody paused (" + states() + ")");
+
+        // 1. Bob pauses, then unpauses; the host's echo of his unpause is on its way back when he pauses again.
+        bg.Paused = true; step(1);
+        bool allPaused = games.All(g => g.Paused);
+        bg.Paused = false; up(bob);   // Bob's unpause goes to the host
+        up(host);                     // the host applies it and relays it to everyone, Bob too (his echo)
+        bg.Paused = true;             // Bob presses pause before his copy's next frame, in which the echo is taken
+        up(bob); up(carol); up(all[3]); up(host);
+        step(1);
+        Check(allPaused && bg.Paused && hg.Paused && same(), "press before message: a pause pressed while the echo of the player's own unpause is in flight is kept on every copy (" + states() + ")");
+        Check(hg.Logs.Count(l => l == "Co-op: Paused by Bob") == 2, "press before message: the host heard Bob's second pause (" + hg.Logs.Count(l => l == "Co-op: Paused by Bob") + " \"Paused by Bob\" lines)");
+
+        // 2. Another player's quick unpause-pause-unpause reaches Bob in one frame, the one in which Bob presses pause.
+        cg.Paused = false; up(carol); up(host); step(1);   // everyone running again (Carol unpaused)
+        bool running = !games.Any(g => g.Paused);
+        cg.Paused = true; up(carol); cg.Paused = false; up(carol);   // Carol pauses and unpauses at once
+        up(host);                     // the host applies both and relays them; Bob has not taken them yet
+        bg.Paused = true;             // Bob presses pause
+        up(bob); up(carol); up(all[3]); up(host);
+        step(1);
+        Check(running && bg.Paused && hg.Paused && same(), "press before message: a pause pressed in the frame another player's changes arrive is sent; the host's order (Carol's, then Bob's) holds on every copy (" + states() + ")");
+        foreach (Session s in all) s.Stop();
     }
 
     static void Flow()

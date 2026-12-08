@@ -1366,7 +1366,11 @@ static class LanesTest
 
         // a client pauses during the loading pause (unpause, then pause): the pause is theirs and stays
         ag.InGame = false; Fast(1.5, host, a, b);
-        bg.Paused = false; b.Update(0.05f); bg.Paused = true; Fast(1.5, host, a, b);
+        // Both of Bob's changes leave his copy before the host's next step (TW.Nap(0) waits until they have arrived). Before,
+        // whether the host saw the unpause a step ahead of the pause depended on thread timing, and when it did, its "unpaused
+        // by Bob" could reach Bob's copy in the very step his pause was read and undo it (a product race in that order,
+        // reported in the pull request, not tested here).
+        bg.Paused = false; b.Update(0.05f); bg.Paused = true; b.Update(0.05f); TW.Nap(0); Fast(1.5, host, a, b);
         ag.InGame = true; Fast(1.5, host, a, b);
         Check(hg.Paused && bg.Paused && ag.Paused, "a player's pause made during the loading pause is left in place afterwards");
         hg.Paused = false; Fast(1.5, host, a, b);

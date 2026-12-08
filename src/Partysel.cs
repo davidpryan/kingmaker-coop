@@ -54,14 +54,18 @@ namespace KingmakerCoop
         /// next players.party.done carries <see cref="FinishField"/>.</summary>
         public void HostConfirmed() { _finishDue = _hostStoryOpen; }
 
-        /// <summary>Host: adds <see cref="FinishField"/> to a players.party.done when its confirm came from a story screen; once.</summary>
-        public Dictionary<string, string> MarkDone(Dictionary<string, string> done)
+        /// <summary>Host: adds <see cref="FinishField"/> to a players.party.done: "1" when its confirm came from a story screen
+        /// (once), and "0" otherwise when this host has the switch on, so a joined copy still waiting after a skipped
+        /// screen (the host closed it without a confirm) does not take a later recruit or dismissal for the screen's
+        /// finish. Without the switch here no field goes out (a joined copy then falls back to its wait).</summary>
+        public Dictionary<string, string> MarkDone(Dictionary<string, string> done, bool switchOn = true)
         {
             if (done == null) done = new Dictionary<string, string>();
 #if COOP_MUT
             if (Mut.On("partysel_finish_never")) _finishDue = false;
 #endif
             if (_finishDue) done[FinishField] = "1";
+            else if (switchOn) done[FinishField] = "0";
             _finishDue = false;
             return done;
         }
@@ -80,9 +84,9 @@ namespace KingmakerCoop
         /// </summary>
         public bool OnDone(Dictionary<string, string> done, double now)
         {
-            string f;
-            bool marked = done != null && done.TryGetValue(FinishField, out f) && f == "1";
-            bool finish = marked || Waiting(now);
+            string f = null;
+            bool said = done != null && done.TryGetValue(FinishField, out f);
+            bool finish = said ? f == "1" : Waiting(now);   // no field: an older host, or the switch off there
             _waitUntil = -1;
             if (finish) Finished++;
             return finish;

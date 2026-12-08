@@ -109,7 +109,8 @@ namespace KingmakerCoop
         public Dictionary<string, string> HostTick(double now, string area, IEnumerable<string> on, IEnumerable<string> off, IEnumerable<string> commonDlc, int players)
         {
             if (string.IsNullOrEmpty(area)) return null;
-            string key = area + "|" + Join(on) + "|" + Join(off) + "|" + Join(commonDlc);
+            int r = area == _reloadArea ? _reloads : 0;
+            string key = area + "|" + Join(on) + "|" + Join(off) + "|" + Join(commonDlc) + "|" + r.ToString(CultureInfo.InvariantCulture);
             bool changed = key != _sentKey;
             if (!changed && players == _sentPlayers && now - _sentAt < ResendSeconds) return null;
             if (changed) HostVersion++;
@@ -117,8 +118,19 @@ namespace KingmakerCoop
             return new Dictionary<string, string>
             {
                 { "area", area }, { "on", Join(on) }, { "off", Join(off) }, { "dlc", Join(commonDlc) },
-                { "v", HostVersion.ToString(CultureInfo.InvariantCulture) },
+                { "v", HostVersion.ToString(CultureInfo.InvariantCulture) }, { "r", r.ToString(CultureInfo.InvariantCulture) },
             };
+        }
+
+        string _reloadArea; int _reloads;
+        /// <summary>Host: a load-in-place of <paramref name="area"/> starts here (third review pass): the reloads counted in
+        /// this area go out with the list as "r", so a joined copy can tell whether the list is from after the reload it
+        /// is making (not stale) or before it (stale), whatever the timing.</summary>
+        public void HostReload(string area)
+        {
+            if (string.IsNullOrEmpty(area)) return;
+            if (area != _reloadArea) { _reloadArea = area; _reloads = 0; }
+            _reloads++;
         }
 
         // ---------------------------------------------------------------- joined copy
@@ -145,8 +157,11 @@ namespace KingmakerCoop
             if (!int.TryParse(ver, NumberStyles.Integer, CultureInfo.InvariantCulture, out version)) return false;
             string on, off, dlc;
             v.TryGetValue("on", out on); v.TryGetValue("off", out off); v.TryGetValue("dlc", out dlc);
+            string rs; int r;
+            if (!v.TryGetValue("r", out rs) || !int.TryParse(rs, NumberStyles.Integer, CultureInfo.InvariantCulture, out r)) r = -1;
             if (area != HostArea || version != Version || !Known) _versionAt = now;
-            if (Stale && (area != HostArea || version != _staleVersion)) Stale = false;   // review H3: the newer list has come
+            if (Stale && (area != HostArea || version != _staleVersion) && (r < 0 || area != _ownArea || r >= _ownReloads)) Stale = false;   // review H3: the newer list has come (after the host's reload too)
+            _hostReloads = r;
             HostArea = area; Version = version;
             _on = new HashSet<string>(Split(on), StringComparer.Ordinal);
             _off = new HashSet<string>(Split(off), StringComparer.Ordinal);
@@ -212,9 +227,22 @@ namespace KingmakerCoop
         public bool LocalReload(string area, double now, double fresh = FreshSeconds)
         {
             if (!Known || string.IsNullOrEmpty(area) || area != HostArea) return false;
-            if (now - _versionAt < fresh) return false;
+            Entered(area);
+            _ownReloads++;
+            if (_hostReloads >= 0) { if (_hostReloads >= _ownReloads) return false; }   // third review pass: the host already reloaded (by count, not by time)
+            else if (now - _versionAt < fresh) return false;   // an older host: by time
             Stale = true; _staleVersion = Version; _staleSince = now;
             return true;
+        }
+
+        string _ownArea; int _ownReloads, _hostReloads = -1;
+        /// <summary>Joined copy: this copy is now in <paramref name="area"/>. Its reload count there starts at the host's
+        /// (the reloads the host made before this copy came are not this copy's to wait for).</summary>
+        public void Entered(string area)
+        {
+            if (area == _ownArea) return;
+            _ownArea = area;
+            _ownReloads = Known && area == HostArea && _hostReloads > 0 ? _hostReloads : 0;
         }
 
         /// <summary>Joined copy: true while a stale list is waiting for the host's newer one (no comparison, no ask).
@@ -245,6 +273,7 @@ namespace KingmakerCoop
             _on = new HashSet<string>(StringComparer.Ordinal); _off = new HashSet<string>(StringComparer.Ordinal); _dlc = new List<string>();
             Followed = 0; KeptForDlc = 0; Own = 0; Changed = 0; _askedFor = null;
             Stale = false; _staleVersion = 0; _versionAt = -1000; _staleSince = -1000;
+            _reloadArea = null; _reloads = 0; _ownArea = null; _ownReloads = 0; _hostReloads = -1;
         }
     }
 }

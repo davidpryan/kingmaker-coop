@@ -167,6 +167,9 @@ namespace KingmakerCoop
 
         string ScenedumpTour(string folder, string file, SceneFilter filter)
         {
+            // Third review pass: hundreds of area loads with their scripts running; any save the game makes meanwhile must
+            // not land in the real save folder (as soak and load-other-save refuse).
+            if (SaveFolderOverride == null) return "fail: only on a test copy (savefolder.txt): scene-tour loads every area with its scripts";
             string outPath = Path.Combine(folder, file);
             string resume = Path.Combine(folder, Scenedump.ResumeName(file));
             if (_tourFile != outPath) { _tourFile = outPath; _tourTarget = null; _tourStarted = -1f; _tourArrived = -1f; }
@@ -231,6 +234,7 @@ namespace KingmakerCoop
                 if (next < 0)
                 {
                     Log("Co-op: test bot: scene-tour finished, " + ok + " areas dumped, " + failed + " failed, into " + outPath);
+                    _tourFile = null;   // a later tour in this game session starts afresh ("restart" acts again)
                     return "ok: scene-tour finished: " + ok + " area(s) dumped, " + failed + " failed (" + total + " on the tour); bpdump/" + file + ", progress in bpdump/" + Scenedump.ResumeName(file);
                 }
                 BlueprintArea area = areas[next];

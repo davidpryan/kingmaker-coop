@@ -12,12 +12,14 @@ Prints regressions and exits 1 if there are any:
     a note, since it depends on the network more than on the build.
 Improvements (failed before, pass now) are listed too.
 A step that is SKIP in either file (the save had nothing for it to act on) is reported as "not compared", with the
-reason, and never as a regression or an improvement.
+reason, and never as a regression or an improvement. But a scenario that passed steps in OLD and passes and fails none
+in NEW (every step skipped, or none ran) is a regression: it now tests nothing (audit 2026-12-08).
 """
 import re
 import sys
 
 STEP = re.compile(r'^(PASS|FAIL|SKIP) step \d+(?: \[([^\]]*?)(?::-?\d+)?\])?: (.*)$')
+SCENARIO = re.compile(r'^SCENARIO ([^:]+): (?:(\d+) passed, (\d+) failed|no steps ran)')
 NEUTRAL = {"minutes", "statecheck.done"}
 NOTE_ONLY = {"rtt_ms"}
 # Levels a soak's METRICS lines carry (memory, frame times, lag profile): reported as notes, never as regressions.
@@ -26,12 +28,16 @@ NOTE_PREFIXES = ("mem.", "frame.", "lag.", "soak.")
 
 
 def parse(path):
-    steps, metrics, seen, summary = {}, {}, {}, ""
+    steps, metrics, seen, summary, scenarios = {}, {}, {}, "", {}
     with open(path, encoding="utf-8", errors="replace") as f:
         for raw in f:
             line = raw.rstrip("\n")
             if line.startswith("run ") and not summary:
                 summary = line
+                continue
+            sc = SCENARIO.match(line)
+            if sc:
+                scenarios[sc.group(1)] = (int(sc.group(2) or 0), int(sc.group(3) or 0))
                 continue
             m = STEP.match(line)
             if m:
@@ -54,7 +60,7 @@ def parse(path):
                         except ValueError:
                             pass
                 metrics[(words[1], words[2])] = values
-    return summary, steps, metrics
+    return summary, steps, metrics, scenarios
 
 
 def name(key):
@@ -76,8 +82,8 @@ def main(argv):
     if len(args) != 2:
         print(__doc__.strip())
         return 2
-    old_summary, old_steps, old_metrics = parse(args[0])
-    new_summary, new_steps, new_metrics = parse(args[1])
+    old_summary, old_steps, old_metrics, old_scen = parse(args[0])
+    new_summary, new_steps, new_metrics, new_scen = parse(args[1])
     print("old: " + (old_summary or args[0]))
     print("new: " + (new_summary or args[1]))
 
@@ -95,6 +101,9 @@ def main(argv):
             regressions.append("now fails: " + name(key) + "\n      " + now[1])
         elif verdict == "FAIL" and now[0] == "PASS":
             better.append("now passes: " + name(key))
+    for sc in sorted(set(old_scen) & set(new_scen)):
+        if old_scen[sc][0] > 0 and sum(new_scen[sc]) == 0:
+            regressions.append("now tests nothing: [%s] passed %d step(s) before, none passed or failed now (all skipped or none ran)" % (sc, old_scen[sc][0]))
     for key in sorted(set(new_steps) - set(old_steps)):
         if new_steps[key][0] == "FAIL":
             notes.append("new step fails: " + name(key))

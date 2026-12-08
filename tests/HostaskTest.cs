@@ -132,7 +132,7 @@ static class HostaskTest {
         Check(t4.Expire(20).Count == 0 && t4.Expire(40).Count == 1, "held: while the host loads the wait goes on, then ends 30 s after the last word");
         string root = Directory.GetCurrentDirectory();
         while (root != null && !File.Exists(Path.Combine(root, "AGENTS.md"))) root = Path.GetDirectoryName(root);
-        if (root == null) return;
+        if (root == null) { Check(false, "wiring: the repository was not found from here, the source checks did not run"); return; }
         string game = string.Join("\n", Directory.GetFiles(Path.Combine(root, "src/Game"), "*.cs").Select(File.ReadAllText).ToArray());
         string session = File.ReadAllText(Path.Combine(root, "src/Session.cs"));
         Check(Hostask.HeldTopic == "req.held" && game.Contains("if (topic == \"req.held\")"), "held: the joined copy handles req.held");

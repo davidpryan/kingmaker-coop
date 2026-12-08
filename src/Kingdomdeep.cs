@@ -60,6 +60,22 @@ namespace KingmakerCoop
             return false;
         }
 
+        /// <summary>
+        /// One artisan in the "artisans" part. Third review pass: the host's daily Artisan.Update moves the production
+        /// fields (when the current item started and ends, how many are made, the turns without a masterpiece) and a
+        /// joined copy runs no kingdom day, so in the compared print they made every production cycle ask each joined
+        /// copy for a save. Only what story actions change is compared; <paramref name="full"/> (the bot's kingdom-full)
+        /// shows the production fields too.
+        /// </summary>
+        public static string ArtisanLine(string name, string region, bool building, string tiers, bool masterpieceUnlocked, bool masterpieceMade,
+            int turnsWithoutMasterpiece, int startedOn, int endsOn, int made, bool full)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            string line = name + "@" + region + ":" + (building ? "b" : "-") + ":t" + tiers + ":" + (masterpieceUnlocked ? "m" : "-") + (masterpieceMade ? "M" : "-");
+            if (full) line += turnsWithoutMasterpiece.ToString(inv) + ":p" + startedOn.ToString(inv) + "-" + endsOn.ToString(inv) + ":n" + made.ToString(inv);
+            return line;
+        }
+
         /// <summary>The parts behind "deep" (only the host's save repairs them: events' results, artisans' actions).</summary>
         public static readonly string[] DeepParts = { "history", "artisans", "align", "npcs", "free" };
 

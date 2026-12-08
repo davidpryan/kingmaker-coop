@@ -9,7 +9,8 @@
 # Since #433 step 3 the results go on the host decision channel (domain "script"); "script-names" says how many
 #   loaded scripted roll elements share a name (open question 3 of the design).
 # Passing: every step PASS: the client's pass count and its picks are the host's ("expect-same ok:" compares the pass
-#   counts). By eye: "script-rolls" on the client shows "used 40", "own 0", "lateDiffers 0" and "hostSkipped 0"; the
+#   counts). Asserted since the audit of 2026-12-08 ("decisions script noskip [noown] min 40": the host sent and the client
+#   used at least 40, none skipped, none rolled by the client itself). By eye: "lateDiffers 0"; the
 #   client's script-check and script-pick answers end "all 20 from the host"; its log has no "this copy rolled its
 #   own" line. If a run rolls its own anyway, the picks after it must still be the host's (no shift, #429).
 H feature scriptrolls on
@@ -26,7 +27,8 @@ C script-pick 20
 expect-same picks
 H script-rolls
 C script-rolls
-C decisions script
+H decisions script noskip min 40
+C decisions script noskip noown min 40
 H script-names
 always H feature scriptrolls off
 always C feature scriptrolls off
