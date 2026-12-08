@@ -832,6 +832,7 @@ namespace KingmakerCoop
         // found again by it (one present player of that name, the host's " 2" suffix left out; none or two: not sent, the
         // host stands in). The host also moves the choice to a stand-in's new id by identity (risk B4, StandinRejoined).
         string _standinWantedName;
+        string _standinWantedTag = "";   // risk B3: the tag (PlayerInfo.Tag) of the player named; it finds them, never another of that name
         /// <summary>Host: grants made and taken back by the stand-in rule.</summary>
         public int StandinGrants { get; private set; }
         public int StandinReturns { get; private set; }
@@ -850,38 +851,47 @@ namespace KingmakerCoop
         /// This player names their stand-in (-1: the host). Client: sent to the host (again after each Welcome). Host: for
         /// the test bot, "player" names for another player. Returns null when taken or sent, else why not.
         /// </summary>
-        public string NameStandin(int to, int player = -1)
+        public string NameStandin(int to, int player = -1, string tag = "")
         {
             if (Mode == SessionMode.Client)
             {
                 if (to == LocalId) return "you cannot stand in for yourself";
                 _standinWanted = to;
-                _standinWantedName = to >= 0 ? Players.Where(p => p.Id == to).Select(p => p.Name).FirstOrDefault() : null;
-                if (_standinWantedName != null && Players.Count(p => p.Id != LocalId && Standin.BaseName(p.Name) == Standin.BaseName(_standinWantedName)) > 1)
-                    _standinWantedName = null;   // risk B3: two players of that name now; it cannot find the right one again, so it is not named again
+                PlayerInfo named = to >= 0 ? Players.FirstOrDefault(p => p.Id == to) : null;
+                _standinWantedName = named != null ? named.Name : null;
+                _standinWantedTag = named != null ? named.Tag ?? "" : "";
+                if (_standinWantedTag == "" && _standinWantedName != null && Players.Count(p => p.Id != LocalId && Standin.BaseName(p.Name) == Standin.BaseName(_standinWantedName)) > 1)
+                    _standinWantedName = null;   // risk B3: no tag and two players of that name now; it cannot find the right one again, so it is not named again
                 _standinSentTo = _welcomed ? to : -1;
-                if (_welcomed) SendGame(Standin.Topic, Standin.Ask(to));
+                if (_welcomed) SendGame(Standin.Topic, Standin.Ask(to, _standinWantedTag));
                 return null;
             }
             if (Mode != SessionMode.Host) return "not in a session";
-            return OnStandinAsk(player, to);
+            return OnStandinAsk(player, to, tag);
         }
 
         /// <summary>Client: the named stand-in is in this session; <see cref="_standinWanted"/> is set to their id here
         /// (found by name when one was known: an id from another session, or from before their rejoin, can be someone else).</summary>
         bool StandinFound()
         {
-            if (_standinWantedName == null) return false;   // risk B3: an id alone may be someone else after a rehost or rejoin
-            string wanted = Standin.BaseName(_standinWantedName);   // risk B3: "Bo" and "Bo 2" swap with the join order
-            var same = Players.Where(p => p.Id != LocalId && Standin.BaseName(p.Name) == wanted).ToList();
-            if (same.Count != 1) return false;
-            _standinWanted = same[0].Id;
+            if (_standinWantedTag == "" && _standinWantedName == null) return false;   // risk B3: an id alone may be someone else after a rehost or rejoin
+            int id = Standin.Find(Players, LocalId, _standinWantedTag, _standinWantedName);   // risk B3: by tag; a name only when there was none
+            if (id < 0) return false;
+            _standinWanted = id;
             return true;
         }
 
-        string OnStandinAsk(int owner, int to)
+        string OnStandinAsk(int owner, int to, string tag = "")
         {
             if (!StandinOn) return "the stand-in switch (standin, needs entitytable) is off on the host";
+            if (!string.IsNullOrEmpty(tag) && to >= 0 && to != HostId && Standin.Tag(StandinKey(to)) != tag)
+            {
+                // Risk B3: the id the copy sent is someone else by now (a rejoin or a seat moved between its lobby and this);
+                // the tag says who was meant. Nobody here with it: refused, never the other player on that id.
+                int byTag = Players.Where(p => p.Id != HostId && Standin.Tag(StandinKey(p.Id)) == tag).Select(p => p.Id).DefaultIfEmpty(-2).First();
+                if (byTag == -2) { string gone = "the player you named is not in the session now"; _game.Log("Co-op: " + PlayerName(owner) + "'s stand-in choice names a player who is not here (id " + to + " is someone else now); refused"); Refuse(owner, "stand-in not set: " + gone); return gone; }
+                to = byTag;
+            }
             string why = _standins.Name(owner, to, HostId, id => Players.Any(p => p.Id == id), StandinKey(to));
             _game.Log("Co-op: " + PlayerName(owner) + " named " + (to < 0 || to == HostId ? "the host" : PlayerName(to)) + " to play their characters while they are away" + (why != null ? "; refused: " + why : ""));
             if (why != null) Refuse(owner, "stand-in not set: " + why);
@@ -2737,7 +2747,7 @@ namespace KingmakerCoop
                     if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
                     if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }
-                    if (m.Text == Standin.Topic) { OnStandinAsk(player.Id, DialogSpeaker.Id(m.Values, "to")); break; }   // thread "standin"
+                    if (m.Text == Standin.Topic) { OnStandinAsk(player.Id, DialogSpeaker.Id(m.Values, "to"), Standin.AskTag(m.Values)); break; }   // thread "standin"
                     if (m.Text == HoldTopic) { RelayHold(conn, player.Id, HoldSlow.Held(m.Values)); break; }   // #380: the sender's id, not the one it wrote   // #217 step 2: the sender's id, not the one it wrote
                     if (m.Text == SnapAckTopic) { int seq; string v; if (m.Values.TryGetValue("s", out v) && int.TryParse(v, out seq)) SnapHost.Ack(conn, seq, _now); break; }   // #26
                     if (m.Text == SnapKeyTopic) { SnapHost.AskedKey(conn); break; }   // #26
@@ -2852,7 +2862,7 @@ namespace KingmakerCoop
                     // so keep it. Clearing it made a player's own characters count as the host's for every save (#42).
                     if (m.Party.Count > 0) { Party = m.Party; _entities.ClearOwners(); }
                     foreach (var s in m.Party) _entities.SetOwner(s.UnitId, s.OwnerId);
-                    if (_standinWanted >= 0 && StandinFound() && _standinWanted != _standinSentTo) { _standinSentTo = _standinWanted; SendGame(Standin.Topic, Standin.Ask(_standinWanted)); }   // thread "standin"; again when the stand-in is back on a new id (risk B4)
+                    if (_standinWanted >= 0 && StandinFound() && _standinWanted != _standinSentTo) { _standinSentTo = _standinWanted; SendGame(Standin.Topic, Standin.Ask(_standinWanted, _standinWantedTag)); }   // thread "standin"; again when the stand-in is back on a new id (risk B4)
                     _game.Log("Party: " + string.Join(", ", m.Party.Select(s => s.Name + "=" + PlayerName(s.OwnerId)).ToArray()));
                     break;
 
@@ -3620,6 +3630,7 @@ namespace KingmakerCoop
             _lobbyDirty = false;
             if (_game.InGame) HostArea = _game.AreaId; else if (!_game.SaveInProgress) HostArea = "";   // saving: still in that area (#42)
             foreach (var s in Party) s.OwnerId = OwnerOf(s.UnitId);
+            foreach (var p in Players) p.Tag = p.Id == HostId ? "" : Standin.Tag(StandinKey(p.Id));   // risk B3: who each player is, for a stand-in choice
             ToPlayers(Protocol.Encode(new Message { Type = MsgType.Lobby, Area = HostArea, Players = Players, Party = Party }));
         }
 

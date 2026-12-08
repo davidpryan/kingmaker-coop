@@ -34,7 +34,7 @@ static class ProtocolTest
             case MsgType.Hello: return new Message { Type = t, ProtocolVersion = Protocol.Version, Text = "Ann", GameVersion = "2.1.7b", Mods = new List<string> { "TurnBased 1.0" }, Area = "Oleg", HasFingerprint = true, ModVersion = "0.9.5", Dlcs = new List<string> { "Varnhold", "Tieflings" }, PlayerKey = "steam:1", RejoinOf = 3, JoinFacts = "os=windows;sw=x;bd=abc" };
             case MsgType.Welcome: return new Message { Type = t, PlayerId = 4, Text = "welcome" };
             case MsgType.Reject: return new Message { Type = t, Text = "full" };
-            case MsgType.Lobby: return new Message { Type = t, Area = "Oleg", Players = new List<PlayerInfo> { new PlayerInfo { Id = 0, Name = "Host" }, new PlayerInfo { Id = 2, Name = "Bo" } }, Party = new List<PartySlot> { new PartySlot { UnitId = "u1", Name = "Amiri", OwnerId = 2 } } };
+            case MsgType.Lobby: return new Message { Type = t, Area = "Oleg", Players = new List<PlayerInfo> { new PlayerInfo { Id = 0, Name = "Host" }, new PlayerInfo { Id = 2, Name = "Bo", Tag = "9f3a01c2" } }, Party = new List<PartySlot> { new PartySlot { UnitId = "u1", Name = "Amiri", OwnerId = 2 } } };
             case MsgType.Command: return new Message { Type = t, Command = new CommandMsg { UnitId = "u1", Kind = CommandKind.SwitchWeaponSet, HasPoint = true, X = 1.5f, Y = -2f, Z = 3.25f, ApproachRadius = 0.5f, TargetUnitId = "u2", AbilityGuid = "ab", SpellbookGuid = "sb", Index = 1 } };
             case MsgType.Pause: return new Message { Type = t, Paused = true, PlayerId = 3 };
             case MsgType.Snapshot:
@@ -74,7 +74,7 @@ static class ProtocolTest
             case MsgType.Welcome: return a.PlayerId == b.PlayerId && a.Text == b.Text;
             case MsgType.Reject: case MsgType.Bot: case MsgType.Bye: return a.Text == b.Text;
             case MsgType.Lobby:
-                return a.Area == b.Area && a.Players.Select(p => p.Id + ":" + p.Name).SequenceEqual(b.Players.Select(p => p.Id + ":" + p.Name))
+                return a.Area == b.Area && a.Players.Select(p => p.Id + ":" + p.Name + ":" + p.Tag).SequenceEqual(b.Players.Select(p => p.Id + ":" + p.Name + ":" + p.Tag))
                     && a.Party.Select(p => p.UnitId + ":" + p.Name + ":" + p.OwnerId).SequenceEqual(b.Party.Select(p => p.UnitId + ":" + p.Name + ":" + p.OwnerId));
             case MsgType.Command:
             {
