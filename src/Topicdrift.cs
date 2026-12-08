@@ -176,6 +176,7 @@ namespace KingmakerCoop
             T("local.objects", TopicKind.State).Because("a diff on the ordered channel, the whole list on each joined copy's ask when it arrives in an area, and the joined copy applies the host's whole list again every 15 s (Backstop in GameBridge.Local.cs)"),
             T("log.mark", TopicKind.Diag),
             T("loot.ask", TopicKind.Request),
+            T("loot.closed", TopicKind.Request),
             T("loot.contents", TopicKind.Answer),
             T("lootwin.ask", TopicKind.Request),
             T("lootwin.bag", TopicKind.State).Because("a dropped bag's contents for the loot window; the items themselves are compared under items.state"),
