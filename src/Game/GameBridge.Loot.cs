@@ -372,7 +372,7 @@ namespace KingmakerCoop
             }
             answer["n"] = sent.ToString(System.Globalization.CultureInfo.InvariantCulture);
             // A window waits for this: the normal lane unless it is very large (the shared stash can be).
-            if (entries > 400) SendBulk("loot.contents", answer); else Session.SendGame("loot.contents", answer);
+            if (entries > 400) SendBulkTo(fromPlayer, "loot.contents", answer); else Session.SendGameTo(fromPlayer, "loot.contents", answer);
             LootAnswersSent++;
             LootSay("answered-" + fromPlayer, "sent " + Session.PlayerName(fromPlayer) + " the host's contents of " + sent + " container(s) before their loot window opens");
         }

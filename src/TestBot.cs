@@ -136,6 +136,7 @@ namespace KingmakerCoop
         int _resultsAtMark;
         bool _finishing;
         readonly Dictionary<string, string> _vars = new Dictionary<string, string>();   // #253: what "pick" chose
+        readonly Dictionary<string, bool> _switchesBefore = new Dictionary<string, bool>(StringComparer.Ordinal);   // 2026-12-08 review: switches a scenario changed, as they were before
         string _lastH, _lastC;         // newest result of a host step and of a client step (for expect-same)
         Botcleanup.Copy _hostCopy, _clientCopy;          // #427: both copies' builds (the result file's first line)
         Dictionary<string, int> _ownersAtStart;          // #427: party owners when the steps began ("cleanup" gives back)
@@ -522,6 +523,7 @@ namespace KingmakerCoop
                 // so a scenario never answers for what an earlier one left behind. Not a step: nothing is counted, and a
                 // build whose game does not know the action just says so.
                 string name = w.Length > 1 ? w[1] : "?";
+                RestoreSwitches();   // the last scenario's switches as it found them
                 string result;
                 try { result = _game.BotAction(new[] { "fresh-counters", name }, _session); }
                 catch (Exception ex) { result = "fail: " + ex.Message; }
@@ -616,6 +618,7 @@ namespace KingmakerCoop
             else if (w[0] == "H" && w.Length > 1)
             {
                 string result;
+                RememberSwitches(w.Skip(1).ToArray());
                 try { result = HostAction(w.Skip(1).ToArray()); }
                 catch (Exception ex) { result = "fail: " + ex.GetType().Name + ": " + ex.Message; _game.Log("BOT action failed: " + ex); }
                 if (w[1] == "needs")
@@ -1023,6 +1026,7 @@ namespace KingmakerCoop
                 if (p[0] == "begin")
                 {
                     // #190: the host's bot starts a scenario; this copy's counters start anew too. No answer is sent.
+                    RestoreSwitches();   // the last scenario's switches as it found them
                     try { _game.BotAction(new[] { "fresh-counters", p[2] }, _session); } catch (Exception) { }
                     MarkHeard();   // log-seen and marker-seen look from here
                     _session.StoryFixes.Mark();   // run A: storyfix-done/print count from here
@@ -1056,7 +1060,7 @@ namespace KingmakerCoop
                 if (p[0] == "do")
                 {
                     string result;
-                    try { string[] words = p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); result = PhaseAction(words, _session) ?? SoakAction(words) ?? SteamAction(words) ?? _game.BotAction(words, _session); }
+                    try { string[] words = p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); RememberSwitches(words); result = PhaseAction(words, _session) ?? SoakAction(words) ?? SteamAction(words) ?? _game.BotAction(words, _session); }
                     catch (Exception ex) { result = "fail: " + ex.Message; }
                     Say("step " + p[1] + ": " + p[2] + " -> " + result);
                     _session.SendBot("done|" + p[1] + "|" + result);
@@ -1094,7 +1098,19 @@ namespace KingmakerCoop
         {
             { string feature = FeatureAction(w, session); if (feature != null) return feature; }   // thread "switches"
             { string parts = SavePartsAction(w, session); if (parts != null) return parts; }   // #25
-            if (w != null && w.Length > 0 && w[0] == "decisions") return "ok: " + session.DecisionsReport(w.Length > 1 ? w[1] : null);   // #433: the host decision channel's counters
+            if (w != null && w.Length > 0 && w[0] == "decisions")
+            {
+                // #433: the host decision channel's counters. "decisions <domain> noskip" (review 2026-12-08): fails when an
+                // item of that domain went as a skip (host: Skipped; joined copy: HostSkipped).
+                string report = session.DecisionsReport(w.Length > 1 ? w[1] : null);
+                if (w.Length > 2 && w[2] == "noskip")
+                {
+                    DecisionCounters c = session.Mode == SessionMode.Host ? session.DecideHost.Counters(w[1]) : session.DecideStore.Counters(w[1]);
+                    int skips = session.Mode == SessionMode.Host ? c.Skipped : c.HostSkipped;
+                    if (skips > 0) return "fail: " + skips + " " + w[1] + " item(s) went as skips (" + report + ")";
+                }
+                return "ok: " + report;
+            }
             { string turn = TurnAction(w, session); if (turn != null) return turn; }   // #396
             { string sw = BotSwitches.Action(w, session); if (sw != null) return sw; }   // diskroom, requestwait, partymemory (src/Botswitches.cs)
             if (w == null || w.Length == 0 || w[0] != "phase") return null;
@@ -1126,6 +1142,47 @@ namespace KingmakerCoop
             if (w[0] == "turn-owners") return session.TurnOwnersCheck();
             if (w[0] == "turn-end") return "fail: turn-end is a host step of its own: write 'H turn-end'";   // handled in HostSteps
             return null;
+        }
+
+        /// <summary>
+        /// Review 2026-12-08: a "feature" step remembers the switch as it was before the scenario first changed it (every
+        /// switch for "feature all|safe"). The switches are written to switches.txt on every change, so a scenario that ended
+        /// with "always ... feature x off" left a switch that is on by default off for every later scenario, run and game
+        /// start on that test copy. Each copy puts them back itself before the next scenario named in run.txt and at the
+        /// end of the run (RestoreSwitches); scenarios pulled in by "include" share one scenario's switches.
+        /// </summary>
+        void RememberSwitches(string[] w)
+        {
+            if (w == null || w.Length < 3 || w[0] != "feature" || (w[2] != "on" && w[2] != "off")) return;
+            if (w[1] == "all" || w[1] == "safe")
+            {
+                foreach (string line in FeatureSwitches.Format().Split('\n'))
+                {
+                    int eq = line.IndexOf('=');
+                    if (line.StartsWith("#") || eq <= 0) continue;
+                    FeatureInfo f = FeatureSwitches.Find(line.Substring(0, eq).Trim());
+                    if (f != null && !_switchesBefore.ContainsKey(f.Name)) _switchesBefore[f.Name] = f.On;
+                }
+                return;
+            }
+            FeatureInfo one = FeatureSwitches.Find(w[1]);
+            if (one != null && !_switchesBefore.ContainsKey(one.Name)) _switchesBefore[one.Name] = one.On;
+        }
+
+        /// <summary>Puts back every switch a scenario changed (see RememberSwitches), one log line each; then forgets them.</summary>
+        void RestoreSwitches()
+        {
+            if (_switchesBefore.Count == 0) return;
+            var back = new List<string>();
+            foreach (var kv in _switchesBefore)
+            {
+                FeatureInfo f = FeatureSwitches.Find(kv.Key);
+                if (f == null || f.On == kv.Value) continue;
+                string r = _session.SetFeature(kv.Key, kv.Value, "test bot: back as the scenario found it");
+                back.Add(kv.Key + "=" + (kv.Value ? "on" : "off") + (r.StartsWith("ok") ? "" : " (" + r + ")"));
+            }
+            _switchesBefore.Clear();
+            if (back.Count > 0) Say("switches put back as the scenario found them: " + string.Join(", ", back.ToArray()));
         }
 
         /// <summary>
@@ -1185,6 +1242,7 @@ namespace KingmakerCoop
 
         void Finish(bool completed)
         {
+            RestoreSwitches();
             if (_settle != null) { if (_settle.WasPaused) GamePaused = true; _settle = null; _stepHeld = false; }   // #450: a run ended during a cleanup's wait leaves the pause as it found it
             string summary = "run " + _runId + (completed ? " finished" : " stopped early") + ": " + _passed + " passed, " + _failed + " failed" + (_skipped > 0 ? ", " + _skipped + " skipped" : "");
             bool soakRun = _soakPlan != null;   // thread "soak": its own result file

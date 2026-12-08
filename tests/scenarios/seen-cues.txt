@@ -1,0 +1,67 @@
+# Scenario: seen-cues - blueprint scan S5 (docs/risks/blueprint-scan-state.md item 7): after a conversation that the
+#   host and the joined player play to its end, the game's dialog history (Player.Dialog: cues shown, answers chosen,
+#   conversations seen, skill-check results) is the same on both copies. Conditions on it (CueSeen 2,449 uses,
+#   AnswerSelected, DialogSeen) decide later answers and area-load triggers that give items or summon units; the
+#   history reaches a joined copy only in the host's save. "dialoghist" puts a count and a hash of each list in the
+#   report-only keys info.dialog.cues/answers/dialogs/checks.
+# features: dialoghist, dlgdecide
+# Needs: any save in the normal mode, outside combat (a new game is enough). The host spawns a "plain-talker" (as in
+#   dialog-story-state); backed up first. New bot words (src/Game/GameBridge.Dialoghist.cs, built against the game's
+#   dlls in the cloud, never run in the game): dialoghist-print [names cues|answers|dialogs|checks [filter]],
+#   dialoghist-noted yes|no.
+# Not run in the game (written 2026-12-08 against the fake game).
+# Passing: every step PASS. The "expect-same" lines agree before and after the conversation, and the counts after are
+#   higher than before on both copies (read by eye). A difference after is a finding: one copy recorded a cue or an
+#   answer the other did not (file an issue with both "dialoghist-print names" lines, which list the names).
+H backup-save seencues
+wait 15
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first any plain-talker near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
+H dialoghist-print
+C dialoghist-print
+expect-same cues
+expect-same answers
+expect-same dialogs
+expect-same checks
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 3
+C answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+C answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 4
+expect-instep 20
+H dialoghist-print
+C dialoghist-print
+expect-same cues
+expect-same answers
+expect-same dialogs
+expect-same checks
+wait 12
+retry 20 C dialoghist-noted no
+H dialoghist-print names dialogs
+C dialoghist-print names dialogs
+H dialoghist-print names answers
+C dialoghist-print names answers
+always H assign {mine} {mine.owner}
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cleanup
+always H backup-load seencues
