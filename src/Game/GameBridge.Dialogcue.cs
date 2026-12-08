@@ -13,7 +13,7 @@ namespace KingmakerCoop
     // showable ones (the original is skipped); otherwise its own pick is kept and told to the store.
     public partial class GameBridge
     {
-        public int DcSent, DcUsed, DcOwn;
+        public int DcSent, DcUsed, DcOwn;   // rolls-stats (src/Game/GameBridge.Botrolls.cs)
         string _dcSubject; long _dcOcc; bool _dcClientOwn, _dcHost;
 
         static bool DialogcueOn { get { return FeatureSwitches.On(FeatureSwitches.DialogCue); } }

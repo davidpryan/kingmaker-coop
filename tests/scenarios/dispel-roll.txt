@@ -24,18 +24,22 @@ H ability-add {caster} 9e1ad5d6f87d19e4d8883d63a6e35568
 C ability-add {caster} 9e1ad5d6f87d19e4d8883d63a6e35568
 H unpause
 wait 1
+H unpause
 H ability-use {caster} 9e1ad5d6f87d19e4d8883d63a6e35568 at {target}
 wait 2
 H buffs {target}
 C buffs {target}
 expect-same has 20
+H unpause
 H ability-use {caster} 143775c49ae6b7446b805d3b2e702298 at {target}
 wait 4
 H buffs {target}
 C buffs {target}
 expect-same has 20
+H unpause
 H ability-use {caster} 9e1ad5d6f87d19e4d8883d63a6e35568 at {target}
 wait 2
+H unpause
 H ability-use {caster} 143775c49ae6b7446b805d3b2e702298 at {target}
 wait 4
 H buffs {target}

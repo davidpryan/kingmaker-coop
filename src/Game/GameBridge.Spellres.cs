@@ -46,7 +46,7 @@ namespace KingmakerCoop
             if (subject == null) return;
             DecisionAnswer a = Session.DecideStore.Ask(Spellres.Domain, subject, false, 0, Time.realtimeSinceStartup);
             _srSubject = subject; _srOcc = a.Occ; _srOpen = true;
-            if (a.Verdict == DecisionVerdict.Use)
+            if (a.Verdict == DecisionVerdict.Use && !Spellres.IsNoRoll(a.Value))
             {
                 bool? v = Areadecide.Parse(a.Value);
                 if (v == null) Session.DecideStore.Unforced(Spellres.Domain, subject, a.Occ, "not a spell resistance result");
@@ -58,14 +58,19 @@ namespace KingmakerCoop
         {
             if (!_srOpen || rule == null || Session == null) return;
             _srOpen = false;
-            if (!(rule.HasSpellResistance || rule.TargetIsImmune)) { SrNoRoll++; if (Session.Mode == SessionMode.Client && _srSubject != null) Session.DecideStore.Pass(Spellres.Domain, _srSubject); return; }   // no roll: counted, nothing sent
+            bool roll = rule.HasSpellResistance || rule.TargetIsImmune;
+            if (!roll) SrNoRoll++;
             if (Session.Mode == SessionMode.Host)
             {
+                // Every check is sent, a check with no roll as NoRoll: the joined copy's prefix has already used an
+                // occurrence for it (src/Spellres.cs NoRoll).
                 string subject = SrSubject(rule);
                 if (subject == null || Session.DecideHost == null) return;
-                { Session.DecideHost.Decide(Spellres.Domain, subject, Areadecide.Value(!rule.IsSpellResisted), Time.realtimeSinceStartup); SrSent++; }
+                Session.DecideHost.Decide(Spellres.Domain, subject, roll ? Areadecide.Value(!rule.IsSpellResisted) : Spellres.NoRoll, Time.realtimeSinceStartup);
+                if (roll) SrSent++;
                 return;
             }
+            if (!roll) return;   // no roll here: the occurrence was used by Ask in the prefix, nothing more to count
             if (_srSubject == null || Session.Mode != SessionMode.Client) return;
             bool ownResisted = rule.IsSpellResisted;
             if (!_srUse) { SrOwn++; Session.DecideStore.Own(Spellres.Domain, _srSubject, _srOcc, Areadecide.Value(!ownResisted)); return; }

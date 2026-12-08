@@ -3,7 +3,8 @@
 # Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat; a party
 #   of two or more (the victim is a spawned enemy). Self-sufficient: switches
 #   "savebuffhost" on on the joined copy at the start and off at the end. The host's character is given Sleep as an
-#   own ability on both copies ("Sleep", by name; GUESSED: its blueprint name, that its burst takes friends as
+#   own ability on both copies ("Sleep", by name: BlueprintAbility bb7ecad2d3d2c8247a38f44855c99061, confirmed in the blueprint list
+#   (blueprint-names.tsv, 2026-12-08), not yet run in the game; GUESSED: that its burst takes friends as
 #   Confusion's does in confusion-cast, and that it applies its buff in a ContextActionConditionalSaved branch). The
 #   DC differs on purpose: 1 on the host (the victim passes there and stays awake) and 60 on the joined copy (its
 #   own save fails there). The enemy is spawned 12 m away so the burst misses the party.

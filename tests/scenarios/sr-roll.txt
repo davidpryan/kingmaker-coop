@@ -26,12 +26,17 @@ H spawn-fact 205205053a2915d4782cf48dc0cc3c09 else 20660a3d7ef5ec54a9c1f08b0b58d
 wait 3
 retry 20 C spawn-check
 retry 20 H spawn-check
+# The spawn starts combat and the game pauses itself; a paused game does not run the ordered cast (PC run r687g).
+H unpause
+H unpause
 H ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
 wait 4
 expect-instep 30
+H unpause
 H ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
 wait 4
 expect-instep 30
+H unpause
 H ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
 wait 4
 expect-instep 30
