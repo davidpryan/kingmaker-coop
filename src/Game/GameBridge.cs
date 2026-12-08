@@ -503,6 +503,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             d["story.kingdom"] = KingdomPrint();
             MapkeyDigest(d);   // story.map (#214)
+            RestdriftDigest(d);   // story.encounters, story.camp, story.compstories, info.vendors (thread "restdrift")
             var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
@@ -3255,6 +3256,7 @@ namespace KingmakerCoop
             { string journal = BotJournal(w); if (journal != null) return journal; }   // #547
             { string entities = BotEntities(w, session); if (entities != null) return entities; }   // entity table, step S1
             { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
+            { string rest = BotRestdrift(w, session); if (rest != null) return rest; }   // thread "restdrift"
             { string romance = BotRomance(w); if (romance != null) return romance; }   // risk #26
             { string alignshift = BotAlignShift(w, session); if (alignshift != null) return alignshift; }   // part "alignshift": align-shift
             { string botstory = BotStory(w); if (botstory != null) return botstory; }   // part "botstory": align-print, flags-print
