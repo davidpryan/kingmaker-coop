@@ -18,4 +18,6 @@ switch `scenesets` (on by default, both sides; `src/Scenesets.cs`, `src/Game/Gam
   set and no Arcane vendor.
 Ran: tools/test.sh whole suite (count in the commit message); mutation twins `scenesets_common_ignores_players` and
 `scenesets_client_ignores_host` caught; tools/build-mcs.sh against the 2.1.7b libraries: compiled, coretypes ok. Never
-run in the game. Not covered by a scenario yet: the party case (GoblinShrines with and without NokNok, scan scenario 2).
+run in the game. Scenario `dynscene-companion` (scan scenario 2): GoblinShrines entered with Nok-Nok in the party and again without; both
+copies must have the same extra scenes each time. Not covered: the joined copy loading the area by itself a second before
+or after the host (the file says how to try it with scripttravel off).
