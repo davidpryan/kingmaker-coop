@@ -208,7 +208,9 @@ Problem reports collect themselves: when the copies get out of step, a player dr
 presses **Report a problem**, the host's computer gets a folder `Mods/KingmakerCoop/logs/reports/report-<time>-<why>/`
 with every copy's logs and state (see PLAYING.md, "Reporting problems"). On the owner's PC, put
 `D:\kingmaker-coop\local\playtest-reports` into the host copy's `Mods/KingmakerCoop/report-folder.txt` so that the cloud can
-read the reports there. Press **Report a problem** at the moment something breaks; the notes below are still wanted.
+read the reports there. Press **Report a problem** at the moment something breaks; the notes below are still wanted. When the
+host's game crashes and does not come back within 45 s, each player's copy keeps a report of its own in its own
+`logs/reports/` (the window says so): those folders have to be sent by hand.
 
 On **each** of the four computers, at the end (and after any mess):
 1. Press **Save my logs**. It says "Logs: ..." with a zip name in `Mods/KingmakerCoop/logs/`. Player names are replaced by
