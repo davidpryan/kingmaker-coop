@@ -1,4 +1,4 @@
-## 2026-12-08 — real blueprint names in place of guesses and stand-ins in 26 scenarios
+## 2026-12-08 — real blueprint names in place of guesses and stand-ins in 45 scenarios
 
 Swept `tests/scenarios/` for stand-ins and guessed names and replaced the ones the blueprint list
 (`blueprint-names.tsv`, 74k names, plus `dlc-settings.json` and the game's `DlcType` enum read from Assembly-CSharp)
@@ -27,11 +27,24 @@ Changed (old -> new):
   `roundsave` (HoldPerson), `confusion-cast` (ConfusionSpell), `prologue-join`, `rest-fatigue`, `item-enchant`,
   `camp-jobs`.
 
-Left for the second dump (dialog, cutscenes, kingdom, encounters, random, quests): named deadline objectives for
-`quest-deadline`, `deadline-rest`, `chapter-strand`; a conversation with a Random CueSelection for the dialog-check
-family and `dialog-cue`; a real boss with a UnitHealthTrigger for `healthtrig`, `boss-phase`, `boss-leaves`;
-named cutscenes for `cutscene*`; a camp-encounter area for `camp-ambush`; the prologue recruit talk; the chapter-to-day
-table for the `build-*` fixtures. Scenarios that exist only in open pull requests (ambush-wave, throne-witnessed,
-book-chain, dialog-cue, lantern-phase-flags, ...) are not changed here.
+Second pass, from the full dump `bpdump-out2` (dialog, cutscenes, encounters, quests, kingdom):
+- Deadlines: `quest-deadline`, `deadline-rest` -> `objective-start Obj4_Heal` (Quest_ThreeWishes, AutoFailDays 7, its
+  fail only fails the quest); `chapter-strand` -> `Obj3_FindJewelcrafter` (AutoFailDays 14). `objective-start` takes a
+  name part, so these exact names pin one objective each.
+- Conversations by name (`start-dialog`): `dialog-check` -> `Dialogue_Start-NEW_Oleg-Tuskgutter` (Diplomacy DC 12),
+  `dialog-crossed` -> `OlegDialog_OTPnormal`, `dialog-pay` -> `Dialogue_Linzi_Q1_Book_Peddler` with its paying answer
+  `Answer_0014`, `ch1-stag-lord-wine` -> `Dialogue_OwlbearCage`. New bot form `answer <AnswerName>` (GameBridge.cs)
+  picks an answer by its blueprint name and skips when it is not offered. Headers only: `dialog-reward`,
+  `dialog-gated-answer` (OlegSvetlana_AfterBattleDialog), `prologue-join`, `field-dialog`.
+- Cutscenes by name instead of `pick`: `cutscene`, `camp-cutscene-interrupt` -> `WereratLeader` (has a lock track, only
+  about 2 s), `cutscene-buff` -> `TartukCutscene`, `cutscene-steps` -> `LinziQ2_BardsFear` (random delays). The real rest
+  cutscenes `CampRest`/`Rest` heal the party (FakePartyRest), so they are not used.
+- Bosses: health triggers are components of the AREA, not the unit. `boss-phase` spawns `VordakaiBossUnit` (triggers
+  listen only in VordakaiTombLevel2), `boss-leaves` spawns Zorek; `healthtrig` header lists areas, units and thresholds.
+- `camp-ambush` first goes to `OldSycamoreOutdoor_Enter` (an area whose tags match the 32 camping encounters).
+- Not settled by the dump: the chapter-to-day table for the `build-*` fixtures (only a kingdom-day timeline exists),
+  the wine choice (no such conversation; probably an object), and what ambush pools spawn (no ScriptZone, SummonPool
+  or Unit records in the dump). Conversations with a Random CueSelection (25, none in the prologue; earliest
+  ScaredTrader) are listed for PR 687's `dialog-cue` in the project files, as are ambush pools for PR 686.
 
 Tests: whole suite (`tools/test-quiet.sh`) before this commit, result in the PR.

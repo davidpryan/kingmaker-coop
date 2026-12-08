@@ -10,19 +10,22 @@
 #   game (written 2026-12-07; "H find-dialog Wine any" and "Owlbear" are reports that name the conversation if there is one).
 # Passing: every step PASS; same cue on both copies after each answer; the same flags afterwards (the story key in expect-instep);
 #   a fight started by the answer exists on both copies; both in step.
+# Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game.
+# The conversation is Dialogue_OwlbearCage (area StagLordFort: Lore Nature DC 18, Thievery DC 14, Stealth DC 19, 6 answers; the owlbear
+# swap). No conversation with 'wine' or 'poison' in its name exists in the dump (PoisonHalfling_Dialogue is a Perception DC 36 talk,
+# not placed): the wine choice is probably an object interaction, not a dialog, and is not covered. Started by name without a speaker.
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
 H find-dialog fight StagLord any
 H find-dialog fight Owlbear any
-H need talker {hosts}
-H talk {hosts} now
+H start-dialog Dialogue_OwlbearCage
 wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-H answer seek fight if-open
+H answer seek check if-open
 wait 3
 H dialog-state
 C dialog-state
