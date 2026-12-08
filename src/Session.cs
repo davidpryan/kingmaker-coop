@@ -665,7 +665,7 @@ namespace KingmakerCoop
             _heldWhileSaving.Clear(); _heldEpisode.Clear();
             _clientHeld.Clear(); _clientHeldEpisode = 0; _clientHeldOtherLoading = false;   // #381
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
-            _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
+            _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureQuiet.Clear(); _handlerFailureStackShown.Clear();
             _nextPlayerId = 1; _seatOf.Clear(); _seatsGiven.Clear(); _seatKeyOf.Clear();
             _lastPartyKey = "";
             if (_incomingSave != null || (SaveNotice ?? "").StartsWith("Receiving the host's save")) SaveNotice = Rejoinnote.TransferCut;   // a percentage must not outlive the transfer
@@ -2307,8 +2307,39 @@ namespace KingmakerCoop
         /// <summary>Messages that decoded but could not be carried out here, since the session started.</summary>
         public int HandlerFailures { get; private set; }
         readonly Dictionary<int, List<double>> _handlerFailureTimes = new Dictionary<int, List<double>>();
-        readonly Dictionary<MsgType, double> _handlerFailureLoggedAt = new Dictionary<MsgType, double>();
-        readonly HashSet<MsgType> _handlerFailureStackShown = new HashSet<MsgType>();
+        // Audit R8: keyed by message type and, for a game message, its topic, so a second failing topic is named and
+        // gets its own stack.
+        readonly Dictionary<string, double> _handlerFailureLoggedAt = new Dictionary<string, double>();
+        readonly Dictionary<string, int> _handlerFailureQuiet = new Dictionary<string, int>();
+        readonly HashSet<string> _handlerFailureStackShown = new HashSet<string>();
+
+        static string HandlerFailureKey(Message m) { return m.Type == MsgType.Game ? "Game '" + (m.Text ?? "") + "'" : m.Type.ToString(); }
+
+        /// <summary>Audit R8/R3: true when a failure under key may be logged now (once per HandlerFailureLogSeconds);
+        /// stack says whether it is the first for that key (log the whole stack), quiet how many were not logged since.</summary>
+        bool HandlerFailureDue(string key, out bool stack, out int quiet)
+        {
+            double at; stack = false; quiet = 0;
+            if (_handlerFailureLoggedAt.TryGetValue(key, out at) && _now - at < HandlerFailureLogSeconds)
+            {
+                int q; _handlerFailureQuiet.TryGetValue(key, out q); _handlerFailureQuiet[key] = q + 1;
+                return false;
+            }
+            _handlerFailureLoggedAt[key] = _now;
+            _handlerFailureQuiet.TryGetValue(key, out quiet); _handlerFailureQuiet[key] = 0;
+            stack = _handlerFailureStackShown.Add(key);
+            return true;
+        }
+
+        /// <summary>A game message's handler threw: the whole stack the first time per topic, then one short line at most
+        /// every HandlerFailureLogSeconds per topic with the count left out (it used to log the whole stack every time).</summary>
+        void LogGameHandlerFailure(string topic, string from, Exception ex)
+        {
+            bool stack; int quiet;
+            if (!HandlerFailureDue("Game '" + (topic ?? "") + "'", out stack, out quiet)) return;
+            _game.Log("Game message '" + topic + "'" + (from != null ? " from " + from : "") + " failed: " + (stack ? ex.ToString() : ex.GetType().Name + ": " + ex.Message)
+                + (quiet > 0 ? " (" + quiet + " more not logged)" : ""));
+        }
 
         void NoteHandlerFailure(int conn, Message m, Exception ex)
         {
@@ -2317,14 +2348,10 @@ namespace KingmakerCoop
             bool host = Mode == SessionMode.Host;
             if (host) _connToPlayer.TryGetValue(conn, out player);
             string from = host ? (player != null ? player.Name : "connection " + conn) : "the host";
-            double at;
-            if (!_handlerFailureLoggedAt.TryGetValue(m.Type, out at) || _now - at >= HandlerFailureLogSeconds)
-            {
-                _handlerFailureLoggedAt[m.Type] = _now;
-                bool first = _handlerFailureStackShown.Add(m.Type);
-                _game.Log("Co-op: could not carry out " + m.Type + " from " + from + ": " + (first ? ex.ToString() : ex.GetType().Name + ": " + ex.Message)
+            bool first; int quiet;
+            if (HandlerFailureDue(HandlerFailureKey(m), out first, out quiet))
+                _game.Log("Co-op: could not carry out " + HandlerFailureKey(m) + " from " + from + ": " + (first ? ex.ToString() : ex.GetType().Name + ": " + ex.Message)
                     + " (the connection stays open; " + HandlerFailures + " such failure(s) so far)");
-            }
             if (!host || _net == null) return;
             if (player != null && m.Type == MsgType.Command && m.Command != null)
                 Refuse(player.Id, "the host could not carry out that order", new Dictionary<string, string> { { "unit", m.Command.UnitId ?? "" }, { "kind", m.Command.Kind.ToString() }, { "target", m.Command.TargetUnitId ?? "" } });
@@ -2564,7 +2591,7 @@ namespace KingmakerCoop
                     if (VerbGate(player, m.Text, m.Values)) break;   // step S3: a request about a character the asker does not control
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     string handlerFailed = null;
-                    try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { handlerFailed = HandlerFailedWhy; _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
+                    try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { handlerFailed = HandlerFailedWhy; LogGameHandlerFailure(m.Text, player.Name, ex); }
                     AckRequest(player.Id, m.Values, handlerFailed);   // #430 step 4; audit R1: a handler that threw is answered as refused, not done
                     break;
 
@@ -2783,7 +2810,7 @@ namespace KingmakerCoop
                     if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
                     if (m.Text == Decisions.Topic || m.Text == Decisions.EpochTopic) { if (_welcomed) OnDecideMessage(m); break; }   // #433: game-free data, taken in also while this copy saves
                     if (_welcomed && ClientHoldsNow(m)) break;   // #381, #373: this copy is writing its own save
-                    if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
+                    if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { LogGameHandlerFailure(m.Text, null, ex); } }
                     break;
 
                 case MsgType.Bot:
@@ -4943,7 +4970,7 @@ namespace KingmakerCoop
         {
             string handlerFailed = null;
             try { _game.OnGameMessage(h.Msg.Text, h.Msg.Values, h.PlayerId); }
-            catch (Exception ex) { handlerFailed = HandlerFailedWhy; _game.Log("Game message '" + h.Msg.Text + "' from " + PlayerName(h.PlayerId) + " failed: " + ex); }
+            catch (Exception ex) { handlerFailed = HandlerFailedWhy; LogGameHandlerFailure(h.Msg.Text, PlayerName(h.PlayerId), ex); }
             AckRequest(h.PlayerId, h.Msg.Values, handlerFailed);   // #430 step 4; audit R1
         }
 
