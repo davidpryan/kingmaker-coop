@@ -645,7 +645,7 @@ namespace KingmakerCoop
             { "ClogLogAttackPrefix", "clogquiet" }, { "ClogTextAttackPrefix", "clogquiet" }, { "ClogTextSavePrefix", "clogquiet" },
             { "HealthtrigPrefix", "healthtrig" }, { "HealthtrigPostfix", "healthtrig" }, { "HealthtrigListPrefix", "healthtrig" },
             { "MirrorAbsorbPrefix", "mirrorhost" }, { "AttackDicePrefix", "attackhost" }, { "AttackDicePostfix", "attackhost" }, { "AttackRollPrefix", "attackhost" }, { "AttackRollPostfix", "attackhost" }, { "VholdLifePrefix", "visiblehold" }, { "VholdBuffPrefix", "visiblehold" }, { "StopholdStopPrefix", "stophold" }, { "StopholdHoldPrefix", "stophold" },
-            { "RoundsaveStatusPrefix", "roundsavehost" }, { "RoundsaveDiePrefix", "roundsavehost" },
+            { "RoundsaveStatusPrefix", "roundsavehost" }, { "RoundsaveDiePrefix", "roundsavehost" }, { "RoundsavePoisonPrefix", "roundsavehost" },
             { "QuestTickPrefix", "questclock" }, { "QuestTickPostfix", "questclock" }, { "QuestFailPostfix", "questclock" }, { "GameOverActionPrefix", "hostgameover" },
             { "StoryBoxDialogPrefix", "storybox" }, { "StoryBoxMessagePrefix", "storybox" }, { "StoryBoxKingdomPrefix", "storybox" }, { "StoryBoxActionPostfix", "storybox" }, { "StoryBoxShowPrefix", "storybox" },
             { "TravelsaveLoadAreaPrefix", "travelsave" }, { "TravelsaveAreaCompletePrefix", "travelsave" },

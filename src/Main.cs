@@ -560,6 +560,7 @@ namespace KingmakerCoop
         {
             Hook(harmony, "per-round saves of conditions (each copy will roll its own, against DC 11 once the host's buff is copied)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffStatusCondition), "OnNewRound", new Type[0], "RoundsaveStatusPrefix");
             Hook(harmony, "per-round save-or-die (each copy will roll its own and kill on its own)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffSaveOrDieEachRound), "OnNewRound", new Type[0], "RoundsaveDiePrefix");
+            Hook(harmony, "per-round saves of poisons and diseases (each copy will roll its own and count its own)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffPoisonStatDamage), "OnNewRound", new Type[0], "RoundsavePoisonPrefix");
         }
 
         /// <summary>
@@ -2788,6 +2789,16 @@ namespace KingmakerCoop
                 if (!__instance.SaveEachRound) { GameBridge.RoundsaveRule.Asked++; return true; }   // nothing is rolled then
                 var owner = __instance.Owner;
                 return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.StatusCondition, true, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
+            }
+            catch (Exception) { return true; }
+        }
+
+        static bool RoundsavePoisonPrefix(Kingmaker.Designers.Mechanics.Buffs.BuffPoisonStatDamage __instance)
+        {
+            try
+            {
+                var owner = __instance.Owner;
+                return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.PoisonStat, true, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
             }
             catch (Exception) { return true; }
         }
