@@ -111,6 +111,9 @@ namespace KingmakerCoop
         ///   soak-stash-put            one plain loose item (not notable, removable, not coins) into the shared stash (as "stash-put")
         ///   soak-stash-take           the newest item this copy's soak put there, back (as "lootwin-take stash")
         ///   soak-part &lt;n&gt;             host: the party to enter point n (mod their count) of this area (as "part-go")
+        ///   soak-load fixture &lt;tag&gt;    host, before hosting: load the newest "Coop fixture &lt;tag&gt;" save (soak option "fixtures")
+        ///   soak-exit &lt;n&gt;             host: through usable exit n (mod their count; never the world map) to another area,
+        ///                             as a "goto-area" trip, so "goto-area home" and "trip-spot" bring the party back
         /// </summary>
         string BotSoak(string[] w, Session session)
         {
@@ -120,6 +123,19 @@ namespace KingmakerCoop
             {
                 if (LoadingProcess.Instance.IsLoadingInProcess) return "wait: a loading screen is up";
                 bool menu = AtMainMenu, testFolder = SaveFolderOverride != null;
+                if (w.Length > 2 && w[1] == "fixture")
+                {
+                    // "fixtures a,b" (random play on later chapters): the newest "Coop fixture <tag>" save of this copy
+                    if (!Fixture.TagOk(w[2])) return "fail: soak-load fixture <tag>";
+                    var dir = new DirectoryInfo(SaveFolder);
+                    var files = dir.Exists ? dir.GetFiles("*.zks").Select(f => new KeyValuePair<string, DateTime>(f.Name, f.LastWriteTimeUtc)).ToList() : new List<KeyValuePair<string, DateTime>>();
+                    string fx = Fixture.Newest(files, w[2]);
+                    if (fx == null) return "fail: no save named '" + Fixture.SaveName(w[2]) + "' in " + SaveFolder + " (build it with its build-*.txt recipe, or copy it into the test save folder)";
+                    if (InGame && SoakSaves.IsFixture(_soakLoadedName, _soakLoadedFile) && Path.GetFileName(_soakLoadedFile ?? "").IndexOf(Fixture.SaveName(w[2]).Replace(' ', '_'), StringComparison.Ordinal) >= 0 && !menu && !testFolder)
+                        return "ok: staying on '" + _soakLoadedName + "' (already the fixture " + w[2] + ")";
+                    if (!menu && !testFolder) return "fail: this copy is in a game and has no test save folder (savefolder.txt); the soak will not replace it with the fixture " + w[2];
+                    return LoadSave(Path.Combine(SaveFolder, fx)) ? "ok: loading the fixture " + fx : "fail: could not load " + fx;
+                }
                 FileInfo soak = SoakNewest(SaveFolder, n => SoakSaves.IsSoakSave(null, n));
                 if (soak != null && (menu || testFolder))
                     return LoadSave(soak.FullName) ? "ok: loading the soak save " + soak.Name : "fail: could not load " + soak.Name;
@@ -209,7 +225,30 @@ namespace KingmakerCoop
                 game.LoadArea(pick.Blueprint, AutoSaveMode.None);   // same area => Game.Teleport, followed by the parts part
                 return "ok: moving the party to " + pick.Blueprint.name + " (" + points.Count + " enter points here)";
             }
-            return "fail: unknown soak action '" + w[0] + "' (soak-load, soak-safe, soak-begin, soak-end, soak-walk, soak-stash-put, soak-stash-take, soak-part)";
+            if (w[0] == "soak-exit")
+            {
+                // random play ("fuzz-travel"): through one of this area's exits to another area (not the world map), as a
+                // trip that "goto-area home" and "trip-spot" undo. Which exit: n mod the usable ones, ordered by name.
+                if (session.Mode == SessionMode.Client) return "fail: only the host takes the party to another area";
+                if (game.Player.IsInCombat) return "fail: the party is in combat";
+                var here = game.CurrentlyLoadedArea;
+                var map = BlueprintRoot.Instance.GlobalMap.GlobalMapEnterPoint;
+                // a plain loop: lambdas without captures on enter points would be cached in GameBridge fields (coretypes)
+                var names = new SortedSet<string>(StringComparer.Ordinal);
+                foreach (var x in UnityEngine.Object.FindObjectsOfType<Kingmaker.View.MapObjects.AreaTransition>())
+                {
+                    if (x == null || !x.isActiveAndEnabled || x.MapObject == null || !x.MapObject.IsInGame || x.AreaEnterPoint == null || x.AreaEnterPoint.Area == null) continue;
+                    if (x.AreaEnterPoint.Area == here || (map != null && x.AreaEnterPoint.Area == map.Area)) continue;
+                    names.Add(x.AreaEnterPoint.name);
+                }
+                var exits = names.ToList();
+                if (exits.Count == 0) return "skip: no other area to go to from " + (here != null ? here.name : "(no area)") + " (no usable exit that is not the world map)";
+                int n;
+                int.TryParse(w.Length > 1 ? w[1] : "0", out n);
+                string target = exits[Math.Abs(n) % exits.Count];
+                return BotAction(new[] { "goto-area", target, "first" }, session) + " (exit " + (Math.Abs(n) % exits.Count + 1) + " of " + exits.Count + ")";
+            }
+            return "fail: unknown soak action '" + w[0] + "' (soak-load, soak-safe, soak-begin, soak-end, soak-walk, soak-stash-put, soak-stash-take, soak-part, soak-exit)";
         }
         #endregion
 #else
