@@ -1,0 +1,57 @@
+# Scenario: ch1-thornford-akiros (risk walkthrough-early item 2, 12, 24) - Thorn Ford's Akiros conversation: the arrival-order
+#   dependent encounter (Akiros is there only if the party arrives before the Ancient Tomb), his skill checks (Diplomacy 23,
+#   Lore (Religion) 18 or Intimidate 18; a failure makes him fight and call bandits) and the choice that follows. Both copies are
+#   in the same area, see the same cue after each answer, and the host's roll decides the check for both.
+# fixture: ch1-thornford chapter 1
+# features: dlgdecide, dlgcross, areafollow
+# Needs: a save named "Coop fixture ch1-thornford" in the HOST test copy's save folder: at Thorn Ford with Akiros present (the
+#   Ancient Tomb not yet visited), both copies joined, party out of combat. `H fixture-save ch1-thornford`. Without it, or
+#   when "H need talker" finds nobody to talk to, the scenario is SKIPPED. "H answer seek check" takes the answer nearest a skill
+#   check; "seek fight" would take the one nearest a fight and is not used here.
+#   IT CHANGES THE STORY STATE (a conversation, maybe a fight): the "always" lines clean up and load the fixture again.
+# Not part of "all". Never run in the game (written 2026-12-07).
+# Passing: every step PASS; same cue on both copies after each answer; the client's click is carried out by the host, a click
+#   crossed with the host's is dropped quietly; both in the same area; both in step after the conversation (or the fight).
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H where
+C where
+expect-same area
+H need talker {hosts}
+H people
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer seek check if-open
+wait 3
+H dialog-state
+C dialog-state
+expect-same cue
+H answer check if-open
+wait 5
+H dialog-state
+C dialog-state
+expect-same cue
+expect-instep 30
+C answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 4
+expect-instep 40
+H clear-enemies 60
+wait 5
+expect-instep 60
+always H end-dialog
+always H close-trade
+always C close-trade
+always H assign {mine} {mine.owner}
+always H cleanup
+always H fixture-load ch1-thornford
+always wait 45

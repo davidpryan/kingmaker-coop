@@ -231,7 +231,7 @@ namespace KingmakerCoop
     /// decides who controls which party member, relays orders, and sends periodic corrections.
     /// Runs entirely on the game thread; call Update once per frame.
     /// </summary>
-    public class Session
+    public partial class Session
     {
         public const int HostId = 0;
         const float LobbyInterval = 1f;
@@ -996,6 +996,7 @@ namespace KingmakerCoop
             if (!_loadsRead && LoadTimesFile != null) { _loadsRead = true; ReadLoadTimes(); }   // #397: the load times kept from earlier sessions
             try { SleepTick(dt); } catch (Exception) { }   // #391: first, so a loss found in this frame knows the copy was away
             try { SoloBackupTick(dt); } catch (Exception ex) { _soloLoadTarget = null; _soloSaving = false; _game.Log("Co-op: solo backup step failed: " + ex.Message); }
+            try { AutobackupTick(dt); } catch (Exception ex) { _abSaving = null; _abRestoreName = null; _game.Log("Co-op: backup step failed: " + ex.Message); }
             try { RescueTick(dt); } catch (Exception ex) { _rescuePending = false; _rescueSaving = false; _game.Log("Co-op: rescue save step failed: " + ex.Message); }   // #24: offline too
             if (_storePrep != null) StoreFinish();   // design stage 5: the host's save stored on the worker
             if (Mode == SessionMode.Offline || _net == null)
@@ -10466,6 +10467,8 @@ namespace KingmakerCoop
         public const string Rescue = "rescue";
         /// <summary>#24 follow-up: a joined copy that played on alone after losing the host keeps a backup save of that solo progress before it loads the host's save on rejoin.</summary>
         public const string SoloBackup = "solobackup";
+        /// <summary>The host's own backup saves before risky moments (chapter change, boss area, kingdom game-over day, conversation, every ten minutes) and the one-step restore for every player (src/Autobackup.cs).</summary>
+        public const string AutoBackup = "autobackup";
         /// <summary>#398: free disk space is looked at before a save is made, sent or stored, and a cut-short save is never sent.</summary>
         public const string DiskRoom = "diskroom";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
@@ -10510,6 +10513,8 @@ namespace KingmakerCoop
         public const string MirrorHost = "mirrorhost";
         /// <summary>Issue #369: attack rolls (hit, critical, concealment) are the host's, through the decision channel. Opt-in until a game run.</summary>
         public const string AttackHost = "attackhost";
+        /// <summary>Blueprint scan 2026-12-08: the chance draw of ModifyD20 (Lantern King's curse) is the host's. An opt-in switch kind (O): on by default like the others.</summary>
+        public const string D20Chance = "d20chance";
         /// <summary>A joined copy holds a death or buff it rolled itself until the host's correction confirms it. Opt-in until a game run.</summary>
         public const string VisibleHold = "visiblehold";
         /// <summary>Thread "scriptunits" (#389): units made by level scripts get the host's ids on a joined copy. Opt-in until a game run.</summary>
@@ -10624,6 +10629,7 @@ namespace KingmakerCoop
             F(DiskRoom, "Check disk room for saves", "both", "before the host makes or sends a save and before your copy stores the host's save, free space where saves go is looked at; a save the host's game did not write whole (a full disk) is not sent, and a full disk is named as the cause; off: as before, a cut save is sent and a full disk shows only as a failed write"),
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
             F(SoloBackup, "Back up solo play before the host's save", "client", "when the host dropped and you played on alone, your copy makes a co-op save of that solo progress before it loads the host's save on rejoining (which replaces it), and the mod window says where the backup is; off: the host's save replaces your solo progress with no backup"),
+            F(AutoBackup, "Back up the host's game before risky moments", "host", "the host's game makes its own saves named 'Coop auto backup ...' (not 'Coop sync', so the sync tidy-up leaves them) when the chapter changes, the party enters a boss area, the kingdom day is two days before a game-over day, and every ten minutes, at the first quiet moment; the newest backup is kept when a conversation or cutscene begins; the newest 3 rolling and 6 other backups are kept; the mod window's 'Restore last backup for everyone' loads the newest on the host and hands it to every connected player through the save handoff; off: no automatic backups, no restore button"),
             F(EnterNow, "Host's summons appear while paused", "client", "a unit the host's game made (a summon) is added to your area at once when your game is paused; off: the game adds it when unpaused, and until then it cannot be seen or targeted"),
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
             F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
@@ -10683,6 +10689,7 @@ namespace KingmakerCoop
             O(SceneSteps, "Cutscenes follow the host's steps", "both", "the host sends how far each track of a cutscene has got and the random waits, animation times and track picks its game made; your copy plays the same cutscene command by command no earlier than the host, with the host's random values, skips the tracks the host's cutscene skipped and opens its gates in the host's order, so a game action inside a cutscene (a spawn, a flag, a fight) runs at the same point on both copies; your copy plays on by itself (and says why in the log) when the host did not start the same cutscene within 10 s, finished it, sends no steps, or made no step in it for 60 s; background cutscenes and repeating idle tracks are left alone; needs it on on the host; off: each copy plays its own cutscene at its own pace with its own dice, as before; never run in the game yet"),
             O(MirrorHost, "Mirror Image images from the host", "both", "your copy never uses up a Mirror Image image itself; the host sends which images each unit has left and your copy removes the others (images your copy never had cannot be added); off: each copy picks its own image on every attack and the images differ; never run in the game yet").MustMatch(),
             O(AttackHost, "Host rolls attacks", "both", "every attack roll (hit or miss, critical and its confirmation, concealment and miss chance) uses the host's dice: the host sends the dice it drew for each attack and your copy draws the same for the same attack, so the combat log, the floating texts and on-hit effects show the host's result; an attack your copy makes before the host's result is there (your own characters' swings, usually) is rolled here as before and corrected afterwards; needs it on on both copies; off: each copy rolls its own attacks; never run in the game yet").MustMatch(),
+            O(D20Chance, "Host rolls the chance of rerolled d20s", "both", "buffs that replace a d20 with a fixed number on a percentage chance (the Lantern King's curse: 10 to 40 % natural 1s for the party, natural 20s for its enemies) draw that chance on the host only and send it; your copy applies the host's answer to the same roll and draws none of its own; needs it on on both copies; off: each copy draws its own chance; never run in the game yet").MustMatch(),
             O(VisibleHold, "Hold deaths and buffs until the host agrees", "client", "a death or an added buff that your copy rolled itself (a death effect, an on-hit or spell save, an attack rolled here) is held back for at most 1.5 s until the host's correction comes: shown when the host has it too, never shown when it does not, instead of appearing and being taken back; off: shown at once and corrected afterwards; never run in the game yet"),
             O(ScriptUnits, "Units from scripts get the host's ids", "both", "the host names the units its level scripts make (reinforcement waves, spawned and summoned story characters); your copy pairs each with the one its own script made, makes the ones it did not make under the host's ids, and hides a twin its script made later; switch it on on both copies; off: such units are matched only in a fight, by kind within 20 m, as before; never run in the game yet"),
             O(ScriptTravel, "Story travel waits for the host", "client", "when a conversation, cutscene or trigger takes the party to another area (a story teleport, the kingdom, leaving the capital, the dungeon), your copy does not load that area by itself but waits for the host's save from its loading screen, so you see one loading screen instead of two; teleports inside the area still run; off: your copy loads the area itself and then the host's save once more, as before; never run in the game yet"),

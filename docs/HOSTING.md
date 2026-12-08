@@ -3,6 +3,8 @@
 The short way through a first evening with a friend over Steam, and what to do when something goes wrong. The full
 guide, with every option and the list of what is not yet tried, is `PLAYING.md`.
 
+First time? Read [FIRST-SESSION.md](FIRST-SESSION.md) for the one-page checklist for both players.
+
 What has been tried: two copies of the game on one Mac (many sessions), and one session on two Macs with a Steam join
 code (2026-11-29, an older build). Anything marked "not yet seen in the game" has not run on two computers.
 
@@ -10,7 +12,7 @@ code (2026-11-29, an older build). Anything marked "not yet seen in the game" ha
 
 - **Same game:** Pathfinder: Kingmaker 2.1.7b. The host refuses a different game release, and the reason is shown to
   the joiner.
-- **Same mod build:** the version in `Mods/KingmakerCoop/Info.json` (0.9.4 on main). The host refuses a joiner with
+- **Same mod build:** the version in `Mods/KingmakerCoop/Info.json` (0.9.5 on main). The host refuses a joiner with
   another mod version unless the host ticks the option to allow other versions in the mod window. That option is not
   saved: it is unticked again each time the game starts.
 - **DLC and other mods:** different DLC or mods only give a warning on both sides. Cheat and tweak mods belong on the

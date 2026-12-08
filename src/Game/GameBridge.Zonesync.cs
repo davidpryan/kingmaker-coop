@@ -213,7 +213,10 @@ namespace KingmakerCoop
             foreach (Zonesync.Diff d in lasting)
             {
                 HashSet<UnitEntityData> s = ZoneInsideSet(zones[d.ZoneId]);
-                UnitEntityData u = FindUnit(d.UnitId);
+                // Review 2026-12-08: a member the host does not have is taken from the set itself. FindUnit only sees
+                // State.Units, so a unit destroyed here (HandleUnitDestroyed's RemoveUnit is skipped on a joined copy) or
+                // one only this copy made stayed in m_Inside for good.
+                UnitEntityData u = d.HostHas ? FindUnit(d.UnitId) : ZoneMember(s, d.UnitId);
                 if (s == null || u == null) continue;
                 if (d.HostHas) s.Add(u); else s.Remove(u);
                 fixedNow++;
@@ -222,6 +225,14 @@ namespace KingmakerCoop
             }
             _zoneFollower.NoteFixed(fixedNow);
             _zoneFixedSilently += fixedNow;
+        }
+
+        /// <summary>The member of a zone's inside set with this host id, or null (a loop: no lambda over a game type here).</summary>
+        UnitEntityData ZoneMember(HashSet<UnitEntityData> s, string hostId)
+        {
+            if (s == null) return null;
+            foreach (UnitEntityData x in s) if (x != null && HostId(x) == hostId) return x;
+            return null;
         }
 
         /// <summary>
