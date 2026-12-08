@@ -15,7 +15,7 @@ namespace KingmakerCoop
     // save, sets the state with these actions, and ends with `H fixture-save <tag>` (src/Game/GameBridge.BotFixture.cs).
     //
     // Bot actions (host only; refused until a `backup-save` of this run has finished, as for the other story-changing shortcuts):
-    //   fixture-set chapter <n>              Player.Chapter = Max(Chapter, n): what the game's SwitchChapter action does, no more
+    //   fixture-set chapter <n>              Player.Chapter = Max(Chapter, code of n); n 1..9 = start of chapter n = n*10+1 (the game numbers chapters 11, 21 .. 71): what the game's SwitchChapter action does, no more
     //   fixture-set day <n>                  Game.AdvanceGameTime to the start of game day n (forward only): the clock handlers run,
     //                                        so quest deadlines and the kingdom's time react as to real time passing
     //   fixture-set kingdom-day <n>          KingdomState.CurrentDay = n (a plain field set, as the mod's own kingdom sync does)
