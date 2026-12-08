@@ -1,7 +1,8 @@
 // The network test tier: the session's main flows under the named simulated networks (NetProfile.All: "good-wifi",
 // "bad-link"), with loss per Steam-sized packet and a capped upload, on the in-memory link and the simulated clock of
 // LifeTest (no ports, no sleeps). Flows: join, orders, a tracked request and its answer, a resync request (ask, host
-// saves, client loads), a save transfer.
+// saves, client loads), a save transfer. C7: the party profiles (NetProfile.Party: "four-home", a shared host upload
+// and one slow joiner) run three joiners and one save sent to all of them.
 //
 // Tiers: the normal suite runs every profile with one seed. COOP_TEST_NET=<n> (or "full" = 5) runs n seeds per profile
 // and adds the same join and save over the Steam transport with a fake Steam (real seconds, so slower):
@@ -49,6 +50,7 @@ static class NetprofileTest
                     _tag = p.Name + " seed " + seed + ": ";
                     simulated += Flows(p, seed);
                 }
+            foreach (NetProfile p in NetProfile.Party) { _tag = p.Name + " party: "; simulated += Party(p); }   // C7
             if (seeds > 1)
                 foreach (NetProfile p in NetProfile.All) { _tag = p.Name + " steam: "; Steam(p); }
             else Console.WriteLine("info [net] the Steam-transport flows and more seeds run with COOP_TEST_NET=full");
@@ -74,6 +76,14 @@ static class NetprofileTest
             "lag.txt holding a profile name sets all five numbers from it (byte-order mark and comment ignored)");
         Check(LagTransport.TryParseSettings("150 50 5", out l, out j, out loss, out up, out pk) && l == 150 && pk == -1 && !LagTransport.TryParseSettings("dialup", out l, out j, out loss, out up, out pk),
             "numbers still work as before; an unknown name is still refused");
+        NetProfile home;
+        LagTransport fromFile = LagTransport.FromSettings("Four_Home # three joiners\r\n", new RecordingTransport());
+        LagTransport fromNumbers = LagTransport.FromSettings("150 50 5 1024", new RecordingTransport());
+        Check(NetProfile.TryGet("four_home", out home) && fromFile != null && Math.Abs(fromFile.SharedUploadBytesPerSecond - home.SharedUploadKBps * 1024) < 1e-6
+              && fromFile.SlowLinkOrdinal == 2 && Math.Abs(fromFile.SlowLinkBytesPerSecond - 250 * 1024) < 1e-6
+              && fromNumbers != null && fromNumbers.SharedUploadBytesPerSecond == 0 && fromNumbers.BytesPerSecond == 1024 * 1024 && fromNumbers.PacketBytes == LagTransport.SteamPacketBytes
+              && LagTransport.FromSettings("dialup", new RecordingTransport()) == null,
+            "C7 lag.txt naming four-home gives its shared upload and slow link (" + home + "); numbers make the same link as before; nonsense makes none");
         LagTransport t = bad.Wrap(new RecordingTransport());
         Check(Math.Abs(t.LatencySeconds - 0.2) < 1e-9 && Math.Abs(t.LossFraction - 0.05) < 1e-9 && t.PacketBytes == LagTransport.SteamPacketBytes && Math.Abs(t.BytesPerSecond - 256 * 1024) < 1e-6,
             "a profile makes the LagTransport it names (" + t.Describe() + ")");
@@ -88,8 +98,8 @@ static class NetprofileTest
     {
         _tag = "uplink: ";
         double clock = 0;
-        var rec = new ConnRecorder();
-        var t = new LagTransport(rec, 0.05, 0, 0, () => clock, 5) { BytesPerSecond = 100 * 1024, SharedUplink = true };
+        var rec = new UplinkRecorder();
+        var t = new LagTransport(rec, 0.05, 0, 0, () => clock, 5) { SharedUploadBytesPerSecond = 100 * 1024 };
         t.SendBulk(1, new byte[1024 * 1024]);
         for (int i = 0; i < 5; i++) { t.Send(2, new byte[] { 2, (byte)i }); t.Send(3, new byte[] { 3, (byte)i }); }
         double smallDone = -1, bulkDone = -1;
@@ -99,26 +109,26 @@ static class NetprofileTest
             if (smallDone < 0 && rec.Sent.Count(x => x.Key != 1) == 10) smallDone = clock;
             if (rec.Sent.Any(x => x.Key == 1)) bulkDone = clock;
         }
-        Check(smallDone > 0 && smallDone < 1.0, "small messages to two players get through within a second while a 1 MB save to a third uses the 100 KB/s upload (" + S(smallDone) + ")");
+        Check(smallDone > 0 && smallDone < 2.0, "five small messages each to two players get through within 2 s (connections take turns, a 32 KB slice of the save between them) while a 1 MB save to a third uses the 100 KB/s upload (" + S(smallDone) + ")");
         Check(bulkDone > 9.5 && bulkDone < 12, "the save takes the upload's time, about 10 s, not three times less (" + S(bulkDone) + ")");
         var order = rec.Sent.Where(x => x.Key == 2).Select(x => (int)x.Value[1]).ToList();
         Check(order.SequenceEqual(Enumerable.Range(0, 5)), "each connection's messages arrive in order on the shared upload");
 
         // per-connection links, as before: the same save does not slow the others at all, and three saves in parallel
         // finish in the time of one (what the old model gave a host with three players)
-        clock = 0; rec = new ConnRecorder();
+        clock = 0; rec = new UplinkRecorder();
         t = new LagTransport(rec, 0.05, 0, 0, () => clock, 5) { BytesPerSecond = 100 * 1024 };
         for (int c = 1; c <= 3; c++) t.SendBulk(c, new byte[1024 * 1024]);
         for (int k = 0; k < 2000 && rec.Sent.Count < 3; k++) { clock += 0.01; t.Poll(); }
         double separate = clock;
-        clock = 0; rec = new ConnRecorder();
-        t = new LagTransport(rec, 0.05, 0, 0, () => clock, 5) { BytesPerSecond = 100 * 1024, SharedUplink = true };
+        clock = 0; rec = new UplinkRecorder();
+        t = new LagTransport(rec, 0.05, 0, 0, () => clock, 5) { SharedUploadBytesPerSecond = 100 * 1024 };
         for (int c = 1; c <= 3; c++) t.SendBulk(c, new byte[1024 * 1024]);
         for (int k = 0; k < 5000 && rec.Sent.Count < 3; k++) { clock += 0.01; t.Poll(); }
         Check(separate < 12 && clock > 29 && clock < 33, "three 1 MB saves: about 10 s on separate links, about 30 s on one shared upload (" + S(separate) + ", " + S(clock) + ")");
 
         // a stall: everything sent during it, and what was on its way, arrives at its end in the order sent
-        clock = 0; rec = new ConnRecorder();
+        clock = 0; rec = new UplinkRecorder();
         t = new LagTransport(rec, 0.1, 0, 0, () => clock, 5);
         t.Send(1, new byte[] { 0 });
         clock = 0.05; t.Poll(); t.Stall(2);
@@ -167,8 +177,11 @@ static class NetprofileTest
             Check(w.WelcomedAt(4) > 15, "the late fourth player is in (welcomed " + S(w.WelcomedAt(4) - 15) + " after asking; host upload: " + w.HostLink.Sent + " sent, " + w.HostLink.Resent + " packets resent, " + w.HostLink.Stalls + " stalls)");
             // the bound: a snapshot every 0.25 s, plus jitter twice, resends (up to three), a stall, and the save's share
             double bound = 0.25 + 2 * p.JitterMs / 1000 + 3 * Math.Max(0.2, 2 * p.LatencyMs / 1000) + (p.StallEverySeconds > 0 ? 1.5 * p.StallSeconds : 0) + 1;
-            int inStepLoads = Enumerable.Range(1, 3).Sum(i => w.Games[i].Loads);
-            Check(inStepLoads == 0 && w.Games[4].Loads >= 1, "only the late player loads the host's save; the three in step keep playing (switch resyncaskers; loads " + string.Join("/", Enumerable.Range(1, 4).Select(i => w.Games[i].Loads.ToString()).ToArray()) + ")");
+            // a player in step loads the host's save only when it asked for one itself (on far-flaky a player's own orders can
+            // stay unconfirmed through a stall long enough for its state check to ask): no load for somebody else's ask
+            Func<int, int> asks = i => w.Games[i].Logs.Count(l => l.Contains("asking for its save") || l.Contains("asked the host for a fresh save"));
+            bool onlyOwn = Enumerable.Range(1, 3).All(i => w.Games[i].Loads == 0 || asks(i) > 0);
+            Check(onlyOwn && w.Games[4].Loads >= 1, "a player in step loads the host's save only after asking for it itself; the late player loads (switch resyncaskers; loads " + string.Join("/", Enumerable.Range(1, 4).Select(i => w.Games[i].Loads.ToString()).ToArray()) + ", own asks " + string.Join("/", Enumerable.Range(1, 4).Select(i => asks(i).ToString()).ToArray()) + ")");
             if (p.Name == "bad-link")
             {
                 // the same run as before the switch, for the record: every player loads, the upload carries four saves
@@ -248,6 +261,69 @@ static class NetprofileTest
         return r.T;
     }
 
+    /// <summary>
+    /// C7: three joiners under a party profile (four-home: the host's 1.2 MB/s upload shared by all, the second joiner
+    /// at 250 KB/s): all join, then one 3 MB save goes to all three. Before C7 every link had its own full speed, so
+    /// the fan-out took as long as one transfer; now it cannot beat the shared upload, and the slow joiner its link.
+    /// Whether the fast joiners wait for the slow one is C1/C2 (Session.PumpSave); this only reports their times.
+    /// </summary>
+    static double Party(NetProfile p)
+    {
+        double start = LifeGame.Clock, t = 0;
+        var hub = new PartyHub();
+        var hg = new LifeGame("np-h") { SaveSeconds = 2, LoadSeconds = 3 };
+        var h = new Session(hg) { ReadySaveMinutes = 0 };
+        var hostLink = p.Wrap(hub, () => LifeGame.Clock, 31);
+        h.StartHost(hostLink, "H", "hosting");
+        var games = new List<LifeGame>(); var joiners = new List<Session>();
+        Action<double> step = seconds =>
+        {
+            for (double e = 0; e < seconds; e += 0.05)
+            {
+                t += 0.05; LifeGame.Clock += 0.05;
+                foreach (Session s in new[] { h }.Concat(joiners)) { s.SaveWorker.WaitIdle(10000); s.Update(0.05f); }
+            }
+        };
+        Func<Func<bool>, double, bool> until = (done, seconds) => { for (double e = 0; e < seconds && !done(); e += 0.25) step(0.25); return done(); };
+        try
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var g = new LifeGame("np-c" + i) { SaveSeconds = 2, LoadSeconds = 3 };
+                var s = new Session(g) { PlayerKey = "np-key-" + i };
+                s.Join(p.Wrap(hub.Connect(), () => LifeGame.Clock, 40 + i), "C" + i, "joining");
+                games.Add(g); joiners.Add(s);
+                step(0.5);
+            }
+            bool joined = until(() => joiners.All(s => s.Welcomed && s.Phase == SessionPhase.InStep), 60);
+            Check(joined && h.Mode == SessionMode.Host, "three joiners join and are in step (" + string.Join(", ", joiners.Select(s => s.Phase.ToString()).ToArray()) + ", " + S(t) + ")");
+            step(3);
+            int slowConn = hub.Ends.Keys.FirstOrDefault(c => hostLink.LinkBytesPerSecond(c) > 0);
+            Check(slowConn > 0 && hub.Ends.Keys.Count(c => hostLink.LinkBytesPerSecond(c) > 0) == 1, "exactly one joiner's link is the slow one (connection " + slowConn + ": " + hostLink.Describe() + ")");
+
+            var bytes = new byte[3 * 1024 * 1024 + 333]; new Random(7).NextBytes(bytes);
+            File.WriteAllBytes(Path.Combine(hg.SaveFolder, "Camp.zks"), bytes);
+            int[] loads = games.Select(g => g.Loads).ToArray();
+            double sentAt = t;
+            var doneAt = new double[3];
+            h.SendLatestSave();
+            for (double e = 0; e < 90 && doneAt.Any(d => d == 0); e += 0.25)
+            {
+                step(0.25);
+                for (int i = 0; i < 3; i++) if (doneAt[i] == 0 && games[i].Loads > loads[i]) doneAt[i] = t - sentAt;
+            }
+            bool intact = games.All(g => g.LoadedBytes != null && g.LoadedBytes.SequenceEqual(bytes));
+            int slowIndex = slowConn - 1;   // PartyHub numbers its ends 1, 2, 3 in the order they joined
+            double total = 3.0 * bytes.Length / (p.SharedUploadKBps * 1024), slowOnly = bytes.Length / (p.SlowLinkKBps * 1024);
+            Check(doneAt.All(d => d > 0) && intact, "the 3 MB save reaches all three intact (" + string.Join(", ", doneAt.Select(S).ToArray()) + ")");
+            Check(doneAt.Max() >= total - 0.5 && slowIndex >= 0 && slowIndex < 3 && doneAt[slowIndex] >= slowOnly,
+                "the fan-out is held to the shared upload (" + S(total) + " for three copies) and the slow joiner to its link (" + S(slowOnly) + "); slowest " + S(doneAt.Max()) + ", slow joiner " + (slowIndex >= 0 && slowIndex < 3 ? S(doneAt[slowIndex]) : "?"));
+            Console.WriteLine("info [net] " + _tag + "save fan-out times " + string.Join(", ", doneAt.Select(S).ToArray()) + " (slow joiner C" + slowIndex + "; C1/C2: do the fast ones wait for it?)");
+        }
+        finally { h.Stop(); foreach (Session s in joiners) s.Stop(); }
+        return LifeGame.Clock - start;
+    }
+
     // ---------------------------------------------------------------- the Steam transport with a fake Steam (full tier)
 
     static double _clock;
@@ -284,7 +360,7 @@ static class NetprofileTest
 }
 
 /// <summary>Records what a transport hands on, with the connection (NetprofileTest's uplink checks).</summary>
-class ConnRecorder : ITransport
+class UplinkRecorder : ITransport
 {
     public readonly List<KeyValuePair<int, byte[]>> Sent = new List<KeyValuePair<int, byte[]>>();
     public int ConnectionCount { get { return 3; } }

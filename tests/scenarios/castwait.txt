@@ -1,0 +1,50 @@
+# Scenario: castwait (switches "castwait" and "fizzlehost" on every copy; docs/sync-lessons.md gap "cast.fizzle") -
+#   player 2's own character, entangled, casts Mirror Image five times. Player 2's copy runs each cast one round trip
+#   before the host; the spell's effect now waits for the host's verdict on that cast, so a cast the host lost to the
+#   concentration check (DC 15 + spell level for an entangled caster) gives no Mirror Image on player 2's copy either.
+# features: castwait, fizzlehost
+# Needs: as fizzle (any save, normal mode, out of combat, a party of two or more), with party member 1 owned by
+#   player 2 (C), who gives the orders. Mirror Image guid and EntangleBuff as in fizzle.txt. NOT RUN IN THE GAME.
+# Passing: every step PASS. "expect-instep" compares the caster's buffs on all copies after each cast (a Mirror Image
+#   on one copy only fails it). Read in the result file: C castwait-stats "casts 5 (went W, lost L, own after the wait
+#   0 ...)" and H castwait-stats "answered 5"; L on the joined copy should equal H fizzle-stats "lost". "own after the
+#   wait" above 0 on a normal link means the host's verdict came later than the wait.
+H feature fizzlehost on
+C* feature fizzlehost on
+H feature castwait on
+C* feature castwait on
+H pick caster 1|any
+H assign {caster} C
+H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
+C* ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
+H buff {caster} EntangleBuff 40
+wait 3
+H unpause
+C ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 6
+expect-instep 30
+H unpause
+C ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 6
+expect-instep 30
+H unpause
+C ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 6
+expect-instep 30
+H unpause
+C ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 6
+expect-instep 30
+H unpause
+C ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 6
+expect-instep 30
+H castwait-stats
+C castwait-stats
+H fizzle-stats
+C fizzle-stats
+expect-same lost
+always H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always C* ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always H cleanup
+always H assign {caster} {caster.owner}

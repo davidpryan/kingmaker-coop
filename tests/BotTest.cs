@@ -597,6 +597,7 @@ static class BotTest
     /// </summary>
     static readonly Dictionary<string, string> NoScenarioYet = new Dictionary<string, string>
     {
+        { "savekeep", "acts only when the game's own save thread fails (the PC's kingdom-weeks crash); a bot cannot make a save fail, so kingdom-weeks reruns show it by its log lines" },
     };
 
     /// <summary>Issue #54: the "# needs:" and "# features:" lines of the real scenario files, and which switches no scenario covers.</summary>

@@ -17,6 +17,8 @@ namespace KingmakerCoop
     public static class PrecheckautoRules
     {
         public const string AutoKey = "auto";
+        /// <summary>Why an automatic run was started (weak-spot list item 9); none: "after a join".</summary>
+        public const string WhyKey = "autowhy", WhyJoin = "after a join";
         /// <summary>A player in step this long is checked (their game settled, their facts are readable).</summary>
         public const double SettleSeconds = 15;
         /// <summary>At most one automatic run in this many seconds (a second joiner within it waits for the next).</summary>
@@ -30,13 +32,16 @@ namespace KingmakerCoop
         /// The window line for a finished automatic run: "" when nothing is to fix. A copy that did not answer (still
         /// loading, an older build) is left out: the run was not asked for, so that is no news for the player.
         /// </summary>
-        public static string Notice(IEnumerable<PrecheckLine> lines)
+        public static string Notice(IEnumerable<PrecheckLine> lines) { return Notice(lines, WhyJoin); }
+
+        /// <summary>The window line, with why the run was started ("after a join", "after a setting changed", ...).</summary>
+        public static string Notice(IEnumerable<PrecheckLine> lines, string why)
         {
             var fix = (lines ?? new PrecheckLine[0]).Where(l => l != null && l.Mark == PrecheckLine.Fix && !NoAnswer(l)).ToList();
             if (fix.Count == 0) return "";
             string summary = PrecheckRules.Summary(fix);
             if (summary.StartsWith("Fix: ", StringComparison.Ordinal)) summary = summary.Substring(5);
-            return "Check before playing (run by itself after a join) found: " + summary + ". Details: mod window > Check before playing";
+            return "Check before playing (run by itself " + (string.IsNullOrEmpty(why) ? WhyJoin : why) + ") found: " + summary + ". Details: mod window > Check before playing";
         }
 
         static bool NoAnswer(PrecheckLine l)
@@ -94,7 +99,7 @@ namespace KingmakerCoop
             if (due.Count == 0 || now - _lastRunAt < PrecheckautoRules.GapSeconds) return;
             PrecheckExchange x = _exchange();
             if (x == null || x.Running) return;
-            if (!x.StartAuto()) return;
+            if (!x.StartAuto(PrecheckautoRules.WhyJoin)) return;
             foreach (int id in due) _checked.Add(id);
             // Everyone playing along takes part in the run, so they count as checked too.
             foreach (KeyValuePair<int, double> kv in _playingSince) _checked.Add(kv.Key);
@@ -107,7 +112,7 @@ namespace KingmakerCoop
         {
             if (x == null || !x.Auto || _session == null) return;
             Results++;
-            string line = PrecheckautoRules.Notice(x.Lines);
+            string line = PrecheckautoRules.Notice(x.Lines, x.AutoWhy);
             LastNotice = line;
             if (line == "") { try { Log("Co-op: Check before playing (run by itself): " + x.Summary); } catch (Exception) { } return; }
             _session.Notices.Add(PrecheckautoRules.NoticeKind, line, _session.Now);

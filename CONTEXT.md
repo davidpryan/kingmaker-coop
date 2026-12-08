@@ -14,8 +14,9 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 - Transport: Steam lobby + P2P (real), TCP on localhost/LAN (tests, and the bot's copies on one machine).
   Both are reliable and ordered; `LagTransport` simulates delay, jitter, per-packet loss (as resend stalls), upload
   speed (per connection, or one upload `shared` by all players), and line stalls, by numbers or a profile name (`good-wifi`,
-  `bad-link`, `far-flaky`) in `autotest/lag.txt`; `NetprofileTest` runs the flows under each, and `COOP_FUZZ_NET` runs the
-  fuzzer on them (`docs/fuzz.md`, "Internet runs").
+  `bad-link`, `far-flaky`; `four-home` for 3-4 players: one 1.2 MB/s upload shared by all links, the second joiner at
+  250 KB/s) in `autotest/lag.txt`; `NetprofileTest` runs the flows under each, and `COOP_FUZZ_NET` runs the fuzzer on them
+  (`docs/fuzz.md`, "Internet runs").
 - Behaviour is cut into 180 **feature switches** (95 plain, 85 former opt-ins of which 2 are off by default, 28 that must match on every copy; list in
   `docs/generated/features.md`). The former opt-ins are on by default since 2026-12-06 (owner's call; a failing one is
   switched off in the copy's `switches.txt`).

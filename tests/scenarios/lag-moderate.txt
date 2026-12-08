@@ -2,7 +2,9 @@
 # BEFORE writing run.txt, put a file autotest/lag.txt on both copies containing:   150 50 5
 #   (latency 150 ms, jitter 50 ms, 5 % loss). It is read when a session starts, and the bots start theirs at the
 #   start of the run; delete lag.txt afterwards, or every later session (also a real one) runs slowed.
-#   A profile name works too: "good-wifi" (60+-20 ms, 1 %) or "bad-link" (200+-60 ms, 5 %, 256 KB/s up).
+#   A profile name works too: "good-wifi" (60+-20 ms, 1 %) or "bad-link" (200+-60 ms, 5 %, 256 KB/s up per link), or
+#   for three or four copies "four-home" (60+-20 ms, 1 %, one 1.2 MB/s upload shared by all links, and on the host
+#   the second joiner's link at 250 KB/s).
 # Needs: as the included scenarios.
 # Passing: as the included scenarios, with longer waits allowed by the state check's settle window; METRICS
 #   rtt_ms around 150-300, and corrections per minute not more than about twice the run without lag.

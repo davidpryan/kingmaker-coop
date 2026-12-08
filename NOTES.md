@@ -432,6 +432,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   2026-12-08 Windows run), so "srhost" alone left those checks to the joined copy. "srwait" holds the call until the
   host's result is there.
 
+## Learned from the game's code on 2026-12-08: party lists, the party screen, negative levels (IL read with Mono.Cecil; compiled against, not run)
+
+- Observed in the game (PC run, PR 738 scenarios, table of 3, run twice): the host listed Nok-Nok twice in the reserve
+  after the bot's "dismiss" of a Nok-Nok already in the reserve; "party-screen close" found the screen flag open but no
+  GroupManager object; "negl-apply" threw NullReferenceException on a member under the "protect" cheat buff.
+- `Player.RemoveCompanionInternal(unit, stayInGame)`: `PartyCharacters.Remove(unit)` then `RemoteCompanions.Add(unit)`
+  with no check that the remove happened, so on a reserve member it adds a second entry. `AddCompanion` does
+  `RemoteCompanions.Remove` then `PartyCharacters.Add`. The bot now calls RemoveCompanion only for party members.
+- `GroupManagerBase.Show(bool)` is `gameObject.SetActive(state)` (and fills or clears the screen); `GroupManager.Close()`
+  returns early, still open, while a required companion is left out. A screen whose object goes away without
+  `Show(false)` left the mod's flag open for good (guess for the cause: the mechanics reload between the open and the
+  close); the flag now checks for the object (`GroupScreenOpen`).
+- `UnitPartNegativeLevels.Add` -> `UpdateBuff` -> `UnitHelper.AddBuff(owner, NegativeLevelsBuff, ParentContext, ...)`
+  (a null context is fine) -> `BuffCollection.TriggerRuleApplyBuff`, which answers null when buffs are disabled, the
+  unit is dead, or `RuleApplyBuff` refuses; UpdateBuff then calls `RelatedBuff.CallComponents` with no null check
+  (NullReferenceException). The level's data is added after UpdateBuff, so a throw leaves no level behind. Guess: the
+  invulnerability cheat buff (`BlueprintRoot.Cheats.Iddqd`, "protect") is what refused it; not confirmed.
+- `Add` with `EnergyDrainType.Permanent` and `SavingThrowType.Unknown` logs "Saving throw type is missing" and uses the
+  next value (Fortitude).
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
@@ -732,3 +752,21 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
 - `CampingState` builders differ between copies after the bot's `camp-role` on the host (host "Valerie", client none).
   Expected: camp jobs are set only in the host's camp screen and reach the others with the save at every camp's end
   (`AfterRestStop` -> handoff). Not yet seen agreeing after a camp in a run.
+
+## Read from the 2.1.7b IL on 2026-12-08 (game saves losing the party state; Mono.Cecil, not seen running with the guard)
+- Observed on the PC (kingdom-weeks, PR 749 at 44ee01c, host): NullReferenceException in
+  `SaveManager.<SaveRoutine>d__46.MoveNext` at IL 0x06c9, rethrown as LoadGameException, then the game went to the main
+  menu. 0x06c9 is `Game.Instance.Player.CrossSceneState` (ldfld) right after "Finished wait for threaded save" and
+  `Player.TurnOn()`, so the party state (`Player.CrossSceneState`) was null when the save ended.
+- Observed in IL: `SerializeAndSaveThread`'s first job (`<>c__DisplayClass48_1.<SerializeAndSaveThread>b__0`, on the save
+  thread) sets `Player.CrossSceneState = null`, writes `player.json` into the area stash, and puts the saved reference
+  back afterwards, with no finally. Its errors are caught by `SerializeAndSaveThread` and passed to
+  `UberDebug.LogException(Exception)` (8 IL bytes calling `LogException(Exception, UnityEngine.Object)`), which writes
+  only to the game's own GameLogFull.txt. SaveRoutine's wait loop also ends when the task is done or faulted, so a failure
+  in another job (party, area) can end the wait while the first job still holds the party state aside.
+- Observed in IL: `KingdomTimelineManager.UpdateTimelineOneDay` calls `Game.SaveGame(GetNextAutoslot())` when the kingdom
+  date's day is 1 and the game mode is Kingdom (9): the monthly kingdom autosave. `Game.SaveGame` only queues SaveRoutine
+  on the LoadingProcess (it starts on a later frame).
+- Observed in IL: `Player.TurnOff()` is called only by SaveRoutine; `Player.TurnOn()` by SaveRoutine and LoadRoutine.
+- Unknown: what threw in the PC's save (its GameLogFull.txt is shared by every copy and was overwritten). The guard
+  (switch "savekeep") now names the save's first error in the mod's log and puts the party state back.

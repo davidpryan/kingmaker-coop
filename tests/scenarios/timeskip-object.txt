@@ -1,0 +1,28 @@
+# Scenario: timeskip-object - a skill-check object whose failure skips 4 hours (scene scan row 9). Two objects:
+#   WhiteRoseAbbey InteractiveObjects/nerissa_house_water_clock (Strength DC 20, its actions on every failure) and
+#   StagLordFort InteractiveObjects/BoxesAndBarreslToClear (Athletics DC 18, once). The list runs on the host only (the
+#   host-lists rule), so the joined copy starts 4 hours behind; "clockjump" fills gaps of up to an hour only, so it is
+#   put right by RepairHours or the host's save. This scenario finds out which, and how long it takes. Report-first:
+#   the comparison at once is expected to differ when the check failed; the one after 30 s must not.
+# features: hostlists
+# Needs: a save from which goto-area can load WhiteRoseAbbey (StagLordFort's object is once-only and not tried here) (a gated entrance may refuse: the rest is
+#   then skipped), both copies' test bots running. "click" walks player 2's character to the object (up to 300 m).
+# Passing: every step PASS: the joined copy's game clock is within 10 minutes of the host's before the use and again
+#   30 s after it (clock-offset within 600; the reading right after the use is the finding: about -14400 s when the
+#   check failed and nothing has put it right yet), and both copies end in step. Never run in the game (written 2026-12-08).
+H pick mine 0
+H assign {mine} C
+H goto-area WhiteRoseAbbey first try
+wait 5
+retry 120 C expect-with-host
+C clock-offset within 600
+C click {mine} water_clock 300
+wait 20
+H hostlists
+C hostlists
+C clock-offset
+wait 30
+retry 120 C expect-with-host
+C clock-offset within 600
+expect-instep 60
+always H assign {mine} {mine.owner}

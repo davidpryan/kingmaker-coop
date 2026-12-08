@@ -170,8 +170,8 @@ every copy for the whole run, the heal and the quiet window included: `COOP_FUZZ
 `NetProfile.All`: `good-wifi`, `bad-link`, `far-flaky`) or `mixed` (host on good-wifi, player i on profile i-1 in
 turn). On top of the classic steps:
 
-- **Shared upload.** The host's `LagTransport` has `SharedUplink` on: one upload for all players (connections take
-  turns, up to one 32 KB slice each, priority before bulk within a connection). A save to one player takes its share
+- **Shared upload.** The host's `LagTransport` shares its upload (`ShareUpload()`, C7's `SharedUploadBytesPerSecond`):
+  one upload for all players, the links taking turns by slice or message. A save to one player takes its share
   from the others' snapshots, as on a real home line; per-connection links gave a 4-player host four times its upload.
 - **Saves of a real size.** Each co-op save carries `COOP_FUZZ_SAVEKB` of padding (default 1024 KB in internet runs;
   4096 or more reaches the save worker's path, which runs on real time and is waited for each frame as in `LifeRig`).
