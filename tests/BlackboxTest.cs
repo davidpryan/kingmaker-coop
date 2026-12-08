@@ -327,7 +327,10 @@ static class BlackboxTest
         {
             Recording r = Recording.Load(second.CurrentFile);
             bool note = r.Entries.Any(e => e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == "continues" && e.Msg.Values != null && e.Msg.Values.ContainsKey("of") && e.Msg.Values["of"] == first.SessionKeyName);
-            bool clean = !File.ReadAllText(second.CurrentFile, System.Text.Encoding.UTF8).Contains("Hostname Secret");
+            string text;   // the recorder still has the file open: Windows refuses File.ReadAllText, so share it
+            using (var fs = new FileStream(second.CurrentFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8)) text = sr.ReadToEnd();
+            bool clean = !text.Contains("Hostname Secret");
             Check(note && clean, "#125: the new recording names the one it continues and keeps hiding the players' names (" + note + ", " + clean + ")");
         }
         else Check(false, "#125: the new recording names the one it continues and keeps hiding the players' names");
@@ -767,6 +770,20 @@ static class BlackboxTest
             Check(ReferenceEquals(LogScrub.ForBundle("recordings/x.bbx", bbx), bbx) && LogScrub.ForBundle("unitymodmanager/Log.txt", bbx) != bbx, "recordings are left to the recorder; .txt files are cleaned");
             string about = LogScrub.Clean("Session: Hosting as " + me + "\nFiles:\n  game/Player.log <- /Users/jdoe/Library/Logs/Owlcat Games/Pathfinder Kingmaker/Player.log (10 bytes)\n" + LogScrub.AboutNote());
             Check(NoneOf(about, secrets) && about.Contains("this copy's own name is " + aMe) && about.Contains("~/Library/Logs/Owlcat Games"), "about.txt names this copy's alias and no name or home folder");
+
+            // weak-spot sweep item 11: a macOS crash report (a sample in the DiagnosticReports shape) and the computer's name
+            LogScrub.Reset(); LogScrub.SetHome("/Users/jdoe"); LogScrub.SetMachine("Jdoes-MacBook-Pro"); LogScrub.SetMachine("PC");
+            string crash = "Process:               Kingmaker [4321]\nPath:                  /Users/jdoe/Library/Application Support/Steam/steamapps/common/Pathfinder Kingmaker/Kingmaker.app/Contents/MacOS/Kingmaker\n"
+                + "Identifier:            com.OwlcatGames.Kingmaker\nIncident Identifier:   5F0C7A52-1111-2222-3333-ABCDEF012345\nCrashReporter Key:    9a8b7c6d5e4f\nHardware Model:        MacBookPro18,3\n"
+                + "Host Name:             Jdoes-MacBook-Pro.local\nAnonymous UUID:        0A1B2C3D-4444-5555-6666-ABCDEF012345\nSleep/Wake UUID:       11111111-2222-3333-4444-555555555555\n"
+                + "Exception Type:        EXC_BAD_ACCESS (SIGSEGV)\nCrashed Thread:        0\nThread 0 Crashed:: tid 1 jdoes-macbook-pro mono_jit_exec\n"
+                + "{\"machine_name\":\"Jdoes-MacBook-Pro\",\"incident\":\"AAAA-BBBB\",\"app_name\":\"Kingmaker\"}\nTemp: /Volumes/Jdoes-MacBook-Pro/tmp\n";
+            string crashClean = LogScrub.Clean(crash);
+            Check(NoneOf(crashClean, "jdoe", "Jdoes", "5F0C7A52", "9a8b7c6d5e4f", "0A1B2C3D", "11111111-2222", "AAAA-BBBB"), "a macOS crash report loses the host name, machine name, home folder and identifiers (" + crashClean.Replace("\n", " | ") + ")");
+            Check(crashClean.Contains("Exception Type:        EXC_BAD_ACCESS") && crashClean.Contains("Thread 0 Crashed") && crashClean.Contains("Hardware Model:        MacBookPro18,3") && crashClean.Contains("Identifier:            com.OwlcatGames.Kingmaker"), "the crash itself (exception, thread, hardware model, bundle identifier) stays readable");
+            string pcLine = LogScrub.Clean("The PC would not start; PC1 and a pc are other words");
+            Check(pcLine == "The PC would not start; PC1 and a pc are other words", "a computer name under three letters is not hunted through ordinary text");
+            LogScrub.Reset(); LogScrub.Enabled = true;
 
             // the session learns the names: the client hears the host's name only from the lobby list
             LogScrub.Reset();

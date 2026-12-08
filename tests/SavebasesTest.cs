@@ -19,6 +19,8 @@ static class SavebasesTest
         var sw = FeatureSwitches.Find(FeatureSwitches.SaveParts);
         bool was = sw.On;
         sw.On = true;
+        var carry = FeatureSwitches.Find(FeatureSwitches.SaveCarry); bool carryWas = carry.On;
+        carry.On = false;   // U2 within one session; SavecarryTest covers kept saves past it
         try
         {
             foreach (Action step in new Action[] { Have, Common, Disk, () => Flow(13412), () => WorkerFlow(13413) })
@@ -27,7 +29,7 @@ static class SavebasesTest
                 catch (Exception ex) { Check(false, "unexpected exception " + ex); }
             }
         }
-        finally { sw.On = was; }
+        finally { sw.On = was; carry.On = carryWas; }
         Console.WriteLine(failed == 0 ? "SAVEBASES PASSED" : "SAVEBASES: " + failed + " FAILED");
         return failed;
     }

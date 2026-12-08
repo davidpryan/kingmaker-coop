@@ -834,6 +834,24 @@ static class LoopbackTest {
             Check(sc.StoryFixes.FellBackOf("story.flag") >= 1, "storyfix counters: a refused correction counts as a fallback (" + sc.StoryFixes.Line() + ")");
             rc.Refuse.Clear(); Fast(20, sh, sc);
 
+            // PR 749 game run: a key refused once went straight to a save at every later difference until a fully clean
+            // check (13 saves in kingdom-long). The save settles the refused difference; a new one is tried in place again.
+            asked = sc.StoryRepairsAsked; rloads = rc.Loads;
+            rc.Refuse.Add("story.flag");
+            rc.OnLoad = () => { copy(); rc.Refuse.Clear(); rh.StoryFlag = "moved on while loading"; };   // the host's next day, no clean check between
+            rh.StoryFlag = "refused again"; Fast(60, sh, sc);
+            Check(rc.Loads == rloads + 1 && sc.StoryRepairsAsked - asked == 2 && rc.StoryFlag == "moved on while loading",
+                "repair: after the save that settled a refused key, the next difference of that key is corrected in place, not with another save (" + (sc.StoryRepairsAsked - asked) + " asks, " + (rc.Loads - rloads) + " loads)");
+            rc.OnLoad = copy; Fast(20, sh, sc);
+            // and corrections that take, one after another with no clean check between (a kingdom day after day), never
+            // run out of tries
+            asked = sc.StoryRepairsAsked; rloads = rc.Loads;
+            for (int i = 0; i < 12; i++) { rh.StoryFlag = "day " + i; rh.GameHours += 1; Fast(4, sh, sc); }
+            Fast(12, sh, sc);
+            Check(rc.Loads == rloads && sc.StoryRepairsAsked - asked >= 3 && rc.StoryFlag == "day 11",
+                "repair: corrections that take do not use up the tries (" + (sc.StoryRepairsAsked - asked) + " asks, " + (rc.Loads - rloads) + " loads)");
+            Fast(20, sh, sc);
+
             // a stuck client is never held up by a repair in progress
             rh.CanSave = false; File.WriteAllBytes(Path.Combine(rh.SaveFolder, "older.zks"), new byte[] { 4, 4, 4 });
             asked = sc.StoryRepairsAsked; rloads = rc.Loads; int savesNow = rh.SavesStarted;
@@ -2243,7 +2261,9 @@ static class RecoverTest {
         Fast(15, host, c);
         hg.StoryFlag = "moved on"; Fast(1, host, c);
         int saves = hg.SavesStarted; host.ReadySaveMinutes = 0.5;
+        FeatureSwitches.Set(FeatureSwitches.ReadyOnce, false);   // Cleo has that save already: with "readyonce" a second ask gets a fresh one anyway (RearmTest); here the story check's own rule
         c.SendResync(); Until(() => hg.SavesStarted > saves, 15, host, c);
+        FeatureSwitches.Set(FeatureSwitches.ReadyOnce, true);
         Check(hg.SavesStarted == saves + 1 && host.ReadySavesSent == 1 && hg.Logs.Any(l => l.Contains("kept ready is out of date") && l.Contains("story.flag")), "ready save: after a story change it is not used; a fresh save is made as before");
         Fast(10, host, c);
         Check(host.ReadySaveAt >= 0, "ready save: and that fresh save is the one kept ready from then on");
@@ -2767,9 +2787,11 @@ static class PrecheckTest {
             "bothsw: the both-copies switches are known opt-ins, each once, each marked on its own entry (" + string.Join(",", both) + ")");
         Check(bothKnown.All(n => both.Contains(n)), "bothsw: none of the eleven of 2026-12-02 lost its mark (partyask, motion #452, attackhost #369, orderhost and summonowner #436): missing "
             + string.Join(",", bothKnown.Where(n => !both.Contains(n)).ToArray()));
-        // 2026-12-07: opt-ins are on by default, so every both-copies switch is on until someone switches it off
+        // 2026-12-07: opt-ins are on by default, so every both-copies switch is on until someone switches it off, except
+        // the ones declared off by default (D(): boxspeaker waits for its scenario)
         string allBoth = string.Join(",", both.OrderBy(n => n, StringComparer.Ordinal).ToArray());
-        Check(FeatureSwitches.BothCopiesState() == allBoth, "bothsw: all on by default (" + FeatureSwitches.BothCopiesState() + ")");
+        string onByDefault = string.Join(",", both.Where(n => FeatureSwitches.Find(n).Default).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        Check(FeatureSwitches.BothCopiesState() == onByDefault, "bothsw: all on by default but the D() ones (" + FeatureSwitches.BothCopiesState() + ")");
         // audit 2026-12-08 A2: the list was dropped without a word past 400 characters; keep it well under the cap that is read
         string longList = string.Join(",", Enumerable.Range(0, 120).Select(i => "switchname" + i).ToArray());
         Check(allBoth.Length * 4 < Session.BothSwitchesMaxLength && JoinCheck.Decode(JoinCheck.Encode("mac", longList))[JoinCheck.SwitchesKey] == longList,
@@ -2781,7 +2803,7 @@ static class PrecheckTest {
             FeatureSwitches.Set(FeatureSwitches.PitHost, true); FeatureSwitches.Set(FeatureSwitches.ConfusionHost, true);
             Check(FeatureSwitches.BothCopiesState() == "confusionhost,pithost", "bothsw: the ones on, sorted (" + FeatureSwitches.BothCopiesState() + ")");
         }
-        finally { foreach (string n in both) FeatureSwitches.Set(n, true); }
+        finally { foreach (string n in both) FeatureSwitches.Set(n, FeatureSwitches.Find(n).Default); }
         Check(FeatureSwitches.BothCopiesDiffer("", "pithost") == null && FeatureSwitches.BothCopiesDiffer("pithost", "") == null && FeatureSwitches.BothCopiesDiffer("-", "-").Count == 0,
             "bothsw: an older build that sends nothing is not compared; none on both sides is the same");
         var d = FeatureSwitches.BothCopiesDiffer("mirrorhost,pithost", "pithost,stealthhost");
@@ -3232,7 +3254,7 @@ static class SwitchesTest {
         File.WriteAllText(file, "glide=on\n");
         FeatureSwitches.Load(file);
         Check(FeatureSwitches.On("rng") && !FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default: on, except statehash (a diagnostic, off unless asked for)");
-        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "statehash" }), "statehash (run C) and loadprobe (run D, a measurement mode) are the opt-ins that are off by default (seats is on since its rejoin checks were fixed)");
+        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "boxspeaker", "loadprobe", "statehash" }), "statehash (run C) and loadprobe (run D, a measurement mode) are the opt-ins that are off by default (seats is on since its rejoin checks were fixed); boxspeaker waits for its scenario (box-speaker.txt)");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 

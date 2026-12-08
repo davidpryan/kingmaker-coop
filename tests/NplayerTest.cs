@@ -134,6 +134,8 @@ static class NplayerTest
         r.Step(3);
         Check(r.H.MaxPlayers == 3 && !d.S.Welcomed && r.H.Players.Count == 4, "full: four in all; a fourth joined player is refused (" + r.H.Players.Count + " players, Dee welcomed " + d.S.Welcomed + ", " + d.S.Status + ")");
         Check((d.S.Status + " " + d.S.LastProblem).Contains("full"), "full: and is told the session is full (" + d.S.Status + " / " + d.S.LastProblem + ")");
+        Check((d.S.Status + " " + d.S.LastProblem).Contains("once someone has left"), "full: and what to do about it (" + d.S.LastProblem + ")");
+        Check(r.H.Notices.Recent(r.H.Now).Any(l => l.Text.Contains("tried to join, but the session is full")), "full: the host's window says someone was turned away");
         a.S.Stop(); r.Step(2);
         d.S.Stop(); r.Rejoin(d);
         r.Until(() => d.S.Welcomed, 20);

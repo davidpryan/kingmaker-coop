@@ -27,7 +27,7 @@ namespace KingmakerCoop
     //
     //   companions [name part]          every companion this copy can see (companion stories, party, reserve, lost):
     //                                   "name/blueprint where books"; a report, never fails
-    //   recruit <names> [kind]          host: the first companion of the alternatives (name|name|any, in order) that
+    //   recruit <names> [kind] [room]   host: the first companion of the alternatives (name|name|any, in order) that
     //                                   fits kind (any, prepared, spontaneous, scribe; default any) joins the party.
     //                                   Already in the party: nothing to do. Otherwise the game's own Recruit action
     //                                   runs (AddToParty, MatchPlayerXpExactly), as a conversation's recruit does. A
@@ -37,11 +37,18 @@ namespace KingmakerCoop
     //                                   game's Recruit takes companions back from. A full party: the game itself puts
     //                                   the newcomer in the reserve and opens the party screen (#310's second case).
     //                                   Then a save for the others is asked for. Nobody fits: "skip: ...".
+    //                                   "room": a full party first sends its last member (not the main character) to
+    //                                   the reserve, so the newcomer joins the party itself; recruit-undo brings that
+    //                                   member back (PC run 2026-12-08: a party of six left Nok-Nok in the reserve).
     //   recruit-undo                    host: every companion recruit brought in during this game session that is
-    //                                   still in the party goes to the reserve (Player.RemoveCompanion). For "always".
+    //                                   still in the party goes to the reserve (Player.RemoveCompanion), and members
+    //                                   "room" sent to the reserve come back (Player.AddCompanion). For "always".
     //   dismiss <member> [lost]         host: the member goes to the reserve (Player.RemoveCompanion, as the party
     //                                   screen does) or, with "lost", leaves the story's way (the game's own Unrecruit
     //                                   action: ExCompanions). Not the main character. Then a save for the others.
+    //                                   A member already in the reserve: nothing to do. (Player.RemoveCompanion adds to
+    //                                   RemoteCompanions without checking that the unit left PartyCharacters, 2.1.7b IL:
+    //                                   on a reserve member it lists them twice; PC run 2026-12-08, "reserve Nok-Nok,Nok-Nok".)
     //   party-has <names>               this copy: ok when a party member is named like one of the alternatives (for
     //                                   "retry <s> C party-has ..." after a recruit), fail otherwise
     //   party-print                     this copy: "party a,b reserve c" (for "expect-same party 3")
@@ -58,9 +65,10 @@ namespace KingmakerCoop
     //   level-print <member>            this copy: "level <n> xp <x>" (for "expect-same level 3")
     //   level-ready <member>            this copy: ok when the game would allow the member a level-up now
     //                                   (LevelUpController.CanLevelUp), fail otherwise (for "retry")
-    //   refusals-mark / refusals-new [n]
+    //   refusals-mark / refusals-new [n|none]
     //                                   this copy: remember how many refusal lines went to the screen, then ok when at
-    //                                   least n (default 1) more did since (refusals-shown counts the whole session)
+    //                                   least n (default 1) more did since, or with "none" when not one did
+    //                                   (refusals-shown counts the whole session)
     //   party-ask-mark / party-ask-report [host-took|host-refused|done-sent|answer-taken|answer-refused|done-applied
     //                                   [=N|>=N] ...] [save-asks=0] [why:<text, _ for spaces>]
     //                                   this copy: counts of what the "partyask" path did here since the mark (host: took,
@@ -103,6 +111,19 @@ namespace KingmakerCoop
     {
 #if !COOP_STUBS
         readonly List<string> _botPartyRecruited = new List<string>();   // unit ids recruit brought in (strings: no game type in a field)
+        readonly List<string> _botPartyMadeRoom = new List<string>();   // unit ids "recruit ... room" sent to the reserve
+
+        /// <summary>
+        /// Player.RemoveCompanion, only for a member that is in PartyCharacters: the game's RemoveCompanionInternal (2.1.7b IL)
+        /// adds the unit to RemoteCompanions whether or not it was in the party, so a reserve member would be listed twice.
+        /// False when the unit was not in the party (nothing done).
+        /// </summary>
+        static bool BotToReserve(Player player, UnitEntityData unit)
+        {
+            if (unit == null || !player.PartyCharacters.Any(r => r.UniqueId == unit.UniqueId)) return false;
+            player.RemoveCompanion(unit, false);
+            return true;
+        }
         int _botPartyRefusalMark;
 
         /// <summary>Bot actions of this part; null when the words are not one of them.</summary>
@@ -122,9 +143,11 @@ namespace KingmakerCoop
             if (w[0] == "refusals-mark") { _botPartyRefusalMark = LocalRefusalsShown; return "ok: refusal lines shown here so far: " + _botPartyRefusalMark; }
             if (w[0] == "refusals-new")
             {
-                int least = 1;
-                if (w.Length > 1 && !int.TryParse(w[1], out least)) return "fail: refusals-new [at-least]";
                 int added = LocalRefusalsShown - _botPartyRefusalMark;
+                if (w.Length > 1 && w[1] == "none")   // "refusals-new none": ok only when no refusal line came since the mark
+                    return (added == 0 ? "ok: " : "fail: wanted none, ") + added + " refusal line(s) shown here since refusals-mark";
+                int least = 1;
+                if (w.Length > 1 && !int.TryParse(w[1], out least)) return "fail: refusals-new [at-least|none]";
                 return (added >= least ? "ok: " : "fail: wanted at least " + least + ", ") + added + " refusal line(s) shown here since refusals-mark (the texts are in this copy's log; they can name players)";
             }
             if (!InGame) return "fail: not in a game";
@@ -145,6 +168,9 @@ namespace KingmakerCoop
                     if (!host) return "fail: only the host recruits (a client gets the companion with the host's save)";
                     if (w.Length < 2) return "fail: recruit <name|name|any> [any|prepared|spontaneous|scribe]";
                     if (player.IsInCombat) return "fail: not during a fight";
+                    bool room = w[w.Length - 1] == "room";
+                    if (room) w = w.Take(w.Length - 1).ToArray();
+                    if (w.Length < 2) return "fail: recruit <name|name|any> [any|prepared|spontaneous|scribe] [room]";
                     string kind = w.Length > 2 ? w[2] : "any";
                     List<Partybot.Candidate> list = BotPartyLib.Candidates();
                     string why;
@@ -152,6 +178,14 @@ namespace KingmakerCoop
                     if (at < 0) return Partybot.KindWhy(kind) != null ? "fail: " + why : "skip: " + why;
                     Partybot.Candidate c = list[at];
                     if (c.Where == Partybot.InParty) return "ok: " + c.Name + " is already in the party (" + c + "); nothing recruited";
+                    string roomMade = "";
+                    if (room && player.PartyCharacters.Count >= 6)
+                    {
+                        UnitEntityData last = player.PartyCharacters.Select(r => r.Value).LastOrDefault(u => u != null && u != player.MainCharacter.Value);
+                        if (last == null || !BotToReserve(player, last)) return "fail: the party is full and nobody could be sent to the reserve to make room";
+                        _botPartyMadeRoom.Remove(last.UniqueId); _botPartyMadeRoom.Add(last.UniqueId);
+                        roomMade = "; to make room " + last.CharacterName + " went to the reserve (recruit-undo brings them back)";
+                    }
                     string made;
                     UnitEntityData unit = BotPartyLib.Recruit(c.Blueprint, out made);
                     if (unit == null) return "fail: " + made;
@@ -161,7 +195,7 @@ namespace KingmakerCoop
                     Log("Bot: recruited " + unit.CharacterName + " (" + unit.Blueprint.name + ", was " + c.Where + "; " + made + "); in the party: " + inParty);
                     return "ok: " + unit.CharacterName + " recruited (" + unit.Blueprint.name + ", was " + c.Where + "; " + made + ")"
                         + (inParty ? ", party now " + player.PartyCharacters.Count : "; the party was full: the game put them in the reserve and opened the party screen")
-                        + "; a save for the others follows";
+                        + roomMade + "; a save for the others follows";
                 }
                 case "recruit-undo":
                 {
@@ -171,13 +205,24 @@ namespace KingmakerCoop
                     {
                         UnitEntityData unit = player.PartyCharacters.Select(r => r.Value).FirstOrDefault(u => u != null && u.UniqueId == id);
                         if (unit == null || unit == player.MainCharacter.Value) continue;
-                        player.RemoveCompanion(unit, false);
-                        sent.Add(unit.CharacterName);
+                        if (BotToReserve(player, unit)) sent.Add(unit.CharacterName);
                     }
                     _botPartyRecruited.Clear();
-                    if (sent.Count == 0) return "ok: nothing recruited by the bot is in the party";
+                    var back = new List<string>();
+                    foreach (string id in _botPartyMadeRoom.ToList())
+                    {
+                        UnitEntityData unit = player.RemoteCompanions.Select(r => r.Value).FirstOrDefault(u => u != null && u.UniqueId == id);
+                        if (unit == null || player.PartyCharacters.Count >= 6) continue;
+                        player.AddCompanion(unit);
+                        back.Add(unit.CharacterName);
+                    }
+                    _botPartyMadeRoom.Clear();
+                    string notInPlay = back.Count > 0 ? BringPartyIntoPlay(player) : null;
+                    if (sent.Count == 0 && back.Count == 0) return "ok: nothing recruited by the bot is in the party";
                     Session.RequestHandoff("the test bot sent recruits to the reserve");
-                    return "ok: to the reserve: " + string.Join(", ", sent.ToArray()) + "; party now " + player.PartyCharacters.Count + "; a save for the others follows";
+                    return "ok: to the reserve: " + (sent.Count > 0 ? string.Join(", ", sent.ToArray()) : "nobody")
+                        + (back.Count > 0 ? "; back in the party: " + string.Join(", ", back.ToArray()) + (notInPlay != null ? " (" + notInPlay + ")" : "") : "")
+                        + "; party now " + player.PartyCharacters.Count + "; a save for the others follows";
                 }
                 case "dismiss":
                 {
@@ -187,12 +232,14 @@ namespace KingmakerCoop
                     if (unit == null) return "fail: no party member " + w[1];
                     if (unit == player.MainCharacter.Value) return "fail: " + unit.CharacterName + " is the main character";
                     bool lost = w.Length > 2 && w[2] == "lost";
+                    bool inParty = player.PartyCharacters.Any(r => r.UniqueId == unit.UniqueId);
+                    if (!lost && !inParty) return "ok: " + unit.CharacterName + " is already in the reserve; nothing changed";
                     if (lost)
                     {
                         string why = BotPartyLib.Unrecruit(unit);
                         if (why != null) return "fail: " + why;
                     }
-                    else player.RemoveCompanion(unit, false);
+                    else BotToReserve(player, unit);
                     bool gone = !player.PartyCharacters.Any(r => r.UniqueId == unit.UniqueId);
                     if (!gone) return "fail: " + unit.CharacterName + " is still in the party";
                     _botPartyRecruited.Remove(unit.UniqueId);
@@ -252,45 +299,51 @@ namespace KingmakerCoop
             switch (what)
             {
                 case "state":
-                    return "ok: party screen " + (_groupScreenOpen ? "open" : "closed") + " here" + (screen == null ? " (no party screen object found)" : "");
+                    return "ok: party screen " + (GroupScreenOpen ? "open" : "closed") + " here" + (screen == null ? " (no party screen object found)" : "");
                 case "open":
                 {
-                    if (_groupScreenOpen) return "fail: the party screen is already open here";
+                    if (GroupScreenOpen) return "fail: the party screen is already open here";
                     var show = ScriptableObject.CreateInstance<ShowPartySelection>();
                     show.RunAction();
-                    return "ok: the game's ShowPartySelection ran here; party screen " + (_groupScreenOpen ? "open" : "NOT open (yet)");
+                    return "ok: the game's ShowPartySelection ran here; party screen " + (GroupScreenOpen ? "open" : "NOT open (yet)");
                 }
                 case "open-ui":
                 {
                     // The screen without the story action (risk S9: "partysel" skips a story's screen on a joined copy):
                     // the same UI call ShowPartySelection makes, IGroupChangerHandler.HandleCall(go, null, true), with go =
                     // the action's own finish (BringPartyIntoPlay). The lambda captures locals (no cached delegate field).
-                    if (_groupScreenOpen) return "fail: the party screen is already open here";
+                    if (GroupScreenOpen) return "fail: the party screen is already open here";
                     Player here = Game.Instance.Player;
                     Action go = () => BringPartyIntoPlay(here);
                     Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IGroupChangerHandler>(h => h.HandleCall(go, null, true));
-                    return "ok: the party screen's own call ran here (not the story action); party screen " + (_groupScreenOpen ? "open" : "NOT open (yet)");
+                    return "ok: the party screen's own call ran here (not the story action); party screen " + (GroupScreenOpen ? "open" : "NOT open (yet)");
                 }
                 case "close":
                 {
-                    if (!_groupScreenOpen) return "ok: the party screen was not open here (a scenario's closing step)";
-                    if (screen == null) return "fail: the party screen is open but no screen object was found";
+                    if (!GroupScreenOpen) return "ok: the party screen was not open here (a scenario's closing step)";
+                    if (screen == null)
+                    {
+                        // PC run 2026-12-08 (scene-reload-race:35): the screen object went away without Show(false).
+                        _groupScreenCheckedAt = -100f;
+                        if (!GroupScreenOpen) return "ok: the party screen was marked open here but its object was gone; now marked closed";
+                        return "fail: the party screen is open but no screen object was found";
+                    }
                     screen.Close();
-                    return _groupScreenOpen ? "fail: the party screen is still open after Close()" : "ok: party screen closed here";
+                    return GroupScreenOpen ? "fail: the party screen is still open after Close()" : "ok: party screen closed here";
                 }
                 case "go":
                 {
-                    if (!_groupScreenOpen || screen == null) return "fail: no party screen open here";
+                    if (!GroupScreenOpen || screen == null) return "fail: no party screen open here";
                     screen.Go();
                     // Run A on 0.9.4 (#495): a refused confirm answered "ok" and the scenario failed later on a log line.
-                    if (_groupScreenOpen)
+                    if (GroupScreenOpen)
                         return "fail: the game refused the party screen's confirm here (screen still open: overloaded, or a required companion left out?); party "
                             + Game.Instance.Player.PartyCharacters.Count;
                     return "ok: the party screen's confirm ran here; screen closed; party " + Game.Instance.Player.PartyCharacters.Count;
                 }
                 case "toggle":
                 {
-                    if (!_groupScreenOpen || screen == null) return "fail: no party screen open here";
+                    if (!GroupScreenOpen || screen == null) return "fail: no party screen open here";
                     if (w.Length < 3) return "fail: party-screen toggle <member>";
                     UnitEntityData unit = BotUnit(w[2]);
                     // Run B on 0.9.4: the game refused every confirm that took a member out of a party of three, so

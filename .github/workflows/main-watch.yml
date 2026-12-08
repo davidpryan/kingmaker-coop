@@ -1,0 +1,32 @@
+# Says out loud when main goes red, and when it is green again (docs/ci.md, "Red main").
+# After every run of the workflow "tests" on a push to main:
+# - failed: opens one issue labelled "main-red" (or comments on the open one) naming the commit, the failed jobs and
+#   the FAIL lines of their logs, so a session can fix main within minutes;
+# - passed: closes the open "main-red" issue with the commit that turned main green.
+# Runs only on main's own pushes (workflow_run never runs code from a pull request here), so it may write issues.
+name: main-watch
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+    branches: [main]
+permissions:
+  actions: read
+  contents: read
+  issues: write
+jobs:
+  watch:
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open, update or close the main-red issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: tools/main-watch.sh

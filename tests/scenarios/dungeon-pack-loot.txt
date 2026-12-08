@@ -1,0 +1,50 @@
+# Scenario: dungeon-pack-loot (Beneath the Stolen Lands; switch "packdeath", src/Packdeath.cs) - when a dungeon pack dies,
+#   the game's UnitPartEndlessDungeon makes what the death leaves: loot chests and the elite pack's rest icon (picked
+#   with the unseeded Random.value, new ids), the final boss portal, and an extra item at the two dungeon vendors
+#   (with the saved counts). Before this switch every copy made its own from the death correction. Now only the host's
+#   game makes them, and the host sends its save after the fight. Every joined copy must then have the host's objects
+#   (same ids, same loot) and the same vendor counts.
+# fixture: dungeon-stage
+# features: packdeath, dungeonkeep, travelsave
+# Needs: the Beneath the Stolen Lands DLC on EVERY test copy and the save "Coop fixture dungeon-stage" in the HOST
+#   test copy's save folder, standing in a dungeon stage (out of combat) with a living pack somewhere in the stage.
+#   Without the fixture the scenario is SKIPPED. Outside a stage, or with no pack left, "dungeon-kill-pack" answers
+#   "skip:" and the rest is skipped. Two to four copies: the C* lines run on every joined copy. It CHANGES THE STORY
+#   STATE (a pack dead, perhaps a vendor slot), so the "always" line loads the fixture again.
+# Not part of "all": needs the DLC and the fixture.
+# Never run in the game (written 2026-12-08 against the fake game; the game members were read with Cecil from 2.1.7b).
+# Passing: every step PASS. Before: the same fingerprint everywhere. After the kill: every joined copy's
+#   "packdeath-stats" shows "skipped" of at least 1 (it left the death to the host). The host's shows "saves-asked" of 1
+#   when its game spawned an object or added a vendor slot, and 0 when the chances missed (then no save is needed). After
+#   the host's save: the same fingerprint (units, objects with their ids, loot) and the same vendor counts on every copy.
+#   Watch the host's log for "Co-op: a dungeon pack was defeated (...)" and every joined copy's log for
+#   "is left to the host".
+H dungeon-fingerprint
+C* dungeon-fingerprint
+expect-same fp 1
+H dungeon-state
+C* dungeon-state
+expect-same vendormain 1
+expect-same vendordivine 1
+H pick hosts 0|1|any owned H
+H dungeon-kill-pack {hosts}
+wait 10
+retry 120 H bot-cleanup fight
+wait 5
+C* packdeath-stats
+expect-min skipped 1 C
+H packdeath-stats
+retry 240 C* expect-with-host
+expect-instep 120
+retry 180 H dungeon-fingerprint
+retry 180 C* dungeon-fingerprint
+expect-same stage 1
+expect-same loot 2
+expect-same fp 1
+H dungeon-state
+C* dungeon-state
+expect-same stage 1
+expect-same vendormain 1
+expect-same vendordivine 1
+always H fixture-load dungeon-stage
+always wait 45

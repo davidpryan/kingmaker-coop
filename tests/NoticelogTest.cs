@@ -39,10 +39,24 @@ static class NoticelogTest
         Check(Noticelog.Show(new Noticelog.Line { Text = "x", At = 0 }, 45) == "45 s ago: x" && Noticelog.Show(new Noticelog.Line { Text = "x", At = 0 }, 1) == "now: x", "the time is shown as an age");
         var c = new Noticelog();
         c.Add("leave", "Ann left the session", 1);
-        for (int i = 0; i < 30; i++) c.Add("leave", "No word from the host for " + i + " s; waiting up to 30 s", 2 + i * 0.05);
+        for (int i = 0; i < 30; i++) c.Counter("leave", "No word from the host for " + i + " s; waiting up to 30 s", 2 + i * 0.05);
         c.Add("leave", "Bo left the session", 4);
         var cl = c.Recent(4).Select(x => x.Text).ToList();
         Check(cl.Count == 3 && cl[1] == "No word from the host for 29 s; waiting up to 30 s" && cl[2] == "Ann left the session", "a counting line updates in place and pushes no other line out (" + string.Join(" | ", cl.ToArray()) + ")");
+        var d = new Noticelog();
+        d.Add("leave", "Player 2 left the session (crash)", 1);
+        d.Add("leave", "Player 3 left the session (crash)", 2);
+        d.Add("pause", "Paused by Player 2", 3);
+        d.Add("pause", "Paused by Player 4", 4);
+        var dl = d.Recent(5).Select(l => l.Text).ToList();
+        Check(dl.Count == 4 && dl.Contains("Player 2 left the session (crash)") && dl.Contains("Paused by Player 2"),
+            "lines of different players that differ only in digits ('Player 2', 'Player 3') both stay (" + string.Join(" | ", dl.ToArray()) + ")");
+        var e = new Noticelog();
+        e.Add("leave", "Player 2 left the session", 1);
+        e.Counter("leave", "No word from the host for 3 s", 2);
+        e.Add("leave", "Player 3 left the session", 3);
+        e.Counter("leave", "No word from the host for 4 s", 4);
+        Check(e.Count == 4, "a counting line merges only into a counting line that is the newest line (" + e.Count + " lines)");
         n.Add("leave", new string('a', 500), 40);
         Check(n.Recent(40)[0].Text.Length == 300, "a long line is cut");
     }

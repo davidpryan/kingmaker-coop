@@ -177,6 +177,10 @@ static class MercaskTest {
         b.Book(P2, 20, true, null, null, false);
         Check(b.Count == 1 && b.Waiting(P2, 21).Free, "a newer hire replaces the older");
         Check(b.Waiting(P2, 20 + Mercask.HireSeconds + 1) == null && b.Count == 0, "a hire too old is forgotten");
+        var rb = new Mercask.HireBook();
+        rb.Book(2, 0, false, null, null, false); rb.Book(3, 0, true, null, null, false); rb.Book(4, 0, false, null, null, false);
+        int freed = rb.ReleaseAbsent(id => id != 3);
+        Check(freed == 1 && rb.Count == 2 && rb.Waiting(2, 1) != null && rb.Waiting(4, 1) != null && rb.Waiting(3, 1) == null, "a booked hire of a player who left is released; the other players' hires stay (3-4 players)");
         b.Book(P3, 0, false, null, null, false); b.Clear();
         Check(b.Count == 0, "a session's end clears the book");
     }
@@ -196,9 +200,9 @@ static class MercaskTest {
 
     static void Wiring() {
         string root = Directory.GetCurrentDirectory();
-        string game = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Mercask.cs"));
-        string main = File.ReadAllText(Path.Combine(root, "src/Main.cs"));
-        string core = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.cs"));
+        string game = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Mercask.cs")).Replace("\r\n", "\n");
+        string main = File.ReadAllText(Path.Combine(root, "src/Main.cs")).Replace("\r\n", "\n");
+        string core = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.cs")).Replace("\r\n", "\n");
         string players = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Players.cs"));
         string session = File.ReadAllText(Path.Combine(root, "src/Session.cs"));
         Check(main.Contains("\"Commit\", new Type[0], \"MercCommitPrefix\"") && main.Contains("static bool MercCommitPrefix("), "the window's done is hooked");

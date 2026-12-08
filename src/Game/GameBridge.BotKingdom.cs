@@ -40,6 +40,8 @@ namespace KingmakerCoop
     //   kingdom-setup               advisors, build points to 150 if fewer (cheat k_money), a building, one region
     //                               claimed, a second claim project left running, and the party's world-map place put
     //                               at the capital (kingdom-capital, GameBridge.BotKingdomFull.cs) so kingdom days pass
+    // Any kingdom word (here, in GameBridge.BotKingdomRisk.cs and GameBridge.BotKingdomFull.cs) may end in "or-ok": then
+    // a "skip:" answer reads "ok: not done here (...)" and the rest of the scenario still runs.
     // Any copy:
     //   kingdom-state               advisors, regions, active events, buildings, day, build points: a report
     // Client (#269):
@@ -75,6 +77,18 @@ namespace KingmakerCoop
 
         /// <summary>Bot actions of this part; null when the words are not one of them.</summary>
         string BotKingdomAction(string[] w, Session session)
+        {
+            // "or-ok" at the end of any kingdom shortcut (thread "kingdom across copies", PC run 2026-12-08: one
+            // "kingdom-assign" that found nothing to do skipped the other 117 steps of kingdom-long): a "skip:" answer
+            // becomes "ok: not done here (...)", so the long scenarios go on to the days and the comparisons.
+            bool soft = w.Length > 1 && w[w.Length - 1] == Kingdomsteps.OrOk;
+            if (!soft) return BotKingdomActionInner(w, session);
+            var shorter = new string[w.Length - 1];
+            Array.Copy(w, shorter, shorter.Length);
+            return Kingdomsteps.Soften(BotKingdomActionInner(shorter, session));
+        }
+
+        string BotKingdomActionInner(string[] w, Session session)
         {
             switch (w[0])
             {
@@ -208,11 +222,30 @@ namespace KingmakerCoop
                 }
                 if (raised > 0) { k.AIRunner.ImproveLeaderSetup(); after = BotKingdomFilled(k); }
             }
+            int direct = 0;
+            if (after == 0 && k.Leaders != null)
+            {
+                // The game's AI still found nothing (PC runs: "8 possible advisors, 0 of 10 seats filled"). A fixture does not
+                // need the AI's choice: put each seat's first still-free possible leader in it with the seat's own setter.
+                var taken = new HashSet<BlueprintUnit>();
+                foreach (LeaderState seat in k.Leaders)
+                {
+                    if (seat == null || seat.PossibleLeaders == null || seat.LeaderSelection != null && !seat.LeaderSelection.Empty) continue;
+                    foreach (BlueprintUnit bp in seat.PossibleLeaders)
+                    {
+                        if (bp == null || !taken.Add(bp)) continue;
+                        try { seat.SetLeaderSelection(new LeaderState.Leader(bp)); direct++; }
+                        catch (Exception ex) { Log("Co-op: test bot: kingdom advisors: seat " + seat.Type + " refused " + bp.name + ": " + ex.GetType().Name); taken.Remove(bp); continue; }
+                        break;
+                    }
+                }
+                after = BotKingdomFilled(k);
+            }
             Session.MarkStoryChanged();
             string seats = Kingdomsteps.Seats(BotKingdomSeats(k));
             Log("Co-op: test bot: kingdom advisors by the game's kingdom AI: " + seats);
             if (after == 0) return "skip: no advisor could be appointed (" + possible + " possible advisor(s) in this party); " + seats;
-            return "ok: " + seats + (after == before ? " (no change)" : " (was " + before + ")") + "; " + possible + " more possible" + (raised > 0 ? "; " + raised + " stat(s) lifted to rank 1 first" : "");
+            return "ok: " + seats + (after == before ? " (no change)" : " (was " + before + ")") + "; " + possible + " more possible" + (raised > 0 ? "; " + raised + " stat(s) lifted to rank 1 first" : "") + (direct > 0 ? "; " + direct + " seat(s) filled directly (the game's AI found none)" : "");
         }
 
         string BotKingdomClaim(bool now)

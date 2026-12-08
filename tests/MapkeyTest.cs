@@ -12,9 +12,9 @@ static class MapkeyTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run() {
-        try { Rules(); Flow(12938); }
+        try { Rules(); Catch(); Flow(12938); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.MapCheck, true); }
+        finally { FeatureSwitches.Set(FeatureSwitches.MapCheck, true); FeatureSwitches.Set(FeatureSwitches.ReadyOnce, true); }
         Console.WriteLine(failed == 0 ? "MAPKEY PASSED" : "MAPKEY: " + failed + " FAILED");
         return failed;
     }
@@ -53,6 +53,51 @@ static class MapkeyTest {
         FeatureSwitches.Set(FeatureSwitches.MapCheck, false);
         Check(Session.IsReportOnly(Mapkey.Key), "switched off, story.map is report-only");
         FeatureSwitches.Set(FeatureSwitches.MapCheck, true);
+    }
+
+    /// <summary>Switch "mapcatch" (thread "catch up after time skips"): places off the map, closed locations, ReadyStale, the in-place plan.</summary>
+    static void Catch()
+    {
+        string off = Mapkey.OffMapText(L(G1, G2), L(G1), L());
+        string at = Mapkey.Text("Capital", G1, "", "", 0f, L(G1, G2), L(G1), L());
+        string atFewer = Mapkey.Text("Capital", G1, "", "", 0f, L(G1), L(G1), L());
+        Check(off.StartsWith("offmap|revealed:2:") && off.Contains("|closed:0:") && Mapkey.Where(off) == Mapkey.OffMap && Mapkey.Where(at) == "at:Capital#11111111", "off the map: 'offmap' and the places, closed included (" + off + ")");
+        Check(Mapkey.Same(off, at) && Mapkey.Same(at, off), "off the map and on it with the same places: the same (where it stands is not judged)");
+        Check(!Mapkey.Same(Mapkey.OffMapText(L(G1), L(G1), L()), at) && !Mapkey.Same(at, Mapkey.OffMapText(L(G1), L(G1), L())), "off the map with one revealed location fewer: a difference (the PC run's case, seen as \"\" before)");
+        Check(!Mapkey.Same(off, Mapkey.OffMapText(L(G1, G2), L(G1), L(G2))), "a closed location only one copy has: a difference");
+        Check(Mapkey.Same(at, Mapkey.Text("Capital", G1, "", "", 0f, L(G1, G2), L(G1))) && !Mapkey.Same(atFewer, Mapkey.Text("Capital", G1, "", "", 0f, L(G1, G2), L(G1))),
+            "a value without the closed part (switch off on that copy) is judged on the parts both have");
+        Check(Mapkey.Text("Capital", G1, "", "", 0f, L(G1, G2), L(G1)) == Mapkey.Text("Capital", G1, "", "", 0f, L(G1, G2), L(G1), null), "without closed the value is exactly as before the switch");
+        Check(!Mapkey.Same(at, Mapkey.Text("Ford", G2, "", "", 0f, L(G1, G2), L(G1), L())), "two copies on the map at different places: still a difference");
+        Check(Mapkey.Same("", off) && Mapkey.Same(Mapkey.Travelling, off), "an empty or travelling value is still not comparable");
+        Check(Session.DigestDifferences(new Dictionary<string, string> { { Mapkey.Key, at } }, new Dictionary<string, string> { { Mapkey.Key, Mapkey.OffMapText(L(G1), L(G1), L()) } }).Count == 1,
+            "the state check counts a places difference between a copy on the map and one off it");
+
+        // the save kept ready (switch readyonce)
+        Check(Mapkey.ReadyStale("", at) && Mapkey.ReadyStale(Mapkey.Travelling, at) && Mapkey.ReadyStale(at, ""), "a save made where the map could not be read is out of date once the value differs");
+        Check(!Mapkey.ReadyStale("", "") && !Mapkey.ReadyStale(at, at) && !Mapkey.ReadyStale(off, at) && Mapkey.ReadyStale(atFewer, at) && !Mapkey.ReadyStale(null, ""), "the same, or the same places on and off the map: still current");
+        var ready = new Dictionary<string, string> { { "area", "GlobalMapArea" }, { Mapkey.Key, "" } };
+        var now = new Dictionary<string, string> { { "area", "GlobalMapArea" }, { Mapkey.Key, at } };
+        Check(Session.DigestDifferences(ready, now).Count == 0, "the state check's own comparison sees no change there (why the same save went out three times)");
+
+        // the plan for a correction in place
+        var host = new Dictionary<string, string>();
+        Mapkey.PutDetail(host, at, L(G2, G1), L(G1), L(G3));
+        Check(host[Mapkey.DetailRevealed] == G1 + "," + G2 && host[Mapkey.DetailClosed] == G3 && host[Mapkey.DetailWhere] == at, "the host's detail: where, and the sorted lists");
+        Mapkey.Plan p = Mapkey.MakePlan(host, atFewer, L(G1), L(), L());
+        Check(p.Refused == null && p.Reveal.SequenceEqual(L(G2)) && p.Open.SequenceEqual(L(G1)) && p.Close.SequenceEqual(L(G3)) && p.Unclose.Count == 0, "a copy that lacks a reveal, an opened road and a closed mark takes them (" + p.Summary() + ")");
+        p = Mapkey.MakePlan(host, Mapkey.OffMapText(L(G1), L(), L(G2)), L(G1), L(), L(G2));
+        Check(p.Refused == null && p.Reveal.SequenceEqual(L(G2)) && p.Unclose.SequenceEqual(L(G2)), "off the map too; a location closed only here is opened again");
+        p = Mapkey.MakePlan(host, Mapkey.Text("Ford", G2, "", "", 0f, L(G1), L(G1), L()), L(G1), L(G1), L());
+        Check(p.Refused != null && p.Refused.Contains("stands elsewhere"), "the party elsewhere on the map: refused, the host's save moves it (" + p.Refused + ")");
+        p = Mapkey.MakePlan(host, at, L(G1, G2, G3), L(G1), L(G3));
+        Check(p.Refused != null && p.Refused.Contains("1 revealed location(s)"), "a location revealed only here: refused, nothing is hidden (" + p.Refused + ")");
+        p = Mapkey.MakePlan(host, at, L(G1, G2), L(G1), L(G3));
+        Check(p.Nothing && p.Summary().StartsWith("revealed 0"), "nothing missing: nothing to do");
+        Check(Mapkey.MakePlan(new Dictionary<string, string>(), at, L(), L(), L()).Refused != null && Mapkey.MakePlan(null, at, L(), L(), L()).Refused != null, "no detail from the host: refused");
+        var oldHost = new Dictionary<string, string>(host); oldHost.Remove(Mapkey.DetailClosed);
+        p = Mapkey.MakePlan(oldHost, at, L(G1), L(G1), L(G2));
+        Check(p.Refused == null && p.Close.Count == 0 && p.Unclose.Count == 0 && p.Reveal.SequenceEqual(L(G2)), "a host detail without closed leaves closed alone");
     }
 
     static void Flow(int port)

@@ -128,6 +128,7 @@ static class BotTest
         ScenarioHeaders();
         SteamMode();
         Tables();
+        TableLettersAfterSwappedRejoin();
         Console.WriteLine(failed == 0 ? "BOT ALL PASSED" : "BOT " + failed + " FAILED");
         return failed;
     }
@@ -596,6 +597,7 @@ static class BotTest
     /// </summary>
     static readonly Dictionary<string, string> NoScenarioYet = new Dictionary<string, string>
     {
+        { "savekeep", "acts only when the game's own save thread fails (the PC's kingdom-weeks crash); a bot cannot make a save fail, so kingdom-weeks reruns show it by its log lines" },
     };
 
     /// <summary>Issue #54: the "# needs:" and "# features:" lines of the real scenario files, and which switches no scenario covers.</summary>
@@ -1088,6 +1090,66 @@ static class BotTest
         Check(r.Any(x => x.StartsWith("SKIP") && x.Contains("C3 nothing-there") && x.Contains("needs C3")), "tables: a line for a joined copy the table does not have is skipped");
         Check(r.Length > 1 && r[1].StartsWith("TABLE 3 copies: C1 ") && r[1].Contains("; C2 "), "tables: the result names every joined copy's build (" + (r.Length > 1 ? r[1] : "no result; " + b1.Status) + ")");
         s1.Stop(); s2.Stop(); s3.Stop();
+    }
+
+    /// <summary>
+    /// Sweep B10 (docs/risks/n-player-edge-cases.md): seats off, a table of four. C1 and C3 are cut while the host waits
+    /// and come back in the other order (C3 first) under new player ids, before either answers a step. "H assign 1 C1"
+    /// must still give the member to C1's copy and "H assign 2 C3" to C3's, not by id order.
+    /// </summary>
+    static void TableLettersAfterSwappedRejoin()
+    {
+        bool seats = FeatureSwitches.On(FeatureSwitches.Seats);
+        int savedPort = TestBot.Port;
+        FeatureSwitches.Set(FeatureSwitches.Seats, false);
+        TestBot.Port = 12357;
+        string folder = TestTemp.New("botswap");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        File.WriteAllText(Path.Combine(auto, "table.txt"), "size 4\n");
+        var g = new[] { new FakeGame("botswap-1"), new FakeGame("botswap-2"), new FakeGame("botswap-3"), new FakeGame("botswap-4") };
+        var s = g.Select(x => new Session(x) { AutoSendSaves = false }).ToArray();
+        var b = new[] { new TestBot(folder, null, s[0], g[0], 101), new TestBot(folder, null, s[1], g[1], 202), new TestBot(folder, null, s[2], g[2], 303), new TestBot(folder, null, s[3], g[3], 404) };
+        try
+        {
+            Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
+            Action<double, Func<bool>, int[]> runUntil = (seconds, stop, only) =>
+            {
+                for (double t = 0; t < seconds && !stop(); t += 0.25)
+                {
+                    foreach (int i in only) s[i].Update(0.25f);
+                    foreach (int i in only) b[i].Tick(0.25f);
+                    TW.Nap(8);
+                }
+            };
+            int[] all = { 3, 2, 1, 0 };
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "swap\nC* ping\nwait 60\nH assign 1 C1\nH owner-is 1 C1\nH assign 2 C3\nH owner-is 2 C3\n");
+            runUntil(120, () => g.Skip(1).All(x => x.BotDid.Contains("ping")), all);
+            runUntil(3, () => false, all);
+            Func<int, int> sessionOf = letter => Enumerable.Range(1, 3).First(i => b[i].Letter == letter);
+            int c1 = sessionOf(1), c3 = sessionOf(3);
+            int old1 = s[c1].LocalId, old3 = s[c3].LocalId;
+            s[c1].Net.Disconnect(1); s[c3].Net.Disconnect(1);   // a TCP client's one connection is id 1
+            int[] withoutC1 = all.Where(i => i != c1).ToArray();
+            runUntil(30, () => s[c3].Welcomed && s[c3].LocalId != old3 && s[c3].Mode == SessionMode.Client, withoutC1);
+            runUntil(2, () => false, withoutC1);
+            runUntil(30, () => s[c1].Welcomed && s[c1].LocalId != old1 && s[c1].Mode == SessionMode.Client, all);
+            Check(s[c3].LocalId != old3 && s[c1].LocalId != old1 && s[c3].LocalId < s[c1].LocalId, "B10: C1 and C3 came back in the other order under new ids (C1 " + old1 + "->" + s[c1].LocalId + ", C3 " + old3 + "->" + s[c3].LocalId + ")");
+            runUntil(150, () => done("swap"), all);
+            string[] r = done("swap") ? File.ReadAllLines(Path.Combine(auto, "result-swap.txt")).Where(x => !x.StartsWith("METRICS")).ToArray() : new string[0];
+            var party = s[0].Party;
+            int own1 = s[0].OwnerOf(party[1].UnitId), own2 = s[0].OwnerOf(party[2].UnitId);
+            Check(own1 == s[c1].LocalId && own2 == s[c3].LocalId && r.Any(x => x.StartsWith("PASS") && x.Contains("H owner-is 1 C1")) && r.Any(x => x.StartsWith("PASS") && x.Contains("H owner-is 2 C3")),
+                "B10: after a swapped rejoin a letter still names its own copy (member 1 -> " + own1 + ", C1 is " + s[c1].LocalId + "; member 2 -> " + own2 + ", C3 is " + s[c3].LocalId + "; " + string.Join(" | ", r.Where(x => x.Contains("owner-is")).ToArray()) + (r.Length == 0 ? "no result; " + b[0].Status : "") + ")");
+        }
+        finally
+        {
+            foreach (Session x in s) x.Stop();
+            TestBot.Port = savedPort;
+            FeatureSwitches.Set(FeatureSwitches.Seats, seats);
+        }
     }
 }
 

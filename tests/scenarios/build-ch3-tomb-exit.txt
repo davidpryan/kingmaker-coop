@@ -11,6 +11,9 @@
 # Passing: every step PASS; fixture-state shows the chapter above; the last line lists the fixture "ch3-tomb-exit".
 H backup-save beforebuild
 wait 15
+H fixture-set day 330
+wait 10
+# the day jump comes BEFORE the kingdom exists: with a kingdom the game runs every elapsed day through its daily update and a bare kingdom falls (PC runs 2026-12-08); the kingdom day is then set outright
 retry 60 H kingdom-found
 wait 30
 expect-instep 90
@@ -19,14 +22,18 @@ wait 20
 H kingdom-advisors
 wait 5
 H fixture-set chapter 3
-H fixture-set day 330
-H fixture-set kingdom-sync-day
+H fixture-set kingdom-age 330
 H fixture-set flag KTC31_EnvoyVarnholdIntro
 H fixture-set objective 03_FindMissingInhabitantsOfVarnahold complete
 H fixture-set objective 04_ExploreVordakaiLair complete
 H goto-area VordakaiTombLevel1_Enter
 wait 5
 retry 120 C expect-with-host
+wait 8
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+# an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 expect-instep 90
 wait 10
 retry 30 H fixture-save ch3-tomb-exit

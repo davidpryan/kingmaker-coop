@@ -41,6 +41,7 @@ Issue sections: Summary / Evidence / Impact / Proposed change / How to verify / 
 
 ## Code rules for solvers
 
+- Before a sync fix, read `docs/sync-lessons.md` and go through its checklist; fix the class, not only the instance.
 - New game code goes in `src/Game/GameBridge.<Part>.cs`; `src/Session.cs`, `src/Net/` and `src/TestBot.cs` stay free
   of game and Steam types. Put the rule in a game-free file with tests and keep the game part thin.
 - Use only game members verified against the 2.1.7b libraries (member lists, parameter names, method bodies). Say in
@@ -84,6 +85,8 @@ final report lists issues filed, pull requests opened, hand-overs, and anything 
 
 ## For the coordinator
 
+- Merge each pull request with `tools/merge-pr.sh <number>`: it retests the PR merged into current main right before
+  merging (docs/ci.md, "Merging"). An open issue labelled `main-red` means main is red: fix it first (docs/ci.md, "Red main").
 - Review each pull request (privacy check, builds, suite), merge in batches, fix conflicts by hand, rerun the
   suite on the merged tree, then push. The test file list, the suite run line and `BothCopies` are no longer
   hand-kept, so they no longer conflict; for the two generated hook files, resolve to either side and run

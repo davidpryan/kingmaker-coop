@@ -1,0 +1,26 @@
+# Scenario: map-catchup - the world map's places reach a joined copy in place, on and off the world map (thread
+#   "catch up after time skips", switch mapcatch). In the PC run of PR 712 (artisan-tier) a location revealed on the
+#   host's arrival on the world map never reached the joined copy: its save asks got an out-of-date save kept ready
+#   three times and automatic reloads stopped.
+# features: mapcatch, readyonce, rearm
+# mode: GlobalMap, Default
+# Needs: the early save or any save that reaches the world map ("map-ready road" as in map-hop). IT CHANGES THE STORY
+#   STATE (a location revealed on the host only): test copies only, after a backup save; the "always" line goes back.
+# New bot word form: "map-reveal any" reveals the first location not revealed yet on that copy only, as a host's
+#   Perception roll or a story action does (skip when every location is revealed).
+# Passing: every step PASS. After the reveal the joined copy logs "world map corrected in place" (no save loaded for
+#   it) and expect-same key agrees; nothing here has run in the game (written 2026-12-08 against the fake game and IL).
+H backup-save mapcatchup
+wait 15
+retry 300 H map-ready road
+retry 120 C expect-with-host
+expect-instep 120
+H map-reveal any
+wait 8
+expect-instep 90
+retry 30 C log-seen world map corrected in place
+H map-key
+C map-key
+expect-same key
+always H backup-load mapcatchup
+always wait 60

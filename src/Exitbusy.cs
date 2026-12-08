@@ -17,8 +17,8 @@ namespace KingmakerCoop
         /// <summary>How long after the warning the same player's next exit request goes through.</summary>
         public const double RepeatSeconds = 20;
 
-        int _warned = -1;
-        double _warnedAt = -1000;
+        // Per asker (sync lesson 8): with three or four players, a second asker's warning must not disarm the first's.
+        readonly Dictionary<int, double> _warnedAt = new Dictionary<int, double>();
 
         /// <summary>True for the activity codes whose window loses its work when the area changes.</summary>
         public static bool Blocks(string code)
@@ -36,7 +36,7 @@ namespace KingmakerCoop
         /// Host: <paramref name="asker"/> asks for an exit; <paramref name="others"/> are every other player in the
         /// session, the host included (id, name, activity code). Returns null to carry the exit out, else the refusal
         /// line ("P4 is levelling up; click the exit again within 20 s to leave anyway"). A refusal arms the repeat for
-        /// that asker; the repeat that goes through disarms it.
+        /// that asker only (each asker has its own); the repeat that goes through disarms it.
         /// </summary>
         public string Refuse(int asker, IEnumerable<KeyValuePair<int, KeyValuePair<string, string>>> others, double now)
         {
@@ -49,18 +49,22 @@ namespace KingmakerCoop
                     busy.Add(name + " " + Doing(o.Value.Value));
                 }
             if (busy.Count == 0) return null;
-            if (_warned == asker && now - _warnedAt <= RepeatSeconds && now >= _warnedAt)
+            double at;
+            if (_warnedAt.TryGetValue(asker, out at) && now - at <= RepeatSeconds && now >= at)
             {
-                _warned = -1; _warnedAt = -1000;
+                _warnedAt.Remove(asker);
                 return null;
             }
-            _warned = asker; _warnedAt = now;
+            var stale = new List<int>();
+            foreach (var w in _warnedAt) if (now - w.Value > RepeatSeconds || now < w.Value) stale.Add(w.Key);
+            foreach (int k in stale) _warnedAt.Remove(k);
+            _warnedAt[asker] = now;
             string who = busy.Count == 1 ? busy[0] : string.Join(", ", busy.GetRange(0, busy.Count - 1).ToArray()) + " and " + busy[busy.Count - 1];
             return who + " (leaving the area would close that window and lose the unfinished work); click the exit again within "
                 + RepeatSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s to leave anyway";
         }
 
         /// <summary>Host: the session ended or the area changed; no warning stands.</summary>
-        public void Clear() { _warned = -1; _warnedAt = -1000; }
+        public void Clear() { _warnedAt.Clear(); }
     }
 }

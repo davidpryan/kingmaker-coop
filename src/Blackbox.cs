@@ -1136,7 +1136,7 @@ namespace KingmakerCoop
         /// </summary>
         internal static readonly HashSet<string> StatusTopics = new HashSet<string>(StringComparer.Ordinal)
         {
-            "recover.light", "recover.report", "party.xp", Session.MarkTopic, Session.ClockTopic, "weather", Session.SnapAckTopic, Session.SnapKeyTopic,
+            "recover.light", "recover.report", "party.xp", Session.MarkTopic, Session.ClockTopic, "weather", Alignsync.Topic, Session.SnapAckTopic, Session.SnapKeyTopic,
             Session.LoadPauseTopic, Session.SwitchesTopic, Session.TravelTopic, Session.SaveGotTopic, "precheck.info", "precheck.done",
         };
 
@@ -1945,6 +1945,23 @@ namespace KingmakerCoop
             }
         }
 
+        /// <summary>
+        /// This computer's name (Environment.MachineName): it becomes "machine" wherever it stands (whole word, any letter
+        /// case); macOS crash reports and Unity's crash text carry it in the host name and in paths like "/Volumes/name".
+        /// Names under 3 letters or common words are left alone (they would damage ordinary text).
+        /// </summary>
+        public static void SetMachine(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            name = name.Trim();
+            if (name.Length < 3 || Reserved.Contains(name.ToLowerInvariant()) || name.ToLowerInvariant() == "localhost") return;
+            lock (Gate)
+            {
+                if (_rules.Any(r => r.Find == name && r.Put == "machine")) return;
+                Add(new Rule { Find = name, Put = "machine", WholeWord = true });
+            }
+        }
+
         static void Add(Rule r)
         {
             var list = new List<Rule>(_rules) { r };
@@ -1954,6 +1971,12 @@ namespace KingmakerCoop
 
         static readonly System.Text.RegularExpressions.Regex UserFolder = new System.Text.RegularExpressions.Regex(
             @"(?:\b[A-Za-z]:)?[\\/](?:Users|home|Documents and Settings)[\\/](?:[^\\/'"":;|<>\r\n]+(?=[\\/])|[^\\/\s'"":;|<>]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        // macOS crash reports (DiagnosticReports .crash/.ips) and Unity's crash text: lines whose value identifies the
+        // computer or its owner. The value after the label goes, the label stays ("Host Name: (removed)").
+        static readonly System.Text.RegularExpressions.Regex CrashIdentity = new System.Text.RegularExpressions.Regex(
+            @"(?im)^([ \t]*(?:Host ?Name|Computer ?Name|Machine ?Name|Anonymous UUID|Sleep/Wake UUID|Incident Identifier|CrashReporter Key|Hardware UUID|Provisioning UUID|Serial Number|User ID|Beta Identifier)[ \t]*[:=][ \t]*)[^\r\n]+");
+        static readonly System.Text.RegularExpressions.Regex CrashJsonIdentity = new System.Text.RegularExpressions.Regex(
+            @"(?i)(""(?:machine_?name|host_?name|incident|crashReporterKey|anonymous_?uuid|sleepWakeUUID)""\s*:\s*"")[^""]*("")");
         static readonly System.Text.RegularExpressions.Regex SteamId = new System.Text.RegularExpressions.Regex(@"(?<!\d)7656119\d{10}(?!\d)");
 
         /// <summary>The text with names, home folders and Steam IDs replaced. Never throws; plain text comes back as the same string.</summary>
@@ -1968,6 +1991,7 @@ namespace KingmakerCoop
                 if (!Mut.On("logscrub_no_steamid"))
 #endif
                 if (text.IndexOf("7656119", StringComparison.Ordinal) >= 0) text = SteamId.Replace(text, m => RecordingNames.KeyStandIn(m.Value));
+                if (text.IndexOf(':') >= 0 || text.IndexOf('=') >= 0) { text = CrashIdentity.Replace(text, "$1(removed)"); text = CrashJsonIdentity.Replace(text, "$1(removed)$2"); }
                 foreach (Rule r in _rules) text = ReplaceAll(text, r.Find, r.Put, r.WholeWord, r.CaseSensitive);
                 return text;
             }

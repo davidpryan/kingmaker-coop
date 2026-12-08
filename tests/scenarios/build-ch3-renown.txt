@@ -11,6 +11,9 @@
 # Passing: every step PASS; fixture-state shows the chapter above; the last line lists the fixture "ch3-renown".
 H backup-save beforebuild
 wait 15
+H fixture-set day 500
+wait 10
+# the day jump comes BEFORE the kingdom exists (a kingdom would run every elapsed day through its daily update and fall)
 retry 60 H kingdom-found
 wait 30
 expect-instep 90
@@ -19,8 +22,7 @@ wait 20
 H kingdom-advisors
 wait 5
 H fixture-set chapter 3
-H fixture-set day 500
-H fixture-set kingdom-day 476
+H fixture-set kingdom-age 476
 H fixture-set flag KTC31_EnvoyVarnholdIntro
 wait 10
 retry 30 H fixture-save ch3-renown

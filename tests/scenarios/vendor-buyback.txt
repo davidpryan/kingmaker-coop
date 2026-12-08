@@ -1,0 +1,54 @@
+# Scenario: vendor-buyback (weak-spots list 2026-12-08, item 16) - an item sold to a vendor is bought back, from the joined
+#   copy and from the host, and the gold and the vendor's list stay the same on both copies. The game lists sold goods in the
+#   store with a SellTime (the buy-back list); the mod does not copy SellTime (NOTES 2026-12-07), so the last part asks the
+#   joined copy to buy back what the host sold, which is the case the unknown is about.
+# needs: vendor 300
+# features: vendorstock, vendorprice
+# shortcuts: sell-mark, buyback [any] (src/Game/GameBridge.Botshop.cs), vendor-stock, expect-instep.
+# Needs: the Oleg's Trading Post save as for "vendor": a vendor with goods here, one sellable item in the party inventory and
+#   enough gold to buy it back.
+# Passing: every step PASS: the fingerprint of the vendor's goods is the same on both copies after the sale and again after
+#   the buy-back (and the buy-back's own line says the item was bought back for a price), gold and inventory are in step
+#   after each deal. The last C buyback any may "fail: no sold goods ..." on the joined copy: that is the unknown (the
+#   SellTime is not copied), not a failure of the deal; look at the vendor line the step before.
+H pick mine 0
+H assign {mine} C
+wait 2
+H people
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+C sell-mark
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+C buyback
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+H sell-mark
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+H buyback
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+H sell-mark
+wait 5
+expect-instep 30
+C buyback any
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+always H assign {mine} {mine.owner}

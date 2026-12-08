@@ -92,6 +92,7 @@ namespace KingmakerCoop
             if (saveInfo == null || string.IsNullOrEmpty(saveInfo.FolderName)) return;
             if (LoadBlockedHere(saveInfo)) { BlockedLoadNotRecorded("save in play"); return; }   // #19: the load does not happen
             try { LoadedSavePath = Path.GetFullPath(saveInfo.FolderName); } catch (Exception) { LoadedSavePath = null; }
+            SavecompatNoteLoad(saveInfo.FolderName);   // thread "savecompat"
         }
 
         /// <summary>
@@ -101,6 +102,7 @@ namespace KingmakerCoop
         /// </summary>
         void AfterCoopSaveDone(SaveInfo made, string path)
         {
+            if (made != null) SavecompatStamp(path);   // thread "savecompat": which build made it (test copies too)
             if (SaveFolderOverride != null || made == null) return;
             try
             {

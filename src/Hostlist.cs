@@ -35,6 +35,13 @@ namespace KingmakerCoop
             "ContextActionSpawnUnlinkedMonster", "PlayCutscene", "TeleportParty", "TranslocateUnit", "ContextActionTranslocate", "EnterKingdomArea",
         };
 
+        /// <summary>Scene scan row 2 (switch "listteleport"): types the mod already follows without a save. TeleportParty
+        /// to an enter point of the host's own area ends in Game.Teleport, which the "parts" part follows on every copy
+        /// ("parts.enter"); to another area it is story travel, which the "scripttravel" part and the arrival save follow.
+        /// So a failed climb or jump (a skill-check list that teleports and hurts the party; 47 TeleportParty and 37
+        /// DamageParty in such lists, many repeatable) no longer reloads the host's save on every joined copy.</summary>
+        public static readonly HashSet<string> FollowedTypes = new HashSet<string> { "TeleportParty" };
+
         /// <summary>The types of a list that matter (sorted, without repeats, at most <see cref="MaxTypes"/>).</summary>
         public static List<string> Clean(IEnumerable<string> types)
         {
@@ -43,13 +50,22 @@ namespace KingmakerCoop
         }
 
         /// <summary>True when one of the types needs the host's save.</summary>
-        public static bool NeedsSave(IEnumerable<string> types)
+        public static bool NeedsSave(IEnumerable<string> types) { return NeedsSave(types, false); }
+
+        /// <summary>True when one of the types needs the host's save; with followTeleports, the <see cref="FollowedTypes"/> do not.</summary>
+        public static bool NeedsSave(IEnumerable<string> types, bool followTeleports)
         {
             if (types == null) return false;
 #if COOP_MUT
             if (Mut.On("hostlist_never_save")) return false;
 #endif
-            return types.Any(t => t != null && SaveTypes.Contains(t));
+            return types.Any(t => t != null && SaveTypes.Contains(t) && !(followTeleports && FollowedTypes.Contains(t)));
+        }
+
+        /// <summary>True when the list moved the party in a way the mod follows without a save (for the log).</summary>
+        public static bool Followed(IEnumerable<string> types, bool followTeleports)
+        {
+            return followTeleports && types != null && types.Any(t => t != null && FollowedTypes.Contains(t));
         }
 
         public static Dictionary<string, string> Encode(string objectId, string what, IEnumerable<string> types)
@@ -60,6 +76,11 @@ namespace KingmakerCoop
 
         public static bool Decode(Dictionary<string, string> v, out string objectId, out string what, out List<string> types, out bool save)
         {
+            return Decode(v, false, out objectId, out what, out types, out save);
+        }
+
+        public static bool Decode(Dictionary<string, string> v, bool followTeleports, out string objectId, out string what, out List<string> types, out bool save)
+        {
             objectId = null; what = null; types = null; save = false;
             if (v == null) return false;
             string o, w, t;
@@ -68,7 +89,7 @@ namespace KingmakerCoop
             v.TryGetValue("what", out w);
             objectId = o; what = w ?? "";
             types = Clean(t.Split(','));
-            save = NeedsSave(types);   // decided here from the types, not trusted from the sender's flag
+            save = NeedsSave(types, followTeleports);   // decided here from the types, not trusted from the sender's flag
             return true;
         }
 

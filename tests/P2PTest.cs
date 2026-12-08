@@ -480,6 +480,19 @@ static class P2PTest
             "ask: another Steam account using the refused name is asked about, not refused (" + v.Status + ")");
         host.RefuseJoin(host.JoinAsks[0].Conn); Pump(host, v);
 
+        // 3b. two strangers ask at once: the host's line names both; answering one keeps the line for the other
+        var a1s = new FakeSteam(hub, 17); var a2s = new FakeSteam(hub, 18);
+        var a1 = new Session(new FakeGame("ask-a1")); var a2 = new Session(new FakeGame("ask-a2"));
+        a1.Join(P2PTransport.Join(a1s, ht.LobbyId, "TestMod"), "Ann", "Joining...");
+        a2.Join(P2PTransport.Join(a2s, ht.LobbyId, "TestMod"), "Bo", "Joining..."); Pump(host, a1, a2);
+        Check(host.JoinAsks.Count == 2 && host.JoinAskNotice.Contains("Ann") && host.JoinAskNotice.Contains("Bo") && host.JoinAskNotice.Contains(" ask to join"),
+            "ask: two strangers asking at once are both named on the host's line (" + host.JoinAskNotice + ")");
+        var annAsk = host.JoinAsks.First(a => a.Name == "Ann");
+        host.RefuseJoin(annAsk.Conn); Pump(host, a1, a2);
+        Check(host.JoinAsks.Count == 1 && host.JoinAskNotice.StartsWith("Bo asks to join"), "ask: refusing one keeps the line for the other still waiting (" + host.JoinAskNotice + ")");
+        host.RefuseJoin(host.JoinAsks[0].Conn); Pump(host, a1, a2);
+        Check(host.JoinAsks.Count == 0 && host.JoinAskNotice == "", "ask: nobody waits, no line");
+
         // 4. someone claiming a known player's key and name is asked, and gets nothing of theirs
         x.Stop(); Pump(host);
         Check(host.Players.Count == 1 && host.OwnerOf("u-amiri") == Session.HostId, "ask: Xan left; the character is the host's again");
@@ -982,6 +995,21 @@ class LaneRecorder : ITransport, ISendLanes
 }
 
 /// <summary>A fake Steam that also says how much it holds for sending (like SteamBackend's GetP2PSessionState).</summary>
+/// <summary>C7: records (time, connection, bulk) of what a LagTransport hands on.</summary>
+class ConnRecorder : ITransport, ISendLanes
+{
+    public Func<double> Clock;
+    public List<Tuple<double, int, bool, byte[]>> Out = new List<Tuple<double, int, bool, byte[]>>();
+    public int ConnectionCount { get { return 3; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { e = null; return false; }
+    public void Send(int connId, byte[] payload) { Out.Add(Tuple.Create(Clock(), connId, false, payload)); }
+    public void SendBulk(int connId, byte[] payload) { Out.Add(Tuple.Create(Clock(), connId, true, payload)); }
+    public long BulkBytesWaiting(int connId) { return 0; }
+    public void Disconnect(int connId) { }
+    public void Dispose() { }
+}
+
 class QueuedFakeSteam : FakeSteam, IP2PQueueInfo
 {
     public int Queued;
@@ -1000,6 +1028,14 @@ class FifoFakeSteam : QueuedFakeSteam, IP2PBackend, IP2PQueueInfo
     public FifoFakeSteam(FakeSteamHub hub, ulong id) : base(hub, id) { }
     public new bool Send(ulong to, byte[] data) { bool ok = base.Send(to, data); if (ok) _handed += data.Length; return ok; }
     public new int BytesQueuedForSend(ulong to) { return (int)Math.Min(Window, _handed); }
+}
+
+/// <summary>C10: a fake Steam that takes every send and says how much it holds for each peer.</summary>
+class PerPeerQueuedFakeSteam : FakeSteam, IP2PQueueInfo
+{
+    public Dictionary<ulong, int> QueuedFor = new Dictionary<ulong, int>();
+    public PerPeerQueuedFakeSteam(FakeSteamHub hub, ulong id) : base(hub, id) { }
+    public int BytesQueuedForSend(ulong to) { int n; return QueuedFor.TryGetValue(to, out n) ? n : 0; }
 }
 
 /// <summary>#258: a fake Steam that can refuse every send for now (as Steam does when too much is queued for a peer).</summary>
@@ -1050,9 +1086,11 @@ static class LanesTest
             Check(held.Count == 0, "held parts: cleared on leaving the area");
         }
         LinkChecks();
+        SharedUploadChecks();   // C7
         SaveUnderBandwidth(12120);
         SteamChecks();
         SteamOutboxCap();
+        SteamQueueCap();     // C10 (docs/risks/n-player-edge-cases.md)
         SteamFlush();   // audit P2
         SteamReassembly();   // audit P4
         SteamNeverEmpty();   // #68 candidate 2
@@ -1087,6 +1125,70 @@ static class LanesTest
         Check(Math.Abs(last - expected) < 0.2, "and take as long as the speed says (" + last.ToString("0.00") + " s, expected about " + expected.ToString("0.00") + ")");
         double l, j, p, up;
         Check(LagTransport.TryParseSettings("150 50 5 1024", out l, out j, out p, out up) && up == 1024 && LagTransport.TryParseSettings("150", out l, out j, out p, out up) && up == 0, "lag.txt may give an upload speed in KB/s as a fourth number");
+    }
+
+    /// <summary>
+    /// C7 (docs/risks/n-player-edge-cases.md): BytesPerSecond is per connection, so a host with three joiners had three
+    /// times its upload. SharedUploadBytesPerSecond is one budget for all links; SetLinkBytesPerSecond / SlowLinkOrdinal
+    /// make one link slow. Three 1 MB saves sent at once, 50 ms one way, polled every 10 ms.
+    /// </summary>
+    static void SharedUploadChecks()
+    {
+        const int MB = 1024 * 1024;
+        Func<Action<LagTransport>, int[], double[]> fanOut = (setUp, conns) =>
+        {
+            double now = 0;
+            var inner = new ConnRecorder { Clock = () => now };
+            var lag = new LagTransport(inner, 0.05, 0, 0, () => now, 5);
+            setUp(lag);
+            foreach (int c in conns) lag.SendBulk(c, new byte[MB]);
+            for (int i = 0; i < 1000 && inner.Out.Count(o => o.Item3) < conns.Length; i++) { now += 0.01; lag.Poll(); }
+            return conns.Select(c => { var got = inner.Out.FirstOrDefault(o => o.Item2 == c && o.Item3); return got == null ? -1 : got.Item1; }).ToArray();
+        };
+        Func<double[], string> show = a => string.Join(", ", a.Select(x => x.ToString("0.00")).ToArray());
+        int[] three = { 1, 2, 3 };
+
+        // the old per-connection speed, unchanged: every link has the whole 256 KB/s, so all three finish at ~4 s together
+        double[] old = fanOut(l => l.BytesPerSecond = 256 * 1024, three);
+        Check(old.All(t => Math.Abs(t - 4.05) < 0.1), "C7 per-connection upload as before: three 1 MB saves at 256 KB/s each arrive at ~4 s (" + show(old) + ")");
+
+        // one shared 1.2 MB/s upload: 3 MB take ~2.5 s in all, and the links take turns (none is done long before the others)
+        double[] shared = fanOut(l => l.SharedUploadBytesPerSecond = 1200 * 1024, three);
+        double sharedEnd = 3.0 * (MB + 4 * 32) / (1200 * 1024) + 0.05;
+        Check(shared.All(t => t > 0) && Math.Abs(shared.Max() - sharedEnd) < 0.1 && shared.Min() > sharedEnd - 0.2,
+            "C7 a shared 1.2 MB/s upload: the three saves share it and all arrive near " + sharedEnd.ToString("0.00") + " s, not at 1 MB / 1.2 MB/s each (" + show(shared) + ")");
+
+        // one slow link (250 KB/s) under the shared upload: it is done at ~4 s; the other two use what it leaves
+        double[] slow = fanOut(l => { l.SharedUploadBytesPerSecond = 1200 * 1024; l.SetLinkBytesPerSecond(2, 250 * 1024); }, three);
+        Check(slow.All(t => t > 0) && Math.Abs(slow[1] - (MB + 4 * 32) / (250.0 * 1024) - 0.05) < 0.15 && slow[0] < 2.6 && slow[2] < 2.6,
+            "C7 one joiner's link at 250 KB/s: its save arrives at ~4.1 s, the other two by 2.6 s (" + show(slow) + ")");
+
+        // a small priority message to an idle joiner waits at most about one slice of the shared upload behind the others' bulk
+        {
+            double now = 0;
+            var inner = new ConnRecorder { Clock = () => now };
+            var lag = new LagTransport(inner, 0.05, 0, 0, () => now, 5) { SharedUploadBytesPerSecond = 1200 * 1024 };
+            lag.SendBulk(1, new byte[4 * MB]); lag.SendBulk(2, new byte[4 * MB]);
+            for (int i = 0; i < 50; i++) { now += 0.01; lag.Poll(); }
+            lag.Send(3, new byte[] { 42 });
+            double at = now;
+            for (int i = 0; i < 100; i++) { now += 0.01; lag.Poll(); }
+            var small = inner.Out.FirstOrDefault(o => o.Item2 == 3);
+            double wait = small == null ? -1 : small.Item1 - at;
+            double slice = (Transport.SliceBytes + 4) / (1200.0 * 1024);
+            Check(small != null && wait <= 0.05 + 2 * slice + 0.02, "C7 a priority message to a third joiner is not stuck behind two others' bulk on the shared upload (" + wait.ToString("0.000") + " s)");
+        }
+
+        // the profile: the host's links share 1.2 MB/s and the second connection it sends to is the slow one
+        NetProfile home, bad;
+        bool named = NetProfile.TryGet("four-home", out home) & NetProfile.TryGet("bad-link", out bad);
+        var w = home.Wrap(new ConnRecorder { Clock = () => 0 }, () => 0, 3);
+        foreach (int c in new[] { 7, 4, 9 }) w.Send(c, new byte[] { 1 });
+        Check(named && Math.Abs(w.SharedUploadBytesPerSecond - 1200 * 1024) < 1e-6 && w.BytesPerSecond == 0 && w.LinkBytesPerSecond(4) == 250 * 1024 && w.LinkBytesPerSecond(7) == 0 && w.LinkBytesPerSecond(9) == 0,
+            "C7 four-home: 1.2 MB/s shared upload, the second joiner sent to (conn 4 here) at 250 KB/s, the others only shared (" + w.Describe() + ")");
+        var b = bad.Wrap(new ConnRecorder { Clock = () => 0 }, () => 0, 3);
+        Check(b.SharedUploadBytesPerSecond == 0 && b.SlowLinkOrdinal == 0 && b.BytesPerSecond == 256 * 1024 && !NetProfile.All.Any(p => p.Name == "four-home"),
+            "C7 the two-player profiles are unchanged (no shared upload, no slow link) and four-home is not in NetProfile.All");
     }
 
     /// <summary>A 5 MB save over TCP at 1 MB/s with 100 ms latency: a pause, an order and a conversation step sent during it are not held up.</summary>
@@ -1319,6 +1421,44 @@ static class LanesTest
         while (ht.TryDequeue(out e)) { if (e.Kind == NetEventKind.Disconnected && e.ConnId == conn) closed = true; if (e.Kind == NetEventKind.Note) notes.Add(e.Text); }
         Check(closed && ht.PriorityBytesWaiting(conn) == -1 && notes.Any(n => n.Contains("closed")), "past the close mark with nothing left to throw away, the connection is closed with a log line (" + (notes.Count > 0 ? notes.Last() : "none") + ")");
         ht.Dispose(); ct.Dispose();
+    }
+
+    /// <summary>
+    /// C10: Steam takes every send but holds it (a slow but alive peer): the trim and close marks count Steam's queue
+    /// for the peer too, not only what Steam refused. Past the trim mark a line names the peer and both figures; past
+    /// the close mark the connection is closed, since what Steam holds cannot be taken back. Each peer on its own.
+    /// </summary>
+    static void SteamQueueCap()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new PerPeerQueuedFakeSteam(hub, 311); var cs = new FakeSteam(hub, 312); var ds = new FakeSteam(hub, 313);
+        var ht = P2PTransport.Host(hs, "TestMod"); ht.Poll();
+        var ct = P2PTransport.Join(cs, ht.LobbyId, "TestMod");
+        var dt = P2PTransport.Join(ds, ht.LobbyId, "TestMod");
+        hs.Accept(312); hs.Accept(313);
+        var conns = new Dictionary<int, bool>(); NetEvent e;
+        for (int i = 0; i < 30 && conns.Count < 2; i++) { ct.Poll(); dt.Poll(); ht.Poll(); while (ht.TryDequeue(out e)) if (e.Kind == NetEventKind.Connected) conns[e.ConnId] = true; }
+        for (int i = 0; i < 5; i++) { ct.Poll(); dt.Poll(); ht.Poll(); }
+        while (ct.TryDequeue(out e)) { } while (dt.TryDequeue(out e)) { } while (ht.TryDequeue(out e)) { }
+        Check(conns.Count == 2, "Steam queue: two joiners are connected (" + conns.Count + ")");
+        if (conns.Count < 2) { ht.Dispose(); ct.Dispose(); dt.Dispose(); return; }
+        int slow = conns.Keys.Min(), fast = conns.Keys.Max();
+        ht.OutboxTrimBytes = 100 * 1024; ht.OutboxCloseBytes = 400 * 1024;
+        // which Steam user the slow connection is: the one whose queue moves its PriorityBytesWaiting
+        hs.QueuedFor[312] = 7; ulong slowId = ht.PriorityBytesWaiting(slow) == 7 ? 312UL : 313UL; hs.QueuedFor[312] = 0;
+        byte[] order = new byte[1024]; order[0] = (byte)MsgType.Game;
+        var notes = new List<string>(); bool closedSlow = false, closedFast = false;
+        Action drain = () => { while (ht.TryDequeue(out e)) { if (e.Kind == NetEventKind.Note) notes.Add(e.Text); if (e.Kind == NetEventKind.Disconnected) { if (e.ConnId == slow) closedSlow = true; if (e.ConnId == fast) closedFast = true; } } };
+        hs.QueuedFor[slowId] = 150 * 1024;   // Steam took it all and holds 150 KB for the slow peer
+        ht.Send(slow, order); ht.Send(fast, order); ht.Poll(); drain();
+        Check(!closedSlow && !closedFast && notes.Count == 1 && notes[0].Contains("connection " + slow + " ") && notes[0].Contains("150 KB in Steam's queue"),
+            "Steam queue: past the trim mark with nothing refused, a line names the slow peer and Steam's figure; nobody is closed (" + string.Join(" | ", notes.ToArray()) + ")");
+        hs.QueuedFor[slowId] = 500 * 1024;   // still growing: past the close mark
+        notes.Clear();
+        ht.Send(slow, order); ht.Send(fast, order); ht.Poll(); drain();
+        Check(closedSlow && !closedFast && ht.PriorityBytesWaiting(slow) == -1 && ht.PriorityBytesWaiting(fast) >= 0 && notes.Any(n => n.Contains("closed") && n.Contains("500 KB in Steam's queue")),
+            "Steam queue: past the close mark in Steam's own queue the slow peer's connection is closed with a line; the other peer stays (" + string.Join(" | ", notes.ToArray()) + ")");
+        ht.Dispose(); ct.Dispose(); dt.Dispose();
     }
 
     /// <summary>The Steam transport's bulk pieces: priority first, paced by what Steam holds.</summary>

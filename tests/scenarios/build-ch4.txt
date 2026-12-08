@@ -10,6 +10,9 @@
 # Passing: every step PASS; "fixture-state" shows the chapter and day above; the last line lists the fixture.
 H backup-save beforebuild
 wait 15
+H fixture-set day 560
+wait 10
+# the day jump comes BEFORE the kingdom exists: with a kingdom the game runs every elapsed day through its daily update and a bare kingdom falls (PC runs 2026-12-08); the kingdom day is then set outright
 retry 60 H kingdom-found
 wait 30
 expect-instep 90
@@ -17,9 +20,8 @@ H kingdom-setup
 wait 20
 H fixture-state
 H fixture-set chapter 4
-H fixture-set day 560
 wait 10
-H fixture-set kingdom-sync-day
+H fixture-set kingdom-age 560
 H fixture-state
 retry 30 H fixture-save ch4-synth
 wait 25

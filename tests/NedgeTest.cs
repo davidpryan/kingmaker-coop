@@ -27,17 +27,19 @@ static class NedgeTest
         public readonly Session H;
         public readonly PartyHub Hub;
         public readonly List<P> Players = new List<P>();
-        public Rig(string tag, PartyHub hub = null, double readyMinutes = 0)
+        readonly Func<string, RecoverFakeGame> _make;
+        public Rig(string tag, PartyHub hub = null, double readyMinutes = 0, Func<string, RecoverFakeGame> make = null)
         {
             Hub = hub ?? new PartyHub();
-            HG = new RecoverFakeGame("ne-" + tag + "-host");
+            _make = make ?? (n => new RecoverFakeGame(n));
+            HG = _make("ne-" + tag + "-host");
             HG.Digest["area"] = "Oleg";
             H = new Session(HG) { ReadySaveMinutes = readyMinutes };
             H.StartHost(Hub, "Host", "hosting");
         }
         public P Join(string name, bool atMenu = false)
         {
-            var p = new P { Name = name, G = new RecoverFakeGame("ne-" + name) };
+            var p = new P { Name = name, G = _make("ne-" + name) };
             p.G.Digest["area"] = "Oleg";
             if (atMenu) { p.G.InGame = false; p.G.OnLoad = () => p.G.InGame = true; }
             p.S = new Session(p.G) { PlayerKey = "key-" + name };
@@ -68,9 +70,18 @@ static class NedgeTest
         Run("B2 owed save", FallbackKeepsOwedSave);
         Run("C4 newcomer and a loader", NewcomerNotHeldByOtherLoader);
         Run("C3 travel and a loader", TravelWhileOneLoads);
+        Run("F7 travel lines per player", TravelLinesReachLateJoiner);
+        Run("C6 bot menu-hold", MenuHoldKeepsCopyOut);
         Run("A7 same item", TwoTakeTheLastItem);
         Run("E2 two buyers", TwoBuyersAtOnce);
         Run("B1 resync while saving", ResyncWhileJoinSaveIsWritten);
+        Run("C2 slow recipient, savedelta off", () => SlowRecipientDoesNotPaceOthers(false));
+        Run("C2 slow recipient, savedelta on", () => SlowRecipientDoesNotPaceOthers(true));
+        Run("C5 own load limit", OwnLoadLimit);
+        Run("B8 newcomer mid-transfer", () => NewcomerNotInRunningSave(false));
+        Run("B8 recipients drop", () => NewcomerNotInRunningSave(true));
+        Run("C6 one slow loader of three", LoadPauseFloorWithOthersInGame);
+        Run("C6 newcomer at the menu", MenuNewcomerDoesNotPause);
         Console.WriteLine(failed == 0 ? "NEDGE PASSED" : "NEDGE " + failed + " FAILED");
         return failed;
     }
@@ -149,6 +160,38 @@ static class NedgeTest
             bool loaded = r.Until(() => dee.G.Loads > 0, 30);
             Check(loaded, "C1: with Bo's bulk lane at 600 KB, the newcomer Dee still gets her save (loads " + dee.G.Loads + ", notice '" + r.H.SaveNotice + "')");
             hub.Hold.Clear();
+        }
+        finally { r.Stop(); }
+    }
+
+    // B8: a save to everyone is half sent when Dee connects. She is not one of its recipients: no SaveChunk or SaveEnd
+    // of it reaches her (only pieces after her own SaveBegin). With <paramref name="othersDrop"/>, Ann and Bo leave
+    // mid-transfer; the rest of their save must not stream to Dee instead.
+    static void NewcomerNotInRunningSave(bool othersDrop)
+    {
+        var hub = new NedgeLanesHub();
+        var r = new Rig(othersDrop ? "b8d" : "b8", hub);
+        try
+        {
+            P ann = r.Join("Ann"), bo = r.Join("Bo");
+            r.Until(() => ann.S.Welcomed && bo.S.Welcomed, 10); r.Step(30);
+            var big = new byte[1536 * 1024]; new Random(8).NextBytes(big);
+            string path = System.IO.Path.Combine(r.HG.SaveFolder, "Big.zks");
+            System.IO.File.WriteAllBytes(path, big);
+            System.IO.File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(5));
+            hub.Hold[ann.End.Conn] = 300 * 1024;   // Ann's lane is busy: the save stops after its first pieces
+            r.H.SendLatestSave(); r.Step(2);
+            Check(ann.End.Got(MsgType.SaveBegin) > 0 && ann.End.Got(MsgType.SaveEnd) == 0, "B8: the save to Ann and Bo is under way (begin " + ann.End.Got(MsgType.SaveBegin) + ", chunks " + ann.End.Got(MsgType.SaveChunk) + ", end " + ann.End.Got(MsgType.SaveEnd) + "; " + r.H.SaveNotice + ")");
+            P dee = r.Join("Dee", true);
+            r.Until(() => dee.S.Welcomed, 10); r.Step(1);
+            if (othersDrop) { ann.S.Stop(); bo.S.Stop(); }
+            hub.Hold.Clear();
+            r.Step(20);
+            List<byte> got = dee.End.Received;
+            int begin = got.IndexOf((byte)MsgType.SaveBegin);
+            int stray = (begin < 0 ? got : got.Take(begin)).Count(b => b == (byte)MsgType.SaveChunk || b == (byte)MsgType.SaveEnd);
+            Check(stray == 0, "B8: Dee gets no piece of the save that began before she came (" + stray + " pieces before her own SaveBegin" + (othersDrop ? ", Ann and Bo gone" : "") + ")");
+            if (!othersDrop) Check(ann.End.Got(MsgType.SaveEnd) > 0 && bo.End.Got(MsgType.SaveEnd) > 0, "B8: Ann and Bo still get the whole save");
         }
         finally { r.Stop(); }
     }
@@ -243,6 +286,74 @@ static class NedgeTest
         finally { r.Stop(); }
     }
 
+    /// <summary>A fake game that can follow the host by an arrival point ("enter-Camp" moves it to Camp).</summary>
+    sealed class TravelGame : RecoverFakeGame, ITravelGame
+    {
+        public int Follows;
+        public TravelGame(string n) : base(n) { }
+        public string ArrivalSavePath { get { return null; } }
+        public string ArrivalPoint { get { return "enter-" + AreaId; } }
+        public bool FollowHost(string point, out string why)
+        {
+            why = "";
+            Follows++;
+            AreaId = point.Substring("enter-".Length); Digest["area"] = AreaId;
+            return true;
+        }
+    }
+
+    // F7 (design N-PLAYER): the host travels into a fight (no save possible). Ann and Bo are told to stay, then to
+    // follow. Dee joins after the follow point went out: she is elsewhere too and gets the same lines (before: the two
+    // lines went once, to those elsewhere at that moment, so Dee waited for the save with no word). Ann and Bo are not
+    // asked again.
+    static void TravelLinesReachLateJoiner()
+    {
+        var r = new Rig("f7", make: n => new TravelGame(n));
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo");
+            r.Until(() => a.S.Welcomed && b.S.Welcomed, 10); r.Step(25);
+            r.HG.CanSave = false;
+            r.HG.AreaId = "Camp"; r.HG.Digest["area"] = "Camp";
+            r.Step(r.H.TravelWaitSeconds + 4);
+            var ag = (TravelGame)a.G; var bg = (TravelGame)b.G;
+            Check(ag.Follows == 1 && bg.Follows == 1 && a.G.AreaId == "Camp" && b.G.AreaId == "Camp" && r.H.TravelFollowsAsked == 1,
+                "F7: Ann and Bo follow the host into Camp (follows " + ag.Follows + "/" + bg.Follows + ", asked " + r.H.TravelFollowsAsked + ")");
+            P d = r.Join("Dee");
+            var dg = (TravelGame)d.G;
+            r.Until(() => d.S.Welcomed, 10); r.Step(6);
+            Check(dg.Follows == 1 && d.G.AreaId == "Camp", "F7: Dee, who joined after the follow point went out, follows too (follows " + dg.Follows + ", area " + d.G.AreaId + ", host line '" + r.H.TravelNotice + "')");
+            Check(ag.Follows == 1 && bg.Follows == 1, "F7: Ann and Bo are not asked to follow a second time");
+            r.HG.CanSave = true;
+        }
+        finally { r.Stop(); }
+    }
+
+    // The bot's "menu-hold" (for the game check of C5/C6 on a table of 4): Dee's copy holds the host's save instead of
+    // loading it, so it stays out like a long loader, the host's load pause ends at 240 s while Ann and Bo are in the
+    // game, and "menu-hold off" loads the save that waited.
+    static void MenuHoldKeepsCopyOut()
+    {
+        var r = new Rig("hold");
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo"), d = r.Join("Dee");
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(25);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(r.HG.SaveFolder, "First.zks"), new byte[] { 1, 2, 3, 4 });
+            Check(BotSwitches.Action(new[] { "menu-hold", "on" }, d.S).StartsWith("ok") && d.S.BotHoldLoad, "hold: menu-hold on");
+            int dl = d.G.Loads;
+            d.G.InGame = false;   // "to-menu"
+            r.H.SendLatestSave();
+            r.Until(() => d.S.BotHeldSave != null, 15);
+            Check(d.S.BotHeldSave != null && d.G.Loads == dl, "hold: the host's save waits on Dee's copy instead of loading (loads " + (d.G.Loads - dl) + ")");
+            r.Step(250);
+            Check(!r.HG.Paused && r.H.LoadPauseNotice.Contains("after 240 s"), "hold: with Ann and Bo in the game the host plays on after 240 s (" + r.H.LoadPauseNotice + ")");
+            string off = BotSwitches.Action(new[] { "menu-hold", "off" }, d.S);
+            Check(off.Contains("waited") && d.G.Loads == dl + 1 && d.S.BotHeldSave == null, "hold: menu-hold off loads the save that waited (" + off + ")");
+        }
+        finally { r.Stop(); }
+    }
+
     // A7: Ann and Bo both take the chest's one potion on their copies. The host gives it to the first; the second is
     // told why it leaves her inventory.
     static void TwoTakeTheLastItem()
@@ -317,6 +428,103 @@ static class NedgeTest
             bool cy = r.Until(() => c.G.Loads > lc, 30), ann = r.Until(() => a.G.Loads > la, 30);
             Check(cy, "B1s: Cy loads the save (" + c.G.Loads + ")");
             Check(ann, "B1s: Ann, who asked while it was being written, loads it too (" + la + "->" + a.G.Loads + ")");
+        }
+        finally { r.Stop(); }
+    }
+
+    // C2: a save to three players. Dee's bulk lane is held (a slow link); Ann and Bo get every piece and load at
+    // their own lanes' speed while Dee still waits, and Dee gets the whole save once her lane drains.
+    static void SlowRecipientDoesNotPaceOthers(bool parts)
+    {
+        bool wasParts = FeatureSwitches.On(FeatureSwitches.SaveParts);
+        FeatureSwitches.Set(FeatureSwitches.SaveParts, parts);
+        var hub = new NedgeLanesHub();
+        var r = new Rig("c2" + (parts ? "p" : ""), hub);
+        r.H.SaveWorker.Inline = true;   // the parts are made in the frame: the test steps faster than a thread
+        string tag = parts ? "C2 (savedelta on): " : "C2 (savedelta off): ";
+        try
+        {
+            P ann = r.Join("Ann"), bo = r.Join("Bo"), dee = r.Join("Dee");
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10);
+            r.Until(() => !r.H.HandoffPending, 60); r.Step(2);
+            var bytes = new byte[3 * 1024 * 1024 + 333]; new Random(parts ? 22 : 2).NextBytes(bytes);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(r.HG.SaveFolder, "Big.zks"), bytes);
+            System.IO.File.SetLastWriteTimeUtc(System.IO.Path.Combine(r.HG.SaveFolder, "Big.zks"), DateTime.UtcNow.AddMinutes(1));
+            int la = ann.G.Loads, lb = bo.G.Loads, ld = dee.G.Loads;
+            hub.Hold[dee.End.Conn] = 300 * 1024;   // Dee's lane: 300 KB still waiting, so no 256 KB piece fits under 512 KB
+            r.H.SendLatestSave();
+            bool fast = r.Until(() => ann.G.Loads > la && bo.G.Loads > lb, 20);
+            bool intact = ann.G.LoadedBytes != null && ann.G.LoadedBytes.SequenceEqual(bytes) && bo.G.LoadedBytes != null && bo.G.LoadedBytes.SequenceEqual(bytes);
+            Check(fast && intact && dee.G.Loads == ld, tag + "with Dee's lane held, Ann and Bo get the whole save and load it (Ann " + la + "->" + ann.G.Loads + ", Bo " + lb + "->" + bo.G.Loads + ", Dee " + ld + "->" + dee.G.Loads + (intact ? "" : ", bytes differ") + ", notice '" + r.H.SaveNotice + "')");
+            Check(r.HG.Logs.Any(l => l.StartsWith("Co-op: save sent to player " + ann.S.LocalId + ":")) && !r.HG.Logs.Any(l => l.StartsWith("Co-op: save sent to player " + dee.S.LocalId + ":")),
+                tag + "the host times Ann's save as sent while Dee's is still on its way");
+            hub.Hold.Clear();
+            bool slow = r.Until(() => dee.G.Loads > ld, 30);
+            Check(slow && dee.G.LoadedBytes != null && dee.G.LoadedBytes.SequenceEqual(bytes), tag + "once her lane drains, Dee gets the whole save and loads it (Dee " + dee.G.Loads + ")");
+            Check(r.Until(() => !r.H.HandoffPending, 30), tag + "the host is not left with a save in hand (pending " + r.H.HandoffPending + ", notice '" + r.H.SaveNotice + "')");
+        }
+        finally { hub.Hold.Clear(); r.Stop(); FeatureSwitches.Set(FeatureSwitches.SaveParts, wasParts); }
+    }
+
+    // C5: one slow loader (Bo, 600 s loads) does not stretch another player's lost-while-loading limit: Ann, whose
+    // loads are short, is given up after the fixed 300 s, not after twice Bo's load (1200 s).
+    static void OwnLoadLimit()
+    {
+        var r = new Rig("c5");
+        try
+        {
+            P ann = r.Join("Ann"), bo = r.Join("Bo"), cy = r.Join("Cy");
+            r.Until(() => r.Players.All(p => p.S.Welcomed) && r.H.PlayerCount == 4, 10); r.Step(2);
+            r.H.Loads.NotePeer(30, ann.S.LocalId); r.H.Loads.NotePeer(600, bo.S.LocalId);
+            Check(r.H.Loads.Scale(r.H.PlayerLostLoadingSeconds) == 1200, "C5: the slowest player's loads give 1200 s table-wide");
+            ann.G.InGame = false; r.Step(1);
+            r.Frozen.Add(ann.S);   // one long loading screen: no frames, no keep-alives
+            Action<double> run = secs => { for (double t = 0; t < secs; t += 0.25) foreach (Session x in r.All) if (!r.Frozen.Contains(x)) x.Update(0.25f); };
+            run(250);
+            Check(r.H.PlayerCount == 4, "C5: Ann is still waited for after 250 s of silence while loading (players " + r.H.PlayerCount + ")");
+            run(150);
+            Check(r.H.PlayerCount == 3 && !r.H.Players.Any(p => p.Id == ann.S.LocalId), "C5: Ann (30 s loads) silent while loading is given up by her own limit (~300 s), not Bo's 1200 s (players " + r.H.PlayerCount + ")");
+        }
+        finally { r.Stop(); }
+    }
+
+    // C6: Ann, Bo and Dee in the game; Dee goes into a long loading screen while the slowest load measured is 600 s
+    // (scaled limit 1200 s). With Ann and Bo in the game the pause is let go at the floor, 240 s.
+    static void LoadPauseFloorWithOthersInGame()
+    {
+        var r = new Rig("c6a");
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo"), d = r.Join("Dee");
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(5);
+            r.H.Loads.NotePeer(600, 99);
+            Check(r.H.Loads.Scale(r.H.MaxLoadPauseSeconds) == 1200, "C6: the scaled limit is 1200 s (" + r.H.Loads.Scale(r.H.MaxLoadPauseSeconds) + ")");
+            d.G.InGame = false;
+            r.Step(3);
+            Check(r.HG.Paused && r.H.LoadPauseActive, "C6: Dee loading pauses the host (" + r.H.LoadPauseNotice + ")");
+            r.Step(230);
+            Check(r.H.LoadPauseActive, "C6: still paused after 230 s (" + r.H.LoadPauseNotice + ")");
+            r.Step(15);
+            Check(!r.HG.Paused && !r.H.LoadPauseActive && r.H.LoadPauseNotice.Contains("after 240 s"), "C6: with Ann and Bo in the game the pause ends at 240 s, not 1200 s (" + r.H.LoadPauseNotice + ")");
+            d.G.InGame = true;
+        }
+        finally { r.Stop(); }
+    }
+
+    // C6: Ann in the game; Dee joins from the main menu while the host cannot save and has no save to fall back on, so
+    // no save is sent to her. Her "not in a game" keep-alives do not pause Ann and the host.
+    static void MenuNewcomerDoesNotPause()
+    {
+        var r = new Rig("c6b");
+        try
+        {
+            P a = r.Join("Ann");
+            r.Until(() => a.S.Welcomed, 10); r.Step(5);
+            r.HG.CanSave = false;
+            P d = r.Join("Dee", true);
+            r.Until(() => d.S.Welcomed, 10); r.Step(20);
+            Check(d.G.Loads == 0 && !d.G.InGame, "C6: Dee is at the menu and has been sent no save (" + r.H.SaveNotice + ")");
+            Check(!r.HG.Paused && !r.H.LoadPauseActive && r.H.LoadPausesTaken == 0, "C6: no loading pause for a newcomer at the menu with no save sent (" + r.H.LoadPauseNotice + ")");
         }
         finally { r.Stop(); }
     }

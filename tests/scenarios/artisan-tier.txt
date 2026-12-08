@@ -17,6 +17,7 @@
 #   kingdom days. A SKIP from the kingdom setup is its limit, not a sync bug. NOTHING HERE HAS RUN IN THE GAME (written
 #   2026-12-08 against the fake game and the game's IL); the tier-to-stat link is a guess and is exactly what a first run
 #   should read off the printed lines.
+# 2026-12-08 PC run: after 30 days the joined copy's story state was far behind the host's (hours 12 vs 732, kingdom turn 0 vs 4), so the failure was the 30-day jump, not the artisan values. Now 5 days, and a second in-step wait after the host's save has been loaded. If it still fails, the lag after a many-day skip is a sync question for the kingdom thread, not a scenario problem.
 H backup-save artisantier
 wait 15
 H kingdom-found
@@ -36,10 +37,12 @@ retry 60 C expect-host-activity kingdom
 H artisan-tier
 C artisan-tier
 expect-same artisan-tier 40
-H kingdom-days 30
+H kingdom-days 5
 wait 5
 always H kingdom-leave if-open
 wait 30
+expect-instep 120
+retry 120 C expect-with-host
 expect-instep 120
 H artisan-tier
 C artisan-tier

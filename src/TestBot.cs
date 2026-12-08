@@ -41,7 +41,8 @@ namespace KingmakerCoop
     ///          phase [expected]: the session's phases (thread "phases"); with a phase name it fails unless this copy
     ///          (a client) or every player as the host sees them (the host; Hosting/HostLoading: the host itself) is in it.
     ///          save-parts: the last save handoff's breakdown by zip entry (#25; the host; always "ok:").
-    ///          save-delta [parts|whole]: #25 step 2's counters (switch "savedelta"); "parts" fails unless the last save
+    ///          save-delta [parts|whole|packed]: #25 step 2's counters (switch "savedelta"); "packed" fails unless the last
+    ///          save went or came packed (switch "savepack"); "parts" fails unless the last save
     ///          went (host) or came (joined copy) as changed parts, "whole" unless it went or came whole; "skip:" while
     ///          the switch is off on this copy.
     ///          cleanup [fight] (#427, host): kills what the bot spawned and enemies still fighting, ends the fight, clears
@@ -115,6 +116,7 @@ namespace KingmakerCoop
         int _turnEndStep = -1; bool _turnRehosted, _turnAwait; float _turnSince; string _turnSeen, _turnKept;
         float _seenRunAt;
         bool _waitingReply, _loadAsked, _clientAnnounced;
+        int _readyWelcome;   // joined copy: the session's WelcomeCount when it last said "ready" (sweep B10)
         int _checkStep = -1;
         float _checkDeadline;
         string _lastReport = "";
@@ -173,6 +175,8 @@ namespace KingmakerCoop
         readonly Dictionary<int, int> _playerOfLetter = new Dictionary<int, int>(); // host: letter -> session player id (the newest message from it)
         readonly Dictionary<int, Botcleanup.Copy> _clientCopies = new Dictionary<int, Botcleanup.Copy>();   // host: letter -> its build
         int _letter;                                                              // joined copy: its letter, 0 until the host said
+        /// <summary>Joined copy: its letter in this run (1 = C1), 0 until the host said (for tests).</summary>
+        internal int Letter { get { return _letter; } }
         readonly HashSet<int> _awaitLetters = new HashSet<int>();                 // host: letters the current step waits for
         readonly SortedDictionary<int, string[]> _stepReplies = new SortedDictionary<int, string[]>();   // host: letter -> its reply's parts
         Dictionary<int, string> _lastCs = new Dictionary<int, string>();          // host: letter -> its answer to the newest client step (expect-same)
@@ -503,7 +507,14 @@ namespace KingmakerCoop
                 return;
             }
 
-            _inbox.Clear();
+            // Sweep B10: a joined copy back under a new player id says "ready" again after its Welcome; note it between
+            // steps too, so its letter names the new id before the next step. Anything else between steps is dropped.
+            while (_inbox.Count > 0)
+            {
+                KeyValuePair<int, string> item = _inbox.Dequeue();
+                string[] rp = item.Value.Split(new[] { '|' }, 3);
+                if (rp.Length >= 2 && rp[0] == "ready") NoteReady(rp[1], item.Key, Botcleanup.Parse(rp.Length == 3 ? rp[2] : ""));
+            }
             // #252: while the host itself is out of the game (its own loading screen after goto-area, a save loaded on the
             // host) no step runs: it would hit the loading screen. A host loading screen of 1-2.5 minutes was seen with the
             // window in the background. The steps are held up to HostLoadingHoldSeconds; a "wait" and a "retry" window do
@@ -924,7 +935,11 @@ namespace KingmakerCoop
             int id;
             if (_playerOfLetter.TryGetValue(letter, out id) && _session.Players.Any(p => p.Id == id)) return id;
             var joined = _session.Players.Where(p => p.Id != Session.HostId && !_playerOfLetter.Where(kv => kv.Key != letter).Any(kv => kv.Value == p.Id)).OrderBy(p => p.Id).Select(p => p.Id).ToList();
-            return letter == 1 && joined.Count > 0 ? joined[0] : _playerOfLetter.Count == 0 && letter - 1 < joined.Count ? joined[letter - 1] : Session.HostId;
+            if (_playerOfLetter.Count == 0) return letter - 1 < joined.Count ? joined[letter - 1] : Session.HostId;   // nobody said ready yet
+            // Sweep B10: a copy back under a new id that has not said "ready" again: guess only when one letter and one
+            // unclaimed joined player are left (two copies cut and back in the other order are not told apart by id order).
+            int stale = _letterOfCopy.Values.Concat(new[] { letter }).Distinct().Count(l => !_playerOfLetter.TryGetValue(l, out id) || !_session.Players.Any(p => p.Id == id));
+            return stale == 1 && joined.Count == 1 ? joined[0] : Session.HostId;
         }
 
         /// <summary>Host: the name of a joined copy's player, or null.</summary>
@@ -1344,7 +1359,10 @@ namespace KingmakerCoop
             if (ClientAwayTick()) return;   // Steam mode: away from the session on purpose (steam-expect-drop, steam-ask-again)
 
             // Tell the host we are ready until it starts giving orders.
-            if (!_clientAnnounced && _clock >= _nextAt) { _nextAt = _clock + 3; _session.SendBot("ready|0@" + _pid + "|" + DescribeSelf()); }   // #427: with this copy's build
+            if (!_clientAnnounced && _clock >= _nextAt) { _nextAt = _clock + 3; _readyWelcome = _session.WelcomeCount; _session.SendBot("ready|0@" + _pid + "|" + DescribeSelf()); }   // #427: with this copy's build
+            // Sweep B10: after each later Welcome (a reconnect, maybe under a new player id) say "ready" once more, so the
+            // host maps this copy's letter to its new id by the copy id instead of guessing by id order.
+            else if (_clientAnnounced && _session.Mode == SessionMode.Client && _session.Welcomed && _session.WelcomeCount != _readyWelcome) { _readyWelcome = _session.WelcomeCount; _session.SendBot("ready|0@" + _pid + "|" + DescribeSelf()); }
 
             if (_checkStep >= 0 && _clock > _checkDeadline)
             {
@@ -1650,7 +1668,13 @@ namespace KingmakerCoop
             if (!FeatureSwitches.On(FeatureSwitches.SaveParts)) return "skip: switch savedelta is off on this copy";
             string report = session.PartsReport();
             if (w.Length < 2) return "ok: " + report;
-            if (w[1] != "parts" && w[1] != "whole") return "fail: save-delta takes 'parts' or 'whole', not '" + w[1] + "'";
+            if (w[1] == "packed")   // savepack: the last save went (host) or came (joined copy) packed
+            {
+                if (!FeatureSwitches.On(FeatureSwitches.SavePack)) return "skip: switch savepack is off on this copy";
+                bool packed = session.Mode == SessionMode.Host ? session.LastPartsNote.Contains(": packed") : session.LastReceivedPacked;
+                return (packed ? "ok: " : "fail: expected the last save packed; ") + report;
+            }
+            if (w[1] != "parts" && w[1] != "whole") return "fail: save-delta takes 'parts', 'whole' or 'packed', not '" + w[1] + "'";
             bool parts = session.Mode == SessionMode.Host ? session.LastPartsNote.StartsWith("parts:", StringComparison.Ordinal) : session.LastReceivedAsParts;
             if (session.Mode == SessionMode.Host && session.LastPartsNote == "") return "fail: no save sent with the switch on yet; " + report;
             if (session.Mode != SessionMode.Host && session.PartsRebuilt + session.PartsRebuildMisses == 0 && w[1] == "parts") return "fail: no save came as parts yet; " + report;

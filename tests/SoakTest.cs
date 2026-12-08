@@ -18,13 +18,24 @@ static class SoakTest
     {
         failed = 0;
         // Names other suites taught the log scrubber (one is "a") would turn the reason lines checked below into aliases.
-        LogScrub.Reset();
+        // A Reset alone was not enough (CI, PR 775, shard 3/7: "client: Pc40bf6cc conversation is open"): a session an
+        // earlier suite left running can teach the name again while this suite runs. Nothing here checks the scrubber
+        // (BlackboxTest does), so it is off for this suite and put back afterwards, as FieldtripTest does.
+        bool savedScrub = LogScrub.Enabled;
+        LogScrub.Reset(); LogScrub.Enabled = false;
+        try { return RunScrubOff(); }
+        finally { LogScrub.Reset(); LogScrub.Enabled = savedScrub; }
+    }
+
+    static int RunScrubOff()
+    {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         RandomAndMenu();
         Plans();
         Generator();
         Tables();
         Cycles();
+        Fuzz();
         LogTap();
         Report();
         Recovery();
@@ -193,6 +204,76 @@ static class SoakTest
 
         Check(TestBot.SoakKindOf("soak:cycle.soak-fight#3") == "cycle.soak-fight" && TestBot.SoakKindOf("soak:cycle.field-camp-go#12") == "cycle.field-camp-go"
             && TestBot.SoakKindOf("soak:walk.host") == "walk.host" && TestBot.SoakKindOf("main") == "main", "a cycle's steps count under cycle.<name>, whichever run of it");
+    }
+
+    /// <summary>Random play ("fuzz") and fixtures: options, the picks, the files they fill, the desync report.</summary>
+    static void Fuzz()
+    {
+        string err;
+        SoakPlan p = SoakPlan.Parse("soak: 120 seed 3 fuzz fixtures irovetti-synth,nyrissa-synth", null, out err);
+        Check(p != null && p.Fuzz && p.Fixtures.SequenceEqual(new[] { "irovetti-synth", "nyrissa-synth" }) && p.FixtureMinutes == 60 && p.Describe().Contains("fuzz") && p.Describe().Contains("fixtures=irovetti-synth,nyrissa-synth fixture-every=60"),
+            "fuzz: 'fuzz' and 'fixtures a,b' are read; two fixtures share the minutes (" + (p != null ? p.Describe() : err) + ")");
+        Check(SoakPlan.Parse("soak: 60 fixtures ../evil", null, out err) == null && err.Contains("fixture tags"), "fuzz: a fixture tag with a path in it is refused (" + err + ")");
+        Check(SoakPlan.Parse("soak: 60 fixtures a,b fixture-every 2", null, out err) == null && err.Contains("fixture-every"), "fuzz: fixtures change at most every five minutes");
+        SoakPlan one = SoakPlan.Parse("soak: 90 fixture ch1-thornford fixture-every 30", null, out err);
+        Check(one != null && one.Fixtures.Count == 1 && one.FixtureMinutes == 30 && !one.Describe().Contains("fixture-every"), "fuzz: 'fixture <tag>' is one fixture, kept for the whole soak");
+        SoakPlan plain = SoakPlan.Parse("soak: 60", null, out err);
+        Check(!plain.Fuzz && plain.Fixtures.Count == 0 && SoakMenu.For(plain).Total == SoakMenu.For(SoakPlan.Parse("soak: 60 fight=0", null, out err)).Total, "fuzz: off by default, its kinds weigh nothing");
+
+        // the picks: every kind, each a whole scenario with its arguments, repeatable by seed; nothing of it without "fuzz"
+        var host = new List<int> { 2, 3 };
+        var byLetter = new List<IList<int>> { new List<int> { 0 }, new List<int> { 1 }, new List<int>() };
+        Func<SoakPlan, List<SoakLine>> make = plan =>
+        {
+            var g = new SoakGenerator(plan); var all = new List<SoakLine>();
+            for (int i = 0; i < 600; i++) all.AddRange(g.Next(i * 0.2, host, byLetter));
+            return all;
+        };
+        List<SoakLine> a = make(p), b = make(SoakPlan.Parse("soak: 120 seed 3 fuzz fixtures irovetti-synth,nyrissa-synth", null, out err));
+        Check(a.Select(l => l.Line).SequenceEqual(b.Select(l => l.Line)), "fuzz: the same seed makes the same random play (" + a.Count + " lines)");
+        var inc = a.Where(l => l.Line.StartsWith("include fuzz-")).ToList();
+        Check(SoakMenu.FuzzDefaults.Keys.All(k => inc.Any(l => l.Line.StartsWith("include fuzz-" + k + " ") && l.Kind == "fuzz." + k)), "fuzz: fights, conversations, trips, levels and kingdom days are all in the mix (" + inc.Count + " of " + a.Count + " lines)");
+        Check(inc.All(l => l.Line.Contains(" who=") && l.Line.Contains(" unit=")), "fuzz: every random-play step names the copy that acts and one of its characters");
+        var whoUnit = inc.Select(l => FuzzPlay.Args(l.Line.Split(' ').Skip(2))).ToList();
+        Check(whoUnit.All(d => (d["who"] == "H" && (d["unit"] == "2" || d["unit"] == "3")) || (d["who"] == "C1" && d["unit"] == "0") || (d["who"] == "C2" && d["unit"] == "1")) && !whoUnit.Any(d => d["who"] == "C3"),
+            "fuzz: a copy acts only with its own character; a copy with none never acts");
+        Check(make(SoakPlan.Parse("soak: 120 seed 3", null, out err)).All(l => !l.Line.StartsWith("include")), "fuzz: without 'fuzz' the soak never runs a random-play scenario");
+        Check(make(SoakPlan.Parse("soak: 120 seed 3 fixtures x,y", null, out err)).Select(l => l.Line).Where(l => !l.StartsWith("H fixture-load") && l != "wait 45" && !l.Contains("expect-with-host")).Take(200)
+            .SequenceEqual(make(SoakPlan.Parse("soak: 120 seed 3", null, out err)).Select(l => l.Line).Take(200)),
+            "fuzz: fixtures alone change no pick before the first fixture change");
+
+        // the fixture change: at its time, the host loads the next one, every copy follows, the preamble again
+        int at = a.FindIndex(l => l.Line == "H fixture-load nyrissa-synth");
+        Check(at > 0 && a[at + 1].Line == "wait 45" && a[at + 2].Line == "retry 120 C* expect-with-host" && a[at + 3].Line == "expect-instep 90" && a[at + 4].Line == "H soak-begin" && a[at + 5].Line == "C* soak-begin" && a[at + 6].Line == "H assign 0 C1"
+            && a.Count(l => l.Line.StartsWith("H fixture-load")) == 1 && a.Where(l => l.Kind == "fixture").All(l => l.Kind == "fixture"),
+            "fuzz: after 60 minutes the host loads the next fixture, the others follow, every copy begins again");
+        var g2 = new SoakGenerator(p);
+        Check(g2.CurrentFixture == "irovetti-synth", "fuzz: the soak starts on the first fixture");
+
+        // the files: one per kind, and every $name in it is a pick the generator gives
+        string dir = Directory.GetCurrentDirectory(), repo = null;
+        for (int i = 0; i < 4 && dir != null; i++) { if (Directory.Exists(Path.Combine(dir, "tests/scenarios"))) { repo = dir; break; } dir = Path.GetDirectoryName(dir); }
+        var unfilled = new List<string>();
+        foreach (string k in SoakMenu.FuzzDefaults.Keys)
+        {
+            string f = repo == null ? null : Path.Combine(repo, "tests/scenarios", SoakGenerator.FuzzScenario(k) + ".txt");
+            if (f == null || !File.Exists(f)) { unfilled.Add(k + ": no file"); continue; }
+            var args = FuzzPlay.Args(inc.First(l => l.Kind == "fuzz." + k).Line.Split(' ').Skip(2));
+            foreach (string line in File.ReadAllLines(f).Where(l => !l.StartsWith("#")))
+                if (FuzzPlay.Fill(line, args).Contains("$")) unfilled.Add(k + ": '" + line + "'");
+        }
+        Check(unfilled.Count == 0, "fuzz: each kind has its tests/scenarios/fuzz-<kind>.txt and the generator fills every $name in it" + (unfilled.Count > 0 ? "; not: " + string.Join(", ", unfilled.ToArray()) : ""));
+        Check(FuzzPlay.Fill("$who talk $unit; $u", new Dictionary<string, string> { { "who", "C2" }, { "unit", "1" }, { "u", "x" } }) == "C2 talk 1; x", "fuzz: longer names are filled first ($unit is not $u + 'nit')");
+
+        // the desync report
+        Check(FuzzPlay.IsCompare("expect-instep 45") && FuzzPlay.IsCompare("expect-same living 1") && FuzzPlay.IsCompare("retry 120 C* expect-with-host") && FuzzPlay.IsCompare("always expect-instep 90") && !FuzzPlay.IsCompare("H crowd-count") && !FuzzPlay.IsCompare("C1 talk 0"),
+            "fuzz: the steps that compare copies are told from the actions");
+        var rep = FuzzPlay.Report("soak-x", 3, "minutes=60 seed=9 fuzz", 9, "nyrissa-synth", 41, "fuzz.fight", "expect-same living 1", "differs: host 2, C1 3", new[] { "m=40 fuzz.fight ok | H crowd-spawn 3 -> ok" });
+        Check(rep[0] == "DESYNC 3 in soak soak-x at minute 41" && rep.Any(l => l.Contains("seed 9") && l.Contains("Coop fixture nyrissa-synth")) && rep.Any(l => l == "result: differs: host 2, C1 3") && rep.Last().StartsWith("m=40 fuzz.fight ok"),
+            "fuzz: a desync report says what differed, how to make the same picks again, and the steps before it");
+        Check(Path.GetFileName(FuzzPlay.ReportFile("a", "soak-x", 3)) == "desync-soak-x-03.txt", "fuzz: desync reports are numbered files beside the result");
+        Check(SoakSaves.Allowed("Coop fixture nyrissa-synth", "x.zks") && SoakSaves.Allowed(null, "Manual_3_Coop_fixture_nyrissa-synth.zks") && !SoakSaves.Allowed("My game", "Manual_3_My_game.zks"), "fuzz: a soak may play on fixture saves, still not on the player's own");
+        Check(SoakStats.IsBenign("skip: no other area to go to from X") && SoakStats.IsBenign("fail: no kingdom founded (run ...)") && SoakStats.IsBenign("fail: nobody in this area has a conversation to offer A ()"), "fuzz: 'nothing of that kind here' answers count as skipped");
     }
 
     static void LogTap()
@@ -525,6 +606,27 @@ static class SoakTest
             Check(rc.Length > 0 && rc[0].Contains("finished:") && ranA >= 2 && g2.BotDid.Count(x => x == "cyc-b") >= 2, "a cycle scenario runs again and again in a soak, on both copies (" + ranA + " times; " + (rc.Length > 0 ? rc[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
             Check(!g1.BotDid.Contains("cyc-after-skip") && g1.BotDid.Count(x => x == "cyc-always") - 0 >= ranA, "a skip skips the rest of that run of the cycle only, and its always line runs every time");
             Check(cycLine.Contains("skipped=") && !cycLine.Contains("ok=0 ") && cycLine.EndsWith("failed=0"), "the cycle's steps are counted under its name (" + cycLine + ")");
+            Directory.Delete(Path.Combine(auto, "scenarios"), true);
+
+            Console.WriteLine("(soak bot (b4) at " + watch.Elapsed.TotalSeconds.ToString("0") + " s)");
+            // (b4) random play: a fuzz scenario runs with the generator's picks filled in, on the copy it names
+            foreach (string f in Directory.GetFiles(auto, "result-soak-*.txt")) File.Delete(f);
+            Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+            File.WriteAllText(Path.Combine(auto, "scenarios", "fuzz-talk.txt"), "# a stand-in for the soak test\n$who fz-talk $unit $a1\nH fz-host $a2\n");
+            int donesB4 = Directory.GetFiles(auto, "done-soak-*-601.txt").Length;
+            int fzBefore = g1.BotDid.Count(x => x.StartsWith("fz-")) + g2.BotDid.Count(x => x.StartsWith("fz-"));
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "soak: 2 seed 8 fuzz talk=40 fight=0 travel=0 levelup=0 kingdom=0 handoff=0 save=0 rest=0 rejoin=0\n");
+            File.SetLastWriteTimeUtc(Path.Combine(auto, "run.txt"), DateTime.UtcNow.AddSeconds(11));
+            runUntil(500, () => Directory.GetFiles(auto, "done-soak-*-601.txt").Length > donesB4 && Directory.GetFiles(auto, "done-soak-*-602.txt").Length > donesB4);
+            var fz = g1.BotDid.Concat(g2.BotDid).Where(x => x.StartsWith("fz-")).Skip(0).ToList();
+            string[] rf = resultOf() != null ? File.ReadAllLines(resultOf()) : new string[0];
+            string fid = resultOf() != null ? Path.GetFileNameWithoutExtension(resultOf()).Substring(7) : "?";
+            string[] pf = File.Exists(SoakFiles.ProgressFile(auto, fid)) ? File.ReadAllLines(SoakFiles.ProgressFile(auto, fid)) : new string[0];
+            Check(rf.Length > 0 && rf[0].Contains("finished:") && fz.Count - fzBefore >= 2 && fz.All(x => !x.Contains("$")) && g1.BotDid.Concat(g2.BotDid).Any(x => System.Text.RegularExpressions.Regex.IsMatch(x, @"^fz-host [0-3]$")),
+                "fuzz: a random-play scenario runs in the soak with its picks filled in (" + string.Join(", ", fz.Take(4).ToArray()) + "; " + (rf.Length > 0 ? rf[0] : "no result") + ")");
+            Check(g2.BotDid.Where(x => x.StartsWith("fz-talk")).All(x => x.StartsWith("fz-talk 0 ")) && g1.BotDid.Where(x => x.StartsWith("fz-talk")).All(x => !x.StartsWith("fz-talk 0 ")),
+                "fuzz: the copy named by the picks acts, with its own character");
+            Check(pf.Any(l => l.StartsWith("SOAK-NOTE") && l.Contains(" fuzz fuzz-talk who=")) && rf.Any(l => l.StartsWith("SOAK action cycle.fuzz-talk ")), "fuzz: each random-play step is noted with its picks and counted under its name");
             Directory.Delete(Path.Combine(auto, "scenarios"), true);
 
             Console.WriteLine("(soak bot (c) at " + watch.Elapsed.TotalSeconds.ToString("0") + " s)");

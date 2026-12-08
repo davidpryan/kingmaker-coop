@@ -261,7 +261,8 @@ static class WiringChecks
                 string[] w = l.Split(new[] { ' ', '\t', '\r' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length == 0) continue;
                 int letter;   // tables: C1, C2, C3 and C* are roles like H and C (docs/test-tables.md)
-                if ((w[0] == "H" || TestBot.ClientRole(w[0], out letter)) && w.Length > 1) used.Add(new KeyValuePair<string, string>(w[1], f.Name + ":" + (i + 1)));
+                // random play (fuzz-*.txt): "$who" is the copy the soak picks (src/Soak.cs, FuzzPlay), a role as well
+                if ((w[0] == "H" || TestBot.ClientRole(w[0], out letter) || w[0].StartsWith("$")) && w.Length > 1) used.Add(new KeyValuePair<string, string>(w[1], f.Name + ":" + (i + 1)));
                 else used.Add(new KeyValuePair<string, string>(w[0], f.Name + ":" + (i + 1)));
             }
         }
@@ -914,6 +915,7 @@ static class WiringTest
         new[] { "GameBridge.Leave.cs", "static string WriteLogBundle(", "LogScrub.Clean)" },   // #393: LogBundle cleans every text copy and about.txt with it (LogBundleTest)
         new[] { "GameBridge.Leave.cs", "void SaveLogsStart(", "LogScrub.AboutNote()" },
         new[] { "Main.cs", "static bool Load(", "LogScrub.SetHome(" },
+        new[] { "Main.cs", "static bool Load(", "LogScrub.SetMachine(" },   // weak-spot sweep item 11
         new[] { "Main.cs", "static void TrySteam(", "LogScrub.Learn(_name" },
     };
 

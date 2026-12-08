@@ -432,6 +432,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   2026-12-08 Windows run), so "srhost" alone left those checks to the joined copy. "srwait" holds the call until the
   host's result is there.
 
+## Learned from the game's code on 2026-12-08: party lists, the party screen, negative levels (IL read with Mono.Cecil; compiled against, not run)
+
+- Observed in the game (PC run, PR 738 scenarios, table of 3, run twice): the host listed Nok-Nok twice in the reserve
+  after the bot's "dismiss" of a Nok-Nok already in the reserve; "party-screen close" found the screen flag open but no
+  GroupManager object; "negl-apply" threw NullReferenceException on a member under the "protect" cheat buff.
+- `Player.RemoveCompanionInternal(unit, stayInGame)`: `PartyCharacters.Remove(unit)` then `RemoteCompanions.Add(unit)`
+  with no check that the remove happened, so on a reserve member it adds a second entry. `AddCompanion` does
+  `RemoteCompanions.Remove` then `PartyCharacters.Add`. The bot now calls RemoveCompanion only for party members.
+- `GroupManagerBase.Show(bool)` is `gameObject.SetActive(state)` (and fills or clears the screen); `GroupManager.Close()`
+  returns early, still open, while a required companion is left out. A screen whose object goes away without
+  `Show(false)` left the mod's flag open for good (guess for the cause: the mechanics reload between the open and the
+  close); the flag now checks for the object (`GroupScreenOpen`).
+- `UnitPartNegativeLevels.Add` -> `UpdateBuff` -> `UnitHelper.AddBuff(owner, NegativeLevelsBuff, ParentContext, ...)`
+  (a null context is fine) -> `BuffCollection.TriggerRuleApplyBuff`, which answers null when buffs are disabled, the
+  unit is dead, or `RuleApplyBuff` refuses; UpdateBuff then calls `RelatedBuff.CallComponents` with no null check
+  (NullReferenceException). The level's data is added after UpdateBuff, so a throw leaves no level behind. Guess: the
+  invulnerability cheat buff (`BlueprintRoot.Cheats.Iddqd`, "protect") is what refused it; not confirmed.
+- `Add` with `EnergyDrainType.Permanent` and `SavingThrowType.Unknown` logs "Saving throw type is missing" and uses the
+  next value (Fortitude).
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
@@ -514,6 +534,74 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Compiled against the real 2.1.7b dlls in the cloud on 2026-12-08 (`tools/build-mcs.sh`, coretypes ok). Guess, not seen:
   `SceneManager.GetSceneByName(SceneName).isLoaded` tells which extra scenes a copy really has (scenes-print relies on it).
   Still unknown: whether a copy without a DLC can load that DLC's scenes at all (the switch avoids needing to).
+
+## Learned from the game's code and data on 2026-12-08: the Wildcards twins and Varnhold's Lot (IL read with monodis, blueprint dump; compiled against, not run)
+
+- [IL] Kalikke and Kanerah are two units (`Kalikke_Companion`, `Kanerah_Companion`) linked by `UnitPartDualCompanion`
+  (`IsActive`, `PairCompanion`). `SwitchOut()` returns early without a pair, when not active or while a switch plays; else
+  it moves the pair to its own place, calls `Player.ReplaceCompanion(this, pair)` when this unit is in `PartyCharacters`,
+  and swaps `IsInGame`/`IsActive` (through the switch ability's visual when in the game). Callers: game action
+  `SwitchDualCompanion` (abilities `SwitchTo_Kalikke_Ability`/`SwitchTo_Kanerah_Ability`), `ContextActionSwitchDualCompanion`,
+  `UnitLifeController.SetLifeState` (the active twin falls) and `DialogController.TurnUnit`. `LinkDualCompanions.DoLink(a, b)`
+  is public static; `RecruitInactive` spawns a companion out of the game onto `RemoteCompanions`. Used by switch `dualowner`.
+- [data] Wildcards quest area is `TaldorTower` (preset `TaldorTower_Enter_Preset`); companions are sent away in
+  `Kalikke_TT_enter_dialog` (flag `KaessyQ1_CompanionsLeave`, `PartyMembersDetachEvaluated`) and come back by the area's
+  `DeactivateTrigger` (`PartyMembersAttach`). `TOF_Cleared_Twins` is set in `TwinsTOS_dialog`.
+- [data] Varnhold's Lot: quartermaster `Dialogue_DLC2_Quartermaster` runs `CreateCustomCompanion(ForFree, MatchPlayerXpExactly)`;
+  `CentaursvsSettlers_DLC2_end_dialog` has Intimidate DC 25 (flag `Centaur2ndAttacked` 1 fight / 2 peace); book event
+  `Bulette_DLC2_GMBE` sets `CentaurSavedFromBulette`, read by the `NomenTribe` area trigger; the ending is flag `DLC2_Ending`
+  (1-4, `Dialogue_DLC2_LK_Final`), read by `CapitalTavern_Indoor` (the general's spawner with `FightFinish_flag`) and others;
+  Lostlarn Keep trap teleports go to fixed locators (not random); trap and panel state are flags
+  (`LostlarnKeep_TrapI..VI_disabled`, `Trigger_<colour>_disabled`, `TowerPortalActivated`). No random conditions in the DLC2
+  dialogs were found (random actions only in cutscenes).
+- Guessed: whether a game started from `LostlarnKeep_Level1_Enter_Preset` counts as the Varnhold campaign (the preset has no
+  DlcCampaign field in the dump).
+
+## Measured on 2026-12-08: the game's save files and DotNetZip (cloud Mono with the game's DotNetZip.dll; not in the game)
+
+- Four bot-built saves (ch1 end 0.9 MB, sycamore 1.4 MB, stag fort 1.6 MB, epilogue 2.7 MB): every entry is deflated
+  except `header.png` (stored, about 0.5 MB in each). Area, party and player JSON is 85-90% of the uncompressed bytes.
+- DotNetZip's own deflate (`Ionic.Zlib.DeflateStream`, level Default; `ParallelDeflateOutputStream` for entries over
+  512 KB, its `ParallelDeflateThreshold`) gives every deflated entry of all four saves back byte for byte. Python's zlib
+  at level 6 matches only the small entries. So the game writes saves with Ionic's ZipFile at its defaults.
+- Packed (entries uncompressed, bzip2 in 1 MB chunks): 83%, 40%, 62% and 56% of the file (`tools/savepack/measure.sh`).
+  xz would do better (23-41% for the JSON alone) but the game ships no LZMA.
+- `Ionic.BZip2.ParallelBZip2OutputStream` hung in `Close` after many small writes (twice, in the suite); single
+  `BZip2OutputStream`s on threads of our own do not.
+- Players report late-game saves of 50-130 MB (GOG forum, unverified, older game versions). No such save measured here yet.
+
+## Observed in the game on 2026-12-08 and learned from the IL: joined copies left behind after a time skip (thread "catch up after time skips")
+
+- Observed (PC, PR 712 run, artisan-tier, host and joined copy logs): the arrival save on the world map is made in the
+  loading screen, and the save kept ready recorded story.map as "" or "travelling" (not comparable), so a location
+  revealed on arrival on the host made the joined copy ask three times and get the same out-of-date save each time
+  ("sending the one kept ready ... story unchanged since"), then stop ("Still out of step after 3 reloads"). The host
+  then skipped 30 kingdom days (game hours 12 vs 732, kingdom turn 0 vs 4, quests 12 vs 19) and no reload came: the
+  stop held until a clean check. Fixed by switches rearm, readyonce, mapcatch (src/Rearm.cs, src/Mapkey.cs); not
+  rerun in the game yet.
+- IL (2.1.7b, read with monodis): LocationData.IsRevealed is an auto-property with a private setter and
+  [JsonProperty] (saved); LocationData.Reveal() returns at once when IsRevealed is true, else sets it, raises
+  ILocationHandler.OnLocationRevealed and runs each LocationRevealedTrigger.OnReveal action list (story actions).
+  GlobalMapRules.RevealLocation(GlobalMapLocation, bool raiseEvent) returns for LocationType 4, calls Reveal(), then
+  draws the location. IsClosed, EdgesOpened, IsExplored, IsSeen are public serialized fields. GlobalMapState.
+  GetLocationData(BlueprintLocation) adds an entry when there is none. So a joined copy sets IsRevealed through the
+  setter first and then calls RevealLocation only to draw: no reveal actions run twice.
+- Not compared after a skip, and left to the host's save: visited-area data and LocationData.IsExplored/IsSeen/LastVisited
+  (a skip of more than 3 hours loads the host's save, and rearm keeps that working after a stop). A skip of up to 3 hours
+  is moved in place (AdvanceGameTime), so the joined copy's own clock runs those.
+- 2026-12-08 (IL, 2.1.7b, Mono.Cecil in the cloud; switch restdrift, src/Restdrift.cs): compared and corrected in place
+  since, as story.encounters / story.camp / story.compstories: Player.REManager (RandomEncounterManager: private
+  serialized m_LastEncounterInRegionTime Dictionary<RegionId, TimeSpan>, m_SecuenceOfNormalEncountersLength int,
+  m_LastCampEncounterTime TimeSpan; written only by OnGlobalMapEncounterStarted / OnCampEncounterStarted with the
+  copy's own TimeController.GameTime), Player.Camping (CampingState: public ExtraEncounters, KnownRecipes, PlayedBanters;
+  CampsCount and LastCampTime are not serialized; ExtraEncounters are never removed by a rest roll, only by the
+  RemoveCampingEncounter action) and Player.CompanionStories (private m_Stories Dictionary<BlueprintUnit,
+  List<BlueprintCompanionStory>>; CompanionStoriesManager.Unlock only adds to that list: no event, no action).
+- 2026-12-08 (IL): there is no timed vendor restock in 2.1.7b. Shared vendor tables (Player.SharedVendorTables, private
+  m_Dictionary) change by deals, the story actions AddItemsToVendor / RemoveItemsFromVendor / ItemAddVendorTable, the
+  dungeon's PlayerDungeonState.AddItemsToVendors, and VendorLogic.CleanupStoreItems in BeginTrading (drops sold goods
+  older than CleanupStoreItemsFrequency). Shown as info.vendors (report only); a joined copy takes the host's whole list
+  each time trading opens (thread "vendor").
 
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
@@ -676,3 +764,47 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
 - `CampingState` builders differ between copies after the bot's `camp-role` on the host (host "Valerie", client none).
   Expected: camp jobs are set only in the host's camp screen and reach the others with the save at every camp's end
   (`AfterRestStop` -> handoff). Not yet seen agreeing after a camp in a run.
+
+## Read from the 2.1.7b IL on 2026-12-08 (game saves losing the party state; Mono.Cecil, not seen running with the guard)
+- Observed on the PC (kingdom-weeks, PR 749 at 44ee01c, host): NullReferenceException in
+  `SaveManager.<SaveRoutine>d__46.MoveNext` at IL 0x06c9, rethrown as LoadGameException, then the game went to the main
+  menu. 0x06c9 is `Game.Instance.Player.CrossSceneState` (ldfld) right after "Finished wait for threaded save" and
+  `Player.TurnOn()`, so the party state (`Player.CrossSceneState`) was null when the save ended.
+- Observed in IL: `SerializeAndSaveThread`'s first job (`<>c__DisplayClass48_1.<SerializeAndSaveThread>b__0`, on the save
+  thread) sets `Player.CrossSceneState = null`, writes `player.json` into the area stash, and puts the saved reference
+  back afterwards, with no finally. Its errors are caught by `SerializeAndSaveThread` and passed to
+  `UberDebug.LogException(Exception)` (8 IL bytes calling `LogException(Exception, UnityEngine.Object)`), which writes
+  only to the game's own GameLogFull.txt. SaveRoutine's wait loop also ends when the task is done or faulted, so a failure
+  in another job (party, area) can end the wait while the first job still holds the party state aside.
+- Observed in IL: `KingdomTimelineManager.UpdateTimelineOneDay` calls `Game.SaveGame(GetNextAutoslot())` when the kingdom
+  date's day is 1 and the game mode is Kingdom (9): the monthly kingdom autosave. `Game.SaveGame` only queues SaveRoutine
+  on the LoadingProcess (it starts on a later frame).
+- Observed in IL: `Player.TurnOff()` is called only by SaveRoutine; `Player.TurnOn()` by SaveRoutine and LoadRoutine.
+- Unknown: what threw in the PC's save (its GameLogFull.txt is shared by every copy and was overwritten). The guard
+  (switch "savekeep") now names the save's first error in the mod's log and puts the party state back.
+
+## Observed on the Windows PC on 2026-12-08 (clock-behind; two copies), cause read from the game's code (monodis)
+
+- The bot's `H buff <member> EntangleBuff 100` buff was there 5 s later on both copies (`buff-left ... 550` passed) and
+  gone from both by the steps after the clock test ("has no buff named like 'Entangle'"). Cause (IL and the blueprint
+  dump): `EntangleBuff` (f7f63307...) has `AddFactContextActions.NewRound` = `ContextActionBreakFree` (UseCMB and
+  UseCMD false) -> `ContextActionRemoveSelf` on success. `UnitHelper.TryBreakFree` with neither flag takes the DC from
+  `MechanicsContext.Params.DC`; the bot adds the buff with no caster and no params, so `Params` falls back to
+  `AbilityParams.Empty` (DC 0) and the Mobility/Athletics check passes: the buff frees itself at its first round tick.
+  A buff the bot adds for its duration must have no such tick: `BlessBuff` (87b8c627..., AddStatBonus and a save bonus,
+  nothing per round) is used in clock-behind, buffends and cutscene-buff now (not yet run). fizzle still uses
+  EntangleBuff for the Entangled condition: only casts in its first 6 s are concentration checks.
+
+## Observed on the PC run of 2026-12-08 and read in the game's code: fixture file names and the twins in a full party
+
+- [IL] `SaveManager.PrepareSave` names a new manual save's file `"{type}_{number}_{name}.zks"` with every character of the
+  name but letters and digits turned into `_` (`Regex.Replace(name, "[^a-zA-Z0-9]", "_")`). So "Coop fixture varnhold-lot"
+  is the file `Manual_<n>_Coop_fixture_varnhold_lot.zks`, and `fixture-load` looked for `Coop_fixture_varnhold-lot` and
+  skipped every fixture whose tag holds a `-` ("no save named ...", PC run 2026-12-08). `Fixture.FileTag` now reads the
+  tag back with `_` as `-` (a tag has no `_` of its own, so this is exact).
+- [run] `VarnholdDLC2_Enter_Preset` leaves the party as PregenFighterLevel5 alone: Maegar Varn and Cephal are not party
+  members (the preset's companion list did not put them there). The build and check recipes no longer check them.
+- [run] Both DLC preset starts open a conversation on arrival; `fixture-save` was refused in game mode Dialog. The
+  recipes now run `fixture-dialog-close` first.
+- [run] `twins-link` in a party of six: Kalikke went to the reserve, so the switch changed no party member and the
+  follow rule (which needs the incoming twin in the party) did nothing. `twins-link` now makes room first.

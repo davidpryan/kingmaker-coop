@@ -1,0 +1,2 @@
+/saves/Coop sync 1.zks
+/saves/Coop sync 2.zks

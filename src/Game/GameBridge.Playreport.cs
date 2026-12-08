@@ -89,6 +89,8 @@ namespace KingmakerCoop
             if (p == null) return;
             int errors = System.Threading.Interlocked.Exchange(ref _playreportErrors, 0);
             if (errors > 0) p.NoteErrors(errors);
+            string fatal = _fatalPending;
+            if (fatal != null) { _fatalPending = null; p.Start(ReportWhy.Crash, "unhandled exception: " + fatal); }   // weak-spot sweep item 12
             p.Tick();
             PlayreportBeat();
         }
@@ -141,7 +143,8 @@ namespace KingmakerCoop
                     string text = SafeFile.Read(f.FullName) ?? "";
                     if (!PlayreportRules.Unclean(text, DateTime.UtcNow, PlayreportAlive)) continue;
                     string started = PlayreportRules.MarkerValue(text, "started"), beat = PlayreportRules.MarkerValue(text, "beat");
-                    unclean.Add("a run started " + started + ", last seen " + beat + " (mod " + PlayreportRules.MarkerValue(text, "version") + ")");
+                    string fatal = PlayreportRules.MarkerValue(text, "fatal");
+                    unclean.Add("a run started " + started + ", last seen " + beat + " (mod " + PlayreportRules.MarkerValue(text, "version") + ")" + (fatal != "" ? ", ended by an unhandled exception: " + fatal : ""));
                     try { f.Delete(); } catch (Exception) { }
                 }
                 _markerStarted = DateTime.UtcNow;
@@ -160,6 +163,31 @@ namespace KingmakerCoop
         }
 
         string _markerVersion = "";
+        string _markerFatal;                      // weak-spot sweep item 12: set by PlayreportFatal, written into the marker
+        static volatile string _fatalPending;     // the same text, for the main thread to start a Crash report from
+
+        /// <summary>
+        /// Weak-spot sweep item 12: AppDomain.UnhandledException (Main hooks it). From any thread, possibly as the process
+        /// dies, so it only writes: the exception, cleaned of folder names and player names, goes into the crash marker
+        /// (the next start's Crash report names it) and to the log, and the main thread starts a Crash report from
+        /// PlayreportTick if the game is still running.
+        /// </summary>
+        public void PlayreportFatal(object exceptionObject, bool terminating)
+        {
+            try
+            {
+                var ex = exceptionObject as Exception;
+                string text = ex != null ? ex.GetType().Name + ": " + ex.Message : "non-exception object " + (exceptionObject ?? "null");
+                text = LogScrub.Clean(Session.HidePaths(text));
+                if (text.Length > 300) text = text.Substring(0, 300);
+                text = (terminating ? "(fatal) " : "(survived) ") + text;
+                _markerFatal = text;
+                try { if (_markerPath != null) File.WriteAllText(_markerPath, PlayreportRules.MarkerText(System.Diagnostics.Process.GetCurrentProcess().Id, _markerStarted, DateTime.UtcNow, _markerVersion, text)); } catch (Exception) { }
+                _fatalPending = text;
+                try { Log("Co-op: unhandled exception " + text); LogfileFlush(); } catch (Exception) { }
+            }
+            catch (Exception) { }
+        }
 
         void PlayreportBeat()
         {
@@ -167,7 +195,7 @@ namespace KingmakerCoop
             float now = Time.realtimeSinceStartup;
             if (now - _markerBeatAt < (float)PlayreportRules.MarkerBeatSeconds) return;
             _markerBeatAt = now;
-            try { File.WriteAllText(_markerPath, PlayreportRules.MarkerText(System.Diagnostics.Process.GetCurrentProcess().Id, _markerStarted, DateTime.UtcNow, _markerVersion)); }
+            try { File.WriteAllText(_markerPath, PlayreportRules.MarkerText(System.Diagnostics.Process.GetCurrentProcess().Id, _markerStarted, DateTime.UtcNow, _markerVersion, _markerFatal)); }
             catch (Exception ex) { Once("playreport-beat", "Co-op: crash marker not written: " + ex.Message); }
         }
 
@@ -316,7 +344,7 @@ namespace KingmakerCoop
         // ---- test bot
 
         /// <summary>
-        /// Bot actions: "report [why] [words]" starts a report (why: button, desync, errors, lost, crash; default button);
+        /// Bot actions: "report [why] [words]" starts a report (why: button, desync, errors, lost, crash, stall; default button);
         /// "report-expect &lt;copies&gt; [why]" passes when the newest finished report on the host has that many copies'
         /// bundles (and that why); "report-state" says where it stands; "report-reset" forgets the gaps between reports.
         /// </summary>

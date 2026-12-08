@@ -1,0 +1,60 @@
+# Scenario: dlc2-bulette-flag (Varnhold's Lot, risk item A7 of risks-late/gap-dlc.md: a flag set early decides a later
+#   fight) - the world-map book event Bulette_DLC2_GMBE (the young centaur and the bulette; checks Lore Nature, Mobility,
+#   Stealth, DC 20) sets CentaurSavedFromBulette at Cue_0037. Much later the area NomenTribe reads it as it loads
+#   ("Conditional: saved the centaur": the hostile group is killed and the fight skipped). The area's trigger runs on every
+#   copy that loads the area, so the flag must be the host's on every copy before anyone arrives; the book event's checks
+#   are the host's (a joined player's character can be the one chosen: "book-answer choose").
+# fixture: varnhold-lot-road
+# features: dlgdecide, dlgcross, scripttravel
+# synthetic: a new game from Gunderson_RoadDunsward_Enter_Preset; NomenTribe is reached with goto-area, not the story's
+#   way, so its trigger may differ from a real run in other ways (docs/fixtures/BUILDING.md); compare the copies, not the story.
+# Needs: "Coop fixture varnhold-lot-road" in the HOST test copy's save folder; without it SKIPPED. The Varnhold's Lot DLC on
+#   every copy; two or more copies; a party member owned by a joined player to make the choose-character answer. IT CHANGES
+#   THE STORY STATE: the always line loads the backup. Not part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP (book-to-choose SKIPs when the event offers no choose-character answer from where it
+#   starts). CentaurSavedFromBulette is the same on every copy after the event; after the travel to NomenTribe every copy is
+#   with the host and npc-print's "out" (units a script took out of the game) and "side" are the same on every copy.
+H backup-save dlc2bulette
+wait 15
+H pick mine 1|2|any not-main
+H assign {mine} C
+wait 3
+H get-flag CentaurSavedFromBulette
+C* get-flag CentaurSavedFromBulette
+H book-start book Bulette_DLC2_GMBE dlc2bulette
+wait 4
+H book-state
+C* book-state
+expect-same cue
+retry 30 H book-to-choose
+C book-answer choose {mine}
+wait 4
+H book-state
+C* book-state
+expect-same cue
+H book-through
+wait 3
+H book-through
+wait 3
+H book-through
+wait 6
+H get-flag CentaurSavedFromBulette
+C* get-flag CentaurSavedFromBulette
+expect-same =
+H decisions dlgcheck
+C* decisions dlgcheck
+expect-instep 60
+H goto-area NomenTribe_Enter
+retry 120 C expect-with-host
+expect-instep 120
+H npc-print
+C* npc-print
+expect-same out
+expect-same side
+H npc-fate Centaur
+C* npc-fate Centaur
+expect-same fate
+always H assign {mine} {mine.owner}
+always H cleanup
+always H backup-load dlc2bulette
+always wait 45

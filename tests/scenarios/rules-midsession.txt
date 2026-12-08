@@ -1,0 +1,28 @@
+# Scenario: rules-midsession - weak-spot list 2026-12-08 item 9: a rules setting changed in the game's options during a
+#   session (here "weight slows the party", the encumbrance option) makes that copy run "Check before playing" by
+#   itself with everyone (switch "ruleswatch"); the difference is shown on the copy that changed it and on the host's.
+#   The difficulty options are also in the state check as the report-only key info.rules.
+# features: ruleswatch, precheckauto
+# Needs: any save; every copy joined and in step; the same settings on every copy at the start. During a bot run the
+#   automatic runs are off unless the script asks ("precheck-auto on" on each copy).
+# Changes the test copy: the joined copy's encumbrance option is toggled and toggled back at the end (the game writes it
+#   to that copy's settings file both times).
+# Not run in the game (written 2026-12-08 against the fake game; the bot words are in src/Game/GameBridge.Precheck.cs).
+# Passing: every step PASS. The joined copy's watch starts one run within about 20 s of the change, every copy finishes
+#   it, and the newest result names the weight option.
+expect-instep 30
+H precheck-auto on
+C precheck-auto on
+wait 25
+H rules-watch
+C rules-watch
+expect-same runs 1
+C rules-set encumbrance toggle
+wait 20
+C rules-watch expect 1
+wait 10
+H precheck-line Weight slows the party
+C precheck-line Weight slows the party
+always C rules-set encumbrance toggle
+always H precheck-auto off
+always C precheck-auto off

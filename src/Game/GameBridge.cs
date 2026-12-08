@@ -165,6 +165,7 @@ namespace KingmakerCoop
             if (ApplyingRemote || session.Mode == SessionMode.Offline || cmd == null || !InGame) return true;
 #if !COOP_STUBS
             if (session.HostDecidesOutcomes && RelayExit(cmd)) return false;
+            if (session.Mode == SessionMode.Host && HostExitHeld(cmd)) return false;   // n-edge E7, fourth review pass O1: the host's own exit too
 #endif
 
             // Leave cutscenes, dialogue, the global map and so on alone.
@@ -250,6 +251,8 @@ namespace KingmakerCoop
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LoadmemTick();   // #424
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
+            try { SavecompatTick(session); } catch (Exception ex) { Once("savecompat-tick", "Co-op: the check of a loaded save's mod version failed: " + ex.Message); }   // thread "savecompat", before PlayersTick sends a loaded save on
+            if (_mercBook.Count > 0 && session != null && session.Mode == SessionMode.Host) { int freed = _mercBook.ReleaseAbsent(id => session.Players.Any(pl => pl.Id == id)); if (freed > 0) Log("Mercenary: " + freed + " booked hire(s) released, the player left before the character was made"); }   // mercenary rule: a hire only booked is not kept for a player who left
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { PlayreportTick(); } catch (Exception ex) { Once("playreport-tick", "Co-op: playtest report watcher failed: " + ex.Message); } Framecost.Lap(FcPlayreport, ref _fc);   // thread "playreport"
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
@@ -305,6 +308,7 @@ namespace KingmakerCoop
             if (tsOn) TickSample.End(TsAttackroll, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
             if (tsOn) TickSample.End(TsWeather, _ts);
+            try { AlignsyncTick(session); } catch (Exception ex) { Once("alignsync-tick", "Co-op: the alignment is not sent or taken from the host: " + ex.Message); }   // thread "alignsync" (src/Alignsync.cs)
             _ts = tsOn ? TickSample.Begin() : 0; try { ScenesetsTick(session); } catch (Exception ex) { Once("scenesets-tick", "Co-op: area scenes do not follow the host: " + ex.Message); }   // thread "scenesets" (scan S1, S2, S11)
             if (tsOn) TickSample.End(TsScenesets, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { PartyxpTick(session); } catch (Exception ex) { Once("partyxp-tick", "Co-op: each character's experience is not sent or set: " + ex.Message); }   // #432
@@ -355,6 +359,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             try { GapsTick(); } catch (Exception ex) { string l = _gapFails.Line("Gap watchers failed", ex, Time.realtimeSinceStartup); if (l != null) Log(l); } Framecost.Lap(FcGaps, ref _fc);
             try { SrWaitTick(); } catch (Exception ex) { Once("srwait-tick", "Co-op: spell effects waiting for the host failed: " + ex.Message); }   // switch "srwait"
+            try { CastwaitTick(); } catch (Exception ex) { Once("castwait-tick", "Co-op: spell effects waiting for the host's verdict failed: " + ex.Message); }   // switch "castwait"
             try { PlayersTick(session); } catch (Exception ex) { PlayersSay("tick-failed", "player-action watchers failed: " + ex.Message); } Framecost.Lap(FcPlayers, ref _fc);
             try { LocalTick(dt); } catch (Exception ex) { LocalNote("local-tick", "Co-op: map-object and item watchers failed: " + ex.Message, 10f); } Framecost.Lap(FcLocal, ref _fc);
             try { VendorTick(); } catch (Exception ex) { VendorSay("tick-failed", "vendor stock watcher failed: " + ex.Message); } Framecost.Lap(FcVendor, ref _fc);
@@ -502,6 +507,8 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             d["story.kingdom"] = KingdomPrint();
             MapkeyDigest(d);   // story.map (#214)
+            RestdriftDigest(d);   // story.encounters, story.camp, story.compstories, info.vendors (thread "restdrift")
+            PackdeathDigest(d);   // story.dungeon (fourth review pass O2): stage, delve, boon, vendor slots after pack deaths
             var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
@@ -513,7 +520,10 @@ namespace KingmakerCoop
             CombatcheckDigestKeys(d);   // info.areas, info.party.<who>.bufft/buffc/stealth: report only (thread "combatcheck", #368, #324, #216)
             NpccheckDigestKeys(d);   // info.npcs.out/side: other units hidden or switched sides, report only (game data scan row 5)
             ZonecheckDigestKeys(d);   // info.zones.off: script zones switched off, report only (blueprint scan S4)
+            ObjcheckDigestKeys(d);   // info.objects.out/state, info.loot: broken objects, object states, containers, report only (weak-spot item 8)
+            RuleswatchDigestKeys(d);   // info.rules: the difficulty options, report only (weak-spot item 9)
             DialoghistDigestKeys(d);   // info.dialog.*: cues seen, answers chosen, report only (blueprint scan S5)
+            BuildcheckDigestKeys(d);   // info.party.<who>.build.*/temphp/nonlethal/cond/carry/weary, info.camp: report only (weak spots 6, 7, 14)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -1710,6 +1720,7 @@ namespace KingmakerCoop
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
                 _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
                 SrWaitForget();   // switch "srwait": effects held in the area before the load go
+                CastwaitForget();   // switch "castwait"
                 ScriptRealign();   // #429: run counts start again after a load; each scripted element is paired with the host's runs anew
 #if !COOP_STUBS
                 _localCutscenes.Clear(); _hostEndedAt.Clear();
@@ -1946,6 +1957,7 @@ namespace KingmakerCoop
             if (BuffparamsMessage(topic, v, fromPlayer)) return;   // #366
             if (HealthtrigMessage(topic, v, fromPlayer)) return;   // #386
             if (HostlistMessage(topic, v, fromPlayer)) return;   // thread "hostlist" (#388)
+            if (LoottrigMessage(topic, v, fromPlayer)) return;   // scene scan High risk: loot container scripts
             if (ScriptMessage(topic, v, fromPlayer)) return;   // thread "scriptroll" (#376, #387, #370)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (InspectMessage(topic, v, fromPlayer)) return;   // issue #384
@@ -1953,6 +1965,7 @@ namespace KingmakerCoop
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
+            if (AlignsyncMessage(topic, v, fromPlayer)) return;   // thread "alignsync"
             if (ScenesetsMessage(topic, v, fromPlayer)) return;   // thread "scenesets" (scan S1, S2, S11)
             if (PartyxpMessage(topic, v, fromPlayer)) return;   // #432
             if (StoryboxMessage(topic, v, fromPlayer)) return;   // issue #375
@@ -2546,6 +2559,29 @@ namespace KingmakerCoop
         readonly Firstclaim _exitClaim = new Firstclaim(8);   // n-edge A6/E6: host, the exit a joined player chose a moment ago
         readonly Exitbusy _exitBusy = new Exitbusy();          // n-edge E7: host, an exit held once while someone levels up or trades
 
+        float _hostExitHeldAt = -100f, _hostExitPassedAt = -100f;
+
+        /// <summary>
+        /// n-edge E7 for the host's own exit (fourth review pass O1): E7 held only a joined player's exit request, so the
+        /// host clicking an exit still closed another player's level-up or vendor window. Held once with the same rule
+        /// (click again within 20 s to leave anyway). One click makes one order per party member: the others of a held
+        /// click are cancelled too, and those of a passed click (or of an exit the host carries out for a joined player)
+        /// go through.
+        /// </summary>
+        bool HostExitHeld(UnitCommand cmd)
+        {
+            if (!(cmd is UnitAreaTransition) || Session.PlayerCount < 2) return false;
+            float now = Time.realtimeSinceStartup;
+            if (now - _hostExitHeldAt < 1f) return true;
+            if (now - _hostExitPassedAt < 1f) return false;
+            string held = _exitBusy.Refuse(Session.HostId, ExitOthers(), now);
+            if (held == null) { _hostExitPassedAt = now; return false; }
+            _hostExitHeldAt = now;
+            Log("Co-op: the host's exit held once: " + held);
+            LocalRefuseShow("exit-held", "Co-op: exit not taken yet: " + held, LocalRefusals.DefaultSeconds, false);
+            return true;
+        }
+
         /// <summary>n-edge E7: every player in the session with their activity code (the host's own from LocalActivity).</summary>
         List<KeyValuePair<int, KeyValuePair<string, string>>> ExitOthers()
         {
@@ -2563,7 +2599,13 @@ namespace KingmakerCoop
             if (transition == null) return false;
             AreaTransition exit = transition.AreaTransition;
             // A click makes one order per party member; ask once.
-            if (exit != null && Time.realtimeSinceStartup - _lastExitAsk > 2f)
+            if (exit != null && Time.realtimeSinceStartup - _lastExitAsk > 2f) AskExit(exit);
+            return true;
+        }
+
+        /// <summary>Client: ask the host to lead the party through this exit (a click on it, or the bot's "click-exit").</summary>
+        void AskExit(AreaTransition exit)
+        {
             {
                 _lastExitAsk = Time.realtimeSinceStartup;
                 var invariant = System.Globalization.CultureInfo.InvariantCulture;
@@ -2578,7 +2620,6 @@ namespace KingmakerCoop
                 Log("Exit to '" + v["name"] + "' clicked here; asking the host to lead the party there");
                 SendRequest("exit", "exit", "the exit to '" + v["name"] + "'", 20, v);   // #430 step 4: tracked
             }
-            return true;
         }
 
         void ApplyExitRequest(Dictionary<string, string> v, int fromPlayer)
@@ -2628,6 +2669,7 @@ namespace KingmakerCoop
                 Session.Refuse(fromPlayer, "exit not taken yet: " + heldFor, new Dictionary<string, string> { { "kind", "exit" } });
                 return;
             }
+            _hostExitPassedAt = Time.realtimeSinceStartup;   // the party's orders for this exit are not held again as the host's own
             string result = ConfirmExitNote(StartExit(best));
             if (result == null || !result.StartsWith("fail")) _exitClaim.Took(claimKey, Value(v, "name"), fromPlayer, Session.PlayerName(fromPlayer), Time.realtimeSinceStartup);
             FeedbackAnswerFailed(fromPlayer, "exit", result);
@@ -3001,13 +3043,20 @@ namespace KingmakerCoop
             { string botmid = BotmidAction(w, session); if (botmid != null) return botmid; }   // middle-chapter risk scenarios (docs/risks/COVERAGE.md)
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
+            { string loottrig = LoottrigBotAction(w, session); if (loottrig != null) return loottrig; }   // scene scan High risk
             { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
+            { string objcheck = ObjcheckBotAction(w, session); if (objcheck != null) return objcheck; }   // weak-spot item 8
+            { string ruleswatch = RuleswatchBotAction(w, session); if (ruleswatch != null) return ruleswatch; }   // weak-spot item 9
             { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
             { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
+            { string buildcheck = BuildcheckBotAction(w, session); if (buildcheck != null) return buildcheck; }   // weak spots 6, 7, 14: build-print
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
             { string bottiming = BotTimingAction(w, session); if (bottiming != null) return bottiming; }   // risk rows "timing": kill-pool
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
+            { string guardhost = GuardhostBotAction(w, session); if (guardhost != null) return guardhost; }   // scene scan row 4
+            { string spawnpick = SpawnpickBotAction(w, session); if (spawnpick != null) return spawnpick; }   // scene scan row 3
+            { string climb = ClimbBotAction(w, session); if (climb != null) return climb; }   // scene scan row 2 ("listteleport")
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
             { string botchecks = BotChecksAction(w, session); if (botchecks != null) return botchecks; }   // autocheck-kill, spot-hidden, spot-count, sees (src/Game/GameBridge.BotChecks.cs)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
@@ -3027,6 +3076,7 @@ namespace KingmakerCoop
             { string rolls = RollsBotAction(w, session); if (rolls != null) return rolls; }   // srhost, dispelhost, dialogcue counters
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
+            { string alignsync = AlignsyncBotAction(w, session); if (alignsync != null) return alignsync; }   // thread "alignsync"
             { string scenes = ScenesetsBotAction(w, session); if (scenes != null) return scenes; }   // thread "scenesets": scenes-print
 #if !COOP_STUBS
             { string levelcheck = LevelcheckBotAction(w, session); if (levelcheck != null) return levelcheck; }   // #430 step 3
@@ -3051,6 +3101,7 @@ namespace KingmakerCoop
             { string castfix = CastfixBotAction(w, session); if (castfix != null) return castfix; }   // thread "castfix" (#208)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
             { string fizzle = FizzleBotAction(w, session); if (fizzle != null) return fizzle; }   // thread "fizzle" (#324 item 3)
+            { string castwait = CastwaitBotAction(w, session); if (castwait != null) return castwait; }   // switch "castwait"
             { string combatcheck = CombatcheckBotAction(w, session); if (combatcheck != null) return combatcheck; }   // thread "combatcheck" (#368, #324, #216)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
             { string logfile = LogfileBotAction(w); if (logfile != null) return logfile; }   // thread "logfile" (#153)
@@ -3092,6 +3143,7 @@ namespace KingmakerCoop
             { string kingdomscreen = KingdomscreenBotAction(w, session); if (kingdomscreen != null) return kingdomscreen; }   // #268
             { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
             { string selltable = SelltableBotAction(w); if (selltable != null) return selltable; }
+            { string shop = BotshopAction(w); if (shop != null) return shop; }   // sell-mark, buyback, take-area
             { string kingdomview = KingdomviewBotAction(w, session); if (kingdomview != null) return kingdomview; }   // #269
 
             if (w[0] == "take-all")
@@ -3218,6 +3270,9 @@ namespace KingmakerCoop
             { string autobackup = BotAutobackupAction(w, session); if (autobackup != null) return autobackup; }   // switch "autobackup": backup-now, backup-restore, backup-list
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
             { string dungeon = DungeonkeepBotAction(w, session); if (dungeon != null) return dungeon; }   // COVERAGE row R9: dungeon-fingerprint, dungeon-deeper (src/Dungeonkeep.cs)
+            { string dualowner = DualownerBotAction(w, session); if (dualowner != null) return dualowner; }   // part "dualowner": twins-state, twins-link, twins-follow
+            { string packdeath = PackdeathBotAction(w, session); if (packdeath != null) return packdeath; }   // switch "packdeath": packdeath-stats, dungeon-state, dungeon-kill-pack (src/Packdeath.cs)
+            { string botesc = BotescAction(w); if (botesc != null) return botesc; }   // esc-close: the game's Esc menu closed (fixture builds)
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botcamo = BotcamoAction(w, session); if (botcamo != null) return botcamo; }   // camp-camo (read-only)
@@ -3238,6 +3293,7 @@ namespace KingmakerCoop
             { string journal = BotJournal(w); if (journal != null) return journal; }   // #547
             { string entities = BotEntities(w, session); if (entities != null) return entities; }   // entity table, step S1
             { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
+            { string rest = BotRestdrift(w, session); if (rest != null) return rest; }   // thread "restdrift"
             { string romance = BotRomance(w); if (romance != null) return romance; }   // risk #26
             { string alignshift = BotAlignShift(w, session); if (alignshift != null) return alignshift; }   // part "alignshift": align-shift
             { string botstory = BotStory(w); if (botstory != null) return botstory; }   // part "botstory": align-print, flags-print
@@ -3358,7 +3414,15 @@ namespace KingmakerCoop
                 var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
                 if (rules == null) return "fail: not on the world map";
                 var state = Kingmaker.Globalmap.GlobalMapRules.State;
-                var data = state.Locations.Values.FirstOrDefault(l => l != null && l.Blueprint != null && l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0);
+                Kingmaker.Globalmap.State.LocationData data = null;
+                if (w[1] == "any")
+                {
+                    // thread "catch up after time skips": the first location not revealed yet that has a map object (scenario map-catchup)
+                    foreach (Kingmaker.Globalmap.GlobalMapLocation l in rules.AllLocations)
+                        if (l != null && l.Blueprint != null && l.Data != null && !l.Data.IsRevealed && (int)l.Blueprint.Type != 4) { data = l.Data; break; }   // type 4: RevealLocation does nothing for it (IL)
+                    if (data == null) return "skip: every location with a map object is revealed already";
+                }
+                else data = state.Locations.Values.FirstOrDefault(l => l != null && l.Blueprint != null && l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0);
                 if (data == null) return "fail: no location named like '" + w[1] + "' (" + string.Join(", ", state.Locations.Keys.Where(new Func<Kingmaker.Globalmap.Blueprints.BlueprintLocation, bool>(CtLocationNotNull)).Select(new Func<Kingmaker.Globalmap.Blueprints.BlueprintLocation, string>(CtLocationBpName)).Take(15).ToArray()) + ")";
                 var target = rules.GetLocationObject(data.Blueprint);
                 if (target == null) return "fail: no map object for " + data.Blueprint.name;
@@ -3385,6 +3449,28 @@ namespace KingmakerCoop
                 int before = item.Count;
                 bool used = item.TryUseFromInventory(who, new Kingmaker.Utility.TargetWrapper(who));
                 return "ok: " + who.CharacterName + " used " + item.Blueprint.name + " (" + before + " before, returned " + used + ")" + (session.Mode == SessionMode.Client ? "; sent to the host" : "");
+            }
+            if (w[0] == "click-exit")
+            {
+                // Joined copy: what a click on an area exit does here (the request to the host, RelayExit), on the
+                // nearest usable exit, or the nearest whose name or destination contains the word. The host's answer
+                // (taken, or refused with a line) shows as on a real click: "refusals-new" counts the refusals.
+                if (session.Mode != SessionMode.Client) return "skip: the host's own click is the game's; click-exit is for a joined copy";
+                string part = w.Length > 1 ? string.Join(" ", w, 1, w.Length - 1) : "";
+                UnitEntityData main = game.Player.MainCharacter.Value;
+                if (main == null) return "fail: no main character";
+                AreaTransition best = null; float bestDistance = float.MaxValue;
+                foreach (AreaTransition exit in UnityEngine.Object.FindObjectsOfType<AreaTransition>())
+                {
+                    if (exit == null || !exit.isActiveAndEnabled || exit.MapObject == null || !exit.MapObject.IsInGame) continue;
+                    string name = exit.name + " " + (exit.AreaEnterPoint != null ? exit.AreaEnterPoint.name : "");
+                    if (part != "" && name.IndexOf(part, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    float d = Vector3.Distance(exit.transform.position, main.Position);
+                    if (d < bestDistance) { best = exit; bestDistance = d; }
+                }
+                if (best == null) return "fail: no usable exit" + (part != "" ? " named like '" + part + "'" : "") + " in this area";
+                AskExit(best);
+                return "ok: asked the host for the exit '" + best.name + "' to " + (best.AreaEnterPoint != null ? best.AreaEnterPoint.name : "?") + " (" + (int)bestDistance + " m away)";
             }
             if (w[0] == "leave-zone")
             {

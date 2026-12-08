@@ -48,6 +48,7 @@ back with `H backup-load <name>`.
 | `H fixture-set chapter <n>` | Chapter = Max(Chapter, n), as `SwitchChapter` | `Player.Chapter` (public int field) |
 | `H fixture-set day <n>` | clock forward to the start of game day n (never back); handlers run as for time passing, so deadlines react. Wait a few seconds before saving | `Game.AdvanceGameTime(TimeSpan)`, `Player.GameTime` |
 | `H fixture-set kingdom-day <n>` | kingdom day = n | `KingdomState.CurrentDay` (plain set) |
+| `H fixture-set kingdom-age <n>` | kingdom day = n and start day = game day - n, so the game's relation holds and days go on running as the clock moves (the build recipes use it after `kingdom-found` on a jumped clock; `kingdom-day` alone froze the kingdom's days there) | `KingdomState.StartDay`, `CurrentDay` |
 | `H fixture-set kingdom-sync-day` | kingdom day = game day - start day (the game's own relation, as the mod's repair uses it) | `KingdomState.StartDay` |
 | `H fixture-set flag <name> [v]` / `unflag <name>` | a story flag, default value 1 | `UnlockableFlagsManager.Unlock/SetFlagValue/Lock` |
 | `H fixture-set objective <name> give\|complete\|fail\|reset` | a quest objective | `QuestBook.GiveObjective/CompleteObjective/FailObjective/ResetObjective` |
@@ -143,8 +144,7 @@ with the needed objectives set. The event itself (the defence wave, the choice d
 conversation) is NOT started, because `fixture-save` refuses during a conversation, fight or cutscene; the scenario starts it.
 The prologue areas are loaded from a later save, so their story flags are the later save's.
 
-**Still not built:** `ch1-thornford`. The Akiros conversation (`Dialogue_Akiros`, cutscene `AkirosScene`) is referenced by no area
-or dump file, so the area it runs in is unknown (the encounter lives in a scene). Needs the scene data or one real save.
+**`ch1-thornford`** (recipe `build-ch1-thornford`): the scene tour (2026-12-08) puts Akiros Ismort in the area ThornRiverCamp (spawner `Spawners/AkirosIsmort`, scene `ThornRiverCamp_Mechanics`), so the recipe goes there with `goto-area ThornRiverCamp_Enter` after clearing the flag `OldCyclopsTombVisited`. Not yet run in the game.
 
 ## Late chapters and DLC campaigns (recipes added 2026-12-08)
 
@@ -185,8 +185,11 @@ counts (`expect-same`). Run `build-<tag>` once on the host test copy, then `chec
 | `build-epilogue` / `check-epilogue` | `# fixture: epilogue chapter 7` | preset `HouseAtTheEdgeOfTime_Enter_BackupPreset` | `CapitalSquare_LastScene` | the end: Nyrissa dealt with, the return to Golarion, the party on the capital square where the last scene plays |
 | `build-varnhold-lot` / `check-varnhold-lot` | `# fixture: varnhold-lot` | preset `VarnholdDLC2_Enter_Preset` | the preset's area | the Varnhold's Lot campaign (DLC) at its start: Varnhold, Maegar Varn and Cephal in the party |
 | `build-varnhold-lot-road` / `check-varnhold-lot-road` | `# fixture: varnhold-lot-road` | preset `Gunderson_RoadDunsward_Enter_Preset` | the preset's area | Varnhold's Lot: on the road to Dunsward (Gunderson), the campaign's first outdoor area |
+| `build-varnhold-lostlarn` / `check-varnhold-lostlarn` | `# fixture: varnhold-lostlarn` | preset `LostlarnKeep_Level1_Enter_Preset` | the preset's area | Varnhold's Lot: the first level of Lostlarn Keep (traps that teleport, portals, panels; for dlc2-lostlarn-traps) |
+| `build-wildcards-taldor` / `check-wildcards-taldor` | `# fixture: wildcards-taldor` | preset `TaldorTower_Enter_Preset` | the preset's area | Wildcards: the twins' quest area TaldorTower ("Sorrowflow"), level 5 pregen party, twins not in it (for twins-taldor-leave) |
 | `build-dlc3-hub` / `check-dlc3-hub` | `# fixture: dlc3-hub chapter 2` | early save, chapter 2, day 100 | `DungeonStartHub_Enter` | Beneath the Stolen Lands in the main campaign: the dungeon's hub reached, floors 1-4 open |
 | `build-dlc3-endless` / `check-dlc3-endless` | `# fixture: dlc3-endless` | preset `DungeonStartHub_Roguelike_Enter_Preset` | the preset's area | Beneath the Stolen Lands, the endless (rogue-like) mode at its start |
+| `build-dungeon-stage` / `check-dungeon-stage` | `# fixture: dungeon-stage` | preset `DungeonStartHub_Roguelike_Enter_Preset`, then the game's go-deeper action | stage 1 (area picked by the seed) | Beneath the Stolen Lands, the endless mode: the party in its first dungeon stage (for dungeon-deeper, dungeon-pack-loot, dungeon-shrine) |
 | `build-ch3-capital` / `check-ch3-capital` | `# fixture: ch3-capital chapter 3` | early save, chapter 3, day 500 | `CapitalSquare_EntranceFromGlobalMap` | the stone capital: the party on the capital square of a grown barony (for dlc-scene-capital) |
 | `build-ch2-goblin-shrines` / `check-ch2-goblin-shrines` | `# fixture: ch2-goblin-shrines chapter 2` | early save, chapter 2, day 150 | `GoblinShrines_Enter` | the goblin quest line: the party at the Goblin Shrines (Lamashtu's shrines), Nok-Nok not yet in the party (for dynscene-companion) |
 
@@ -195,3 +198,8 @@ enter point's area is the one the check names). Which flags and objectives the r
 **[guess]** from the chapter-start dialogs, the presets and the wiki (`docs/risks/fifth-pass/quests.tsv` in PR 707); each recipe
 header gives its source. None of it has run in the game. The DLC fixtures need the DLC on every copy (the Steam edition the
 owner plays includes them).
+
+
+### Day jumps come before the kingdom (2026-12-08)
+
+Every `build-*` recipe that moves the clock now does `fixture-set day N` BEFORE `kingdom-found` and sets the kingdom's day outright with `fixture-set kingdom-day N`. With a kingdom, the game runs each elapsed day through its daily update (and on the joined copy as well), and a bare kingdom falls (`KingdomIsDestroyed`) before the build can save; a hold on unrest or the Eternal Kingdom setting on the host did not cover the joined copy. [PC runs; not yet rerun with this order]

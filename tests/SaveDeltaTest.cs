@@ -16,10 +16,14 @@ static class SaveDeltaTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run() {
+        var carry = FeatureSwitches.Find(FeatureSwitches.SaveCarry); bool carryWas = carry.On;
+        carry.On = false;   // these flows check what happens without savecarry (SavecarryTest has it on)
+        try {
         foreach (Action step in new Action[] { Parser, Parts, () => Flow(12963), Rebuild, Fuzz, () => PartsFlow(12964), Wiring }) {
             try { step(); }
             catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         }
+        } finally { carry.On = carryWas; }
         Console.WriteLine(failed == 0 ? "SAVEDELTA PASSED" : "SAVEDELTA: " + failed + " FAILED");
         return failed;
     }

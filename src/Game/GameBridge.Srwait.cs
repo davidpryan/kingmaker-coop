@@ -4,6 +4,7 @@ using System.Reflection;
 using UnityEngine;
 #if !COOP_STUBS
 using Kingmaker;
+using Kingmaker.Blueprints;
 using Kingmaker.EntitySystem.Entities;
 #endif
 
@@ -52,19 +53,21 @@ namespace KingmakerCoop
         public static bool SrWaitHolds(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext context, Kingmaker.Utility.TargetWrapper target, Kingmaker.UnitLogic.Abilities.Components.Base.AbilityApplyEffect applyEffect)
         {
             if (_srWaitReplaying || context == null || target == null || applyEffect == null) return false;
+            if (CastwaitHolds(context, target, applyEffect)) return true;   // switch "castwait": the cast's verdict first (one prefix: Harmony here runs every prefix)
             GameBridge b = Main.Bridge;
             if (!SrWaitRole(b)) return false;
             UnitEntityData caster = context.MaybeCaster, unit = target.Unit;
             if (caster == null || unit == null || unit == caster) return false;
             var ability = context.AbilityBlueprint;
             if (ability != null && ability.StickyTouch != null) return false;   // the game makes no check for these
-            if (unit.Get<Kingmaker.UnitLogic.Parts.UnitPartSpellResistance>() == null) return false;   // no roll, never resisted
+            string dispelKey = DispelWaitKey(b, context, caster, unit);   // a dispel: the host's result is the "dispel" domain's, whatever the target's spell resistance
+            if (!SrWait.Holds(dispelKey != null, unit.Get<Kingmaker.UnitLogic.Parts.UnitPartSpellResistance>() != null, ability != null && ability.SpellResistance)) return false;   // fourth review pass O3: the host's target may have it already
             // The same subject as the rule's (GameBridge.Spellres.cs SrSubject: the context's caster, the target, rule.Ability = context.SourceAbility).
             var source = context.SourceAbility;
-            string subject = Spellres.Subject(b.HostId(caster), b.HostId(unit), source != null ? source.AssetGuid : null);
+            string subject = dispelKey ?? Spellres.Subject(b.HostId(caster), b.HostId(unit), source != null ? source.AssetGuid : null);
             if (subject == null) return false;
             _srWait.Limit = b.Session.LagAllowance(SrWait.MaxSeconds, 2, SrWait.MaxLimitSeconds);
-            bool ready = b.Session.DecideStore.Ready(Spellres.Domain, subject);
+            bool ready = SrWaitReady(b.Session.DecideStore, subject);
             var call = new SrWaitCall { Context = context, Target = target, Apply = applyEffect, Caster = caster.CharacterName, Victim = unit.CharacterName, Spell = source != null ? source.name : "?" };
             if (!_srWait.Defer(subject, ready, call, Time.realtimeSinceStartup)) return false;
             if (!_srWaitSaid)
@@ -75,6 +78,54 @@ namespace KingmakerCoop
             return true;
         }
 
+        const string DispelKeyPrefix = "dispel:";
+
+        /// <summary>
+        /// A spell that dispels (switch "dispelhost" on, "srwait" on): the key "dispel:caster>target>" of its wait, else null. The
+        /// buff the rule will pick is not known before it runs, so the host's result is found by the part before the buff
+        /// (SrWaitReady). [guess] ContextActionDispelMagic sits in the ability's AbilityEffectRunAction actions, possibly
+        /// inside a conditional; a spell that dispels in another way is not held (its own roll, as before).
+        /// </summary>
+        static string DispelWaitKey(GameBridge b, Kingmaker.UnitLogic.Abilities.AbilityExecutionContext context, UnitEntityData caster, UnitEntityData unit)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.DispelHost)) return null;
+            var source = context.SourceAbility;
+            if (source == null) return null;
+            bool dispels = false;
+            foreach (var run in source.GetComponents<Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction>())
+                if (run != null && run.Actions != null && TrapHasDispel(run.Actions.Actions, 0)) { dispels = true; break; }
+            if (!dispels) return null;
+            string c = b.HostId(caster), t = b.HostId(unit);
+            if (c == null || t == null) return null;
+            return DispelKeyPrefix + c + ">" + t + ">";
+        }
+
+        static bool TrapHasDispel(Kingmaker.ElementsSystem.GameAction[] actions, int depth)
+        {
+            if (actions == null || depth > 5) return false;
+            foreach (var a in actions)
+            {
+                if (a == null) continue;
+                if (a is Kingmaker.UnitLogic.Mechanics.Actions.ContextActionDispelMagic) return true;
+                foreach (var list in TrapNestedLists(a)) if (TrapHasDispel(list.Actions, depth + 1)) return true;
+            }
+            return false;
+        }
+
+        readonly List<string> _srWaitReadyDispels = new List<string>();
+
+        /// <summary>The host's result for a held effect: the spell resistance subject itself, or any dispel subject starting with the key.</summary>
+        static bool SrWaitReady(DecisionStore store, string subject)
+        {
+            if (!subject.StartsWith(DispelKeyPrefix, StringComparison.Ordinal)) return store.Ready(Spellres.Domain, subject);
+            GameBridge b = Main.Bridge;
+            if (b == null) return false;
+            store.ReadySubjects(Dispelres.Domain, b._srWaitReadyDispels);
+            string head = subject.Substring(DispelKeyPrefix.Length);
+            foreach (string s in b._srWaitReadyDispels) if (s.StartsWith(head, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
         /// <summary>Every frame: run the effects whose host result came or whose wait ran out; the session over: run them all here.</summary>
         void SrWaitTick()
         {
@@ -82,7 +133,7 @@ namespace KingmakerCoop
             if (!SrWaitRole(this)) { foreach (SrWait.Entry e in _srWait.TakeAll(false)) SrWaitRun(e); return; }
             if (Game.Instance == null || Game.Instance.IsPaused) return;   // the wait stands still (SrWait.PauseGap)
             DecisionStore store = Session.DecideStore;
-            foreach (SrWait.Entry e in _srWait.Due(s => store.Ready(Spellres.Domain, s), Time.realtimeSinceStartup)) SrWaitRun(e);
+            foreach (SrWait.Entry e in _srWait.Due(s => SrWaitReady(store, s), Time.realtimeSinceStartup)) SrWaitRun(e);
         }
 
         void SrWaitRun(SrWait.Entry e)

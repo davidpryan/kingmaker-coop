@@ -1,0 +1,36 @@
+# Scenario: dungeon-shrine (Beneath the Stolen Lands; docs/research/dungeon-dlc-systems.md section 1) - a stage's altar
+#   (BlueprintDungeonShrine, a skill check) gives every party character one random party buff when the check passes.
+#   The roll and the random branch must be the host's: a joined player uses the altar with their own character, and every
+#   copy must end with the same buffs on the party and the altar used up.
+# fixture: dungeon-stage
+# features: hostlists, scriptrolls, clickhost
+# Needs: the DLC on every test copy and the save "Coop fixture dungeon-stage" in the HOST test copy's save folder,
+#   standing within 40 m of an unused altar ("dungeon_altar_..._procedural"; "H objects 40" lists them). Without the
+#   fixture SKIPPED; with no altar near, "pick" fails (move the party there and save the fixture again). Two to four
+#   copies (C* runs on every joined copy). Changes buffs and the altar: the "always" line loads the fixture again.
+#   Not part of "all".
+# Never run in the game (written 2026-12-08 against the fake game).
+# Passing: every step PASS. After the use: each member's buff count (members 0 and 1) is the same on every copy (compare the names in the result by eye) (a failed
+#   check gives none on every copy: also a pass), the objects list agrees, and the state check is in step.
+H pick mine 0
+H pick other 1|any not-main
+H assign {mine} C
+wait 3
+H objects 40
+C* objects 40
+C pick {mine} altar
+wait 15
+retry 120 C* expect-with-host
+expect-instep 90
+H buffs {mine}
+C* buffs {mine}
+expect-same has 2
+H buffs {other}
+C* buffs {other}
+expect-same has 2
+H objects 40
+C* objects 40
+expect-same within 4
+always H assign {mine} {mine.owner}
+always H fixture-load dungeon-stage
+always wait 45

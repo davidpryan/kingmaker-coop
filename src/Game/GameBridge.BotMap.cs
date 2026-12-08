@@ -62,6 +62,11 @@ namespace KingmakerCoop
     //   camp-end                 host: end a camp as the camp window's close does (BotCloseCamp: IRestCampUIHandler.
     //                            HandleCloseRestCamp, then Game.StopMode(Rest) if still on); "ok" when none is open (safe
     //                            as an always line). RestController.Stop() alone left Rest mode and the window on (PC 2026-12-08)
+    //   camp-leave               host, staged for "retry" (and safe as "always retry"): ok once the game is out of Rest
+    //                            mode. Camp screen (phase Manage): BotCloseCamp (the window's close); still on it
+    //                            10 s later: camp-go. Phase Camp: camp-continue. Sleep and the rest: wait. So a scenario
+    //                            that camped leaves the next one outside the camp (PC 2026-12-08: camp-ask left the host
+    //                            in mode Rest, and cutscene, lootwin and held-switch could not start)
     //   camp-jobs [over]         any copy: who has which camp job, guard watch, spell slots left, UseSpells, phase;
     //                            "jobs <print>" and "slots <n>" for expect-same. "over": fail while a camp is open;
     //                            on the host it also presses camp-continue once, 8 s after camp-go, if still in phase Camp
@@ -99,7 +104,7 @@ namespace KingmakerCoop
             switch (w[0])
             {
                 case "to-map": case "map-road": case "map-enter": case "map-ready": case "camp-area": case "camp-start":
-                case "camp-go": case "camp-continue": case "camp-end": case "camp-jobs": case "camp-chance": break;
+                case "camp-go": case "camp-continue": case "camp-end": case "camp-leave": case "camp-jobs": case "camp-chance": break;
                 default: return null;
             }
 #if COOP_STUBS
@@ -120,6 +125,7 @@ namespace KingmakerCoop
                 case "camp-go": return BotmapCampGo(w);
                 case "camp-continue": return BotmapCampContinue(w);
                 case "camp-end": return BotmapCampEnd();
+                case "camp-leave": return BotmapCampLeave();
                 default: return BotmapCampChance(w);
             }
 #endif
@@ -495,6 +501,39 @@ namespace KingmakerCoop
         }
 
         static void BotCloseCampWindow(Kingmaker.PubSubSystem.IRestCampUIHandler h) { h.HandleCloseRestCamp(); }
+
+        static float _botmapLeaveStopAt = -1f;        // realtime of camp-leave's close on the camp screen
+
+        string BotmapCampLeave()
+        {
+            Game game = Game.Instance;
+            if (!game.IsModeActive(GameModeType.Rest))
+            {
+                bool had = _botmapLeaveStopAt > 0f; _botmapLeaveStopAt = -1f;
+                _botmapContinued = false; _botmapCampGoAt = -1f; _botmapFirePending = false;
+                return "ok: no camp open" + (had ? " (left it)" : "");
+            }
+            RestController rest = game.RestController;
+            if (rest == null) return "fail: in Rest mode without a rest controller";
+            RestPhase phase = rest.CurrentPhase;
+            if (phase == RestPhase.Manage)
+            {
+                if (_botmapLeaveStopAt < 0f)
+                {
+                    _botmapLeaveStopAt = Time.realtimeSinceStartup;
+                    string closed = BotCloseCamp();   // as the window's close: RestController.Stop() alone kept Rest mode on
+                    return game.IsModeActive(GameModeType.Rest) ? "fail: on the way: " + closed : "ok: " + closed;
+                }
+                if (Time.realtimeSinceStartup - _botmapLeaveStopAt < 10f) return "fail: on the way: the camp screen is still open";
+                return "fail: on the way: the camp screen stayed open after Stop, so the camp goes on (" + BotmapCampGo(new[] { "camp-go" }) + ")";
+            }
+            if (phase == RestPhase.Camp)
+            {
+                if (_botmapContinued) return "fail: on the way: rest asked for, still in phase Camp";
+                return "fail: on the way: " + BotmapCampContinue(new[] { "camp-continue", _botmapCampHours.ToString("R", CultureInfo.InvariantCulture) });
+            }
+            return "fail: on the way: the camp is in phase " + phase;
+        }
 
         string BotmapCampChance(string[] w)
         {

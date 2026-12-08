@@ -9,10 +9,26 @@ static class LoadlimitTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[loadlimit] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rule(); Keep(); FileText(); Sessions(12990); Hang(12991); }
+        try { Rule(); PerPlayer(); Keep(); FileText(); Sessions(12990); Hang(12991); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "LOADLIMIT PASSED" : "LOADLIMIT: " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>C5 (docs/risks/n-player-edge-cases.md): a wait on one player follows that player's loads (and this
+    /// copy's own), not the slowest player's at the table.</summary>
+    static void PerPlayer()
+    {
+        var l = new Loadlimit();
+        l.NotePeer(30, 2); l.NotePeer(600, 4);
+        Check(l.Scale(300) == 1200, "the table-wide limit follows the slowest player (" + l.Scale(300) + ")");
+        Check(l.ScaleFor(300, 2) == 300, "C5: player 2 (30 s loads) keeps the fixed limit, not player 4's 1200 s (" + l.ScaleFor(300, 2) + ")");
+        Check(l.ScaleFor(300, 4) == 1200, "C5: player 4 (600 s loads) gets twice their own load (" + l.ScaleFor(300, 4) + ")");
+        Check(l.ScaleFor(300, 7) == 300, "C5: a player with no number yet: the fixed limit");
+        l.NoteOwn(200);
+        Check(l.ScaleFor(300, 2) == 400, "C5: this copy's own loads still count for each player (" + l.ScaleFor(300, 2) + ")");
+        l.Enabled = () => false;
+        Check(l.ScaleFor(300, 4) == 300, "C5: switch off: the fixed limit for each player too");
     }
 
     static void Rule()
@@ -91,7 +107,7 @@ static class LoadlimitTest {
         // Next load: the client goes silent in a loading screen for longer than the old fixed 300 s.
         cg.InGame = false; Fast(1, host, c);
         HostOnly(host, 350);
-        Check(host.PlayerCount == 2, "a player whose last load took 200 s is still waited for after 350 s of silence while loading (limit " + host.Loads.Scale(host.PlayerLostLoadingSeconds) + " s)");
+        Check(host.PlayerCount == 2, "a player whose last load took 200 s is still waited for after 350 s of silence while loading (limit " + host.Loads.ScaleFor(host.PlayerLostLoadingSeconds, c.LocalId) + " s)");
         HostOnly(host, 60);
         Check(host.PlayerCount == 1, "and dropped once twice their last load (400 s) has passed");
 
@@ -117,8 +133,8 @@ static class LoadlimitTest {
         host.StartHost(port, "Hosty");
         c.Join("127.0.0.1", port, "Alice");
         Until(() => c.Welcomed && host.PlayerCount == 2, 10, host, c); Fast(1, host, c);
-        host.Loads.NotePeer(927);
-        double limit = host.Loads.Scale(host.PlayerLostLoadingSeconds);
+        host.Loads.NotePeer(927, c.LocalId);
+        double limit = host.Loads.ScaleFor(host.PlayerLostLoadingSeconds, c.LocalId);
         Check(limit == Loadlimit.Ceiling, "after a 927 s load the limit for a loading player is the ceiling (" + limit + " s)");
         cg.InGame = false; Fast(1, host, c);
         HostOnly(host, Loadlimit.Ceiling - 100);

@@ -1,4 +1,5 @@
 # Scenario: build-ch4-armag-tomb - BUILDS the fixture "ch4-armag-tomb"; tests nothing. The Twice-Born Warlord: the party at the entrance of Armag's tomb.
+# 2026-12-08 PC run: entering ArmagsTomb completes Obj01_FindTomb by itself, so the fixture holds it as completed.
 #   Writes the save "Coop fixture ch4-armag-tomb" in the HOST test copy's save folder; scenarios ask for it with "# fixture: ch4-armag-tomb chapter 4"
 #   (tests/scenarios/check-ch4-armag-tomb.txt checks it on every copy).
 # synthetic: from the early save: kingdom founded by the shortcut, chapter 4, game day 860, then the lines below.
@@ -10,15 +11,17 @@
 # Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
 H backup-save beforebuild
 wait 15
+H fixture-set day 860
+wait 10
+# the day jump comes BEFORE the kingdom exists: with a kingdom the game runs every elapsed day through its daily update and a bare kingdom falls (PC runs 2026-12-08); the kingdom day is then set outright
 retry 60 H kingdom-found
 wait 30
 expect-instep 90
 H kingdom-setup
 wait 20
 H fixture-set chapter 4
-H fixture-set day 860
 wait 10
-H fixture-set kingdom-sync-day
+H fixture-set kingdom-age 860
 H fixture-set objective ReachTheBattlefield complete
 H fixture-set objective Obj00_VisitCapital give
 H fixture-set objective Obj00_VisitCapital complete
@@ -26,9 +29,14 @@ H fixture-set objective Obj01_FindTomb give
 H goto-area ArmagsTomb_Enter
 wait 5
 retry 120 C expect-with-host
+wait 8
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+# an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 expect-instep 90
 H fixture-state
-H fixture-check chapter 4 area ArmagsTomb kingdom yes quest TwiceBornWarlord started objective Obj01_FindTomb started dlc none
+H fixture-check chapter 4 area ArmagsTomb kingdom yes quest TwiceBornWarlord started objective Obj01_FindTomb completed dlc none
 retry 30 H fixture-save ch4-armag-tomb
 wait 25
 H fixture-list

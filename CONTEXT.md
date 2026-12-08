@@ -13,8 +13,9 @@ Keep this page under about 200 lines and true; change it in the same commit as w
   corrected towards the host's snapshots, story keys and decisions; when story state differs it loads the host's save.
 - Transport: Steam lobby + P2P (real), TCP on localhost/LAN (tests, and the bot's copies on one machine).
   Both are reliable and ordered; `LagTransport` simulates delay, jitter, per-packet loss (as resend stalls) and upload
-  speed, by numbers or a profile name (`good-wifi`, `bad-link`) in `autotest/lag.txt`; `NetprofileTest` runs the flows under each.
-- Behaviour is cut into 153 **feature switches** (87 plain, 66 former opt-ins, 20 that must match on both copies; list in
+  speed, by numbers or a profile name (`good-wifi`, `bad-link`; `four-home` for 3-4 players: one 1.2 MB/s upload shared
+  by all links, the second joiner at 250 KB/s) in `autotest/lag.txt`; `NetprofileTest` runs the flows under each.
+- Behaviour is cut into 179 **feature switches** (95 plain, 84 former opt-ins of which 2 are off by default, 28 that must match on every copy; list in
   `docs/generated/features.md`). The former opt-ins are on by default since 2026-12-06 (owner's call; a failing one is
   switched off in the copy's `switches.txt`).
 - Tested three ways: the game-free suite against a fake game (6934 checks in 176 suites on 2026-12-08), mutation twins and a
@@ -36,6 +37,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | Inside one big file | `python3 tools/outline.py <file> [word ...]`, then `sed -n 'a,bp'` | the whole file (`Session.cs` is 12.6k lines, `GameBridge.cs` 4.5k, `Main.cs` 3.4k) |
 | Observed vs guessed vs unknown, with dates | `NOTES.md` (grep a word; read a section) | the whole file every session |
 | Rules for helper agents | `docs/agent-briefing.md` | |
+| What past sync bugs teach, and the checklist for a sync PR | `docs/sync-lessons.md` | |
 | Designs (owner-approved steps) | `docs/design/*.md` | |
 | Deep research (randomness, scripted actions, state hash) | `docs/research/*.md` | |
 | Which game content kinds the mod may not handle, ranked (game data scan) | `docs/risks/game-data-scan.md` | `docs/risks/game-data-types.md` (generated, 1,800 rows) |
@@ -100,6 +102,8 @@ owner's machine (the PC or the Mac), not in the cloud.
   file goes into `EXCLUDED` in `tools/test-files.sh`.
 - No field, auto-property or uncaptured lambda of GameBridge/Main/Hooks may name a feature-only game type (coretypes).
 - Never hand-merge `hooks/hooks-*.txt`: regenerate. `tools/hook-inventory/inventory.txt` is not committed (gitignored). `docs/generated/*` is not committed.
+- Every game-message topic is declared in `src/Topicdrift.cs` (or a `TopicPart` beside its feature) with how drift is
+  caught: a state-check key, a resend (`src/Backstop.cs`), a reason, or a known gap (`docs/sync-lessons.md`).
 - Harmony here runs every other prefix and all postfixes even when one prefix returns false.
 - Nothing private in the public repo: no names, Steam names, home paths, save names, game files. Private state goes in
   `local/` (ignored).

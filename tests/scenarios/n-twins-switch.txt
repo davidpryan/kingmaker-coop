@@ -1,0 +1,42 @@
+# Scenario: n-twins-switch - tables of 3-4 copies: the Wildcards twins' switch (switch "dualowner", see twins-switch) with
+#   the body played by the second joined player (C2), not "player 2". C1 plays another character the whole time.
+# players: 3
+# features: dualowner
+# Needs: a table of 3 copies (autotest/table.txt "size 3"), the Wildcards DLC on every copy, any save out of combat with
+#   at most five in the party and at least two members besides the twins. IT CHANGES THE PARTY: the always lines load
+#   the backup. Never run in the game (written 2026-12-08).
+# Passing: every step PASS. After C2 orders the switch, Kanerah is the active sister on every copy and C2's (owner-is on
+#   the host, owners-expect mine on C2); C1's character is still C1's; the host's party death-switch is not exercised here
+#   (the game's own switch when the active sister falls runs through the same hook: twins-death is the idea, not written).
+H backup-save ntwins
+wait 15
+H twins-link
+wait 20
+expect-instep 120
+# a party of six put Kalikke in the reserve on the PC run (2026-12-08): twins-link now makes room; she must be in the party
+retry 60 C* party-has Kalikke
+H twins-state expect-active Kalikke
+C* twins-state expect-active Kalikke
+H pick p1 1|2|any not-main
+H assign {p1} C1
+H pick twin Kalikke
+H assign {twin} C2
+wait 3
+H owner-is {p1} C1
+H owner-is Kalikke C2
+C* ability-add Kalikke SwitchTo_Kanerah_Ability
+H ability-add Kalikke SwitchTo_Kanerah_Ability
+C2 ability-use Kalikke SwitchTo_Kanerah_Ability at self
+retry 30 H twins-state expect-active Kanerah
+retry 30 C* twins-state expect-active Kanerah
+H twins-follow
+H owner-is Kanerah C2
+retry 10 C2 owners-expect Kanerah mine
+H owner-is {p1} C1
+expect-instep 60
+always H assign {p1} {p1.owner}
+always H ability-add Kalikke SwitchTo_Kanerah_Ability off
+always C* ability-add Kalikke SwitchTo_Kanerah_Ability off
+always H assign {twin} {twin.owner}
+always H backup-load ntwins
+always wait 45

@@ -63,6 +63,21 @@ namespace KingmakerCoop
         /// <summary>Real seconds every held effect waited in total, and the longest wait that ended with the result.</summary>
         public double HeldSeconds, LongestSeconds;
 
+        /// <summary>
+        /// Whether an effect is one to hold at all (fourth review pass O3). Before, only a target with spell resistance on
+        /// this copy was held; a target the host had given spell resistance (a buff) that this copy did not have yet got
+        /// the effect at once, and the host's "resisted" came a round trip later, only counted as late. Now an effect of a
+        /// spell that allows spell resistance waits too: the host sends every check, one with no roll as NoRoll, so the
+        /// wait ends after one round trip whatever the host found. A dispel is always held (its own domain).
+        /// </summary>
+        public static bool Holds(bool dispel, bool targetHasSrHere, bool spellAllowsSr)
+        {
+#if COOP_MUT
+            if (Mut.On("srwait_only_sr_here")) return dispel || targetHasSrHere;   // twin: the old rule, a target without spell resistance here is never held
+#endif
+            return dispel || targetHasSrHere || spellAllowsSr;
+        }
+
         /// <summary>The effects waiting now.</summary>
         public int Waiting { get { return _q.Count; } }
 
