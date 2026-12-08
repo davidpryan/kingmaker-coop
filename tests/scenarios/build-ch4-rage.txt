@@ -16,6 +16,11 @@ wait 15
 H fixture-state
 H goto-area BrevoyBorderlandsOutdoor_Enter
 retry 120 C expect-with-host
+wait 8
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+# an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 wait 20
 H pool-state FirstBrevoyGroup
 H pool-state BarbarianGateDefenders
