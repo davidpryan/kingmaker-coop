@@ -1,0 +1,60 @@
+# Scenario: ch2-taxes-alignment (risk walkthrough-early item 17) - options hidden behind alignment (Problem with Taxes, the Letter from
+#   Brevoy's projects, neutral-only choices): the host is Neutral Good, the joined copy's own main character is forced to another
+#   alignment ("alignment-set", this copy only), and a conversation or event is opened on the host: both copies must list the same
+#   cue and the same options, and the same pending kingdom events. If the joined copy computes the options from its own alignment
+#   they differ, and this scenario fails there.
+# fixture: ch2-kingdom chapter 2
+# features: kingdom, dlgdecide, clock
+# Needs: the fixture of ch2-kingdom-day ("Coop fixture ch2-kingdom"), a conversation or event card with alignment-dependent options
+#   reachable: the scenario opens the nearest conversation ("H talk") and then the kingdom's events ("kingdom-event list tax" names the
+#   Problem with Taxes event if the game has it; "kingdom-event start tax" starts it). Without the fixture SKIPPED. Both copies joined.
+#   IT CHANGES THE STORY STATE (a conversation, an event): "always" lines put the alignment back, close the screens and load the
+#   fixture again. Not part of "all". Never run in the game (written 2026-12-07); "alignment-set" is new and not yet built.
+# Passing: every step PASS; both copies print the alignment each is set to (they differ on purpose); the cue and the active events line
+#   are the same on both copies; both in step.
+H alignment-print
+C alignment-print
+H backup-save beforetaxes
+wait 15
+C alignment-set ChaoticEvil
+C alignment-print
+H alignment-print
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H need talker {hosts}
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+H kingdom-advisors
+wait 5
+H kingdom-event list tax
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-event start tax
+wait 3
+H kingdom-state
+C kingdom-state
+expect-same events
+H kingdom-day 1
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same day
+expect-same events
+always H kingdom-leave if-open
+always C alignment-set restore
+always H end-dialog
+always H close-trade
+always C close-trade
+always H assign {mine} {mine.owner}
+wait 30
+expect-instep 90
+always H fixture-load ch2-kingdom
+always wait 45
