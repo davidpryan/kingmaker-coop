@@ -1,0 +1,26 @@
+# Scenario: build-ch4-rage - BUILDS a fixture, tests nothing: from the "ch4-synth" fixture (build-ch4.txt) it takes the
+#   party to the Hour of Rage battlefield (area BrevoyBorderlandsOutdoor, enter point BrevoyBorderlandsOutdoor_Enter) and
+#   writes the save "Coop fixture ch4-rage" in the HOST test copy's save folder. hour-of-rage-late.txt asks for it with
+#   "# fixture: ch4-rage chapter 4".
+# fixture: ch4-synth chapter 4
+# synthetic: chapter 4 state from build-ch4 (day 560 [guess]); no quest of the Hour of Rage was given, no flag set; only the
+#   area's own load scripts ran (its ActivateTriggers spawn the groups). The fixture is STATE ONLY plus a place
+#   (docs/fixtures/BUILDING.md): a difference seen only on it must be checked against a real save before it is called a
+#   co-op bug. The area's names are from the game data dump (areas.jsonl), not from a run.
+# Needs: the "ch4-synth" fixture (run build-ch4 first); run it alone. Run it on a TEST copy only (never the real install).
+#   The fixture is never committed (saves are git-ignored). Never run in the game (written 2026-12-08).
+# Passing: every step PASS; the pool-state lines name members of the allied and enemy groups (SKIP-free) and the last
+#   line lists the fixture.
+H backup-save beforerage
+wait 15
+H fixture-state
+H goto-area BrevoyBorderlandsOutdoor_Enter
+retry 120 C expect-with-host
+wait 20
+H pool-state FirstBrevoyGroup
+H pool-state BarbarianGateDefenders
+retry 30 H fixture-save ch4-rage
+wait 25
+H fixture-list
+always retry 120 H backup-load beforerage
+always wait 45

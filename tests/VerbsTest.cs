@@ -12,7 +12,8 @@ static class VerbsTest
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[verbs] " + what); if (!ok) failed++; }
 
-    public static int Run()
+    public static int Run() { return NoHold.Around(RunWithoutHold); }   // switch "rejoinhold" off: the away gate looks at the path after a hold (tests/RejoinholdTest.cs; alone it failed with the hold on)
+    static int RunWithoutHold()
     {
         failed = 0;
         bool gateWas = FeatureSwitches.On(FeatureSwitches.VerbGate), tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable);

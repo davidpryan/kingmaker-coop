@@ -167,10 +167,13 @@ namespace KingmakerCoop
             catch (Exception ex) { _logBundleBusy = false; _logBundle = "Could not save the logs: " + ex.Message; }   // #393: never in the player's way
         }
 
-        void SaveLogsStart(string about)
+        /// <summary>
+        /// The files of "Save my logs" (name in the zip -> file), game logs first: the game's Unity log and own logs, Unity
+        /// Mod Manager's log, this mod's logs of the last three days, difference and other reports, then recordings.
+        /// Main thread (paths only; nothing is read). Also the playtest report's bundle (GameBridge.Playreport.cs).
+        /// </summary>
+        List<KeyValuePair<string, string>> LogSources(string logs, out string recordingNotes)
         {
-            string logs = LeaveModFolder != null ? Path.Combine(LeaveModFolder, "logs") : LogFolder;
-            if (logs == null) { _logBundle = "Could not save the logs: the mod's folder is not known"; return; }
             var sources = new List<KeyValuePair<string, string>>();   // name in the zip -> file
             Action<string, string> add = (prefix, file) =>
             {
@@ -224,7 +227,16 @@ namespace KingmakerCoop
             RecoverAddDiffReports(logs, add);
             AutonomyAddReports(logs, add);
             PrecheckAddReports(logs, add);
-            string recordingNotes = BlackboxAddReports(logs, add);
+            recordingNotes = BlackboxAddReports(logs, add);
+            return sources;
+        }
+
+        void SaveLogsStart(string about)
+        {
+            string logs = LeaveModFolder != null ? Path.Combine(LeaveModFolder, "logs") : LogFolder;
+            if (logs == null) { _logBundle = "Could not save the logs: the mod's folder is not known"; return; }
+            string recordingNotes;
+            List<KeyValuePair<string, string>> sources = LogSources(logs, out recordingNotes);
 
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             string target = Path.Combine(logs, "coop-logs-" + stamp + ".zip");

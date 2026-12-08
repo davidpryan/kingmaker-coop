@@ -13,6 +13,7 @@
 # Needs: the early save is enough (both copies joined; a party of two or more: the second character is given to the
 #   joined player and back at the end).
 # Not part of "all": the camp window opens and the night passes on the host.
+# This scenario gives no items and names no blueprint; the rations blueprint for the other camp scenarios is RestItem (see camp-meal).
 # Passing: every step PASS. Read in the result: the host's "camp-jobs" while the camp is open names each character's
 #   job(s), guard watch and spell slots, with its owner; the client's at the same time shows what player 2 knows (its
 #   own copy's old camp state) and its camp-note names the member and its job(s) from the host's "camp.roles" line. After the camp the client has loaded the host's save, so

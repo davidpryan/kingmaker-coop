@@ -3,6 +3,9 @@
 #   joined copy's end of the buff must still be the host's afterwards, whether or not the cutscene ran on the joined copy.
 #   Joins buffends (the host's end overrides a shortened one on the joined copy) with cutscene (a scene the host plays).
 # features: buffends, refusals
+# Cutscene: Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game. TartukCutscene (guid 97e428a7...) is one
+#   CommandDelay of 5 s, no unit, no lock, no parameter: all-safe commands, playable in any area, so the buff is checked
+#   against a 5 s scene on the host. (Candidate with a lock: WereratLeader, 2 s; SendTwoLoggers, 4 s, lock of type Time.)
 # Needs: the early save or any save outside combat in an area in the normal mode; both copies joined. If the area has no
 #   playable cutscene, play-cutscene answers "skip:" and the buff steps still run. Never run in the game: written without a
 #   Mac build; the numbers (90 s, 60 s) are copied from buffends and are the first thing to check.
@@ -15,7 +18,7 @@ H buff {victim} EntangleBuff 20
 wait 5
 retry 20 C buff-left {victim} Entangle 90
 H list-cutscenes
-H play-cutscene pick
+H play-cutscene TartukCutscene
 wait 2
 C buff-end {victim} Entangle 20
 retry 90 H cutscene-state none

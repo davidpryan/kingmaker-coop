@@ -1,0 +1,73 @@
+# Scenario: kingdom-table - the kingdom with four players (N-player goal; the host runs the kingdom screen, everyone
+#   else watches, PR 700's rule): while the host works events, advisors and 21 kingdom days in the screen, each of the
+#   three joined copies stays in the area, loads no save, and has its own tries refused (skip a day, re-choose an
+#   advisor, start a task). After the host leaves the screen every joined copy loads the host's save at most once and
+#   ends with the whole kingdom the host has, part by part (`kingdom-full`, src/Kingdomdeep.cs).
+# players: 4
+# features: kingdomhold, hostwindows, kingdom, kingdomdeep
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line), any save outside combat, in an area in the normal mode. No fixture: `H kingdom-found` and `H kingdom-setup`
+#   (whose last step puts the party's world-map place at the capital so kingdom days pass). Event names are the game's
+#   blueprint names (bp dump 2026-12-08). IT CHANGES THE STORY STATE FOR GOOD: test copies only; the "always" lines go
+#   back with `H backup-load kingdomtable`. Not part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP; three answers per C* line; "kingdom-loads at-most 0" on all three while the host is
+#   in the screen, at most 1 after; every expect-same agrees on C1, C2 and C3.
+H backup-save kingdomtable
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-full
+C* kingdom-full
+expect-same kfull
+C* kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-event start Bandits
+H kingdom-assign Bandits
+H kingdom-event start Feast
+C1 kingdom-poke day
+C2 kingdom-poke advisor
+C3 kingdom-poke start
+H kingdom-day 1
+H kingdom-roll Bandits
+H kingdom-days 20
+C* kingdom-try claim
+C* refusals-shown 1
+C* kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 120
+C* kingdom-loads at-most 1
+H kingdom-full
+C* kingdom-full
+expect-same day
+expect-same econ
+expect-same stats
+expect-same seats
+expect-same events
+expect-same tasks
+expect-same finished
+expect-same regions
+expect-same buffs
+expect-same history
+expect-same decks
+expect-same timeline
+expect-same artisans
+expect-same kfull
+H kingdom-days 10
+wait 30
+expect-instep 120
+H kingdom-full
+C* kingdom-full
+expect-same day
+expect-same stats
+expect-same events
+expect-same decks
+expect-same history
+always H backup-load kingdomtable
+always wait 60
