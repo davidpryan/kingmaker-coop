@@ -45,6 +45,12 @@ static class UnitlistTest {
         Check(h.HostTick(0.6, new[] { "a", "b" }, "Ford", 3) != null, "another player joined: sent at once");
         Check(h.HostTick(1.2, new[] { "a", "b" }, "Ford", 3) != null && h.Sent == 5, "the interval passed: sent again (" + h.Sent + " in all)");
         Check(h.HostTick(1.3, new string[0], "Ford", 3)["ids"] == "", "an empty list is sent too (everyone stood up)");
+        {   // N players: one leaves and another joins between two ticks, so the count stays the same
+            var n = new HostUnitList(1.0);
+            n.HostTick(0, new[] { "a" }, "Oleg", 3, 2);
+            Check(n.HostTick(0.1, new[] { "a" }, "Oleg", 3, 2) == null, "N players: same count, nobody new: not sent within the interval");
+            Check(n.HostTick(0.2, new[] { "a" }, "Oleg", 3, 3) != null, "N players: a leave and a join between two ticks (same count) is a join: sent at once");
+        }
     }
 
     static void Client()
