@@ -16,6 +16,9 @@ namespace KingmakerCoop
     /// - A speaker who is away (Esc menu, kingdom screens, loading, another area) or gone for <see cref="AwaySeconds"/>
     ///   hands it to the first present player (the host if present) by itself, so the party is never stuck; a speaker who is not present at the start is
     ///   not chosen, and a conversation a script starts right after another keeps its speaker (<see cref="ChainSeconds"/>).
+    /// - A speaker the host took over from gets the role back when present again before any answer was picked since
+    ///   (n-edge D4), and a player who arrives during a conversation (with "seats", the speaker rejoining under the
+    ///   same id) is told who answers once present (n-edge B7).
     /// Keyed by player id, which the switch "seats" makes stable per person (design section 2.2).
     /// Off (switch off): today's rule, whoever clicks first (thread "dlgcross").
     /// </summary>
@@ -39,7 +42,7 @@ namespace KingmakerCoop
         /// <summary>A conversation with no party initiator that begins this soon after the last one ended keeps its speaker (a script chain).</summary>
         public const double ChainSeconds = 2;
 
-        public const string WhyStarted = "started it", WhyChained = "answers on: the next conversation followed by itself", WhyHanded = "was handed it", WhyAway = "took over: the speaker was away", WhyGone = "took over: the speaker left";
+        public const string WhyStarted = "started it", WhyChained = "answers on: the next conversation followed by itself", WhyHanded = "was handed it", WhyAway = "took over: the speaker was away", WhyGone = "took over: the speaker left", WhyBack = "is back: no answer was picked meanwhile";
 
         public enum Verdict
         {
@@ -69,6 +72,9 @@ namespace KingmakerCoop
         int _lastSpeaker = -1;
         double _lastEndAt = -1000;
         readonly Dictionary<int, Pick> _suggested = new Dictionary<int, Pick>();   // this line: player -> answer (+ character)
+        int _takenFrom = -1;   // n-edge D4: the speaker the host took over from, until a real answer runs or the role moves on
+        int _arrivalsSeen = -1;
+        readonly HashSet<int> _toTell = new HashSet<int>();   // n-edge B7: arrived during this conversation, not told yet
 
         /// <summary>The player who answers now, or -1 while no conversation is open.</summary>
         public int Speaker { get { return _speaker; } }
@@ -84,6 +90,12 @@ namespace KingmakerCoop
         public int Overflows { get; private set; }
         public int Handovers { get; private set; }
         public int Takeovers { get; private set; }
+        public int GiveBacks { get; private set; }
+        public int Retells { get; private set; }
+        /// <summary>The speaker the host took over from (-1 none, or an answer was picked since).</summary>
+        public int TakenFrom { get { return _takenFrom; } }
+        /// <summary>The session's arrival count last passed to <see cref="Arrived"/> (-1 never).</summary>
+        public int ArrivalsSeen { get { return _arrivalsSeen; } }
 
         /// <summary>
         /// The speaker for a conversation: the controller of its initiator when the initiator is a party member
@@ -114,6 +126,7 @@ namespace KingmakerCoop
             _cue = "";
             _awaySince = -1;
             _suggested.Clear();
+            _takenFrom = -1; _toTell.Clear();
             LastWhy = chained ? WhyChained : WhyStarted;
             return _speaker;
         }
@@ -122,7 +135,7 @@ namespace KingmakerCoop
         public void End(double now = -1000)
         {
             _lastSpeaker = now > -1000 ? _speaker : -1; _lastEndAt = now;
-            _speaker = -1; _dialog = ""; _cue = ""; _awaySince = -1; _suggested.Clear(); LastWhy = "";
+            _speaker = -1; _dialog = ""; _cue = ""; _awaySince = -1; _suggested.Clear(); LastWhy = ""; _takenFrom = -1; _toTell.Clear();
         }
 
         /// <summary>The conversation moved to another line: the suggestions of the last one are forgotten.</summary>
@@ -158,6 +171,7 @@ namespace KingmakerCoop
             if (Mut.On("dlgspeaker_anyone_runs")) { Runs++; return Verdict.Run; }
             if (Mut.On("dlgspeaker_system_suggests") && Open && player != _speaker) { Suggestions++; return Verdict.Suggest; }
 #endif
+            if (Open && !systemAnswer && player == _speaker) _takenFrom = -1;   // D4: a real answer was picked: the take-over stands
             if (!Open || systemAnswer || player == _speaker) { Runs++; return Verdict.Run; }
             Suggestions++;
             return Verdict.Suggest;
@@ -210,6 +224,7 @@ namespace KingmakerCoop
             if (to == _speaker) return null;
             _speaker = to;
             _awaySince = -1;
+            _takenFrom = -1;
             LastWhy = WhyHanded;
             Handovers++;
             return null;
@@ -249,11 +264,56 @@ namespace KingmakerCoop
         bool TakeOver(int to, string why)
         {
             if (to == _speaker) return false;   // nobody else present: keep waiting
+            _takenFrom = _speaker;   // n-edge D4: remembered to give it back
             _speaker = to;
             _awaySince = -1;
             LastWhy = why;
             Takeovers++;
             return true;
+        }
+
+        /// <summary>
+        /// Host, each tick after <see cref="Tick"/> (n-edge D4): the speaker the host took over from is present again
+        /// (takenFromPresent) and no real answer ran since: the role goes back to them. True when the speaker changed.
+        /// </summary>
+        public bool GiveBack(bool takenFromPresent)
+        {
+#if COOP_MUT
+            if (Mut.On("dlgspeaker_never_gives_back")) return false;
+#endif
+            if (!Open || _takenFrom < 0 || !takenFromPresent || _takenFrom == _speaker) return false;
+            _speaker = _takenFrom;
+            _takenFrom = -1;
+            _awaySince = -1;
+            LastWhy = WhyBack;
+            GiveBacks++;
+            return true;
+        }
+
+        /// <summary>
+        /// Host (n-edge B7): the session's arrival count, and its players in the order they arrived (the newest last).
+        /// Players who arrived since the last call while a conversation is open are to be told who answers
+        /// (<see cref="RetellDue"/>); with "seats" that includes the speaker reconnecting under the same id.
+        /// </summary>
+        public void Arrived(int arrivals, IList<int> playersInJoinOrder)
+        {
+            int fresh = _arrivalsSeen < 0 ? 0 : arrivals - _arrivalsSeen;
+            _arrivalsSeen = arrivals;
+            if (!Open || fresh <= 0 || playersInJoinOrder == null) return;
+            for (int i = playersInJoinOrder.Count - 1; i >= 0 && fresh > 0; i--, fresh--) _toTell.Add(playersInJoinOrder[i]);
+        }
+
+        /// <summary>Host (n-edge B7): true when a player who arrived during this conversation is present now (tell everyone again, once).</summary>
+        public bool RetellDue(Func<int, bool> present)
+        {
+#if COOP_MUT
+            if (Mut.On("dlgspeaker_newcomer_untold")) return false;
+#endif
+            if (!Open || _toTell.Count == 0) return false;
+            bool due = false;
+            foreach (int p in new List<int>(_toTell)) if (present == null || present(p)) { _toTell.Remove(p); due = true; }
+            if (due) Retells++;
+            return due;
         }
 
         // ------------------------------------------------------------ lines and messages
@@ -300,7 +360,7 @@ namespace KingmakerCoop
         {
             return "speaker " + (Open ? _speaker.ToString(System.Globalization.CultureInfo.InvariantCulture) + " (" + LastWhy + ")" : "none")
                 + ", runs " + Runs + ", suggestions " + Suggestions + " (" + _suggested.Count + " at this line, repeats " + Repeats + (Overflows > 0 ? ", over the cap " + Overflows : "") + ")"
-                + ", hand-overs " + Handovers + ", take-overs " + Takeovers;
+                + ", hand-overs " + Handovers + ", take-overs " + Takeovers + ", given back " + GiveBacks + ", re-told " + Retells;
         }
     }
 
