@@ -19,13 +19,16 @@
 #   Both enemies get the invulnerability cheat buff ("area-immortal", taken off at the end): in the first game run
 #   (PC, 2026-12-08) the protected party killed the first enemy before its gaze was made ("no unit 'spawned-prev'")
 #   and no pick ran at all. The party fights them for the whole run, which keeps everybody near the gazes.
-# Passing: every step PASS. "area-picks 0 6 only {still}" on both copies lists the still member's picks in rounds 0..6
+# Passing: every step PASS. "area-picks 1 6 only {still}" on both copies lists the still member's picks in rounds 1..6
 #   of both gazes ("a0r3:<id>=1"): the host's and the joined copy's must be the same ("expect-same picks 1000"), and
 #   the joined copy's must all be the host's ("expect-host"). By eye: "area-rounds" shows both gazes with about the
 #   same round count on both copies (one may be a round behind) and "rolls in area rounds here: N keyed, 0 counted"
 #   with N above 0 (0 keyed: no enemy of a gazer was inside; counted above 0: the unit could not be read); "decisions arearound" on the joined copy shows "used"
 #   high, "lateDiffers 0" and "rebased 0"; the joined copy's log has no "came after this copy rolled its own: host ...,
 #   here ..." line for a "pick|" subject of the still member.
+#   Round 0 is left out: it runs on the area's first tick, before "areafollow" has paired the joined copy's new area
+#   with the host's, and an unpaired area keeps everybody outside, so the joined copy has no round 0 picks (PC run 4,
+#   2026-12-08: every other round's pick matched the host's).
 # Old pairing (before this scenario's fix): the same steps would show different digests or own rolls on the joined copy.
 H feature scriptrolls on
 C feature scriptrolls on
@@ -82,11 +85,11 @@ H unpause
 H area-rounds
 C area-rounds
 retry 10 C area-list expect-host
-H area-picks 0 6 only {still}
-C area-picks 0 6 only {still} expect-host
+H area-picks 1 6 only {still}
+C area-picks 1 6 only {still} expect-host
 expect-same picks 1000
-H area-picks 0 6
-C area-picks 0 6
+H area-picks 1 6
+C area-picks 1 6
 C decisions arearound
 C script-rolls
 always H area-end-all

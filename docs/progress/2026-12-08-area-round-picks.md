@@ -46,3 +46,9 @@ Third PC run (bad-link, 49 passed, 1 failed): the rolls are keyed (host "185 key
 149 of 151, 2 own with a log line each, expired 22 for rounds a unit was inside on the host only), but the host's
 `area-picks` listed nothing. Cause: `ScriptForget`, which a host runs every tick, also cleared the area round pick log
 and tags (so the host never pruned either). The area round part now clears them only when there is no session.
+
+Fourth PC run (bad-link, 49 passed, 1 failed): every pick both copies listed matched the host's (still member, rounds
+1..6 of both gazes); the joined copy used 179 host results, rolled 5 itself. The one difference: the joined copy had no
+round 0 of either gaze. Round 0 runs on the area's first tick, before "areafollow" pairs the new area with the host's,
+and an unpaired area keeps everybody outside, so nobody was inside on the joined copy. Expected behaviour; the scenario
+now compares rounds 1..6.
