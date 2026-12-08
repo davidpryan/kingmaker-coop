@@ -382,6 +382,25 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   zone switched off on the host only showed in the joined copy's `info.zones.off` note and went when switched back.
   Still unknown for barks and for cues skipped by a fast answer.
 
+## Learned from the game's code on 2026-12-08: when a kingdom day can pass, and what it changes (IL read with Mono.Cecil; compiled against, not run)
+
+- Observed (IL, 2.1.7b): `KingdomTimelineManager.CanAdvanceTime()` needs the party's world-map place
+  (`GlobalMapState.PartyLocation`, i.e. `PartyPosition.Location`) to equal a claimed region's `Settlement.Location`.
+  It is not "any world-map place": the PC's `throne-witnessed` run (12 skips, 2026-12-08) stood in the starting mansion.
+  `KingdomStarter.FoundKingdom` claims `KingdomRoot.BlueprintRegionCapital`; `RegionState(BlueprintRegion)` builds the
+  prebuilt settlement with `Location = SettlementGlobalmapLocations.FirstOrDefault()`. `GlobalMapTeleport.RunAction`
+  off the map sets only `Player.GlobalMap.PartyPosition`.
+- Observed (IL): `UpdateTimelineOneDay` removes kingdom buffs whose `EndsOnDay` came, runs `SettlementState.Update` and
+  `Artisan.Update` for every region, may start claim and upgrade projects, then BP, unrest mitigation, advisors'
+  auto-assign, ignored events failing, `RollRandomEvents` (decks), rank-up events, and trims `FinishedEvents`.
+  `KingdomEventHistoryEntry.SolvedInDays` is written only on resolution; `TriggeredOn` only in `KingdomEvent.Start`.
+- Derived: a joined copy patched in place (`KingdomPatch`, plain values only) kept expired buffs, old decks, a shorter
+  event and timeline history and stale artisans until the host's next save; nothing compared them. Switch
+  `kingdomdeep` puts them in `story.kingdom`: buffs that ran out, decks and timeline history are copied in place (a
+  plain day loads no save); event history, artisans, alignment, advisors on offer and free buildings ("deep") load the
+  host's save for that copy. Guessed: "deep" changes at about the moments an event starts or ends, so few extra loads
+  come of it (an artisan's production end day is left out because a help project moves it daily). To check in the game: `kingdom-long`, `kingdom-table` (save loads per block).
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
