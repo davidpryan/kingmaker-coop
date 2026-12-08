@@ -1000,7 +1000,7 @@ namespace KingmakerCoop
             if (!_loadsRead && LoadTimesFile != null) { _loadsRead = true; ReadLoadTimes(); }   // #397: the load times kept from earlier sessions
             try { SleepTick(dt); } catch (Exception) { }   // #391: first, so a loss found in this frame knows the copy was away
             try { SoloBackupTick(dt); } catch (Exception ex) { _soloLoadTarget = null; _soloSaving = false; _game.Log("Co-op: solo backup step failed: " + ex.Message); }
-            try { AutobackupTick(dt); } catch (Exception ex) { _abSaving = null; _abRestoreName = null; _game.Log("Co-op: backup step failed: " + ex.Message); }
+            try { AutobackupTick(dt); } catch (Exception ex) { AutobackupFailed(ex); }
             try { RescueTick(dt); } catch (Exception ex) { _rescuePending = false; _rescueSaving = false; _game.Log("Co-op: rescue save step failed: " + ex.Message); }   // #24: offline too
             try { HoldTick(); } catch (Exception ex) { _game.Log("Co-op: rejoin hold step failed: " + ex.Message); HoldEnd(false, null); }   // switch "rejoinhold": offline too
             if (_storePrep != null) StoreFinish();   // design stage 5: the host's save stored on the worker
