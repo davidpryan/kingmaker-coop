@@ -147,6 +147,7 @@ namespace KingmakerCoop
 
         void HealthtrigRun(Healthtrig.Fired f)
         {
+            if (Healthtrig.IsItem(f.Kind)) { ItemtrigRun(f); return; }   // game data scan row 11 (GameBridge.Itemtrig.cs)
             _healthtrigReceived++;
             string key = Healthtrig.Key(f);
             if (!Main.HostDecidesOutcomes) { _healthtrigLast = "not run (this copy deals its own damage): " + Healthtrig.Describe(f); return; }   // its own handlers fire here

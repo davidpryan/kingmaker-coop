@@ -48,6 +48,10 @@ namespace KingmakerCoop
     //   cutscene-stop [all]           stops the cutscene the bot started on this copy (all: every foreground one, as
     //                                 the game's own "stop_cutscenes" cheat does) and clears a lock left behind with
     //                                 Game.CheatResetCutsceneLock. For "always" lines; never fails.
+    //   cutscene-steps [synced|reset] part "scenestep": what following the host's cutscene steps did on this copy
+    //                                 (matched, held, skipped, host values used, let go, steps heard and sent); "synced"
+    //                                 is a check for "retry" on a joined copy: ok once a cutscene here was matched to the
+    //                                 host's and took a step at the host's word with none let go (Scenestep.BotAnswer); "reset" clears the counters.
     //   cutscene-catchup on|off|done  (#364) switches CutsceneCatchUp on this copy (off by default; for one round, with
     //                                 "always ... off"); "done" is a check for "retry": ok once a catch-up since "on"
     //                                 found the host's finished cutscene still playing here, fail if it ran and found
@@ -126,6 +130,7 @@ namespace KingmakerCoop
                 case "cutscene-last": { string last = _botsceneMemory.Last(Time.realtimeSinceStartup); return last == null ? "skip: no foreground cutscene started here or announced by the host yet" : "ok: " + last; }
                 case "cutscene-stop": return BotsceneStop(w);
                 case "cutscene-catchup": return BotsceneCatchUp(w);
+                case "cutscene-steps": return ScenestepBot(w);   // part "scenestep"
                 case "list-dialogs": return BotsceneListDialogs(w);
                 case "book-start": return BotsceneBookStart(w, session);
                 case "book-state": return BotsceneBookState();

@@ -1,0 +1,59 @@
+# Scenario: kingdom-auto - advisors resolve events on their own (the kingdom AI's day, `KingdomAIRunner.PlayOneDay`, what
+#   the game runs when the player lets time pass with advisors appointed; risk #27: results are rolled at the finish).
+#   The host starts three events, lets the kingdom AI play ten days itself (assign, start, roll and resolve without the
+#   player), and both copies must show the same stats, unrest, finished events and the same event history (roll, DC,
+#   margin per event). Player 2 stays in the area and must roll nothing.
+# features: kingdomhold, hostwindows, kingdom
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup`. IT CHANGES THE STORY STATE FOR GOOD: test copies only; the "always" lines
+#   go back with `H backup-load kingdomauto`. Not part of "all". Never run in the game (written 2026-12-07; compiled
+#   against the game's 2.1.7b libraries). A SKIP is the kingdom setup's limit, not a sync bug.
+# Passing: every step PASS or SKIP; expect-same stats, unrest, bp, day, finished, events, history agree after expect-instep.
+H backup-save kingdomauto
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-event start any
+wait 2
+H kingdom-event start any
+wait 2
+H kingdom-event start Plague
+wait 2
+H kingdom-auto
+H kingdom-day 1
+H kingdom-auto
+H kingdom-day 1
+H kingdom-auto
+H kingdom-day 1
+H kingdom-auto
+H kingdom-days 7
+H kingdom-auto
+wait 5
+H kingdom-stats
+H kingdom-history
+C kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-stats
+C kingdom-stats
+expect-same stats
+expect-same unrest
+expect-same bp
+expect-same day
+expect-same finished
+expect-same events
+H kingdom-history
+C kingdom-history
+expect-same history
+always H backup-load kingdomauto
+always wait 45
