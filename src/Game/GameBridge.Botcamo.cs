@@ -19,9 +19,15 @@ namespace KingmakerCoop
     //                  role; the console UI's RestRoleCamouflageVm names StatType 42 = SkillStealth) with each one's Stealth
     //                  value, the last RestController.Status.BuildingCheck (stat, DC, roll, passed) and ConcealmentBonusPercent,
     //                  WasBuilding / BuildingSuccess / BuildingCriticalFail, SpecialBlendIntoTheNight, and each special-role
-    //                  member's CampingSpecialAbility (the Amiri / Valerie style camp abilities). RestController.Status is
+    //                  member's CampingSpecialAbility (the Amiri / Valerie style camp abilities), then "party" with every
+    //                  party member's Stealth (the same on all copies at any time). RestController.Status is
     //                  null while no camp has run on this copy ("status none"). Words for "expect-same camo".
     //                  Nothing is changed, no dice are rolled.
+    //                  The builder and special lists come from CampingState, which is the host's alone until the
+    //                  camp's save: a player sets camp jobs only in the camp screen, which opens on the host, and every
+    //                  camp's end hands the host's save to the others (AfterRestStop). The bot's camp-role sets them on the
+    //                  host before a camp, so a joined copy shows its old lists until then (seen on the PC 2026-12-08:
+    //                  host "builders Valerie:stealth-15", client "builders none" before the camp). Compare them after.
     // Game members (IL, 2026-12-08, not run): CampingState.Builders / IsBuilder(unit, RestStatus) / IsSpecial,
     // RestController.Status (public field), RestStatus.BuildingCheck (RuleSkillCheck: StatType, DC, RollResult, IsPassed,
     // StatValue), ConcealmentBonusPercent, SpecialBlendIntoTheNight, WasBuilding, BuildingSuccess, BuildingCriticalFail,
@@ -51,10 +57,11 @@ namespace KingmakerCoop
             if (camping == null) return "fail: no camping state";
             RestStatus status = game.RestController != null ? game.RestController.Status : null;
             var inv = CultureInfo.InvariantCulture;
-            var builders = new List<string>(); var special = new List<string>();
+            var builders = new List<string>(); var special = new List<string>(); var party = new List<string>();
             foreach (UnitEntityData unit in game.Player.Party)
             {
                 if (unit == null) continue;
+                party.Add(BotcamoWord(unit.CharacterName) + ":stealth" + unit.Stats.SkillStealth.ModifiedValue.ToString(inv));
                 if (camping.IsBuilder(unit, null)) builders.Add(BotcamoWord(unit.CharacterName) + ":stealth" + unit.Stats.SkillStealth.ModifiedValue.ToString(inv));
                 if (camping.IsSpecial(unit, null))
                 {
@@ -63,7 +70,8 @@ namespace KingmakerCoop
                 }
             }
             string text = "camo builders " + (builders.Count == 0 ? "none" : string.Join(",", builders.ToArray()))
-                + " special " + (special.Count == 0 ? "none" : string.Join(",", special.ToArray()));
+                + " special " + (special.Count == 0 ? "none" : string.Join(",", special.ToArray()))
+                + " party " + (party.Count == 0 ? "none" : string.Join(",", party.ToArray()));
             if (status == null) text += " status none";
             else
             {

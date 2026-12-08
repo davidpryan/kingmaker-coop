@@ -2,14 +2,18 @@
 #   a script takes out of the game while player 2's character is attacking it. The unit must vanish on both copies and
 #   player 2's order must end, not chase a ghost.
 # features: onesided, refusals
-# Needs: any save in an area in the normal mode, no fight, both bots running. The unit is the game's test enemy; "mid-vanish"
+# Needs: any save in an area in the normal mode, no fight, both bots running. The unit is the real Zorek (BlueprintUnit
+#   67066a794f93cd240b112f3bb5bdb0c1, spawned by guid as an enemy). Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game. No unit or area named
+#   Guardian of the Bloom is in the dump (Bloom names: BloomInfused spiders and monsters, EverbloomFlower 11f655df...). The
+#   party is protected for the spawn. "mid-vanish"
 #   sets IsInGame false on the host the way the HideUnit script action does.
 # Passing: every step PASS. After the vanish both copies count 0 living units (mid-state n 0), the state check is in step
 #   (no one-sided unit counted), and the client's attack order did not stay open. A "show" at the end brings it back for the cleanup.
 H pick mine 0|any
 H assign {mine} C
 H pick hosts 2|any owned H
-H spawn enemy near {mine} dist 8 enemy
+H protect all
+H spawn 67066a794f93cd240b112f3bb5bdb0c1 near {mine} dist 8 enemy
 wait 4
 H unpause
 wait 1

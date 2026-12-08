@@ -1,5 +1,6 @@
 # Scenario: field-cave-go - the way out of field-cave: the host loads the Old Sycamore (kobolds and mites).
-# Needs: a save outside combat. The area's internal name is a guess until a run in the game has printed it: the
+# Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game: OldSycamoreOutdoor_Enter.
+# Needs: a save outside combat. The area's internal name was a guess; the list has OldSycamoreOutdoor (BlueprintArea 1640083b...) with the enter point OldSycamoreOutdoor_Enter (b11641db...), the outdoor part where the hostile animals are (the dungeon levels are OldSycamoreDungeon_FirstLevel / _SecondLevel). It is what the old 'first' rule took (shortest area name). The
 #   "goto-area list" step prints every enter point (with its area) that has Sycamore, Kobold or Mite in its name, and
 #   the goto-area line tries the alternatives in order and, among several matches, takes the area with the
 #   shortest name ("first"). When nothing matches it answers "skip: no area enter point named like ..." ("try")
@@ -14,7 +15,7 @@
 #   area asked for), "protect all" reports every party member protected, on both copies after the state check.
 H where
 H goto-area list Sycamore|Kobold|Mite
-H goto-area OldSycamore|Sycamore first try
+H goto-area OldSycamoreOutdoor_Enter|OldSycamore|Sycamore first try
 wait 5
 retry 120 C expect-with-host
 H expect-travel-save

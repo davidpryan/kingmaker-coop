@@ -16,9 +16,9 @@ namespace KingmakerCoop
     public static class Hostturns
     {
         /// <summary>Host -> client: the session ends; the next save is the hand-over (values: see EndValues).</summary>
-        public const string EndTopic = "turns.end";
+        public const string EndTopic = "hostturns.end";   // audit 2026-12-08 A3: was "turns.end", the same name as the turn-based end of turn (GameBridge.Turns.cs)
         /// <summary>Client -> host: what was done with the handed-over save ("file": the kept file name, "" none; "why").</summary>
-        public const string KeptTopic = "turns.kept";
+        public const string KeptTopic = "hostturns.kept";
         /// <summary>The start of every kept file's name. Not the received file's name, nor the pattern the mod's clean-up of
         /// its own "Coop sync" saves accepts (CoopSaveRules), so neither ever replaces or removes a kept save.</summary>
         public const string FilePrefix = "Coop handed over ";

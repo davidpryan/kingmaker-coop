@@ -25,6 +25,10 @@ namespace KingmakerCoop
     /// ends when every player it waits for is back and in the game, when someone unpauses (their choice stands), or when
     /// the time runs out. A player who comes back into a loading screen hands the pause to the loading pause ("lanes")
     /// instead of an unpause. Not started in a cutscene or conversation, nor out of combat unless asked for.
+    /// A link that dies silently (Steam: the host would notice only after PlayerLostSeconds) starts the same wait in a
+    /// fight after <see cref="SilenceSeconds"/> of silence, without dropping the player; a word from them ends it, and a
+    /// rejoin that replaces a silent connection the silence had not covered starts it too. A player's own pause during
+    /// the wait takes the pause over (the end of the wait leaves it), and a new drop after an unpause pauses again.
     /// The host's own short stall needs nothing new: the session clock moves at most 1 s a frame, so no player is dropped
     /// for the host's own frozen frames, and a joined copy waits HostLostSeconds before it counts the host as gone.
     /// </summary>
@@ -34,6 +38,8 @@ namespace KingmakerCoop
         public const double HoldSeconds = 20;
         /// <summary>Host: the longest pause for a player who dropped in combat.</summary>
         public const double HostPauseSeconds = 20;
+        /// <summary>Host, in a fight: silence from a player after which the drop wait starts without dropping them (review M7).</summary>
+        public const double SilenceSeconds = 5;
         /// <summary>Joined copy, in the hold: the seconds after the drop at which the reconnects are tried; then every TryEverySeconds.</summary>
         public static readonly double[] TryTimes = { 0.5, 1.5, 3, 5, 8 };
         public const double TryEverySeconds = 4;

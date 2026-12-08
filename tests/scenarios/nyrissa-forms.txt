@@ -1,0 +1,72 @@
+# Scenario: nyrissa-forms (coverage audit, 'Nyrissa fight (summons, form flags)': her fight blueprints spawn on both copies)
+#   Each boss unit is spawned by its real blueprint name (from the game's blueprint list) away from the party, cut to 30 hit points so the
+#   party ends it fast, fights briefly, and is killed; both copies must hold the unit (spawn-check), agree on its state, and stay in step.
+#   No new hook is needed: the unit is made by the host's bot spawn (as spawn-fight does), so this checks that each form's
+#   blueprint spawns on the joined copy under the host's id, whatever its brain is (the brains are in BlueprintBrain: C61_NyrissaBrain, C71_NyrissaBrain, FinalDungeon_NyrissaBrain).
+#   What is NOT tested: the story script that swaps one form for the next, and the dialogue contest; those need the late fixture
+#   (PR 642's recipes) and a script hook.
+# fixture: nyrissa-synth chapter 7
+# Needs: the fixture "Coop fixture nyrissa-synth" (build it with `scenarios: build-nyrissa`, PR 642); without it the scenario is SKIPPED. Both bots running,
+#   party out of combat. A blueprint name the game does not know makes that spawn answer "skip: ..." and the part is SKIPPED, not failed.
+#   WRITTEN, NOT RUN in the game.
+# Passing: every step PASS or SKIP; "ids-expect-same 1" after each spawn; expect-instep after each kill.
+H pick mine 0
+H protect all
+H unpause
+wait 2
+H spawn C71_Nyrissa near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+H spawn C71_NyrissaProjection near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+H spawn AbandonedKeepNyrissa near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+H spawn CR14_NyrissasWyvernTreantDestructive near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+H spawn CR14_NyrissasSmilodonQuickling near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+always H cleanup
