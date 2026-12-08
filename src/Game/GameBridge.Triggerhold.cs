@@ -33,7 +33,7 @@ namespace KingmakerCoop
         int _holdCount, _holdTimedOut;
 
         /// <summary>Names of the RandomActions in an action tree (Conditional branches and RandomAction branches walked).</summary>
-        static void CollectPickNames(ActionList list, HashSet<string> into, int depth)
+        void CollectPickNames(ActionList list, HashSet<string> into, int depth)
         {
             if (list == null || list.Actions == null || depth > 6) return;
             foreach (GameAction a in list.Actions)
@@ -41,7 +41,7 @@ namespace KingmakerCoop
                 var random = a as RandomAction;
                 if (random != null)
                 {
-                    into.Add(Scriptroll.Key(ElementName(random), Scriptroll.Pick));
+                    into.Add(Scriptroll.KeyIn(ElementName(random), Scriptroll.Pick, AreaId));   // the subject ScriptSiteFor uses outside area rounds
                     if (random.Actions != null) foreach (ActionAndWeight w in random.Actions) CollectPickNames(w.Action, into, depth + 1);
                     continue;
                 }

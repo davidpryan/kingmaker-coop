@@ -1,0 +1,29 @@
+# Scenario: drop-hold-load - player 2's connection closes while the host's save is on its way to them or being loaded
+#   (an area change or a resync). With "rejoinhold" the client holds through the transfer or its loading screen,
+#   pauses as soon as it is in the game, reconnects, and ends in step with the host (a save is sent again only if the
+#   areas differ).
+# features: rejoinhold, pauseload
+# Needs: the test copies' save in Oleg's Trading Post as join-handoff-rejoin (no fight going on). Both copies' test
+#   bots running. When the drop lands depends on how long the host's save takes: early, it cuts the transfer
+#   ("The transfer was cut" in the client's window); late, it comes during or after the load. Each is a case.
+# Passing: every step PASS. The client is back within the hold (rejoinhold-expect resumed, after up to 60 s for a
+#   load); the state check is in step; the client's move is accepted. Saves loaded are not checked: a load is the
+#   point here. NEVER RUN IN THE GAME.
+H pick mine 0
+H assign {mine} C
+wait 3
+expect-instep 30
+H rejoinhold-mark
+C rejoinhold-mark
+H handoff
+wait 4
+C soak-drop
+retry 60 C rejoinhold-expect resumed
+C rejoinhold
+wait 20
+expect-instep 60
+C move {mine} 2 0
+wait 5
+expect-instep 30
+always H unpause
+always H assign {mine} {mine.owner}

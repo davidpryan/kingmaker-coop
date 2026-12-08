@@ -94,6 +94,11 @@ static class ClickhostTest
         Check(Clickhost.Key("mo:x", Clickhost.Route.Host) == "local:mo:x" && Clickhost.Key("mo:x", Clickhost.Route.HostTriggers) != Clickhost.Key("mo:x", Clickhost.Route.Host),
             "the wait key is the rolling path's for a whole use, its own for triggers");
         Check(Clickhost.HostMayRunTriggers("LootComponent") && !Clickhost.HostMayRunTriggers("StandardDevice"), "the host raises triggers alone only for a loot container");
+        Check(Clickhost.HostRefusesUser(false, true, "Amiri") == null, "a living, conscious user: the host runs the use");
+        Check(Clickhost.HostRefusesUser(true, false, "Amiri") != null && Clickhost.HostRefusesUser(true, false, "Amiri").Contains("dead")
+            && Clickhost.HostRefusesUser(true, true, null).Contains("dead"), "a user dead on the host: not run (the asker's copy has not seen the death yet)");
+        Check(Clickhost.HostRefusesUser(false, false, "Amiri") != null && Clickhost.HostRefusesUser(false, false, "Amiri").Contains("unconscious"),
+            "a user unconscious on the host: not run");
         Check(Clickhost.Topic == "local.interact" && Verbs.Find(Clickhost.Topic) != null && Verbs.UnitIn(Verbs.Find(Clickhost.Topic), all) == "u-amiri",
             "the request is the existing use-an-object verb, so the host's gate checks the user");
         Check(Clickhost.SayClient(Clickhost.Route.Host, "Lever", "Amiri").Contains("host") && Clickhost.SayClient(Clickhost.Route.Refuse, "Lever", "Amiri").Contains("another player")
@@ -129,6 +134,8 @@ static class ClickhostTest
         int trig = local.IndexOf("Clickhost.ModeOf(v) == Clickhost.ModeTriggers", StringComparison.Ordinal), can = local.IndexOf("if (!c.CanInteract())", StringComparison.Ordinal),
             owner = local.IndexOf("Session.OwnerOf(user.UniqueId) != fromPlayer", StringComparison.Ordinal);
         Check(owner > 0 && trig > owner && can > trig, "the host checks the owner before a triggers request, and a triggers request never runs the whole use");
+        int fit = local.IndexOf("Clickhost.HostRefusesUser(user.Descriptor.State.IsDead, user.Descriptor.State.IsConscious", StringComparison.Ordinal);
+        Check(fit > owner && fit < trig, "the host refuses a use (whole or triggers) by a character dead or unconscious in its game, before either runs");
         Check(part.Contains("SendRequest(\"local.interact\"") && part.Contains("return false;") && part.Contains("EventBus.RaiseEvent<IInteractionHandler>"),
             "the game part sends the tracked request, skips the use here, and the host raises the interaction event");
         Check(main.Contains("Safely(\"InstallClickhostHooks\"") && main.Contains("\"TryInteract\"") && main.Contains("\"OnClick\"")
