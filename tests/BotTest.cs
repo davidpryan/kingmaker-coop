@@ -18,6 +18,10 @@ static class BotTest
         // #325: result files are cleaned of player names; forget those learned by earlier suites (players named "H" and
         // "C" there would turn the scripts' role letters into aliases in these files)
         LogScrub.Reset();
+        // audit 2026-12-08 T8: autotest/slow.txt stretches waits and limits for a slow table
+        Check(TestBot.ParseSlow("1.5") == 1.5f && TestBot.ParseSlow("slow: 2\n") == 2f && TestBot.ParseSlow("") == 1f && TestBot.ParseSlow(null) == 1f
+            && TestBot.ParseSlow("0.5") == 1f && TestBot.ParseSlow("99") == TestBot.SlowMax && TestBot.ParseSlow("fast") == 1f,
+            "T8: slow.txt's first number is the time factor, kept between 1 and " + TestBot.SlowMax + "; none or nonsense is 1");
         // #495: log-seen must not find its own failure line, which contains the text it looked for
         Check(TestBot.OwnBotLine("18:58:41.175 BOT step 92: log-seen the host's party -> fail: no log line with 'the host's party'")
             && TestBot.OwnBotLine("BOT step 3: x") && !TestBot.OwnBotLine("18:58:41.175 Co-op: the host's party is on this copy now")
@@ -1034,6 +1038,10 @@ static class BotTest
         string st;
         Check(TestBot.SplitStep("12@2", out st, out l) && st == "12" && l == 2 && TestBot.SplitStep("7", out st, out l) && st == "7" && l == 1 && !TestBot.SplitStep("7@x", out st, out l), "tables: an answer's step names its copy (\"12@2\"); none is C1");
 
+        Check(TestBot.TableKey("7656", 3, "/a/c1") == "7656#" + TestBot.CopyTag("/a/c1") && TestBot.TableKey("7656", 3, "/a/c1") != TestBot.TableKey("7656", 3, "/a/c2"),
+            "tables: over TCP each copy joins with a key of its own (sweep B6: copies on one Steam account swapped characters and seats)");
+        Check(TestBot.TableKey(TestBot.TableKey("7656", 4, "/a/c1"), 4, "/a/c1") == TestBot.TableKey("7656", 4, "/a/c1") && TestBot.TableKey("7656#beef", 2, "/a/c1") == "7656" && TestBot.TableKey("7656", 2, "/a") == "7656" && TestBot.TableKey("", 4, "/a") == "",
+            "tables: the tag is never stacked, a table of two keeps the plain key, no key stays none");
         Check(TestBot.CopyTag(@"D:\kc\copy-1") != TestBot.CopyTag(@"D:\kc\copy-2") && TestBot.CopyTag("/a/b/") == TestBot.CopyTag("/a/b") && TestBot.CopyTag("/a/b").Length == 4, "tables: each copy's bot joins under a name of its own, the same run after run (PC run: shared names lost a rejoin's characters)");
         string folder = TestTemp.New("bottable");
         string auto = Path.Combine(folder, "autotest");

@@ -4,16 +4,15 @@ For the people who play the first real session with four players: one host and t
 own computer. It builds on `FIRST-SESSION.md` (the two-player evening) and `PLAYING.md` (the full guide). Read this
 once before the evening, and keep it open during the session.
 
-**Status, read first.** Written 2026-12-08 from `main` at `423643b`.
+**Status, read first.** Updated 2026-12-08 from `main` at `aa68802`.
 
-- Four players are designed (`docs/design/N-PLAYER.md`, phases P0 to M2) but not all built yet. The fake-game suite
-  runs a host and three joined copies, and the fuzzer runs up to four copies. Nothing with four real players has run
-  in the game.
-- Items marked **[open PR]** are in pull requests that are not merged yet: 660 (automatic backups and "Restore last
-  backup for everyone"), 668 (automatic rejoin after a short drop), 669 (the sync status panel). They are in the
-  playtest build only once they are merged into the build you install. Check the build's version in
-  `Mods/KingmakerCoop/Info.json` and the Features list before you start.
-- "Sync to Host", the auto solo backup for a player who loses the host (#550), and the join-code flow are on `main`.
+- Four players are designed (`docs/design/N-PLAYER.md`) and partly built. The fake-game suite runs a host and three
+  joined copies, and the fuzzer runs up to four copies. Nothing with four real players has run in the game.
+- On `main`: automatic host backups and "Restore last backup for everyone" (PR 660), automatic rejoin after a short
+  drop (PR 668), the sync status panel (PR 669), "Sync to Host", and the auto solo backup for a player who loses the
+  host (#550). Check the build's version in `Mods/KingmakerCoop/Info.json` and the Features list before you start.
+- Marked **[open PR 700]**: the speaker rule for conversations and the stand-in for away players. It is not on `main`
+  yet. It is in your build only if the build was made after it merged.
 - Not seen does not mean broken. Every problem you write down is one we can fix.
 
 Plan three hours, with voice chat open between all four. Treat the first half hour as a rehearsal.
@@ -88,7 +87,7 @@ not a blocker: write the number down.
 - Do not hire mercenaries, drop items on the ground, dismiss companions or rebuild a character without telling the
   host first. Three joined players make these more likely to collide.
 
-## 5. The sync status panel [open PR 669]
+## 5. The sync status panel
 
 Under the sync light in the top-left corner, one row per player:
 
@@ -107,14 +106,14 @@ The light still says why it is yellow or red:
 
 Lines on screen start with "Co-op:" and go into the combat log.
 
-## 6. Sync to Host (on `main`)
+## 6. Sync to Host
 
 If your game is out of step, press **Mark this moment in the log**, then **Sync to Host** in the mod window. It asks you
 to press again within 8 seconds to confirm. It first catches up from the host's live state without a loading screen,
 and loads the host's save only if that is not enough. Wait 30 seconds before pressing it again. Do not load your own
 save (F9 included): the mod stops it and asks the host for a fresh save.
 
-## 7. Automatic rejoin after a short drop [open PR 668]
+## 7. Automatic rejoin after a short drop
 
 - A connection lost without a goodbye starts a **20-second hold**. Your game pauses as soon as it safely can, orders
   are held, and it reconnects by itself.
@@ -130,7 +129,7 @@ If the host's own Steam connection drops, Steam may take the host out of its lob
 lobby and shows a **new join code**. The others should reconnect by themselves. If not, press **Stop trying to
 reconnect** and join with the new code.
 
-## 8. Backups and "Restore last backup for everyone" [open PR 660]
+## 8. Backups and "Restore last backup for everyone"
 
 The host's game keeps its own backups, so a bad moment can be undone:
 - It saves `Coop auto backup rolling` at quiet moments: when the chapter number goes up, when the party enters a boss
@@ -147,18 +146,35 @@ loses what happened since that backup, so agree first. Only the host can restore
 
 Do not delete backup files by hand during the session.
 
-## 9. Conversations: the speaker picks, the others suggest
+## 9. Conversations: the speaker picks, the others suggest [open PR 700]
 
-The rule we are playing by (owner's decision D1, `docs/design/N-PLAYER.md`):
-- The **player who starts** a conversation (whose character opened it) picks the answers. The others suggest out loud.
-- Book events and conversations with no party character starting them: the host picks.
-- "Continue" and other system choices: anyone may press them.
-- Cutscene skip: everyone agrees before anyone presses it.
+The rule (owner's decision D1, `docs/design/N-PLAYER.md`, switch `dlgspeaker`, on by default in PR 700):
+- The **speaker** is the player who controls the party member who started the conversation. For book events and
+  story conversations with no party starter, the host is the speaker.
+- Only the speaker's click on a real answer runs. Another player's click shows "X suggests '...'" on every copy, in
+  the mod window and on screen. It runs nothing.
+- "Continue" and exit work for anyone.
+- The speaker, or the host, can hand the conversation to another player with a button in the mod window. A speaker who
+  sits in the Esc menu or a window, or drops, hands it on after about 10 seconds (check the number in your build).
 
-**Not built yet:** the click rule that enforces this (a switch called `dlgspeaker`) is in the design only. Until it is
-on `main`, the rule is a table agreement. So the speaker is the only one who clicks an answer, and everyone else says
+Until PR 700 is on `main` and in your build, use the same rule by talking: the speaker clicks, everyone else says
 their suggestion out loud. Do not click answers while someone else is choosing. A click that is not accepted shows
 "not done on the host - *reason*".
+
+**Cutscene skip:** Kingmaker 2.1.7b has no player-side cutscene skip, so there is nothing to agree on in the mod.
+
+## 9a. Stand-in for an away player [open PR 700]
+
+Switch `standin` (on by default in PR 700; it needs the entity table switch). When a player is away, the player named as
+their stand-in gets their characters:
+- A player counts as away after about 5 seconds in the Esc menu, a window or the kingdom screens, or when they drop.
+- The named stand-in plays the characters through a grant. When the away player is back, control returns to them at
+  once.
+- Nobody named, or the stand-in is away too: the host plays the characters as before.
+- Name a stand-in with the button in the mod window before the session starts, so nobody needs to ask mid-fight.
+
+**Kingdom screen:** the host runs it. Joined copies only look. The host's mod window lists who else is looking. Whether
+a joined player may take it over has not been decided.
 
 ## 10. Pausing
 
@@ -221,7 +237,7 @@ On **each** of the four computers, at the end (and after any mess):
 ## Known limits for this session
 
 - Four players have not been run in the game. Most of the four-player code is written and tested only with fake copies.
-- Auto rejoin, the backups and the panel are not merged yet (see the status at the top).
+- The speaker rule and the stand-in (PR 700) may not be in your build; check the status at the top.
 - Most runs so far were on Macs. If a Windows player's installer fails, write down the message and install the zip by
   hand (`PLAYING.md`, section "What each player needs").
 - The 15-minute reconnect and the rule that a host stuck in the main menu for 10 minutes lets the others play on are

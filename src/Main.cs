@@ -1212,6 +1212,22 @@ namespace KingmakerCoop
                     if (pair != "") _bridge.Log("Test pair \"" + pair + "\": own save folder and port (pair.txt)");
                     if (folder.Length > 0)
                     {
+                        // (pair copies and plain savefolder copies alike)
+                        // The game unpacks the loaded save's areas into one folder under LocalLow that every copy on this
+                        // PC shares, and empties it on each load: two copies loading at once fail. A copy with its own save folder (pair or savefolder) gets its own.
+                        var stash = typeof(Kingmaker.Game).Assembly.GetType("Kingmaker.EntitySystem.Persistence.AreaDataStash");
+                        var areas = stash == null ? null : stash.GetField("s_Folder", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                        if (areas == null) _bridge.Log("Areas folder: still shared (AreaDataStash.s_Folder not found)");
+                        else
+                        {
+                            string own = System.IO.Path.Combine(gameFolder, "KcAreas");
+                            System.IO.Directory.CreateDirectory(own);
+                            areas.SetValue(null, own);
+                            _bridge.Log("Areas folder: " + own);
+                        }
+                    }
+                    if (folder.Length > 0)
+                    {
                         string usual = Kingmaker.Game.Instance.SaveManager.SavePath;
                         _bridge.Log("Save folder: " + _bridge.UseSaveFolder(folder, usual, Pairtag.MaySeedFromUsual(pair)));
                     }
@@ -1567,6 +1583,15 @@ namespace KingmakerCoop
             GUILayout.EndHorizontal();
         }
 
+        /// <summary>Design N-PLAYER F6: the earlier notice lines a newer one replaced (only when there are any).</summary>
+        static void RecentNoticesGUI()
+        {
+            List<Noticelog.Line> recent = _session.Notices.Recent(_session.Now);
+            if (recent.Count < 2) return;
+            GUILayout.Label("Recent:");
+            foreach (Noticelog.Line l in recent) GUILayout.Label("  " + Noticelog.Show(l, _session.Now));
+        }
+
         /// <summary>about.txt of "Save my logs" and of each copy's part of a playtest report.</summary>
         static string LogsAbout()
         {
@@ -1582,6 +1607,7 @@ namespace KingmakerCoop
         static void LeaveGUI()
         {
             if (!string.IsNullOrEmpty(_session.LeaveNotice)) GUILayout.Label(_session.LeaveNotice);
+            RecentNoticesGUI();   // design N-PLAYER F6
             if (!string.IsNullOrEmpty(_session.RescueNotice)) GUILayout.Label(_session.RescueNotice);   // #24
             if (!string.IsNullOrEmpty(_session.SoloBackupNotice)) GUILayout.Label(_session.SoloBackupNotice);   // follow-up to #24
             if (!string.IsNullOrEmpty(_session.TurnNotice)) GUILayout.Label(_session.TurnNotice);   // #396

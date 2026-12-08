@@ -185,6 +185,7 @@ namespace KingmakerCoop
             BlueprintAreaEnterPoint enter = ResourcesLibrary.TryGetBlueprint<BlueprintAreaEnterPoint>(point);
             if (enter == null || enter.Area == null) { why = "this copy does not know the place the host entered by"; return false; }
             if (enter.Area == game.CurrentlyLoadedArea) { why = "this copy is in that area already"; return false; }
+            if (DungeonkeepRefuses(enter, out why)) return false;   // a dungeon stage would be made here, not the host's (src/Dungeonkeep.cs)
             Log("Co-op: following the host: loading " + enter.Area.name + " at " + enter.name + " (this copy's own area change, no autosave)");
             game.LoadArea(enter, AutoSaveMode.None);
             return true;

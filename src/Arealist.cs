@@ -10,7 +10,8 @@ namespace KingmakerCoop
     {
         /// <summary>The area membership hook (src/Game/GameBridge.Arealist.cs) belongs to the switch "areafollow" (see OwnerPart).</summary>
         static readonly OwnerPart ArealistOwners = new OwnerPart(FeatureSwitches.AreaFollow, "src/Arealist.cs")
-            .Patches("AreaInsidePostfix");
+            .Patches("AreaInsidePostfix")
+            .Files("GameBridge.Arealist.cs");
     }
 
     /// <summary>
@@ -47,6 +48,16 @@ namespace KingmakerCoop
         public const int MaxIds = 48;
         /// <summary>Two areas of the same blueprint and caster pair when their centres are at most this far apart (metres).</summary>
         public const double MatchMeters = 2.0;
+        /// <summary>
+        /// Second pass (mod-lag run on the PC, 2026-12-08): an area on the ground (not on a unit) still unpaired after the
+        /// first pass pairs with an unpaired host area of the same blueprint and caster up to this far away. A spell aimed
+        /// at a unit is placed where that unit stands on each copy when the cast lands, and an enemy running at the party
+        /// is metres apart between copies by then: the soak's Stinking Cloud at a charging kobold was never paired, held
+        /// everybody out on the joined copy ("in6" on the host, "in0" here) and was then ended as a stray.
+        /// </summary>
+        public const double FallbackMeters = 15.0;
+        /// <summary>A paired area on the ground further than this from the host's is moved onto the host's point (see <see cref="AreaPlan.Move"/>).</summary>
+        public const double MoveMeters = 0.25;
         /// <summary>An unpaired area is a stray (or a host area missing) once unpaired this long and over this many host lists.</summary>
         public const double StraySeconds = 3.0;
         public const int StrayLists = 2;
@@ -56,7 +67,9 @@ namespace KingmakerCoop
         /// <summary>Keeps a separator out of a field.</summary>
         static string Field(string s) { return string.IsNullOrEmpty(s) ? "" : s.Replace(";", "_").Replace(",", "_").Replace("|", "_"); }
 
-        static string Num(double v) { return Math.Round(v, 1).ToString("0.0", CultureInfo.InvariantCulture); }
+        /// <summary>Positions travel to 0.01 m: a joined copy moves its area onto the host's point, and the spell resistance
+        /// subject (src/Areadecide.cs) rounds that point to whole metres on both copies.</summary>
+        static string Num(double v) { return Math.Round(v, 2).ToString("0.0#", CultureInfo.InvariantCulture); }
 
         /// <summary>One area as the host's list carries it: "bp;caster;x;z;u|p;c|f;id,id,...".</summary>
         public static string EncodeArea(AreaInfo a)
@@ -116,31 +129,52 @@ namespace KingmakerCoop
 
         /// <summary>
         /// Pairs areas here with the host's: same blueprint and caster, centres at most <see cref="MatchMeters"/> apart, the
-        /// nearest pairs first (ties: lower indices first). Result[i] is the host index for local i, or -1.
+        /// nearest pairs first (ties: lower indices first). Then, for what is left, areas on the ground (neither on a unit)
+        /// up to <see cref="FallbackMeters"/> apart, nearest first. Result[i] is the host index for local i, or -1.
         /// </summary>
         public static int[] Match(IList<AreaInfo> host, IList<AreaInfo> here)
         {
             host = host ?? new AreaInfo[0]; here = here ?? new AreaInfo[0];
             var result = Enumerable.Repeat(-1, here.Count).ToArray();
+            var hostTaken = new HashSet<int>();
+            Pass(host, here, result, hostTaken, MatchMeters, false);
+#if COOP_MUT
+            if (!Mut.On("arealist_no_fallback"))
+#endif
+            Pass(host, here, result, hostTaken, FallbackMeters, true);
+            return result;
+        }
+
+        static void Pass(IList<AreaInfo> host, IList<AreaInfo> here, int[] result, HashSet<int> hostTaken, double within, bool groundOnly)
+        {
             var pairs = new List<KeyValuePair<double, KeyValuePair<int, int>>>();
             for (int i = 0; i < here.Count; i++)
+            {
+                if (result[i] >= 0) continue;
                 for (int j = 0; j < host.Count; j++)
                 {
+                    if (hostTaken.Contains(j)) continue;
                     AreaInfo a = here[i], b = host[j];
                     if (a == null || b == null || a.Blueprint != b.Blueprint || (a.Caster ?? "") != (b.Caster ?? "")) continue;
-                    double dx = a.X - b.X, dz = a.Z - b.Z, d = Math.Sqrt(dx * dx + dz * dz);
+                    if (groundOnly && (a.OnUnit || b.OnUnit)) continue;
+                    double d = Distance(a, b);
 #if COOP_MUT
                     if (Mut.On("arealist_match_any_distance")) d = 0;
 #endif
-                    if (d <= MatchMeters) pairs.Add(new KeyValuePair<double, KeyValuePair<int, int>>(d, new KeyValuePair<int, int>(i, j)));
+                    if (d <= within) pairs.Add(new KeyValuePair<double, KeyValuePair<int, int>>(d, new KeyValuePair<int, int>(i, j)));
                 }
-            var hostTaken = new HashSet<int>();
+            }
             foreach (var p in pairs.OrderBy(p => p.Key).ThenBy(p => p.Value.Key).ThenBy(p => p.Value.Value))
             {
                 if (result[p.Value.Key] >= 0 || hostTaken.Contains(p.Value.Value)) continue;
                 result[p.Value.Key] = p.Value.Value; hostTaken.Add(p.Value.Value);
             }
-            return result;
+        }
+
+        public static double Distance(AreaInfo a, AreaInfo b)
+        {
+            double dx = a.X - b.X, dz = a.Z - b.Z;
+            return Math.Sqrt(dx * dx + dz * dz);
         }
 
         /// <summary>
@@ -227,8 +261,9 @@ namespace KingmakerCoop
         readonly HashSet<string> _missingSeen = new HashSet<string>(StringComparer.Ordinal);
         bool _planned;
 
-        /// <summary>Counters for the log and the bot.</summary>
-        public int Ended, MissingSeen, KeptOut, PutIn;
+        /// <summary>Counters for the log and the bot. Moved: areas here moved onto the host's point (each once, see <see cref="AreaPlan.Move"/>).</summary>
+        public int Ended, MissingSeen, KeptOut, PutIn, Moved;
+        readonly HashSet<string> _movedIds = new HashSet<string>(StringComparer.Ordinal);
 
         public bool OnMessage(Dictionary<string, string> v, double now)
         {
@@ -266,6 +301,14 @@ namespace KingmakerCoop
                     _verdict[a.Id] = AreaVerdict.Follow; _paired[a.Id] = h;
                     if (!h.Cut) _insideSets[a.Id] = new HashSet<string>(h.Inside, StringComparer.Ordinal);
                     plan.Follow.Add(a.Id);
+#if COOP_MUT
+                    if (!Mut.On("arealist_no_move"))
+#endif
+                    if (!a.OnUnit && !h.OnUnit && Arealist.Distance(a, h) > Arealist.MoveMeters)
+                    {
+                        plan.Move.Add(new AreaMove { Id = a.Id, X = h.X, Z = h.Z, From = Arealist.Distance(a, h) });
+                        if (_movedIds.Add(a.Id)) Moved++;
+                    }
                     continue;
                 }
                 Track t;
@@ -283,6 +326,7 @@ namespace KingmakerCoop
             }
             foreach (string gone in _unpaired.Keys.Where(k => !live.Contains(k)).ToList()) _unpaired.Remove(gone);
             if (_endedIds.Count > 1024) _endedIds.RemoveWhere(k => !live.Contains(k));
+            if (_movedIds.Count > 1024) _movedIds.RemoveWhere(k => !live.Contains(k));
 
             var hostKeys = new HashSet<string>(StringComparer.Ordinal);
             for (int j = 0; j < Host.Count; j++)
@@ -327,15 +371,53 @@ namespace KingmakerCoop
         public void Reset()
         {
             Map = ""; Host = new List<AreaInfo>(); Known = false; Received = 0; ReceivedAt = double.NegativeInfinity;
-            _unpaired.Clear(); _missing.Clear(); _verdict.Clear(); _paired.Clear(); _insideSets.Clear(); _endedIds.Clear(); _missingSeen.Clear();
+            _unpaired.Clear(); _missing.Clear(); _verdict.Clear(); _paired.Clear(); _insideSets.Clear(); _endedIds.Clear(); _missingSeen.Clear(); _movedIds.Clear();
             _planned = false;
         }
 
         /// <summary>One line for the log and the bot.</summary>
         public string Report()
         {
-            return "host lists " + Received + ", host areas " + Host.Count + ", strays ended " + Ended + ", missing seen " + MissingSeen + ", kept out " + KeptOut + ", put in " + PutIn;
+            return "host lists " + Received + ", host areas " + Host.Count + ", strays ended " + Ended + ", missing seen " + MissingSeen + ", kept out " + KeptOut + ", put in " + PutIn + ", moved " + Moved;
         }
+    }
+
+    /// <summary>
+    /// Joined copy: notices a paired area whose units inside here have differed from the host's (of the units this copy
+    /// knows) for <see cref="Seconds"/> s, so the log says why once per area (at most <see cref="MaxLogs"/> a session).
+    /// Added after the PC soak of 2026-12-08 (host "in6", joined "in0" with no stray ended): the log had nothing to tell
+    /// a pairing failure from a spell resistance hold or an id that does not match.
+    /// </summary>
+    public sealed class AreaInsideWatch
+    {
+        public const double Seconds = 3.0;
+        public const int MaxLogs = 8;
+        readonly Dictionary<string, double> _since = new Dictionary<string, double>(StringComparer.Ordinal);
+        readonly HashSet<string> _told = new HashSet<string>(StringComparer.Ordinal);
+        public int Differing, Logged;
+
+        /// <summary>True once per area when its count here has differed from the host's for Seconds s.</summary>
+        public bool Note(string areaId, int hostKnown, int here, double now)
+        {
+            if (areaId == null) return false;
+            if (hostKnown == here) { _since.Remove(areaId); return false; }
+            double since;
+            if (!_since.TryGetValue(areaId, out since) || now < since) { _since[areaId] = now; return false; }
+            if (now - since < Seconds || _told.Contains(areaId)) return false;
+            _told.Add(areaId); Differing++;
+            if (Logged >= MaxLogs) return false;
+            Logged++;
+            return true;
+        }
+
+        /// <summary>Forget areas no longer live.</summary>
+        public void Keep(ICollection<string> live)
+        {
+            foreach (string k in _since.Keys.Where(k => !live.Contains(k)).ToList()) _since.Remove(k);
+            if (_told.Count > 1024) _told.RemoveWhere(k => !live.Contains(k));
+        }
+
+        public void Reset() { _since.Clear(); _told.Clear(); }
     }
 
     public sealed class AreaPlan
@@ -343,5 +425,19 @@ namespace KingmakerCoop
         public readonly List<string> Follow = new List<string>(), Wait = new List<string>(), End = new List<string>();
         /// <summary>Host areas with no area here past the grace (every plan), and those seen missing for the first time.</summary>
         public readonly List<AreaInfo> Missing = new List<AreaInfo>(), NewlyMissing = new List<AreaInfo>();
+        /// <summary>
+        /// Paired areas on the ground that stand more than <see cref="Arealist.MoveMeters"/> from the host's: the game part
+        /// moves each onto the host's point (every plan, so it stays there). The game asks only units within an area's
+        /// shape bounds whether they are inside (2.1.7b IL: AreaEffectEntityData.UpdateUnits, InteractiveObjectGrid
+        /// GetInBounds), so an area metres off here never even asks about the host's units at its far side.
+        /// </summary>
+        public readonly List<AreaMove> Move = new List<AreaMove>();
+    }
+
+    /// <summary>One area here to move onto the host's point (x, z in metres; From: how far off it was).</summary>
+    public struct AreaMove
+    {
+        public string Id;
+        public double X, Z, From;
     }
 }

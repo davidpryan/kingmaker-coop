@@ -52,7 +52,7 @@ namespace KingmakerCoop
                 int eq = part.IndexOf('=');
                 if (eq <= 0) continue;
                 string k = part.Substring(0, eq).Trim(), v = part.Substring(eq + 1).Trim();
-                if (k.Length > 20 || v.Length > 400 || d.ContainsKey(k)) continue;
+                if (k.Length > 20 || v.Length > 4000 || d.ContainsKey(k)) continue;   // audit 2026-12-08 A2: was 400, too short for the switch list
                 d[k] = v;
             }
             return d;
@@ -96,7 +96,7 @@ namespace KingmakerCoop
         {
             var items = new List<string>();
             if (host == null || joiner == null) return items;
-            string name = string.IsNullOrEmpty(who) ? "player 2" : who;
+            string name = string.IsNullOrEmpty(who) ? "the joining player" : who;
             string hostRel = Session.ReleaseOf(host.Game), theirRel = Session.ReleaseOf(joiner.Game);
             if (hostRel != "" && theirRel != "" && hostRel != theirRel)
                 items.Add("the game: the host has release " + hostRel + ", " + name + " " + theirRel + ": update the older one so both have the same release (" + GameUpdateHow(joiner.Os) + ")");
@@ -141,14 +141,14 @@ namespace KingmakerCoop
             string hostFull = host.Game ?? "", theirFull = joiner.Game ?? "";
             string versions = hostFull != "" && theirFull != "" && hostFull != theirFull && Session.ReleaseOf(hostFull) == Session.ReleaseOf(theirFull)
                 ? " (game " + hostFull + " / " + theirFull + ": the same release)" : "";
-            return "the host plays on " + h + ", " + (string.IsNullOrEmpty(who) ? "player 2" : who) + " on " + j + versions;
+            return "the host plays on " + h + ", " + (string.IsNullOrEmpty(who) ? "the joining player" : who) + " on " + j + versions;
         }
 
         /// <summary>The host's line: "To play, P2 must change: 1) ...; 2) ...", or "" when nothing.</summary>
         public static string HostLine(string who, List<string> items)
         {
             if (items == null || items.Count == 0) return "";
-            return "To play, " + (string.IsNullOrEmpty(who) ? "player 2" : who) + " must change: " + Numbered(items);
+            return "To play, " + (string.IsNullOrEmpty(who) ? "the joining player" : who) + " must change: " + Numbered(items);
         }
 
         /// <summary>The joiner's line, sent with the refusal or the welcome, or "" when nothing.</summary>

@@ -21,6 +21,9 @@ namespace KingmakerCoop
     //          (ScriptZone.ContainsPosition); new / newnames: units outside the party (hostile or not) present now that were not at the last
     //          `ambush-state mark`, by blueprint name sorted, so a wave a zone spawned shows up and both copies can be
     //          compared (host-made units arrive on the joined copy under the host's ids).
+    //        `needzones [namepart]` (alone, then the same line) answers "skip: zones 0 in that area" when the area has no script
+    //          zone, or "skip: no zone named like <namepart> in that area" when none has the part in its name (case-blind);
+    //          otherwise it prints the line, so a scenario can leave a step that tests no real zone as an honest skip.
     //        `mark` (alone) keeps the present units' ids as the baseline and says so.
     //
     // Game members used: ScriptZone.IsActive/OnceOnly/ContainsPosition/Blueprint, Game.State.MapObjects (through
@@ -55,17 +58,23 @@ namespace KingmakerCoop
                     _ambushMark = new HashSet<string>(living.Keys, StringComparer.Ordinal);
                     return "ok: ambush baseline kept: " + present.Count + " hostile unit(s) now";
                 }
+                bool needZones = w.Length > 1 && w[1] == "needzones";
+                string namePart = needZones && w.Length > 2 ? w[2] : null;
+                bool named = namePart == null;
                 int zones = 0, active = 0, once = 0, inzone = 0;
                 var occupied = new List<string>();
                 foreach (ScriptZone z in ZonesHere().Values)
                 {
                     zones++;
+                    if (namePart != null && (z.Blueprint != null ? z.Blueprint.name : z.name).IndexOf(namePart, StringComparison.OrdinalIgnoreCase) >= 0) named = true;
                     if (z.IsActive) active++;
                     if (z.OnceOnly) once++;
                     HashSet<UnitEntityData> s = ZoneInsideSet(z);
                     if (s != null && s.Count > 0) occupied.Add((z.Blueprint != null ? z.Blueprint.name : z.name).Replace(' ', '_') + ":" + s.Count);
                     foreach (UnityEngine.Vector3 p in positions) if (z.ContainsPosition(p)) inzone++;
                 }
+                if (needZones && zones == 0) return "skip: zones 0 in that area";
+                if (needZones && !named) return "skip: no zone named like " + namePart + " in that area (" + zones + " zones)";
                 occupied.Sort(StringComparer.Ordinal);
                 var added = new List<string>();
                 // Audit 2026-12-08: "new" counts every unit outside the party that came since the mark, hostile or not:

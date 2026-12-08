@@ -351,6 +351,7 @@ namespace KingmakerCoop
             try { SeenAfterSnapshot(); } catch (Exception) { }
             Framecost.Lap(FcOther, ref _fc);
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); } Framecost.Lap(FcParts, ref _fc);
+            try { IronmanTick(session); } catch (Exception ex) { Once("ironman-tick", "Co-op: iron man check failed: " + ex.Message); }
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); } Framecost.Lap(FcDlcsave, ref _fc);
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); } Framecost.Lap(FcAutonomy, ref _fc);
             Framecost.Lap(FcOther, ref _fc);
@@ -807,6 +808,9 @@ namespace KingmakerCoop
 
             foreach (UnitEntityData unit in Game.Instance.State.Units)
             {
+              // audit 2026-12-08 R4: one unit that throws (a missing blueprint) is left out of this snapshot, not every unit after it
+              try
+              {
                 if (!unit.IsInGame) continue;
                 Vector3 p = unit.Position;
                 var snap = new UnitSnapshot
@@ -835,6 +839,8 @@ namespace KingmakerCoop
                     }
                 }
                 result.Add(snap);
+              }
+              catch (Exception ex) { string uid = null; try { uid = unit.UniqueId; } catch (Exception) { } Once("snap-unit-" + (uid ?? "?"), "Co-op: unit " + (uid ?? "?") + " left out of the snapshot (it could not be read): " + ex.Message); }
             }
             FeedbackAddVelocities(result);
             MotionAddIntents(result, party);   // thread "motion" (#452): host-run units' move intent, switch on
@@ -867,6 +873,9 @@ namespace KingmakerCoop
 
             foreach (UnitSnapshot s in units)
             {
+              // audit 2026-12-08 R4: one unit that throws is skipped (its pending checks kept), not every unit after it and the rest of the frame
+              try
+              {
                 UnitEntityData unit;
                 if (!_aliasToLocal.TryGetValue(s.UnitId, out unit) && !local.TryGetValue(s.UnitId, out unit)) continue;
                 if (!unit.IsInGame) continue;
@@ -962,14 +971,21 @@ namespace KingmakerCoop
                         // #450: both of those are settled on the game's next unpaused tick. While paused (a kill the host
                         // made paused, or the host's auto-pause came first) the unit would stand and fight on here until
                         // someone unpauses: dead now, as the host has it; the tick still runs the game's death.
-                        bool now = Pausedeath.DeadNow(FeatureSwitches.On(FeatureSwitches.PauseDeath), Game.Instance.IsPaused, unit.IsPlayerFaction);
+                        // Sleepdeath: the game's life controller ticks only awake units, and a unit in the fog of war,
+                        // out of combat and without orders is asleep, so the kill above would wait until the party comes
+                        // near (seen 2026-12-08: four vandals stayed alive here after the host's save). Wake it briefly
+                        // so the game's own tick runs the death, and set it dead now like a paused one.
+                        bool sleepOn = FeatureSwitches.On(FeatureSwitches.SleepDeath);
+                        bool asleep = unit.IsSleeping;
+                        if (Pausedeath.WakeToDie(sleepOn, asleep)) unit.AwakeTimer = Math.Max(unit.AwakeTimer, 2f);
+                        bool now = Pausedeath.DeadNow(FeatureSwitches.On(FeatureSwitches.PauseDeath), Game.Instance.IsPaused, sleepOn, asleep, unit.IsPlayerFaction);
                         if (now)
                         {
                             unit.Descriptor.State.LifeState = UnitLifeState.Dead;
                             if (unit.IsInCombat) unit.LeaveCombat();
                         }
                         _snapDeaths++;
-                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here" + (now ? "; set dead at once: the game is paused" : "") + ")");
+                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here" + (now ? (asleep && !Game.Instance.IsPaused ? "; woken and set dead at once: it is asleep here" : "; set dead at once: the game is paused") : asleep ? "; woken: it was asleep here" : "") + ")");
                     }
                     else stillPending.Add(key);
                     continue;
@@ -980,6 +996,13 @@ namespace KingmakerCoop
                 MatchAttackFactions(unit, s, stillPending);
 
                 if (SyncBuffs && s.HasBuffs) MatchBuffs(unit, s, stillPending);
+              }
+              catch (Exception ex)
+              {
+                  string prefix = s.UnitId + "|";
+                  foreach (string k in _pendingBuffChanges) if (k.StartsWith(prefix, StringComparison.Ordinal)) stillPending.Add(k);
+                  Once("apply-unit-" + s.UnitId, "Co-op: the host's correction for unit " + s.UnitId + " could not be applied: " + ex.Message);
+              }
             }
 
             _pendingBuffChanges = stillPending;
@@ -2805,6 +2828,8 @@ namespace KingmakerCoop
             }
             regions.Sort(StringComparer.Ordinal);
             parts.Add("regions=" + regions.Count + ":" + Fingerprint(regions));
+            List<string> deep = KingdomDeepPrint(k);   // switch kingdomdeep (GameBridge.Kingdomdeep.cs): kbuffs, kdecks, ktimeline (copied in place), deep (the host's save)
+            if (deep != null) parts.AddRange(deep);
             return AuditKingdomText(parts);   // readable, so a difference says which part
         }
 #endif
@@ -2938,6 +2963,7 @@ namespace KingmakerCoop
             { string killhost = KillhostBotAction(w, session); if (killhost != null) return killhost; }   // issue #367
             { string savebuff = SavebuffBotAction(w, session); if (savebuff != null) return savebuff; }   // issue #366
             { string atk = AttackrollBotAction(w, session); if (atk != null) return atk; }   // #369 "attackhost", "visiblehold"
+            { string rolls = RollsBotAction(w, session); if (rolls != null) return rolls; }   // srhost, dispelhost, dialogcue counters
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
             { string scenes = ScenesetsBotAction(w, session); if (scenes != null) return scenes; }   // thread "scenesets": scenes-print
@@ -3130,6 +3156,7 @@ namespace KingmakerCoop
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
             { string autobackup = BotAutobackupAction(w, session); if (autobackup != null) return autobackup; }   // switch "autobackup": backup-now, backup-restore, backup-list
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
+            { string dungeon = DungeonkeepBotAction(w, session); if (dungeon != null) return dungeon; }   // COVERAGE row R9: dungeon-fingerprint, dungeon-deeper (src/Dungeonkeep.cs)
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botcamo = BotcamoAction(w, session); if (botcamo != null) return botcamo; }   // camp-camo (read-only)
@@ -3140,6 +3167,7 @@ namespace KingmakerCoop
             { string botthrone = BotThroneAction(w); if (botthrone != null) return botthrone; }   // botthrone: throne-state
             { string botambush = BotAmbushAction(w); if (botambush != null) return botambush; }   // botambush: ambush-state
             { string botsiding = BotSidingAction(w); if (botsiding != null) return botsiding; }   // botsiding: siding-state
+            { string botloadsave = BotLoadsaveAction(w, session); if (botloadsave != null) return botloadsave; }   // botloadsave: save-kinds, load-save, loaded-save
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
             { string partysel = BotPartyselAction(w); if (partysel != null) return partysel; }   // risk S9: partysel-mark / partysel-report
@@ -3587,14 +3615,24 @@ namespace KingmakerCoop
                 {
                     // usage: kill-enemy <party member> [hard] [if-any]     (kills the living enemy nearest to that member)
                     //   if-any (#427): no living enemy left is fine ("ok: ..."): the party may have killed it already
+                    //   asleep (switch sleepdeath): the nearest living enemy that is asleep here (in the fog of war, out of
+                    //         combat, no orders; the game's life controller skips such units), within 500 m; with hard it
+                    //         is dead at once on this copy, and the joined copies must match it although it sleeps there too
                     bool ifAny = w.Skip(2).Contains("if-any");
-                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
+                    bool asleepOnly = w.Skip(2).Contains("asleep");
+                    UnitEntityData enemy = asleepOnly
+                        ? Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u) && u.IsSleeping, 500f)
+                        : Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
+                    if (enemy == null && asleepOnly) return "skip: no living enemy asleep within 500 m of " + unit.CharacterName;
                     if (enemy == null && ifAny) return "ok: no living enemy within 120 m of " + unit.CharacterName + " (if-any: already dead)";
                     if (enemy == null) return "fail: no living enemy within 120 m of " + unit.CharacterName;
+                    bool wasAsleep = enemy.IsSleeping;
                     // The game's own "Kill" action and kill cheat: sets State.ForceKill (and LastHandledDamage, with
                     // the killer). The life controller then raises Damage to at least HP+Con, sets LifeState Dead,
                     // gives experience, sets IsFinallyDead and raises the death events on its next tick.
                     GameHelper.KillUnit(enemy, unit, false);
+                    // A sleeping unit is not ticked by the life controller, so ForceKill would wait for it to wake (sleepdeath).
+                    if (wasAsleep) enemy.AwakeTimer = Math.Max(enemy.AwakeTimer, 2f);
                     if (w.Skip(2).Contains("hard"))
                     {
                         // For units the life controller leaves standing (seen: a kobold leader with a conversation):
@@ -3603,6 +3641,7 @@ namespace KingmakerCoop
                         enemy.Descriptor.State.LifeState = UnitLifeState.Dead;
                     }
                     return "ok: " + enemy.CharacterName + " (" + enemy.UniqueId + ") marked to die on the next tick, killer " + unit.CharacterName +
+                           (wasAsleep ? " (it was asleep, " + (enemy.Position - unit.Position).magnitude.ToString("0", invariant) + " m away)" : "") +
                            (game.IsPaused ? " (game is paused: nothing happens until it is unpaused)" : "");
                 }
                 case "down":
@@ -4277,13 +4316,18 @@ namespace KingmakerCoop
             CampunitsAfterEncounter();   // thread "campunits" (#211): the attackers, for the joined players to make
         }
 
+        /// <summary>Audit 2026-12-08 F7: host-wide, the camp fire being placed for one player (game-free rule in src/Campnote.cs).</summary>
+        readonly CampNotes _campPlacing = new CampNotes();
+
         void ApplyCampAsk(Dictionary<string, string> v, int fromPlayer)
         {
             Game game = Game.Instance;
             // thread "campnote" (#212): every outcome is answered to the asker ("camp.answer"); the rules are in src/Campnote.cs
             var ask = new CampNotes.Ask { Camping = game.CurrentMode == GameModeType.Rest, HasSpot = v.ContainsKey("x") };
-            if (ask.Camping) { CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
+            if (ask.Camping) { _campPlacing.ClearPlacing(); CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
             if (!ConfirmCampAskDue(fromPlayer)) return;
+            int first = _campPlacing.PlacingFor(fromPlayer, Time.realtimeSinceStartup);   // audit 2026-12-08 F7: another player's camp fire is on its way
+            if (first >= 0) { string who = Session != null ? Session.PlayerName(first) : null; Log("Co-op: player " + fromPlayer + " asks to camp while the fire asked by " + (who ?? "player " + first) + " is being placed; not a second one"); CampnoteAnswer(fromPlayer, CampNotes.AlreadyPlacingRefusal(who)); return; }
             if (!ask.HasSpot)
             {
                 Log("Player " + fromPlayer + " asks to camp (on the world map): use the camp button here");
@@ -4301,6 +4345,7 @@ namespace KingmakerCoop
             ApplyingRemote = true;
             try { RestController.SpawnCampPlace(p); }
             finally { ApplyingRemote = false; }
+            _campPlacing.NotePlaced(fromPlayer, Time.realtimeSinceStartup);   // audit F7
             ConfirmCampPlacedNote();
             bool forbids = CampnoteAreaForbids(game);
             if (!AutoCampOnRequest) { CampnoteAnswer(fromPlayer, CampNotes.Placed(false, true, forbids)); return; }
@@ -4316,12 +4361,19 @@ namespace KingmakerCoop
             }
             UnitEntityData leader = game.Player.MainCharacter.Value;
             if (best == null || leader == null) { Log("No camp fire appeared at the asked spot (camping not allowed here?)"); CampnoteAnswer(fromPlayer, CampNotes.Placed(true, false, forbids)); return; }
-            // Seen in the game 2026-12-02: with the game paused the fire just placed has no map object yet, and
-            // UnitInteractWithObject.Init threw (TargetObject null). The asker then got no answer at all. Now the
-            // fire stays placed, the walk is left to the players, and the asker is told so.
+            // Seen in the game 2026-12-02 and on the PC 2026-12-08: UnitInteractWithObject.Init threw (TargetObject null).
+            // Cause (IL): RestInteraction is a Direct interaction, and UnitInteractWithObject's constructor leaves
+            // Interaction null for anything but Approach. The game's click calls Interact(user), whose
+            // RestInteraction.OnInteract orders the party's UnitApproachCamp; that is used now. If it still throws
+            // (no map object data yet), the fire stays placed, the walk is left to the players, and the asker is told so.
             bool walking = false;
             ApplyingRemote = true;
-            try { leader.Commands.Run(new UnitInteractWithObject(best)); walking = true; }
+            try
+            {
+                MapObjectView view = best.MapObject;
+                if (view == null || view.Data == null) throw new InvalidOperationException("the fire has no map object data yet");
+                best.Interact(leader); walking = true;
+            }
             catch (Exception e) { Log("Co-op: camp fire placed for player " + fromPlayer + ", but the leader cannot walk to it yet (" + e.GetType().Name + "; the game adds the fire when unpaused)"); }
             finally { ApplyingRemote = false; }
             CampnoteAnswer(fromPlayer, CampNotes.Placed(walking, true, forbids));

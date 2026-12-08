@@ -5,14 +5,14 @@ using System.Threading;
 using KingmakerCoop;
 using KingmakerCoop.Net;
 
-/// <summary>Switch "syncpanel": the per-player rows under the sync light (words, colours, host/joined views, a dropped player). TCP port 12998.</summary>
+/// <summary>Switch "syncpanel": the per-player rows under the sync light (words, colours, host/joined views, a dropped player). TCP port 12991.</summary>
 static class SyncpanelTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[syncpanel] " + what); if (!ok) failed++; }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }   // TW.Nap: each step waits for the messages on their way (#300), so a busy machine cannot run the fake clock out first
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        try { Rule(); Flow(12998); Rejoin(); }   // 12998: a port of its own (12991 is also Decisions' and Loadlimit's; a listener left by them failed this suite under load)
+        try { Rule(); Flow(12991); Rejoin(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.SyncPanel, true); }
         Console.WriteLine(failed == 0 ? "SYNCPANEL PASSED" : "SYNCPANEL: " + failed + " FAILED");
@@ -121,10 +121,8 @@ static class SyncpanelTest {
             Check(host.SyncRows().Count == 0 && host.SyncPanelText() == "" || host.SyncRows().Count == 1, "an idle host has at most its own row");
             host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo"); c2.Join("127.0.0.1", port, "Dax");
             Until(() => c.Welcomed && c2.Welcomed, 30, host, c, c2);
-            // wait for both views: the host's rows (each player in step, pinged) and the joined copy's ping of the host, which is
-            // measured by its own round trip and may come a step later than the host's
-            Until(() => host.SyncRows().Count(r => r.Sync == Syncpanel.Sync.InStep) == 3 && host.SyncRows().All(r => r.IsLocal || r.PingMs >= 0)
-                && c.SyncRows().Count == 3 && c.SyncRows().Any(r => r.IsHost && r.PingMs >= 0), 30, host, c, c2);
+            Until(() => host.SyncRows().Count(r => r.Sync == Syncpanel.Sync.InStep) == 3 && host.SyncRows().All(r => r.IsLocal || r.PingMs >= 0), 30, host, c, c2);
+            Until(() => { var q = c.SyncRows(); return q.Count == 3 && q[1].IsHost && q[1].PingMs >= 0; }, 30, host, c, c2);   // the joined copy's own ping to the host comes a little later (slow CI)
             var hr = host.SyncRows();
             Check(hr.Count == 3 && hr[0].IsHost && hr[0].IsLocal && hr.Count(r => !r.IsHost) == 2, "the host lists itself and one row per joined player (" + host.SyncPanelText() + ")");
             Check(hr.All(r => r.Conn == Syncpanel.Conn.Connected), "all connected");

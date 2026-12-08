@@ -295,6 +295,48 @@ dated before 27 May 2021 (older than 2.1.7b) except 2.1.7 (20 May 2021), and is 
 - **Suggested scenario:** `tb-surprise-round`: a scripted ambush on a Ch1 save with turn-based mode on; assert both
   copies agree on who was surprised and on the first turn order.
 
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+
+### 21. Nok-Nok recruitment is a choice gated by alignment and populace goodwill; Jaethal in the party forces hostility [web]
+- *What / where:* Chapter 2, quest *Mother of Monsters* (starts after the Monster Invasion event is active and *The Seed of Sorrow* is done;
+  Goblin Village location depends on whether the plague's cause was hidden at the end of *An Amusement for the Nobles*, otherwise it is found through the
+  Illustrated Book at Lonely Mill). The player saves Nok-Nok from a Ferocious Owlbear (the guide says it shreds AC under 35), then chooses to recruit him or
+  not (not recruiting lowers the coming civil unrest). The guide says recruiting is "safe" if the protagonist is evil, or good with enough populace goodwill
+  (talked sense into Remus, told the truth about the plague, saved Madla, exiled or executed Tsanna). Sparing the goblin villagers (300 XP), the quest-giver or
+  the trapper (67 XP each) is a choice; "Jaethal, if in your party, forces hostility in both cases" (the quest-giver and the trapper).
+  Source: gamerguides.com `.../chapter-2-season-of-bloom/mother-of-monsters`, read 2026-12-08, a stored copy (retrieved Oct 2026, so possibly stale). Perception 23 and Trickery 23 and 25 are listed for caches (500 GP; 200 GP and a Potion of Cure Serious Wounds).
+- *Risk:* Three inputs that the two copies can hold differently decide the branch: the alignment of the protagonist (the mod's state check may or may not
+  include alignment: see the question in the handoff, section 4b), a populace-goodwill counter built from earlier choices, and whether Jaethal is in the party at that
+  moment (player 2's controlled character set can change who is "in the party"). A different Jaethal state flips whether the villagers can be spared at all.
+  The checks (Perception 23, Trickery 23/25) are per-character rolls.
+- *Covered:* **Partial.** `jaethal-quest-needs-party` exists for the quest gate; no scenario found by grep for Jaethal's forced hostility in this talk or for the
+  recruit-or-not choice's civil-unrest follow-up.
+- *Suggested scenario:* `nok-recruit-jaethal`: host save at Goblin Village with Jaethal in the party, player 2 has no Jaethal in its own control list; run the
+  spare-villagers dialogue on the host; assert the offered answers and the flag set (spared, hostile, Nok-Nok recruited) are identical on both copies after the
+  talk, and that the Monster Invasion unrest event is the same on both after one day.
+- Confidence: [web, unverified]: one page.
+
+### 22. Auras bound to a point or an NPC, and modifiers re-applied on autoload [web, steamdb and gogdb patch notes]
+- *What / where:* Patch 2.0.2 (10 June 2019): "autoloads no longer apply some modifiers to enemies multiple times, though some lingering effects may remain in
+  affected saves." Patch 2.1.5 (13 Oct 2020): fixed permanent effects from auras tied to a point or NPC (the notes name Guarded Hearth) disappearing after the game was
+  restarted. Patch 2.1.1 (1 Sep 2020): "issues with Nereids' aura in game saves". Sources: steamdb.info/patchnotes/3904764 (2.0.2) and gogdb.org release notes
+  (2.1.5, 2.1.1), read 2026-12-08. All of these predate 2.1.7b, so they should be fixed in the target build, but the notes say old saves may keep lingering effects.
+- *Risk:* The joined copy loads the host's save. Anything the engine rebuilds at load (area-bound aura buffs, re-applied enemy modifiers) is the part most likely to
+  come out different between the copies after a load, and "may remain in affected saves" means a long-lived save can carry it forward. It shows up as a
+  buff count, an AC or a save that differs by a small amount, which is hard to notice.
+- *Covered:* **Partial.** `savebuff`, `reload-state`, `save-load-cross` and `load-mem` exist for buffs across load; none is named for an area-bound aura (Guarded Hearth,
+  Nereid) on a point or NPC.
+- *Suggested scenario:* `aura-after-load`: host stands in a Guarded Hearth aura, saves, quits and loads, then the joined copy loads the same save; assert both
+  copies list the same aura buff on the same characters and that stat totals (AC, saves) match.
+
+### 23. Failed save must not damage the previous save; quicksave and autosave slot counts [web, gogdb]
+- *What / where:* Patch 2.1.2 (9 Sep 2020): "a failed save attempt could corrupt the previous save, so the old save is no longer affected". Patch 2.1.1: the number of quicksaves
+  and autosaves "had been set to 1" and was fixed. Source: gogdb.org release notes, read 2026-12-08.
+- *Risk:* Low in 2.1.7b if the fixes held. It matters only because the mod's host-save handoff and backups depend on a save file being complete; a save that fails
+  halfway on the host (disk full, path) must not be the one shipped to the guest.
+- *Covered:* **Partial** (`backup-restore`, `backup-events`, `backup-rolling` exist). Not known whether one covers a save that fails midway.
+- *Suggested scenario:* `save-fail-handoff`: make the host's save write fail once (fake fault), then ask for a join; assert the guest gets the last complete save or a clean refusal, not a partial file.
+
 ### Addenda to existing items
 - **Addendum to item 2 (checks):** Stag Lord's Fort numbers: front gate Bluff 21; west wall Athletics 20 (breach) or
   Mobility 20 (climb; a failed Athletics alerts the fort, a failed Mobility removes the option); boxes Athletics 19
@@ -380,6 +422,20 @@ stated; all but 2.1.7 are older than 27 May 2021. The 2.1.7b entry is on the fan
 - **Nothing found** in pages 2 to 6 on: a day-90 game over, hex claiming, Nok-Nok recruitment beyond the entries
   in item 18, or a randomness change in Prologue to Chapter 2 beyond the Addendum to item 2.
 
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+- **Item 16 (known bugs fixed before 2.1.7b):** hotfix 2 of Sept 2018 (gamebanshee.com/k4h3d, read 2026-12-08, article date 29 Sep 2018) lists, among others, "random encounters
+  with creatures too difficult to the current average party level could be rolled" and "monsters in random encounters gave incorrect XP", both fixed. Random-encounter level
+  is therefore chosen from the average party level: two copies with a different party list or levels could roll different encounter strength. [web, unverified; one source]
+  Also "some companions joined the party fatigued and damaged in Ancient Tomb and Old Sycamore areas" (fixed). `GOG 1.2.4`: automatic unsticking for kingdom projects stuck in a
+  "failed" state; `1.2.5`: "Problem with Taxes" and "Letter from Brevoy" events could get stuck if started on 1.0.9 (gogdb.org, read 2026-12-08).
+- **Camping (new detail from gameplay.tips, a stored copy, read 2026-12-08):** a hunter "goes out for a random time and returns with a random amount of rations"; the
+  slider caps camp time (a 9-hour need with a 14-hour slider leaves the hunter 5 hours); a helper adds a flat +2 to the lead's skill check; a failed watch Perception
+  check leaves medium and heavy armor off and gives the enemy the first rounds; Camp Camouflage (Stealth) lowers the odds of a random attack. These are rolls of the
+  camping copy; the existing note (`blueprint-scan-random.md` item 4) already treats the camp as host-only. [web, unverified]
+- **Chapter 1 end (Baronation, gamerguides `.../chapter-1-claiming-the-stolen-lands/baronation`, read 2026-12-08):** the envoy choice (Kassil Aldori, Shandra Mervey, or Lander the
+  neutral) is a political choice; talking to Jamandi again "to earn your due" ends Chapter 1. Checks: Diplomacy 18 (Ezvanki Keeg, free shrine), Lore (Religion) 18 (90 XP option).
+  A reader comment mentions a +2 Dueling Sword for finishing within 30 days; the page does not confirm it, so it is a [web, comment, unverified] 30-day reward timer, not a source for the day-90 question.
+
 ### Judged wrong or in tension with other lines
 - The "(fandom wiki)" label on the Camping read is wrong: the URL is Fextralife.
 - The Troll Trouble overview lists Troll Sightings at AAC +2 and also "about two weeks" in; left unresolved.
@@ -389,11 +445,10 @@ stated; all but 2.1.7 are older than 27 May 2021. The 2.1.7b entry is on the fan
 - The existing item 16 says the changelog was read to about 100,000 characters; pages 2 to 6 are now read.
 
 ### Still unread after this pass
-- GOG changelog page 1 before 100,000 characters (1.0.12 and earlier); page 2 characters 100,000 to the end (read only
-  by tail in a second read, with a possible gap noted); page 4 around post 64.
-- The 2.1.7b entry text beyond the fandom summary (Fextralife rows empty).
-- Gamer Guides: tails of the Chapter 1 overview and Troll Trouble overview; all Chapter 1 and 2 subpages (Thorn Ford,
-  Temple of the Elk, Old Sycamore, Goblin Fort, Troll Lair and others).
-- Fextralife Camping; any Steam, Reddit, Nexus or Owlcat forum report.
-- Sources for: day 90 of the Stag Lord deadline, Chapter 1 hex claiming, Nok-Nok and Linzi recruitment, the end-of-Chapter-1
-  founding sequence.
+
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+- Fextralife Camping and the Fandom *Stag Lord* page: both returned "client_error" from the cloud fetch (R/F, second try, stopped).
+- The page for Chapter 1 hex claiming, the day-90 outcome and Linzi's recruitment: still no source (the Baronation page has none).
+- GOG changelog entries older than 1.2 and gogdb's tail (read only to about 1.2).
+- Steam, Reddit, Nexus and Owlcat forum bug reports: Steam is an interstitial shell (S); Reddit and Owlcat were not reachable by the search tool (a domain-restricted search was rejected by the proxy).
+
