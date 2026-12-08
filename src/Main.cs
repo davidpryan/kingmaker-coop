@@ -317,6 +317,10 @@ namespace KingmakerCoop
             Type zone = typeof(Kingmaker.View.MapObjects.SriptZones.ScriptZone);
             Hook(harmony, "script zone entered (each copy will decide from its own positions)", zone, "AddUnit", new[] { typeof(UnitEntityData) }, "ZoneAddPrefix");
             Hook(harmony, "script zone left (each copy will decide from its own positions)", zone, "RemoveUnit", new[] { typeof(UnitEntityData) }, "ZoneRemovePrefix");
+            // Review 2026-12-08: the zone's own TriggerConditions are checked once, on the host, and the joined copy runs the
+            // actions by the host's verdict (private void OnUnitEnter/OnUnitExit(UnitEntityData), 2.1.7b IL).
+            Hook(harmony, "script zone actions (each copy will check the zone's conditions against its own state)", zone, "OnUnitEnter", new[] { typeof(UnitEntityData) }, "ZoneEnterActionsPrefix");
+            Hook(harmony, "script zone actions (each copy will check the zone's conditions against its own state)", zone, "OnUnitExit", new[] { typeof(UnitEntityData) }, "ZoneExitActionsPrefix");
         }
 
         static void InstallHealthtrigHooks(HarmonyInstance harmony)
@@ -3008,6 +3012,16 @@ namespace KingmakerCoop
         static bool ZoneRemovePrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
         {
             try { return GameBridge.ZoneBefore(__instance, unit, false); } catch (Exception) { return true; }
+        }
+
+        static bool ZoneEnterActionsPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData triggeringUnit)   // the original's own parameter name (Harmony binds by name)
+        {
+            try { return GameBridge.ZoneActionsBefore(__instance, triggeringUnit, true); } catch (Exception) { return true; }
+        }
+
+        static bool ZoneExitActionsPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData triggeringUnit)   // the original's own parameter name (Harmony binds by name)
+        {
+            try { return GameBridge.ZoneActionsBefore(__instance, triggeringUnit, false); } catch (Exception) { return true; }
         }
 
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
