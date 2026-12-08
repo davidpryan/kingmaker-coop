@@ -27,6 +27,27 @@ static class BotTest
             && TestBot.OwnBotLine("BOT step 3: x") && !TestBot.OwnBotLine("18:58:41.175 Co-op: the host's party is on this copy now")
             && !TestBot.OwnBotLine("18:58:41.175 Co-op: a long line that mentions the BOT word much later on"),
             "[#495] log-seen and log-unseen skip the bot's own lines");
+        // audit 2026-12-08: an "ok ... ordered to" answer for an order the session cancelled on this copy is a failure
+        Check(TestBot.OrderCheck("ok: Amiri ordered to cast Bless on Linzi", 1, "cancelled here: belongs to Bob", false).StartsWith("fail: Amiri ordered to cast Bless on Linzi; but the order was cancelled on this copy (cancelled here: belongs to Bob)")
+            && TestBot.OrderCheck("ok: Amiri given a script move to 1,2", 2, "cancelled here: the host decides this", false).Contains("2 orders were cancelled")
+            && TestBot.OrderCheck("ok: Amiri ordered to cast Bless", 1, "x", true) == "ok: Amiri ordered to cast Bless"
+            && TestBot.OrderCheck("ok: Amiri ordered to cast Bless", 0, null, false) == "ok: Amiri ordered to cast Bless"
+            && TestBot.OrderCheck("ok: cleanup killed 2", 1, "x", false) == "ok: cleanup killed 2"
+            && TestBot.OrderCheck("fail: no such member", 1, "x", false) == "fail: no such member" && TestBot.OrderCheck(null, 1, "x", false) == null,
+            "audit: an order acknowledged as given but cancelled here fails, unless the step says may-cancel; other answers stay as they are");
+        string got;
+        Check(TestBot.AtLeast("ok: zones 3 new 2", "new", 2, out got) && got == "2" && !TestBot.AtLeast("ok: zones 0 new 0", "zones", 1, out got) && !TestBot.AtLeast("ok: new none", "new", 1, out got)
+            && !TestBot.AtLeast("ok: zones 3", "new", 1, out got) && got == "(no 'new')" && !TestBot.AtLeast(null, "new", 0, out got) && TestBot.AtLeast("ok: used 40;", "used", 40, out got),
+            "audit: AtLeast reads the number after a word; a missing word or answer, or a word without a number, is below the minimum");
+        Check(TestBot.ExpectMinUsage(new[] { "expect-min", "new", "2" }) == null && TestBot.ExpectMinUsage(new[] { "expect-min", "new", "2", "H" }) == null && TestBot.ExpectMinUsage(new[] { "expect-min", "new", "2", "or-skip" }) == null
+            && TestBot.ExpectMinUsage(new[] { "expect-min", "new", "2", "C", "or-skip" }) == null && TestBot.ExpectMinUsage(new[] { "expect-min", "new" }) != null && TestBot.ExpectMinUsage(new[] { "expect-min", "new", "x" }) != null
+            && TestBot.ExpectMinUsage(new[] { "expect-min", "new", "2", "Q" }) != null && TestBot.ExpectMinUsage(new[] { "expect-min", "new", "2", "H", "later" }) != null, "audit: expect-min's line is checked");
+        var offline = new Session(new FakeGame("bot-decisions"));
+        Check(TestBot.PhaseAction(new[] { "decisions", "script", "min", "1" }, offline).StartsWith("fail: only 0 script item(s) used, wanted at least 1")
+            && TestBot.PhaseAction(new[] { "decisions", "script", "noskip", "noown", "min", "0" }, offline).StartsWith("ok: ")
+            && TestBot.PhaseAction(new[] { "decisions", "script", "lots" }, offline).StartsWith("fail: decisions <domain>")
+            && TestBot.PhaseAction(new[] { "decisions", "script", "min", "x" }, offline).StartsWith("fail: decisions <domain>"),
+            "audit: 'decisions <domain> min <n>' fails when fewer items went through the channel, so 0 = 0 no longer passes");
         // run C (2026-12-07): a failed state check on items.state carries the client's per-item difference
         var asked = new List<string>();
         Func<string[], string> act = w => { asked.Add(string.Join(" ", w)); return "ok: 1 group(s) differ: inv|ScrollOfX: host=- here=id=1"; };
@@ -901,6 +922,24 @@ static class BotTest
                 "a switch a scenario turned off is on again for the next scenario and after the run (" + string.Join(" | ", rs.Where(l => l.StartsWith("SCENARIO") || l.StartsWith("FAIL")).ToArray()) + ")");
             FeatureSwitches.Find("glide").On = glideWas;
 
+            // (a1c) audit 2026-12-08: expect-min, and a scenario that tested nothing is named in the result file
+            File.WriteAllText(Path.Combine(scen, "blank.txt"), "# Scenario: blank - only comments\n# Passing: nothing to run\n");
+            Func<string[], string> tally = w => w[0] == "tally" ? "ok: zones 0 new " + w[1] + " names none" : null;
+            g1.BotAnswer = tally; g2.BotAnswer = tally;
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "em1\nH tally 2\nC tally 2\nexpect-min new 2\nC tally 0\nexpect-min new 1 C\nexpect-min new 1 H\nexpect-min names 1\nexpect-min new 5 H or-skip\nexpect-min new\ninclude blank\n");
+            runUntil(90, () => resultOf("em1") != null);
+            g1.BotAnswer = null; g2.BotAnswer = null;
+            string[] em = resultOf("em1") != null ? File.ReadAllLines(resultOf("em1")) : new string[0];
+            Check(em.Length > 0 && em[0].Contains("finished: 5 passed, 3 failed, 1 skipped"), "audit: expect-min counts (" + (em.Length > 0 ? em[0] : "no result; " + b1.Status) + ")");
+            Check(em.Any(l => l.StartsWith("PASS") && l.Contains("expect-min new 2 ->") && l.Contains("host '2', client '2'"))
+                && em.Any(l => l.StartsWith("FAIL") && l.Contains("expect-min new 1 C ->") && l.Contains("client '0'"))
+                && em.Any(l => l.StartsWith("PASS") && l.Contains("expect-min new 1 H ->"))
+                && em.Any(l => l.StartsWith("FAIL") && l.Contains("expect-min names 1 ->") && l.Contains("'none'"))
+                && em.Any(l => l.StartsWith("SKIP") && l.Contains("expect-min new 5 H or-skip"))
+                && em.Any(l => l.StartsWith("FAIL") && l.Contains("expect-min new -> expect-min <word> <n>")),
+                "audit: expect-min fails on a number below the minimum (0 = 0 no longer passes), reads 'none' as 0, picks a side, skips with or-skip and refuses a bad line (" + string.Join(" | ", em.Where(l => l.Contains("expect-min")).ToArray()) + ")");
+            Check(em.Contains("SCENARIO blank: no steps ran -- NOT TESTED") && em.Any(l => l.StartsWith("NOT TESTED: blank")), "audit: a scenario file with no steps is named as NOT TESTED instead of leaving no line (" + string.Join(" | ", em.Where(l => l.Contains("NOT TESTED")).ToArray()) + ")");
+
             // (a2) names, and steps with nothing to act on in this save
             Check(TestBot.FillNames("C expect-paused-by {host}", "Host bot", "Client bot") == "C expect-paused-by Host bot" && TestBot.FillNames("H say {client} {host} {other}", "A", "B") == "H say B A {other}"
                 && TestBot.FillNames("H x {client}", "A", null) == "H x {client}" && TestBot.FillNames("wait 3", "A", "B") == "wait 3", "{host} and {client} become the players' names; an unknown name or token stays");
@@ -915,7 +954,8 @@ static class BotTest
             var didNow = g1.BotDid.Concat(g2.BotDid).ToList();
             Check(didNow.Contains("says Host bot") && didNow.Contains("says Client bot"), "a scenario's {host} and {client} reach the game as the names the two copies joined with (" + string.Join(" | ", rk.Where(l => l.Contains("[names:")).ToArray()) + ")");
             Check(rk.Length > 0 && rk[0].Contains("finished: 7 passed, 0 failed, 7 skipped"), "skipped steps are counted apart from passed and failed (" + (rk.Length > 0 ? rk[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
-            Check(rk.Contains("SCENARIO empty: 1 passed, 0 failed, 4 skipped (nothing here to act on)") && rk.Contains("SCENARIO hostempty: 0 passed, 0 failed, 2 skipped (nothing here to act on)") && rk.Contains("SCENARIO main: 1 passed, 0 failed, 1 skipped") && rk.Contains("SCENARIO alpha: 3 passed, 0 failed"),
+            Check(rk.Contains("SCENARIO empty: 1 passed, 0 failed, 4 skipped (nothing here to act on)") && rk.Contains("SCENARIO hostempty: 0 passed, 0 failed, 2 skipped (nothing here to act on) -- NOT TESTED") && rk.Contains("SCENARIO main: 1 passed, 0 failed, 1 skipped") && rk.Contains("SCENARIO alpha: 3 passed, 0 failed")
+                && rk.Any(l => l.StartsWith("NOT TESTED: hostempty (1 scenario(s)")),
                 "a scenario whose step found nothing to act on is skipped from there with the reason, on a client step and on a host step; the next scenario runs (" + string.Join(" | ", rk.Where(l => l.StartsWith("SCENARIO")).ToArray()) + ")");
             Check(rk.Any(l => l.StartsWith("SKIP") && l.Contains("[empty:1]") && l.Contains("C nothing 0 -> skip: nothing here to act on")) && rk.Any(l => l.StartsWith("SKIP") && l.Contains("[empty:3]") && l.Contains("C take-all -> not run: nothing here to act on"))
                 && rk.Any(l => l.StartsWith("SKIP") && l.Contains("expect-instep 10 -> not run")) && rk.Any(l => l.StartsWith("SKIP") && l.Contains("H unpause -> not run")) && !rk.Any(l => l.StartsWith("FAIL")),
@@ -941,7 +981,7 @@ static class BotTest
             var did54 = g1.BotDid.Skip(before1).Concat(g2.BotDid.Skip(before2)).ToList();   // what this run sent to either game
             Check(rn.Length > 0 && rn[0].Contains("finished: 5 passed, 0 failed, 4 skipped"), "#54: the result counts the skipped scenario apart: 5 passed, 0 failed, 4 skipped (" + (rn.Length > 0 ? rn[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
             Check(rn.Any(l => l.StartsWith("SKIP") && l.Contains("[shop:-1]: scenario shop: fail: no vendor within 40 m (needs vendor 40)")), "#54: the unmet need is one SKIP line naming the scenario and the game's reason (" + string.Join(" | ", rn.Where(l => l.StartsWith("SKIP")).Select(l => l.Substring(0, Math.Min(90, l.Length))).ToArray()) + ")");
-            Check(rn.Contains("SCENARIO shop: 0 passed, 0 failed, 4 skipped (no vendor within 40 m)") && !did54.Contains("sell 0") && !did54.Contains("needs talker 40") && !rn.Any(l => l.Contains("needs talker")),
+            Check(rn.Contains("SCENARIO shop: 0 passed, 0 failed, 4 skipped (no vendor within 40 m) -- NOT TESTED") && !did54.Contains("sell 0") && !did54.Contains("needs talker 40") && !rn.Any(l => l.Contains("needs talker")),
                 "#54: none of that scenario's steps reach the game, and its other needs are not asked (" + string.Join(" | ", rn.Where(l => l.StartsWith("SCENARIO")).ToArray()) + ")");
             Check(rn.Contains("SCENARIO brawl: 2 passed, 0 failed") && did54.Count(x => x == "hit 0") == 2 && did54.Contains("needs enemy 120"), "#54: a game that does not know 'needs' (unknown action): the scenario runs as before");
             Check(rn.Contains("SCENARIO walk: 1 passed, 0 failed") && did54.Contains("needs stairs 60") && did54.Contains("needs container 40") && did54.Contains("climb 0") && !rn.Any(l => l.Contains("needs stairs") || l.Contains("needs container")),

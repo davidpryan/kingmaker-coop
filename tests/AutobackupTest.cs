@@ -221,7 +221,7 @@ static class AutobackupTest {
         string dir = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(typeof(AutobackupTest).Assembly.Location))) ?? ".", "tests", "scenarios");
         string root = Directory.GetCurrentDirectory();
         string sc = Directory.Exists(Path.Combine(root, "tests", "scenarios")) ? Path.Combine(root, "tests", "scenarios") : dir;
-        if (!Directory.Exists(sc)) { Console.WriteLine("skip [autobackup] scenario files not found from here"); return; }
+        if (!Directory.Exists(sc)) { Check(false, "scenario files not found from here: the backup scenarios were not looked at"); return; }
         foreach (string name in new[] { "backup-rolling", "backup-restore", "backup-events" }) {
             string file = Path.Combine(sc, name + ".txt");
             Check(File.Exists(file), "scenario " + name + " exists");

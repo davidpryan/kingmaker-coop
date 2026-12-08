@@ -346,7 +346,7 @@ static class SpelltagTest {
             if (System.IO.File.Exists(f)) { file = f; break; }
             dir = System.IO.Path.GetDirectoryName(dir);
         }
-        if (file == null) { Console.WriteLine("(spelltag: src/Game/GameBridge.Spellprep.cs not found from " + System.IO.Directory.GetCurrentDirectory() + "; the gate checks are skipped)"); return; }
+        if (file == null) { Check(false, "src/Game/GameBridge.Spellprep.cs not found from " + System.IO.Directory.GetCurrentDirectory() + ": the gate checks did not run"); return; }
         var code = new List<string>();
         foreach (string line in System.IO.File.ReadAllLines(file)) if (!line.TrimStart().StartsWith("//", StringComparison.Ordinal)) code.Add(line);   // comment lines name the game's methods too
         string text = string.Join("\n", code.ToArray());

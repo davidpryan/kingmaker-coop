@@ -343,6 +343,12 @@ namespace KingmakerCoop
         string _lastDigestReport = "";
         /// <summary>Why the most recent OnLocalCommand answered as it did (for the log).</summary>
         public string LastVerdict { get; private set; }
+        /// <summary>Audit 2026-12-08: orders OnLocalCommand cancelled on this copy, ever, and the newest one's verdict. The
+        /// test bot compares the count before and after an action that gives an order, so "ok: ... ordered to ..."
+        /// for an order that never ran here fails instead of passing.</summary>
+        public int LocalCancels { get; private set; }
+        public string LastCancel { get; private set; }
+        bool CancelHere(string verdict) { LastVerdict = verdict; LastCancel = verdict; LocalCancels++; return false; }
 
         /// <summary>
         /// True on a joined client: the host decides damage, healing and what non-party units do,
@@ -1089,7 +1095,7 @@ namespace KingmakerCoop
 #if COOP_MUT
                 if (!Mut.On("local_hostdecided_client_runs"))   // twin: a client runs enemy orders and forced actions itself
 #endif
-                if (Mode == SessionMode.Client) { LastVerdict = "cancelled here: the host decides this"; return false; }
+                if (Mode == SessionMode.Client) return CancelHere("cancelled here: the host decides this");
                 if (cmd != null && _connToPlayer.Count > 0) { byte[] decided = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }); Blackbox.Input(_net, decided); ToPlayersInHostArea(decided); }
                 LastVerdict = cmd != null ? "host decides: run and sent" : "host decides: run, not a kind that is sent";
                 return true;
@@ -1102,12 +1108,12 @@ namespace KingmakerCoop
 #if COOP_MUT
                 if (Mut.On("local_unsynced_client_runs")) return true;   // twin: a client runs unsynced order kinds itself
 #endif
-                return Mode == SessionMode.Host;
+                return Mode == SessionMode.Host || CancelHere(LastVerdict);
             }
 #if COOP_MUT
             if (!Mut.On("local_order_owner"))   // twin: any copy runs and sends orders for characters it does not control
 #endif
-            if (AuthorityOf(unitId) != LocalId) { LastVerdict = "cancelled here: belongs to " + PlayerName(AuthorityOf(unitId)); return false; }
+            if (AuthorityOf(unitId) != LocalId) return CancelHere("cancelled here: belongs to " + PlayerName(AuthorityOf(unitId)));
             if (Mode == SessionMode.Client && AreaMismatch) { NoteOrderNotSent(); return true; }   // #36: not into the host's other area
             if (Mode == SessionMode.Client) SendAreaIfChanged();   // #36: the host learns this copy's area before its order
             LastVerdict = "run and sent";
@@ -2052,11 +2058,29 @@ namespace KingmakerCoop
             }
             bool paused = _game.Paused;
             if (paused == _lastPaused) return;
+            SendOwnPause(paused);
+        }
+
+        /// <summary>This copy's own pause change: sent to everyone (host) or to the host (client, which then waits for its echo).</summary>
+        void SendOwnPause(bool paused)
+        {
             _lastPaused = paused;
             _autoPauseSent = false;   // #217 step 2: the next auto-pause of this copy is told again
             var data = Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = LocalId });
             if (Mode == SessionMode.Host) ToPlayers(data);
             else { NetSend(_hostConn, data); _pauseEchoes++; _pauseSentAt = _now; }
+        }
+
+        // Client: the player pressed pause (or unpause) after this copy's last SyncPause, and a Pause message is taken
+        // in the next frame before SyncPause has read that press. Applying the message first would overwrite the press,
+        // which is then never sent: the player's last pause is lost on every copy (seen as the echo of the player's own
+        // unpause, or another player's pause change, arriving in the frame the player pauses). The press came first on
+        // this copy, so it is sent first; the message then counts as one that crossed it (see _pauseEchoes), and the
+        // host's order of events decides as for any crossing. Not on the frame of arrival from loading (SyncPause takes
+        // the host's pause then), nor for an unpause of the mod's pause with the host's window (#251, never sent).
+        bool OwnPauseUnsent()
+        {
+            return Mode == SessionMode.Client && _welcomed && _game.InGame && _wasInGame && !_menuPauseOwned && _game.Paused != _lastPaused;
         }
 
         // Client: pause changes sent to the host whose echo has not come back yet. Over a slow network the host's own
@@ -2578,6 +2602,10 @@ namespace KingmakerCoop
 
                 case MsgType.Pause:
                     if (!_welcomed) break;
+#if COOP_MUT
+                    if (!Mut.On("pause_unsent_overwritten"))   // twin: a pause pressed just before a Pause message arrives is overwritten and never sent
+#endif
+                    if (OwnPauseUnsent()) SendOwnPause(_game.Paused);   // the player's press since the last frame goes first (see OwnPauseUnsent)
 #if COOP_MUT
                     if (Mut.On("pause_echo_ignored")) _pauseEchoes = 0;   // twin: a crossing pause from the host is applied (#35 order of events)
 #endif

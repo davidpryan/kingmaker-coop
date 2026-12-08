@@ -203,7 +203,7 @@ static class FramecostTest {
         int triesGone = ModTables.TrimSpent(tries, t => t[0], t => t[1], 9060f, 1800f, 120f);
         Check(triesGone == 2 && tries.ContainsKey("recent") && tries.ContainsKey("gaveup-now"), "TrimSpent: tries last made over half an hour ago go unless a give-up window is running (" + triesGone + " gone; left: " + string.Join(", ", tries.Keys.ToArray()) + ")");
         var session = new Session(new RecoverFakeGame("tables"));
-        Check(session.TableEntries() >= 0, "a session counts its own tables (" + session.TableEntries() + " entries when new)");
+        Check(session.TableEntries() > 0, "a session counts its own tables (" + session.TableEntries() + " entries when new)");
     }
 
     static void Cost()
@@ -216,24 +216,31 @@ static class FramecostTest {
         var data = new byte[64]; data[0] = (byte)MsgType.Snapshot;
         // 1000 frames of what the game does: 2 top slots (Begin/End pairs) and 27 laps for the parts, a few messages.
         for (int i = 0; i < 2; i++) { long b = Framecost.Begin(); Framecost.End(part, b); Framecost.FrameEnd(); }   // JIT
-        long b0 = getBytes != null ? (long)getBytes.Invoke(null, null) : 0;
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        for (int f = 0; f < 1000; f++)
+        // The 1000 frames take about 2 ms, so one time slice lost to another process (a busy machine) could alone pass the
+        // 20 us bound: the frames are timed five times and the fastest counts (noise only adds time); bytes are the most.
+        double usPerFrame = double.MaxValue; long allocated = 0;
+        for (int round = 0; round < 5; round++)
         {
-            long top = Framecost.Begin();
-            long s = Framecost.Begin(); Framecost.End(Framecost.Session, s);
-            long mark = Framecost.Begin();
-            for (int k = 0; k < 27; k++) Framecost.Lap(part, ref mark);
-            Framecost.End(Framecost.Bridge, top);
-            Framecost.Sent(data); Framecost.Received(data);
-            Framecost.FrameEnd();
+            long b0 = getBytes != null ? (long)getBytes.Invoke(null, null) : 0;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int f = 0; f < 1000; f++)
+            {
+                long top = Framecost.Begin();
+                long s = Framecost.Begin(); Framecost.End(Framecost.Session, s);
+                long mark = Framecost.Begin();
+                for (int k = 0; k < 27; k++) Framecost.Lap(part, ref mark);
+                Framecost.End(Framecost.Bridge, top);
+                Framecost.Sent(data); Framecost.Received(data);
+                Framecost.FrameEnd();
+            }
+            watch.Stop();
+            long b1 = getBytes != null ? (long)getBytes.Invoke(null, null) : 0;
+            usPerFrame = Math.Min(usPerFrame, watch.Elapsed.TotalMilliseconds * 1000.0 / 1000);
+            allocated = Math.Max(allocated, b1 - b0);
         }
-        watch.Stop();
-        long b1 = getBytes != null ? (long)getBytes.Invoke(null, null) : 0;
-        double usPerFrame = watch.Elapsed.TotalMilliseconds * 1000.0 / 1000;
-        Console.WriteLine("info [framecost] one Begin/End pair ~" + pairNs.ToString("0") + " ns; 3 pairs + 27 laps + FrameEnd + 2 byte counts (as Main.OnUpdate and Tick do): " + usPerFrame.ToString("0.00") + " us per frame"
-            + (getBytes != null ? ", " + (b1 - b0) + " bytes allocated over 1000 frames" : ""));
-        if (getBytes != null) Check(b1 - b0 < 1024, "nothing allocated per frame (" + (b1 - b0) + " bytes over 1000 frames, the counter's own boxing included)");
+        Console.WriteLine("info [framecost] one Begin/End pair ~" + pairNs.ToString("0") + " ns; 3 pairs + 27 laps + FrameEnd + 2 byte counts (as Main.OnUpdate and Tick do): " + usPerFrame.ToString("0.00") + " us per frame (fastest of 5 x 1000)"
+            + (getBytes != null ? ", " + allocated + " bytes allocated over 1000 frames" : ""));
+        if (getBytes != null) Check(allocated < 1024, "nothing allocated per frame (" + allocated + " bytes over 1000 frames, the counter's own boxing included)");
         Check(usPerFrame < 20, "the meter costs a few microseconds a frame at most (" + usPerFrame.ToString("0.00") + " us; issue #28 asks ~1-2 us)");
         string report = Framecost.Report();
         Check(report.Contains("meter itself"), "the table says what the meter itself costs:\n" + report.Split('\n')[1]);

@@ -83,7 +83,7 @@ static class CalendarTest {
     static void Files() {
         string root = Directory.GetCurrentDirectory();
         while (root != null && !Directory.Exists(Path.Combine(root, "tests", "scenarios"))) root = Path.GetDirectoryName(root);
-        if (root == null) { Check(true, "scenario files: not found from here, skipped"); return; }
+        if (root == null) { Check(false, "scenario files: not found from here (run the suite from the repository)"); return; }
         foreach (string name in new[] { "deadline-ladder", "chapter-strand", "dlc-event-guest" }) {
             string f = Path.Combine(root, "tests", "scenarios", name + ".txt");
             Check(File.Exists(f), name + ".txt exists");
