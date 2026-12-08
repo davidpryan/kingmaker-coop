@@ -1,0 +1,60 @@
+# Scenario: kingdom-weeks - weekly and monthly randomness on the kingdom tick (risk K of the fourth pass: events are rolled
+#   (RollRandomEvents, the event deck) and BP are paid at fixed periods, and a month's end ends event availability).
+#   The host passes 70 kingdom days in steps of 7 with a claimed region and an event deck running, reading its state
+#   each week; after each step the joined copy must be corrected to the same stats, regions (claimed state decides combat
+#   buffs and random encounters, risk L), events, finished events and event history. The scenario compares the copies,
+#   not which random events fired.
+# features: kingdomhold, hostwindows, kingdom
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup`. IT CHANGES THE STORY STATE FOR GOOD: test copies only; the "always" lines
+#   go back with `H backup-load kingdomweeks`. Not part of "all". Never run in the game (written 2026-12-07; compiled
+#   against the game's 2.1.7b libraries).
+# Passing: every step PASS or SKIP; expect-same stats, regions, unrest, bp, day, events, finished, history agree.
+H backup-save kingdomweeks
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-days 7
+H kingdom-stats
+H kingdom-days 7
+H kingdom-days 7
+H kingdom-days 7
+H kingdom-stats
+H kingdom-days 7
+H kingdom-days 7
+H kingdom-days 7
+H kingdom-days 7
+H kingdom-days 7
+H kingdom-days 7
+H kingdom-regions
+H kingdom-history
+H kingdom-stats
+C kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-stats
+C kingdom-stats
+expect-same stats
+expect-same unrest
+expect-same bp
+expect-same day
+expect-same events
+expect-same finished
+H kingdom-regions
+C kingdom-regions
+expect-same regions
+H kingdom-history
+C kingdom-history
+expect-same history
+always H backup-load kingdomweeks
+always wait 45

@@ -1,0 +1,48 @@
+# Scenario: cutscene-steps (game-data scan row 2, switch "scenesteps") - the same cutscene on both copies, stepped at
+#   the host's pace: player 2's copy matches its cutscene to the host's, starts each command no earlier than the host's
+#   track got there, takes the host's random waits (CommandDelay with a random range, animation loops of random length),
+#   skips the tracks a FirstTrack/RandomTrack gate of the host's skipped, and ends tracks in the host's order.
+# features: scenesteps
+# Shortcut: play-cutscene starts a cutscene out of its story place (see cutscene.txt: "pick" takes a short, safe one
+#   whose commands move, animate, wait, bark, lock the controls or move the camera; no game actions). A difference seen
+#   only after this shortcut must be checked against a cutscene the story starts before it is called a co-op bug.
+# Needs: any save outside combat in an area in the normal mode (the early Oleg's save), loaded by both copies, with the
+#   switch scenesteps on on both. No lasting state changes; the "always" lines stop what still plays.
+# Passing: every step PASS. Round 1 (host first): the host plays it, player 2 a moment later; "cutscene-steps synced"
+#   on C passes once C's cutscene was matched to the host's and took a step at the host's word with none let go; both
+#   end. Round 2 (player 2 first): C plays it 3 s before the host, so C's tracks hold at their first command until the
+#   host's start and steps arrive (C's report shows "held" > 0 and a longest hold of about 3 s); then as round 1.
+#   C's log has "cutscene steps: '...' here is the host's ..." each round and no "plays on by itself" line. The plain
+#   "C cutscene-steps" lines are reports: "host values used" > 0 only when the picked cutscene has a random wait.
+# Not covered here: a cutscene the story starts (zones, conversations), a gate with a random track (the safe pick has
+#   none that the bot can see), a conversation inside a cutscene, the host's save loaded mid-cutscene.
+H list-cutscenes
+H play-cutscene pick
+retry 10 H cutscene-state playing
+retry 90 H cutscene-state none
+retry 30 C cutscene-state none
+C cutscene-last
+expect-instep 30
+C cutscene-steps reset
+H play-cutscene last
+retry 10 H cutscene-state playing
+wait 1
+C play-cutscene last here
+retry 30 C cutscene-steps synced
+retry 90 H cutscene-state none
+retry 60 C cutscene-state none
+C cutscene-steps
+H cutscene-steps
+expect-instep 30
+C cutscene-steps reset
+C play-cutscene last here
+retry 10 C cutscene-state playing
+wait 3
+H play-cutscene last
+retry 30 C cutscene-steps synced
+retry 90 H cutscene-state none
+retry 60 C cutscene-state none
+C cutscene-steps
+expect-instep 30
+always H cutscene-stop all
+always C cutscene-stop all

@@ -3,11 +3,29 @@
 Newest entry first. New entries are NOT added here: each goes in its own file in `docs/progress/` (see its README; `tools/progress.sh` shows the newest) and is folded in later. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
-## 2026-12-07 — botrest: the uncounted failure line and time-weather-leg
+## 2026-12-07 — kingdom risk scenarios, second part (compiled against the game's libraries)
 
-BotrestTest printed its failures as "  FAIL: botrest: ..." (indented), which the runner's `^FAIL` count did not see, so the suite said 0 failed and exited 1.
-It now prints "FAIL [botrest] ..." like the other suites. The check it caught was real: `time-weather-leg` moved the weather and put nothing back; it now ends with
-`always H weather-set 0`. Whole suite (offset 7000) 6114 ok, 0 failed, exit 0. Not run in the game.
+Read the real members with Mono.Cecil from `/mnt/project-files/gamelibs` and built with `tools/build-mcs.sh` (coretypes ok). New bot words in
+`GameBridge.BotKingdomRisk.cs`: `kingdom-quit` (`KingdomState.ForceRemoveLeader`, what a quit calls), `kingdom-history` (the game's own record of each
+event's roll, DC, margin, modifiers: `expect-same history`), `kingdom-artisans`, `kingdom-artisan-gift` (unlock, `RequestGift`, `CollectGift`),
+`kingdom-regions`, `kingdom-auto` (`KingdomAIRunner.PlayOneDay`: advisors resolve events alone). New scenarios `kingdom-auto`, `kingdom-weeks`;
+`kingdom-advisor-quit`, `-roll`, `-artisan`, `-projects`, `-coronation` extended. Found: no named "displeasure" field in the kingdom types (not readable);
+`KingdomTimelineManager.FailIgnoredEvents` is not public (no bot word); the emissary and Tsanna answers are story dialogues (no kingdom word makes them).
+Not run in the game.
+
+## 2026-12-07 — kingdom management risk scenarios (7 scenarios, 5 bot words, game-free rules)
+
+From `docs/risks/wiki-systems.md` entries 1, 2, 6, A, B, C and the ch2 list's game-over entry. New scenarios (no fixture save: backup, `kingdom-found`, `kingdom-setup`,
+`always H backup-load` last, never run in the game): `kingdom-chain` (two events, one ignored, 30 + 14 days), `kingdom-roll` (three real
+dice rolls by the host), `kingdom-projects` (project starts, 14 days, exclusive ones), `kingdom-gameover` (stats and unrest forced low, 28 days,
+`gameover-try`), `kingdom-artisan` (build, 120 days, item list compared), `kingdom-coronation` (two scheduled events in a row), `kingdom-advisor-quit`
+(kingdom half only: the quit itself needs a dialogue answer word and an advisor-displeasure reader that do not exist yet; a seat-clear by reflection was
+dropped because the hook check lists every lookup and needs the game's dlls). New bot words in `src/Game/GameBridge.BotKingdomRisk.cs` (reached from
+`BotKingdomAction`, no edit to GameBridge.cs): `kingdom-stats` (one-word report for `expect-same stats/unrest/bp/day/seats/events/finished/eventnames`),
+`kingdom-days <n>` (1 to 120), `kingdom-roll`, `kingdom-stat`, `kingdom-unrest`. Rules game-free in `src/Kingdomrisk.cs`, `tests/KingdomriskTest.cs`
+(also checks the shape of the seven scenarios). Ran: whole suite on the fake game, 6043 ok, 0 failed (143 suites). NOT built against the game (needs a Mac build + coretypes run): the new game part
+uses only members already used in GameBridge.BotKingdom.cs and GameBridge.Kingdom.cs. Not run in the game. Not covered: the coronation emissary choice,
+Tsanna, artisan item arrival as an item (only the item list is compared), advisors resolving events by themselves, the 14-day ignore penalty as a named switch.
 
 ## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
 
