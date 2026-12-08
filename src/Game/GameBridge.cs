@@ -255,6 +255,7 @@ namespace KingmakerCoop
             if (_mercBook.Count > 0 && session != null && session.Mode == SessionMode.Host) { int freed = _mercBook.ReleaseAbsent(id => session.Players.Any(pl => pl.Id == id)); if (freed > 0) Log("Mercenary: " + freed + " booked hire(s) released, the player left before the character was made"); }   // mercenary rule: a hire only booked is not kept for a player who left
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { PlayreportTick(); } catch (Exception ex) { Once("playreport-tick", "Co-op: playtest report watcher failed: " + ex.Message); } Framecost.Lap(FcPlayreport, ref _fc);   // thread "playreport"
+            try { TelemetryTick(session); } catch (Exception ex) { Once("telemetry-tick", "Co-op: telemetry lines failed: " + ex.Message); }   // thread "telemetry" (log only)
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
             Framecost.Lap(FcOther, ref _fc);
             bool tsOn = TickSample.FrameStart(Framecost.Enabled);   // design stage 4: one frame in 16 times each notice tick below
@@ -976,6 +977,7 @@ namespace KingmakerCoop
                     // Damage from the host can kill a unit here on the game's next tick, and the game would then give
                     // experience for it a second time. Experience comes from the host's totals instead.
                     if (!unit.IsPlayerFaction) unit.GiveExperienceOnDeath = false;
+                    TelemetryHpFix(unit, s.UnitId, s.Damage);   // thread "telemetry": first per unit per fight, with this copy's max HP
                     unit.Damage = s.Damage; _snapHp++;
                 }
 
@@ -1662,6 +1664,7 @@ namespace KingmakerCoop
             SaveInfo made = _syncSave;
             _saving = true;
             _savingSince = Time.realtimeSinceStartup;
+            Stalls.Mark("co-op save begin");   // thread "telemetry"
             try
             {
                 Game.Instance.SaveGame(_syncSave, () => CoopSaveDone(previous, made));
@@ -1674,6 +1677,7 @@ namespace KingmakerCoop
         void CoopSaveDone(SaveInfo previous, SaveInfo made)
         {
             _saving = false;
+            Stalls.Mark("co-op save called back");   // thread "telemetry"
             // In real play the newest few are kept instead (AfterCoopSaveDone); this keeps one in a test folder.
             if (previous != null && SaveFolderOverride != null)
             {
@@ -1710,13 +1714,16 @@ namespace KingmakerCoop
             }
         }
 
+        string _loadSaveWhy;   // telemetry: why the last LoadSave returned false (null after a load that started)
+
         public bool LoadSave(string path)
         {
+            _loadSaveWhy = null;
             try
             {
                 SaveInfo save = Game.Instance.SaveManager.LoadZipSave(path);
-                if (save == null) return false;
-                if (!DlcsaveMayLoad(save)) return false;   // a DLC campaign this copy does not have: the game's own rule
+                if (save == null) { _loadSaveWhy = "the game read no save from " + Path.GetFileName(path ?? ""); Log("Co-op: telemetry: load refused: " + _loadSaveWhy); return false; }
+                if (!DlcsaveMayLoad(save)) { _loadSaveWhy = "a DLC campaign this copy does not have"; Log("Co-op: telemetry: load refused: " + _loadSaveWhy + " (" + Path.GetFileName(path ?? "") + ")"); return false; }   // a DLC campaign this copy does not have: the game's own rule
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
                 _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
                 SrWaitForget();   // switch "srwait": effects held in the area before the load go
@@ -1737,6 +1744,7 @@ namespace KingmakerCoop
             }
             catch (Exception ex)
             {
+                _loadSaveWhy = ex.GetType().Name + ": " + ex.Message;
                 Log("Could not load the host's save automatically: " + ex.Message);
                 return false;
             }

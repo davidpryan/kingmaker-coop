@@ -86,7 +86,7 @@ namespace KingmakerCoop
                 else return usage;
             }
             if (session.Mode != SessionMode.Host) return "fail: only the host loads a save (the others follow with its next co-op save)";
-            if (LoadingProcess.Instance.IsLoadingInProcess || _saving) return "fail: still loading or saving";
+            if (LoadingProcess.Instance.IsLoadingInProcess || _saving) return "fail: still loading or saving (" + SaveBusyWhy() + ")";
             try
             {
                 var rows = BotLoadsaveRows();
@@ -127,7 +127,7 @@ namespace KingmakerCoop
             if (inCombat && !Game.Instance.SaveManager.IsSaveAllowed()) return "skip: the game refuses to save in combat (SaveManager.IsSaveAllowed is false); no combat save was made and nothing is left waiting";
             if (_fixtureWritingSince > 0 && Time.realtimeSinceStartup - _fixtureWritingSince > 60 && _fixtureWriting != null && !Game.Instance.SaveManager.CommitInProgress && !_saving)
             { Log("Co-op: test bot: the save '" + _fixtureWriting + "' never called back in 60 s; forgotten"); _fixtureWriting = null; }
-            if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds";
+            if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds (" + SaveBusyWhy() + ")";
             SaveInfo save = Game.Instance.SaveManager.CreateNewSave(w[1]);
             _fixtureWriting = w[1]; _fixtureWritingSince = Time.realtimeSinceStartup;
             try { Game.Instance.SaveGame(save, () => { _fixtureWriting = null; Log("Co-op: test bot: own save '" + w[1] + "' written" + (inCombat ? " in combat" : "")); }); }

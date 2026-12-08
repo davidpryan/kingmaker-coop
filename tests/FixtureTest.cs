@@ -36,6 +36,14 @@ namespace KingmakerCoop
             Check(Fixture.Newest(game, "varnhold-lot-road") == "Manual_9_Coop_fixture_varnhold_lot_road.zks" && Fixture.Newest(game, "varnhold") == null, "the longer tag finds its own; a shorter tag finds none");
             Check(Fixture.ListAnswer(game) == "ok: 2 fixtures: varnhold-lot (2026-12-02), varnhold-lot-road (2026-12-03)", "list: tags read back from the game's file names (" + Fixture.ListAnswer(game) + ")");
 
+            // telemetry: a load that finds nothing says what is there instead
+            var near = new List<KeyValuePair<string, DateTime>>(game) { new KeyValuePair<string, DateTime>("Manual_4_Varnhold_Lot_by_hand.zks", t0) };
+            string miss = Fixture.MissDetail(near, "varnhold-lot-x");
+            Check(miss.StartsWith("4 save file(s)") && miss.Contains("fixture tags there: varnhold-lot, varnhold-lot-road") && !miss.Contains("near misses"), "miss detail: count and the tags found (" + miss + ")");
+            string miss2 = Fixture.MissDetail(near, "Varnhold-Lot");
+            Check(miss2.Contains("near misses") && miss2.Contains("Manual_4_Varnhold_Lot_by_hand.zks") && miss2.Contains("Manual_7_Coop_fixture_varnhold_lot.zks"), "miss detail: a name that differs only in case or '-' is named (" + miss2 + ")");
+            Check(Fixture.MissDetail(new List<KeyValuePair<string, DateTime>>(), "ch2") == "0 save file(s) in the folder; fixture tags there: none", "miss detail: empty folder");
+
             string la = Fixture.ListAnswer(files);
             Check(la == "ok: 2 fixtures: ch2 (2026-12-02), ch2-late (2026-12-04)" && Fixture.ListAnswer(new List<KeyValuePair<string, DateTime>>()).StartsWith("ok: no fixtures"), "list: tags with their newest write, backups left out (" + la + ")");
             Check(Fixture.ListAnswer(new[] { new KeyValuePair<string, DateTime>("Coop_fixture_a.zks", t0) }).StartsWith("ok: 1 fixture:"), "list: one fixture, singular");

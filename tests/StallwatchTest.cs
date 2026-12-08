@@ -26,6 +26,18 @@ static class StallwatchTest {
             string outside = w.Check();
             Check(outside != null && outside.Contains("outside the mod's frame part"), "a stall outside the mod's frame says so: " + outside);
             Check(w.Stalls == 2, "second stall counted");
+            // telemetry: breadcrumbs, newest first, in the stall line
+            var m = new Stallwatch { Seconds = () => now };
+            Check(m.Marks() == "", "no marks: empty");
+            m.Beat();
+            m.Mark("zone actions begin enter Z1"); now += 1; m.Mark("zone actions end");
+            now += 0.5; m.Mark("zone actions begin exit Z2");
+            now += 11;
+            string ms = m.Check();
+            Check(ms != null && ms.Contains("recent marks (newest first): 11.0 s ago: zone actions begin exit Z2 | 11.5 s ago: zone actions end | 12.5 s ago: zone actions begin enter Z1"), "the stall line lists the marks newest first with their age: " + ms);
+            for (int i = 0; i < Stallwatch.MarkCount + 3; i++) m.Mark("m" + i);
+            string all = m.Marks();
+            Check(all.Split('|').Length == Stallwatch.MarkCount && all.Contains("m" + (Stallwatch.MarkCount + 2)) && !all.Contains("m2 "), "only the last " + Stallwatch.MarkCount + " marks are kept: " + all);
         }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "STALLWATCH PASSED" : "STALLWATCH: " + failed + " FAILED");

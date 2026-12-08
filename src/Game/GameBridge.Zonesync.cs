@@ -123,6 +123,7 @@ namespace KingmakerCoop
                 if (subject == null) { _zoneNotSent++; Once("zone-noid|" + (e.ZoneId ?? "?"), "Co-op: zones: " + ZoneName(zone) + " has no id that can be sent; its enters and exits happen on the host only"); return; }
                 Session.DecideHost.Decide(Zonesync.Domain, subject, Zonesync.Value(e), UnityEngine.Time.realtimeSinceStartup);
                 _zoneSent++;
+                Stalls.Mark("zone " + (enter ? "add " : "remove ") + e.ZoneId + " sent");   // thread "telemetry"
                 Once("zone-sent|" + e.ZoneId, "Co-op: zones: " + unit.CharacterName + " " + (enter ? "entered " : "left ") + ZoneName(zone) + " on the host; sent to the others (first time for this zone)");
             }
             catch (Exception ex) { Once("zone-send", "Co-op: zones: an enter or exit was not sent: " + ex.Message); }
@@ -266,11 +267,13 @@ namespace KingmakerCoop
             if (!run.Value) { if (bridge != null) bridge._zoneActionsHeldBack++; return false; }
             try
             {
+                var list = enter ? bp.EnterActions : bp.ExitActions;
+                if (list != null) Stalls.Mark("zone " + (enter ? "enter" : "exit") + " actions begin: " + bp.name + " / " + unit.CharacterName);   // thread "telemetry": a stall line names an unfinished one
                 using (new ScriptZoneTriggerData(unit))
                 {
-                    var list = enter ? bp.EnterActions : bp.ExitActions;
                     if (list != null) list.Run();
                 }
+                if (list != null) Stalls.Mark("zone actions end: " + bp.name);
                 if (bridge != null) bridge._zoneActionsRun++;
             }
             catch (Exception ex) { if (bridge != null) bridge.Once("zone-actions|" + ZoneId(zone), "Co-op: zones: the " + (enter ? "enter" : "exit") + " actions of " + ZoneName(zone) + " failed: " + ex.Message); }

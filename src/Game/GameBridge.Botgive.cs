@@ -257,7 +257,7 @@ namespace KingmakerCoop
             if (w.Length != 2 || !BotgiveLib.NameOk(w[1])) return "fail: backup-save <name>   (letters and digits only, up to 24)";
             if (session.Mode != SessionMode.Host) return "fail: only the host makes the backup (its game is the one the others load)";
             if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load)";
-            if (_saving || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds";
+            if (_saving || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds (" + SaveBusyWhy() + ")";
             string name = BotgiveBackupPrefix + w[1];
             SaveInfo save = Game.Instance.SaveManager.CreateNewSave(name);
             _botgiveBackupWriting = w[1];
@@ -283,7 +283,7 @@ namespace KingmakerCoop
                 return "skip: no backup '" + BotgiveBackupPrefix + w[1] + "' was written since the game started (its backup-save did not run); 'H backup-load " + w[1] + " older' loads the newest one from before";
             if (session.Mode != SessionMode.Host) return "fail: only the host loads the backup (the others follow with its next co-op save)";
             // review 2026-12-08: also while a fixture or co-op save is written, so "always H backup-load" cannot start over "fixture-save"
-            if (LoadingProcess.Instance.IsLoadingInProcess || _botgiveBackupWriting != null || _fixtureWriting != null || _saving || Game.Instance.SaveManager.CommitInProgress) return "fail: still loading or saving";
+            if (LoadingProcess.Instance.IsLoadingInProcess || _botgiveBackupWriting != null || _fixtureWriting != null || _saving || Game.Instance.SaveManager.CommitInProgress) return "fail: still loading or saving (" + SaveBusyWhy() + ")";
             var dir = new System.IO.DirectoryInfo(SaveFolder);
             string part = (BotgiveBackupPrefix + w[1]).Replace(' ', '_');
             System.IO.FileInfo newest = dir.Exists ? dir.GetFiles("*" + part + "*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault() : null;
