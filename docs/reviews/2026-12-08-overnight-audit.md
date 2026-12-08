@@ -88,6 +88,13 @@ gives each peer its own budget, and the real limit is the slowest recipient (P10
 4. **A7/A8**: approve the pure file move of the classes at the end of `Session.cs` for a quiet window, and later the
    self-registering chains (needs `Hooks` to become partial)?
 
+## 6b. Decisions taken (2026-12-08, by the project's coordinator for the owner, who asked for as little intervention as possible)
+
+1. A1: the host's must-match switches win for the session, logged loudly. Built (below).
+2. T4: a sharded run counts as the whole-suite run if every suite runs and the results are combined. Not built yet.
+3. T10: keep the stub build for now; revisit after four players are stable.
+4. A7/A8: do not split `Session.cs` yet (many threads edit it); revisit after four players are stable.
+
 ## 7. Done in the pull request that adds this page
 
 - **A2**: the both-copies switch list is read up to 4000 characters (`Session.BothSwitchesMaxLength`, `JoinCheck.Decode`),
@@ -100,3 +107,25 @@ gives each peer its own budget, and the real limit is the slowest recipient (P10
   AutobackupTest 25, RescueTest 21, TimeTest 20, LanesTest 17. P2PTest is the first place to look for T4/T5.
 
 Whole suite on this branch: 6791 ok, 0 failed (`tools/test-quiet.sh`, 664 s). Nothing here has run in the game.
+
+Second round, the items of section 1 (coordinator's go-ahead, 2026-12-08), each its own commit:
+
+- **F1**: a save made for a join goes only to the joiners (and newcomers or urgent askers still waiting); travel,
+  resync asks and requests not tied to one player still go to everyone (a resync's save stays everyone's so a player
+  with automatic loading off keeps a copy, as `LoopbackTest` requires). Test `JoinSaveOnlyToJoiner`, twin `handoff_to_everyone`.
+- **A1**: `FeatureInfo.HostSays`, in memory only, wins over the copy's own value for must-match switches; new client
+  switch `hostswitches` (default on); a WARNING line in the log and the mod window; given back when the session ends;
+  a switch changed on the joined copy mid-session takes the host's value again. Test `RunHostSwitches`, twin
+  `host_switches_ignored`, scenario `host-switches` (never run in the game). The mod window does not yet mark a switch
+  as "set by the host" (a `Main.cs` change, left for later).
+- **R4**: per-unit catch in `GameBridge.Snapshot` and `ApplySnapshot` (compiled against the 2.1.7b libraries, coretypes ok).
+- **A3**: `Hostturns` topics are now `hostturns.end` / `hostturns.kept`; `WiringTest` check 4b fails on two topic
+  consts with the same value (shown to catch the old pair).
+- **F9**: the held-order cap counts per player. **F7**: a second player's camp ask within 15 s of the first fire (or
+  until camp starts) is answered "already going to camp (asked by X)" (`CampNotes.PlacingFor`, twin `camp_two_fires`).
+- **T8**: `autotest/slow.txt` (1 to 5) multiplies every bot wait, retry window and expect-instep limit.
+- **F3**: two joined players on one account are kept apart by account and name for the session (`NoteSharedKey`,
+  `LinklossTest.OneAccount`, twin `shared_key_one_person`).
+Whole suite after the second round: 6810 ok, 0 failed (`tools/test-quiet.sh`, 660 s).
+
+- Not done: **F2** (PR 700's own thread), **F11** (needs PR 695's P2P cap first).
