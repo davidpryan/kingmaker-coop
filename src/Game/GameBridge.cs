@@ -356,6 +356,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             try { GapsTick(); } catch (Exception ex) { string l = _gapFails.Line("Gap watchers failed", ex, Time.realtimeSinceStartup); if (l != null) Log(l); } Framecost.Lap(FcGaps, ref _fc);
             try { SrWaitTick(); } catch (Exception ex) { Once("srwait-tick", "Co-op: spell effects waiting for the host failed: " + ex.Message); }   // switch "srwait"
+            try { CastwaitTick(); } catch (Exception ex) { Once("castwait-tick", "Co-op: spell effects waiting for the host's verdict failed: " + ex.Message); }   // switch "castwait"
             try { PlayersTick(session); } catch (Exception ex) { PlayersSay("tick-failed", "player-action watchers failed: " + ex.Message); } Framecost.Lap(FcPlayers, ref _fc);
             try { LocalTick(dt); } catch (Exception ex) { LocalNote("local-tick", "Co-op: map-object and item watchers failed: " + ex.Message, 10f); } Framecost.Lap(FcLocal, ref _fc);
             try { VendorTick(); } catch (Exception ex) { VendorSay("tick-failed", "vendor stock watcher failed: " + ex.Message); } Framecost.Lap(FcVendor, ref _fc);
@@ -503,6 +504,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             d["story.kingdom"] = KingdomPrint();
             MapkeyDigest(d);   // story.map (#214)
+            RestdriftDigest(d);   // story.encounters, story.camp, story.compstories, info.vendors (thread "restdrift")
             var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
@@ -517,6 +519,7 @@ namespace KingmakerCoop
             ObjcheckDigestKeys(d);   // info.objects.out/state, info.loot: broken objects, object states, containers, report only (weak-spot item 8)
             RuleswatchDigestKeys(d);   // info.rules: the difficulty options, report only (weak-spot item 9)
             DialoghistDigestKeys(d);   // info.dialog.*: cues seen, answers chosen, report only (blueprint scan S5)
+            BuildcheckDigestKeys(d);   // info.party.<who>.build.*/temphp/nonlethal/cond/carry/weary, info.camp: report only (weak spots 6, 7, 14)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -1713,6 +1716,7 @@ namespace KingmakerCoop
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
                 _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
                 SrWaitForget();   // switch "srwait": effects held in the area before the load go
+                CastwaitForget();   // switch "castwait"
                 ScriptRealign();   // #429: run counts start again after a load; each scripted element is paired with the host's runs anew
 #if !COOP_STUBS
                 _localCutscenes.Clear(); _hostEndedAt.Clear();
@@ -3012,6 +3016,7 @@ namespace KingmakerCoop
             { string ruleswatch = RuleswatchBotAction(w, session); if (ruleswatch != null) return ruleswatch; }   // weak-spot item 9
             { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
             { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
+            { string buildcheck = BuildcheckBotAction(w, session); if (buildcheck != null) return buildcheck; }   // weak spots 6, 7, 14: build-print
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
             { string bottiming = BotTimingAction(w, session); if (bottiming != null) return bottiming; }   // risk rows "timing": kill-pool
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
@@ -3063,6 +3068,7 @@ namespace KingmakerCoop
             { string castfix = CastfixBotAction(w, session); if (castfix != null) return castfix; }   // thread "castfix" (#208)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
             { string fizzle = FizzleBotAction(w, session); if (fizzle != null) return fizzle; }   // thread "fizzle" (#324 item 3)
+            { string castwait = CastwaitBotAction(w, session); if (castwait != null) return castwait; }   // switch "castwait"
             { string combatcheck = CombatcheckBotAction(w, session); if (combatcheck != null) return combatcheck; }   // thread "combatcheck" (#368, #324, #216)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
             { string logfile = LogfileBotAction(w); if (logfile != null) return logfile; }   // thread "logfile" (#153)
@@ -3104,6 +3110,7 @@ namespace KingmakerCoop
             { string kingdomscreen = KingdomscreenBotAction(w, session); if (kingdomscreen != null) return kingdomscreen; }   // #268
             { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
             { string selltable = SelltableBotAction(w); if (selltable != null) return selltable; }
+            { string shop = BotshopAction(w); if (shop != null) return shop; }   // sell-mark, buyback, take-area
             { string kingdomview = KingdomviewBotAction(w, session); if (kingdomview != null) return kingdomview; }   // #269
 
             if (w[0] == "take-all")
@@ -3252,6 +3259,7 @@ namespace KingmakerCoop
             { string journal = BotJournal(w); if (journal != null) return journal; }   // #547
             { string entities = BotEntities(w, session); if (entities != null) return entities; }   // entity table, step S1
             { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
+            { string rest = BotRestdrift(w, session); if (rest != null) return rest; }   // thread "restdrift"
             { string romance = BotRomance(w); if (romance != null) return romance; }   // risk #26
             { string alignshift = BotAlignShift(w, session); if (alignshift != null) return alignshift; }   // part "alignshift": align-shift
             { string botstory = BotStory(w); if (botstory != null) return botstory; }   // part "botstory": align-print, flags-print

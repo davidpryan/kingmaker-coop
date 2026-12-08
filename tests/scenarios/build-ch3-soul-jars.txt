@@ -15,7 +15,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 3
 wait 10
-H fixture-set kingdom-day 330
+H fixture-set kingdom-age 330
 H fixture-set objective 03_FindMissingInhabitantsOfVarnahold complete
 H fixture-set objective 04_ExploreVordakaiLair complete
 H goto-area VordakaiTombLevel2_Enter

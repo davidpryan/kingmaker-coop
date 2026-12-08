@@ -27,18 +27,21 @@ H pick mine 0
 H protect all
 H unpause
 wait 2
+C ids-mark
 H spawn HATEOT_WildHunt_Monarch near {mine} dist 14 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
+C ids-mark
 H spawn HATEOT_WildHunt_Scout near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
+C ids-mark
 H spawn HATEOT_WildHunt_Scout near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
@@ -66,13 +69,14 @@ wait 3
 H npc-fate WildHunt
 C npc-fate WildHunt
 expect-same fate
+C ids-mark
 H spawn HATEOT_Vilderavn near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
 wait 5
 H buff-list {mine} Vilderavn
 C buff-list {mine} Vilderavn
@@ -81,13 +85,14 @@ H kill-enemy {mine} if-any
 wait 4
 expect-instep 30
 H cleanup fight
+C ids-mark
 H spawn KnurlyWitch near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
 wait 5
 H crowd-count
 C crowd-count
@@ -96,13 +101,14 @@ H kill-enemy {mine} if-any
 wait 4
 expect-instep 30
 H cleanup fight
+C ids-mark
 H spawn WrigglingMan near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
 wait 5
 H crowd-count
 C crowd-count
@@ -114,13 +120,14 @@ H cleanup fight
 H buff-list {mine}
 C buff-list {mine}
 expect-same buffs 8
+C ids-mark
 H spawn HATEOT_Medusa near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
 H kill-enemy {mine} if-any
 wait 6
 H buff-list {mine}
@@ -128,13 +135,14 @@ C buff-list {mine}
 expect-same buffs 8
 expect-instep 30
 H cleanup fight
+C ids-mark
 H spawn CR20_JabberwockLesserStandard near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
 wait 8
 H confusion-state {mine}
 retry 20 C confusion-state {mine} follows

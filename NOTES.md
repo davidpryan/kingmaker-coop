@@ -586,10 +586,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   draws the location. IsClosed, EdgesOpened, IsExplored, IsSeen are public serialized fields. GlobalMapState.
   GetLocationData(BlueprintLocation) adds an entry when there is none. So a joined copy sets IsRevealed through the
   setter first and then calls RevealLocation only to draw: no reveal actions run twice.
-- Not compared after a skip, and left to the host's save: the
-  random encounter manager (Player.REManager), camping state, companion stories (Player.CompanionStories), shared
-  vendor tables (restock), visited-area data, and LocationData.IsExplored/IsSeen/LastVisited (a skip of more than 3 hours loads the host's save, and rearm keeps that working after a stop). A skip of up to 3 hours
+- Not compared after a skip, and left to the host's save: visited-area data and LocationData.IsExplored/IsSeen/LastVisited
+  (a skip of more than 3 hours loads the host's save, and rearm keeps that working after a stop). A skip of up to 3 hours
   is moved in place (AdvanceGameTime), so the joined copy's own clock runs those.
+- 2026-12-08 (IL, 2.1.7b, Mono.Cecil in the cloud; switch restdrift, src/Restdrift.cs): compared and corrected in place
+  since, as story.encounters / story.camp / story.compstories: Player.REManager (RandomEncounterManager: private
+  serialized m_LastEncounterInRegionTime Dictionary<RegionId, TimeSpan>, m_SecuenceOfNormalEncountersLength int,
+  m_LastCampEncounterTime TimeSpan; written only by OnGlobalMapEncounterStarted / OnCampEncounterStarted with the
+  copy's own TimeController.GameTime), Player.Camping (CampingState: public ExtraEncounters, KnownRecipes, PlayedBanters;
+  CampsCount and LastCampTime are not serialized; ExtraEncounters are never removed by a rest roll, only by the
+  RemoveCampingEncounter action) and Player.CompanionStories (private m_Stories Dictionary<BlueprintUnit,
+  List<BlueprintCompanionStory>>; CompanionStoriesManager.Unlock only adds to that list: no event, no action).
+- 2026-12-08 (IL): there is no timed vendor restock in 2.1.7b. Shared vendor tables (Player.SharedVendorTables, private
+  m_Dictionary) change by deals, the story actions AddItemsToVendor / RemoveItemsFromVendor / ItemAddVendorTable, the
+  dungeon's PlayerDungeonState.AddItemsToVendors, and VendorLogic.CleanupStoreItems in BeginTrading (drops sold goods
+  older than CleanupStoreItemsFrequency). Shown as info.vendors (report only); a joined copy takes the host's whole list
+  each time trading opens (thread "vendor").
 
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
@@ -752,3 +764,21 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
 - `CampingState` builders differ between copies after the bot's `camp-role` on the host (host "Valerie", client none).
   Expected: camp jobs are set only in the host's camp screen and reach the others with the save at every camp's end
   (`AfterRestStop` -> handoff). Not yet seen agreeing after a camp in a run.
+
+## Read from the 2.1.7b IL on 2026-12-08 (game saves losing the party state; Mono.Cecil, not seen running with the guard)
+- Observed on the PC (kingdom-weeks, PR 749 at 44ee01c, host): NullReferenceException in
+  `SaveManager.<SaveRoutine>d__46.MoveNext` at IL 0x06c9, rethrown as LoadGameException, then the game went to the main
+  menu. 0x06c9 is `Game.Instance.Player.CrossSceneState` (ldfld) right after "Finished wait for threaded save" and
+  `Player.TurnOn()`, so the party state (`Player.CrossSceneState`) was null when the save ended.
+- Observed in IL: `SerializeAndSaveThread`'s first job (`<>c__DisplayClass48_1.<SerializeAndSaveThread>b__0`, on the save
+  thread) sets `Player.CrossSceneState = null`, writes `player.json` into the area stash, and puts the saved reference
+  back afterwards, with no finally. Its errors are caught by `SerializeAndSaveThread` and passed to
+  `UberDebug.LogException(Exception)` (8 IL bytes calling `LogException(Exception, UnityEngine.Object)`), which writes
+  only to the game's own GameLogFull.txt. SaveRoutine's wait loop also ends when the task is done or faulted, so a failure
+  in another job (party, area) can end the wait while the first job still holds the party state aside.
+- Observed in IL: `KingdomTimelineManager.UpdateTimelineOneDay` calls `Game.SaveGame(GetNextAutoslot())` when the kingdom
+  date's day is 1 and the game mode is Kingdom (9): the monthly kingdom autosave. `Game.SaveGame` only queues SaveRoutine
+  on the LoadingProcess (it starts on a later frame).
+- Observed in IL: `Player.TurnOff()` is called only by SaveRoutine; `Player.TurnOn()` by SaveRoutine and LoadRoutine.
+- Unknown: what threw in the PC's save (its GameLogFull.txt is shared by every copy and was overwritten). The guard
+  (switch "savekeep") now names the save's first error in the mod's log and puts the party state back.

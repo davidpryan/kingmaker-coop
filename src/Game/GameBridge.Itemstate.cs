@@ -447,7 +447,7 @@ namespace KingmakerCoop
                 if (!InGame || Session.PlayerCount < 2 || _itemstateTimer < ItemstateInterval) return;
                 _itemstateTimer = 0;
                 float now = Time.realtimeSinceStartup;
-                if (Session.Arrivals != _itemstateArrivals) { _itemstateArrivals = Session.Arrivals; ItemstateSend("arrival"); }   // lesson 8: a third or fourth player at once
+                if (Session.ResendPoint != _itemstateArrivals) { _itemstateArrivals = Session.ResendPoint; ItemstateSend("arrival"); }   // lesson 8: a third or fourth player at once
                 else if (ItemstateSignature() != _itemstateSentSig) ItemstateSend("changed");
                 else if (now - _itemstateSentAt >= ItemstateResend) ItemstateSend("repeat");
                 return;

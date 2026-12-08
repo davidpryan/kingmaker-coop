@@ -20,6 +20,9 @@ namespace KingmakerCoop
             Check(d != null && d.Kind == Fixtureedit.Kind.Day && d.Number == 1100, "day reads");
             Check(P("fixture-set day 0", out e) == null && P("fixture-set day 99999", out e) == null && P("fixture-set day", out e) == null, "day out of range is refused");
             Check(P("fixture-set kingdom-day 0", out e) != null && P("fixture-set kingdom-day 400", out e).Number == 400 && P("fixture-set kingdom-day -1", out e) == null, "kingdom-day 0..max");
+            Check(P("fixture-set kingdom-age 500", out e).Kind == Fixtureedit.Kind.KingdomAge && P("fixture-set kingdom-age 500", out e).Number == 500 && P("fixture-set kingdom-age", out e) == null && P("fixture-set kingdom-age -3", out e) == null, "kingdom-age reads a number");
+            Check(Fixtureedit.StartDayFor(500.4, 500) == 0 && Fixtureedit.StartDayFor(1000.9, 300) == 700 && Fixtureedit.KingdomDayFor(1000.9, Fixtureedit.StartDayFor(1000.9, 300)) == 300 && Fixtureedit.StartDayFor(10, 50) == 0,
+                "kingdom-age keeps the game's relation: day n with start day = clock day - n (not below 0)");
             Check(P("fixture-set kingdom-sync-day", out e).Kind == Fixtureedit.Kind.KingdomSyncDay && P("fixture-set kingdom-sync-day 3", out e) == null, "kingdom-sync-day takes no number");
             var f = P("fixture-set flag Some_Flag", out e);
             Check(f != null && f.Name == "Some_Flag" && f.Number == 1, "flag defaults to 1");

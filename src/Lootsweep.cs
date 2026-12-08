@@ -21,22 +21,36 @@ namespace KingmakerCoop
         readonly HashSet<string> _hostIds = new HashSet<string>(StringComparer.Ordinal);
         readonly HashSet<string> _announced = new HashSet<string>(StringComparer.Ordinal);
         bool _open;
+        int _ask;
         public int Sweeps { get; private set; }
+        /// <summary>Parts of an older ask that arrived after a newer ask, and were not taken.</summary>
+        public int Stale { get; private set; }
 
-        /// <summary>A list was asked for in this area: what arrives from now on belongs to it.</summary>
-        public void Begin(string area)
+        /// <summary>
+        /// A list was asked for in this area: what arrives from now on belongs to it. Returns the ask's number, sent with
+        /// "lootwin.ask" and echoed by the host in every part (fourth review pass: the list comes on the slow bulk lane,
+        /// so a list made for an earlier ask could arrive after a re-ask and remove a bag the host made in between, which
+        /// was then announced before this ask and so not counted as announced).
+        /// </summary>
+        public int Begin(string area)
         {
-            _area = area; _parts = -1; _open = true;
+            _area = area; _parts = -1; _open = true; _ask++;
             _gotParts.Clear(); _hostIds.Clear(); _announced.Clear();
+            return _ask;
         }
 
         /// <summary>A bag the host announced on its own (lootwin.bag): made on the host after the list, so never swept by it.</summary>
         public void NoteAnnounced(string id) { if (_open && !string.IsNullOrEmpty(id)) _announced.Add(id); }
 
         /// <summary>One part of the host's list. True when this part completed it (then call <see cref="Extra"/> once).</summary>
-        public bool Part(string area, int part, int parts, IEnumerable<string> ids)
+        /// <param name="ask">The ask number the host echoed; null or "" from a host without it (taken as before).</param>
+        public bool Part(string area, int part, int parts, IEnumerable<string> ids, string ask = null)
         {
             if (!_open || area != _area || parts < 1 || part < 1 || part > parts) return false;
+#if COOP_MUT
+            if (!Mut.On("lootsweep_any_ask"))   // twin: a list for an older ask is taken as the answer to the newest
+#endif
+            if (!string.IsNullOrEmpty(ask) && ask != _ask.ToString(System.Globalization.CultureInfo.InvariantCulture)) { Stale++; return false; }
             if (_parts != -1 && _parts != parts) { _open = false; return false; }   // two lists crossed: wait for the next ask
             _parts = parts;
             if (ids != null) foreach (string id in ids) if (!string.IsNullOrEmpty(id)) _hostIds.Add(id);

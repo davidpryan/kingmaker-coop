@@ -388,6 +388,27 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Fourth review pass: true when a failed rebuild of a packed payload was the unpacking's fault (codec missing
+        /// or different, an entry that does not deflate to the host's bytes, a payload that cannot be read, a hash after
+        /// unpacking that is not the host's), so the host should stop packing for that copy. A kept-save miss (no kept
+        /// copy, another kept save, an unchanged part not in it) happens just the same without packing: the copy gets
+        /// that save whole and packing goes on. Before, any miss of a packed file stopped packing for the whole group.
+        /// </summary>
+        public static bool UnpackFault(string why)
+        {
+            if (string.IsNullOrEmpty(why)) return true;
+            foreach (string baseMiss in BaseMisses) if (why.StartsWith(baseMiss, StringComparison.Ordinal)) return false;
+            return true;
+        }
+
+        /// <summary>The starts of the reasons for a miss that is the kept save's, not the unpacking's (see <see cref="UnpackFault"/>).</summary>
+        public static readonly string[] BaseMisses = {
+            "no kept copy of the last save", "no copy of the last save is kept here", "the kept copy is not the save the parts were made against",
+            "the payload copies from a kept save but names none", "an unchanged part is not in the kept copy", "an unchanged part cannot be read from the kept copy",
+            "could not read the parts or the kept copy",
+        };
+
+        /// <summary>
         /// Joined copy: the host's save from a packed payload (and the kept save <paramref name="baseFile"/> when the
         /// payload copies from one). Never returns a result whose length and SHA-256 are not the host's.
         /// </summary>
