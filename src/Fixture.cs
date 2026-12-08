@@ -54,9 +54,9 @@ namespace KingmakerCoop
         /// <summary>The wanted chapter (1 to 9) against the game's Player.Chapter (chapter x 10 + part): "ok", or "fail" naming both.</summary>
         public static string ChapterAnswer(int wanted, int actual)
         {
-            int chapter = ChapterOf(actual);
-            string seen = "chapter " + chapter + " (Player.Chapter " + actual + ")";
-            return wanted == chapter ? "ok: " + seen : "fail: " + seen + ", the fixture should be at chapter " + wanted;
+            // the game's chapter is a code (11, 21, 31 ... 71, see Fixtureedit): a wanted 1..9 means any part of that chapter
+            bool same = wanted == actual || (wanted >= 1 && wanted <= 9 && actual / 10 == wanted);
+            return same ? "ok: chapter " + actual : "fail: chapter " + actual + ", the fixture should be at chapter " + wanted;
         }
 
         /// <summary>One "# fixture:" header item "tag" or "tag chapter N" as (tag, chapter or 0); null when it does not read.</summary>
