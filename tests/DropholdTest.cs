@@ -353,11 +353,15 @@ static class DropholdTest
             r.HG.AreaId = "Trading Post"; r.HG.Digest["area"] = "Trading Post";
             bool begun = r.Until(() => a.Hub.Got(MsgType.SaveBegin) > 0 && b.Hub.Got(MsgType.SaveBegin) > 0, 30);
             r.Step(1);
-            Check(begun && a.Hub.Got(MsgType.SaveEnd) == 0 && b.Hub.Got(MsgType.SaveEnd) == 0, tag + ": the travel save to Ann, Bo and Cy is under way (" + r.H.SaveNotice + ")");
+            // Each recipient has its own place in the save (n-edge C2, #774): Ann's free lane may have the whole save by now,
+            // only Bo's busy lane holds his part back.
+            Check(begun && b.Hub.Got(MsgType.SaveEnd) == 0, tag + ": the travel save to Ann, Bo and Cy is under way, Bo's part held by his busy lane (Ann's ends " + a.Hub.Got(MsgType.SaveEnd) + "; " + r.H.SaveNotice + ")");
             if (silent) b.E.Silent = true; else r.Cut(b);
             r.Hub.Hold.Clear();
             bool loaded = r.Until(() => a.Loads > la && c.Loads > lc, 30);
             Check(loaded && a.G.AreaId == "Trading Post" && c.G.AreaId == "Trading Post", tag + ": Ann and Cy get the whole save and load it (Ann " + (a.Loads - la) + ", Cy " + (c.Loads - lc) + "; " + r.H.SaveNotice + ")");
+            // Ann and Cy may have loaded before Bo's cut (their lanes were free, #774): give Bo's copy its moment to see it.
+            if (!silent) r.Until(() => !b.S.ReceivingSave, 10);
             Check(b.Loads == lb && (silent || !b.S.ReceivingSave), tag + ": Bo loads nothing half-sent and keeps no open part file (" + b.Loads + ", receiving " + b.S.ReceivingSave + ")");
             if (!silent)
             {
@@ -407,7 +411,8 @@ static class DropholdTest
             P e = r.Join("Eve", true);
             bool both = r.Until(() => d.S.Welcomed && e.S.Welcomed && d.Hub.Got(MsgType.SaveBegin) > 0 && e.Hub.Got(MsgType.SaveBegin) > 0, 40);
             r.Step(0.5);
-            Check(both && d.Hub.Got(MsgType.SaveEnd) == 0 && e.Hub.Got(MsgType.SaveEnd) == 0, "joinpair: one save on its way to Dee and Eve (" + r.H.SaveNotice + ")");
+            // Eve's lane is free, so her copy may be whole already (n-edge C2, #774); Dee's busy lane holds hers.
+            Check(both && d.Hub.Got(MsgType.SaveEnd) == 0, "joinpair: one save on its way to Dee and Eve, Dee's held by her busy lane (Eve's ends " + e.Hub.Got(MsgType.SaveEnd) + "; " + r.H.SaveNotice + ")");
             int la = a.Loads;
             d.S.Stop();
             r.Hub.Hold.Clear();
