@@ -7,7 +7,7 @@ using KingmakerCoop;
 public static class BotrestTest
 {
     static int _ok, _fail;
-    static void Check(bool ok, string what) { if (ok) _ok++; else { _fail++; Console.WriteLine("  FAIL: botrest: " + what); } }
+    static void Check(bool ok, string what) { if (ok) _ok++; else { _fail++; Console.WriteLine("FAIL [botrest] " + what); } }
 
     public static int Run()
     {
@@ -26,7 +26,7 @@ public static class BotrestTest
         Check(TestBot.WordsAfter(sameH, "rations", 1) == "3" && TestBot.WordsAfter(sameH, "load", 1) == "10" && sameH == sameC, "expect-same can read each word");
         Check(Botrest.Role("Cook") == "cook" && Botrest.Role("hunt") == "hunter" && Botrest.Role("watch") == "guard" && Botrest.Role("builder") == "builder" && Botrest.Role("x") == null, "roles");
         Scenarios();
-        Console.WriteLine("  botrest: " + _ok + " ok, " + _fail + " failed");
+        Console.WriteLine((_fail == 0 ? "ok   " : "FAIL ") + "[botrest] " + _ok + " ok, " + _fail + " failed");
         return _fail;
     }
 
