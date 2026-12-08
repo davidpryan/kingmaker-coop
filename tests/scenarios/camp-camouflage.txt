@@ -5,15 +5,18 @@
 #   and back). Builds on camp-jobs: same camp-area / camp-start / camp-go shortcuts. Nothing is saved or restored here:
 #   the camp moves the host's clock and rations; restore the test copies' save to undo. Not part of "all".
 # New bot word (src/Game/GameBridge.Botcamo.cs, read-only): camp-camo. It prints the camp's builders with their Stealth
-#   values, the last camp's building (camouflage) check (stat, DC, roll, passed), the concealment bonus and the special
-#   abilities. The members and members' Stealth are the same on both copies at once; the roll belongs to the host's
-#   RestController.Status, which a joined copy does not roll, so its "status none" before and after is expected (the
-#   comparison is for what the host's game made of the camp, not a claim that the client rolls).
-# Passing: every step PASS or SKIP. "expect-same camo" before the camp is PASS for the builders and special lists only if the
-#   words after "camo" agree; after the camp the client has loaded the host's save, so read both lines by eye: a host
-#   "status yes" with a client "status none" is the known shape, a different builder list or Stealth value is a finding.
-#   NOTHING HERE HAS RUN IN THE GAME (written 2026-12-08 against the fake game and the game's IL); the game member names
-#   are from the IL and unproven until a first run.
+#   values, the special-role members' camp abilities, every party member's Stealth ("party"), the last camp's building
+#   (camouflage) check (stat, DC, roll, passed) and the concealment bonus.
+# What may differ when: camp jobs live in the host's CampingState. A player sets them only in the camp screen, which opens
+#   on the host, and the end of every camp hands the host's save to the others. "camp-role" sets them on the host before
+#   the camp, so before the camp the client still shows its own old lists (expected; first PC run 2026-12-08 failed on
+#   exactly that). Before the camp only "party" (Stealth of every member) is compared; after the camp and the host's save,
+#   the builders and specials must agree ("expect-same camo 4"). The roll belongs to the host's RestController.Status,
+#   which a joined copy does not roll, so its status words are not compared.
+# camp-start: on the PC (2026-12-08) the fire just placed had no map object data yet and the walk threw; camp-start now
+#   keeps the walk and camp-go starts it on a later try. The game is unpaused first (a paused game never adds the fire).
+# Passing: every step PASS or SKIP.
+#   NOTHING HERE HAS RUN IN THE GAME PAST camp-start (first run 2026-12-08 on the PC stopped at the camp-start error).
 retry 300 H camp-area
 retry 120 C expect-with-host
 expect-instep 120
@@ -23,7 +26,8 @@ wait 2
 H camp-role builder {member}
 H camp-camo
 C camp-camo
-expect-same camo 4
+expect-same party 1
+H unpause
 H camp-start
 retry 60 H camp-go 8 spells
 wait 3
@@ -31,8 +35,11 @@ H camp-camo
 C camp-camo
 retry 300 H camp-jobs over
 always H camp-end
-wait 5
+retry 120 C camp-note expect host camping no
+expect-instep 120
 H camp-camo
 C camp-camo
+expect-same camo 4
+expect-same party 1
 always H camp-role builder {member} off
 always H assign {member} {member.owner}

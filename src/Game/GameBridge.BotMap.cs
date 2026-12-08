@@ -46,7 +46,11 @@ namespace KingmakerCoop
     //                            encounters); otherwise to the world map, then into the first fitting area of a
     //                            world-map location (BotMap.PickCampArea), each step answering "fail: on the way ..."
     //   camp-start               host: a camp fire next to the leader (RestController.SpawnCampPlace) and the leader
-    //                            walks to it (as the camp marker click does); the camp screen opens on the host
+    //                            walks to it (as the camp marker click does); the camp screen opens on the host.
+    //                            The fire just placed may have no map object data yet (seen on the PC 2026-12-08:
+    //                            UnitInteractWithObject.Init threw a NullReferenceException in get_TargetObject, as
+    //                            ApplyCampAsk saw on 2026-12-02 while paused); then the walk is kept and "camp-go"
+    //                            starts it on a later try, once the game has added the fire (BotmapWalkToFire)
     //   camp-go [hours] [spells|nospells]
     //                            host: confirm the camp screen as its "rest" button does (CampingState.UseSpells,
     //                            RestController.StartCamp(time)); default time CampingState.GetMinimumRestTime(true)
@@ -115,6 +119,8 @@ namespace KingmakerCoop
 #if !COOP_STUBS
         static float _botmapWaitUntil = -1f;          // realtime until which a load this file started counts as under way
         static float _botmapChanceCamp = -1f, _botmapChanceCamp2 = -1f;   // the camp chances before "camp-chance always"
+        static bool _botmapFirePending;               // camp-start placed a fire the leader could not walk to yet
+        static Vector3 _botmapFireAt;                 // where camp-start placed it
 
         static bool BotmapWaiting { get { return Time.realtimeSinceStartup < _botmapWaitUntil; } }
         static void BotmapStartedLoad() { _botmapWaitUntil = Time.realtimeSinceStartup + 20f; }
@@ -353,31 +359,64 @@ namespace KingmakerCoop
         string BotmapCampStart()
         {
             Game game = Game.Instance;
-            if (game.IsModeActive(GameModeType.Rest)) return "ok: the host is camping already (phase " + game.RestController.CurrentPhase + ")";
+            if (game.IsModeActive(GameModeType.Rest)) { _botmapFirePending = false; return "ok: the host is camping already (phase " + game.RestController.CurrentPhase + ")"; }
+            if (game.Player == null || game.Player.MainCharacter == null) return "fail: no party yet (Game.Player or its main character is missing)";
             if (GlobalMapRules.Instance != null) return "fail: on the world map (camp-area first: the bot camps in an area)";
             if (CampnoteAreaForbids(game)) return "skip: camping is not allowed in " + BotmapHere();
             if (game.Player.IsInCombat) return "fail: the party is in combat";
             UnitEntityData leader = game.Player.MainCharacter.Value;
             if (leader == null) return "fail: no main character";
+            if (game.CurrentlyLoadedArea == null) return "fail: no area is loaded, so there is nowhere to put a camp fire";
             Vector3 p = leader.Position + new Vector3(1.5f, 0f, 0f);
-            RestController.SpawnCampPlace(p);
+            try { RestController.SpawnCampPlace(p); }   // moves the fire when the player's one exists already
+            catch (Exception ex) { return "fail: the game could not place a camp fire in " + BotmapHere() + " (RestController.SpawnCampPlace threw " + ex.GetType().Name + ": " + ex.Message + ")"; }
+            _botmapFireAt = p; _botmapFirePending = true;
+            string walk = BotmapWalkToFire();
+            if (walk == null) return "ok: camp fire placed in " + BotmapHere() + "; " + leader.CharacterName + " walks to it (the camp screen opens on the host)";
+            if (walk.StartsWith("fail: no camp fire")) { _botmapFirePending = false; return walk + " in " + BotmapHere(); }
+            return "ok: camp fire placed in " + BotmapHere() + ", but " + walk.Substring(6) + "; camp-go starts the walk on a later try";
+        }
+
+        /// <summary>
+        /// The leader walks to the fire camp-start placed (the nearest RestInteraction within 5 m). Null when the walk
+        /// started; otherwise "fail: ..." with why, and the walk stays pending. UnitInteractWithObject.Init reads
+        /// Interaction.MapObject.Data (get_TargetObject, IL), which is null until the game has added the fire's entity.
+        /// </summary>
+        string BotmapWalkToFire()
+        {
+            Game game = Game.Instance;
+            UnitEntityData leader = game.Player.MainCharacter.Value;
+            if (leader == null) return "fail: no main character";
             RestInteraction best = null;
             float bestDistance = 5f;
             foreach (RestInteraction fire in UnityEngine.Object.FindObjectsOfType<RestInteraction>())
             {
                 if (fire == null || !fire.isActiveAndEnabled) continue;
-                float d = Vector3.Distance(fire.transform.position, p);
+                float d = Vector3.Distance(fire.transform.position, _botmapFireAt);
                 if (d < bestDistance) { best = fire; bestDistance = d; }
             }
-            if (best == null) return "fail: no camp fire appeared next to " + leader.CharacterName + " in " + BotmapHere();
-            leader.Commands.Run(new UnitInteractWithObject(best));
-            return "ok: camp fire placed in " + BotmapHere() + "; " + leader.CharacterName + " walks to it (the camp screen opens on the host)";
+            if (best == null) return "fail: no camp fire appeared next to " + leader.CharacterName;
+            string paused = game.IsPaused ? " (the game is paused: unpause)" : "";
+            if (leader.Commands == null) return "fail: " + leader.CharacterName + " has no command queue yet";
+            MapObjectView view = best.MapObject;
+            if (view == null || view.Data == null) return "fail: the game has not added the fire yet" + paused;
+            try { leader.Commands.Run(new UnitInteractWithObject(best)); }
+            catch (Exception ex) { Log("Bot camp-start: the walk to the fire threw " + ex); return "fail: the walk to the fire threw " + ex.GetType().Name + paused; }
+            _botmapFirePending = false;
+            Log("Bot camp-start: " + leader.CharacterName + " walks to the camp fire");
+            return null;
         }
 
         string BotmapCampGo(string[] w)
         {
             Game game = Game.Instance;
-            if (!game.IsModeActive(GameModeType.Rest)) return "fail: no camp open yet (camp-start first, then wait for the walk)";
+            if (!game.IsModeActive(GameModeType.Rest))
+            {
+                if (!_botmapFirePending) return "fail: no camp open yet (camp-start first, then wait for the walk)";
+                string walk = BotmapWalkToFire();
+                return "fail: no camp open yet; " + (walk == null ? "the leader walks to the camp fire now" : "camp-start's fire: " + walk.Substring(6));
+            }
+            _botmapFirePending = false;
             RestController rest = game.RestController;
             if (rest.CurrentPhase != RestPhase.Manage) return "ok: the camp is past its camp screen (phase " + rest.CurrentPhase + ")";
             CampingState camping = game.Player.Camping;
@@ -393,6 +432,7 @@ namespace KingmakerCoop
 
         string BotmapCampEnd()
         {
+            _botmapFirePending = false;   // a fire camp-start placed but never reached is not walked to later
             Game game = Game.Instance;
             if (!game.IsModeActive(GameModeType.Rest)) return "ok: no camp open";
             string was = game.RestController.CurrentPhase.ToString();

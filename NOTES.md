@@ -556,3 +556,14 @@ Read with a small reflection dumper (method bodies as IL) from `/mnt/project-fil
   `AreaEffectsController.SpawnAttachedToTarget(context, blueprint, unit, duration)` calls `Spawn(context, blueprint, unit, duration, true)`.
 - Used by the area round pairing (src/Arearound.cs, switch "scriptrolls"). GUESSED: that `HandleRound` is the only caller of the `Round`
   lists; that `m_Target` is never replaced after an area is made.
+
+## Observed on the Windows PC on 2026-12-08 (camp-camouflage, PR 685; two copies)
+
+- Host `RestController.SpawnCampPlace(p)` and then, in the same call, `leader.Commands.Run(new UnitInteractWithObject(fire))`
+  threw `NullReferenceException` in `UnitInteractWithObject.get_TargetObject` (from `Init`). IL: `get_TargetObject` is
+  `Interaction.MapObject.Data`, and `SpawnCampPlace` instantiates the `CampPlaceView` and calls
+  `EntityCreator.SpawnEntityWithView`; the fire's `MapObjectView.Data` was still null at that moment. Same as the
+  2026-12-02 `ApplyCampAsk` sighting. Whether the data arrives on the next unpaused tick is a GUESS (the bot now retries).
+- `CampingState` builders differ between copies after the bot's `camp-role` on the host (host "Valerie", client none).
+  Expected: camp jobs are set only in the host's camp screen and reach the others with the save at every camp's end
+  (`AfterRestStop` -> handoff). Not yet seen agreeing after a camp in a run.
