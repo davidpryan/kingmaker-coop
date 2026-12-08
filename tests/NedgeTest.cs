@@ -71,6 +71,7 @@ static class NedgeTest
         Run("A7 same item", TwoTakeTheLastItem);
         Run("E2 two buyers", TwoBuyersAtOnce);
         Run("B1 resync while saving", ResyncWhileJoinSaveIsWritten);
+        Run("C5 own load limit", OwnLoadLimit);
         Run("B8 newcomer mid-transfer", () => NewcomerNotInRunningSave(false));
         Run("B8 recipients drop", () => NewcomerNotInRunningSave(true));
         Run("C6 one slow loader of three", LoadPauseFloorWithOthersInGame);
@@ -353,6 +354,28 @@ static class NedgeTest
             bool cy = r.Until(() => c.G.Loads > lc, 30), ann = r.Until(() => a.G.Loads > la, 30);
             Check(cy, "B1s: Cy loads the save (" + c.G.Loads + ")");
             Check(ann, "B1s: Ann, who asked while it was being written, loads it too (" + la + "->" + a.G.Loads + ")");
+        }
+        finally { r.Stop(); }
+    }
+
+    // C5: one slow loader (Bo, 600 s loads) does not stretch another player's lost-while-loading limit: Ann, whose
+    // loads are short, is given up after the fixed 300 s, not after twice Bo's load (1200 s).
+    static void OwnLoadLimit()
+    {
+        var r = new Rig("c5");
+        try
+        {
+            P ann = r.Join("Ann"), bo = r.Join("Bo"), cy = r.Join("Cy");
+            r.Until(() => r.Players.All(p => p.S.Welcomed) && r.H.PlayerCount == 4, 10); r.Step(2);
+            r.H.Loads.NotePeer(30, ann.S.LocalId); r.H.Loads.NotePeer(600, bo.S.LocalId);
+            Check(r.H.Loads.Scale(r.H.PlayerLostLoadingSeconds) == 1200, "C5: the slowest player's loads give 1200 s table-wide");
+            ann.G.InGame = false; r.Step(1);
+            r.Frozen.Add(ann.S);   // one long loading screen: no frames, no keep-alives
+            Action<double> run = secs => { for (double t = 0; t < secs; t += 0.25) foreach (Session x in r.All) if (!r.Frozen.Contains(x)) x.Update(0.25f); };
+            run(250);
+            Check(r.H.PlayerCount == 4, "C5: Ann is still waited for after 250 s of silence while loading (players " + r.H.PlayerCount + ")");
+            run(150);
+            Check(r.H.PlayerCount == 3 && !r.H.Players.Any(p => p.Id == ann.S.LocalId), "C5: Ann (30 s loads) silent while loading is given up by her own limit (~300 s), not Bo's 1200 s (players " + r.H.PlayerCount + ")");
         }
         finally { r.Stop(); }
     }
