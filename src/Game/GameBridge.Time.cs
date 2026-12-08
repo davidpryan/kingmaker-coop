@@ -57,13 +57,18 @@ namespace KingmakerCoop
         //   field the way TimeController.Tick does every frame instead (no event, as for ordinary time passing).
         // - Buff.TimeLeft is EndTime - GameTime, and buffs, area effects, enchantments and negative levels end when GameTime
         //   reaches their EndTime: a step back would make them last longer and give "time since" readers negative spans.
-        //   So the clock is never stepped back: when ahead it only advances less (ClockFollow.AheadRate of a frame).
+        //   So the easing never steps the clock back: when ahead it only advances less (ClockFollow.AheadRate of a frame).
+        //   A minute to an hour ahead (a TimeSkip that ran on this copy only, blueprint scan S3) is set back in one step
+        //   (switch "clockback", ClockJump with back): buff ends are absolute, so buffs from before the skip get the host's
+        //   time left back, and the few made while ahead are corrected by the host's buff list, "buffends" and
+        //   "areafollow" (src/Clockjump.cs has the reasoning and what stays this copy's own).
         bool _clockFollowing, _clockSeenValid;
 #if !COOP_STUBS
         TimeSpan _clockSeen;
 #endif
         double _clockMoved;
         readonly ClockJump _clockJump = new ClockJump();   // #426
+        readonly ClockJump _clockBack = new ClockJump(true);   // blueprint scan S3, switch "clockback"
         string _clockState = "idle";
         readonly Dictionary<string, float> _timeSaid = new Dictionary<string, float>();
         const float SnapshotSeconds = 0.25f;   // Session's snapshot interval
@@ -82,7 +87,7 @@ namespace KingmakerCoop
         {
             if (session == null || session.Mode != SessionMode.Client || !session.Welcomed || !InGame || !FeatureSwitches.On(FeatureSwitches.Clock))
             {
-                _clockSeenValid = false; _clockFollowing = false; _clockJump.Reset(); _clockState = FeatureSwitches.On(FeatureSwitches.Clock) ? "idle" : "switched off";
+                _clockSeenValid = false; _clockFollowing = false; _clockJump.Reset(); _clockBack.Reset(); _clockState = FeatureSwitches.On(FeatureSwitches.Clock) ? "idle" : "switched off";
                 return;
             }
 #if !COOP_STUBS
@@ -93,7 +98,7 @@ namespace KingmakerCoop
             _clockSeen = now; _clockSeenValid = true;
             if (game.CurrentMode != GameModeType.Default || game.IsPaused) { _clockFollowing = false; _clockState = "not in ordinary play"; return; }   // a #426 jump waits (its hold is kept)
             if (TurnBased.Controllers.CombatController.IsInTurnBasedCombat()) { _clockFollowing = false; _clockState = "turn-based combat"; return; }
-            if (!session.GameClockKnown) { _clockJump.Reset(); _clockState = "measuring"; return; }
+            if (!session.GameClockKnown) { _clockJump.Reset(); _clockBack.Reset(); _clockState = "measuring"; return; }
             double offset = session.GameClockOffsetSeconds;
             if (Math.Abs(offset) > ClockFollow.MaxSeconds)
             {
@@ -117,13 +122,32 @@ namespace KingmakerCoop
                     _clockState = "too far apart (jump: " + _clockJump.Why + ")";
                     if (ClockJump.Covers(offset)) return;   // the jump comes within seconds; no "left alone" line
                 }
+                // Blueprint scan S3: a minute to an hour ahead (a time skip on this copy only) is set back in one step.
+                if (offset > 0 && FeatureSwitches.On(FeatureSwitches.ClockBack))
+                {
+                    double back = _clockBack.Decide(Time.realtimeSinceStartup, true, offset, !game.Player.IsInCombat);
+                    if (back < 0 && !Guard.Allow("clock.back")) { _clockState = "step back paused (guard)"; return; }
+                    if (back < 0)
+                    {
+                        game.Player.GameTime = now + TimeSpan.FromSeconds(back);
+                        _clockSeen = game.Player.GameTime;
+                        session.NoteGameClockStep(back);
+                        _clockMoved += back;
+                        _clockState = "stepped back";
+                        Log("Co-op: this copy's game clock was " + offset.ToString("0", invariant) + " s ahead of the host's; set back to the host's in one step (buffs and areas made meanwhile end when the host's do)");
+                        return;
+                    }
+                    _clockState = "too far apart (step back: " + _clockBack.Why + ")";
+                    if (ClockJump.CoversAhead(offset)) return;   // the step comes within seconds; no "left alone" line
+                }
                 TimeSay("clock-far", "Co-op: this copy's game clock is " + offset.ToString("+0;-0", invariant) + " s from the host's, too far to ease; "
-                    + (offset > 0 ? "a copy that is ahead is never stepped back, and the state check counts up to an hour as the same time; the host's next save sets it"
+                    + (offset > ClockJump.MaxSeconds ? "left to the state check (story.hours: the host's save)"
+                        : offset > 0 ? "left until the host catches up or its next save (switch \"clockback\" is off)"
                         : offset < -ClockJump.MaxSeconds ? "left to the state check (story.hours: repair or the host's save)"
                         : "left until the host's next save (switch \"clockjump\" is off)"));
                 return;
             }
-            _clockJump.Reset();
+            _clockJump.Reset(); _clockBack.Reset();
             bool was = _clockFollowing;
             double step = ClockFollow.Step(offset, advanced, ref _clockFollowing);
             if (_clockFollowing && !was && !Guard.Allow("clock.follow")) { _clockFollowing = false; _clockState = "easing paused (guard)"; return; }
@@ -158,8 +182,9 @@ namespace KingmakerCoop
 
         /// <summary>
         /// Bot actions. net-stats: round trip, jitter, game clock offset and values the state check left out as settling.
-        /// clock-ahead &lt;seconds&gt; (host, #426): move the host's own game clock forward (1 to 3000 s), as a slow load on the
-        /// other copy leaves it, by the same field write as the easing. clock-offset [within &lt;seconds&gt; [ahead &lt;seconds&gt;]] (client): this
+        /// clock-ahead &lt;seconds&gt; (#426; on a joined copy too since blueprint scan S3): move this copy's own game clock
+        /// forward (1 to 3000 s) by the same field write as the easing: on the host as a slow load on the other copy leaves
+        /// it, on a joined copy as a TimeSkip that ran there only (the follow rule is not told: it must find the gap itself). clock-offset [within &lt;seconds&gt; [ahead &lt;seconds&gt;]] (client): this
         /// copy's clock against the host's; with within, fail unless it is known and no further apart than that.
         /// </summary>
         string BotTime(string[] w, Session session)
@@ -170,12 +195,11 @@ namespace KingmakerCoop
             if (w[0] == "clock-ahead")
             {
                 double s;
-                if (session.Mode != SessionMode.Host) return "fail: only the host moves its clock ahead";
                 if (w.Length < 2 || !double.TryParse(w[1], System.Globalization.NumberStyles.Float, inv, out s) || s < 1 || s > 3000) return "fail: usage clock-ahead <1-3000 seconds>";
 #if !COOP_STUBS
                 if (!InGame || Game.Instance.Player.IsInCombat) return "fail: not in the game or in a fight";
                 Game.Instance.Player.GameTime += TimeSpan.FromSeconds(s);
-                return "ok: the host's game clock moved " + s.ToString("0", inv) + " s ahead";
+                return "ok: " + (session.Mode == SessionMode.Host ? "the host's" : "this joined copy's") + " game clock moved " + s.ToString("0", inv) + " s ahead";
 #else
                 return "skip: no game";
 #endif
@@ -183,7 +207,7 @@ namespace KingmakerCoop
             if (w[0] == "clock-offset")
             {
                 if (session.Mode != SessionMode.Client) return "fail: only a joined copy has a clock offset";
-                string state = " (clock-follow=" + _clockState + ", jumps " + _clockJump.Jumps + ", moved " + _clockMoved.ToString("+0.0;-0.0;0.0", inv) + " s)";
+                string state = " (clock-follow=" + _clockState + ", jumps " + _clockJump.Jumps + ", back " + _clockBack.Jumps + ", moved " + _clockMoved.ToString("+0.0;-0.0;0.0", inv) + " s)";
                 if (!session.GameClockKnown) return (w.Length >= 3 && w[1] == "within" ? "fail" : "ok") + ": offset not known yet" + state;
                 double off = session.GameClockOffsetSeconds, lim;
                 string text = "offset " + off.ToString("+0.0;-0.0;0.0", inv) + " s" + state;

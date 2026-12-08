@@ -471,7 +471,7 @@ sealed class FuzzWorld
             Games.Add(g);
             int me = i;
             if (Environment.GetEnvironmentVariable("COOP_FUZZ_TRACE") == "1") g.LogTap = t => Note(me, "log: " + t);
-            var s = new Session(g) { ReadySaveMinutes = 0, TransferClock = () => Clock, ReadySaveClock = () => Clock, UtcClock = () => new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(Clock) };
+            var s = new Session(g) { MaxPlayers = Math.Max(3, players), ReadySaveMinutes = 0, TransferClock = () => Clock, ReadySaveClock = () => Clock, UtcClock = () => new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(Clock) };
             S.Add(s);
             if (crowd)
                 foreach (var kv in CrowdAtStart(seed))

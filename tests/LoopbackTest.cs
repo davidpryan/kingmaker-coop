@@ -293,14 +293,14 @@ static class LoopbackTest {
     static int Main() {
         // #244: everything the suite puts on disk lives under one folder per run, removed here even when a suite throws
         int bad = 0;
-        try { bad = Suites.Only == null || Suites.Only.Contains("LoopbackTest") ? MainBody() : OnlyBody(); }
+        try { bad = (Suites.Only == null && Suites.ShardIndex <= 0) || (Suites.Only != null && Suites.Only.Contains("LoopbackTest")) ? MainBody() : OnlyBody(); }
         finally { bad += TestTemp.Finish(); Console.WriteLine("info [#300] waits that gave up on a message in flight: " + Transport.TestSettleGaveUp + (TW.Slow > 1 ? " (COOP_TEST_SLOW " + TW.Slow + ")" : "")); }
         return bad;
     }
     /// <summary>COOP_TEST_ONLY names suites without LoopbackTest: its own checks are skipped and only the named suites run.</summary>
     static int OnlyBody() {
         Transport.TestCounting = true;   // as MainBody: test steps wait for messages on their way (TW.Nap)
-        Console.WriteLine("info [suites] COOP_TEST_ONLY=" + string.Join(",", Suites.Only) + ": LoopbackTest's own checks skipped");
+        Console.WriteLine("info [suites] " + (Suites.Only != null ? "COOP_TEST_ONLY=" + string.Join(",", Suites.Only) : "COOP_TEST_SHARD=" + Suites.ShardIndex + "/" + Suites.ShardCount) + ": LoopbackTest's own checks skipped");
         return Suites.RunAll();
     }
     static int MainBody() {
@@ -910,6 +910,17 @@ static class Suites {
         return set.Count == 0 ? null : set;
     }
 
+    /// <summary>COOP_TEST_SHARD=i/n (CI): split the whole suite over n machines: shard 0 runs only LoopbackTest's own checks (the longest single
+    /// piece), shards 1..n-1 take every (n-1)-th suite. ShardIndex is -1 when unset. Not for the run before a commit.</summary>
+    public static readonly int ShardIndex = ReadShard(0), ShardCount = ReadShard(1);
+    static int ReadShard(int part) {
+        string v = Environment.GetEnvironmentVariable("COOP_TEST_SHARD");
+        if (string.IsNullOrWhiteSpace(v)) return part == 0 ? -1 : 1;
+        string[] p = v.Split('/'); int i, n;
+        if (p.Length != 2 || !int.TryParse(p[0], out i) || !int.TryParse(p[1], out n) || n < 1 || i < 0 || i >= n) throw new ArgumentException("COOP_TEST_SHARD must be i/n with 0 <= i < n, got '" + v + "'");
+        return part == 0 ? i : n;
+    }
+
     public static MethodInfo RunOf(Type t) {
         MethodInfo m = t.GetMethod("Run", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
         return m != null && m.ReturnType == typeof(int) ? m : null;
@@ -926,9 +937,12 @@ static class Suites {
         int bad = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var all = Discover();
+        int idx = -1;
         var took = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (Type t in all) {
+            idx++;
             if (Only != null && !Only.Contains(t.Name)) continue;
+            if (ShardIndex >= 0 && ShardCount > 1 && (ShardIndex == 0 || idx % (ShardCount - 1) != ShardIndex - 1)) continue;
             if (!seen.Add(t.Name)) { Console.WriteLine("FAIL [suites] " + t.Name + " was found twice"); bad++; continue; }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             try { bad += (int)RunOf(t).Invoke(null, null); }
@@ -939,7 +953,9 @@ static class Suites {
         if (took.Count > 0)
             Console.WriteLine("info [suites] slowest: " + string.Join(", ", took.OrderByDescending(kv => kv.Value).Take(12).Select(kv => kv.Key + " " + kv.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s").ToArray())
                 + "; all " + took.Values.Sum().ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "s");
-        if (Only == null) {
+        if (Only == null && ShardIndex >= 0 && ShardCount > 1) {
+            Console.WriteLine("info [suites] shard " + ShardIndex + "/" + ShardCount + ": " + seen.Count + " of " + all.Count + " suites ran (COOP_TEST_SHARD)");
+        } else if (Only == null) {
             foreach (string f in First) if (!seen.Contains(f)) { Console.WriteLine("FAIL [suites] Suites.First names '" + f + "', which is no suite"); bad++; }
             Console.WriteLine("info [suites] " + seen.Count + " suites ran after LoopbackTest's own checks");
         } else {
@@ -1713,7 +1729,7 @@ static class JoinSaveTest
         public Rig(double readyMinutes)
         {
             HG.Digest["area"] = "Oleg";
-            H = new Session(HG) { ReadySaveMinutes = readyMinutes };
+            H = new Session(HG) { ReadySaveMinutes = readyMinutes, MaxPlayers = 8 };   // many newcomers one after another; the cap of three is NplayerTest's
             H.StartHost(Hub, "H", "hosting"); All.Add(H);
         }
         public Session Client(string name, bool atMenu)
@@ -3146,7 +3162,7 @@ static class SwitchesTest {
         File.WriteAllText(file, "glide=on\n");
         FeatureSwitches.Load(file);
         Check(FeatureSwitches.On("rng") && !FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default: on, except statehash (a diagnostic, off unless asked for)");
-        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "statehash" }), "statehash (run C) and loadprobe (run D, a measurement mode) are the opt-ins that are off by default");
+        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "seats", "statehash" }), "statehash (run C), loadprobe (run D, a measurement mode) and seats (docs/design/N-PLAYER.md P0, until its rejoin paths are checked) are the opt-ins that are off by default");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 
