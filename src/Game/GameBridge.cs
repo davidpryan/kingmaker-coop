@@ -2871,6 +2871,7 @@ namespace KingmakerCoop
         {
             { string time = BotTime(w, session); if (time != null) return time; }
             { string botrest = BotrestAction(w, session); if (botrest != null) return botrest; }   // part "botrest": rest-state, camp-role, fatigue-set
+            { string botspeed = BotMoveSpeed(w); if (botspeed != null) return botspeed; }   // part "botspeed": move-speed
             { string rng = RngBotAction(w, session); if (rng != null) return rng; }
             { string soak = BotSoak(w, session); if (soak != null) return soak; }   // thread "soak" (some work outside a game)
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
@@ -2945,6 +2946,9 @@ namespace KingmakerCoop
             { string botsummon = BotsummonAction(w, session); if (botsummon != null) return botsummon; }   // part "botsummon" (#445): a real summon, ordered by its summoner's player
             { string botchange = BotchangeAction(w, session); if (botchange != null) return botchange; }   // part "botchange": faction, control hold, negative levels, pets, polymorph prints
             { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
+#if !COOP_STUBS
+            { string bpdump = BpdumpAction(w); if (bpdump != null) return bpdump; }   // part "bpdump": blueprint contents to text (docs/bpdump.md)
+#endif
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
