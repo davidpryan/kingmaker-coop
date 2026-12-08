@@ -309,6 +309,24 @@ namespace KingmakerCoop
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
+        static void InstallScenesetsHooks(HarmonyInstance harmony)
+        {
+            // Thread "scenesets" (src/Scenesets.cs), checked in the 2.1.7b IL: public bool BlueprintAreaPart.AdditionalDynamicEntry.Check()
+            // is the only place an area's extra scene is asked for (by the loader, the sound banks and ChangeableDynamicIsLoaded);
+            // protected override bool IsDLCEnabled.CheckCondition() reads this copy's DLC. Host: DLC scenes only from the DLC
+            // every copy has; joined copy: the host's pick.
+            Hook(harmony, "area scene picked (each copy picks an area's extra scenes from its own DLC, party and flags)", typeof(Kingmaker.Blueprints.Area.BlueprintAreaPart.AdditionalDynamicEntry), "Check", new Type[0], "SceneEntryCheckPrefix", false, "SceneEntryCheckPostfix");
+            Hook(harmony, "DLC asked while an area scene is picked (a DLC only the host has adds units on the host only)", typeof(Kingmaker.Designers.EventConditionActionSystem.Conditions.IsDLCEnabled), "CheckCondition", new Type[0], "NothingPrefix", false, "SceneDlcCheckPostfix");
+        }
+
+        static void InstallDlgactorHooks(HarmonyInstance harmony)
+        {
+            // Risk walkthrough-middle 7 (switch "dlgactor"), checked in 2.1.7b: public UnitEntityData CharacterSelection.SelectUnit(
+            // BlueprintAnswer answer, UnitEntityData manualSelection, bool forceManual). The host notes a Random answer's draw; a
+            // joined copy playing the host's answer returns the host's unit.
+            Hook(harmony, "random speakers of conversation answers (each copy would pick its own)", typeof(Kingmaker.DialogSystem.CharacterSelection), "SelectUnit", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData), typeof(bool) }, "DlgactorSelectPrefix", false, "DlgactorSelectPostfix");
+        }
+
         static void InstallZonesyncHooks(HarmonyInstance harmony)
         {
             // Switch "zonehost" (src/Zonesync.cs), checked in the 2.1.7b IL: private void ScriptZone.AddUnit(UnitEntityData unit)
@@ -469,6 +487,16 @@ namespace KingmakerCoop
             Hook(harmony, "scripted random branches (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction), "RunAction", new Type[0], "ScriptRandomPrefix");
             Hook(harmony, "area scripts with random picks (a joined copy would run them before the host's picks come)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ActivateTrigger), "OnFactActivate", new Type[0], "TriggerHoldPrefix");
             Hook(harmony, "random party member in scripts (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit), "GetValue", new Type[0], "ScriptPartyUnitPrefix", false, "ScriptPartyUnitPostfix");
+        }
+
+        /// <summary>
+        /// Scripted rolls inside an area effect's round (src/Arearound.cs; switch "scriptrolls"), checked in 2.1.7b: the
+        /// public BlueprintAbilityAreaEffect.HandleRound(MechanicsContext context, AreaEffectEntityData areaEffect), called
+        /// once per area and round. The round is counted with the switch off too (both copies keep the same count).
+        /// </summary>
+        static void InstallArearoundHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "area effect rounds (a random pick inside one would be paired with the wrong round)", typeof(Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect), "HandleRound", new[] { typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext), typeof(AreaEffectEntityData) }, "ArearoundRoundPrefix", false, "ArearoundRoundPostfix");
         }
 
         /// <summary>
@@ -860,10 +888,13 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
+            Safely("InstallScenesetsHooks", () => InstallScenesetsHooks(harmony));   // thread "scenesets"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
+            Safely("InstallArearoundHooks", () => InstallArearoundHooks(harmony));   // scripted rolls in area rounds (src/Arearound.cs)
             Safely("InstallScenestepHooks", () => InstallScenestepHooks(harmony));   // part "scenestep"
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
             Safely("InstallClickhostHooks", () => InstallClickhostHooks(harmony));   // thread "clickhost" (game-data scan row 3)
@@ -3006,6 +3037,33 @@ namespace KingmakerCoop
             try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
         }
 
+        // Thread "scenesets": the loader asks one area scene's condition; the joined copy's answer becomes the host's.
+        static void SceneEntryCheckPrefix()
+        {
+            try { GameBridge.ScenesetsCheckBefore(); } catch (Exception) { }
+        }
+
+        static void SceneEntryCheckPostfix(Kingmaker.Blueprints.Area.BlueprintAreaPart.AdditionalDynamicEntry __instance, ref bool __result)
+        {
+            try { GameBridge.ScenesetsCheckAfter(__instance != null && __instance.Scene != null ? __instance.Scene.SceneName : null, ref __result); } catch (Exception) { }
+        }
+
+        static void SceneDlcCheckPostfix(Kingmaker.Designers.EventConditionActionSystem.Conditions.IsDLCEnabled __instance, ref bool __result)
+        {
+            try { if (__instance != null) GameBridge.ScenesetsDlcAfter(__instance.DLC.ToString(), ref __result); } catch (Exception) { }
+        }
+
+        // Switch "dlgactor". Real parameter names: answer, manualSelection, forceManual. False returns the host's unit; any failure lets the game draw.
+        static bool DlgactorSelectPrefix(Kingmaker.DialogSystem.CharacterSelection __instance, Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, ref UnitEntityData __result)
+        {
+            try { return GameBridge.DlgactorBefore(__instance, answer, ref __result); } catch (Exception) { return true; }
+        }
+
+        static void DlgactorSelectPostfix(Kingmaker.DialogSystem.CharacterSelection __instance, UnitEntityData __result)
+        {
+            try { GameBridge.DlgactorAfter(__instance, __result); } catch (Exception) { }
+        }
+
         // Switch "zonehost". Real parameter name on both: unit. False skips a joined copy's own enter or exit.
         static bool ZoneAddPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
         {
@@ -3242,6 +3300,19 @@ namespace KingmakerCoop
             bool ran = false;
             try { return Main.Bridge == null || Main.Bridge.ScriptRandomAction(__instance, out ran); }
             catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: scripted rolls: random branch failed: " + ex.Message); return !ran; }
+        }
+
+        // Scripted rolls in area rounds (src/Arearound.cs). Real parameter names: HandleRound(MechanicsContext context,
+        // AreaEffectEntityData areaEffect). The postfix pops what the prefix pushed; a round that threw leaves an entry the
+        // next push drops (another frame).
+        static void ArearoundRoundPrefix(AreaEffectEntityData areaEffect)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ArearoundRoundBegin(areaEffect); } catch (Exception) { }
+        }
+
+        static void ArearoundRoundPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ArearoundRoundEnd(); } catch (Exception) { }
         }
 
         static bool ScriptPartyUnitPrefix(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit __instance, ref UnitEntityData __result, out bool __state)

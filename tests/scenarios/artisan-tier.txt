@@ -1,0 +1,41 @@
+# Scenario: artisan-tier - the kingdom artisans' unlocked tiers and the kingdom stats' value and rank, on both copies
+#   (docs/risks/COVERAGE.md entry C: "tier bug (stat value vs rank)" was not compared). Builds on kingdom-artisan
+#   (same backup, setup and building steps) and its kingdom-artisans / kingdom-stats words.
+# features: kingdom
+# Needs: the early save and the kingdom setup of kingdom-artisan (a kingdom founded, a region claimed, the artisan's
+#   shop reachable). IT CHANGES THE STORY STATE (kingdom founding): test copies only, after a backup save; the "always"
+#   line goes back with `H backup-load artisantier`. Not part of "all".
+# New bot word (src/Game/GameBridge.Botartisan.cs, read-only): artisan-tier. Per artisan: how many of its blueprint's
+#   tiers are unlocked (TiersUnlocked), the highest, the production under way; then every kingdom stat as value:rank.
+#   The game's tier unlock is a condition on the blueprint; whether it reads a stat's value or its rank is what this
+#   compares in effect: the tiers must agree between the copies for the same value:rank pair.
+# Passing: every step PASS or SKIP; "expect-same artisan-tier" (tiers and stats words) agree on both copies before and after the
+#   kingdom days. A SKIP from the kingdom setup is its limit, not a sync bug. NOTHING HERE HAS RUN IN THE GAME (written
+#   2026-12-08 against the fake game and the game's IL); the tier-to-stat link is a guess and is exactly what a first run
+#   should read off the printed lines.
+H backup-save artisantier
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-build
+wait 3
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H artisan-tier
+C artisan-tier
+expect-same artisan-tier 40
+H kingdom-days 30
+wait 5
+always H kingdom-leave if-open
+wait 30
+expect-instep 120
+H artisan-tier
+C artisan-tier
+expect-same artisan-tier 40
+always H backup-load artisantier
+always wait 60

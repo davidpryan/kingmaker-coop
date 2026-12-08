@@ -1,0 +1,59 @@
+# Scenario: align-shift - the host's alignment is shifted by the game's own call and both copies must show the same
+#   alignment afterwards; a plain conversation is opened before and after and both copies must show the same answers each
+#   time. Alignment decides who joins at the end of the Prologue and which answers exist in chapters 3 and 4, and no digest
+#   key names it (docs/risks/walkthrough-middle.md 10). dialog-story-state only READS the alignment; this one moves it.
+#   Risk item: walkthrough-middle.md 10 (align-shift).
+# features: dlgdecide
+# Needs: any save in the normal mode, outside combat, and a "plain-talker" (the spawn answers "skip: ..." else). New bot
+#   action "align-shift" (src/Game/GameBridge.Alignshift.cs: UnitAlignment.Shift(direction, value, provider), written from
+#   the IL, NOT yet built against the real libraries) and the existing "align-print" (Botstory). It CHANGES THE STORY'S
+#   ALIGNMENT: test copies only; the host is backed up first and "always H backup-load" puts it back. Not part of "all".
+#   The answer count can differ between the two conversations only where the game gates an answer on alignment; a plain
+#   talker has none, so a difference there is a note to read, not a failure. GUESSED: that the joined copy takes the host's
+#   alignment by the state check within the wait; if it never does, "expect-same align" is the finding.
+# Not run in the game (written 2026-12-08 against the fake game; the fake game has no alignment, the action answers "skip").
+# Passing: every step PASS or SKIP; "expect-same align" agrees before and after; the "align-shift" line shows a changed
+#   vector; "expect-same with" agrees on both copies at each conversation.
+H backup-save alignshift
+wait 15
+H pick mine 0
+H spawn-first any plain-talker near {mine} dist 5 neutral
+wait 4
+H pick hosts 1|any owned H
+C ids-expect-same 1
+H align-print
+C align-print
+expect-same align
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-same with
+H end-dialog
+wait 3
+H align-shift ChaoticEvil 50
+wait 6
+expect-instep 30
+H align-print
+C align-print
+expect-same align
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-same with
+H end-dialog
+wait 3
+H align-shift LawfulGood 50
+wait 6
+expect-instep 30
+H align-print
+C align-print
+expect-same align
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cleanup
+always H backup-load alignshift

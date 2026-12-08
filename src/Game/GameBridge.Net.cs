@@ -94,7 +94,9 @@ namespace KingmakerCoop
         public void AfterDialogAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer)
         {
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host || answer == null) return;
-            Session.SendGame("dialog.answered", new Dictionary<string, string> { { "answer", answer.AssetGuid } });
+            var marker = new Dictionary<string, string> { { "answer", answer.AssetGuid } };
+            DlgactorMarker(marker);   // switch "dlgactor": the speaker the game drew for a Random answer
+            Session.SendGame("dialog.answered", marker);
         }
 
         /// <summary>Client: true while this answer step should wait for the host's "dialog.answered" marker.</summary>
