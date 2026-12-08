@@ -365,6 +365,9 @@ namespace KingmakerCoop
         /// </summary>
         static void InstallAreadecideHooks(HarmonyInstance harmony)
         {
+            Hook(harmony, "dispel magic (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleDispelMagic), "OnTrigger", new[] { typeof(RulebookEventContext) }, "DispelPrefix", false, "DispelPostfix");
+            Hook(harmony, "dispel magic buff removal (each copy will roll its own)", typeof(Kingmaker.UnitLogic.Buffs.Buff), "Remove", new Type[0], "DispelBuffRemovePrefix");
+            Hook(harmony, "dispel magic area end (each copy will roll its own)", typeof(AreaEffectEntityData), "ForceEnd", new Type[0], "DispelAreaEndPrefix");
             Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
         }
@@ -3085,6 +3088,26 @@ namespace KingmakerCoop
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
             try { GameBridge.HealthtrigListRuns(__instance); } catch (Exception) { }
+        }
+
+        static void DispelPrefix(Kingmaker.RuleSystem.Rules.RuleDispelMagic __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.DispelBefore(__instance); } catch (Exception) { }
+        }
+
+        static void DispelPostfix(Kingmaker.RuleSystem.Rules.RuleDispelMagic __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.DispelAfter(__instance); } catch (Exception) { }
+        }
+
+        static bool DispelBuffRemovePrefix()
+        {
+            try { return Main.Bridge == null || Main.Bridge.DispelRemovalAllowed(); } catch (Exception) { return true; }
+        }
+
+        static bool DispelAreaEndPrefix()
+        {
+            try { return Main.Bridge == null || Main.Bridge.DispelRemovalAllowed(); } catch (Exception) { return true; }
         }
 
         static void SrCheckPrefix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)

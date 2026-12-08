@@ -3,8 +3,11 @@
 #   The host lists the project blueprints, starts two, assigns advisors, passes 14 days and resolves them; both copies
 #   must end with the same finished events (including which exclusive project was lost), build points and stats.
 #   The joined player's tries to start a task or re-choose an advisor are refused (risk J: exclusive, irreversible choices).
-#   The names are guesses: "Project" matches the blueprint names the game uses for them; the scenario compares the
-#   two copies, not a named outcome. `kingdom-event list Project` prints what the game has.
+#   Projects used: AllianceWithDarven and AllianceWithLinxia (BlueprintKingdomProject 3f555daef... and 385982bc4..., the names
+#   suggest an exclusive pair; whether they ARE exclusive, and whether the story state lets them start, is unproven).
+#   Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game.
+#   The bot matches a name exactly first, then as a part. The scenario compares the two copies, not a named outcome.
+#   `kingdom-event list Project` prints what the game has (blueprints named like "Project", not all projects).
 # features: kingdomhold, hostwindows, kingdom
 # Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
 #   `H kingdom-found` and `H kingdom-setup` (as kingdom-day.txt does; a kingdom that already exists makes kingdom-found
@@ -28,17 +31,17 @@ C kingdom-loads mark
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
-H kingdom-event start Project
+H kingdom-event start AllianceWithDarven
 wait 2
-H kingdom-assign Project
+H kingdom-assign AllianceWithDarven
 wait 2
-H kingdom-event start Project
+H kingdom-event start AllianceWithLinxia
 wait 2
 C kingdom-poke start
 C kingdom-poke advisor
 H kingdom-days 14
 wait 5
-H kingdom-resolve Project
+H kingdom-resolve AllianceWithDarven
 wait 3
 H kingdom-stats
 C kingdom-loads at-most 0
