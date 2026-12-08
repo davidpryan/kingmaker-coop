@@ -2938,6 +2938,7 @@ namespace KingmakerCoop
             { string spellcast = SpellcastBotAction(w, session); if (spellcast != null) return spellcast; }   // thread "spellcast" (#163)
             { string spellprep = SpellprepBotAction(w, session); if (spellprep != null) return spellprep; }   // thread "spellprep" (#198)
             { string botcombat = BotcombatAction(w, session); if (botcombat != null) return botcombat; }   // part "botcombat" (#354 E)
+            { string botdice = BotdiceAction(w, session); if (botdice != null) return botdice; }   // part "botdice": poison and disease risks (wiki-systems M)
             { string botsaves = BotsavesAction(w, session); if (botsaves != null) return botsaves; }   // #354 F: the game's own saves, the rescue save (#331)
             { string botsummon = BotsummonAction(w, session); if (botsummon != null) return botsummon; }   // part "botsummon" (#445): a real summon, ordered by its summoner's player
             { string botchange = BotchangeAction(w, session); if (botchange != null) return botchange; }   // part "botchange": faction, control hold, negative levels, pets, polymorph prints
@@ -3089,6 +3090,7 @@ namespace KingmakerCoop
             { string reward = RewardBotAction(w, session); if (reward != null) return reward; }   // thread "reward" (switch "rewardhost")
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
             { string autobackup = BotAutobackupAction(w, session); if (autobackup != null) return autobackup; }   // switch "autobackup": backup-now, backup-restore, backup-list
+            { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
