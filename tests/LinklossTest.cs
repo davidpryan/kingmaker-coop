@@ -42,12 +42,12 @@ static class LinklossTest
             H = new Session(HG) { ReadySaveMinutes = 0 };
             H.StartHost(Hub, "Host", "hosting");
         }
-        public P Join(string name, bool atMenu = false)
+        public P Join(string name, bool atMenu = false, string key = null)
         {
             var p = new P { Name = name, G = new RecoverFakeGame("ll-" + name) };
             p.G.Digest["area"] = "Oleg";
             if (atMenu) { p.G.InGame = false; RecoverFakeGame g = p.G; g.OnLoad = () => g.InGame = true; }
-            p.S = new Session(p.G) { PlayerKey = "key-" + name };
+            p.S = new Session(p.G) { PlayerKey = key ?? "key-" + name };
             P me = p;
             Func<ITransport> connect = () => { me.End = Hub.Connect(); return me.End; };
             p.S.Join(connect(), name, "joining", connect, "mem:" + name);
@@ -78,10 +78,29 @@ static class LinklossTest
     public static int Run()
     {
         failed = 0;
-        try { Fight(); AttackInFlight(); AnswerInFlight(); Dialogue(); NewcomerGone(); TwoCuts(); Pause(); AllGone(); }
+        try { Fight(); AttackInFlight(); AnswerInFlight(); Dialogue(); NewcomerGone(); TwoCuts(); Pause(); AllGone(); OneAccount(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "LINKLOSS PASSED" : "LINKLOSS " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>Audit 2026-12-08 F3: a test table where Ann and Bo run on one account (one key). Both links go; each comes back
+    /// to their own character, not the other's (before, both were one "person" and the first back got both).</summary>
+    static void OneAccount()
+    {
+        var r = new Rig();
+        P a = r.Join("Ann", false, "key-table"), b = r.Join("Bo", false, "key-table"), c = r.Join("Cy");
+        r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(2);
+        r.H.Assign("u-amiri", a.S.LocalId); r.H.Assign("u-linzi", b.S.LocalId); r.H.Assign("u-main", c.S.LocalId);
+        r.Step(2);
+        Check(r.HG.Logs.Any(l => l.Contains("Ann and Bo joined on one account")), "F3: the host notes two players on one account");
+        r.HG.CanSave = false; r.HG.Fighting = true; foreach (P p in r.Players) p.G.Fighting = true;   // no save: the reconnects need none
+        r.Cut(a); r.Cut(b); r.Step(1);
+        bool back = r.Until(() => a.S.Welcomed && b.S.Welcomed && r.H.Players.Count == 4, 90);
+        r.Step(2);
+        Check(back && r.H.OwnerOf("u-amiri") == a.S.LocalId && r.H.OwnerOf("u-linzi") == b.S.LocalId,
+            "F3: both come back, each to their own character (Amiri: " + r.H.OwnerOf("u-amiri") + " Ann " + a.S.LocalId + "; Linzi: " + r.H.OwnerOf("u-linzi") + " Bo " + b.S.LocalId + ")");
+        r.Stop();
     }
 
     static void Fight()

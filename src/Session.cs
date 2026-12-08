@@ -611,7 +611,7 @@ namespace KingmakerCoop
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
             TurnReset();   // #396 (TurnNotice stays: it is the line after the session)
-            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _sharedIdentities.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
+            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _sharedIdentities.Clear(); _sharedKeys.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
             ResetJoinAsks();   // #49
             _bothTheirs.Clear(); _bothSent = null; _bothCheckAt = 0;   // #394
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
@@ -7194,7 +7194,8 @@ namespace KingmakerCoop
         /// From then on that identity is left out of party memory for the session, and its old line is dropped.</summary>
         void NoteSharedIdentity(PlayerInfo player, string identity)
         {
-            if (!identity.StartsWith("|", StringComparison.Ordinal) || _sharedIdentities.Contains(identity)) return;
+            if (!identity.StartsWith("|", StringComparison.Ordinal)) { NoteSharedKey(player, identity); return; }
+            if (_sharedIdentities.Contains(identity)) return;
             string other;
             if (!Players.Any(p => p.Id != player.Id && p.Id != HostId && _playerKeys.TryGetValue(p.Id, out other) && other == identity)) return;
 #if COOP_MUT
@@ -7203,6 +7204,20 @@ namespace KingmakerCoop
             _sharedIdentities.Add(identity);
             _departed.Remove(identity);
             _game.Log("Co-op: two players without a Steam account have the same name (" + player.Name + "); who controls whom is not remembered for them (give one another name)");
+        }
+
+        /// <summary>Host, audit 2026-12-08 F3: a joined player whose key another joined player holds now (copies on one Steam
+        /// account: a test table of three or four copies on one PC). From then on both are kept apart by key and name for
+        /// this session (MemoryKey), so one does not get the other's characters back or end the other's drop pause.</summary>
+        void NoteSharedKey(PlayerInfo player, string identity)
+        {
+            string key = PartyMemory.Current(identity);
+            if (string.IsNullOrEmpty(key) || key == identity || _sharedKeys.Contains(key)) return;
+            string other;
+            var twin = Players.FirstOrDefault(p => p.Id != player.Id && p.Id != HostId && _playerKeys.TryGetValue(p.Id, out other) && other != identity && PartyMemory.Current(other) == key);
+            if (twin == null) return;
+            _sharedKeys.Add(key);
+            _game.Log("Co-op: " + twin.Name + " and " + player.Name + " joined on one account (a test table?); who controls whom is kept by account and name for them this session");
         }
 
         /// <summary>
@@ -7270,13 +7285,22 @@ namespace KingmakerCoop
         /// new display name is the same player; without a key the identity itself, "|&lt;name&gt;". Who is asked about in
         /// a public lobby still goes by the full identity (#49, #306: a new name is asked about once, a refusal is kept
         /// by account).</summary>
-        static string MemoryKey(string identity)
+        string MemoryKey(string identity)
         {
 #if COOP_MUT
             if (Mut.On("ident_with_name")) return identity;   // twin: a new display name makes a stranger again (#390)
 #endif
-            return PartyMemory.Current(identity);
+            string current = PartyMemory.Current(identity);
+#if COOP_MUT
+            if (Mut.On("shared_key_one_person")) return current;   // twin: copies on one account are one person again (audit F3)
+#endif
+            // audit 2026-12-08 F3: a key that two joined players held at once this session (copies on one Steam account,
+            // a test table) does not tell them apart: their name does
+            return identity != null && identity.Length > current.Length && _sharedKeys.Contains(current) ? identity : current;
         }
+
+        /// <summary>Audit F3: keys ("&lt;key&gt;|") that two joined players held at the same time this hosting session.</summary>
+        readonly HashSet<string> _sharedKeys = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>#390: key-less identities ("|Player") that two players held at once this hosting session: a bare name
         /// does not tell them apart, so party memory writes no line for them and gives nothing back by them.</summary>
