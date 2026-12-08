@@ -63,6 +63,24 @@ namespace KingmakerCoop
 #endif
         }
 
+        /// <summary>Game data scan row 8: true when this copy skips a Demoralize run and leaves it to the host (prefix in src/Main.cs).</summary>
+        public static bool SavebuffDemoralizeLeftToHost(object action)
+        {
+#if COOP_STUBS
+            return false;
+#else
+            bool on = FeatureSwitches.On(FeatureSwitches.SaveBuffHost);
+            bool client = Main.Bridge != null && Main.Bridge.Session != null && Main.Bridge.Session.Mode == SessionMode.Client;
+            if (!on || !client || !Main.HostDecidesOutcomes) return false;
+            Kingmaker.EntitySystem.Entities.UnitEntityData unit = SavebuffTarget(action);
+            if (unit == null) return false;
+            if (!Savebuff.DemoralizeLeftToHost(client, Main.HostDecidesOutcomes, on, RoundsaveRule.BuffsCovered(unit.UniqueId, Time.realtimeSinceStartup))) return false;
+            SavebuffRule.SkippedDemoralize++;
+            if (Main.Bridge != null) Main.Bridge.Once("savebuff-demoralize", "Co-op: Demoralize is rolled on the host; its Shaken or Frightened comes here with the host's corrections (said once)");
+            return true;
+#endif
+        }
+
         void SavebuffTick()
         {
             SavebuffRule.Tick();
@@ -88,7 +106,7 @@ namespace KingmakerCoop
         string SavebuffBotAction(string[] w, Session session)
         {
             if (w.Length == 0 || w[0] != "savebuff-state") return null;
-            return "ok: buffs left to the host " + SavebuffRule.SkippedApply + " applied, " + SavebuffRule.SkippedRemove + " removed (" + SavebuffRule.SkippedInRandom + " of them in a random pick); made here (buffs not carried) " + SavebuffRule.OwnUncovered
+            return "ok: buffs left to the host " + SavebuffRule.SkippedApply + " applied, " + SavebuffRule.SkippedRemove + " removed (" + SavebuffRule.SkippedInRandom + " of them in a random pick); Demoralize left to the host " + SavebuffRule.SkippedDemoralize + "; made here (buffs not carried) " + SavebuffRule.OwnUncovered
                 + "; depth resets " + SavebuffRule.DepthResets + "; switch " + (FeatureSwitches.On(FeatureSwitches.SaveBuffHost) ? "on" : "off");
         }
     }

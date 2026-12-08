@@ -1,0 +1,58 @@
+# Scenario: choice-alliance - the end of Hour of Rage asks who the barony allies with (independence, Brevoy, Natala Surtova,
+#   Jamandi Aldori, neutral). The host answers once; player 2 clicks a different answer at the same time (a wrong click). Each
+#   answer unlocks different kingdom projects and excludes the others, so afterwards the story flags, quests, kingdom events and
+#   the main character's alignment must be the same on both copies, and the wrong click must not have taken effect on player 2.
+#   Risk items: docs/risks/walkthrough-middle.md 34 (with 9 and 10: the answer sits behind a skill check and an alignment gate).
+# fixture: ch4-rage-end chapter 4
+# features: dlgdecide, dlgcross, kingdom
+# Needs: a save named "Coop fixture ch4-rage-end" in the HOST test copy's save folder: chapter 4, Hour of Rage won, the party at
+#   the person who asks the alliance question. "H people" lists who is near; the NPC's name goes into the two "talk" lines
+#   below (replace "any" with it once a game run names it; "any" takes the nearest). Without the fixture the scenario is
+#   SKIPPED. IT CHANGES THE STORY STATE: backup first, "always" loads it back. Not part of "all".
+# Not run in the game (written 2026-12-07 against the fake game). The first run only needs to show whether "choice-print" reads
+#   the flags and events; the answer text is the game's.
+# Passing: every step PASS or SKIP. dialog-state and every choice-print section agree after the answer; the client's wrong click
+#   ("C answer 1 if-open") leaves no flag the host does not have. A difference is a finding: both "choice-print <section>" lines go
+#   into the issue.
+H backup-save choicealliance
+wait 15
+H pick mine 0
+H assign {mine} C
+H people
+H choice-print Rage|Alliance|Brevoy|Natala|Jamandi|Aldori|Independ|Border|Trading|Customs|Garrison|Restov|Stetven
+C choice-print Rage|Alliance|Brevoy|Natala|Jamandi|Aldori|Independ|Border|Trading|Customs|Garrison|Restov|Stetven
+expect-same flags
+expect-same align
+expect-same events
+H talk any now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+C answer 0 if-open
+wait 3
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 4
+expect-instep 30
+H choice-print Rage|Alliance|Brevoy|Natala|Jamandi|Aldori|Independ|Border|Trading|Customs|Garrison|Restov|Stetven
+C choice-print Rage|Alliance|Brevoy|Natala|Jamandi|Aldori|Independ|Border|Trading|Customs|Garrison|Restov|Stetven
+expect-same flags
+expect-same align
+expect-same quests
+expect-same events
+H kingdom-state
+C kingdom-state
+expect-same events
+always H assign {mine} {mine.owner}
+always H end-dialog
+always H close-trade
+always C close-trade
+always H backup-load choicealliance

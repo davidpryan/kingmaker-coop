@@ -1,0 +1,38 @@
+# Scenario: pool-wave - a level script that only the host ran summons a wave into a summon pool, and a later step
+#   acts on the whole pool (game data scan row 4). With "scriptunits" the joined copy makes the host's units under the
+#   host's ids; with "poolsync" they also join the host's pool there, so the pool has the same members on both copies.
+#   Then "pairclosest" and "npccheck" are looked at: the same wave run on both copies pairs each unit with its own twin,
+#   and units hidden on one copy only show in the state check's info.npcs.out (the last two npc-print lines differ).
+# features: scriptunits, poolsync, pairclosest, npccheck
+# Needs: any save where the party stands in an area in the normal mode, outside combat (the Oleg's Trading Post save
+#   does). "pool-summon" runs the game's own Summon action at the main character (3 m ahead) into the first summon
+#   pool named like "Pool" (any pool blueprint will do: the game makes the pool when a unit first joins it), with the
+#   first unit blueprint (by name) of the neutral faction, so no fight starts; both copies pick the same blueprints by name. Never run in the game.
+# Changes the test copy: five neutral units stand near the party; the scenario hides
+#   them at the end with the bot's cleanup.
+# Passing: every step PASS. "C pool-state" lists the same members (host ids) as "H pool-state" after the wave from the
+#   host only; with poolsync off on the client its members are "0 none" there (the units exist but joined no pool).
+H pool-state Pool
+C pool-state Pool
+H pool-summon Pool neutral 3
+wait 6
+retry 20 C script-units
+retry 20 H pool-state Pool
+retry 20 C pool-state Pool
+expect-same members 2
+# Both copies run the same wave (as a script both copies run would): each unit pairs with its own twin.
+H pool-summon Pool neutral 2
+C pool-summon Pool neutral 2
+wait 6
+retry 20 C script-units
+H pool-state Pool
+C pool-state Pool
+expect-same members 2
+# One copy alone hides the pool (a HideUnit the other copy missed): the state check shows it, report only.
+H npc-print
+C npc-print
+expect-same out 3
+C pool-hide Pool
+H npc-print
+C npc-print
+always C bot-cleanup

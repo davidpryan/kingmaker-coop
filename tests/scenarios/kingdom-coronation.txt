@@ -1,0 +1,69 @@
+# Scenario: kingdom-coronation - exclusive, irreversible kingdom choices (second pass B: the coronation emissary: Kassil
+#   Aldori, Shandra Mervey or Lander Lebeda, the other two are lost; Tsanna forgiven or ejected) and the post-curse
+#   event queue (several events arriving in a row after a story beat). Their answers are dialogue and belong to the host;
+#   this scenario checks what the kingdom shows afterwards. The host passes the days to the next scheduled story event
+#   (`kingdom-event list` prints what the game has), starts it, resolves it and then a second one right after, so the
+#   queue runs two events; both copies must end with the same event lists, finished events and stats.
+#   The emissary and Tsanna answers are dialogue answers (`H answer`, `dialog-state`, as dialog-check-decide uses them)
+#   in the story's own conversations, which need the story at that point (chapter 2's end, Tsanna's trial); no kingdom
+#   word can make them, so this file checks the event queue those choices feed and not the answers.
+# features: kingdomhold, hostwindows, kingdom, storybox
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup` (as kingdom-day.txt does; a kingdom that already exists makes kingdom-found
+#   answer, and the scenario goes on with it). IT CHANGES THE STORY STATE FOR GOOD: test copies only, after a backup
+#   save; the "always" lines go back with `H backup-load kingdomcoronation`. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the kingdom setup's limit, not a sync bug.
+#   New bot words (src/Game/GameBridge.BotKingdomRisk.cs): kingdom-stats (a one-word report, for expect-same stats /
+#   unrest / bp / day / seats / events / finished), kingdom-days <n>, kingdom-roll, kingdom-stat, kingdom-unrest.
+# Passing: every step PASS or SKIP; expect-same events, eventnames, finished, stats, unrest agree after expect-instep;
+#   the client's kingdom-loads at most 1.
+H backup-save kingdomcoronation
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-event list
+H kingdom-stats
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-days 7
+wait 3
+H kingdom-event start any
+wait 2
+H kingdom-assign
+wait 2
+H kingdom-day 2
+wait 3
+H kingdom-resolve
+wait 3
+H kingdom-event start any
+wait 2
+H kingdom-assign
+wait 2
+H kingdom-day 2
+wait 3
+H kingdom-resolve
+wait 3
+H kingdom-stats
+C kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-stats
+C kingdom-stats
+expect-same events
+expect-same eventnames
+expect-same finished
+expect-same stats
+expect-same unrest
+H kingdom-history
+C kingdom-history
+expect-same history
+always H backup-load kingdomcoronation
+always wait 45
