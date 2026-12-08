@@ -333,6 +333,7 @@ namespace KingmakerCoop.Net
             catch (IOException) { }
             catch (ObjectDisposedException) { }
             catch (SocketException) { }
+            catch (Exception ex) { _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, ConnId = c.Id, Text = "Co-op: the receive thread of connection " + c.Id + " failed (" + ex.GetType().Name + ": " + ex.Message + "); closing it" }); }   // as in SendLoop
             Close(c, true);
         }
 
@@ -375,6 +376,7 @@ namespace KingmakerCoop.Net
             catch (ObjectDisposedException) { }
             catch (SocketException) { }
             catch (InvalidOperationException) { }
+            catch (Exception ex) { _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, ConnId = c.Id, Text = "Co-op: the send thread of connection " + c.Id + " failed (" + ex.GetType().Name + ": " + ex.Message + "); closing it" }); }   // any other failure closes the link instead of leaving it one-way
             Close(c, true);
         }
 

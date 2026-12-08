@@ -484,6 +484,16 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Scripted rolls inside an area effect's round (src/Arearound.cs; switch "scriptrolls"), checked in 2.1.7b: the
+        /// public BlueprintAbilityAreaEffect.HandleRound(MechanicsContext context, AreaEffectEntityData areaEffect), called
+        /// once per area and round. The round is counted with the switch off too (both copies keep the same count).
+        /// </summary>
+        static void InstallArearoundHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "area effect rounds (a random pick inside one would be paired with the wrong round)", typeof(Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect), "HandleRound", new[] { typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext), typeof(AreaEffectEntityData) }, "ArearoundRoundPrefix", false, "ArearoundRoundPostfix");
+        }
+
+        /// <summary>
         /// Step 3 of #41 (switch "clogquiet"): a joined copy's own attack line and floating attack and save texts, rolled
         /// with dice the host ignores, are held back while the host's results arrive. All public in 2.1.7b, parameter
         /// names as in the game: BattleLogManager.HandleAttackHitRoll(RuleAttackRoll rollAttackHit),
@@ -878,6 +888,7 @@ namespace KingmakerCoop
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
+            Safely("InstallArearoundHooks", () => InstallArearoundHooks(harmony));   // scripted rolls in area rounds (src/Arearound.cs)
             Safely("InstallScenestepHooks", () => InstallScenestepHooks(harmony));   // part "scenestep"
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
             Safely("InstallClickhostHooks", () => InstallClickhostHooks(harmony));   // thread "clickhost" (game-data scan row 3)
@@ -3253,6 +3264,19 @@ namespace KingmakerCoop
             bool ran = false;
             try { return Main.Bridge == null || Main.Bridge.ScriptRandomAction(__instance, out ran); }
             catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: scripted rolls: random branch failed: " + ex.Message); return !ran; }
+        }
+
+        // Scripted rolls in area rounds (src/Arearound.cs). Real parameter names: HandleRound(MechanicsContext context,
+        // AreaEffectEntityData areaEffect). The postfix pops what the prefix pushed; a round that threw leaves an entry the
+        // next push drops (another frame).
+        static void ArearoundRoundPrefix(AreaEffectEntityData areaEffect)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ArearoundRoundBegin(areaEffect); } catch (Exception) { }
+        }
+
+        static void ArearoundRoundPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ArearoundRoundEnd(); } catch (Exception) { }
         }
 
         static bool ScriptPartyUnitPrefix(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit __instance, ref UnitEntityData __result, out bool __state)
