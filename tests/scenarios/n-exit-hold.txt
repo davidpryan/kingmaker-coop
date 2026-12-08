@@ -6,26 +6,26 @@
 # Needs: a table of 3 copies (autotest/table.txt "size 3"), the Oleg's Trading Post save (any save with a usable area
 #   exit and no fight). The level-up window is stood in for by "H activity levelup" (the bot cannot keep the window
 #   open; the host's exit hold reads the same activity code). IT LEAVES THE AREA: backup first, "always" loads it back.
-# Passing: every step PASS. The step that tells the fix apart is "C1 refusals-new none" after C1's second click.
-# Not run in the game (written 2026-12-08 against the fake game; click-exit and activity are new bot words).
+# Passing: every step PASS. The step that tells the fix apart is "C1 refused-new none" after C1's second click.
+# Run once in the game (PC, 2026-12-08): see the line on the first PC run below.
 H backup-save exithold
 wait 15
 expect-instep 30
 H activity levelup
 wait 3
-C* refusals-mark
+C* refused-mark
 C1 click-exit
 wait 4
-C1 refusals-new 1
+C1 refused-new 1
 C2 click-exit
 wait 4
-C2 refusals-new 1
-C1 refusals-mark
+C2 refused-new 1
+C1 refused-mark
 C1 click-exit
 wait 4
-C1 refusals-new none
+C1 refused-new none
 H activity off
-wait 20
-expect-instep 120
+wait 30
+expect-instep 240
 always H activity off
 always H backup-load exithold

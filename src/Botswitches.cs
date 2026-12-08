@@ -21,6 +21,10 @@ namespace KingmakerCoop
     ///   menu-hold on|off          joined copy: the host's saves are not loaded while on (the newest waits, no Ready
     ///                             is sent), so after "to-menu" the copy stays at the main menu like a long loader;
     ///                             off loads the save that waited
+    ///   refused-mark / refused-new [n|none]
+    ///                             joined copy: the host's refusals that reached this copy (Session.RefusalsReceived;
+    ///                             "refusals-new" counts only refusals made on this copy), since the mark: ok when at
+    ///                             least n (default 1) came, or with "none" when not one did; the newest line is shown
     ///   load-pause [text...]      host: the load-pause line, whether the game is paused and how many load pauses were
     ///                             taken; with text: ok when the line contains it (lower case compared)
     ///   notices [n] [text...]     the notice list of the mod window (leave, pause, travel, switches; newest first);
@@ -31,6 +35,7 @@ namespace KingmakerCoop
     {
         static Func<string, long> _realFree;
         static bool _fakeFree;
+        static int _refusedMark;
 
         /// <summary>A player of the session by "host" (-1), id, or part of the name; -2 when nobody matches.</summary>
         public static int FindPlayer(Session session, string what)
@@ -108,6 +113,18 @@ namespace KingmakerCoop
                     session.BotActivity = code;
                     return "ok: " + (code == "" ? "this copy reports its real activity again" : "this copy reports '" + code + "' until 'activity off'")
                         + (FeatureSwitches.On(FeatureSwitches.HostWindows) ? "" : " (switch hostwindows is off: nothing is reported)");
+                }
+                case "refused-mark":
+                    _refusedMark = session.RefusalsReceived;
+                    return "ok: the host's refusals received here so far: " + _refusedMark;
+                case "refused-new":
+                {
+                    int added = session.RefusalsReceived - _refusedMark;
+                    string last = " (newest: '" + session.LastRefusal + "')";
+                    if (w.Length > 1 && w[1] == "none") return (added == 0 ? "ok: " : "fail: wanted none, ") + added + " refusal(s) from the host since refused-mark" + last;
+                    int least = 1;
+                    if (w.Length > 1 && !int.TryParse(w[1], out least)) return "fail: refused-new [at-least|none]";
+                    return (added >= least ? "ok: " : "fail: wanted at least " + least + ", ") + added + " refusal(s) from the host since refused-mark" + last;
                 }
                 case "load-pause":
                 {
