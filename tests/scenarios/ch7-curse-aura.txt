@@ -1,0 +1,79 @@
+# Scenario: ch7-curse-aura (risks-late ch7-epilogue.md item 15, gap-ch5-7.md B2: the Lantern King's curse by stage)
+#   In the game the curse is not put on each character: LanternKingCurseBuffStack1..4 is one buff with an AddAreaEffect
+#   (LanternKingCurseAreaEffectStack1..4, AbilityAreaEffectRunAction) whose rounds give everyone inside
+#   LanternKingCursePartyEffectBuffStackN (ModifyD20 natural 1s, OutcomingDamageAndHealingModifier, five
+#   AddStatModifier, AddSpellLevelLimit) or, to enemies, LanternKingCurseEnemiesEffectBuffStackN (ModifyD20 natural 20s)
+#   (blueprint dump 2026-12-08). curse-buff.txt gives the party effect directly; this one gives only the source aura, on
+#   the HOST only, and asks whether every member on every copy ends up with the same stage: an aura that runs on one
+#   copy only, a stage advance (2 -> 3) that leaves the old effect on one copy, or a spell-level cap that differs (the
+#   joined player sees other legal spells) are the bugs looked for. A short fight under the aura checks the d20 chances.
+# features: areafollow, combatcheck, d20chance, attackhost, buffstacks, buffends, visiblehold
+# Needs: any save where the party stands in an area in the normal mode, out of combat (the early Oleg's Trading Post
+#   save does; the fixture ch6-cursed-king is closer to the story). Any table size: C* is every joined copy, and member 1
+#   goes to C. The aura's area effect is GUESSED to work on a unit that the story did not curse (never put there by the
+#   bot before). Not part of "all". Never run in the game (written 2026-12-08, chapter 7 thread).
+# Passing: every step PASS or SKIP ("skip:" from buff-apply means the game refused the buff). After each stage the
+#   "buffs" lines of members 0 and 1 are the same on every copy and name the stage's party effect (not the old one);
+#   spell-slots and stat-look of member 1 agree; after the fight "C attack-log expect-agree 5" finds no attack whose
+#   outcome differs from the host's; after the aura is taken away no curse effect is left on any copy.
+H pick main 0
+H pick mine 1|any
+H assign {mine} C
+H protect all
+wait 2
+H buff-apply {main} LanternKingCurseBuffStack2
+H unpause
+wait 8
+H buff-list {main} LanternKingCurse
+C* buff-list {main} LanternKingCurse
+expect-same buffs 3
+H buff-list {mine} LanternKingCurse
+C* buff-list {mine} LanternKingCurse
+expect-same buffs 3
+H spell-slots {mine}
+C* spell-slots {mine}
+expect-same slots
+H stat-look {mine}
+C* stat-look {mine}
+expect-instep 30
+H buff-drop {main} LanternKingCurseBuffStack2
+H buff-apply {main} LanternKingCurseBuffStack3
+H unpause
+wait 8
+H buff-list {main} LanternKingCurse
+C* buff-list {main} LanternKingCurse
+expect-same buffs 3
+H buff-list {mine} LanternKingCurse
+C* buff-list {mine} LanternKingCurse
+expect-same buffs 3
+H spell-slots {mine}
+C* spell-slots {mine}
+expect-same slots
+expect-instep 30
+C attack-log reset
+H spawn enemy near {mine} dist 4
+wait 3
+H unpause
+wait 1
+retry 20 C* spawn-check
+retry 20 H spawn-check
+H unpause
+wait 25
+H d20chance-state
+C* d20chance-state
+C attack-log
+retry 5 C attack-log expect-agree 5
+H pick killer 0|any owned H
+H kill-enemy {killer} if-any
+wait 4
+expect-instep 30
+always H buff-drop {main} LanternKingCurse
+always H buff-drop {mine} LanternKingCurse
+always H cleanup fight
+wait 10
+H buff-list {mine} LanternKingCurse
+C* buff-list {mine} LanternKingCurse
+expect-same buffs 1
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H cleanup

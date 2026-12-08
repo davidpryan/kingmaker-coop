@@ -6053,6 +6053,12 @@ namespace KingmakerCoop
         readonly Dictionary<int, double> _snapSentAt = new Dictionary<int, double>();   // host: connection -> when it last got a snapshot
         /// <summary>#26: the host's per-player baselines and the joined copy's rebuilt frames (switch "snapdelta").</summary>
         public readonly SnapdeltaHost SnapHost = new SnapdeltaHost();
+        /// <summary>Host, audit P6: what each player was sent in snapshots since the last call (the five-minute log line),
+        /// then the counts start again; "" when nothing was sent.</summary>
+        public string SnapshotWindowLine()
+        {
+            return SnapHost.WindowLine(conn => { PlayerInfo p; return _connToPlayer.TryGetValue(conn, out p) ? "player " + p.Id : null; });
+        }
         public readonly SnapdeltaClient SnapClient = new SnapdeltaClient();
         public const string SnapAckTopic = "snap.ack", SnapKeyTopic = "snap.key";
         double _snapKeyAskedAt = -1000;
@@ -6240,6 +6246,15 @@ namespace KingmakerCoop
                 else _game.Log("Co-op: " + what + " is too large to send (" + data.Length + " bytes, limit " + Protocol.MaxMessageBytes + ", " + lane + " lane); not sent, the connection stays up");
             }
             return false;
+        }
+
+        /// <summary>Audit P2: end of frame (Main.OnUpdate): what was sent this frame leaves now on a transport that would
+        /// otherwise hold it until the next frame's Poll (Steam). Never throws.</summary>
+        public void FlushSends()
+        {
+            var f = Blackbox.Inner(_net) as IFlushSends;   // the recorder notes messages at Send, so going past it is fine
+            if (f == null) return;
+            try { f.FlushPriority(); } catch (Exception) { }
         }
 
         void NetSend(int conn, byte[] data)

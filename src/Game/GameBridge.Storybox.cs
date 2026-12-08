@@ -352,10 +352,17 @@ namespace KingmakerCoop
                 }
                 return "ok: " + state;
             }
+            if (w[0] == "box-press")
+            {
+                // switch "boxspeaker": the next box shown here (a held box the host takes back later) is pressed with this button
+                if (w.Length < 2 || (w[1] != "accept" && w[1] != "cancel")) return "fail: box-press accept|cancel";
+                _botBoxPress = w[1] == "accept" ? "Yes" : "No";
+                return "ok: the next story box shown here is pressed " + w[1];
+            }
             if (w[0] == "script-box")
             {
                 if (!InGame) return "fail: not in a game";
-                if (w.Length < 2 || (w[1] != "accept" && w[1] != "cancel")) return "fail: script-box accept|cancel";
+                if (w.Length < 2 || (w[1] != "accept" && w[1] != "cancel" && w[1] != "none")) return "fail: script-box accept|cancel|none";
                 var box = ScriptableObject.CreateInstance<Kingmaker.Designers.EventConditionActionSystem.Actions.ShowDialogBox>();
                 box.Text = new Kingmaker.Localization.LocalizedString();
                 var yes = ScriptableObject.CreateInstance<BoxCountAction>(); yes.Accept = true;
@@ -363,7 +370,7 @@ namespace KingmakerCoop
                 box.OnAccept = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { yes } };
                 box.OnCancel = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { no } };
                 int a = BoxBotAccepts, c = BoxBotCancels, refused = BoxClicksRefused, followed = BoxesFollowed;
-                _botBoxPress = w[1] == "accept" ? "Yes" : "No";
+                _botBoxPress = w[1] == "accept" ? "Yes" : w[1] == "cancel" ? "No" : null;   // none: nobody presses (a box held for the speaker)
                 try { box.RunAction(); }
                 finally { _botBoxPress = null; }
                 string ran = BoxBotAccepts > a ? "accept ran" : BoxBotCancels > c ? "cancel ran" : "nothing ran";
