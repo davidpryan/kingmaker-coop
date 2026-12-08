@@ -9,6 +9,9 @@
 #   answered this line". The client's double click sends one request ("repeated clicks held here 1").
 #   Both copies show the same cue afterwards. If the conversation ends early, later answers FAIL with
 #   "no conversation is open here".
+# Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game.
+# The conversation is OlegDialog_OTPnormal (Oleg at the trading post, 28 answers, 9 gated, gold and items given), started by name with
+# start-dialog on the unit named like 'Oleg'; any long conversation would do, the crossed clicks only need answers to click.
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
@@ -16,7 +19,7 @@ wait 2
 H people
 # dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
 H feature dlgspeaker off
-H talk {hosts} now
+H start-dialog OlegDialog_OTPnormal Oleg
 wait 4
 C dlgcross-mark
 H answer 0

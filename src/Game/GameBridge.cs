@@ -280,6 +280,7 @@ namespace KingmakerCoop
             _ts = tsOn ? TickSample.Begin() : 0; try { ZoneTick(); } catch (Exception ex) { Once("zone-tick", "Co-op: script zones do not follow the host: " + ex.Message); }   // switch "zonehost"
             if (tsOn) TickSample.End(TsZone, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ArealistTick(session); } catch (Exception ex) { Once("arealist-tick", "Co-op: who is inside area effects does not follow the host: " + ex.Message); }   // part "areafollow" (#368)
+            try { D20chanceTick(); } catch (Exception ex) { Once("d20chance-tick", "Co-op: d20 chance: a switched-off chance was not put back: " + ex.Message); }   // review L 654 (src/Game/GameBridge.D20chance.cs)
             try { ArearoundTick(session); } catch (Exception ex) { Once("arearound-tick", "Co-op: scripted rolls in area rounds: ended areas are not forgotten: " + ex.Message); }   // scripted rolls in area rounds (src/Arearound.cs)
             if (tsOn) TickSample.End(TsArealist, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
@@ -2974,6 +2975,7 @@ namespace KingmakerCoop
             { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
 #if !COOP_STUBS
             { string bpdump = BpdumpAction(w); if (bpdump != null) return bpdump; }   // part "bpdump": blueprint contents to text (docs/bpdump.md)
+            { string scenedump = ScenedumpAction(w); if (scenedump != null) return scenedump; }   // part "scenedump": level scene contents to text (docs/scenedump.md)
 #endif
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
@@ -3137,6 +3139,7 @@ namespace KingmakerCoop
             { string botsiding = BotSidingAction(w); if (botsiding != null) return botsiding; }   // botsiding: siding-state
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
+            { string partysel = BotPartyselAction(w); if (partysel != null) return partysel; }   // risk S9: partysel-mark / partysel-report
             { string botmerc = BotMercAction(w, session); if (botmerc != null) return botmerc; }   // #312: merc-turn, merc-fill, merc-state   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
             { string storyfix = BotStoryfix(w, session); if (storyfix != null) return storyfix; }   // part "storyfix": story-break, storyfix-print, storyfix-done
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
@@ -3429,6 +3432,12 @@ namespace KingmakerCoop
                     }
                     pick = TestBot.SeekPick(dists);   // run A: none leads there -> skip, not answer 0
                     if (pick < 0) return "skip: no answer here leads to a " + w[2] + " (" + answers.Count + " offered in '" + d.Dialog.name + "')";
+                }
+                if (w.Length > 1 && w[1].StartsWith("Answer", StringComparison.Ordinal))
+                {
+                    // "answer <blueprint name>": the answer named in the blueprint dump (e.g. the one that pays); skip when not offered here.
+                    pick = answers.FindIndex(a => a != null && a.name == w[1]);
+                    if (pick < 0) return "skip: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "')";
                 }
 #endif
                 var chosen = answers.Count == 0 ? BlueprintRoot.Instance.Dialog.ContinueAnswer : answers[Math.Min(pick, answers.Count - 1)];
@@ -4378,6 +4387,7 @@ namespace KingmakerCoop
             }
             else if (Session == null || Session.Mode != SessionMode.Host) { _campOpen = false; _wasRestMode = false; }   // not left over for the next hosting
             try { TriggerholdTick(); } catch (Exception ex) { Once("triggerhold-tick", "Co-op: holding area scripts failed: " + ex.Message); }   // random-encounter thread
+            try { ClickhostWatchTick(); } catch (Exception ex) { Once("clickhost-watch", "Co-op: watching walk-up uses left to the host failed: " + ex.Message); }   // review M9
             if (Session == null || Session.Mode != SessionMode.Client) HostCamping = false;
             if (_hostEndedAt.Count == 0 || Session == null || Session.Mode != SessionMode.Client) return;
             float now = Time.realtimeSinceStartup;
