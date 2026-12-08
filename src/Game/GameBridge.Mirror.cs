@@ -78,7 +78,7 @@ namespace KingmakerCoop
                     if (part == null || part.Source == null) continue;
                     units[HostId(u)] = part.MechanicsImages.ToList();
                 }
-                Dictionary<string, string> msg = _mirror.HostTick(now, units, AreaId, session.PlayerCount);
+                Dictionary<string, string> msg = _mirror.HostTick(now, units, AreaId, session.PlayerCount, session.Arrivals);
                 if (msg != null) session.SendGame("mirror.state", msg);
                 return;
             }
