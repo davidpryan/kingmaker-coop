@@ -24,6 +24,8 @@ C choice-print Rage|Alliance|Brevoy|Natala|Jamandi|Aldori|Independ|Border|Tradin
 expect-same flags
 expect-same align
 expect-same events
+# dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
+H feature dlgspeaker off
 H talk any now
 wait 4
 H dialog-state
@@ -56,3 +58,4 @@ always H end-dialog
 always H close-trade
 always C close-trade
 always H backup-load choicealliance
+always H feature dlgspeaker on

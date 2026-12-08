@@ -108,6 +108,7 @@ namespace KingmakerCoop
         int _step, _passed, _failed, _skipped;
         readonly Dictionary<string, string> _skipScenarios = new Dictionary<string, string>();   // scenario -> why the rest of it is skipped
         float _phaseSince, _nextAt, _replyDeadline, _lastNudge, _lastInGame, _busySince, _quietSince, _rejoinAt;
+        float _lostSince = -1;   // client: when the session dropped and began reconnecting by itself (-1: not now)
         string _rejoinStep, _seenRun;
         // #396 "H turn-end": the host ends the session with a hand-over, then hosts again; the client waits for the end,
         // notes what it kept, and rejoins (its answer comes once it is back).
@@ -122,6 +123,23 @@ namespace KingmakerCoop
         // scenarios and metrics
         /// <summary>Seconds of quiet between two scenarios of one run.</summary>
         public static float ScenarioSettleSeconds = 5f;
+        /// <summary>Audit 2026-12-08 T8: autotest/slow.txt holds one number (1 to 5) that stretches every fixed wait, retry window
+        /// and expect-instep limit of a run, for a slow table (three or four copies on one machine). Read at each run's start.</summary>
+        public const string SlowFile = "slow.txt";
+        public const float SlowMax = 5f;
+        float _slow = 1f;
+        /// <summary>T8: the time factor in slow.txt's text: its first number, kept between 1 and SlowMax; 1 when none.</summary>
+        public static float ParseSlow(string text)
+        {
+            foreach (string w in (text ?? "").Split(new[] { ' ', '\t', '\r', '\n', ':', '=' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                float f;
+                if (float.TryParse(w, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f) && !float.IsNaN(f) && !float.IsInfinity(f))
+                    return Math.Max(1f, Math.Min(SlowMax, f));
+            }
+            return 1f;
+        }
+        float ReadSlow() { try { string f = Path.Combine(_folder, SlowFile); return File.Exists(f) ? ParseSlow(File.ReadAllText(f)) : 1f; } catch (Exception) { return 1f; } }
         /// <summary>Seconds the host waits for the client's counters at a scenario boundary or the end.</summary>
         public static float MetricsAnswerSeconds = 10f;
         /// <summary>The port the bots host on and join (tests use their own).</summary>
@@ -291,6 +309,7 @@ namespace KingmakerCoop
             }
 
             _runId = id;
+            _slow = ReadSlow();   // audit T8
             bool soak = SoakPlan.IsSoakLine(lines[0]);   // thread "soak"
             if (soak && !SoakSetup(id, lines)) { _runId = null; return; }
             if (!soak) SoakClear();
@@ -335,7 +354,7 @@ namespace KingmakerCoop
             bool again = SoakRestartSession();   // thread "soak": a session started before the soak has no simulated network under it
             Enter("boot");
             if (again && _role == Role.Client) _nextAt = _clock + 6;   // give the host's copy time to see the run and leave too
-            Say("run " + id + " started as " + _role + " (" + _script.Count + " script lines)");
+            Say("run " + id + " started as " + _role + " (" + _script.Count + " script lines" + (_slow > 1f ? "; waits and limits x" + _slow.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " from " + SlowFile : "") + ")");
         }
 
         void Enter(string phase) { _phase = phase; _phaseSince = _clock; _nextAt = _clock; }
@@ -537,7 +556,7 @@ namespace KingmakerCoop
             bool retry = w[0] == "retry" && w.Length > 3 && (w[2] == "H" || ClientRole(w[2], out ignored));
             if (retry)
             {
-                _retryFor = Number(w, 1, 20);
+                _retryFor = Number(w, 1, 20) * _slow;   // audit T8
                 w = w.Skip(2).ToArray();
             }
             int letterOf;
@@ -569,7 +588,7 @@ namespace KingmakerCoop
             }
             if (w[0] == "wait")
             {
-                _nextAt = _clock + Number(w, 1, 3);
+                _nextAt = _clock + Number(w, 1, 3) * _slow;   // audit T8
                 _step++;
             }
             else if (w[0] == "scenario")
@@ -623,7 +642,7 @@ namespace KingmakerCoop
             }
             else if (w[0] == "expect-instep")
             {
-                float limit = Number(w, 1, 20);
+                float limit = Number(w, 1, 20) * _slow;   // audit T8
                 _session.SendDigestNow(); _lastNudge = _clock;
                 _session.SendBot("check|" + _step + "|" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture));   // every joined copy answers
                 AwaitLetters(AllLetters());
@@ -912,7 +931,7 @@ namespace KingmakerCoop
                 return;
             }
             bool retryC = _script[_step].StartsWith("retry ");
-            if (retryC) _retryFor = Number(_script[_step].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), 1, 20);
+            if (retryC) _retryFor = Number(_script[_step].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), 1, 20) * _slow;   // audit T8
             if (retryC && !many && replies.Count == 1 && replies[0].Value[0] == "done" && RetryAgain(true, replies[0].Value[2])) { _waitingReply = false; return; }
             var last = new Dictionary<int, string>();
             foreach (var r in replies)
@@ -1345,8 +1364,16 @@ namespace KingmakerCoop
                 // A soak that put a simulated network in: the host's copy leaves its old session once it sees the run
                 // (SoakRestartSession). If this copy had joined that old session again meanwhile, join the new one.
                 if (_soakWrapped && !_clientAnnounced && !_session.Rejoining) { Say("the host's session ended before the run began there; joining again"); Enter("boot"); _nextAt = _clock + 3; return; }
-                Say("the session ended"); Finish(false);
+                // A dropped connection reconnects by itself (Rejoining): wait for it instead of ending the run (PC run
+                // 2026-12-07: the session came back on its own two seconds later, but the bot had stopped).
+                if (_session.Rejoining && (_lostSince < 0 || _clock - _lostSince < HoldLimit(300)))
+                {
+                    if (_lostSince < 0) { _lostSince = _clock; Say("lost the host; waiting up to " + HoldLimit(300).ToString("0") + " s for the automatic reconnect"); }
+                    return;
+                }
+                Say(_lostSince >= 0 ? "the session ended (no automatic reconnect within " + HoldLimit(300).ToString("0") + " s)" : "the session ended"); Finish(false);
             }
+            else if (_lostSince >= 0 && _session.Mode == SessionMode.Client && _session.Welcomed) { Say("back with the host after " + (_clock - _lostSince).ToString("0") + " s (automatic reconnect); going on"); _lostSince = -1; }
         }
 
         /// <summary>
@@ -1354,6 +1381,53 @@ namespace KingmakerCoop
         /// a client passes when its own phase is that; the host when every player as it sees them is (Hosting and
         /// HostLoading are checked against the host itself). Null for any other action.
         /// </summary>
+        /// <summary>Switch "rejoinhold" (src/Rejoinhold.cs), test bot verbs (both copies): "rejoinhold [state]", "rejoinhold-mark", "rejoinhold-expect resumed|noload|holding|pauses N|noholds".
+        /// Null when the words are not one of these.</summary>
+        public static string RejoinHoldAction(string[] w, Session session)
+        {
+            if (w == null || w.Length == 0 || session == null) return null;
+            switch (w[0])
+            {
+                case "rejoinhold":
+                    return "ok: " + session.RejoinHoldReport;
+                case "rejoinhold-mark":
+                    session.RejoinHoldMark();
+                    return "ok: marked (" + session.RejoinHoldReport + ")";
+                case "rejoinhold-expect":
+                {
+                    if (w.Length < 2) return "fail: rejoinhold-expect needs resumed, noload, holding, noholds or pauses N";
+                    string state = session.RejoinHoldReport;
+                    bool ok;
+                    switch (w[1])
+                    {
+                        case "resumed": ok = session.RejoinHoldsResumedSinceMark > 0; break;
+                        case "noload": ok = session.SavesLoadedSinceMark == 0; break;
+                        case "holding": ok = session.RejoinHolding; break;
+                        case "noholds": ok = session.RejoinHoldsSinceMark == 0; break;
+                        case "pauses":
+                        {
+                            int n;
+                            if (w.Length < 3 || !int.TryParse(w[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n)) return "fail: rejoinhold-expect pauses needs a number";
+                            ok = session.DropPausesSinceMark >= n;
+                            break;
+                        }
+                        default: return "fail: unknown rejoinhold-expect '" + w[1] + "'";
+                    }
+                    return (ok ? "ok: " : "fail: ") + w[1] + " (" + state + ")";
+                }
+                case "stall":
+                {
+                    // The host's own short stall: this copy's main thread does nothing for N seconds (max 120), as a
+                    // long frame, a slow save or a hitch would. Only the test bot calls it.
+                    double s;
+                    if (w.Length < 2 || !double.TryParse(w[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out s) || s <= 0 || s > 120) return "fail: stall needs seconds (0-120)";
+                    session.BotStall(s);
+                    return "ok: stalled " + s.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s";
+                }
+            }
+            return null;
+        }
+
         public static string PhaseAction(string[] w, Session session)
         {
             { string feature = FeatureAction(w, session); if (feature != null) return feature; }   // thread "switches"
@@ -1373,6 +1447,7 @@ namespace KingmakerCoop
             }
             { string turn = TurnAction(w, session); if (turn != null) return turn; }   // #396
             { string sw = BotSwitches.Action(w, session); if (sw != null) return sw; }   // diskroom, requestwait, partymemory (src/Botswitches.cs)
+            { string rh = RejoinHoldAction(w, session); if (rh != null) return rh; }   // switch "rejoinhold" (src/Rejoinhold.cs)
             if (w == null || w.Length == 0 || w[0] != "phase") return null;
             string summary = session.PhaseSummary();
             if (w.Length < 2) return "ok: " + summary;

@@ -1,0 +1,31 @@
+# Scenario: host-stall - the host's own short stall: its game does nothing for a while (as a long save, a hitch or
+#   alt-tab on a slow machine would), then runs again. 15 s: player 2 waits and nobody drops. 40 s: player 2 counts
+#   the host as lost after 30 s, holds (paused, orders held) and is back as soon as the host runs again, with no
+#   loading screen.
+# features: rejoinhold
+# Needs: any save outside combat, both copies in the same area, both copies' test bots running. The host's bot step
+#   "stall N" freezes the host's main thread for N seconds (test only).
+# Passing: every step PASS. After the 15 s stall: no hold on the client (rejoinhold-expect noholds) and no save loaded;
+#   in step. After the 40 s stall: the client's "rejoin hold: back with the host" in its log, rejoinhold-expect resumed
+#   and noload pass, in step, the client's move is accepted. NEVER RUN IN THE GAME.
+H pick mine 0
+H assign {mine} C
+wait 3
+expect-instep 30
+H rejoinhold-mark
+C rejoinhold-mark
+H stall 15
+wait 5
+C rejoinhold-expect noholds
+C rejoinhold-expect noload
+expect-instep 30
+H stall 40
+wait 15
+retry 40 C rejoinhold-expect resumed
+C rejoinhold-expect noload
+C rejoinhold
+expect-instep 45
+C move {mine} 2 0
+wait 5
+expect-instep 30
+always H assign {mine} {mine.owner}

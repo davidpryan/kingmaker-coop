@@ -10,7 +10,7 @@ static class JoincheckTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[joincheck] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rule(); Wire(); Precheck(); HostRefuses(); HostWelcomes(); }
+        try { Rule(); Wire(); Precheck(); HostRefuses(); HostWelcomes(); BuildCheck(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "JOINCHECK PASSED" : "JOINCHECK: " + failed + " FAILED");
         return failed;
@@ -138,5 +138,37 @@ static class JoincheckTest {
             "one release on two systems is called the same release, not a change; the switch is listed for the host");
         Check(hg.Logs.Any(l => l.Contains("the host plays on a Mac, Win on Windows")), "the two systems are logged");
         h.Stop();
+    }
+
+    // Playtest packaging: one version, two different builds of the dll (a fresh build against an older zip) is refused.
+    static void BuildCheck()
+    {
+        var host = F("2.1.7b (Windows)", "0.9.5", "windows", "Tieflings", "-"); host.Build = "aaaa1111";
+        var same = F("2.1.7b (Windows)", "0.9.5", "windows", "Tieflings", "-"); same.Build = "aaaa1111";
+        var other = F("2.1.7b (Windows)", "0.9.5", "windows", "Tieflings", "-"); other.Build = "bbbb2222";
+        var none = F("2.1.7b (Windows)", "0.9.5", "windows", "Tieflings", "-");
+        Check(JoinCheck.MustChange(host, same, "P2", false).Count == 0, "build: same build, nothing to change");
+        List<string> d = JoinCheck.MustChange(host, other, "P2", false);
+        Check(d.Count == 1 && d[0].Contains("build bbbb2222") && d[0].Contains("aaaa1111"), "build: another build is listed (" + string.Join("|", d.ToArray()) + ")");
+        Check(JoinCheck.MustChange(host, other, "P2", true).Count == 0, "build: the host allowing other versions lets it in");
+        Check(JoinCheck.MustChange(host, none, "P2", false).Count == 0, "build: an older copy that sends no build is not listed");
+        Check(JoinCheck.Decode(JoinCheck.Encode("windows", "-", "aaaa1111"))["bd"] == "aaaa1111" && !JoinCheck.Decode(JoinCheck.Encode("windows", "-")).ContainsKey("bd"), "build: travels in the Hello's facts, absent when unknown");
+
+        string[] builds = { "bbbb2222", "aaaa1111", "", "bbbb2222" };
+        bool[] allows = { false, false, false, true };
+        bool[] oks = { false, true, true, true };
+        for (int n = 0; n < builds.Length; n++)
+        {
+            LifeGame bg; HubNet bnet;
+            Session bh = Host(out bg, out bnet, "2.1.7b (Windows)", "0.9.5", "windows");
+            bh.LocalBuildSource = () => "aaaa1111"; bh.AllowOtherModVersions = allows[n];
+            bnet.Connect(7);
+            bnet.Data(7, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Pal", GameVersion = "2.1.7b (Windows)", ModVersion = "0.9.5", Dlcs = new List<string> { "Tieflings", "Varnhold" }, HasFingerprint = true, PlayerKey = "k7", JoinFacts = JoinCheck.Encode("windows", "-", builds[n]) }));
+            Steps(bh, 0.5);
+            Message reject = bnet.To(7).FirstOrDefault(m => m.Type == MsgType.Reject);
+            bool refused = reject != null && reject.Text.Contains("build " + builds[n]) && reject.Text.Contains("same zip");
+            Check(oks[n] ? (reject == null && bh.Players.Count == 2) : (refused && bh.Players.Count == 1), "build: joiner build '" + builds[n] + "' allow=" + allows[n] + (oks[n] ? " is let in" : " is refused naming both builds") + " (" + (reject == null ? "no reject" : reject.Text) + ")");
+            bh.Stop();
+        }
     }
 }
