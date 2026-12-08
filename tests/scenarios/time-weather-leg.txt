@@ -30,3 +30,4 @@ C rest-state
 expect-same weather
 expect-same day
 expect-same meals
+always H weather-set 0

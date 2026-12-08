@@ -1,0 +1,37 @@
+# Scenario: chapter-strand - risk list item H (docs/risks/deadline-calendar.md): the host moves the story to the next
+#   chapter with a timed errand still open (Second Breath without the berries is the wiki's example: "not failed, not solved").
+#   The host's quest state is the truth, however stranded; the joined copy follows it by the state check (story.chapter,
+#   story.quests, repaired in place) and must not "fix" a quest on its own, nor run the errand's deadline ("questclock").
+#   Needs no named quest: the bot starts any objective with a deadline ("objective-start any") and sets the chapter.
+# features: questclock, repair
+# Needs: any save in the normal mode, before the last chapter. IT CHANGES THE STORY FOR GOOD (a chapter, a started objective):
+#   test copies only; the "always" line goes back to the backup. "objective-start any" is GUESSED until a real build (see
+#   quest-deadline); where it answers SKIP the quest part is skipped and nothing was changed. "chapter-set" and "quest-print"
+#   are in src/Game/GameBridge.BotCalendar.cs (not yet built against the game's dlls). Not part of "all". Never run in the game.
+# Passing: every step PASS or SKIP. After the chapter change both copies report the same chapter ("expect-same chapter")
+#   and the same "quests" word; "C quest-clock expect-fails 0" passes (no deadline failed on the joined copy by itself).
+H backup-save chapterstrand
+wait 15
+H feature questclock on
+C feature questclock on
+H unpause
+H objective-start any
+expect-instep 90
+H quest-print
+C quest-print
+expect-same quests
+H chapter-print
+C chapter-print
+H chapter-set 3
+wait 10
+expect-instep 90
+H chapter-print
+C chapter-print
+expect-same chapter
+H quest-print
+C quest-print
+expect-same quests
+C quest-clock expect-fails 0
+always H feature questclock off
+always C feature questclock off
+always H backup-load chapterstrand
