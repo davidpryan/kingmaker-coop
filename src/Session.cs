@@ -10538,6 +10538,8 @@ namespace KingmakerCoop
         public const string QuestClock = "questclock";
         /// <summary>Issue #426: a joined copy's game clock a minute to an hour behind the host's is set to the host's in one step.</summary>
         public const string ClockJump = "clockjump";
+        /// <summary>Blueprint scan S3: a joined copy a minute to an hour ahead of the host's clock is set back to it in one step (ClockJump with back).</summary>
+        public const string ClockBack = "clockback";
         /// <summary>Issue #450 item 3, #217 step 4: a joined copy leaves the game's auto-pauses (focus loss aside) to the host.</summary>
         public const string AutopauseHost = "autopausehost";
         /// <summary>Issue #450: a joined copy sets a unit the host killed dead at once while the game is paused.</summary>
@@ -10723,6 +10725,7 @@ namespace KingmakerCoop
             O(FizzleHost, "Lost spells from the host", "both", "a spell the host's game loses to a failed concentration check (damage while casting, casting while entangled or grappled) is lost on your copy too, with the game's interrupt effect, and your combat log gets the host's concentration roll; your copy rolls no concentration checks of its own; needs it on on both copies; off: each copy rolls its own difficult-casting check and a spell lost on the host still goes off on yours; never run in the game yet").MustMatch(),
             O(FacingHost, "Standing units face the host's way", "both", "the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own characters, never a unit that is walking or that the host's enemies-walk part is turning); looks only, the host decides flanking; on on the host to send and on your copy to follow; off: each copy keeps its own facing; never run in the game yet"),
             O(ClickHost, "Your clicks on map objects run on the host", "client", "when you click a lever, button, door or other map object that is used at once without walking (no lock, trap or skill check) with your own character, your copy does not use it itself: the host's game uses it and its result (the object's state, flags, units, a conversation) reaches you a moment later; a loot container still opens here, and only the story actions it starts run on the host; such a click with another player's character does nothing; off: your copy uses it alone and the host never hears of it (its story actions run on your copy only); never run in the game yet"),
+            O(ClockBack, "Game clock set back to the host's", "client", "when your game clock is a minute to an hour ahead of the host's (a conversation or book page skipped time on your copy only), it is set back to the host's in one step after 10 s, outside fights; buffs and lingering areas then end when the host's do (the host's buff list, \"buffends\" and \"areafollow\" correct the few made while ahead); off: it stays ahead until the host's clock catches up (more than an hour ahead: the host's save, as before); never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         /// <summary>Switch names given twice in the lists above (a merge that doubled an entry): the first entry is kept and
@@ -11992,6 +11995,7 @@ namespace KingmakerCoop
             { "vendor.stock",     new Rule(10,  "vendor",    "a vendor's stock sent after every deal or ask", "not sent (deals are still checked on the host)") },
             { "portrait.ask",     new Rule(6,   "",          "portraits asked for at most every few seconds, a few times each", "not asked (this copy shows its own picture)") },
             { "clock.jump",       new Rule(2,   "",          "the game clock set forward to the host's at most once per 30 s (ClockJump.GapSeconds); normally once after a slow load", "no jump (the clock stays behind until the host's save)") },
+            { "clock.back",       new Rule(2,   "",          "the game clock set back to the host's at most once per 30 s (ClockJump.GapSeconds); normally once after a time skip on this copy only", "no step back (the clock stays ahead until the host catches up)") },
             { "clock.follow",     new Rule(4,   "",          "the game clock starts easing towards the host's after a load or a pause; a few a minute", "the clock is not eased (the state check decides)") },
         };
         public const int DefaultBudget = 30;
