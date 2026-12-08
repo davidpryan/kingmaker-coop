@@ -21,7 +21,7 @@ H unit-look {far}
 C unit-look {far}
 expect-same at 2
 C script-travel-stats
-H goto-area list Thorn|Bandit|Camp
+H goto-area list ThornRiverCamp_Enter
 wait 5
 retry 120 C expect-with-host
 expect-instep 90

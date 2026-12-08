@@ -4,9 +4,9 @@
 #   orders and "orderhost"); the buff is looked up by name.
 # features: confusionhost, orderorigin, orderhost, roundsavehost
 # Needs: as confusion-orderhost (any save, party of two or more, normal mode, out of combat, both bots running). The
-#   buff: "H buff list berserk" prints the game's buffs named like that (up to 12); the step "H buff {victim} Berserk 10"
-#   takes the one whose name matches and answers "fail: ..." naming the alternatives when several or none do; then
-#   change the word (Rage, Frenzy, Crazed, Madness; "Confusion" is run by confusion-orderhost already). Nothing in
+#   buff: "H buff list Enrage" prints the game's buffs named like that; the step "H buff {victim} CorruptionEnrageBuff 5" adds one.
+#   No buff is named Berserk in the game's blueprint list (2026-12-08); that Enrage attacks the nearest creature is a guess:
+#   try Madness or Rage buffs if not ("Confusion" is run by confusion-orderhost already). Nothing in
 #   the game's data about the rising DC was read: the scenario compares the rounds, it does not check the DC.
 #   NEVER RUN IN THE GAME: written from confusion-orderhost.txt; steps may need adjusting.
 # Passing: every step PASS. The host's last-order for the victim names "host decides"; the client's "cancelled here"
@@ -34,8 +34,8 @@ H unpause
 wait 1
 retry 20 C spawn-check
 retry 20 H spawn-check
-H buff list berserk
-H buff {victim} Berserk 5
+H buff list Enrage
+H buff {victim} CorruptionEnrageBuff 5
 H unpause
 wait 8
 H confusion-state {victim}

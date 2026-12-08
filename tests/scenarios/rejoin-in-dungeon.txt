@@ -14,7 +14,7 @@
 H pick mine 0
 H assign {mine} C
 wait 2
-H goto-area list Thorn|Bandit|Camp
+H goto-area list ArmagsTomb_Level1_Enter
 wait 5
 retry 120 C expect-with-host
 expect-instep 90

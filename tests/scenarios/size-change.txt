@@ -3,7 +3,7 @@
 #   must not keep a reach or a position of its own.
 # features: buffparams, buffstacks, facing, motion
 # Needs: any save where the party stands in an area in the normal mode, outside combat (as spawn-fight). "buff-on spawned"
-#   is the bot's own (src/Game/GameBridge.Botrisk.cs): the buff is looked up by name part; "H buff list Enlarge" prints
+#   is the bot's own (src/Game/GameBridge.Botrisk.cs): the buff is looked up by name part; "H buff list EnlargePerson" prints
 #   the candidates (up to 12) and "Enlarge" must match one name only: change the word (Large, Grow, SizeIncrease) if the
 #   answer names several or none. Whether the host's size reaches the client through the buff corrections or through
 #   the unit's own state is what "expect-same size 3" shows. By eye (not a check): the enemy's model grows on both screens.
@@ -27,8 +27,8 @@ H protect all
 H unit-look spawned
 C unit-look spawned
 expect-same size 3
-H buff list Enlarge
-H buff-on spawned Enlarge 10
+H buff list EnlargePerson
+H buff-on spawned EnlargePersonBuff 10
 wait 4
 H unit-look spawned
 C unit-look spawned

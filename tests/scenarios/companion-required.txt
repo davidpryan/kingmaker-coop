@@ -30,7 +30,7 @@ expect-instep 60
 H party-print
 C party-print
 expect-same party 3
-H goto-area list Armag|Tomb|Sepulchre|Varnhold|Gate
+H goto-area list ArmagsTomb_Enter
 wait 25
 expect-instep 90
 H party-print
