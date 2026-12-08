@@ -71,6 +71,8 @@ static class NedgeTest
         Run("A7 same item", TwoTakeTheLastItem);
         Run("E2 two buyers", TwoBuyersAtOnce);
         Run("B1 resync while saving", ResyncWhileJoinSaveIsWritten);
+        Run("B8 newcomer mid-transfer", () => NewcomerNotInRunningSave(false));
+        Run("B8 recipients drop", () => NewcomerNotInRunningSave(true));
         Console.WriteLine(failed == 0 ? "NEDGE PASSED" : "NEDGE " + failed + " FAILED");
         return failed;
     }
@@ -149,6 +151,38 @@ static class NedgeTest
             bool loaded = r.Until(() => dee.G.Loads > 0, 30);
             Check(loaded, "C1: with Bo's bulk lane at 600 KB, the newcomer Dee still gets her save (loads " + dee.G.Loads + ", notice '" + r.H.SaveNotice + "')");
             hub.Hold.Clear();
+        }
+        finally { r.Stop(); }
+    }
+
+    // B8: a save to everyone is half sent when Dee connects. She is not one of its recipients: no SaveChunk or SaveEnd
+    // of it reaches her (only pieces after her own SaveBegin). With <paramref name="othersDrop"/>, Ann and Bo leave
+    // mid-transfer; the rest of their save must not stream to Dee instead.
+    static void NewcomerNotInRunningSave(bool othersDrop)
+    {
+        var hub = new NedgeLanesHub();
+        var r = new Rig(othersDrop ? "b8d" : "b8", hub);
+        try
+        {
+            P ann = r.Join("Ann"), bo = r.Join("Bo");
+            r.Until(() => ann.S.Welcomed && bo.S.Welcomed, 10); r.Step(30);
+            var big = new byte[1536 * 1024]; new Random(8).NextBytes(big);
+            string path = System.IO.Path.Combine(r.HG.SaveFolder, "Big.zks");
+            System.IO.File.WriteAllBytes(path, big);
+            System.IO.File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(5));
+            hub.Hold[ann.End.Conn] = 300 * 1024;   // Ann's lane is busy: the save stops after its first pieces
+            r.H.SendLatestSave(); r.Step(2);
+            Check(ann.End.Got(MsgType.SaveBegin) > 0 && ann.End.Got(MsgType.SaveEnd) == 0, "B8: the save to Ann and Bo is under way (begin " + ann.End.Got(MsgType.SaveBegin) + ", chunks " + ann.End.Got(MsgType.SaveChunk) + ", end " + ann.End.Got(MsgType.SaveEnd) + "; " + r.H.SaveNotice + ")");
+            P dee = r.Join("Dee", true);
+            r.Until(() => dee.S.Welcomed, 10); r.Step(1);
+            if (othersDrop) { ann.S.Stop(); bo.S.Stop(); }
+            hub.Hold.Clear();
+            r.Step(20);
+            List<byte> got = dee.End.Received;
+            int begin = got.IndexOf((byte)MsgType.SaveBegin);
+            int stray = (begin < 0 ? got : got.Take(begin)).Count(b => b == (byte)MsgType.SaveChunk || b == (byte)MsgType.SaveEnd);
+            Check(stray == 0, "B8: Dee gets no piece of the save that began before she came (" + stray + " pieces before her own SaveBegin" + (othersDrop ? ", Ann and Bo gone" : "") + ")");
+            if (!othersDrop) Check(ann.End.Got(MsgType.SaveEnd) > 0 && bo.End.Got(MsgType.SaveEnd) > 0, "B8: Ann and Bo still get the whole save");
         }
         finally { r.Stop(); }
     }
