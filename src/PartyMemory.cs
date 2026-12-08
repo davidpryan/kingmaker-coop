@@ -31,13 +31,15 @@ namespace KingmakerCoop
         {
             var sb = new StringBuilder();
             if (byIdentity == null) return "";
+            int start = 0;
             foreach (KeyValuePair<string, List<string>> kv in byIdentity.OrderBy(k => k.Key, StringComparer.Ordinal).Take(MaxIdentities))
             {
                 List<string> units = (kv.Value ?? new List<string>()).Where(u => !string.IsNullOrEmpty(u)).Distinct().OrderBy(u => u, StringComparer.Ordinal).Take(MaxUnitsEach).ToList();
                 if (string.IsNullOrEmpty(kv.Key) || units.Count == 0) continue;
+                if (sb.Length == 0) { sb.Append(Savecompat.Header(Savecompat.ModVersion)); start = sb.Length; }   // thread "savecompat": schema 1
                 sb.Append(Escape(kv.Key)).Append('\t').Append(string.Join(",", units.Select(Escape).ToArray())).Append('\n');
             }
-            return sb.ToString();
+            return sb.Length == start ? "" : sb.ToString();
         }
 
         /// <summary>Reads what Format wrote. Lines that do not fit are skipped; never throws.</summary>

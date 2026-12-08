@@ -12599,11 +12599,15 @@ namespace KingmakerCoop
         /// <summary>The file's text: a comment, then every switch, one per line.</summary>
         public static string Format()
         {
-            var t = new System.Text.StringBuilder();
+            var t = new System.Text.StringBuilder(Savecompat.Header(Savecompat.ModVersion));
             t.Append("# Kingmaker Co-op feature switches (on/off), this computer only. Written by the mod on every change.\n");
             t.Append("# Off falls back to what the mod did before that part existed. Delete this file to have the defaults (all on).\n");
-            foreach (FeatureInfo f in _all) t.Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(")\n");
-            foreach (FeatureInfo f in _optIn) t.Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(", opt-in)\n");   // 2026-12-07: off is written too (a missing line now means the default, on)
+            // thread "savecompat" (schema 1): only a switch the player set away from its default is a "name=value" line and
+            // is read back; one at its default is a "#~ name=value" line that is shown, not read, so a later version's
+            // new default reaches it. Remove the "#~ " to pin a value.
+            t.Append("# Lines \"#~ name=...\" are at their default and follow the mod's defaults across updates; plain lines are your choices.\n");
+            foreach (FeatureInfo f in _all) t.Append(f.On == f.Default ? Savecompat.DefaultLineStart : "").Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(")\n");
+            foreach (FeatureInfo f in _optIn) t.Append(f.On == f.Default ? Savecompat.DefaultLineStart : "").Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(", opt-in)\n");   // 2026-12-07: off is written too (a missing line now means the default, on)
             return t.ToString();
         }
 
@@ -12632,12 +12636,30 @@ namespace KingmakerCoop
             foreach (FeatureInfo f in _optIn) f.On = f.Default;
             if (string.IsNullOrEmpty(path) || !SafeFile.Exists(path)) return "Co-op: feature switches: all on (no " + (string.IsNullOrEmpty(path) ? "switches.txt" : Path.GetFileName(path)) + " yet)";
             List<string> problems;
-            try { problems = Parse(SafeFile.Read(path) ?? ""); }   // #395: the backup when a swap stopped half-way
+            string migrated = "";
+            try
+            {
+                string text = SafeFile.Read(path) ?? "";   // #395: the backup when a swap stopped half-way
+                int schema = Savecompat.SchemaOf(text);
+                if (schema < Savecompat.Schema)
+                {
+                    // thread "savecompat": a file of an older mod version keeps the player's choices and drops the old defaults
+                    List<string> notes;
+                    text = Savecompat.MigrateSwitches(text, Savecompat.ModVersion, out notes);
+                    migrated = " (" + string.Join("; ", notes.ToArray()) + ")";
+                }
+                problems = Parse(text);
+                if (schema < Savecompat.Schema)
+                {
+                    try { SafeFile.Write(path, Format()); }   // the old file stays as switches.txt.bak
+                    catch (Exception ex) { migrated += " (could not write the new file: " + ex.Message + ")"; }
+                }
+            }
             catch (Exception ex) { FileProblem = "could not read " + path + ": " + ex.Message; return "Co-op: feature switches: all on (" + FileProblem + ")"; }
             FileProblem = problems.Count > 0 ? string.Join("; ", problems.ToArray()) : "";
             return "Co-op: feature switches read from " + Path.GetFileName(path) + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray()))
                 + (OptInOnNames().Count > 0 ? "; diagnostics on: " + string.Join(", ", OptInOnNames().ToArray()) : "")
-                + (problems.Count > 0 ? " (ignored: " + FileProblem + ")" : "");
+                + (problems.Count > 0 ? " (ignored: " + FileProblem + ")" : "") + migrated;
         }
 
         public static List<string> OffNames() { return _all.Where(f => !f.On || f.Blocked != null).Select(f => f.Name).ToList(); }
