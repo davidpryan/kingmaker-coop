@@ -1,0 +1,31 @@
+# Scenario: dungeon-run-end (Beneath the Stolen Lands, the endless mode; docs/research/dungeon-dlc-systems.md section 5) -
+#   the whole party dies in the endless mode: the host's game ends the run (Player.GameOver: the leaderboard record and
+#   the special import save for the next run) and shows its endless game-over screen; every joined copy (whose own
+#   game-over check is off) must end its game with the host's, in the same run, stage and delve.
+# fixture: dlc3-endless
+# features: partywipe, showgameover, hostwindows
+# Needs: the DLC on every test copy and the save "Coop fixture dlc3-endless" in the HOST test copy's save folder; without
+#   it SKIPPED. Two to four copies (C* runs on every joined copy). THIS ENDS THE GAME ON EVERY COPY: run it LAST; the
+#   "always" line tries to load the fixture again from the game-over screen (if that is refused, load a save by hand).
+#   Not part of "all".
+# Never run in the game (written 2026-12-08 against the fake game). Open: whether each joined copy writes its own
+#   special import save at game over (the host's is the one for the next run); compare the import slots by hand.
+# Passing: every step PASS: before the wipe the same dungeon state; after it the host is on the game-over screen and
+#   every joined copy shows "game-over-shown" ok, with the same stage and delve as the host.
+H dungeon-state
+C* dungeon-state
+expect-same stage 1
+expect-same delve 1
+H party-wipe confirm
+wait 8
+H activity
+C* expect-host-activity gameover
+wait 3
+C* mode-check GameOver
+C* game-over-shown
+H dungeon-state
+C* dungeon-state
+expect-same stage 1
+expect-same delve 1
+always H fixture-load dlc3-endless
+always wait 60
