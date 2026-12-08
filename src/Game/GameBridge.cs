@@ -3424,6 +3424,12 @@ namespace KingmakerCoop
                     pick = TestBot.SeekPick(dists);   // run A: none leads there -> skip, not answer 0
                     if (pick < 0) return "skip: no answer here leads to a " + w[2] + " (" + answers.Count + " offered in '" + d.Dialog.name + "')";
                 }
+                if (w.Length > 1 && w[1].StartsWith("Answer", StringComparison.Ordinal))
+                {
+                    // "answer <blueprint name>": the answer named in the blueprint dump (e.g. the one that pays); skip when not offered here.
+                    pick = answers.FindIndex(a => a != null && a.name == w[1]);
+                    if (pick < 0) return "skip: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "')";
+                }
 #endif
                 var chosen = answers.Count == 0 ? BlueprintRoot.Instance.Dialog.ContinueAnswer : answers[Math.Min(pick, answers.Count - 1)];
                 string inDialog = d.Dialog.name;   // the answer may end the conversation

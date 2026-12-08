@@ -11,7 +11,7 @@ public static class BotrestTest
 
     public static int Run()
     {
-        Check(Botrest.IsMealBuff("CampMealBuff") && Botrest.IsMealBuff("WellFed") && Botrest.IsMealBuff("hunting_bonus") && !Botrest.IsMealBuff("Bless") && !Botrest.IsMealBuff(null) && !Botrest.IsMealBuff(""), "meal buff names");
+        Check(Botrest.IsMealBuff("CampMealBuff") && Botrest.IsMealBuff("WellFed") && Botrest.IsMealBuff("hunting_bonus") && Botrest.IsMealBuff("HeartyMeal") && Botrest.IsMealBuff("MastodonSteakBuff") && Botrest.IsMealBuff("HuntersRoastBuffCompanion") && Botrest.IsMealBuff("OnionSoupBuff") && !Botrest.IsMealBuff("Bless") && !Botrest.IsMealBuff(null) && !Botrest.IsMealBuff(""), "meal buff names");
         string a = Botrest.Meals(new[] { "Linzi", "Amiri" }, new[] { "CampMeal", "Bless" }, new[] { 23.6, 3.0 });
         Check(a == "Linzi:CampMeal:24", "only meal buffs, remaining hours rounded (" + a + ")");
         string b = Botrest.Meals(new[] { "B", "A" }, new[] { "Meal", "Meal" }, new[] { 1.0, -1.0 });
