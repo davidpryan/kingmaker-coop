@@ -260,7 +260,8 @@ static class WiringChecks
                 if (hash >= 0) l = l.Substring(0, hash);
                 string[] w = l.Split(new[] { ' ', '\t', '\r' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length == 0) continue;
-                if ((w[0] == "H" || w[0] == "C") && w.Length > 1) used.Add(new KeyValuePair<string, string>(w[1], f.Name + ":" + (i + 1)));
+                int letter;   // tables: C1, C2, C3 and C* are roles like H and C (docs/test-tables.md)
+                if ((w[0] == "H" || TestBot.ClientRole(w[0], out letter)) && w.Length > 1) used.Add(new KeyValuePair<string, string>(w[1], f.Name + ":" + (i + 1)));
                 else used.Add(new KeyValuePair<string, string>(w[0], f.Name + ":" + (i + 1)));
             }
         }
