@@ -19,6 +19,11 @@ namespace KingmakerCoop
         /// <summary>Entries kept at most (a unit leaving the party leaves its keys behind until the next Clear).</summary>
         public const int MaxKeys = 2048;
 
+        /// <summary>Seconds between whole listings sent again (lesson 1, src/Backstop.cs): a copy that missed a change, or a
+        /// third or fourth player who came in while the toggle was already on, gets it within this time.</summary>
+        public const double ResendSeconds = 30;
+        readonly Backstop _backstop = new Backstop(ResendSeconds);
+
         readonly Dictionary<string, bool> _sent = new Dictionary<string, bool>(StringComparer.Ordinal);
         readonly Dictionary<string, double> _clicked = new Dictionary<string, double>(StringComparer.Ordinal);
 
@@ -28,7 +33,13 @@ namespace KingmakerCoop
         /// Host: this listing's states (key -> on); returns the keys whose state differs from what was last sent (a key
         /// never sent counts as sent "off", so toggles that are off from the start are not all sent once).
         /// </summary>
-        public List<KeyValuePair<string, bool>> Changes(IEnumerable<KeyValuePair<string, bool>> now)
+        public List<KeyValuePair<string, bool>> Changes(IEnumerable<KeyValuePair<string, bool>> now) { return Changes(now, false); }
+
+        /// <summary>
+        /// Host: as <see cref="Changes(IEnumerable{KeyValuePair{string, bool}})"/>; with <paramref name="all"/> every
+        /// listed toggle is returned, on or off (the backstop: a copy that has one on that the host has off is put right too).
+        /// </summary>
+        public List<KeyValuePair<string, bool>> Changes(IEnumerable<KeyValuePair<string, bool>> now, bool all)
         {
             var changes = new List<KeyValuePair<string, bool>>();
             if (now == null) return changes;
@@ -36,7 +47,7 @@ namespace KingmakerCoop
             {
                 bool was;
                 if (!_sent.TryGetValue(kv.Key, out was)) was = false;
-                if (was == kv.Value) continue;
+                if (was == kv.Value && !all) continue;
                 if (_sent.Count >= MaxKeys && !_sent.ContainsKey(kv.Key)) _sent.Clear();
                 _sent[kv.Key] = kv.Value;
                 changes.Add(kv);
@@ -45,7 +56,20 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: forget what was sent (a new session, a load): the next listing sends every toggle that is on.</summary>
-        public void Clear() { _sent.Clear(); _clicked.Clear(); }
+        public void Clear() { _sent.Clear(); _clicked.Clear(); _backstop.Reset(); }
+
+        /// <summary>
+        /// Host, at each listing: true when this listing should send every toggle (on or off) and not only the changes:
+        /// the first listing after a Clear is not one (toggles that are off from the start are not all sent at once), then
+        /// whenever the host's arrivals changed (a third or fourth player came in after the first two) and every
+        /// <see cref="ResendSeconds"/>.
+        /// </summary>
+        public bool ResendAll(double now, int arrivals)
+        {
+            bool first = !_backstop.Started;
+            if (!_backstop.Due(now, arrivals)) return false;
+            return !first;
+        }
 
         /// <summary>A copy's own player clicked this toggle at <paramref name="now"/> (seconds).</summary>
         public void NoteOwnClick(string key, double now)
