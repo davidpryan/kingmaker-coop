@@ -131,6 +131,7 @@ namespace KingmakerCoop
         {
             Session session = Session;
             if (session == null || session.Mode != SessionMode.Client) return;
+            if (!InGame || session.AreaMismatch) return;   // n-edge E4: not used up while loading or still in another area
             List<string> ready = session.DecideStore.ReadySubjects(Decisions.Trigger, _healthtrigReady);   // stage 3: no list per frame
             if (ready.Count == 0) return;
             ready = new List<string>(ready);   // the loop below may run game code that reaches the store again

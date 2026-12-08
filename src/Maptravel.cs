@@ -32,6 +32,22 @@ namespace KingmakerCoop
             return kind == "location" || kind == "direction" || kind == "marker" || kind == "position";
         }
 
+        /// <summary>
+        /// n-edge A3: the world map's pause key is the game's toggle (OnBreak). Two players pressing it within a round
+        /// trip made the host stop and then resume the party. A joined copy now says what it wants, from what it knows of
+        /// the host's journey ("stop" while the host's party walks, "go" otherwise; null when it knows nothing, which is
+        /// the old toggle), and the host toggles only if its party is not already that way.
+        /// </summary>
+        public static string BreakWant(bool known, bool hostWalking) { return !known ? null : hostWalking ? "stop" : "go"; }
+
+        /// <summary>Host: the answer when the party is already as the asker wants (nothing is toggled), or null to toggle.</summary>
+        public static string BreakAlready(string want, bool walking)
+        {
+            if (want == "stop" && !walking) return "travel already paused";
+            if (want == "go" && walking) return "travel already under way";
+            return null;
+        }
+
         /// <summary>Host: the refusal ("fail: ...") for a request from a joined player, or null to carry it out.</summary>
         public static string HostRefusal(bool switchedOn, string kind, bool partyInTravel, string to)
         {
