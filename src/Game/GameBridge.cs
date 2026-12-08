@@ -238,6 +238,7 @@ namespace KingmakerCoop
             LoadmemTick();   // #424
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
+            try { PlayreportTick(); } catch (Exception ex) { Once("playreport-tick", "Co-op: playtest report watcher failed: " + ex.Message); } Framecost.Lap(FcPlayreport, ref _fc);   // thread "playreport"
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
             Framecost.Lap(FcOther, ref _fc);
             bool tsOn = TickSample.FrameStart(Framecost.Enabled);   // design stage 4: one frame in 16 times each notice tick below
@@ -1881,6 +1882,7 @@ namespace KingmakerCoop
             }
             if (MercMessage(topic, v, fromPlayer)) return;   // #312 (GameBridge.Mercask.cs)
             if (PrecheckMessage(topic, v, fromPlayer)) return;
+            if (PlayreportMessage(topic, v, fromPlayer)) return;   // thread "playreport"
             if (RngMessage(topic, v, fromPlayer)) return;
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (TogglesMessage(topic, v, fromPlayer)) return;
@@ -2894,6 +2896,7 @@ namespace KingmakerCoop
             { string soak = BotSoak(w, session); if (soak != null) return soak; }   // thread "soak" (some work outside a game)
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
             { string precheck = BotPrecheck(w, session); if (precheck != null) return precheck; }
+            { string playreport = BotPlayreport(w); if (playreport != null) return playreport; }   // thread "playreport"
             { string guard = GuardBotAction(w, session); if (guard != null) return guard; }
             { string hookcheck = HookcheckBotAction(w); if (hookcheck != null) return hookcheck; }
             { string foreign = BotForeign(w); if (foreign != null) return foreign; }   // issue #44
@@ -3139,6 +3142,7 @@ namespace KingmakerCoop
             { string botsiding = BotSidingAction(w); if (botsiding != null) return botsiding; }   // botsiding: siding-state
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
+            { string partysel = BotPartyselAction(w); if (partysel != null) return partysel; }   // risk S9: partysel-mark / partysel-report
             { string botmerc = BotMercAction(w, session); if (botmerc != null) return botmerc; }   // #312: merc-turn, merc-fill, merc-state   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
             { string storyfix = BotStoryfix(w, session); if (storyfix != null) return storyfix; }   // part "storyfix": story-break, storyfix-print, storyfix-done
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }

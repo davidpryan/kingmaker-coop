@@ -325,6 +325,10 @@ namespace KingmakerCoop
         public Action<int, string> BotMessage;
         /// <summary>Client: called after every comparison with the host's summary, with the report text.</summary>
         public Action<string> StateChecked;
+        /// <summary>Thread "playreport": a difference report was written (reason; the player it is for, -1 for this copy's own).</summary>
+        public event Action<string, int> DiffReported;
+        /// <summary>Thread "playreport", host: a player left the session (id, name, how; lost: without saying goodbye).</summary>
+        public event Action<int, string, string, bool> PlayerDropped;
         public string LastStateCheck { get; private set; }
         /// <summary>Client: state checks made, and how many found a difference (for the test bot's metrics).</summary>
         public int StateChecksDone { get; private set; }
@@ -7039,6 +7043,8 @@ namespace KingmakerCoop
             _dropSilent.Remove(conn);   // switch "rejoinhold" (M7)
             _helloAt.Remove(gone.Id);
             Players.RemoveAll(p => p.Id == gone.Id);
+            Action<int, string, string, bool> dropped = PlayerDropped;   // thread "playreport"
+            if (dropped != null) try { dropped(gone.Id, gone.Name, how, lost); } catch (Exception ex) { _game.Log("Co-op: report after a player left failed: " + ex.Message); }
             _recHost.Drop(gone.Id);   // step S4
             List<string> units = _entities.UnitsOwnedBy(gone.Id);
             foreach (string key in units)
@@ -8658,7 +8664,7 @@ namespace KingmakerCoop
             if (mine == null) mine = _game.InGame ? SafeDigest() : _lastMyDigest;
             if (Mode == SessionMode.Host)
             {
-                WriteReport(rg, "the host (" + _localName + ")", reason, mine, null, "host", "-", "");
+                WriteReport(rg, "the host (" + _localName + ")", reason, mine, null, "host", "-", "", -1);
                 return;
             }
             if (host == null) host = _lastHostDigest;
@@ -8683,10 +8689,10 @@ namespace KingmakerCoop
             string reason, diffs;
             v.TryGetValue("reason", out reason); v.TryGetValue("diffs", out diffs);
             WriteReport(rg, "the host (" + _localName + ") for " + player.Name, player.Name + " reported: " + (reason ?? ""), _game.InGame ? SafeDigest() : null, theirs, "host, now", player.Name + ", as sent",
-                string.IsNullOrEmpty(diffs) ? "" : "What " + player.Name + "'s copy found different at its last check:" + Environment.NewLine + "  " + diffs.Replace("\n", Environment.NewLine + "  ") + Environment.NewLine);
+                string.IsNullOrEmpty(diffs) ? "" : "What " + player.Name + "'s copy found different at its last check:" + Environment.NewLine + "  " + diffs.Replace("\n", Environment.NewLine + "  ") + Environment.NewLine, player.Id);
         }
 
-        void WriteReport(IRecoverGame rg, string by, string reason, Dictionary<string, string> host, Dictionary<string, string> other, string hostLabel, string otherLabel, string extra)
+        void WriteReport(IRecoverGame rg, string by, string reason, Dictionary<string, string> host, Dictionary<string, string> other, string hostLabel, string otherLabel, string extra, int player = -1)
         {
             try
             {
@@ -8697,6 +8703,8 @@ namespace KingmakerCoop
                 DiffReportsWritten++;
                 LastDiffReport = path;
                 _game.Log("Co-op: difference report written (" + reason + "): " + path);
+                Action<string, int> told = DiffReported;   // thread "playreport"
+                if (told != null) try { told(reason, player); } catch (Exception ex) { _game.Log("Co-op: report after a difference failed: " + ex.Message); }
             }
             catch (Exception ex) { _game.Log("Co-op: could not write a difference report: " + ex.Message); }
         }
@@ -10900,6 +10908,8 @@ namespace KingmakerCoop
         public const string SaveAsks = "saveasks";
         /// <summary>#430 step 2: the party screen on a joined copy is a request; the host's party reaches every copy as players.party.done. Opt-in.</summary>
         public const string PartyAsk = "partyask";
+        /// <summary>Risk S9 (src/Partysel.cs): a story's party screen (ShowPartySelection) opens on the host only; joined copies take the host's party.</summary>
+        public const string PartySel = "partysel";
         /// <summary>#312: a joined player makes a mercenary on their own copy; the host pays, makes it from the plan and hands it over. Opt-in, both copies.</summary>
         public const string MercAsk = "mercask";
         /// <summary>#397: the loading limits (player lost, host lost, loading pause, waiting for Ready) scale with measured loads.</summary>
@@ -11104,6 +11114,7 @@ namespace KingmakerCoop
         public const string PartyWipe = "partywipe";
         /// <summary>The joined player's "Sync to Host" button: confirm, then catch-up or the host's save, with a cooldown. Off: the old "Out of step?" button.</summary>
         public const string SyncButton = "syncbutton";
+        public const string Playreport = "playreport";
         /// <summary>The on-screen list under the sync light: one row per player with connection, sync state and ping (src/Syncpanel.cs).</summary>
         public const string SyncPanel = "syncpanel";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
@@ -11217,6 +11228,7 @@ namespace KingmakerCoop
             F(BuffParams, "Buff caster level and DC from the host", "both", "a buff your copy takes from the host's list (a spell's sleep, stun or entangle, a party member's own spell) gets the host's caster level, DC and spell level, so its round saves and bonuses are the host's; needs it on the host too; off: such a buff has caster level 1 and DC 11 on your copy"),
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(SyncButton, "Sync to Host button", "client", "the joined player's window button 'Sync to Host' asks twice (a second press within 8 s confirms), then catches up from the host's state and loads the host's save only if that is not enough, and waits 30 s before it can be used again; off: the old 'Out of step?' button, one press, no wait; never run in the game yet"),
+            F(Playreport, "Automatic playtest reports", "both", "when the state check finds the copies out of step, a player's connection is lost, the game throws a burst of errors, or a copy's game ended without closing in its last run, the host collects every copy's logs and a state summary into one folder (logs/reports, or the folder in report-folder.txt; at most 8 MB a copy, sent in the background); the 'Report a problem' button works either way; off: only the button"),
             F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to player 2'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
             F(ShowGameOver, "Game over shown to player 2", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
             F(InspectHost, "Monster knowledge from the host", "both", "knowledge checks on enemies (what the inspect tooltip and the enemy info show) are rolled by the host's game alone; your copy rolls none of its own (no extra Knowledge line in your combat log) and shows what the host's party knows, a moment after the host; needs it on on the host too (until the host's first list comes, your copy rolls its own); off: each copy rolls its own, and the host's save replaces yours at every hand-off"),
@@ -11309,6 +11321,7 @@ namespace KingmakerCoop
             O(FizzleHost, "Lost spells from the host", "both", "a spell the host's game loses to a failed concentration check (damage while casting, casting while entangled or grappled) is lost on your copy too, with the game's interrupt effect, and your combat log gets the host's concentration roll; your copy rolls no concentration checks of its own; needs it on on both copies; off: each copy rolls its own difficult-casting check and a spell lost on the host still goes off on yours; never run in the game yet").MustMatch(),
             O(FacingHost, "Standing units face the host's way", "both", "the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own characters, never a unit that is walking or that the host's enemies-walk part is turning); looks only, the host decides flanking; on on the host to send and on your copy to follow; off: each copy keeps its own facing; never run in the game yet"),
             O(ClickHost, "Your clicks on map objects run on the host", "client", "when you click a lever, button, door or other map object that is used at once without walking (no lock, trap or skill check) with your own character, your copy does not use it itself: the host's game uses it and its result (the object's state, flags, units, a conversation) reaches you a moment later; a loot container still opens here, and only the story actions it starts run on the host; such a click with another player's character does nothing; off: your copy uses it alone and the host never hears of it (its story actions run on your copy only); never run in the game yet"),
+            O(PartySel, "Story party screens: the host picks", "both", "when the story opens the party screen (ShowPartySelection: the gate outside after the teleport, the well), it opens on the host only; your copy shows a line instead and, when the host confirms, puts the host's party on your copy and brings its members into play beside your main character, as the screen's own confirm does (with \"Party screen asks the host\" on; without it the state check brings the host's party); safe with it off on one copy: that copy opens the screen as before and its pick is only a suggestion to the host; off: the story's party screen opens on every copy; never run in the game yet"),
             O(RejoinHold, "Hold and rejoin after a short drop", "both", "a joined copy whose connection is lost (not a goodbye) pauses as soon as it can, holds its orders and conversation answers and reconnects at once, for up to 20 s: back within that, it follows the host's state again with no loading screen (same area) and nothing played alone; the host pauses a fight for up to 20 s for a player who dropped and unpauses when they are back (an unpause by anyone wins); off: the joined copy plays on alone at once and reconnects every 10 s, and the host's fight runs on; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),

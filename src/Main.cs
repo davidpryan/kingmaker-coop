@@ -309,6 +309,13 @@ namespace KingmakerCoop
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
+        static void InstallPartyselHooks(HarmonyInstance harmony)
+        {
+            // Risk S9 (switch "partysel"), checked in 2.1.7b: public override void ShowPartySelection.RunAction().
+            // False skips the story's party screen on a joined copy; the host only notes it.
+            Hook(harmony, "story party screen (a joined copy would pick its own party)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowPartySelection), "RunAction", new Type[0], "PartyselPrefix");
+        }
+
         static void InstallScenesetsHooks(HarmonyInstance harmony)
         {
             // Thread "scenesets" (src/Scenesets.cs), checked in the 2.1.7b IL: public bool BlueprintAreaPart.AdditionalDynamicEntry.Check()
@@ -897,6 +904,7 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
@@ -947,6 +955,15 @@ namespace KingmakerCoop
 
             TrySteam();
 
+            try   // thread "playreport": the crash marker, the exception count and the bundle's about.txt
+            {
+                if (GameBridge.LeaveModFolder == null) GameBridge.LeaveModFolder = modEntry.Path;
+                GameBridge.PlayreportAbout = LogsAbout;
+                GameBridge.PlayreportTap();
+                _bridge.PlayreportMarkerStart(modEntry.Info.Version);
+            }
+            catch (Exception ex) { UmmLog(modEntry, "Playtest reports not set up: " + ex.Message); }
+
             modEntry.OnToggle = OnToggle;
             modEntry.OnUpdate = OnUpdate;
             modEntry.OnGUI = OnGUI;
@@ -964,6 +981,7 @@ namespace KingmakerCoop
             {
                 _bridge.Log("Unloading for a reload");
                 Application.quitting -= OnQuitting;
+                try { _bridge.PlayreportMarkerEnd(); GameBridge.PlayreportUntap(); } catch (Exception) { }   // thread "playreport": a reload is a clean end
                 _session.Stop();
                 RecoverUnload();
                 if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
@@ -1515,6 +1533,7 @@ namespace KingmakerCoop
         static void OnQuitting()
         {
             GameBridge.LogfileClosing(false);   // #153: no frame may follow; flush now and every later line at once
+            try { _bridge.PlayreportMarkerEnd(); } catch (Exception) { }   // thread "playreport": closed cleanly, no crash report next time
             try
             {
                 if (_session == null || _session.Mode == SessionMode.Offline) return;
@@ -1547,6 +1566,18 @@ namespace KingmakerCoop
             GUILayout.EndHorizontal();
         }
 
+        /// <summary>about.txt of "Save my logs" and of each copy's part of a playtest report.</summary>
+        static string LogsAbout()
+        {
+            return "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + Environment.NewLine
+                + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
+                + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
+                + "Notice: " + _session.LeaveNotice + Environment.NewLine
+                + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
+                + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine
+                + GameBridge.FramecostReport();
+        }
+
         static void LeaveGUI()
         {
             if (!string.IsNullOrEmpty(_session.LeaveNotice)) GUILayout.Label(_session.LeaveNotice);
@@ -1564,13 +1595,7 @@ namespace KingmakerCoop
             {
                 try   // #393: a failure here is reported in the log, never in the player's way
                 {
-                    string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + Environment.NewLine
-                        + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
-                        + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
-                        + "Notice: " + _session.LeaveNotice + Environment.NewLine
-                        + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
-                        + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine
-                        + GameBridge.FramecostReport();
+                    string about = LogsAbout();
                     _bridge.SaveLogs(about);
                 }
                 catch (Exception ex) { _bridge.Log("Co-op: Save my logs failed: " + ex.Message); }
@@ -1578,6 +1603,22 @@ namespace KingmakerCoop
             string saved = _bridge.LogBundleResult;
             GUILayout.Label(saved == "" ? "Puts the game's, the mod manager's and this mod's logs into one zip (no saves)." : "Logs: " + saved);
             GUILayout.EndHorizontal();
+
+            // Thread "playreport": every copy's logs and state into one folder on the host's computer.
+            Playreport report = _bridge.PlayreportNow;
+            if (report != null)
+            {
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Report a problem", GUILayout.Width(240)))
+                {
+                    try { report.Start(ReportWhy.Button, "pressed by the player"); }
+                    catch (Exception ex) { _bridge.Log("Co-op: Report a problem failed: " + ex.Message); }
+                }
+                GUILayout.Label(report.Note != "" ? report.Note
+                    : _session.Mode == SessionMode.Offline ? "Puts this copy's logs and state into one zip in logs/reports."
+                    : "Collects every player's logs and state into one folder on the host's computer.");
+                GUILayout.EndHorizontal();
+            }
 
             if (GameBridge.SaveFolderOverride == null)
             {
@@ -3125,6 +3166,12 @@ namespace KingmakerCoop
         static void PoolsyncRegisterPostfix(Kingmaker.AreaLogic.SummonPool.SummonPool __instance, UnitEntityData unit)
         {
             try { GameBridge.PoolsyncRegistered(__instance, unit); } catch (Exception) { }
+        }
+
+        // Risk S9: ShowPartySelection.RunAction. False skips a joined copy's story party screen; any failure lets it open.
+        static bool PartyselPrefix()
+        {
+            try { return Main.Bridge == null || Main.Bridge.PartyselAllow(); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: story party screen hook failed (the screen opens here): " + ex.Message); return true; }
         }
 
         // Game data scan row 11: ItemTrigger.HandleItemsAdded/Removed. False skips a joined copy's own firing; any failure lets it run.
