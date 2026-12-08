@@ -122,14 +122,18 @@ namespace KingmakerCoop
                 try { byPath[Path.GetFullPath(save.FolderName)] = save; } catch (Exception) { }
             }
             int removed = 0;
+            var gone = new List<string>();
             foreach (CoopSaveRules.Entry old in Autobackup.ToRemove(AutoBackups(), AutoBackupFolder(), CoopSaveRules.ReadMade(ledger), LoadedSavePath, ReadPins()))
             {
                 SaveInfo save;
                 if (!File.Exists(old.Path) || !byPath.TryGetValue(old.Path, out save)) continue;
                 Log("Co-op: removing old backup '" + old.Name + "' (" + Path.GetFileName(old.Path) + ", " + old.Time.ToString("yyyy-MM-dd HH:mm") + ")");
                 manager.DeleteSave(save);
+                gone.Add(old.Path);
                 removed++;
             }
+            // Runs after the new backup's file was seen on disk (Autobackupsession), so a missing file is one that is gone.
+            try { Autobackup.PruneLedger(ledger, gone, File.Exists); } catch (Exception ex) { Once("ab-prune", "Co-op: could not prune the backup list (first time this session): " + ex.Message); }
             return removed;
         }
 

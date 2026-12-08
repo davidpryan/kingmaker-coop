@@ -195,6 +195,26 @@ static class AutobackupTest {
         var pins = new List<string> { "a", "b", "c", "d", "e" };
         Check(string.Join(",", Autobackup.PinsToRelease(pins).ToArray()) == "a,b" && Autobackup.PinsToRelease(new List<string> { "a" }).Count == 0, "pins: only the newest " + Autobackup.KeepPins + " are held");
         Check(CoopSaveRules.ToRemove(all, 1, f, ledger, syncs[0].Path, Path.Combine(f, "x.zks")).All(e => CoopSaveRules.IsOwnName(e.Name)), "the sync tidy-up never touches a backup");
+        Ledger(f, rolling.Select(e => e.Path).ToList());
+    }
+
+    /// <summary>Review 2026-12-08 (low on 660): the ledger drops what the tidy-up removed and files that are gone.</summary>
+    static void Ledger(string folder, List<string> paths) {
+        var exists = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
+        exists.Remove(paths[1]);                                   // deleted by the player
+        var kept = Autobackup.PrunedLedger(paths, new[] { paths[0].ToUpperInvariant() }, p => exists.Contains(p));   // paths[0] removed by the tidy-up (case differs)
+        Check(kept.Count == paths.Count - 2 && !kept.Contains(paths[0]) && !kept.Contains(paths[1]) && kept.SequenceEqual(paths.Skip(2)), "pruned ledger: the removed and the gone are dropped, the rest kept in order");
+        Check(Autobackup.PrunedLedger(paths, null, p => { throw new IOException("x"); }).Count == paths.Count, "a file that cannot be checked is kept");
+        Check(Autobackup.PrunedLedger(null, null, null).Count == 0, "nothing in, nothing out");
+        string file = Path.Combine(folder, "autobackups-made.txt");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(file, string.Join("\n", paths.ToArray()) + "\n");
+        Check(Autobackup.PruneLedger(file, new[] { paths[0] }, p => exists.Contains(p)) == 2, "the ledger file loses two lines");
+        Check(CoopSaveRules.ReadMade(file).SequenceEqual(paths.Skip(2)), "and keeps the others");
+        File.SetLastWriteTimeUtc(file, File.GetLastWriteTimeUtc(file).AddMinutes(-5));
+        DateTime before = File.GetLastWriteTimeUtc(file);
+        Check(Autobackup.PruneLedger(file, null, p => true) == 0 && File.GetLastWriteTimeUtc(file) == before, "nothing to drop: the file is not written");
+        Check(Autobackup.PruneLedger(null, null, null) == 0 && Autobackup.PruneLedger(Path.Combine(folder, "none.txt"), null, null) == 0, "no ledger: nothing");
     }
 
     static void Scenarios() {

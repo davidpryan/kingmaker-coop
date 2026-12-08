@@ -372,6 +372,8 @@ namespace KingmakerCoop
             Hook(harmony, "dispel magic (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleDispelMagic), "OnTrigger", new[] { typeof(RulebookEventContext) }, "DispelPrefix", false, "DispelPostfix");
             Hook(harmony, "dispel magic buff removal (each copy will roll its own)", typeof(Kingmaker.UnitLogic.Buffs.Buff), "Remove", new Type[0], "DispelBuffRemovePrefix");
             Hook(harmony, "dispel magic area end (each copy will roll its own)", typeof(AreaEffectEntityData), "ForceEnd", new Type[0], "DispelAreaEndPrefix");
+            // Quiet: without it the postfix removes what the host removed itself, so a failure must not switch dispelhost off.
+            Hook(harmony, "dispel magic result follows the host's", typeof(Kingmaker.RuleSystem.Rules.RuleDispelMagic), "get_Success", new Type[0], "DispelSuccessPrefix", true);
             Hook(harmony, "random conversation cues (each copy will pick its own)", typeof(Kingmaker.DialogSystem.CueSelection), "Select", new Type[0], "DialogcuePrefix", false, "DialogcuePostfix");
             Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
@@ -1880,15 +1882,33 @@ namespace KingmakerCoop
         Vector2 _size;
         GUIStyle _style;
 
+        // #669: the rows' GUIContent, sizes and colours are made here (every 0.25 s, only when a text changed), not per GUI
+        // event in DrawRows; sizes need the style, made in the first OnGUI, so they are measured there once per change.
+        GUIContent[] _rowContent = new GUIContent[0];
+        Vector2[] _rowSize = new Vector2[0];
+        int[] _rowLevel = new int[0];
+        readonly GUIContent _adviceContent = new GUIContent();
+        Vector2 _adviceSize;
+        bool _sizesStale = true;
+
         void Update()
         {
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 0.25f;
             _light = Main.SyncLightNow();
             _rows = Main.SyncPanelNow();
-            _rowText = new string[_rows.Count];
-            for (int i = 0; i < _rows.Count; i++) _rowText[i] = Syncpanel.Line(_rows[i]);
-            _advice = _rows.Count == 0 ? "" : Syncpanel.Advice(_rows, _rows[0].IsHost);
+            bool changed = _rowText.Length != _rows.Count;
+            if (changed) { _rowText = new string[_rows.Count]; _rowContent = new GUIContent[_rows.Count]; _rowSize = new Vector2[_rows.Count]; _rowLevel = new int[_rows.Count]; }
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                string line = Syncpanel.Line(_rows[i]);
+                _rowLevel[i] = Syncpanel.Level(_rows[i]);
+                if (_rowContent[i] == null) _rowContent[i] = new GUIContent();
+                if (line != _rowText[i]) { _rowText[i] = line; _rowContent[i].text = line; changed = true; }
+            }
+            string advice = _rows.Count == 0 ? "" : Syncpanel.Advice(_rows, _rows[0].IsHost);
+            if (advice != _advice) { _advice = advice; _adviceContent.text = advice; changed = true; }
+            if (changed) _sizesStale = true;
         }
 
         static Color LevelColour(int level) { return level == 1 ? new Color(0.25f, 0.85f, 0.3f) : level == 2 ? new Color(1f, 0.8f, 0.15f) : level == 3 ? new Color(1f, 0.25f, 0.2f) : new Color(0.6f, 0.6f, 0.6f); }
@@ -1896,29 +1916,35 @@ namespace KingmakerCoop
         /// <summary>Switch "syncpanel": one small row per player under the light, a dot coloured by the row's worst state.</summary>
         void DrawRows(float top)
         {
-            if (_rows.Count == 0) return;
+            if (_rowText.Length == 0) return;
+            if (_sizesStale)
+            {
+                for (int i = 0; i < _rowContent.Length; i++) _rowSize[i] = _style.CalcSize(_rowContent[i]);
+                _adviceSize = _advice == "" ? Vector2.zero : _style.CalcSize(_adviceContent);
+                _sizesStale = false;
+            }
             float y = top;
             Color before = GUI.color;
-            for (int i = 0; i < _rows.Count; i++)
+            for (int i = 0; i < _rowText.Length; i++)
             {
-                Vector2 size = _style.CalcSize(new GUIContent(_rowText[i]));
+                Vector2 size = _rowSize[i];
                 var box = new Rect(6f, y, size.x + 26f, Mathf.Max(16f, size.y + 2f));
                 GUI.color = new Color(0f, 0f, 0f, 0.5f);
                 GUI.DrawTexture(box, Texture2D.whiteTexture);
-                GUI.color = LevelColour(Syncpanel.Level(_rows[i]));
+                GUI.color = LevelColour(_rowLevel[i]);
                 GUI.DrawTexture(new Rect(box.x + 6f, box.y + (box.height - 7f) / 2f, 7f, 7f), Texture2D.whiteTexture);
                 GUI.color = before;
-                GUI.Label(new Rect(box.x + 19f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _rowText[i], _style);
+                GUI.Label(new Rect(box.x + 19f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _rowContent[i], _style);
                 y += box.height + 1f;
             }
             if (_advice != "")
             {
-                Vector2 size = _style.CalcSize(new GUIContent(_advice));
+                Vector2 size = _adviceSize;
                 var box = new Rect(6f, y, size.x + 12f, Mathf.Max(16f, size.y + 2f));
                 GUI.color = new Color(0f, 0f, 0f, 0.5f);
                 GUI.DrawTexture(box, Texture2D.whiteTexture);
                 GUI.color = before;
-                GUI.Label(new Rect(box.x + 6f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _advice, _style);
+                GUI.Label(new Rect(box.x + 6f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _adviceContent, _style);
             }
         }
 
@@ -1930,6 +1956,7 @@ namespace KingmakerCoop
                 _style = new GUIStyle(GUI.skin.label) { fontSize = 11, wordWrap = false, padding = new RectOffset(0, 0, 0, 0) };
                 _style.normal.textColor = Color.white;
                 _text = "";
+                _sizesStale = true;
             }
             if (_text != _light.Text) { _text = _light.Text; _size = _style.CalcSize(new GUIContent(_text)); }
             var box = new Rect(6f, 6f, _size.x + 26f, Mathf.Max(18f, _size.y + 4f));
@@ -3136,6 +3163,18 @@ namespace KingmakerCoop
         static bool DispelAreaEndPrefix()
         {
             try { return Main.Bridge == null || Main.Bridge.DispelRemovalAllowed(); } catch (Exception) { return true; }
+        }
+
+        static bool DispelSuccessPrefix(Kingmaker.RuleSystem.Rules.RuleDispelMagic __instance, ref bool __result)
+        {
+            try
+            {
+                bool? forced = Main.Bridge == null ? null : Main.Bridge.DispelReportedSuccess(__instance);
+                if (forced == null) return true;
+                __result = forced.Value;
+                return false;
+            }
+            catch (Exception) { return true; }
         }
 
         static bool DialogcuePrefix(Kingmaker.DialogSystem.CueSelection __instance, ref Kingmaker.DialogSystem.Blueprints.BlueprintCueBase __result)

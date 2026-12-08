@@ -31,6 +31,12 @@ namespace KingmakerCoop
     //                                for "expect-same scenes"), the lists loaded / not loaded, and what the host sent;
     //                                expect-host (joined copy): fail unless the loaded set is the host's (less the
     //                                scenes left out for a DLC this copy lacks)
+    //   scenes-print expect-stale    (joined copy) fail unless the host's list is marked stale here (review H3: this copy
+    //                                reloaded after the list was made and picks its own scenes until a newer one comes)
+    //   scenes-print expect-no-ask   (joined copy) fail if the host's save was asked for (or is about to be) because of the
+    //                                area scenes since the last scenes-reload here
+    //   scenes-reload                this copy runs Game.ReloadAreaMechanic(false), as a story step's ReloadMechanic does
+    //                                (that the action calls it is a guess, see ScenesetsLocalReload; the bool is a guess: ClearFx)
     public partial class GameBridge
     {
         readonly Scenesets _scenesets = new Scenesets();
@@ -44,6 +50,7 @@ namespace KingmakerCoop
         // Joined copy: scenes left out here although the host has them (a DLC this copy lacks).
         readonly HashSet<string> _scenesetsLeftOut = new HashSet<string>(StringComparer.Ordinal);
         readonly QuietAsk _scenesetsAsk = new QuietAsk();
+        int _scenesetsBotAskMark;   // bot: saves asked at the last scenes-reload here
         float _scenesetsAt = -100f, _scenesetsAreaSince;
         string _scenesetsArea;
         /// <summary>A joined copy compares its scenes with the host's only after this long in the area: the usual follow
@@ -255,11 +262,22 @@ namespace KingmakerCoop
 
         string ScenesetsBotAction(string[] w, Session session)
         {
-            if (w.Length == 0 || !(w[0] == "scenes-print")) return null;   // Scenesets.Word
+            if (w.Length == 0 || !(w[0] == "scenes-print" || w[0] == "scenes-reload")) return null;   // Scenesets.Word, Scenesets.ReloadWord
 #if COOP_STUBS
             return "skip: no game";
 #else
             if (!InGame) return "fail: not in the game";
+            if (w[0] == "scenes-reload")
+            {
+                Kingmaker.Blueprints.Area.BlueprintArea loaded = Game.Instance.CurrentlyLoadedArea;
+                if (loaded == null) return "fail: no area loaded";
+                bool staleBefore = _scenesets.Stale;
+                _scenesetsBotAskMark = _scenesetsAsk.Asked;
+                Game.Instance.ReloadAreaMechanic(false);   // the prefix (SceneReloadPrefix) runs as for a story step
+                return "ok: reloading " + loaded.name + "'s mechanics here" + (session != null && session.Mode == SessionMode.Client
+                    ? "; host list " + (_scenesets.Known ? _scenesets.HostArea + " v" + _scenesets.Version : "none") + ", stale " + (staleBefore ? "yes" : "no") + " -> " + (_scenesets.Stale ? "yes" : "no")
+                    : "");
+            }
             List<string> on, off;
             string area = ScenesetsHere(out on, out off);
             if (area == null) return "fail: no area loaded";
@@ -274,8 +292,16 @@ namespace KingmakerCoop
                 text += _scenesets.Known
                     ? "; host " + _scenesets.HostArea + " v" + _scenesets.Version + " loaded " + Scenesets.Fingerprint(_scenesets.HostOn) + "; answers followed " + _scenesets.Followed + ", changed " + _scenesets.Changed + ", own " + _scenesets.Own
                         + ", left out for DLC " + _scenesets.KeptForDlc + (_scenesetsLeftOut.Count > 0 ? " (" + string.Join(",", _scenesetsLeftOut.OrderBy(x => x, StringComparer.Ordinal).ToArray()) + ")" : "")
-                        + "; saves asked " + _scenesetsAsk.Asked
+                        + "; saves asked " + _scenesetsAsk.Asked + (_scenesetsAsk.Pending ? " (one waiting)" : "")
+                        + "; stale " + (_scenesets.Stale ? "yes" : "no")
                     : "; nothing from the host yet";
+            if (w.Length > 1 && (w[1] == "expect-stale" || w[1] == "expect-no-ask"))
+            {
+                if (session == null || session.Mode != SessionMode.Client) return "fail: " + w[1] + " is for a joined copy; " + text;
+                if (w[1] == "expect-stale") return (_scenesets.Stale ? "ok: " : "fail: the host's list is not marked stale here; ") + text;
+                bool asked = _scenesetsAsk.Asked > _scenesetsBotAskMark || _scenesetsAsk.Pending;
+                return (asked ? "fail: the host's save was asked for because of the area scenes; " : "ok: ") + text;
+            }
             if (w.Length > 1 && w[1] == "expect-host")
             {
                 if (session == null || session.Mode != SessionMode.Client) return "fail: expect-host is for a joined copy; " + text;

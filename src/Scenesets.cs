@@ -52,6 +52,8 @@ namespace KingmakerCoop
         public const double ResendSeconds = 30;
         /// <summary>The bot word and the state-check value.</summary>
         public const string Word = "scenes-print", DigestKey = "info.scenes";
+        /// <summary>The bot word that reloads the area's mechanics on one copy (review H3 scenario: tests/scenarios/scene-reload-race.txt).</summary>
+        public const string ReloadWord = "scenes-reload";
 
         /// <summary>The DLC every copy has: the host's, cut down by each joined player's list; a player with no list yet has none.</summary>
         public static List<string> CommonDlc(IEnumerable<string> host, IEnumerable<int> players, IDictionary<int, List<string>> lists)
