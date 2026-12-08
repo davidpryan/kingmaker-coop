@@ -1154,6 +1154,15 @@ namespace KingmakerCoop
             return _steam == SteamState.Waiting ? "the game has not started Steam yet" : "Steam is not available (" + _steamProblem + ")";
         }
 
+        /// <summary>Audit R3: errors that can repeat every frame or every order: the stack once per kind, then at most
+        /// one short line per kind every 10 s with the count left out.</summary>
+        static readonly FailLog _failLog = new FailLog(10);
+        static void FailLine(string what, Exception ex)
+        {
+            string line = _failLog.Line(what, ex, UnityEngine.Time.realtimeSinceStartup);
+            if (line != null && _bridge != null) _bridge.Log(line);
+        }
+
         static void SteamFailed(string why)
         {
             _steam = SteamState.Unavailable;
@@ -1194,10 +1203,10 @@ namespace KingmakerCoop
             Framecost.AllocBegin();   // #156: heap growth and collections while each top slot runs
             long fc = Framecost.Begin();   // thread "framecost": the two top slots of the mod's frame
             try { _session.Update(dt); }
-            catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
+            catch (Exception ex) { FailLine("Update failed", ex); }
             Framecost.End(Framecost.Session, fc); Framecost.AllocEnd(Framecost.Session); Framecost.AllocBegin(); fc = Framecost.Begin();
             try { _bridge.Tick(dt, _session); }
-            catch (Exception ex) { UmmLog(modEntry, "Diagnostics failed: " + ex.Message); }
+            catch (Exception ex) { FailLine("Diagnostics failed", ex); }   // audit R3: into the mod's own log too (the file "Save my logs" collects)
             Framecost.End(Framecost.Bridge, fc); Framecost.AllocEnd(Framecost.Bridge);
             _bridge.FramecostFrameEnd(_session);
             if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
@@ -1257,7 +1266,7 @@ namespace KingmakerCoop
             try { return _bridge.OnLocalRun(_session, commands, cmd); }
             catch (Exception ex)
             {
-                _bridge.Log("Order hook failed: " + ex);
+                FailLine("Order hook failed", ex);
                 return true;
             }
         }
