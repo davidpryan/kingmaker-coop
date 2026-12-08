@@ -3157,10 +3157,10 @@ namespace KingmakerCoop
 
         static void StoryBoxActionPostfix() { GameBridge bridge = Main.Bridge; if (bridge != null) bridge.StoryBoxEnd(); }
 
-        static bool StoryBoxShowPrefix(string messageText, ref Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> onClose)
+        static bool StoryBoxShowPrefix(string messageText, Kingmaker.UI.DialogMessageBoxBase.BoxType boxType, ref Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> onClose)
         {
             GameBridge bridge = Main.Bridge;
-            try { return bridge == null || bridge.StoryBoxShow(messageText, ref onClose); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); return true; }
+            try { return bridge == null || bridge.StoryBoxShow(messageText, (int)boxType, ref onClose); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); return true; }
         }
 
         // Thread "confuse" (#218 step 2). Real parameter name: TickOnUnit(UnitEntityData unit).
