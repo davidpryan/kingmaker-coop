@@ -116,6 +116,7 @@ namespace KingmakerCoop
             if (ClogHostActive)
                 ClogAdd(new ClogEntry { Kind = Clog.Concentration, From = ClogId(evt.Initiator), Roll = evt.ResultRoll - evt.Concentration, Bonus = evt.Concentration,
                     Against = evt.DC, Result = evt.Success ? "pass" : "fail", Stat = evt.Spell.Blueprint.name });
+            if (!evt.Success) CastwaitHostLost(evt.Initiator, evt.Spell.Blueprint.AssetGuid);   // switch "castwait"
             if (!Fizzle.HostSends(FizzleOn, true, session.PlayerCount, evt.Success)) return;
             session.SendGame("cast.fizzle", Fizzle.Encode(HostId(evt.Initiator), evt.Spell.Blueprint.AssetGuid));
             if (_fizzleSent++ == 0) Log("Co-op: spells lost to a failed concentration check are told to the joined players (first: " + evt.Initiator.CharacterName + ", " + evt.Spell.Blueprint.name + ")");
@@ -134,6 +135,7 @@ namespace KingmakerCoop
             if (cast.ConcentrationCheckFailed) return;
             if (!FizzleLookup()) { Once("fizzle-lookup", "Co-op: a cast's concentration mark cannot be set in this game version; spells lost on the host still go off here"); return; }
             _fizzleSetter.Invoke(cast, new object[] { true });
+            CastwaitLostHere(cast, cast.Executor, cast.Spell.Blueprint.AssetGuid);   // switch "castwait": it still takes the host's answer
             Once("fizzle-mark-" + how, "Co-op: " + (cast.Executor != null ? cast.Executor.CharacterName : "a caster") + " lost " + cast.Spell.Blueprint.name
                 + " on the host (failed concentration); lost here too (first time" + (how == "waited" ? ", the cast started after the host's message" : "") + ")");
         }
