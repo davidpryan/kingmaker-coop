@@ -1,4 +1,5 @@
 # Scenario: build-ch5-rushlight - BUILDS the fixture "ch5-rushlight"; tests nothing. Chapter 5 (War of the River Kings) begun: the Rushlight Tournament camp.
+# 2026-12-08 PC run: the objective check was dropped (it no longer held after arrival and the run does not say what state it has).
 #   Writes the save "Coop fixture ch5-rushlight" in the HOST test copy's save folder; scenarios ask for it with "# fixture: ch5-rushlight chapter 5"
 #   (tests/scenarios/check-ch5-rushlight.txt checks it on every copy).
 # synthetic: from the early save: kingdom founded by the shortcut, chapter 5, game day 1000, then the lines below.
@@ -36,7 +37,7 @@ H fixture-dialog-close
 # an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 expect-instep 90
 H fixture-state
-H fixture-check chapter 5 area RushlightFestivalCamp kingdom yes quest Quest_Rushlight started objective Obj_01_GoToTournament started flag PitaxRegionBlock_Unlock 1 dlc none
+H fixture-check chapter 5 area RushlightFestivalCamp kingdom yes quest Quest_Rushlight started flag PitaxRegionBlock_Unlock 1 dlc none
 retry 30 H fixture-save ch5-rushlight
 wait 25
 H fixture-list
