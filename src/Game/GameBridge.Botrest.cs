@@ -20,7 +20,7 @@ namespace KingmakerCoop
     // (sections 3, 4, 5, 6, 11); game-free words in src/Botrest.cs. Kept in its own file so other bot parts do not collide.
     //
     //   rest-state                    any copy: "rations N day D hour H weather W meals M weary Y load L" (see Botrest.Line).
-    //                                 rations: count of party-inventory items whose blueprint name has "ration"; day/hour:
+    //                                 rations: count of party-inventory items whose blueprint is BlueprintRoot.RestItem (as the game counts); day/hour:
     //                                 Player.GameTime; weather: Player.Weather.CurrentWeather; meals: party buffs whose name looks
     //                                 like a camp meal (Botrest.IsMealBuff) with whole hours left; weary: UnitPartWeariness stacks and
     //                                 fatigue hours per member (as book-state); load: weight of the party inventory in whole pounds,
@@ -58,10 +58,14 @@ namespace KingmakerCoop
         {
             Game game = Game.Instance;
             int rations = 0; double load = 0;
+            // The game's own count (CampingRationsCalculator.HaveRationsCount, IL 2026-12-08) is the items whose blueprint is
+            // BlueprintRoot.RestItem. The name test before it ("ration" in the name) also counted every Restoration potion,
+            // scroll and wand, and no item blueprint is named "ration".
+            var restItem = game.BlueprintRoot.RestItem;
             foreach (var item in game.Player.Inventory.Items)
             {
                 if (item == null || item.Blueprint == null) continue;
-                if (item.Blueprint.name.IndexOf("ration", StringComparison.OrdinalIgnoreCase) >= 0) rations += item.Count;
+                if (restItem != null && item.Blueprint == restItem) rations += item.Count;
                 load += item.TotalWeight;   // the whole stack
             }
             var members = new List<string>(); var buffs = new List<string>(); var left = new List<double>();
