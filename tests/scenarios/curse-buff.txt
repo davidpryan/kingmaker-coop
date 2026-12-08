@@ -1,0 +1,29 @@
+# Scenario: curse-buff (docs/risks/COVERAGE.md "curse tiers on d20 rolls", walkthrough-late item 7) - a curse that changes
+#   a party member's rolls comes in tiers (the wiki's chapter-7 curse: 40%, 30%, 20%, 10% of d20 rolls, then gone). The
+#   chapter-7 curse itself has no buff or feature named for it in the game's blueprint list, so this uses the Lantern
+#   King's curse stacks (LanternKingCurseBuffStack1..4), the nearest named stacked curse: the host gives a member a stack,
+#   raises it a tier, removes it, and both copies must list the same buffs each time. It shows that a curse buff and its
+#   tier changes reach the joined copy; it does not show the auto-miss roll itself (`attack-agree` covers the host's dice).
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. Not part of "all".
+# Never run in the game (written 2026-12-08; src/Game/GameBridge.Botcurse.cs). "skip:" means the game refused the buff.
+# Passing: every step PASS or SKIP; after each host step both copies print the same "buffs ..." line.
+H pick mine 0
+H assign {mine} C
+wait 2
+H buff-apply {mine} LanternKingCurseBuffStack1
+wait 3
+H buff-list {mine} Curse
+C buff-list {mine} Curse
+expect-instep 30
+H buff-drop {mine} LanternKingCurseBuffStack1
+H buff-apply {mine} LanternKingCurseBuffStack2
+wait 3
+H buff-list {mine} Curse
+C buff-list {mine} Curse
+expect-instep 30
+always H buff-drop {mine} LanternKingCurse
+wait 3
+H buff-list {mine} Curse
+C buff-list {mine} Curse
+expect-instep 30
+always H assign {mine} {mine.owner}
