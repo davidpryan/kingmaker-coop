@@ -46,13 +46,15 @@ namespace KingmakerCoop
             DlgspeakerTell(speaker);
         }
 
-        void DlgspeakerTell(int speaker)
+        /// <summary>again: the same speaker told once more for a player who arrived (n-edge B7); copies that knew it show nothing.</summary>
+        void DlgspeakerTell(int speaker, bool again = false)
         {
             string name = Session.PlayerName(speaker);
-            Log("Conversation: " + name + " picks the answers (" + _dlgspeaker.LastWhy + ")");
+            Log("Conversation: " + name + " picks the answers (" + _dlgspeaker.LastWhy + ")" + (again ? ", told again for a player who arrived" : ""));
             var v = DialogSpeaker.SpeakerMessage(speaker, name, _dlgspeaker.LastWhy, _dlgspeaker.Dialog);
+            if (again) v["again"] = "1";
             Session.SendGame("dialog.speaker", v);
-            if (_dlgspeakerView.OnSpeaker(v) || _dlgspeaker.LastWhy != DialogSpeaker.WhyStarted)
+            if (_dlgspeakerView.OnSpeaker(v) || (!again && _dlgspeaker.LastWhy != DialogSpeaker.WhyStarted))
                 FeedbackShow(DialogSpeaker.SpeakerLine(speaker, name, _dlgspeaker.LastWhy, Session.LocalId), ScreenLines.Notice, "dlgspeaker");
         }
 
@@ -140,7 +142,7 @@ namespace KingmakerCoop
                 if (Session.Mode != SessionMode.Client) return true;
                 bool changed = _dlgspeakerView.OnSpeaker(v);
                 Log("Conversation: " + _dlgspeakerView.SpeakerName + " picks the answers (" + _dlgspeakerView.Why + ")");
-                if (changed || _dlgspeakerView.Why != DialogSpeaker.WhyStarted)
+                if (changed || (_dlgspeakerView.Why != DialogSpeaker.WhyStarted && Value(v, "again") != "1"))
                     FeedbackShow(DialogSpeaker.SpeakerLine(_dlgspeakerView.Speaker, _dlgspeakerView.SpeakerName, _dlgspeakerView.Why, Session.LocalId), ScreenLines.Notice, "dlgspeaker");
                 return true;
             }
@@ -176,15 +178,23 @@ namespace KingmakerCoop
             return null;
         }
 
-        /// <summary>Host, every frame: a speaker away or gone for 10 s hands the conversation to the host.</summary>
+        /// <summary>
+        /// Host, every frame: a speaker away or gone for 10 s hands the conversation to the host, and gets it back when
+        /// present again before an answer was picked (n-edge D4); a player who arrived during it is told who answers
+        /// once present (n-edge B7: with "seats" a reconnecting speaker keeps its id and is never seen gone).
+        /// </summary>
         void DlgspeakerTick()
         {
-            if (!_dlgspeaker.Open || Session == null || Session.Mode != SessionMode.Host) return;
+            if (Session == null || Session.Mode != SessionMode.Host) return;
+            if (Session.Arrivals != _dlgspeaker.ArrivalsSeen) _dlgspeaker.Arrived(Session.Arrivals, Session.Players.Select(p => p.Id).ToList());   // Players: newest last
+            if (!_dlgspeaker.Open) return;
             if (!DlgspeakerOn || Dialogs.Dialog == null) { DlgspeakerEnd(""); return; }
             int s = _dlgspeaker.Speaker;
             bool connected = s == Session.HostId || Session.Players.Any(p => p.Id == s);
             bool away = connected && !DlgspeakerPresent(s);   // the menu, loading, another area; not the game in the background
             if (_dlgspeaker.Tick(Time.realtimeSinceStartup, connected, away, Session.HostId)) DlgspeakerTell(_dlgspeaker.Speaker);
+            else if (_dlgspeaker.TakenFrom >= 0 && _dlgspeaker.GiveBack(DlgspeakerPresent(_dlgspeaker.TakenFrom))) DlgspeakerTell(_dlgspeaker.Speaker);
+            if (_dlgspeaker.RetellDue(DlgspeakerPresent)) DlgspeakerTell(_dlgspeaker.Speaker, true);
         }
 
         // ------------------------------------------------------------ mod window and bot
