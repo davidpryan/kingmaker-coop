@@ -1,0 +1,23 @@
+# Scenario: build-varnhold-lot - BUILDS the fixture "varnhold-lot"; tests nothing. The Varnhold's Lot campaign (DLC) at its start: Varnhold, Maegar Varn and Cephal in the party.
+#   Writes the save "Coop fixture varnhold-lot" in the HOST test copy's save folder; scenarios ask for it with "# fixture: varnhold-lot"
+#   (tests/scenarios/check-varnhold-lot.txt checks it on every copy).
+# synthetic: a NEW GAME from the game's own start preset VarnholdDLC2_Enter_Preset (fixture-preset), then the lines below.
+# Source: VarnholdDLC2_Enter_Preset is a Varnhold's Lot campaign preset (DlcCampaign Varnhold, Obj_1_GoHome started). The DLC's real start (RestovThroneRoom_DLC2_StartGame_Preset) opens character creation; this one does not, so the game takes its default player character [IL, Game.LoadNewGame]. Needs the DLC on every copy.
+#   STATE ONLY (docs/fixtures/BUILDING.md): no area script, cutscene or dialog ran for the edits. Compare with a real save before
+#   calling a difference a co-op bug. Used by: R12 (Varnhold's Lot as its own campaign; import both ways), DLC campaign saves loaded in co-op (save compatibility).
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
+#   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+retry 60 H fixture-preset VarnholdDLC2_Enter_Preset
+wait 20
+retry 300 H fixture-check area VarnholdDLC2
+wait 10
+H fixture-state
+H fixture-check dlc Varnhold area VarnholdDLC2 objective Obj_1_GoHome started companion MaegarVarn companion CephalLorentus kingdom no
+retry 30 H fixture-save varnhold-lot
+wait 25
+H fixture-list
+always retry 120 H backup-load beforebuild
+always wait 45

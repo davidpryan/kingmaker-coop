@@ -1,0 +1,49 @@
+# Scenario: load-autosave - the host loads one of the game's own autosaves while a joined copy is connected; the joined copy follows.
+#   Thread "saveload" (loading existing saves into co-op; COVERAGE, save compatibility).
+# features: autobackup
+# Shortcuts: save-kinds, load-save, loaded-save (src/Game/GameBridge.Botloadsave.cs; the rule is src/Saveload.cs). The game writes autosaves on area changes and on a timer.
+# Needs: both copies joined and in step in the normal mode, out of combat. The host test copy has an autosave (any area change makes one). "H save-kinds" lists what the host's
+#   save folder holds; the load step SKIPs when there is no such save. Not part of "all": it loads a save on both copies;
+#   the first steps write "Coop backup loadexisting" and the last one goes back to it.
+# Not run in the game (written 2026-12-08). The first run only needs to show that the host loads the picked save and not a
+#   co-op save, that the joined copy follows with the host's next co-op save, and that both copies agree afterwards.
+# Passing: every step PASS. "loaded-save auto" says the save in play is of that kind and not the mod's own (a FAIL naming "the
+#   mod's own" means a co-op save replaced the load: read the host's log for "Co-op:" lines around it); afterwards the
+#   host's and joined copy's flags and quests are the same (expect-same), expect-instep holds within 120 s, the joined copy's
+#   log has "the host's save loaded in", player 2's order is run by the host, the mod's own backup of the new state is made
+#   and "backup-restore" takes both copies back to it.
+H save-kinds
+H backup-save loadexisting
+wait 15
+H quest-print
+C quest-print
+H choice-print flags
+H load-save auto
+wait 45
+retry 60 H loaded-save auto
+retry 120 C expect-with-host
+expect-instep 120
+retry 60 C log-seen the host's save loaded in
+H quest-print
+C quest-print
+H choice-print flags
+C choice-print flags
+expect-same flags
+H pick mine 0 owned H
+H assign {mine} C
+wait 3
+expect-instep 30
+C move {mine} 2 0
+wait 5
+expect-instep 30
+H feature autobackup on
+H backup-now chapter
+retry 60 H backup-list 1
+wait 5
+H backup-restore
+wait 20
+retry 120 C expect-with-host
+expect-instep 120
+always H assign {mine} {mine.owner}
+always H backup-load loadexisting
+always wait 60
