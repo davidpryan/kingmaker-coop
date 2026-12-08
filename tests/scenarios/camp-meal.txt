@@ -6,10 +6,13 @@
 #   hunter|cook <member>" (the camp screen's job buttons, host only) and "rest-state" (rations, day, hour, weather, meal buffs,
 #   weariness, load: a line of words for expect-same).
 # Needs: the early save is enough (both copies joined; a party of two or more). Rations: the scenario gives the host 6
-#   ("give ration 6": the first item blueprint whose name has "ration"; the step says if the data has none).
+#   of RestItem (BlueprintItem, guid efa6c2ee9e630384188a50b1ce6600fe: no item name in the blueprint list has "ration", and
+#   RestItem is the camp-supply item by its name: GUESSED, not seen in the game; "rest-state" counts it as a ration).
 # Not part of "all": the camp window opens and the night passes on the host (rations spent, clock +8 h, meal buffs).
-# Never run in the game (written 2026-12-07 against the fake game). The meal buffs' real names are GUESSED in
-#   Botrest.IsMealBuff: if "meals" says none on both copies after the night, read the host's log ("Bot rest-state") for the buff
+# Never run in the game (written 2026-12-07 against the fake game). Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game.
+#   Real meal buff names in the list: HeartyMeal, HuntersRoastBuff, MastodonSteakBuff, HeartyPurpleSoupBuff, OnionSoupBuff, ... (a
+#   <Recipe>Buff per cooking recipe, plus a *Companion variant); Botrest.IsMealBuff matches name parts of these. Which buff a camp
+#   gives is GUESSED: if "meals" says none on both copies after the night, read the host's log ("Bot rest-state") for the buff
 #   names on the party and fix the name parts; a hunting fail by 5 or more ends the camp in an attack (then run camp-watch).
 # Passing: every step PASS. After the camp "expect-same rations", "meals", "weary" and "day" PASS (same words on both copies);
 #   the host's rations after the night are lower than before (read in the result); the camp-jobs line names the hunter and the cook.
@@ -19,7 +22,7 @@ expect-instep 120
 H pick member 1
 H assign {member} C
 wait 2
-H give ration 6
+H give efa6c2ee9e630384188a50b1ce6600fe 6
 H rest-state
 C rest-state
 H camp-start

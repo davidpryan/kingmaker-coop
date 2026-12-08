@@ -47,6 +47,19 @@ namespace KingmakerCoop
         /// <summary>The queue key: an element's name plus the kind (one element name never mixes kinds, but a mod's might).</summary>
         public static string Key(string elementName, string kind) { return kind + "|" + (elementName ?? ""); }
 
+        /// <summary>
+        /// The key of a run outside an area's round: <see cref="Key"/> plus the loaded game area's name, so two scenes
+        /// that share element names (Varnhold and VarnholdBefore share two, blueprint scan row 2) count apart and a
+        /// count that drifted in one scene does not carry into the next. Without a scene name, the plain key.
+        /// </summary>
+        public static string KeyIn(string elementName, string kind, string scene)
+        {
+            string k = Key(elementName, kind);
+            if (string.IsNullOrEmpty(scene)) return k;
+            string s = k + "@" + scene.Replace("|", "_");
+            return s.Length > Decisions.MaxSubject ? k : s;
+        }
+
         /// <summary>RandomAction (2.1.7b IL): the sum of the weights of the branches whose conditions hold.</summary>
         public static int WeightSum(int[] weights, bool[] allowed)
         {

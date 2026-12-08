@@ -10,6 +10,11 @@
 #   own: the pick takes one the host owns, so player 2's party share stays.
 # Not run in the game (written 2026-12-07 against the fake game). The count is from "dialog-state" ("with N answer(s)").
 # Passing: every step PASS; "expect-same with" agrees both times; read the two host lines for the gate.
+# Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game.
+# Real gated conversation: OlegSvetlana_AfterBattleDialog (9 of 23 answers carry ShowConditions; speaker OTP_Oleg_FirstVisit). The companion
+# gates are in Dialogue_AmiriFirst (6 answers on Amiri in the party) but her unit is the companion, so a dismissed Amiri is not there to talk.
+# Steps left as they are: the spawned plain-talker is the stand-in; swap 'H talk {hosts} now' for
+# 'H start-dialog OlegSvetlana_AfterBattleDialog Oleg' only when the save has Oleg in the area.
 H backup-save dlggated
 wait 15
 H pick gone any owned H not-main

@@ -138,6 +138,7 @@ namespace KingmakerCoop
                 case "book-to-choose": return BotsceneToChoose(session);
                 case "book-through": return BotsceneThrough(w, session);
                 case "book-undo": return BotsceneUndo(session);
+                case "book-chain": return BotsceneChain(w);   // part "bookchain" (GameBridge.Bookchain.cs)
             }
             return null;
         }
@@ -581,7 +582,7 @@ namespace KingmakerCoop
             }
 
             /// <summary>The nodes after this one; with a Talk, also notes what the node's actions do.</summary>
-            static List<BlueprintScriptableObject> Next(BlueprintScriptableObject node, Scenepick.Talk t)
+            internal static List<BlueprintScriptableObject> Next(BlueprintScriptableObject node, Scenepick.Talk t)
             {
                 var next = new List<BlueprintScriptableObject>();
                 var cue = node as BlueprintCue;

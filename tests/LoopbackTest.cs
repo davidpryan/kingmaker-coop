@@ -974,7 +974,8 @@ static class RescueTest {
     /// <summary>The host's game dies: its connection closes with no goodbye.</summary>
     static void Crash(Pair r) { r.HostNet.Muted = true; r.Host.Stop(); Until(() => r.C.Mode == SessionMode.Offline, 10, r.C); }
 
-    public static int Run() {
+    public static int Run() { return NoHold.Around(RunWithoutHold); }   // switch "rejoinhold" off: these look at the path after a hold (tests/RejoinholdTest.cs)
+    static int RunWithoutHold() {
         bool was = FeatureSwitches.On(FeatureSwitches.Rescue);
         FeatureSwitches.Set(FeatureSwitches.Rescue, true);
         FeatureInfo info = FeatureSwitches.Find("rescue");
@@ -1120,7 +1121,8 @@ static class LeaveTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.5) { foreach (var x in s) x.Update(0.5f); TW.Nap(6); } }
     static CommandMsg Move(string unit) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = 1 }; }
 
-    public static int Run() {
+    public static int Run() { return NoHold.Around(RunWithoutHold); }   // switch "rejoinhold" off: these look at the path after a hold (tests/RejoinholdTest.cs)
+    static int RunWithoutHold() {
         // messages
         var bye = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Bye, Text = "quit the game" }));
         Check(bye.Type == MsgType.Bye && (byte)MsgType.Bye == 20 && bye.Text == "quit the game", "goodbye message survives encode/decode as type 20");

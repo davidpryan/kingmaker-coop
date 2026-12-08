@@ -20,7 +20,8 @@ static class SolobackupTest {
     static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
-    public static int Run() {
+    public static int Run() { return NoHold.Around(RunWithoutHold); }   // switch "rejoinhold" off: these look at the path after a hold (tests/RejoinholdTest.cs)
+    static int RunWithoutHold() {
         bool wasSolo = FeatureSwitches.On(FeatureSwitches.SoloBackup), wasRescue = FeatureSwitches.On(FeatureSwitches.Rescue);
         try {
             Rules();

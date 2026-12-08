@@ -79,6 +79,8 @@ What the data says, against the wiki's "3 days after Season of Bloom, 1 day afte
   `VarnholdVanished` not "None"), Endless (start preset `DungeonStartHub_Roguelike_Enter_Preset`, no import), Arcane
   (`IsRequiredInSaves` true, no import). Steam/GOG/Epic ids are in the dump.
 
-Scenario idea (not written): `dlc-flag-day` becomes `dlc-event-guest`: host owns the DLC, guest does not; host satisfies the
-event's conditions (the quest and flags above), passes a kingdom day, and the guest must show the event or a stand-in, not
-hang. It needs a fixture at that story point and the guest-without-DLC setup of `dlc-missing-guest`.
+Scenario `dlc-event-guest` (written 2026-12-08, never run in the game): the guest is told it owns neither DLC (`dlc-off`),
+the host starts `DLC2-KT-MaegarVarn` and passes 205 kingdom days with no advisor assigned (past the 200-day auto-fail), and
+the copies must agree on events, finished events, event names and the day with no load or game over of the guest's own. The
+Tiefling twins' event has the same 200 days and can be run the same way by changing the name. It may SKIP where the event's
+trigger conditions refuse the start on the fixture.

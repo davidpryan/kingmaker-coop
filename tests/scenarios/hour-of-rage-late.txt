@@ -1,0 +1,59 @@
+# Scenario: hour-of-rage-late - risk rows "Addendum 5 Hour of Rage late page: 13 groups, outcome by elapsed time or route"
+#   and "Addendum middle item 5" (docs/risks/walkthrough-middle.md). What decides the outcome, read from the area's
+#   blueprint (BrevoyBorderlandsOutdoor in the game data dump, not run): there is NO timer or day count in the area; its
+#   UnitDeathTrigger and SummonPoolTrigger (BarbarianGateDefenders, Descending) lists count the living allied Brevoy groups
+#   (SummonPoolUnitsCount of FirstBrevoyGroup, SecondBrevoyGroup, ThirdBrevoyGroup >= 1, or flag Envoy = 1) when an enemy
+#   dies: allies alive -> flag LebedaSceneShown and a cutscene; none -> Objective_0001 complete, Objective_0002 given, a
+#   spawn unless Dugat_Dead. So "tardiness" is allies killed before the enemy group falls, i.e. by deaths, not by a clock
+#   [inferred]. The other time measures are the kingdom's (DoomCounter_TwiceBornWarlord: AutoFailDays 60,
+#   StartOnKingdomTime, run by the host only under "questclock"); the flag BrevoyBorderlandsLate exists but its setter is
+#   not in the data at hand (a dialog or etude) [unknown]. A joined copy runs these death triggers itself when the host's
+#   corrections kill its units, so allies and an enemy killed in one host frame may be counted in another order there.
+#   The lasting outcome (flags, quests) is the host's by the story repair ("repair": flags set AND cleared, quest and
+#   objective states copied); this checks that, through two steps of the fight.
+# features: repair, scriptunits, poolsync, questclock
+# fixture: ch4-rage chapter 4
+# Needs: a save named "Coop fixture ch4-rage" in the HOST test copy's save folder (build-ch4-rage.txt). Without it the
+#   scenario is SKIPPED. Both copies joined. "kill-pool" kills every living member of the named pools in one frame
+#   (src/Game/GameBridge.BotTiming.cs). IT CHANGES THE STORY FOR GOOD: test copies only; the "always" lines go back with
+#   `H backup-load rage`. Not part of "all". Never run in the game (written 2026-12-08). A SKIP from kill-pool ("not in
+#   this area", "no living member") is the synthetic fixture's limit, not a sync bug.
+# Passing: every step PASS or SKIP; expect-same flags and quests agree before and after each kill step; "C quest-clock
+#   expect-fails 0". A one-copy cutscene shows as different "cutscene-last" answers (printed, not compared: the joined
+#   copy names the host's announced scene too).
+H backup-save rage
+wait 15
+H unpause
+H pool-state FirstBrevoyGroup
+C pool-state FirstBrevoyGroup
+expect-same members 2
+H flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+C flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+expect-same flags
+H quest-print
+C quest-print
+expect-same quests
+H kill-pool FirstBrevoyGroup|SecondBrevoyGroup|ThirdBrevoyGroup|BarbarianGateDefenders
+wait 10
+expect-instep 90
+H cutscene-last
+C cutscene-last
+H flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+C flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+expect-same flags
+H quest-print
+C quest-print
+expect-same quests
+H kill-pool EvilLebedaGroup|GiantsGroup|LargeLootersGroup|ManticoresGroup|FirstBarbarianAttack|SecondBarbarianAttack|ThirdBarbarianAttack|ReinforcedBarbariansBad|VandalsVsBrevoyGroup
+wait 10
+expect-instep 90
+H flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+C flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+expect-same flags
+H quest-print
+C quest-print
+expect-same quests
+C quest-clock expect-fails 0
+always H cleanup
+always H backup-load rage
+always wait 45

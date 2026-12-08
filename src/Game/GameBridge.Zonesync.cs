@@ -117,7 +117,7 @@ namespace KingmakerCoop
         {
             try
             {
-                var e = new Zonesync.Event { ZoneId = ZoneId(zone), UnitId = HostId(unit), Enter = enter, Held = ZoneConditionsHold(zone, unit) };
+                var e = new Zonesync.Event { ZoneId = ZoneId(zone), UnitId = HostId(unit), Enter = enter, Held = ZoneConditionsHold(zone, unit, enter) };
                 ZoneVerdictSet(zone, unit, enter, e.Held);   // the host's own OnUnitEnter/Exit uses this very verdict (no second check)
                 string subject = Zonesync.Subject(e);
                 if (subject == null) { _zoneNotSent++; Once("zone-noid|" + (e.ZoneId ?? "?"), "Co-op: zones: " + ZoneName(zone) + " has no id that can be sent; its enters and exits happen on the host only"); return; }
@@ -219,17 +219,29 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: whether the zone blueprint's TriggerConditions hold for this unit now, in the context the game's
-        /// OnUnitEnter/OnUnitExit check them in: 1 yes, -1 no, 0 no blueprint (the game runs nothing then).</summary>
-        static int ZoneConditionsHold(ScriptZone zone, UnitEntityData unit)
+        /// OnUnitEnter/OnUnitExit check them in: 1 yes, -1 no, 0 no blueprint (the game runs nothing then).
+        /// This runs in the AddUnit/RemoveUnit prefix, before the game changes m_Inside; the game checks after it (IL
+        /// above). So the unit is put in (enter) or taken out (exit) of m_Inside for the check and put back after, or a
+        /// condition that reads the zone's units (ContainsUnit: "the party is in this zone") gets the wrong answer and
+        /// the host holds back its own actions (second review pass, 2026-12-08).</summary>
+        static int ZoneConditionsHold(ScriptZone zone, UnitEntityData unit, bool enter)
         {
             BlueprintScriptZone bp = zone != null ? zone.Blueprint : null;
             if (bp == null || unit == null) return 0;
+            if (bp.TriggerConditions == null) return 1;
+            HashSet<UnitEntityData> inside = ZoneInsideSet(zone);
+            bool changed = false;
             try
             {
+                if (inside != null) changed = enter ? inside.Add(unit) : inside.Remove(unit);
                 using (new ScriptZoneTriggerData(unit))
-                    return bp.TriggerConditions == null || bp.TriggerConditions.Check(null) ? 1 : -1;
+                    return bp.TriggerConditions.Check(null) ? 1 : -1;
             }
             catch (Exception) { return 0; }   // the game's own check runs (and throws) as before
+            finally
+            {
+                if (changed) { if (enter) inside.Remove(unit); else inside.Add(unit); }
+            }
         }
 
         /// <summary>

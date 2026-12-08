@@ -1,0 +1,60 @@
+# Scenario: dlc-event-guest - risk item #25 (DLC enable events, docs/risks/deadline-calendar.md). The DLC kingdom events of
+#   the game's own blueprints fire on conditions, one of them "IsDLCEnabled", which each copy answers from the DLC IT owns;
+#   only the host runs the kingdom day, so they appear only if the HOST owns the DLC. The two story ones (Maegar Varn's
+#   audience, DLC2-KT-MaegarVarn; the Tiefling twins' traveler, DLC1-KT-TieflingTwins_MidGame) have ResolutionTime 200 and
+#   auto-resolve to Fail. Here the joined copy is told it owns neither DLC ("dlc-off", as dlc-missing-guest does), the host
+#   starts the event, leaves it unassigned for 200 kingdom days, and both copies must agree on the event list, the finished
+#   events and the day after each step, with the guest keeping its game (no load of its own, no game over of its own).
+# features: kingdomhold, kingdom, hostgameover
+# fixture: ch2-kingdom chapter 2
+# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, kingdom founded,
+#   at least one claimed region; see ch2-kingdom-events.txt). Without it the scenario is SKIPPED. Both copies joined.
+#   "kingdom-event start <part>" runs the game's own start (cheat k_start_event) in a claimed region where the game allows
+#   it: the event's TriggerCondition (the DLC on, the Varnhold quest completed, ...) may refuse it on this fixture; that SKIP is
+#   the fixture's limit, not a sync bug (the condition list is in docs/risks/deadline-calendar.md). "kingdom-days" passes
+#   at most 120 days a step, so 200 days are two steps and 5 more. IT CHANGES THE KINGDOM FOR GOOD (an event that fails):
+#   test copies only; the "always" lines load the fixture again. Not part of "all". Never run in the game (written 2026-12-08).
+#   No new bot words: dlc-off/dlc-on/dlc-print (Botchange), kingdom-event, kingdom-days, kingdom-stats (Kingdomrisk).
+# Passing: every step PASS or SKIP; after each step expect-same events, finished, eventnames and day agree; the event is in
+#   "finished" on both copies after day 200 (the auto-fail); "C kingdom-loads at-most 1"; "C gameover-try" answers "ok: ... refused".
+H backup-save dlceventguest
+wait 15
+H dlc-print
+C dlc-off Varnhold
+C dlc-off Tieflings
+C dlc-print
+H kingdom-advisors
+wait 5
+C kingdom-loads mark
+H kingdom-event start DLC2-KT-MaegarVarn
+wait 5
+expect-instep 90
+H kingdom-stats
+C kingdom-stats
+expect-same eventnames
+expect-same events
+H kingdom-days 100
+wait 10
+expect-instep 90
+H kingdom-stats
+C kingdom-stats
+expect-same eventnames
+expect-same day
+H kingdom-days 100
+wait 10
+expect-instep 90
+H kingdom-days 5
+wait 10
+expect-instep 90
+H kingdom-stats
+C kingdom-stats
+expect-same events
+expect-same finished
+expect-same eventnames
+expect-same day
+C kingdom-loads at-most 1
+C gameover-try
+always C dlc-on Varnhold
+always C dlc-on Tieflings
+always H fixture-load ch2-kingdom
+always wait 45

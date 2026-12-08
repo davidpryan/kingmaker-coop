@@ -47,7 +47,9 @@ static class LinklossTest
             var p = new P { Name = name, G = new RecoverFakeGame("ll-" + name) };
             p.G.Digest["area"] = "Oleg";
             if (atMenu) { p.G.InGame = false; RecoverFakeGame g = p.G; g.OnLoad = () => g.InGame = true; }
-            p.S = new Session(p.G) { PlayerKey = key ?? "key-" + name };
+            // RejoinHoldSeconds 0: these cases look at the gap itself (the host holds the characters, the player plays alone),
+            // which is the path after a hold runs out; the hold that usually closes the gap within a second is RejoinholdTest's.
+            p.S = new Session(p.G) { PlayerKey = key ?? "key-" + name, RejoinHoldSeconds = 0 };
             P me = p;
             Func<ITransport> connect = () => { me.End = Hub.Connect(); return me.End; };
             p.S.Join(connect(), name, "joining", connect, "mem:" + name);

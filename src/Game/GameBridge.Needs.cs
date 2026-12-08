@@ -57,7 +57,7 @@ namespace KingmakerCoop
             float radius;
             if (w.Length < 3 || !float.TryParse(w[2], NumberStyles.Float, inv, out radius) || radius <= 0) return "ok: 'needs' wants a kind and a radius in metres; not checked";
             Game game = Game.Instance;
-            List<UnitEntityData> party = game.Player.ControllableCharacters.Where(u => u != null && u.IsInGame).ToList();
+            List<UnitEntityData> party = RealControllable(game.Player).Where(u => u != null && u.IsInGame).ToList();
             if (party.Count == 0) return "ok: no party member in the area to measure from; not checked";
             Func<Vector3, bool> near = p => party.Any(m => (p - m.Position).magnitude <= radius);
             UnitEntityData me = game.Player.MainCharacter.Value ?? party[0];
