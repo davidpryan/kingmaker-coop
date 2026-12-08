@@ -18,7 +18,7 @@ static class RearmTest
     public static int Run()
     {
         failed = 0;
-        try { Rules(); ReadyBookRules(); Switches(); NewDifferenceAfterGivingUp(4); NewDifferenceAfterGivingUp(2); SameKeyStaysStopped(); ReadyOnce(); ReadyFromLoadingScreen(); }
+        try { Rules(); ReadyBookRules(); Switches(); NewDifferenceAfterGivingUp(4); NewDifferenceAfterGivingUp(2); SameKeyStaysStopped(); StuckKeyCostsOneReloadPerChange(); ReadyOnce(); ReadyFromLoadingScreen(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.Rearm, true); FeatureSwitches.Set(FeatureSwitches.ReadyOnce, true); FeatureSwitches.Set(FeatureSwitches.MapCatch, true); }
         Console.WriteLine(failed == 0 ? "REARM PASSED" : "REARM " + failed + " FAILED");
@@ -149,6 +149,33 @@ static class RearmTest
         FeatureSwitches.Set(FeatureSwitches.Rearm, true);
         r.Step(90);
         Check(r.Game[a].Loads > loads && a.Rearms == 1, "switched on again: the clock difference starts the tries again (" + (r.Game[a].Loads - loads) + " loads)");
+        r.Stop();
+    }
+
+    /// <summary>
+    /// Fourth review pass: a copy stopped on a difference loading does not cure; each later host story change (here the
+    /// clock, three times) is caught up with one reload, and then the copy stops again at once instead of spending three
+    /// more reloads on the old difference.
+    /// </summary>
+    static void StuckKeyCostsOneReloadPerChange()
+    {
+        var r = new Rig(0);
+        Session a = r.Client("Ann");
+        r.Until(() => a.Welcomed, 10); r.Step(15);
+        r.CopyOnLoad(a, () => true);
+        r.Game[a].StoryFlag = "stubborn";
+        r.Until(() => (a.SaveNotice ?? "").StartsWith("Still out of step"), 400);
+        Check(r.H.LoadedArrivals == r.Game[a].Loads && r.H.ResendPoint == r.H.Arrivals + r.H.LoadedArrivals && r.H.LoadedArrivals > 0,
+            "the host counts each load of a save it sent as an arrival for the full resends (" + r.H.LoadedArrivals + " of " + r.Game[a].Loads + " loads)");
+        for (int k = 1; k <= 3; k++)
+        {
+            int loads = r.Game[a].Loads;
+            r.HG.GameHours += 50;
+            r.Until(() => r.Game[a].GameHours == r.HG.GameHours, 200); r.Step(120);
+            Check(r.Game[a].GameHours == r.HG.GameHours && r.Game[a].Loads - loads == 1 && a.Rearms == k,
+                "change " + k + ": the clock is caught up with one reload, then automatic reloads stop again (" + (r.Game[a].Loads - loads) + " loads, " + a.Rearms + " re-arms)");
+        }
+        Check(r.Game[a].Logs.Any(l => l.Contains("automatic reloads stop again")), "the copy says it stops again");
         r.Stop();
     }
 

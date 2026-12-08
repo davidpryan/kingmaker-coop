@@ -339,6 +339,17 @@ namespace KingmakerCoop
             Hook(harmony, "loot container scripts (a chest's window-closed actions would run only on the copy that looted it)", typeof(Kingmaker.View.MapObjects.LootComponent), "OnLootClosed", new Type[0], "LoottrigClosedPrefix", false, "LoottrigClosedPostfix");
         }
 
+        static void InstallSavekeepHooks(HarmonyInstance harmony)
+        {
+            // Thread "savekeep" (switch "savekeep"), checked in 2.1.7b: public void Player.TurnOff(), public void Player.TurnOn(),
+            // public static void UberDebug.LogException(Exception, UnityEngine.Object) (Assembly-CSharp-firstpass; the one-argument
+            // overload the save calls is 8 IL bytes that only call this one, small enough for Mono to inline, so it is not hooked). A save whose thread fails leaves
+            // Player.CrossSceneState null and the game drops to the main menu; the guard puts the party state back.
+            Hook(harmony, "game saves (a failed save thread left the party's state gone and dropped the game to the menu)", typeof(Kingmaker.Player), "TurnOff", new Type[0], "NothingPrefix", false, "SavekeepTurnOffPostfix");
+            Hook(harmony, "game saves, the end (puts back the party's state a failed save thread lost)", typeof(Kingmaker.Player), "TurnOn", new Type[0], "SavekeepTurnOnPrefix");
+            Hook(harmony, "game saves, their errors (named in the mod's log; the game keeps them in its own log only)", typeof(UberDebug), "LogException", new[] { typeof(Exception), typeof(UnityEngine.Object) }, "SavekeepExceptionPrefix", true);
+        }
+
         static void InstallPartyselHooks(HarmonyInstance harmony)
         {
             // Risk S9 (switch "partysel"), checked in 2.1.7b: public override void ShowPartySelection.RunAction().
@@ -788,27 +799,27 @@ namespace KingmakerCoop
         static string NetProfileNames()
         {
             var names = "";
-            foreach (var p in NetProfile.All) names += (names.Length == 0 ? "" : ", ") + p.Name;
+            foreach (var p in NetProfile.Named) names += (names.Length == 0 ? "" : ", ") + p.Name;
             return names;
         }
 
         /// <summary>
         /// For tests: Mods/KingmakerCoop/autotest/lag.txt holding "latency_ms jitter_ms loss_percent" (for example
-        /// "150 50 5"), or a profile name ("good-wifi", "bad-link": NetProfile.All), puts a simulated slow network under every
+        /// "150 50 5"), or a profile name ("good-wifi", "bad-link", "four-home": NetProfile.Named), puts a simulated slow network under every
         /// session this copy starts. Read at each start.
         /// </summary>
         static ITransport LagFromFile(ITransport transport)
         {
             string file = System.IO.Path.Combine(System.IO.Path.Combine(_mod.Path, "autotest"), "lag.txt");
             if (!System.IO.File.Exists(file)) return transport;
-            double latency, jitter, loss, upload, packet;
-            if (!LagTransport.TryParseSettings(System.IO.File.ReadAllText(file), out latency, out jitter, out loss, out upload, out packet))
+            // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
+            // C7: a profile name gives the whole profile (four-home: a shared upload and one slow link).
+            var lag = LagTransport.FromSettings(System.IO.File.ReadAllText(file), transport);
+            if (lag == null)
             {
                 _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024) or a profile name (" + NetProfileNames() + "); no simulated lag");
                 return transport;
             }
-            // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
-            var lag = new LagTransport(transport, latency / 1000, jitter / 1000, loss / 100) { BytesPerSecond = upload * 1024, PacketBytes = packet < 0 ? LagTransport.SteamPacketBytes : (int)packet };
             _bridge.Log("Co-op: simulated network lag ON (autotest/lag.txt): " + lag.Describe());
             return lag;
         }
@@ -957,6 +968,7 @@ namespace KingmakerCoop
             Safely("InstallGuardhostHooks", () => InstallGuardhostHooks(harmony));   // scene scan row 4
             Safely("InstallSpawnpickHooks", () => InstallSpawnpickHooks(harmony));   // scene scan row 3
             Safely("InstallLoottrigHooks", () => InstallLoottrigHooks(harmony));   // scene scan High risk
+            Safely("InstallSavekeepHooks", () => InstallSavekeepHooks(harmony));   // kingdom autosave crash to the menu (PR 749 run)
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
@@ -3359,6 +3371,22 @@ namespace KingmakerCoop
         static void LoottrigClosedPostfix(Kingmaker.View.MapObjects.LootComponent __instance)
         {
             try { GameBridge.LoottrigCloseAfter(__instance); } catch (Exception) { }
+        }
+
+        // Thread "savekeep": a game save whose thread failed must not leave the party's state gone (crash to the menu).
+        static void SavekeepTurnOffPostfix(Kingmaker.Player __instance)
+        {
+            try { GameBridge.SavekeepTurnedOff(__instance); } catch (Exception) { }
+        }
+
+        static void SavekeepTurnOnPrefix(Kingmaker.Player __instance)
+        {
+            try { GameBridge.SavekeepTurnedOn(__instance); } catch (Exception) { }
+        }
+
+        static void SavekeepExceptionPrefix(Exception __0)
+        {
+            try { GameBridge.SavekeepReported(__0); } catch (Exception) { }
         }
 
         // Thread "scenesets": the loader asks one area scene's condition; the joined copy's answer becomes the host's.
