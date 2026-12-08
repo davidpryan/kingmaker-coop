@@ -432,6 +432,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   2026-12-08 Windows run), so "srhost" alone left those checks to the joined copy. "srwait" holds the call until the
   host's result is there.
 
+## Learned from the game's code on 2026-12-08: party lists, the party screen, negative levels (IL read with Mono.Cecil; compiled against, not run)
+
+- Observed in the game (PC run, PR 738 scenarios, table of 3, run twice): the host listed Nok-Nok twice in the reserve
+  after the bot's "dismiss" of a Nok-Nok already in the reserve; "party-screen close" found the screen flag open but no
+  GroupManager object; "negl-apply" threw NullReferenceException on a member under the "protect" cheat buff.
+- `Player.RemoveCompanionInternal(unit, stayInGame)`: `PartyCharacters.Remove(unit)` then `RemoteCompanions.Add(unit)`
+  with no check that the remove happened, so on a reserve member it adds a second entry. `AddCompanion` does
+  `RemoteCompanions.Remove` then `PartyCharacters.Add`. The bot now calls RemoveCompanion only for party members.
+- `GroupManagerBase.Show(bool)` is `gameObject.SetActive(state)` (and fills or clears the screen); `GroupManager.Close()`
+  returns early, still open, while a required companion is left out. A screen whose object goes away without
+  `Show(false)` left the mod's flag open for good (guess for the cause: the mechanics reload between the open and the
+  close); the flag now checks for the object (`GroupScreenOpen`).
+- `UnitPartNegativeLevels.Add` -> `UpdateBuff` -> `UnitHelper.AddBuff(owner, NegativeLevelsBuff, ParentContext, ...)`
+  (a null context is fine) -> `BuffCollection.TriggerRuleApplyBuff`, which answers null when buffs are disabled, the
+  unit is dead, or `RuleApplyBuff` refuses; UpdateBuff then calls `RelatedBuff.CallComponents` with no null check
+  (NullReferenceException). The level's data is added after UpdateBuff, so a throw leaves no level behind. Guess: the
+  invulnerability cheat buff (`BlueprintRoot.Cheats.Iddqd`, "protect") is what refused it; not confirmed.
+- `Add` with `EnergyDrainType.Permanent` and `SavingThrowType.Unknown` logs "Saving throw type is missing" and uses the
+  next value (Fortitude).
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1

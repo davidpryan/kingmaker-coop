@@ -3,6 +3,9 @@
 #   three joined copies stays in the area, loads no save, and has its own tries refused (skip a day, re-choose an
 #   advisor, start a task). After the host leaves the screen every joined copy loads the host's save at most once and
 #   ends with the whole kingdom the host has, part by part (`kingdom-full`, src/Kingdomdeep.cs).
+#   The shortcut kingdom has few or no advisors, so its events go unresolved and its stats fall; over 70 days the PC
+#   run of 2026-12-08 ended in the game's kingdom-fallen game over (stats 0, host mode GameOver). Before each long run
+#   of days the host sets every stat to 80 and unrest to Stable (4) ("keep" lines), so the kingdom lives to the end.
 # players: 4
 # features: kingdomhold, hostwindows, kingdom, kingdomdeep
 # Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
@@ -10,6 +13,9 @@
 #   (whose last step puts the party's world-map place at the capital so kingdom days pass). Event names are the game's
 #   blueprint names (bp dump 2026-12-08). IT CHANGES THE STORY STATE FOR GOOD: test copies only; the "always" lines go
 #   back with `H backup-load kingdomtable`. Not part of "all". Never run in the game (written 2026-12-08).
+#   The shortcuts that may find nothing to act on in a shortcut kingdom (no advisor free, an event that needs none)
+#   end in "or-ok": they answer "ok: not done here (...)" instead of SKIP, so the days and comparisons still run (the
+#   PC run of 2026-12-08 skipped 117 steps after one such assign).
 # Passing: every step PASS or SKIP; three answers per C* line; "kingdom-loads at-most 0" on all three while the host is
 #   in the screen, at most 1 after; every expect-same agrees on C1, C2 and C3.
 H backup-save kingdomtable
@@ -19,6 +25,18 @@ wait 30
 expect-instep 90
 H kingdom-setup
 wait 20
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
+wait 15
 expect-instep 90
 H kingdom-full
 C* kingdom-full
@@ -27,14 +45,14 @@ C* kingdom-loads mark
 H kingdom-enter
 wait 5
 retry 60 C* expect-host-activity kingdom
-H kingdom-event start Bandits
-H kingdom-assign Bandits
-H kingdom-event start Feast
-C1 kingdom-poke day
-C2 kingdom-poke advisor
-C3 kingdom-poke start
+H kingdom-event start Bandits or-ok
+H kingdom-assign Bandits or-ok
+H kingdom-event start Feast or-ok
+C1 kingdom-poke day or-ok
+C2 kingdom-poke advisor or-ok
+C3 kingdom-poke start or-ok
 H kingdom-day 1
-H kingdom-roll Bandits
+H kingdom-roll Bandits or-ok
 H kingdom-days 20
 C* kingdom-try claim
 C* refusals-shown 1

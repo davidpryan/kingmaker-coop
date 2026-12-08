@@ -17,23 +17,25 @@
 # Passing: every step PASS or SKIP: "expect-same checks" agrees after the first run and after the second; a change of
 #   host-checks between the runs is the game's own memory (read both log lines); a difference between host and client is a finding.
 #   The client's METRICS dialog.outofstep stays 0.
+# Run G on 0.9.4: the first talker's conversation had ended and the second "talk" opened nothing ("no conversation is
+#   open here" at every answer). A fresh talker of the same kind (the same conversation) is spawned for the second run: the
+#   game's memory is the player's, not the unit's, so the check is the one remembered. Neither run is known to open a
+#   conversation: read the "talks with" lines.
+# Fixed 2026-12-08 (thread "missing test saves"): the spawned check-talker's conversation offered no check answer (30 skips on the PC run). The scenario now opens the game's own
+#   inert conversation Dialogue_StrenghtCheck (type Common, no speaker, no conditions, no actions; one answer leads to Check_0004, Strength DC 15; read from the blueprint dump, never seen in the game) with
+#   "dialog-open" (src/Game/GameBridge.Dlgactor.cs), twice, so a skill check is always on offer and nothing in the story changes. No spawn, no save to make by hand.
 H backup-save checkmemory
 wait 15
 H feature dlgdecide on
 C feature dlgdecide on
-H pick mine 0
-H assign {mine} C
-H pick hosts 1|any owned H
-wait 2
-H spawn-first any check-talker near {mine} dist 5 neutral
-wait 4
-C ids-expect-same 1
-H need talker {hosts}
 H check-memory
 C check-memory
 expect-same checks
-H talk {hosts} now
+H dialog-open Dialogue_StrenghtCheck checkmemory
 wait 4
+H dialog-state
+C dialog-state
+expect-same cue
 H answer seek check if-open
 wait 3
 H answer seek check if-open
@@ -50,14 +52,8 @@ C check-memory
 expect-same checks
 expect-same selected
 expect-same dialogs
-# Run G on 0.9.4: the first talker's conversation had ended and the second "talk" opened nothing ("no conversation is
-#   open here" at every answer). A fresh talker of the same kind (the same conversation) is spawned for the second run: the
-#   game's memory is the player's, not the unit's, so the check is the one remembered. Neither run is known to open a
-#   conversation: read the "talks with" lines.
-H spawn-first any check-talker near {mine} dist 5 neutral
-wait 4
-C ids-expect-same 1
-H talk {hosts} now
+# Second run of the same conversation: the game's memory is the player's, not the unit's, so the check is the one remembered.
+H dialog-open Dialogue_StrenghtCheck checkmemory
 wait 4
 H dialog-state
 C dialog-state
@@ -79,7 +75,6 @@ expect-same checks
 expect-same selected
 expect-same dialogs
 expect-instep 20
-always H assign {mine} {mine.owner}
 always H feature dlgdecide off
 always C feature dlgdecide off
 always H end-dialog
