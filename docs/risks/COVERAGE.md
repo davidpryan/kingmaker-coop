@@ -397,3 +397,28 @@ two documents, so the counts are rows, not unique risks.
 | S11 Group size and companion checks (CompanionInParty) | Partial | repairroster (main); summon-party (#655) | main; open #655 | no (fake suite only) | In-between party states at area load not covered. |
 
 Row S12 of that scan (settings and difficulty) found nothing in the data and is not listed. PR 633's `coverage-late-wiki-scan.md` maps existing rows, it adds no new risks.
+
+## walkthrough-fifth-pass.md (fifth pass, 2026-12-08: wiki data read through the built-in browser)
+
+Statuses are assigned from `docs/generated/features.md` and the scenario list on main, not from a run. None ran in the game.
+
+| Item (doc ref + short name) | Status | Covered by (switch / scenario / PR#) | PR state | Run in game? | Note |
+|---|---|---|---|---|---|
+| R1 staged and multi-wave encounters | Partial | encounterfollow, spawnpace, campunits | main | no | no scenario counts waves; `encounter-waves` |
+| R2 camp-ambush group sizes are ranges | Partial | camp-ambush, campunits | main | no | `camp-ambush-sizes` |
+| R3 flag-gated special encounters | Partial | encounterfollow, repair | main | no | `special-encounter-gate` |
+| R4 world-map Perception DC and claimed-region halving | Partial | map-encounter, encounterfollow | main | no | halving not checked; `encounter-region-claimed` |
+| R5 book-event check chains (same skill, rising DC) | Partial | dlgdecide, dialog-check-chain, dialog-check-twice | main | no | `bookevent-escalation` |
+| R6 book-event flags and once-only locks | Partial | repair, hostlists | main | no | `bookevent-flags` |
+| R7 Rushlight result sets the war timer (240/210/150) | Uncovered | none | none | no | Calendar omits this ladder; `war-timer-result` |
+| R8 kingdom event expiry and per-day stat loss | Partial | kingdom, kingdomhold, kingdom-finish | main | no | `kingdom-expiry` |
+| R9 advisor choice and DC +3/+4 per advisor | Partial | kingdom-advisor-quit, kingdom-roll | main | no | `kingdom-advisor-pick` |
+| R10 errand failed by its parent's choice | Partial | chapter-strand, questclock | main | no | `errand-expiry` |
+| R11 curse chapter rules (no level-up, 6-hour portal texts) | Partial | levelcheck, clock | main | no | needs a ch6 fixture; `curse-levelup` |
+| R12 Varnhold's Lot as its own campaign with save import | Uncovered | none | none | no | needs two DLC saves; `dlc2-import` |
+| R13 Beneath The Stolen Lands floor unlock timers | Uncovered | none | none | no | `dlc3-floor-open` |
+| R14 Sound of a Thousand Screams companion tests | Not coverable | none | none | no | needs a chapter 7 fixture |
+| R15 repeatable XP line (So Shall You Reap) | Partial | dlgdecide, partyxp | main | no | `dialog-repeat-xp` |
+| R16 known game bug: Trickery DC 50 Rushlight check | Not coverable | none | none | no | add to a known-differences list; not a mod bug |
+
+These 16 rows are not in the totals above (283 rows); they would make it 299. Data behind them is in `fifth-pass/`.
