@@ -36,7 +36,7 @@ namespace KingmakerCoop
     //                                  whose DlcType name contains the part (the private m_Enabled cache Dlcsave already reads
     //                                  by reflection, then restored by dlc-on / ResetCache), as a copy without the DLC would;
     //                                  dlc-print lists every DLC "name on|off" for "expect-same dlc"
-    //   respec-check <member>          joined copy: asks the mod's own hook (BeforeLevelUpWindow, the prefix on
+    //   respec-check <member> [open|refused]   joined copy: asks the mod's own hook (BeforeLevelUpWindow, the prefix on
     //                                  CharacterBuildController.HandleLevelUpStart) whether the window would open in CharBuildMode.Respec
     //                                  for this member, and what the level-up check says for it: "ok: respec window OPENS|is REFUSED ...".
     //                                  No window is drawn, nothing is changed. (Read in 2.1.7b: LevelUpState.CharBuildMode has LevelUp,
@@ -172,12 +172,14 @@ namespace KingmakerCoop
             if (w[0] == "respec-check")
             {
                 if (session == null || session.Mode != SessionMode.Client) return "fail: only a joined copy has the check";
-                if (w.Length != 2) return "fail: respec-check <member>";
+                if (w.Length != 2 && (w.Length != 3 || (w[2] != "open" && w[2] != "refused"))) return "fail: respec-check <member> [open|refused]";
                 UnitEntityData who = BotUnit(w[1]);
                 if (who == null) return "fail: no party member '" + w[1] + "'";
                 bool opens = BeforeLevelUpWindow(who.Descriptor, Kingmaker.UnitLogic.Class.LevelUp.LevelUpState.CharBuildMode.Respec);
                 string levelSays = Levelcheck.Why(LevelcheckFacts(who));
-                return "ok: respec window " + (opens ? "OPENS" : "is REFUSED") + " for " + who.CharacterName + "; a level-up window would say: " + (levelSays ?? "open");
+                string said = "respec window " + (opens ? "OPENS" : "is REFUSED") + " for " + who.CharacterName + "; a level-up window would say: " + (levelSays ?? "open");
+                if (w.Length > 2 && w[2] != (opens ? "open" : "refused")) return "fail: wanted " + w[2] + ", got " + said;
+                return "ok: " + said;
             }
             DlcRoot root = BlueprintRoot.Instance != null ? BlueprintRoot.Instance.DlcSettings : null;
             if (root == null) return "skip: no DLC settings yet";
