@@ -515,6 +515,19 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `SceneManager.GetSceneByName(SceneName).isLoaded` tells which extra scenes a copy really has (scenes-print relies on it).
   Still unknown: whether a copy without a DLC can load that DLC's scenes at all (the switch avoids needing to).
 
+## Measured on 2026-12-08: the game's save files and DotNetZip (cloud Mono with the game's DotNetZip.dll; not in the game)
+
+- Four bot-built saves (ch1 end 0.9 MB, sycamore 1.4 MB, stag fort 1.6 MB, epilogue 2.7 MB): every entry is deflated
+  except `header.png` (stored, about 0.5 MB in each). Area, party and player JSON is 85-90% of the uncompressed bytes.
+- DotNetZip's own deflate (`Ionic.Zlib.DeflateStream`, level Default; `ParallelDeflateOutputStream` for entries over
+  512 KB, its `ParallelDeflateThreshold`) gives every deflated entry of all four saves back byte for byte. Python's zlib
+  at level 6 matches only the small entries. So the game writes saves with Ionic's ZipFile at its defaults.
+- Packed (entries uncompressed, bzip2 in 1 MB chunks): 83%, 40%, 62% and 56% of the file (`tools/savepack/measure.sh`).
+  xz would do better (23-41% for the JSON alone) but the game ships no LZMA.
+- `Ionic.BZip2.ParallelBZip2OutputStream` hung in `Close` after many small writes (twice, in the suite); single
+  `BZip2OutputStream`s on threads of our own do not.
+- Players report late-game saves of 50-130 MB (GOG forum, unverified, older game versions). No such save measured here yet.
+
 ## Observed in the game on 2026-12-08 and learned from the IL: joined copies left behind after a time skip (thread "catch up after time skips")
 
 - Observed (PC, PR 712 run, artisan-tier, host and joined copy logs): the arrival save on the world map is made in the
