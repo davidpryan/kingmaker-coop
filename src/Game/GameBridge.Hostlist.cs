@@ -24,7 +24,7 @@ namespace KingmakerCoop
     public partial class GameBridge
     {
         readonly QuietAsk _hostlistAsk = new QuietAsk();
-        int _hostlistSent, _hostlistReceived, _hostlistShown, _hostlistHidden;
+        int _hostlistSent, _hostlistReceived, _hostlistShown, _hostlistHidden, _hostlistFollowed;
         static readonly Dictionary<Type, System.Reflection.FieldInfo[]> HostlistFields = new Dictionary<Type, System.Reflection.FieldInfo[]>();
 
         static bool HostlistOn { get { return FeatureSwitches.On(FeatureSwitches.HostLists); } }
@@ -36,10 +36,16 @@ namespace KingmakerCoop
             if (topic != "local.hostlist") return false;   // Hostlist.Topic
             if (Session == null || Session.Mode != SessionMode.Client) return true;
             string obj, what; List<string> types; bool save;
-            if (!Hostlist.Decode(v, out obj, out what, out types, out save)) { Once("hostlist-bad", "Co-op: host lists: a message from the host could not be read; ignored"); return true; }
+            bool follow = FeatureSwitches.On(FeatureSwitches.ListTeleport);
+            if (!Hostlist.Decode(v, follow, out obj, out what, out types, out save)) { Once("hostlist-bad", "Co-op: host lists: a message from the host could not be read; ignored"); return true; }
             _hostlistReceived++;
             string line = "Co-op: the host's " + what + " on map object " + obj + " ran actions this copy does not run (" + string.Join(", ", types.ToArray()) + ")";
-            if (!save) { if (_hostlistReceived <= 20) Log(line + "; their results reach this copy through the usual corrections"); return true; }
+            if (!save)
+            {
+                if (Hostlist.Followed(types, follow)) { _hostlistFollowed++; if (_hostlistFollowed <= 20) Log(line + "; its teleport is followed here as the host's (area part or story travel), no save asked ('listteleport')"); }
+                else if (_hostlistReceived <= 20) Log(line + "; their results reach this copy through the usual corrections");
+                return true;
+            }
             if (!HostlistOn) { Log(line + "; 'hostlists' is off here, so nothing is asked for"); return true; }
             Log(line + "; the host's save will be asked for at the next quiet moment");
             _hostlistAsk.Want(what + " on " + obj, Time.realtimeSinceStartup);
@@ -171,7 +177,7 @@ namespace KingmakerCoop
         {
             if (w.Length == 0 || w[0] != "hostlists") return null;
             return "ok: switch " + (HostlistOn ? "on" : "off") + ", sent " + _hostlistSent + ", received " + _hostlistReceived + ", objects hidden " + _hostlistHidden
-                + ", shown " + _hostlistShown + ", saves asked " + _hostlistAsk.Asked + ", asks dropped " + _hostlistAsk.Dropped + (_hostlistAsk.Pending ? ", one waiting" : "");
+                + ", shown " + _hostlistShown + ", teleports-followed " + _hostlistFollowed + ", saves asked " + _hostlistAsk.Asked + ", asks dropped " + _hostlistAsk.Dropped + (_hostlistAsk.Pending ? ", one waiting" : "");
         }
 #else
         string HostlistBotAction(string[] w, Session session) { return null; }

@@ -69,14 +69,15 @@ namespace KingmakerCoop.Net
         public int BulkBytesPerPoll = 64 * 1024;
         const double BulkStallSeconds = 0.5;
         /// <summary>
-        /// #258: priority bytes waiting for one peer (packets Steam refused for now). Above this, queued snapshots are
-        /// thrown away (each is replaced by the next anyway); still above OutboxCloseBytes after that, the peer is
-        /// dropped, because that queue would otherwise grow without end. A Note line says which happened.
+        /// #258: priority bytes waiting for one peer: packets Steam refused for now, plus (C10) what Steam took and still
+        /// holds for the peer (the PriorityBytesWaiting figure; Steam's reliable send takes and queues, so a slow but
+        /// alive peer's backlog is mostly there). Above this, snapshots queued here are thrown away (each is replaced by
+        /// the next anyway; what Steam holds cannot be taken back); still above OutboxCloseBytes after that, the peer is
+        /// dropped, because that queue would otherwise grow without end. A Note line per peer says which happened.
         /// </summary>
         public long OutboxTrimBytes = 4L * 1024 * 1024, OutboxCloseBytes = 32L * 1024 * 1024;
         /// <summary>#258: snapshots thrown out of a too-long outbox (since this transport began).</summary>
         public int SnapshotsDropped { get; private set; }
-        double _trimSaidAt = -1000;
         const byte KConnect = 0, KAccept = 1, KData = 2, KPart = 3, KLast = 4, KBye = 5, KPing = 6, KBulkPart = 7, KBulkLast = 8;
         const double HousekeepingSeconds = 2, PingSeconds = 1, ConnectTimeoutSeconds = 30;
         /// <summary>Long, because a player sitting in a loading screen sends nothing for a while.</summary>
@@ -97,6 +98,7 @@ namespace KingmakerCoop.Net
             public double BulkSentAt;                                         // when a bulk piece last went to Steam
             public long BulkInSteam;                                          // #332: bulk payload handed to Steam and maybe still in its queue
             public long HandedSinceBulk;                                      // #332: packet bytes handed to Steam after the last bulk piece
+            public double TrimSaidAt = -1000;                                 // C10: when the "far behind" line was last written for this peer
             public MemoryStream Partial, BulkPartial;
         }
 
@@ -458,7 +460,7 @@ namespace KingmakerCoop.Net
         void Receive(ulong from, byte[] packet, double now)
         {
             byte kind = packet[0];
-            uint run = BitConverter.ToUInt32(packet, 1);
+            uint run = (uint)(packet[1] | (packet[2] << 8) | (packet[3] << 16) | (packet[4] << 24));   // little endian, as Frame writes it
             Peer peer;
             _peers.TryGetValue(from, out peer);
 
@@ -509,29 +511,34 @@ namespace KingmakerCoop.Net
                     if (peer.Partial == null) peer.Partial = new MemoryStream();
                     peer.Partial.Write(packet, 5, packet.Length - 5);
                     if (peer.Partial.Length > Protocol.MaxMessageBytes) { Drop(peer, true); return; }
-                    if (kind == KLast)
-                    {
-                        byte[] whole = peer.Partial.ToArray();
-                        peer.Partial = null;
-                        Deliver(peer, whole, 0, whole.Length);
-                    }
+                    if (kind == KLast) peer.Partial = DeliverWhole(peer, peer.Partial);
                     break;
                 case KBulkPart:
                 case KBulkLast:
-                    if (peer.BulkPartial == null) peer.BulkPartial = new MemoryStream();
+                    if (peer.BulkPartial == null) peer.BulkPartial = new MemoryStream(ReceiveKeepBytes);   // a save piece (256 KB + 5) fits without growing
                     peer.BulkPartial.Write(packet, 5, packet.Length - 5);
                     if (peer.BulkPartial.Length > Protocol.MaxMessageBytes) { Drop(peer, true); return; }
-                    if (kind == KBulkLast)
-                    {
-                        byte[] whole = peer.BulkPartial.ToArray();
-                        peer.BulkPartial = null;
-                        Deliver(peer, whole, 0, whole.Length);
-                    }
+                    if (kind == KBulkLast) peer.BulkPartial = DeliverWhole(peer, peer.BulkPartial);
                     break;
                 case KBye:
                     Drop(peer, true);
                     break;
             }
+        }
+
+        /// <summary>Audit P4: a peer's reassembly stream is kept between messages up to this capacity (one save piece and
+        /// change); a bigger one is let go after its message.</summary>
+        public const int ReceiveKeepBytes = BulkPieceBytes * 8 + 1024;
+
+        /// <summary>Audit P4: hands the reassembled message over straight from the stream's buffer (Deliver makes the one
+        /// copy the session keeps; no ToArray), then returns the stream emptied for the next message, or null when it grew
+        /// past ReceiveKeepBytes.</summary>
+        MemoryStream DeliverWhole(Peer peer, MemoryStream whole)
+        {
+            Deliver(peer, whole.GetBuffer(), 0, (int)whole.Length);
+            if (whole.Capacity > ReceiveKeepBytes) return null;
+            whole.SetLength(0);
+            return whole;
         }
 
         void Deliver(Peer peer, byte[] buffer, int offset, int length)
@@ -564,7 +571,7 @@ namespace KingmakerCoop.Net
         {
             var packet = new byte[length + 5];
             packet[0] = kind;
-            Buffer.BlockCopy(BitConverter.GetBytes(run), 0, packet, 1, 4);
+            packet[1] = (byte)run; packet[2] = (byte)(run >> 8); packet[3] = (byte)(run >> 16); packet[4] = (byte)(run >> 24);   // audit P4: little endian as BitConverter wrote it on every platform the game runs, no 4-byte array per packet
             if (length > 0) Buffer.BlockCopy(payload, offset, packet, 5, length);
             return packet;
         }
@@ -590,12 +597,12 @@ namespace KingmakerCoop.Net
                     byte[] packet = Frame(last ? KLast : KPart, p.Run, payload, offset, n);
                     p.Outbox.Enqueue(packet); p.OutboxBytes += packet.Length;
                 }
-            if (p.OutboxBytes > OutboxTrimBytes) TrimOutbox(p);
+            if (p.OutboxBytes + InSteam(p) > OutboxTrimBytes) TrimOutbox(p);
         }
 
         /// <summary>
-        /// #258: the peer's priority queue is too long (Steam keeps refusing: a link far slower than what is sent). Queued
-        /// snapshots go first, all but the newest (the client applies only the newest anyway). If the rest is still
+        /// #258: the peer's priority backlog is too long (here and, C10, in Steam's own queue: a link far slower than what
+        /// is sent). Snapshots queued here go first, all but the newest (the client applies only the newest anyway). If the rest is still
         /// above OutboxCloseBytes, the peer is dropped (its copy reconnects and gets a save) instead of the host's memory
         /// growing by the excess every second.
         /// </summary>
@@ -617,16 +624,18 @@ namespace KingmakerCoop.Net
                 SnapshotsDropped += dropped;
             }
             double now = Now;
-            if (p.OutboxBytes > OutboxCloseBytes)
+            long inSteam = InSteam(p);
+            string figure = ((p.OutboxBytes + inSteam) / 1024) + " KB waiting (" + (p.OutboxBytes / 1024) + " KB that Steam has not taken, " + (inSteam / 1024) + " KB in Steam's queue";
+            if (p.OutboxBytes + inSteam > OutboxCloseBytes)
             {
-                Note("Co-op: connection " + p.Conn + " has " + (p.OutboxBytes / 1024) + " KB waiting that Steam will not take (limit " + (OutboxCloseBytes / 1024) + " KB); the connection is closed, the player's copy reconnects");
+                Note("Co-op: connection " + p.Conn + " has " + figure + ", limit " + (OutboxCloseBytes / 1024) + " KB); the connection is closed, the player's copy reconnects");
                 Disconnect(p.Conn);
                 return;
             }
-            if (dropped > 0 && now - _trimSaidAt >= 10)
+            if (now - p.TrimSaidAt >= 10)
             {
-                _trimSaidAt = now;
-                Note("Co-op: connection " + p.Conn + " is far behind (" + (p.OutboxBytes / 1024) + " KB waiting that Steam has not taken, limit " + (OutboxTrimBytes / 1024) + " KB); " + dropped + " queued snapshots thrown away (" + SnapshotsDropped + " in all)");
+                p.TrimSaidAt = now;
+                Note("Co-op: connection " + p.Conn + " is far behind: " + figure + ", limit " + (OutboxTrimBytes / 1024) + " KB); " + dropped + " queued snapshots thrown away (" + SnapshotsDropped + " in all)");
             }
         }
 
@@ -642,11 +651,17 @@ namespace KingmakerCoop.Net
         {
             Peer p;
             if (!_byConn.TryGetValue(connId, out p)) return -1;
+            return p.OutboxBytes + InSteam(p);
+        }
+
+        /// <summary>Priority bytes Steam holds for the peer (0 when it cannot say), less what bulk may have been handed to it lately.</summary>
+        long InSteam(Peer p)
+        {
             var info = _steam as IP2PQueueInfo;
             int queued = info != null ? info.BytesQueuedForSend(p.Id) : -1;
             long inSteam = Math.Max(0, queued);
             if (p.BulkOutbox.Count > 0 || (p.BulkSentAt > 0 && Now - p.BulkSentAt < 5)) inSteam = Math.Max(0, inSteam - BulkInSteamBytes - BulkPieceBytes);
-            return p.OutboxBytes + inSteam;
+            return inSteam;
         }
 
         public void SendBulk(int connId, byte[] payload)

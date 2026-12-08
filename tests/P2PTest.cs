@@ -1002,6 +1002,14 @@ class FifoFakeSteam : QueuedFakeSteam, IP2PBackend, IP2PQueueInfo
     public new int BytesQueuedForSend(ulong to) { return (int)Math.Min(Window, _handed); }
 }
 
+/// <summary>C10: a fake Steam that takes every send and says how much it holds for each peer.</summary>
+class PerPeerQueuedFakeSteam : FakeSteam, IP2PQueueInfo
+{
+    public Dictionary<ulong, int> QueuedFor = new Dictionary<ulong, int>();
+    public PerPeerQueuedFakeSteam(FakeSteamHub hub, ulong id) : base(hub, id) { }
+    public int BytesQueuedForSend(ulong to) { int n; return QueuedFor.TryGetValue(to, out n) ? n : 0; }
+}
+
 /// <summary>#258: a fake Steam that can refuse every send for now (as Steam does when too much is queued for a peer).</summary>
 class RefusingFakeSteam : QueuedFakeSteam, IP2PBackend
 {
@@ -1053,7 +1061,9 @@ static class LanesTest
         SaveUnderBandwidth(12120);
         SteamChecks();
         SteamOutboxCap();
+        SteamQueueCap();     // C10 (docs/risks/n-player-edge-cases.md)
         SteamFlush();   // audit P2
+        SteamReassembly();   // audit P4
         SteamNeverEmpty();   // #68 candidate 2
         SteamBulkUnsent();   // #332
         LoadPause(12125);
@@ -1190,11 +1200,6 @@ static class LanesTest
         Check(Session.TransferRate(2 * 1024 * 1024, 2) == "1024 KB/s" && Session.TransferRate(5, 0) == "at once" && Session.Secs(1.26) == "1.3" && Session.Secs(-1) == "0.0", "#259: rate and seconds are written the same on every machine");
     }
 
-    /// <summary>
-    /// #258: the Steam transport's priority queue has a cap. While Steam refuses everything, queued snapshots beyond the
-    /// newest are thrown away once it holds more than OutboxTrimBytes (other messages stay, in order); still more than
-    /// OutboxCloseBytes and the connection is closed. Each with a log line (a Note event). Steam's own queue counts too.
-    /// </summary>
     /// <summary>Audit P2: FlushPriority hands priority packets sent after Poll to Steam at once, in order behind the
     /// ones Steam refused earlier, and leaves bulk pieces to Poll.</summary>
     static void SteamFlush()
@@ -1241,6 +1246,49 @@ static class LanesTest
         waiting.Dispose(); ct.Dispose();
     }
 
+    /// <summary>Audit P4: the joined side keeps one reassembly stream per lane between messages; each message still
+    /// arrives whole and on its own (no bytes of the one before), also after one that grew the stream past the keep size.</summary>
+    static void SteamReassembly()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new FakeSteam(hub, 321); var cs = new FakeSteam(hub, 322);
+        var ht = P2PTransport.Host(hs, "TestMod"); ht.Poll();
+        var ct = P2PTransport.Join(cs, ht.LobbyId, "TestMod");
+        hs.Accept(322);
+        int conn = -1; NetEvent e;
+        for (int i = 0; i < 20 && conn < 0; i++) { ct.Poll(); ht.Poll(); while (ht.TryDequeue(out e)) if (e.Kind == NetEventKind.Connected) conn = e.ConnId; }
+        for (int i = 0; i < 5; i++) { ct.Poll(); ht.Poll(); }
+        while (ct.TryDequeue(out e)) { }
+        Check(conn > 0, "Steam reassembly: a joiner is connected");
+        Func<byte, int, byte, byte[]> body = (type, size, fill) => { var b = new byte[size]; for (int i = 1; i < size; i++) b[i] = (byte)(fill + i); b[0] = type; return b; };
+        var sent = new List<byte[]>
+        {
+            body((byte)MsgType.SaveChunk, Protocol.SaveChunkBytes + 5, 1),                       // a whole save piece in bulk pieces
+            body((byte)MsgType.SaveChunk, 40 * 1024, 7),                                          // a shorter one after it
+            body((byte)MsgType.SaveChunk, P2PTransport.ReceiveKeepBytes + 100 * 1024, 9),       // grows the stream past the keep size
+            body((byte)MsgType.SaveChunk, 50 * 1024, 3),
+        };
+        foreach (byte[] b in sent) ht.SendBulk(conn, b);
+        var bigPriority = body((byte)MsgType.Game, P2PTransport.PieceBytes * 2 + 17, 5);
+        var smallPriority = body((byte)MsgType.Game, 300, 11);
+        ht.Send(conn, bigPriority); ht.Send(conn, smallPriority);
+        var got = new List<byte[]>();
+        for (int i = 0; i < 400 && got.Count < 6; i++) { ht.Poll(); ct.Poll(); while (ct.TryDequeue(out e)) if (e.Kind == NetEventKind.Data) got.Add(e.Data); }
+        var bulkGot = got.Where(g => g[0] == (byte)MsgType.SaveChunk).ToList();
+        var prioGot = got.Where(g => g[0] == (byte)MsgType.Game).ToList();
+        bool bulkSame = bulkGot.Count == sent.Count && Enumerable.Range(0, sent.Count).All(i => bulkGot[i].SequenceEqual(sent[i]));
+        bool prioSame = prioGot.Count == 2 && prioGot[0].SequenceEqual(bigPriority) && prioGot[1].SequenceEqual(smallPriority);
+        Check(bulkSame, "Steam reassembly: four bulk messages of different sizes arrive whole, in order, each exactly as sent (" + string.Join(",", bulkGot.Select(g => g.Length.ToString()).ToArray()) + ")");
+        Check(prioSame, "Steam reassembly: a split priority message and the one after it arrive exactly as sent (" + string.Join(",", prioGot.Select(g => g.Length.ToString()).ToArray()) + ")");
+        Check(got.Count == 6 && !ReferenceEquals(bulkGot[0], bulkGot.Count > 1 ? bulkGot[1] : null), "Steam reassembly: every message is its own array");
+        ht.Dispose(); ct.Dispose();
+    }
+
+    /// <summary>
+    /// #258: the Steam transport's priority queue has a cap. While Steam refuses everything, queued snapshots beyond the
+    /// newest are thrown away once it holds more than OutboxTrimBytes (other messages stay, in order); still more than
+    /// OutboxCloseBytes and the connection is closed. Each with a log line (a Note event). Steam's own queue counts too.
+    /// </summary>
     static void SteamOutboxCap()
     {
         var hub = new FakeSteamHub();
@@ -1280,6 +1328,44 @@ static class LanesTest
         while (ht.TryDequeue(out e)) { if (e.Kind == NetEventKind.Disconnected && e.ConnId == conn) closed = true; if (e.Kind == NetEventKind.Note) notes.Add(e.Text); }
         Check(closed && ht.PriorityBytesWaiting(conn) == -1 && notes.Any(n => n.Contains("closed")), "past the close mark with nothing left to throw away, the connection is closed with a log line (" + (notes.Count > 0 ? notes.Last() : "none") + ")");
         ht.Dispose(); ct.Dispose();
+    }
+
+    /// <summary>
+    /// C10: Steam takes every send but holds it (a slow but alive peer): the trim and close marks count Steam's queue
+    /// for the peer too, not only what Steam refused. Past the trim mark a line names the peer and both figures; past
+    /// the close mark the connection is closed, since what Steam holds cannot be taken back. Each peer on its own.
+    /// </summary>
+    static void SteamQueueCap()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new PerPeerQueuedFakeSteam(hub, 311); var cs = new FakeSteam(hub, 312); var ds = new FakeSteam(hub, 313);
+        var ht = P2PTransport.Host(hs, "TestMod"); ht.Poll();
+        var ct = P2PTransport.Join(cs, ht.LobbyId, "TestMod");
+        var dt = P2PTransport.Join(ds, ht.LobbyId, "TestMod");
+        hs.Accept(312); hs.Accept(313);
+        var conns = new Dictionary<int, bool>(); NetEvent e;
+        for (int i = 0; i < 30 && conns.Count < 2; i++) { ct.Poll(); dt.Poll(); ht.Poll(); while (ht.TryDequeue(out e)) if (e.Kind == NetEventKind.Connected) conns[e.ConnId] = true; }
+        for (int i = 0; i < 5; i++) { ct.Poll(); dt.Poll(); ht.Poll(); }
+        while (ct.TryDequeue(out e)) { } while (dt.TryDequeue(out e)) { } while (ht.TryDequeue(out e)) { }
+        Check(conns.Count == 2, "Steam queue: two joiners are connected (" + conns.Count + ")");
+        if (conns.Count < 2) { ht.Dispose(); ct.Dispose(); dt.Dispose(); return; }
+        int slow = conns.Keys.Min(), fast = conns.Keys.Max();
+        ht.OutboxTrimBytes = 100 * 1024; ht.OutboxCloseBytes = 400 * 1024;
+        // which Steam user the slow connection is: the one whose queue moves its PriorityBytesWaiting
+        hs.QueuedFor[312] = 7; ulong slowId = ht.PriorityBytesWaiting(slow) == 7 ? 312UL : 313UL; hs.QueuedFor[312] = 0;
+        byte[] order = new byte[1024]; order[0] = (byte)MsgType.Game;
+        var notes = new List<string>(); bool closedSlow = false, closedFast = false;
+        Action drain = () => { while (ht.TryDequeue(out e)) { if (e.Kind == NetEventKind.Note) notes.Add(e.Text); if (e.Kind == NetEventKind.Disconnected) { if (e.ConnId == slow) closedSlow = true; if (e.ConnId == fast) closedFast = true; } } };
+        hs.QueuedFor[slowId] = 150 * 1024;   // Steam took it all and holds 150 KB for the slow peer
+        ht.Send(slow, order); ht.Send(fast, order); ht.Poll(); drain();
+        Check(!closedSlow && !closedFast && notes.Count == 1 && notes[0].Contains("connection " + slow + " ") && notes[0].Contains("150 KB in Steam's queue"),
+            "Steam queue: past the trim mark with nothing refused, a line names the slow peer and Steam's figure; nobody is closed (" + string.Join(" | ", notes.ToArray()) + ")");
+        hs.QueuedFor[slowId] = 500 * 1024;   // still growing: past the close mark
+        notes.Clear();
+        ht.Send(slow, order); ht.Send(fast, order); ht.Poll(); drain();
+        Check(closedSlow && !closedFast && ht.PriorityBytesWaiting(slow) == -1 && ht.PriorityBytesWaiting(fast) >= 0 && notes.Any(n => n.Contains("closed") && n.Contains("500 KB in Steam's queue")),
+            "Steam queue: past the close mark in Steam's own queue the slow peer's connection is closed with a line; the other peer stays (" + string.Join(" | ", notes.ToArray()) + ")");
+        ht.Dispose(); ct.Dispose(); dt.Dispose();
     }
 
     /// <summary>The Steam transport's bulk pieces: priority first, paced by what Steam holds.</summary>

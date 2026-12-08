@@ -515,6 +515,27 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `SceneManager.GetSceneByName(SceneName).isLoaded` tells which extra scenes a copy really has (scenes-print relies on it).
   Still unknown: whether a copy without a DLC can load that DLC's scenes at all (the switch avoids needing to).
 
+## Observed in the game on 2026-12-08 and learned from the IL: joined copies left behind after a time skip (thread "catch up after time skips")
+
+- Observed (PC, PR 712 run, artisan-tier, host and joined copy logs): the arrival save on the world map is made in the
+  loading screen, and the save kept ready recorded story.map as "" or "travelling" (not comparable), so a location
+  revealed on arrival on the host made the joined copy ask three times and get the same out-of-date save each time
+  ("sending the one kept ready ... story unchanged since"), then stop ("Still out of step after 3 reloads"). The host
+  then skipped 30 kingdom days (game hours 12 vs 732, kingdom turn 0 vs 4, quests 12 vs 19) and no reload came: the
+  stop held until a clean check. Fixed by switches rearm, readyonce, mapcatch (src/Rearm.cs, src/Mapkey.cs); not
+  rerun in the game yet.
+- IL (2.1.7b, read with monodis): LocationData.IsRevealed is an auto-property with a private setter and
+  [JsonProperty] (saved); LocationData.Reveal() returns at once when IsRevealed is true, else sets it, raises
+  ILocationHandler.OnLocationRevealed and runs each LocationRevealedTrigger.OnReveal action list (story actions).
+  GlobalMapRules.RevealLocation(GlobalMapLocation, bool raiseEvent) returns for LocationType 4, calls Reveal(), then
+  draws the location. IsClosed, EdgesOpened, IsExplored, IsSeen are public serialized fields. GlobalMapState.
+  GetLocationData(BlueprintLocation) adds an entry when there is none. So a joined copy sets IsRevealed through the
+  setter first and then calls RevealLocation only to draw: no reveal actions run twice.
+- Not compared after a skip, and left to the host's save: the
+  random encounter manager (Player.REManager), camping state, companion stories (Player.CompanionStories), shared
+  vendor tables (restock), visited-area data, and LocationData.IsExplored/IsSeen/LastVisited (a skip of more than 3 hours loads the host's save, and rearm keeps that working after a stop). A skip of up to 3 hours
+  is moved in place (AdvanceGameTime), so the joined copy's own clock runs those.
+
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
   often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was

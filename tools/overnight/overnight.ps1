@@ -22,6 +22,7 @@ $stamp = Get-Date -Format "yyyy-MM-dd"
 $root = Join-Path $cfg.repo "local\overnight"
 $out = Join-Path $root $stamp
 $work = Join-Path $root "main-checkout"
+$py = if ($cfg.python) { $cfg.python } else { "python" }   # python3 is the Store stub on Windows
 $script:started = @()
 $script:notes = New-Object System.Collections.ArrayList
 $script:red = New-Object System.Collections.ArrayList
@@ -31,11 +32,16 @@ function Log($m) { $l = "{0} {1}" -f (Get-Date -Format "HH:mm:ss"), $m; Write-Ho
 function Red($m) { [void]$script:red.Add($m); Log "RED: $m" }
 function Bash($cmd, $logName) {
   # Runs a command line in Git Bash inside the worktree with Mono on PATH; returns the exit code; output to a log file.
-  $mono = ($cfg.monoBin -replace '\\', '/') -replace '^([A-Za-z]):', '/$1'
-  $w = ($work -replace '\\', '/') -replace '^([A-Za-z]):', '/$1'
-  $full = "export PATH=`"$mono`":`$PATH; cd `"$w`"; $cmd"
+  # The command goes through a .sh file: Windows PowerShell 5.1 drops the double quotes of a native argument.
+  # Windows PowerShell 5.1 has no scriptblock form of -replace, so the drive letter is handled by hand.
+  function ToBashPath($p) { $p = $p -replace '\\', '/'; if ($p -match '^[A-Za-z]:') { $p = '/' + $p.Substring(0, 1).ToLower() + $p.Substring(2) }; return $p }
+  $mono = ToBashPath $cfg.monoBin
+  $w = ToBashPath $work
+  $sh = Join-Path $out "step.sh"
+  $body = "export COOP_PYTHON=$py`nexport PATH=`"$mono`":`"`$PATH`"`ncd `"$w`"`n$cmd`n"
+  [IO.File]::WriteAllText($sh, $body, (New-Object Text.UTF8Encoding($false)))
   $lf = Join-Path $out $logName
-  & $cfg.bash -lc $full *> $lf
+  & $cfg.bash ($sh -replace '\\', '/') *> $lf
   return $LASTEXITCODE
 }
 function FreeGB { [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1) }
@@ -78,10 +84,17 @@ if ($DryRun) { if ($problems) { $problems | ForEach-Object { Write-Host $_ }; ex
 
 New-Item -ItemType Directory -Force $out | Out-Null
 if ($problems) { $problems | ForEach-Object { Red $_ }; Write-Summary "RED"; exit 1 }
+# Wait for a running game (a soak or a hand-started test) instead of disturbing it; give up after waitBusyMinutes.
+$waitMin = if ($null -ne $cfg.waitBusyMinutes) { $cfg.waitBusyMinutes } else { 180 }
 $busy = Get-Process -Name $cfg.gameProcessName -ErrorAction SilentlyContinue
 if ($busy -and -not $Force -and -not $NoGame) {
-  [void]$script:notes.Add("A game process was already running ($($busy.Count)); this night's run was skipped so a running soak is not disturbed.")
-  Write-Summary "SKIPPED"; exit 0
+  $until = (Get-Date).AddMinutes($waitMin)
+  while ($busy -and (Get-Date) -lt $until) { Start-Sleep -Seconds 60; $busy = Get-Process -Name $cfg.gameProcessName -ErrorAction SilentlyContinue }
+  if ($busy) {
+    [void]$script:notes.Add("A game process was still running after $waitMin min; this night's run was skipped so it is not disturbed.")
+    Write-Summary "SKIPPED"; exit 0
+  }
+  Log "game process gone, starting"
 }
 
 try {
@@ -89,7 +102,7 @@ try {
   Log "fetch main"
   & git -C $cfg.repo fetch origin main 2>&1 | Out-Null
   if (-not (Test-Path $work)) { & git -C $cfg.repo worktree add --detach $work origin/main 2>&1 | Out-Null }
-  else { & git -C $work checkout --detach origin/main 2>&1 | Out-Null }
+  else { & git -C $work checkout -qf --detach origin/main 2>&1 | Out-Null }
   $sha = (& git -C $work rev-parse --short HEAD).Trim()
   $script:sections["Build"] = "main at $sha"
   $regen = if ($cfg.skipRegen) { "COOP_SKIP_REGEN=1 " } else { "" }
@@ -114,6 +127,17 @@ try {
   foreach ($c in $copies) {
     Copy-Item $dll (Join-Path $c.modDir "KingmakerCoop.dll") -Force
     Set-Content (Join-Path $c.modDir "autotest\enable.txt") "on" -ErrorAction SilentlyContinue
+  }
+  # Saves: each copy with a saveDir keeps only $cfg.keepSave there; the rest is moved to local\old-saves\night<date>\<copy>
+  # and the fixture saves from fixturesDir are copied in. Nothing is deleted.
+  if ($cfg.keepSave) {
+    foreach ($c in $copies) {
+      if (-not $c.saveDir -or -not (Test-Path $c.saveDir)) { continue }
+      $park = Join-Path $cfg.repo ("local\old-saves\night$stamp\" + $c.name)
+      New-Item -ItemType Directory -Force $park | Out-Null
+      Get-ChildItem $c.saveDir -File | Where-Object { $_.Name -ne $cfg.keepSave } | Move-Item -Destination $park -Force
+      if ($cfg.fixturesDir -and (Test-Path $cfg.fixturesDir)) { Copy-Item (Join-Path $cfg.fixturesDir "*") $c.saveDir -Force }
+    }
   }
   foreach ($c in $copies) {
     $p = Start-Process -FilePath $c.exe -WorkingDirectory (Split-Path $c.exe) -PassThru
@@ -152,7 +176,7 @@ try {
     $rep = Join-Path $out "soak-report.txt"
     $prev = Get-ChildItem $root -Recurse -Filter "result-soak-*.txt" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $copyTo } | Sort-Object LastWriteTime | Select-Object -Last 1
     $prevArg = if ($prev) { "`"$($prev.FullName -replace '\\','/')`"" } else { "" }
-    $code = Bash "python3 tools/soak-report.py $prevArg `"$($copyTo -replace '\\','/')`"" "soak-report.txt"
+    $code = Bash "$py tools/soak-report.py $prevArg `"$($copyTo -replace '\\','/')`"" "soak-report.txt"
     $script:sections["Soak"] = (Tail $rep 60)
     if ($code -ne 0) { Red "soak has RED FLAGS (see report)" }
   }

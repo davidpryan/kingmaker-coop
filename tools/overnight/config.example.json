@@ -6,10 +6,14 @@
   "managed": "D:\\kc\\copy-a\\Kingmaker_Data\\Managed",
   "harmony": "D:\\kc\\UnityModManager\\0Harmony12.dll",
   "umm": "D:\\kc\\UnityModManager\\UnityModManager.dll",
+  "python": "python",
+  "waitBusyMinutes": 180,
+  "keepSave": "Manual_11_Coop_sync_party.zks",
+  "fixturesDir": "D:\\kingmaker-coop\\local\\fixtures\\built",
   "skipRegen": true,
   "tableDir": "D:\\kc\\table-a\\autotest",
   "copies": [
-    { "name": "host", "modDir": "D:\\kc\\copy-a\\Mods\\KingmakerCoop", "exe": "D:\\kc\\copy-a\\Kingmaker.exe" },
+    { "name": "host", "modDir": "D:\\kc\\copy-a\\Mods\\KingmakerCoop", "saveDir": "D:\\kc\\copy-a\\KcSaves-1", "exe": "D:\\kc\\copy-a\\Kingmaker.exe" },
     { "name": "c1",   "modDir": "D:\\kc\\copy-b\\Mods\\KingmakerCoop", "exe": "D:\\kc\\copy-b\\Kingmaker.exe" },
     { "name": "c2",   "modDir": "D:\\kc\\copy-c\\Mods\\KingmakerCoop", "exe": "D:\\kc\\copy-c\\Kingmaker.exe" },
     { "name": "c3",   "modDir": "D:\\kc\\copy-d\\Mods\\KingmakerCoop", "exe": "D:\\kc\\copy-d\\Kingmaker.exe" }
