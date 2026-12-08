@@ -1,0 +1,59 @@
+# Scenario: n-dialog - tables of 3 copies (docs/design/N-PLAYER.md section 5.1, the owner's decision D1, switch
+#   "dlgspeaker"): the player who starts a conversation picks the answers and the others suggest.
+# players: 3
+# features: dlgspeaker, dlgcross, summonids
+# Needs: a table of 3 copies (autotest/table.txt "size 3"); the spawn-first line of spawn-dialog (a plain click
+#   conversation on a spawned merchant, so no story effect; its "skip: ..." answers skip the rest).
+# Passing: every step PASS. C1's character walks up and talks, so C1 is the speaker ("dlgspeaker expect me" on C1,
+#   "other" on the host and C2). C2's answer is not run: the host counts a suggestion and C1 hears "... suggests".
+#   C1's own answer runs (the cue moves on every copy). C1 hands the conversation to C2, who then answers; the host
+#   ends it. If C1's walk does not open the conversation within 15 s, "H dialog-state" says so and the rest FAILs:
+#   record it (the talk order relayed to the host is CommandKind.InteractUnit). Nothing here ran in the game yet.
+H feature dlgspeaker on
+H pick p1 1
+H pick p2 2
+H assign {p1} C1
+H assign {p2} C2
+wait 3
+H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near {p1} dist 5 neutral
+wait 4
+H need talker 200
+C1 talk {p1}
+wait 15
+H dialog-state
+H dlgspeaker expect other
+C1 dlgspeaker expect me
+C2 dlgspeaker expect other
+C2 answer 0 if-open
+wait 4
+H dlgspeaker suggested 1
+C1 dlgspeaker suggested 1
+H dialog-state
+C1 dialog-state
+expect-same cue
+C1 answer 0 if-open
+wait 4
+H dialog-state
+C2 dialog-state
+expect-same cue
+C1 dlgspeaker hand {c2}
+wait 3
+C2 dlgspeaker expect me
+C1 dlgspeaker expect other
+C2 answer 0 if-open
+wait 4
+H dialog-state
+C1 dialog-state
+expect-same cue
+H end-dialog
+wait 3
+expect-instep 30
+always H end-dialog
+always H close-trade
+always C* close-trade
+always wait 2
+always retry 10 H mode-check
+always retry 10 C* mode-check
+always H assign {p1} {p1.owner}
+always H assign {p2} {p2.owner}
+always H cleanup

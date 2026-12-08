@@ -1,0 +1,31 @@
+# Scenario: playreport - playtest problem reports (switch "playreport"): the host collects every copy's logs and
+#   state summary into one folder, logs/reports/report-<time>-<why>/ (or the folder named in report-folder.txt),
+#   with host.zip, player<id>.zip and README.txt.
+# features: playreport
+# Needs: any save; both copies joined and in step.
+# Passing: every step PASS. Each report-expect line names the copies that arrived (2: host.zip and player1.zip).
+#   Afterwards the folders are on the host's computer under Mods/KingmakerCoop/logs/reports (on the test PC the
+#   cloud can read them there); each zip has state.txt and about.txt first. A FAIL with "no answer" means the joined
+#   copy runs an older build.
+expect-instep 30
+H report-reset
+C report-reset
+# The host's button.
+H report button scenario playreport host
+wait 15
+H report-expect 2 button
+# The joined player's button: it asks the host, which collects from everyone.
+C report button scenario playreport client
+wait 15
+C report-state
+H report-expect 2 button
+# A difference report on the host makes a desync report by itself.
+H recover-report
+wait 15
+H report-expect 2 desync
+# The joined copy's difference report reaches the host and counts the same way (the gap is reset first).
+H report-reset
+C recover-report
+wait 15
+H report-expect 2 desync
+H report-state

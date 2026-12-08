@@ -27,6 +27,14 @@ namespace KingmakerCoop
     //                                        ask the game); any copy
     //   fixture-state                        chapter, clock day, kingdom day, counts of flags and quests by state: the line to
     //                                        compare a synthetic fixture with a real save of the same point; any copy
+    //   fixture-preset <preset>              host: a NEW GAME from one of the game's own start presets (BlueprintAreaPreset; 535 in
+    //                                        2.1.7b, the developers' "start here" states): Game.LoadNewGame(preset, null), whose
+    //                                        SetupState gives the party, XP, flags, quest objectives, seen cues and answers, the
+    //                                        kingdom (stats, regions, history, events, day) and the area. It does NOT set the chapter
+    //                                        or the clock: follow with fixture-set chapter. Wait for the load (retry ... H fixture-check)
+    //   fixture-check <what> <value> ...     any copy: "ok:" when the loaded game is the point a fixture claims (chapter, area, dlc
+    //                                        campaign, kingdom, kingdom day, party, quests, objectives, flags; src/Fixturecheck.cs)
+    // An objective is named Quest/Objective when several quests use its name (Fixtureedit.ResolveObjective).
     // A flag, objective or area name may be a part of the name when exactly one name holds it (Fixtureedit.Resolve).
     // These are the game's own calls, not scripted outcomes: no area script, cutscene or dialog runs for an edit, so a
     // fixture made this way is state-only (docs/fixtures/BUILDING.md says what that means for each use).
@@ -43,6 +51,8 @@ namespace KingmakerCoop
         {
             if (w[0] == "fixture-find") return BotFixtureFind(w);
             if (w[0] == "fixture-state") return BotFixtureStateLine();
+            if (w[0] == "fixture-check") return BotFixtureCheck(w);
+            if (w[0] == "fixture-preset") return BotFixturePreset(w, session);
             if (w[0] != "fixture-set") return null;
             var inv = CultureInfo.InvariantCulture;
             string err;
@@ -50,6 +60,8 @@ namespace KingmakerCoop
             if (edit == null) return "fail: " + err;
             if (session.Mode != SessionMode.Host) return "fail: only the host edits the state (its game is the one the fixture is made from)";
             if (_botgiveBackupName == null) return "fail: " + w[1] + " changes the story for good; first `H backup-save <name>` in this run and wait for it";
+            string busy = FixtureSaveBusy();
+            if (busy != null) return "fail: " + busy;
             if (LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
             var game = Game.Instance;
             var player = game.Player;
@@ -98,7 +110,7 @@ namespace KingmakerCoop
                 }
                 case Fixtureedit.Kind.Objective:
                 {
-                    string name = Fixtureedit.Resolve(FixtureBlueprints.Names("objective"), edit.Name, out err);
+                    string name = Fixtureedit.ResolveObjective(FixtureBlueprints.Names("objective"), edit.Name, out err);
                     if (name == null) return "fail: objective: " + err;
                     var bp = FixtureBlueprints.Objective(name);
                     var book = player.QuestBook;
@@ -132,13 +144,134 @@ namespace KingmakerCoop
                 switch (kind)
                 {
                     case "flag": return ResourcesLibrary.GetBlueprints<BlueprintUnlockableFlag>().Where(b => b != null).Select(b => b.name).ToList();
-                    case "objective": return ResourcesLibrary.GetBlueprints<BlueprintQuestObjective>().Where(b => b != null).Select(b => b.name).ToList();
+                    // "Quest/Objective": objective names repeat across quests (Objective_0001 is in many)
+                    case "objective": return ResourcesLibrary.GetBlueprints<BlueprintQuestObjective>().Where(b => b != null).Select(b => Key(b)).ToList();
                     case "quest": return ResourcesLibrary.GetBlueprints<BlueprintQuest>().Where(b => b != null).Select(b => b.name).ToList();
+                    case "preset": return ResourcesLibrary.GetBlueprints<BlueprintAreaPreset>().Where(b => b != null).Select(b => b.name).ToList();
                     default: return ResourcesLibrary.GetBlueprints<BlueprintArea>().Where(b => b != null).Select(b => b.name).ToList();
                 }
             }
             public static BlueprintUnlockableFlag Flag(string name) { return ResourcesLibrary.GetBlueprints<BlueprintUnlockableFlag>().First(b => b != null && b.name == name); }
-            public static BlueprintQuestObjective Objective(string name) { return ResourcesLibrary.GetBlueprints<BlueprintQuestObjective>().First(b => b != null && b.name == name); }
+            static string Key(BlueprintQuestObjective b) { return (b.Quest != null ? b.Quest.name : "") + "/" + b.name; }
+            /// <summary>The objective of a "Quest/Objective" key (Fixtureedit.ResolveObjective's answer).</summary>
+            public static BlueprintQuestObjective Objective(string key) { return ResourcesLibrary.GetBlueprints<BlueprintQuestObjective>().First(b => b != null && Key(b) == key); }
+            public static BlueprintQuest Quest(string name) { return ResourcesLibrary.GetBlueprints<BlueprintQuest>().First(b => b != null && b.name == name); }
+            public static BlueprintAreaPreset Preset(string name) { return ResourcesLibrary.GetBlueprints<BlueprintAreaPreset>().First(b => b != null && b.name == name); }
+
+            /// <summary>Starts a new game from the preset as the main menu's new game does, minus character creation: no new-game unit,
+            /// so LoadNewGame takes the preset's PlayerCharacter or BlueprintRoot.DefaultPlayerCharacter [IL, Game.LoadNewGame].</summary>
+            public static void LoadPreset(BlueprintAreaPreset preset)
+            {
+                Game.NewGameUnit = null;
+                Game.NewGamePreset = preset;
+                Game.Instance.LoadNewGame(preset, null);
+            }
+
+            /// <summary>Whether this copy has the preset's DLC campaign (DlcRoot.DlcData.Enabled, as the Load menu asks).</summary>
+            public static bool DlcOn(BlueprintAreaPreset preset)
+            {
+                if (preset.DlcCampaign == Kingmaker.Blueprints.Root.DlcType.None) return true;
+                var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance != null ? Kingmaker.Blueprints.Root.BlueprintRoot.Instance.DlcSettings : null;
+                var data = root != null ? root.Get(preset.DlcCampaign) : null;
+                return data != null && data.Enabled;
+            }
+
+            /// <summary>The facts fixture-check compares, read only for the names it asks about.</summary>
+            public static Fixturecheck.Facts Read(List<Fixturecheck.Expect> expects)
+            {
+                var f = new Fixturecheck.Facts();
+                var game = Game.Instance;
+                var player = game.Player;
+                f.Chapter = player.Chapter;
+                f.Area = game.CurrentlyLoadedArea != null ? game.CurrentlyLoadedArea.name : "";
+                f.Dlc = player.StartPreset != null ? player.StartPreset.DlcCampaign.ToString() : "None";
+                var k = player.Kingdom;
+                f.Kingdom = k != null && Kingmaker.Kingdom.KingdomState.Founded;
+                f.KingdomDay = f.Kingdom ? k.CurrentDay : 0;
+                foreach (var u in player.Party) if (u != null) f.Party.Add(u.Blueprint != null ? u.Blueprint.name : (u.CharacterName ?? "?"));
+                string err;
+                var questNames = Fixturecheck.NamesOf(expects, Fixturecheck.What.Quest).ToList();
+                if (questNames.Count > 0)
+                {
+                    var all = Names("quest");
+                    foreach (var want in questNames)
+                    {
+                        string name = Fixtureedit.Resolve(all, want, out err);
+                        if (name == null) { f.Unread[want] = err; continue; }
+                        var bp = Quest(name);
+                        var q = player.QuestBook.Quests.FirstOrDefault(x => x != null && x.Blueprint == bp);
+                        f.Quests[want] = q == null ? "none" : q.State.ToString().ToLowerInvariant();
+                    }
+                }
+                var objNames = Fixturecheck.NamesOf(expects, Fixturecheck.What.Objective).ToList();
+                if (objNames.Count > 0)
+                {
+                    var all = Names("objective");
+                    foreach (var want in objNames)
+                    {
+                        string key = Fixtureedit.ResolveObjective(all, want, out err);
+                        if (key == null) { f.Unread[want] = err; continue; }
+                        f.Objectives[want] = player.QuestBook.GetObjectiveState(Objective(key)).ToString().ToLowerInvariant();
+                    }
+                }
+                var flagNames = Fixturecheck.NamesOf(expects, Fixturecheck.What.Flag).ToList();
+                if (flagNames.Count > 0)
+                {
+                    var all = Names("flag");
+                    foreach (var want in flagNames)
+                    {
+                        string name = Fixtureedit.Resolve(all, want, out err);
+                        if (name == null) { f.Unread[want] = err; continue; }
+                        var flag = Flag(name);
+                        f.Flags[want] = player.UnlockableFlags.IsUnlocked(flag) ? (int?)player.UnlockableFlags.GetFlagValue(flag) : null;
+                    }
+                }
+                return f;
+            }
+        }
+
+        /// <summary>Why the state may not change now: a backup, fixture or co-op save is still being written (review 2026-12-08:
+        /// an edit or a new game right after "backup-save" changed the state the backup was still writing). Null when free.</summary>
+        string FixtureSaveBusy()
+        {
+            if (_botgiveBackupWriting != null) return "the backup save '" + BotgiveBackupPrefix + _botgiveBackupWriting + "' is still being written; wait a few seconds";
+            if (_fixtureWriting != null) return "the fixture save '" + Fixture.SaveName(_fixtureWriting) + "' is still being written; wait a few seconds";
+            if (_saving || Game.Instance.SaveManager.CommitInProgress) return "a save is being written; wait a few seconds";
+            return null;
+        }
+
+        string BotFixtureCheck(string[] w)
+        {
+            string err;
+            var expects = Fixturecheck.Parse(w, out err);
+            if (expects == null) return "fail: " + err;
+            if (LoadingProcess.Instance.IsLoadingInProcess) return "wait: still loading";
+            if (Game.Instance.Player == null || Game.Instance.CurrentlyLoadedArea == null) return "wait: no game loaded";
+            return Fixturecheck.Answer(expects, FixtureBlueprints.Read(expects));
+        }
+
+        string BotFixturePreset(string[] w, Session session)
+        {
+            if (w.Length != 2 || !Fixtureedit.NameOk(w[1])) return "fail: fixture-preset <preset name or a unique part> (list them with fixture-find preset <part>)";
+            if (session.Mode != SessionMode.Host) return "fail: only the host starts a game from a preset (its game is the one the fixture is made from)";
+            // A new game replaces this copy's state for good: only on a test copy with its own save folder (savefolder.txt), as
+            // the other shortcuts that replace a game (save-load of another copy's save) require.
+            if (SaveFolderOverride == null) return "fail: only on a test copy (savefolder.txt): fixture-preset replaces the game";
+            if (_botgiveBackupName == null) return "fail: fixture-preset replaces the game; first `H backup-save <name>` in this run and wait for it";
+            string busy = FixtureSaveBusy();
+            if (busy != null) return "fail: " + busy;
+            if (LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
+            string err;
+            string name = Fixtureedit.Resolve(FixtureBlueprints.Names("preset"), w[1], out err);
+            if (name == null) return "fail: preset: " + err;
+            var preset = FixtureBlueprints.Preset(name);
+            string refuse = Fixtureedit.PresetRefusal(name, preset.DlcCampaign.ToString(), FixtureBlueprints.DlcOn(preset));
+            if (refuse != null) return "fail: " + refuse;
+            string area = preset.Area != null ? preset.Area.name : "?";
+            try { FixtureBlueprints.LoadPreset(preset); }
+            catch (Exception ex) { return "fail: LoadNewGame threw " + ex.GetType().Name + ": " + ex.Message + " (go back with `H backup-load " + _botgiveBackupName + "`)"; }
+            Log("Co-op: test bot: new game from preset " + name + " (area " + area + ", dlc " + preset.DlcCampaign + ")");
+            return "ok: new game from preset " + name + " (area " + area + ", dlc " + preset.DlcCampaign + "); wait for the load, then fixture-set chapter";
         }
 
         string BotFixtureStateLine()

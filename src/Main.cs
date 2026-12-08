@@ -309,6 +309,13 @@ namespace KingmakerCoop
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
+        static void InstallPartyselHooks(HarmonyInstance harmony)
+        {
+            // Risk S9 (switch "partysel"), checked in 2.1.7b: public override void ShowPartySelection.RunAction().
+            // False skips the story's party screen on a joined copy; the host only notes it.
+            Hook(harmony, "story party screen (a joined copy would pick its own party)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowPartySelection), "RunAction", new Type[0], "PartyselPrefix");
+        }
+
         static void InstallScenesetsHooks(HarmonyInstance harmony)
         {
             // Thread "scenesets" (src/Scenesets.cs), checked in the 2.1.7b IL: public bool BlueprintAreaPart.AdditionalDynamicEntry.Check()
@@ -835,6 +842,7 @@ namespace KingmakerCoop
             _session.FreeMbOf = GameBridge.FreeMbOf;   // #398
             _session.SaveBaseFolder = System.IO.Path.Combine(modEntry.Path, "session");   // #25 step 2: the kept copy of the host's last save
             _session.MemReader = GameBridge.ReadMemory;   // #424
+            _session.LocalBuildSource = _bridge.BuildFingerprint;   // told to the host at join
             _session.LocalOs = GameBridge.OsWord();   // #471: told to the host at join
             _session.SummonerLookup = _bridge.OrderoriginSummonerOf;   // #445: a summon the host did not see made (design #436 step 7)
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
@@ -897,6 +905,7 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
@@ -947,6 +956,15 @@ namespace KingmakerCoop
 
             TrySteam();
 
+            try   // thread "playreport": the crash marker, the exception count and the bundle's about.txt
+            {
+                if (GameBridge.LeaveModFolder == null) GameBridge.LeaveModFolder = modEntry.Path;
+                GameBridge.PlayreportAbout = LogsAbout;
+                GameBridge.PlayreportTap();
+                _bridge.PlayreportMarkerStart(modEntry.Info.Version);
+            }
+            catch (Exception ex) { UmmLog(modEntry, "Playtest reports not set up: " + ex.Message); }
+
             modEntry.OnToggle = OnToggle;
             modEntry.OnUpdate = OnUpdate;
             modEntry.OnGUI = OnGUI;
@@ -964,6 +982,7 @@ namespace KingmakerCoop
             {
                 _bridge.Log("Unloading for a reload");
                 Application.quitting -= OnQuitting;
+                try { _bridge.PlayreportMarkerEnd(); GameBridge.PlayreportUntap(); } catch (Exception) { }   // thread "playreport": a reload is a clean end
                 _session.Stop();
                 RecoverUnload();
                 if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
@@ -1301,6 +1320,7 @@ namespace KingmakerCoop
             GUILayout.Label("Players:");
             foreach (PlayerInfo p in _session.Players)
                 GUILayout.Label("  " + p.Name + (p.Id == _session.LocalId ? " (you)" : "") + (p.Id == Session.HostId ? " [host]" : ""));
+            GroupRulesGUI();   // N-PLAYER P2: conversation speaker, stand-in, kingdom screen
 
             GUILayout.Label(_session.Mode == SessionMode.Host ? "Party (click a name to hand the character to the next player):" : "Party:");
             foreach (PartySlot slot in _session.Party)
@@ -1514,6 +1534,7 @@ namespace KingmakerCoop
         static void OnQuitting()
         {
             GameBridge.LogfileClosing(false);   // #153: no frame may follow; flush now and every later line at once
+            try { _bridge.PlayreportMarkerEnd(); } catch (Exception) { }   // thread "playreport": closed cleanly, no crash report next time
             try
             {
                 if (_session == null || _session.Mode == SessionMode.Offline) return;
@@ -1546,9 +1567,31 @@ namespace KingmakerCoop
             GUILayout.EndHorizontal();
         }
 
+        /// <summary>Design N-PLAYER F6: the earlier notice lines a newer one replaced (only when there are any).</summary>
+        static void RecentNoticesGUI()
+        {
+            List<Noticelog.Line> recent = _session.Notices.Recent(_session.Now);
+            if (recent.Count < 2) return;
+            GUILayout.Label("Recent:");
+            foreach (Noticelog.Line l in recent) GUILayout.Label("  " + Noticelog.Show(l, _session.Now));
+        }
+
+        /// <summary>about.txt of "Save my logs" and of each copy's part of a playtest report.</summary>
+        static string LogsAbout()
+        {
+            return "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + Environment.NewLine
+                + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
+                + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
+                + "Notice: " + _session.LeaveNotice + Environment.NewLine
+                + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
+                + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine
+                + GameBridge.FramecostReport();
+        }
+
         static void LeaveGUI()
         {
             if (!string.IsNullOrEmpty(_session.LeaveNotice)) GUILayout.Label(_session.LeaveNotice);
+            RecentNoticesGUI();   // design N-PLAYER F6
             if (!string.IsNullOrEmpty(_session.RescueNotice)) GUILayout.Label(_session.RescueNotice);   // #24
             if (!string.IsNullOrEmpty(_session.SoloBackupNotice)) GUILayout.Label(_session.SoloBackupNotice);   // follow-up to #24
             if (!string.IsNullOrEmpty(_session.TurnNotice)) GUILayout.Label(_session.TurnNotice);   // #396
@@ -1563,13 +1606,7 @@ namespace KingmakerCoop
             {
                 try   // #393: a failure here is reported in the log, never in the player's way
                 {
-                    string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + Environment.NewLine
-                        + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
-                        + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
-                        + "Notice: " + _session.LeaveNotice + Environment.NewLine
-                        + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
-                        + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine
-                        + GameBridge.FramecostReport();
+                    string about = LogsAbout();
                     _bridge.SaveLogs(about);
                 }
                 catch (Exception ex) { _bridge.Log("Co-op: Save my logs failed: " + ex.Message); }
@@ -1577,6 +1614,22 @@ namespace KingmakerCoop
             string saved = _bridge.LogBundleResult;
             GUILayout.Label(saved == "" ? "Puts the game's, the mod manager's and this mod's logs into one zip (no saves)." : "Logs: " + saved);
             GUILayout.EndHorizontal();
+
+            // Thread "playreport": every copy's logs and state into one folder on the host's computer.
+            Playreport report = _bridge.PlayreportNow;
+            if (report != null)
+            {
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Report a problem", GUILayout.Width(240)))
+                {
+                    try { report.Start(ReportWhy.Button, "pressed by the player"); }
+                    catch (Exception ex) { _bridge.Log("Co-op: Report a problem failed: " + ex.Message); }
+                }
+                GUILayout.Label(report.Note != "" ? report.Note
+                    : _session.Mode == SessionMode.Offline ? "Puts this copy's logs and state into one zip in logs/reports."
+                    : "Collects every player's logs and state into one folder on the host's computer.");
+                GUILayout.EndHorizontal();
+            }
 
             if (GameBridge.SaveFolderOverride == null)
             {
@@ -1596,6 +1649,56 @@ namespace KingmakerCoop
                 }
                 GUILayout.Label("(only the mod's own \"Coop sync\" saves; yours are never touched)");
                 GUILayout.EndHorizontal();
+            }
+        }
+
+        /// <summary>
+        /// The group rules (docs/design/N-PLAYER.md P2): who picks the answers in the open conversation and the button to
+        /// hand it on ("dlgspeaker"), the stand-in a joined player names ("standin"), and who is looking at the kingdom
+        /// screen (the host runs the kingdom; others look).
+        /// </summary>
+        static void GroupRulesGUI()
+        {
+            GameBridge bridge = _bridge;
+            if (bridge != null)
+            {
+                string talk = bridge.DlgspeakerWindowLine();
+                int speaker = bridge.DlgspeakerNow;
+                if (talk != "" || speaker >= 0)
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label(talk != "" ? talk : "Conversation: " + _session.PlayerName(speaker) + " picks the answers", GUILayout.Width(460));
+                    if ((speaker == _session.LocalId || _session.Mode == SessionMode.Host) && _session.Players.Count > 1)
+                    {
+                        int next = NextPlayer(speaker);
+                        if (GUILayout.Button("Hand it to " + _session.PlayerName(next), GUILayout.Width(200)))
+                        {
+                            string why = bridge.DlgspeakerHandTo(next);
+                            if (why != null) bridge.Log("Co-op: conversation not handed on: " + why);
+                        }
+                    }
+                    GUILayout.EndHorizontal();
+                }
+            }
+            if (_session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.Standin))
+            {
+                int named = _session.StandinWanted;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("While you are in the Esc menu or the kingdom screens, or gone, your characters are played by:", GUILayout.Width(460));
+                if (GUILayout.Button(named < 0 ? "the host" : _session.PlayerName(named), GUILayout.Width(200)))
+                {
+                    int next = NextPlayer(named < 0 ? Session.HostId : named);
+                    if (next == _session.LocalId) next = NextPlayer(next);
+                    string why = _session.NameStandin(next == Session.HostId ? -1 : next);
+                    if (why != null && bridge != null) bridge.Log("Co-op: stand-in not set: " + why);
+                }
+                GUILayout.EndHorizontal();
+            }
+            if (!string.IsNullOrEmpty(_session.StandinNotice)) GUILayout.Label(_session.StandinNotice);
+            if (_session.Mode == SessionMode.Host)
+            {
+                var looking = _session.Players.Where(p => p.Id != Session.HostId && Activity.Clean(_session.PlayerActivity(p.Id)) == Activity.Kingdom).Select(p => p.Name).ToArray();
+                if (looking.Length > 0) GUILayout.Label("Kingdom screen: " + string.Join(", ", looking) + (looking.Length == 1 ? " is" : " are") + " looking; only you change the kingdom.");
             }
         }
 
@@ -3074,6 +3177,12 @@ namespace KingmakerCoop
         static void PoolsyncRegisterPostfix(Kingmaker.AreaLogic.SummonPool.SummonPool __instance, UnitEntityData unit)
         {
             try { GameBridge.PoolsyncRegistered(__instance, unit); } catch (Exception) { }
+        }
+
+        // Risk S9: ShowPartySelection.RunAction. False skips a joined copy's story party screen; any failure lets it open.
+        static bool PartyselPrefix()
+        {
+            try { return Main.Bridge == null || Main.Bridge.PartyselAllow(); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: story party screen hook failed (the screen opens here): " + ex.Message); return true; }
         }
 
         // Game data scan row 11: ItemTrigger.HandleItemsAdded/Removed. False skips a joined copy's own firing; any failure lets it run.

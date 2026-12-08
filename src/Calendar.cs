@@ -36,8 +36,11 @@ namespace KingmakerCoop
 
         /// <summary>
         /// The ladders with a day the wiki prints. Only Troll Trouble has every warning day; the others have their first and
-        /// last warning and the end (the wiki gives a range). "War of the River Kings" is left out: its trigger day is
-        /// unknown ("X+60 days after unknown trigger"), so a test cannot place it (NOTES: unknown).
+        /// last warning and the end (the wiki gives a range). "War of the River Kings" is placed from the Throne room page's
+        /// default-timeline days (start 1085, warning 1189, "Pitax Emerged Victorious" 1249, "X+60 after unknown trigger"), but its
+        /// real limit moves: the quest page gives 150, 210 or 240 days after the war starts, by how the Rushlight Tournament went
+        /// (2026-12-08, fifth pass, [web], the two pages do not agree and nothing was run). So a scenario that jumps on this ladder
+        /// must read the host's own deadline first; the days here are the wiki's, not a rule.
         /// </summary>
         public static readonly Ladder[] Ladders =
         {
@@ -45,6 +48,7 @@ namespace KingmakerCoop
             new Ladder("bloom", "Season of Bloom", W(427, "first warning"), W(480, "last warning"), O(486, "Capital Lies in Ruins"), O(487, "Barony Consumed by the Bloom")),
             new Ladder("varnhold", "The Varnhold Vanishing", W(630, "first warning"), W(683, "last warning"), O(690, "Call of Abaddon")),
             new Ladder("warlord", "The Twice-Born Warlord", W(880, "first warning"), W(933, "last warning"), O(940, "Barbarians Overrun the Barony")),
+            new Ladder("rivers", "War of the River Kings", W(1085, "Linzi Brought Bad News (war begins)"), W(1189, "warning"), O(1249, "Pitax Emerged Victorious")),
             new Ladder("odds", "Against All Odds", W(1540, "first warning"), W(1594, "last warning"), O(1600, "the final stat loss")),
         };
 
@@ -128,7 +132,7 @@ namespace KingmakerCoop
         public static string ParseJump(string[] w, out Ladder ladder, out int day)
         {
             ladder = null; day = -1;
-            const string use = "fail: calendar-jump <ladder> [<rung number>|over] [before <days>] (ladders: troll, bloom, varnhold, warlord, odds)";
+            const string use = "fail: calendar-jump <ladder> [<rung number>|over] [before <days>] (ladders: troll, bloom, varnhold, warlord, rivers, odds)";
             if (w == null || w.Length < 2) return use;
             ladder = Find(w[1]);
             if (ladder == null) return "fail: no single ladder named '" + w[1] + "' (" + string.Join(", ", Ladders.Select(l => l.Key).ToArray()) + ")";

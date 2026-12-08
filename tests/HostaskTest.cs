@@ -149,7 +149,7 @@ static class HostaskTest {
         var missing = new[] { "item.use", "item.copy", "camp.ask", "exit", "map.travel", "local.interact", "dialog.ask" }.Where(t => !game.Contains("SendRequest(\"" + t + "\"")).ToList();
         Check(missing.Count == 0, "step 4: every blocked-and-sent action uses SendRequest" + (missing.Count > 0 ? "; not: " + string.Join(", ", missing.ToArray()) : ""));
         string session = File.ReadAllText(Path.Combine(root, "src/Session.cs"));
-        Check(session.Contains("AckRequest(player.Id, m.Values)") && session.Contains("AckRequest(h.PlayerId, h.Msg.Values)") && session.Contains("AckRequest(playerId, m.Values)"), "step 4: the host acks after its handler, after a held replay and after a held refusal");
+        Check(session.Contains("AckRequest(player.Id, m.Values, handlerFailed)") && session.Contains("AckRequest(h.PlayerId, h.Msg.Values, handlerFailed)") && session.Contains("AckRequest(playerId, m.Values)"), "step 4: the host acks after its handler, after a held replay and after a held refusal");
         Check(game.Contains("if (topic == \"req.ack\")") && Hostask.AckTopic == "req.ack", "step 4: the joined copy handles req.ack");
         var sw = FeatureSwitches.Find(FeatureSwitches.RequestWait);
         Check(sw != null && !sw.OptIn && sw.Side == "client", "'requestwait' is a default-on switch for the joined copy");

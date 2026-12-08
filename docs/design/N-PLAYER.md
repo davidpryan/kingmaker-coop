@@ -140,6 +140,10 @@ can still assign any unit to anyone.
 with two characters already. Proposal: the stand-in is the host by default, and the owner of the away seat can name
 another seat as stand-in in the window ("while I'm away, seat 3 plays my characters"). Implementation is one field
 per seat in the entity table's authority rule; ownership never changes. **D3: default taken, the host (section 11).**
+Built in P2 as switch `standin` (`src/Standin.cs`, `Session.StandinTick`): a grant with reason `standin` after 5 s away
+(Esc menu or the kingdom screens; not a player's own inventory, sheet or level-up window, and not the game in the
+background, which test copies on one machine always are), taken back when the owner is present; for a gone owner the host's `left` grant moves to the stand-in and back.
+Tested game-free with three joined players (`tests/StandinTest.cs`); not run in the game.
 
 ## 3. Host approval and state-check fan-out
 
@@ -239,7 +243,9 @@ dropped without a refusal (`dlgcross`). With two players this is "whoever clicks
 racing on every line, and a mis-click by anyone picks an irreversible story answer for the party
 (`docs/risks/choice-scenarios.md`).
 
-Decided by the owner on 2026-12-08 (**D1**): the player who starts a conversation picks the answers, the others suggest. Switch `dlgspeaker`:
+Decided by the owner on 2026-12-08 (**D1**): the player who starts a conversation picks the answers, the others suggest. Switch `dlgspeaker`
+(built in P2: `src/Dlgspeaker.cs`, `src/Game/GameBridge.Dlgspeaker.cs`; the answer list is not marked, the suggestion is
+a screen line and a mod-window line; not run in the game):
 
 - The **speaker** is the owner of the conversation's initiator unit (`d.Initiator`, already sent as `initiator`); for
   conversations with no party initiator (book events, interchapter, a map object) the host.
@@ -256,15 +262,18 @@ line stalls the party, and the speaker rule matches how tabletop groups play (th
 
 ### 5.2 Cutscenes
 
-Host-driven steps (`scenesteps`, `Scenepick` memory per copy) [repo]: N-correct. Skip: only the host may skip; a joined
-player's skip becomes a request that the host shows as "seat 2 wants to skip" and accepts when every connected seat
-has asked (unanimous skip, a small counter per cutscene). Watchers that load late get the cutscene's step from the
-host's stream as today.
+Host-driven steps (`scenesteps`, `Scenepick` memory per copy) [repo]: N-correct. Watchers that load late get the
+cutscene's step from the host's stream as today. **Skip: nothing to build** (P2, 2026-12-08): the game has no
+player cutscene skip [IL: no skip, stop or speed-up member on the cutscene, UI or input types; `CutscenePlayerData.Stop`
+is called by scripts and cheats only; `NOTES.md` 2026-12-08]. The unanimous-skip rule first proposed here is dropped. The
+skips that do exist are the rest camp's phase skip and the kingdom's skip-day (both host-run today) and dialogue lines
+(section 5.1).
 
 ### 5.3 Kingdom
 
-Host manages the kingdom; joined copies have a view (`Kingdomview`, `Kingdomscreen`) and their actions are requests
-[repo]. With several players: one **kingdom seat** at a time (a lock held by the player whose advisor screen is open,
+Host manages the kingdom; joined copies have a view (`Kingdomview`, `Kingdomscreen`) and every change there is refused
+(#269, view only) [repo]. P2 keeps that (the host's mod window lists who else is looking) and asks the owner whether a
+joined player should be able to take the kingdom over; the lock below is for that later step. With several players: one **kingdom seat** at a time (a lock held by the player whose advisor screen is open,
 released on close or after 2 minutes idle), so two players cannot assign the same advisor or start two projects with
 the same build points. Everyone else sees the view. The lock is a verb with one holder, shown in the window.
 
