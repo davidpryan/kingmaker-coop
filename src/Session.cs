@@ -8865,8 +8865,17 @@ namespace KingmakerCoop
         public string LocalActivity
         {
             get { return _localAct; }
-            set { _localAct = FeatureSwitches.On(FeatureSwitches.HostWindows) ? Activity.Clean(value) : ""; }
+            set { _localAct = FeatureSwitches.On(FeatureSwitches.HostWindows) ? Activity.Clean(BotActivity != "" ? BotActivity : value) : ""; }
         }
+
+        /// <summary>Test bot ("activity &lt;code&gt;|off", src/Botswitches.cs): when not "", this copy reports this activity
+        /// code instead of the game layer's, so a scenario can hold an exit with a level-up the bot cannot keep open.</summary>
+        public string BotActivity
+        {
+            get { return _botAct; }
+            set { _botAct = Activity.Clean(value ?? ""); LocalActivity = _localAct; }
+        }
+        string _botAct = "";
 
         /// <summary>Client: the host's activity code ("" none or unknown); HostActivitySeconds: for how long.</summary>
         public string HostActivity { get { return Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.HostWindows) ? _hostAct : ""; } }

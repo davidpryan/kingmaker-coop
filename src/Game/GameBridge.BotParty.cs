@@ -65,9 +65,10 @@ namespace KingmakerCoop
     //   level-print <member>            this copy: "level <n> xp <x>" (for "expect-same level 3")
     //   level-ready <member>            this copy: ok when the game would allow the member a level-up now
     //                                   (LevelUpController.CanLevelUp), fail otherwise (for "retry")
-    //   refusals-mark / refusals-new [n]
+    //   refusals-mark / refusals-new [n|none]
     //                                   this copy: remember how many refusal lines went to the screen, then ok when at
-    //                                   least n (default 1) more did since (refusals-shown counts the whole session)
+    //                                   least n (default 1) more did since, or with "none" when not one did
+    //                                   (refusals-shown counts the whole session)
     //   party-ask-mark / party-ask-report [host-took|host-refused|done-sent|answer-taken|answer-refused|done-applied
     //                                   [=N|>=N] ...] [save-asks=0] [why:<text, _ for spaces>]
     //                                   this copy: counts of what the "partyask" path did here since the mark (host: took,
@@ -142,9 +143,11 @@ namespace KingmakerCoop
             if (w[0] == "refusals-mark") { _botPartyRefusalMark = LocalRefusalsShown; return "ok: refusal lines shown here so far: " + _botPartyRefusalMark; }
             if (w[0] == "refusals-new")
             {
-                int least = 1;
-                if (w.Length > 1 && !int.TryParse(w[1], out least)) return "fail: refusals-new [at-least]";
                 int added = LocalRefusalsShown - _botPartyRefusalMark;
+                if (w.Length > 1 && w[1] == "none")   // "refusals-new none": ok only when no refusal line came since the mark
+                    return (added == 0 ? "ok: " : "fail: wanted none, ") + added + " refusal line(s) shown here since refusals-mark";
+                int least = 1;
+                if (w.Length > 1 && !int.TryParse(w[1], out least)) return "fail: refusals-new [at-least|none]";
                 return (added >= least ? "ok: " : "fail: wanted at least " + least + ", ") + added + " refusal line(s) shown here since refusals-mark (the texts are in this copy's log; they can name players)";
             }
             if (!InGame) return "fail: not in a game";
