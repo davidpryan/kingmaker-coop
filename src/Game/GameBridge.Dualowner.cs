@@ -89,7 +89,24 @@ namespace KingmakerCoop
                 if (session == null || session.Mode != SessionMode.Host) return "fail: only the host links the twins (the others get it with the host's save)";
                 if (Game.Instance.Player.IsInCombat) return "fail: not during a fight";
                 string how = "", made;
+                var player = Game.Instance.Player;
+                // PC run 2026-12-08: in a party of six the game put Kalikke in the reserve, so the switch changed no party
+                // member and nothing followed. Make room first (as "recruit ... room"): the last member who is not the main
+                // character goes to the reserve; the backup the scenario loads at the end brings them back.
+                if ((kalikke == null || !DualownerInParty(kalikke)) && player.PartyCharacters.Count >= 6)
+                {
+                    UnitEntityData last = null;
+                    foreach (UnitEntityData u in player.PartyCharacters) if (u != null && u != player.MainCharacter.Value && u != kanerah) last = u;
+                    if (last == null || !BotToReserve(player, last)) return "fail: the party is full and nobody could be sent to the reserve to make room for Kalikke";
+                    how += "to make room " + last.CharacterName + " went to the reserve; ";
+                }
                 if (kalikke == null) { kalikke = BotPartyLib.Recruit("Kalikke_Companion", out made); how += "Kalikke: " + made + "; "; }
+                else if (!DualownerInParty(kalikke) && !DualownerInParty(kanerah))
+                {
+                    bool inReserve = false;
+                    foreach (UnitEntityData u in player.RemoteCompanions) if (u == kalikke) inReserve = true;
+                    if (inReserve) { player.AddCompanion(kalikke); how += "Kalikke: from the reserve into the party (Player.AddCompanion); "; }
+                }
                 if (kanerah == null)
                 {
                     // as the TaldorTower trigger does for the waiting sister: the game's RecruitInactive (spawned out of the
@@ -110,6 +127,9 @@ namespace KingmakerCoop
                 if (kalikke == null || kanerah == null) return "skip: the twins could not be made here (" + how + "the Wildcards DLC may be missing: dlc-print)";
                 try { Kingmaker.Designers.EventConditionActionSystem.Actions.LinkDualCompanions.DoLink(kalikke, kanerah); }
                 catch (Exception ex) { return "fail: LinkDualCompanions.DoLink: " + ex.Message; }
+                string notInPlay = BringPartyIntoPlay(player);
+                if (notInPlay != null) how += notInPlay + "; ";
+                if (!DualownerInParty(kalikke) && !DualownerInParty(kanerah)) return "fail: linked, but neither twin is in the party, so a switch changes nobody (" + how + DualownerState(session, kalikke, kanerah) + ")";
                 session.RequestHandoff("the test bot linked the twins");
                 return "ok: twins linked (" + how + DualownerState(session, kalikke, kanerah) + "); a save for the others follows";
             }

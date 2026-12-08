@@ -1,6 +1,5 @@
 # Scenario: check-varnhold-lot - loads the fixture "varnhold-lot" (made by build-varnhold-lot) on every copy and checks that it is the point it claims:
-# 2026-12-08 PC run: the preset starts with only the default pregen; the companion checks (MaegarVarn, CephalLorentus) were dropped until a run shows where they join.
-#   the Varnhold's Lot campaign (DLC) at its start: Varnhold, Maegar Varn and Cephal in the party.
+#   the Varnhold's Lot campaign (DLC) at its start: Varnhold (Maegar Varn and Cephal are not in the preset party, so not checked).
 # fixture: varnhold-lot
 # Needs: the save "Coop fixture varnhold-lot" in the HOST test copy's save folder (run build-varnhold-lot first); without it SKIPPED.
 #   Both copies joined. It changes nothing (only reads), so it needs no "always" line. Not part of "all".

@@ -20,6 +20,8 @@ wait 15
 H twins-link
 wait 20
 expect-instep 120
+# a party of six put Kalikke in the reserve on the PC run (2026-12-08): twins-link now makes room; she must be in the party
+retry 60 C party-has Kalikke
 H twins-state expect-active Kalikke
 C twins-state expect-active Kalikke
 expect-same linked

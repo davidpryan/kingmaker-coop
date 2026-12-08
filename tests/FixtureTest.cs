@@ -27,6 +27,15 @@ namespace KingmakerCoop
             Check(Fixture.Newest(files, "ch2-late") == "Coop_fixture_ch2-late.zks", "the longer tag finds its own");
             Check(Fixture.Newest(files, "ch3") == null && Fixture.Newest(new List<KeyValuePair<string, DateTime>>(), "ch2") == null, "no save: null");
 
+            // the game's own file names: "{type}_{number}_{name}" with every '-' and ' ' as '_' (SaveManager.PrepareSave)
+            var game = new List<KeyValuePair<string, DateTime>> {
+                new KeyValuePair<string, DateTime>("Manual_7_Coop_fixture_varnhold_lot.zks", t0),
+                new KeyValuePair<string, DateTime>("Manual_9_Coop_fixture_varnhold_lot_road.zks", t0.AddDays(2)),
+                new KeyValuePair<string, DateTime>("Manual_3_Coop_fixture_varnhold_lot.zks", t0.AddDays(1)) };
+            Check(Fixture.Newest(game, "varnhold-lot") == "Manual_3_Coop_fixture_varnhold_lot.zks", "the game's file name ('-' written as '_') is found, newest first, not the longer tag's (" + Fixture.Newest(game, "varnhold-lot") + ")");
+            Check(Fixture.Newest(game, "varnhold-lot-road") == "Manual_9_Coop_fixture_varnhold_lot_road.zks" && Fixture.Newest(game, "varnhold") == null, "the longer tag finds its own; a shorter tag finds none");
+            Check(Fixture.ListAnswer(game) == "ok: 2 fixtures: varnhold-lot (2026-12-02), varnhold-lot-road (2026-12-03)", "list: tags read back from the game's file names (" + Fixture.ListAnswer(game) + ")");
+
             string la = Fixture.ListAnswer(files);
             Check(la == "ok: 2 fixtures: ch2 (2026-12-02), ch2-late (2026-12-04)" && Fixture.ListAnswer(new List<KeyValuePair<string, DateTime>>()).StartsWith("ok: no fixtures"), "list: tags with their newest write, backups left out (" + la + ")");
             Check(Fixture.ListAnswer(new[] { new KeyValuePair<string, DateTime>("Coop_fixture_a.zks", t0) }).StartsWith("ok: 1 fixture:"), "list: one fixture, singular");
