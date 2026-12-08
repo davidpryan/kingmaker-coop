@@ -76,7 +76,9 @@ static class KingdomdeepTest
 
         var stats = Sample(); stats["stats"] = new List<string> { "Community:13:2", "Loyalty:8:1" };
         var day = Sample(); day["day"] = new List<string> { "day=41", "turn=41", "start=0" };
-        Check(P(stats) == print && P(day) == print, "stats and the day (copied by the patch, compared elsewhere) change none of these parts");
+        // PR 749 game run: they were not "compared elsewhere" (story.kingdom held neither), so they are parts of their own now
+        Check(Part(stats, "deep") == Part(a, "deep") && Part(day, "deep") == Part(a, "deep"), "stats and the day (copied by the patch) leave deep alone");
+        Check(Part(stats, "kstats") != Part(a, "kstats") && Part(day, "kday") != Part(a, "kday"), "but change kstats and kday, which the patch copies");
 
         var missing = Sample(); missing.Remove("npcs");
         var missing2 = Sample(); missing2["npcs"] = null;
@@ -93,6 +95,17 @@ static class KingdomdeepTest
         Check(Kingdomdeep.Appended(new[] { "a:1:y" }, new[] { "a:1:y", "b:2:n" }).SequenceEqual(new[] { "b:2:n" }), "timeline: the host's new entries are added at the end");
         Check(Kingdomdeep.Appended(new[] { "x:1:y" }, new[] { "a:1:y", "b:2:n" }) == null && Kingdomdeep.Appended(new[] { "a", "b" }, new[] { "a" }) == null, "timeline: not a continuation, not copied");
         Check(Kingdomdeep.IsCopiedPrintPart("kbuffs") && Kingdomdeep.IsCopiedPrintPart("ktimeline") && !Kingdomdeep.IsCopiedPrintPart("deep") && !Kingdomdeep.IsCopiedPrintPart("buffs"), "copied fingerprint parts");
+        // PR 749 game run: a stat or build-point figure that changed alone on the host never started a correction
+        List<int> rmFin;
+        foreach (string p in new[] { "day", "econ", "stats", "unrestlog" })
+        {
+            Check(Kingdomdeep.IsCopiedPrintPart(Kingdomdeep.PrintName(p)), "k" + p + " is copied in place");
+            var pa = Sample(); var pb = Sample(); pb[p] = new List<string>(pb[p]) { "changed=1" };
+            var differ = KingdomPatch.Differing(string.Join(";", Kingdomdeep.PrintParts(pa).ToArray()), string.Join(";", Kingdomdeep.PrintParts(pb).ToArray()));
+            Check(differ.Count == 1 && differ.Contains("k" + p), "a change of only " + p + " shows in the fingerprint as k" + p + " (" + string.Join(",", differ.ToArray()) + ")");
+            Check(KingdomPatch.Plan("turn=1;" + string.Join(";", Kingdomdeep.PrintParts(pa).ToArray()), "turn=1;" + string.Join(";", Kingdomdeep.PrintParts(pb).ToArray()), null, new List<string>(), out rmFin) == null,
+                "and the in-place correction takes it (no save)");
+        }
     }
 
     static void BotLine()
