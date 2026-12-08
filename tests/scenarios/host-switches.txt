@@ -1,0 +1,15 @@
+# Scenario: host-switches (audit 2026-12-08 A1, switch "hostswitches") - a joined copy whose must-match switch differs
+#   from the host's takes the host's value for the session, says so loudly, and keeps its own switches.txt.
+# features: hostswitches, storybox
+# Needs: any save, both copies in step. Self-sufficient: "storybox" on on the host; the joined copy switches it off
+#   on its own copy, which must be put back to the host's value within a few seconds; it is switched on again at the end.
+# Passing: every step PASS. By eye: the joined copy's log has "WARNING The host's switches are used for this session:"
+#   naming 'storybox', and its mod window lists the same line.
+H feature storybox on
+C feature storybox on
+wait 3
+C feature storybox off
+wait 4
+C feature-expect storybox on
+C log-seen The host's switches are used for this session
+always C feature storybox on

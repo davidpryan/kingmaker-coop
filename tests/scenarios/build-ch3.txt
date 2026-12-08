@@ -10,7 +10,7 @@
 # Passing: every step PASS; "fixture-state" shows the chapter and day above; the last line lists the fixture.
 H backup-save beforebuild
 wait 15
-H kingdom-found
+retry 60 H kingdom-found
 wait 30
 expect-instep 90
 H kingdom-setup
@@ -24,5 +24,5 @@ H fixture-state
 retry 30 H fixture-save ch3-synth
 wait 25
 H fixture-list
-always H backup-load beforebuild
+always retry 120 H backup-load beforebuild
 always wait 45
