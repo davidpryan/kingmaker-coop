@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace KingmakerCoop
+{
+    // Part of Session: automatic host-side backups (switch "autobackup", rules in src/Autobackup.cs) and the one-step
+    // restore for everyone. Game-free: the game side is IAutobackupGame (src/Game/GameBridge.Autobackup.cs).
+    //
+    // Backup: every second the host looks at the game (chapter, area, kingdom day, conversation) and asks the planner whether
+    // a risky moment has come; the save starts at the first quiet moment that does not collide with a handoff save.
+    // Restore: the host loads the newest backup in its own game; when it is back in the game, the usual save handoff
+    // (RequestHandoff) makes a co-op save of that state and every connected player loads it (a player who is loading
+    // already or joins later gets it the same way). No new transfer path: the 4-player case is the handoff's own.
+    public partial class Session
+    {
+        readonly Autobackup.Planner _abPlanner = new Autobackup.Planner();
+        double _abClock, _abPollAt, _abStartedAt;
+        bool _abActive;
+        Autobackup.Kind? _abSaving;
+        string _abSavingWhy = "";
+
+        /// <summary>The rolling interval in seconds (tests make it short).</summary>
+        public double BackupRollingSeconds = Autobackup.RollingSeconds;
+
+        /// <summary>The window line about the backups ("" none): the last backup made, or why one was not.</summary>
+        public string BackupNotice { get; private set; } = "";
+        /// <summary>The newest backup this run made (file name) and how many were made.</summary>
+        public string BackupFile { get; private set; } = "";
+        public int BackupsMade { get; private set; }
+        /// <summary>True while a backup is being written or a restore is waiting for the host's game to load.</summary>
+        public bool BackupBusy { get { return _abSaving != null || _abRestoreName != null; } }
+
+        // restore
+        string _abRestoreName;
+        bool _abRestoreSeenOut;
+        double _abRestoreAt;
+        /// <summary>How long a restore waits for the host's game to come back from the load before it hands the save over anyway.</summary>
+        public const double RestoreWaitSeconds = 120;
+        public int RestoresDone { get; private set; }
+
+        void AutobackupTick(float dt)
+        {
+            var g = _game as IAutobackupGame;
+            bool on = g != null && Mode == SessionMode.Host && FeatureSwitches.On(FeatureSwitches.AutoBackup);
+            if (!on)
+            {
+                if (_abActive) { _abActive = false; _abSaving = null; _abRestoreName = null; _abPlanner.Reset(); }
+                return;
+            }
+            if (!_abActive) { _abActive = true; _abPlanner.Reset(); _abClock = 0; _abPollAt = 0; }
+            _abClock += dt;
+            RestoreTick();
+            if (_abSaving != null)
+            {
+                bool writing = true;
+                try { writing = _game.SaveInProgress; } catch (Exception) { }
+                if (writing && _abClock - _abStartedAt < 90) return;   // the game gives up on its own after a while (SaveGiveUpSeconds)
+                string path = null;
+                try { path = g.LastAutoBackupPath; } catch (Exception) { }
+                Autobackup.Kind done = _abSaving.Value;
+                _abSaving = null;
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) { BackupNotice = "The " + Autobackup.Label(done) + " backup did not finish (" + _abSavingWhy + ")."; _game.Log("Co-op: " + BackupNotice); return; }
+                BackupFile = Path.GetFileName(path); BackupsMade++;
+                BackupNotice = "Backup made: " + Autobackup.Label(done) + " (" + BackupFile + ", " + _abSavingWhy + ").";
+                int removed = 0;
+                try { removed = g.TidyAutoBackups(); } catch (Exception ex) { _game.Log("Co-op: could not tidy old backups: " + ex.Message); }
+                _game.Log("Co-op: " + BackupNotice + (removed > 0 ? " Removed " + removed + " older." : ""));
+                return;
+            }
+            if (_abClock < _abPollAt) return;
+            _abPollAt = _abClock + 1;
+            if (_abRestoreName != null) return;
+            var f = new Autobackup.Frame();
+            try
+            {
+                f.Now = _abClock; f.InGame = _game.InGame; f.StoryBusy = _game.StoryBusy; f.Area = _game.AreaId;
+                f.Chapter = g.Chapter; f.KingdomDay = g.KingdomDay;
+                f.Quiet = f.InGame && !f.StoryBusy && !_game.SaveInProgress && g.QuietForBackup;
+            }
+            catch (Exception) { return; }
+            _abPlanner.ExtraBossParts = g.ExtraBossAreas; _abPlanner.RollingEvery = BackupRollingSeconds;
+            Autobackup.Kind? kind = _abPlanner.Poll(f);
+            foreach (string note in _abPlanner.Notes) _game.Log("Co-op: " + note);
+            _abPlanner.Notes.Clear();
+            if (_abPlanner.TakePinWanted())
+            {
+                string pinned = null;
+                try { pinned = g.PinNewestAutoBackup(Autobackup.PinMaxAgeSeconds); } catch (Exception ex) { _game.Log("Co-op: could not pin a backup: " + ex.Message); }
+                if (pinned != null) _game.Log("Co-op: a conversation or cutscene began; the newest backup (" + pinned + ") is kept as the state before it");
+            }
+            if (kind == null) return;
+            if (HandoffBusyForBackup()) return;   // asked again next second
+            StartBackup(g, kind.Value, "made at " + f.Area + ", chapter " + f.Chapter);
+        }
+
+        /// <summary>A backup must not overlap a save for the players: the handoff, a player loading, a save being sent or stored.</summary>
+        bool HandoffBusyForBackup()
+        {
+            return HandoffPending || ReceivingSave || AnyPlayerBusyLoading || _joining.Count > 0 || _needSave.Count > 0 || _turnEnd != TurnEndStep.Idle;
+        }
+
+        bool StartBackup(IAutobackupGame g, Autobackup.Kind kind, string why)
+        {
+            bool started = false;
+            try { started = g.BeginAutoBackup(Autobackup.SaveName(kind)); }
+            catch (Exception ex) { _game.Log("Co-op: could not start the " + Autobackup.Label(kind) + " backup: " + ex.Message); }
+            if (!started) return false;
+            _abPlanner.Started(kind, _abClock);
+            _abSaving = kind; _abStartedAt = _abClock; _abSavingWhy = why;
+            _game.Log("Co-op: backing up (" + Autobackup.Label(kind) + "): " + why);
+            return true;
+        }
+
+        /// <summary>Bot and window: make a backup of this kind now ("rolling", "chapter", "boss", "kingdom"). "ok: ..." or "fail: ...".</summary>
+        public string BackupNow(string word)
+        {
+            var g = _game as IAutobackupGame;
+            if (Mode != SessionMode.Host) return "fail: only the host makes backups (its game is the one the others load)";
+            if (g == null) return "fail: this game cannot make backups";
+            if (!FeatureSwitches.On(FeatureSwitches.AutoBackup)) return "fail: the switch 'autobackup' is off";
+            Autobackup.Kind kind = Autobackup.Kind.Rolling;
+            if (!string.IsNullOrEmpty(word))
+            {
+                string w = word.ToLowerInvariant();
+                if (w.StartsWith("chap")) kind = Autobackup.Kind.Chapter;
+                else if (w.StartsWith("boss")) kind = Autobackup.Kind.Boss;
+                else if (w.StartsWith("king")) kind = Autobackup.Kind.Kingdom;
+                else if (!w.StartsWith("roll")) return "fail: backup-now [rolling|chapter|boss|kingdom]";
+            }
+            if (_abSaving != null || _abRestoreName != null) return "fail: a backup or a restore is under way";
+            bool quiet = false;
+            try { quiet = _game.InGame && !_game.StoryBusy && !_game.SaveInProgress && g.QuietForBackup; } catch (Exception) { }
+            if (!quiet) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load)";
+            if (HandoffBusyForBackup()) return "fail: a save for the players is being made or sent; try again in a few seconds";
+            return StartBackup(g, kind, "asked for by hand") ? "ok: writing the '" + Autobackup.SaveName(kind) + "' save" : "fail: the game would not start the save";
+        }
+
+        /// <summary>The newest backup, or null.</summary>
+        public CoopSaveRules.Entry NewestBackup()
+        {
+            var g = _game as IAutobackupGame;
+            if (g == null) return null;
+            try
+            {
+                var list = g.AutoBackups().Where(e => e != null && File.Exists(e.Path)).ToList();
+                string folder = _game.SaveFolder;
+                return Autobackup.Newest(list, folder);
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>The window line for the restore button: which backup it would load.</summary>
+        public string RestoreOffer()
+        {
+            CoopSaveRules.Entry e = NewestBackup();
+            return e == null ? "No backup yet." : "Newest backup: " + Autobackup.Describe(e, DateTime.Now);
+        }
+
+        /// <summary>
+        /// Host: load the newest backup in the host's game and, once it is back in the game, hand that state to every connected
+        /// player through the usual save handoff (each loads it). "ok: ..." or "fail: ...". Nothing is changed when it fails.
+        /// </summary>
+        public string RestoreLastBackup()
+        {
+            var g = _game as IAutobackupGame;
+            if (Mode != SessionMode.Host) return "fail: only the host restores (its game is the one the others load)";
+            if (g == null) return "fail: this game cannot make or load backups";
+            if (_abRestoreName != null) return "fail: a restore is already under way";
+            if (_abSaving != null) return "fail: a backup is being written; try again in a few seconds";
+            if (ReceivingSave || _game.SaveInProgress) return "fail: a save is being written or stored; try again in a few seconds";
+            CoopSaveRules.Entry e = NewestBackup();
+            if (e == null) return "fail: no backup found in " + _game.SaveFolder;
+            string what = Autobackup.Describe(e, DateTime.Now);
+            bool started = false;
+            try { started = _game.LoadSave(e.Path); } catch (Exception ex) { _game.Log("Co-op: could not load the backup: " + ex.Message); }
+            if (!started) { BackupNotice = "The game would not load the backup " + what + "."; _game.Log("Co-op: " + BackupNotice); return "fail: the game would not load " + what; }
+            _abRestoreName = e.Name; _abRestoreSeenOut = false; _abRestoreAt = _abClock;
+            _abPlanner.Reset();
+            _abPollAt = _abClock + 5;
+            BackupNotice = "Restoring " + what + "; the other players get it as soon as your game is back in.";
+            _game.Log("Co-op: " + BackupNotice + " Players connected: " + _connToPlayer.Count);
+            return "ok: loading " + what + "; every connected player gets it from the host's next co-op save";
+        }
+
+        void RestoreTick()
+        {
+            if (_abRestoreName == null) return;
+            bool inGame = false;
+            try { inGame = _game.InGame; } catch (Exception) { }
+            if (!inGame) { _abRestoreSeenOut = true; return; }
+            bool waited = _abClock - _abRestoreAt > RestoreWaitSeconds;
+            if (!_abRestoreSeenOut && !waited && _abClock - _abRestoreAt < 3) return;   // the load has not begun to take the game out yet
+            string name = _abRestoreName;
+            _abRestoreName = null; RestoresDone++;
+            if (_connToPlayer.Count == 0) { BackupNotice = "Restored '" + name + "'. Nobody else is connected."; _game.Log("Co-op: " + BackupNotice); return; }
+            RequestHandoff("restored the backup '" + name + "'");
+            BackupNotice = "Restored '" + name + "'; every player is being sent that state (" + _connToPlayer.Count + " connected).";
+            _game.Log("Co-op: " + BackupNotice);
+        }
+    }
+}

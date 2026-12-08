@@ -27,3 +27,4 @@ expect-same party 3
 expect-instep 30
 always C dlc-on Varnhold
 always H recruit-undo
+always H backup-load dlcmissing
