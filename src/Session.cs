@@ -6195,16 +6195,19 @@ namespace KingmakerCoop
 
         bool FitsOnWire(byte[] data, string lane)
         {
-            if (data == null || data.Length <= Protocol.MaxMessageBytes) return true;
+            int count, limit;
+            bool tooMany = Protocol.TooManyValues(data, out count, out limit);   // audit R11: the decoder's value cap
+            if (!tooMany && (data == null || data.Length <= Protocol.MaxMessageBytes)) return true;
             TooLargeRefused++;
             string what;
-            try { Message m = Protocol.Decode(data); what = m.Type == MsgType.Game ? "game message '" + m.Text + "'" : m.Type + " message"; }
-            catch (Exception) { what = "message"; }
+            if (data[0] == (byte)MsgType.Game) what = "game message '" + Protocol.GameTopic(data) + "'";
+            else what = (MsgType)data[0] + " message";
             double said;
             if (!_tooLargeSaidAt.TryGetValue(what, out said) || _now - said >= 30)
             {
                 _tooLargeSaidAt[what] = _now;
-                _game.Log("Co-op: " + what + " is too large to send (" + data.Length + " bytes, limit " + Protocol.MaxMessageBytes + ", " + lane + " lane); not sent, the connection stays up");
+                if (tooMany) _game.Log("Co-op: " + what + " has too many values to send (" + count + ", limit " + limit + ", " + lane + " lane); not sent, the connection stays up");
+                else _game.Log("Co-op: " + what + " is too large to send (" + data.Length + " bytes, limit " + Protocol.MaxMessageBytes + ", " + lane + " lane); not sent, the connection stays up");
             }
             return false;
         }

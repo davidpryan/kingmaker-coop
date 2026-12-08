@@ -986,11 +986,16 @@ namespace KingmakerCoop
                 _bridge.Log("Unloading for a reload");
                 Application.quitting -= OnQuitting;
                 try { _bridge.PlayreportMarkerEnd(); GameBridge.PlayreportUntap(); } catch (Exception) { }   // thread "playreport": a reload is a clean end
-                _session.Stop();
-                RecoverUnload();
-                if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
+                // Audit R7: each step on its own, so a failing Stop can never leave this build's hooks in for the next one.
+                try { _session.Stop(); } catch (Exception ex) { UmmLog(modEntry, "Unload: stopping the session failed: " + ex); }
+                try { RecoverUnload(); } catch (Exception ex) { UmmLog(modEntry, "Unload: recover step failed: " + ex); }
             }
             catch (Exception ex) { UmmLog(modEntry, "Unload failed: " + ex); }
+            finally
+            {
+                try { if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id); }
+                catch (Exception ex) { UmmLog(modEntry, "Unload: removing the hooks failed: " + ex); }
+            }
             GameBridge.LogfileClosing(true);   // #153: the buffered log is written out and the file released
             _enabled = false;
             return true;
@@ -1161,6 +1166,25 @@ namespace KingmakerCoop
             if (_bridge != null) _bridge.Log("Steam: not available (" + why + "); direct connection only");
         }
 
+        static float _steamInviteFailLoggedAt = -1000f;
+
+        /// <summary>Audit R6: an error while taking a Steam invite turns Steam off only when Steam itself is missing (no
+        /// library, no entry point, a type that does not load). Anything else (a session step, a lobby that went away)
+        /// is logged, at most once every 30 s with its stack, and Steam stays usable for the next invite.</summary>
+        static void SteamInviteFailed(UnityModManager.ModEntry modEntry, Exception ex)
+        {
+            if (ex is DllNotFoundException || ex is EntryPointNotFoundException || ex is TypeLoadException)
+            {
+                SteamFailed(ex.GetType().Name); UmmLog(modEntry, "Steam invite handling failed: " + ex);
+                return;
+            }
+            float now = UnityEngine.Time.realtimeSinceStartup;
+            if (now - _steamInviteFailLoggedAt < 30f) return;
+            _steamInviteFailLoggedAt = now;
+            UmmLog(modEntry, "Steam invite handling failed (Steam stays on): " + ex);
+            if (_bridge != null) _bridge.Log("Steam: an invite could not be taken (" + ex.GetType().Name + ": " + ex.Message + "); Steam stays on, try the invite again");
+        }
+
         static bool OnToggle(UnityModManager.ModEntry modEntry, bool value)
         {
             _enabled = value;
@@ -1188,7 +1212,7 @@ namespace KingmakerCoop
             {
                 // Accepting a Steam invite or pressing "Join Game" lands here, also when it started the game.
                 try { SteamGlue.JoinIfInvited(_session, _name); }
-                catch (Exception ex) { SteamFailed(ex.GetType().Name); UmmLog(modEntry, "Steam invite handling failed: " + ex); }
+                catch (Exception ex) { SteamInviteFailed(modEntry, ex); }
             }
 
             Framecost.AllocBegin();   // #156: heap growth and collections while each top slot runs
