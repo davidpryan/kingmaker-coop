@@ -1946,6 +1946,7 @@ namespace KingmakerCoop
             if (BuffparamsMessage(topic, v, fromPlayer)) return;   // #366
             if (HealthtrigMessage(topic, v, fromPlayer)) return;   // #386
             if (HostlistMessage(topic, v, fromPlayer)) return;   // thread "hostlist" (#388)
+            if (LoottrigMessage(topic, v, fromPlayer)) return;   // scene scan High risk: loot container scripts
             if (ScriptMessage(topic, v, fromPlayer)) return;   // thread "scriptroll" (#376, #387, #370)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (InspectMessage(topic, v, fromPlayer)) return;   // issue #384
@@ -3001,6 +3002,7 @@ namespace KingmakerCoop
             { string botmid = BotmidAction(w, session); if (botmid != null) return botmid; }   // middle-chapter risk scenarios (docs/risks/COVERAGE.md)
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
+            { string loottrig = LoottrigBotAction(w, session); if (loottrig != null) return loottrig; }   // scene scan High risk
             { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
             { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
             { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
@@ -3360,7 +3362,15 @@ namespace KingmakerCoop
                 var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
                 if (rules == null) return "fail: not on the world map";
                 var state = Kingmaker.Globalmap.GlobalMapRules.State;
-                var data = state.Locations.Values.FirstOrDefault(l => l != null && l.Blueprint != null && l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0);
+                Kingmaker.Globalmap.State.LocationData data = null;
+                if (w[1] == "any")
+                {
+                    // thread "catch up after time skips": the first location not revealed yet that has a map object (scenario map-catchup)
+                    foreach (Kingmaker.Globalmap.GlobalMapLocation l in rules.AllLocations)
+                        if (l != null && l.Blueprint != null && l.Data != null && !l.Data.IsRevealed && (int)l.Blueprint.Type != 4) { data = l.Data; break; }   // type 4: RevealLocation does nothing for it (IL)
+                    if (data == null) return "skip: every location with a map object is revealed already";
+                }
+                else data = state.Locations.Values.FirstOrDefault(l => l != null && l.Blueprint != null && l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0);
                 if (data == null) return "fail: no location named like '" + w[1] + "' (" + string.Join(", ", state.Locations.Keys.Where(new Func<Kingmaker.Globalmap.Blueprints.BlueprintLocation, bool>(CtLocationNotNull)).Select(new Func<Kingmaker.Globalmap.Blueprints.BlueprintLocation, string>(CtLocationBpName)).Take(15).ToArray()) + ")";
                 var target = rules.GetLocationObject(data.Blueprint);
                 if (target == null) return "fail: no map object for " + data.Blueprint.name;
