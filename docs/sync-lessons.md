@@ -84,10 +84,14 @@ alone. A set of recipients is made when the action starts. Test every new rule w
 These are the `Gap(...)` entries of `src/Topicdrift.cs`. The suite prints them as a note line, and fixing one means
 changing its entry.
 
-- `trigger.fired`: when a health trigger's actions did not run on a joined copy, only the units they spawn show up,
-  as one-sided units.
-- `local.hostlist`: the host's skill check or trap result on an object.
-- `cast.fizzle`: when the fizzle message is lost, the cast goes through on the joined copy.
+- `cast.fizzle`: a joined player's own caster casts one round trip before the host. When the host's "fizzled" arrives
+  after the spell went off on that copy, it is only counted as late, and a summon, teleport or condition from the
+  lost spell stays there. The fix has the shape of `srwait` (lesson 3): the joined copy holds the cast point while its
+  caster is in a position where the check can fail, until the host sends a result. The host then has to send "went
+  through" as well as "fizzled". This is a design step, so it is not done yet.
+
+Checked on 2026-12-08 and found already covered: `trigger.fired` (firings now travel on the host decision channel,
+which holds them during loads) and `local.hostlist` (the ask for a save, `local.objects`, and the one-sided unit check).
 
 Still open according to the PR texts: the dungeon DLC's other systems (`docs/research/dungeon-random.md`; pack deaths
 are in PR 775), and a reaper for a dead summon dropped on one copy only (651).
