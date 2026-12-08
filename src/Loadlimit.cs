@@ -30,7 +30,7 @@ namespace KingmakerCoop
         public const double MinLoad = 1;
 
         readonly List<double> _own = new List<double>();
-        double _peer;
+        readonly Dictionary<int, double> _peers = new Dictionary<int, double>();   // the other copies' longest loads, by player id (the host's: HostId)
 
         /// <summary>Whether the limits scale at all (the feature switch; false: every limit is its floor).</summary>
         public Func<bool> Enabled = () => true;
@@ -38,9 +38,9 @@ namespace KingmakerCoop
         /// <summary>This copy's longest load among the last Keep (0 when none was measured).</summary>
         public double OwnLongest { get { return _own.Count == 0 ? 0 : _own.Max(); } }
         /// <summary>The other side's longest load as it last said (the host: the slowest player's).</summary>
-        public double PeerLongest { get { return _peer; } }
+        public double PeerLongest { get { return _peers.Count == 0 ? 0 : _peers.Values.Max(); } }
         /// <summary>The longest load either side measured: the slower copy's.</summary>
-        public double Longest { get { return Math.Max(OwnLongest, _peer); } }
+        public double Longest { get { return Math.Max(OwnLongest, PeerLongest); } }
         /// <summary>This copy's own loads, oldest first (for the file and the tests).</summary>
         public IList<double> Own { get { return _own.AsReadOnly(); } }
 
@@ -57,19 +57,23 @@ namespace KingmakerCoop
             return true;
         }
 
-        /// <summary>The other side's longest load from its keep-alive. The host keeps the largest any player said
-        /// since it was last forgotten (ForgetPeer); a bad number is ignored.</summary>
-        public void NotePeer(double seconds)
+        /// <summary>Another copy's longest load (its keep-alive, or what the host saw). Kept per copy
+        /// (<paramref name="who"/>, a player id), the largest each said since it was forgotten; a bad number is ignored.</summary>
+        public void NotePeer(double seconds, int who = 0)
         {
             if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0) return;
+            double v = Math.Min(seconds, Ceiling), had;
 #if COOP_MUT
-            if (Mut.On("loadlimit_peer_latest")) { _peer = Math.Min(seconds, Ceiling); return; }
+            if (Mut.On("loadlimit_peer_latest")) { _peers[who] = v; return; }
 #endif
-            _peer = Math.Max(_peer, Math.Min(seconds, Ceiling));
+            _peers[who] = _peers.TryGetValue(who, out had) ? Math.Max(had, v) : v;
         }
 
-        /// <summary>Forget the other side's number (a new session).</summary>
-        public void ForgetPeer() { _peer = 0; }
+        /// <summary>Forget every other copy's number (a new session).</summary>
+        public void ForgetPeer() { _peers.Clear(); }
+
+        /// <summary>Forget one copy's number (that player left; docs/design/N-PLAYER.md section 6).</summary>
+        public void ForgetPeer(int who) { _peers.Remove(who); }
 
         /// <summary>The limit for a wait whose fixed value was <paramref name="floor"/> seconds.</summary>
         public double Scale(double floor)
