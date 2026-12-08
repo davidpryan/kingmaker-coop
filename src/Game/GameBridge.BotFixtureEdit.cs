@@ -79,6 +79,7 @@ namespace KingmakerCoop
                     double before = player.GameTime.TotalDays;
                     var add = Fixtureedit.DaysToAdd(before, edit.Number, out err);
                     if (!add.HasValue) return "fail: " + err;
+                    FixtureEternalKingdom(true);   // the days run through the kingdom's daily update later, frame by frame: see there
                     game.AdvanceGameTime(add.Value);
                     var kd = player.Kingdom;   // the days that pass here run the kingdom's daily update; see the unrest hold at KingdomSyncDay
                     if (kd != null && Kingmaker.Kingdom.KingdomState.Founded && KingdomUnrestSetter != null && (int)kd.Unrest < (int)Kingmaker.Kingdom.KingdomStatusType.Stable)
@@ -133,6 +134,23 @@ namespace KingmakerCoop
                 }
             }
             return "fail: not handled";
+        }
+
+        static bool? _fixtureEternalWas;   // the Eternal Kingdom setting before a day jump turned it on
+
+        /// <summary>The daily kingdom update ends the game when unrest is below Crumbling, unless the Eternal Kingdom setting is on
+        /// (then it resets unrest). A jump of hundreds of days over a bare kingdom gets there inside that update, before any hold
+        /// of ours can run, so the setting is switched on for a fixture build and put back when the fixture is saved (or by hand:
+        /// Settings > Game > Eternal Kingdom). [IL: KingdomTimelineManager.UpdateTimelineOneDay]</summary>
+        void FixtureEternalKingdom(bool on)
+        {
+            try
+            {
+                var entry = Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EternalKingdom;
+                if (on) { if (!_fixtureEternalWas.HasValue) _fixtureEternalWas = entry.CurrentValue; entry.CurrentValue = true; }
+                else if (_fixtureEternalWas.HasValue) { entry.CurrentValue = _fixtureEternalWas.Value; _fixtureEternalWas = null; }
+            }
+            catch (Exception ex) { Log("Co-op: test bot: the Eternal Kingdom setting could not be changed: " + ex.GetType().Name); }
         }
 
         string BotFixtureFind(string[] w)
