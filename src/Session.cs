@@ -397,8 +397,10 @@ namespace KingmakerCoop
         // when the lane has room, so _saveQueue.Count > 0 still means "a save is being sent".
         readonly Queue<byte[]> _saveQueue = new Queue<byte[]>();
         Stream _saveSource;           // host only: the save file being sent, open for reading (#25: or the parts built from it, in memory)
-        long _saveLeft;               // bytes of it not yet read
-        bool _saveBegun;              // SaveBegin has gone out
+        long _saveSourceBase;         // where the save starts in _saveSource
+        // n-edge C2: each recipient's own place in the save (SaveBegin due, bytes sent, SaveEnd sent); the queue keeps
+        // SaveBegin and SaveEnd until every recipient has had both, and each piece is read at that recipient's offset.
+        readonly Savecursors _saveCursors = new Savecursors(Protocol.SaveChunkBytes);
         string _saveSourcePath; DateTime _saveSourceStamp;
         float _saveTimer;
         const float SaveChunkInterval = 0.05f;   // only for a transport without a bulk lane (ISendLanes)
@@ -1488,23 +1490,35 @@ namespace KingmakerCoop
             if (_savePrep != null && !SavePrepFinish()) return;   // design stage 5: the parts are still being made; nothing goes out yet
             if (_saveQueue.Count > 0)
             {
-                if (lanes != null)
+                // n-edge C2 (and C1): each recipient moves through the save at its own lane's pace, so a slow link
+                // holds only its own player; nobody else's lane paces it.
+                bool tick = lanes == null && _saveTimer >= SaveChunkInterval;
+                if (tick) _saveTimer = 0;
+                foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
                 {
-                    for (int n = 0; n < 8 && _saveQueue.Count > 0; n++)
+                    int id = kv.Value.Id;
+                    if (lanes != null)
                     {
-                        long waiting = SaveRecipientsBulkQueued();   // n-edge C1: only the save's own recipients pace it
-                        if (waiting > 0 && waiting + NextSavePieceBytes() > MaxBulkQueuedBytes) break;
-                        ToSaveRecipients(NextSavePiece(), true);
+                        for (int n = 0; n < 8 && SaveGoingTo(id); n++)
+                        {
+                            long waiting = lanes.BulkBytesWaiting(kv.Key);
+                            if (waiting > 0 && waiting + NextSavePieceBytes(id) > MaxBulkQueuedBytes) break;
+                            byte[] piece = NextSavePiece(id);
+                            if (piece == null) break;
+                            SendBulkTo(kv.Key, piece);
+                        }
+                    }
+                    else if (tick && SaveGoingTo(id))
+                    {
+                        byte[] piece = NextSavePiece(id);
+                        if (piece != null) NetSend(kv.Key, piece);
                     }
                 }
-                else if (_saveTimer >= SaveChunkInterval)
-                {
-                    _saveTimer = 0;
-                    ToSaveRecipients(NextSavePiece(), false);
-                }
+                if (_saveQueue.Count > 0 && _saveCursors.SourceDone) CloseSaveSource();
+                if (_saveQueue.Count > 0 && !_connToPlayer.Values.Any(p => SaveGoingTo(p.Id))) { _saveQueue.Clear(); _saveCursors.Clear(); CloseSaveSource(); }   // every recipient here has had SaveEnd
             }
             if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && SaveLeftForAll(lanes)) SaveNotice = SaveNotice.Replace("Sending", "Sent");
-            if (_saveQueue.Count == 0 && _sendWatch.Count > 0) NoteSaveSent(lanes);   // #259
+            if (_sendWatch.Count > 0) NoteSaveSent(lanes);   // #259; n-edge C2: per player, as each one's last piece leaves
             if (_saveQueue.Count == 0 && _partsResend.Count > 0) PartsResendTick();   // #25 step 2
         }
 
@@ -1550,7 +1564,7 @@ namespace KingmakerCoop
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
             {
                 int id = kv.Value.Id;
-                if (!_sendWatch.Contains(id) || !SaveLeftFor(lanes, kv.Key, id)) continue;
+                if (!_sendWatch.Contains(id) || SaveGoingTo(id) || !SaveLeftFor(lanes, kv.Key, id)) continue;
                 _sendWatch.Remove(id);
                 _sendSentAt[id] = now;
                 if (_savePartsSending != null) _savePartsHave[id] = _savePartsSending;   // #25: what this player has now
@@ -1596,7 +1610,7 @@ namespace KingmakerCoop
         {
             string text; long bytes;
             if (values == null || !values.TryGetValue("bytes", out text) || !long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out bytes)) return;
-            if (_saveQueue.Count > 0 || bytes != _sendBytes || !_awaitingReady.Contains(player.Id)) return;
+            if (SaveGoingTo(player.Id) || bytes != _sendBytes || !_awaitingReady.Contains(player.Id)) return;
             _saveDelivered.Add(player.Id);
         }
 
@@ -2113,7 +2127,7 @@ namespace KingmakerCoop
             if (job.Error != null) { pj.Bytes = null; pj.Payload = null; pj.ReadError = job.Error; }   // not a read error as such, but the file still goes whole
             long sendSize; string line;
             Stream send = PartsApply(pj, out sendSize, out line);
-            _saveSource = send; _saveLeft = sendSize;
+            _saveSource = send; _saveSourceBase = SourceStart(send); _saveCursors.SetSize(sendSize);
             _saveSourcePath = send is FileStream ? pj.Path : null;
             if (sendSize == 0) CloseSaveSource();
             byte[][] rest = _saveQueue.ToArray();
@@ -2146,44 +2160,64 @@ namespace KingmakerCoop
             return false;
         }
 
-        /// <summary>Host: the encoded size of the piece NextSavePiece would return (for the lane's budget), without reading it.</summary>
-        long NextSavePieceBytes()
+        /// <summary>Host (n-edge C2): something of the save being sent is still due to this player here (others may be done).</summary>
+        bool SaveGoingTo(int id) { return _saveQueue.Count > 0 && _saveCursors.Going(id); }
+
+        static long SourceStart(Stream s) { try { return s != null ? s.Position : 0; } catch (Exception) { return 0; } }
+
+        /// <summary>Host: the encoded size of the piece NextSavePiece would return to this player (for their lane's budget), without reading it.</summary>
+        long NextSavePieceBytes(int id)
         {
             if (_saveQueue.Count == 0 || _savePrep != null) return 0;
-            if (!_saveBegun || _saveSource == null) return _saveQueue.Peek().Length;
-            return Math.Min(Protocol.SaveChunkBytes, _saveLeft) + Protocol.SaveChunkHeaderBytes;
+            long offset; int count;
+            switch (_saveCursors.Next(id, out offset, out count))
+            {
+                case Savecursors.Step.Begin: return _saveQueue.Peek().Length;
+                case Savecursors.Step.Piece: return count + Protocol.SaveChunkHeaderBytes;
+                case Savecursors.Step.End: return _saveQueue.Last().Length;
+                default: return 0;
+            }
         }
 
-        /// <summary>Host: the next message of the save being sent: SaveBegin, then one piece read from the file per call, then SaveEnd.</summary>
-        byte[] NextSavePiece()
+        /// <summary>Host: the next message of the save for this player: SaveBegin, then one piece read from the source at
+        /// their own offset per call, then SaveEnd; null when nothing more is due to them.</summary>
+        byte[] NextSavePiece(int id)
         {
-            if (!_saveBegun || _saveSource == null) { _saveBegun = true; return _saveQueue.Dequeue(); }
+            if (_saveQueue.Count == 0 || _savePrep != null) return null;
+            long offset; int count;
+            Savecursors.Step step = _saveCursors.Next(id, out offset, out count);
+            if (step == Savecursors.Step.Begin) { _saveCursors.Sent(id, step, 0); return _saveQueue.Peek(); }
+            if (step == Savecursors.Step.End) { _saveCursors.Sent(id, step, 0); return _saveQueue.Last(); }
+            if (step != Savecursors.Step.Piece) return null;
             try
             {
+                if (_saveSource == null) throw new IOException("the save is no longer open");
                 // The file is not locked against the game (a lock could make the game's own save fail), so a save
                 // written over while it is being sent is noticed here instead.
                 if (_saveSourcePath != null && File.GetLastWriteTimeUtc(_saveSourcePath) != _saveSourceStamp) throw new IOException("the file changed while it was being sent");
-                byte[] piece = Protocol.EncodeSaveChunk(_saveSource, (int)Math.Min(Protocol.SaveChunkBytes, _saveLeft));
-                _saveLeft -= piece.Length - Protocol.SaveChunkHeaderBytes;
-                if (_saveLeft <= 0) CloseSaveSource();
+                _saveSource.Seek(_saveSourceBase + offset, SeekOrigin.Begin);
+                byte[] piece = Protocol.EncodeSaveChunk(_saveSource, count);
+                _saveCursors.Sent(id, step, count);
                 return piece;
             }
             catch (Exception ex)
             {
-                // Nothing more of this save is read. SaveEnd still goes out: the client's size check then rejects
-                // the short file, removes its partial copy and says so, instead of waiting for pieces that never come.
+                // Nothing more of this save is read. SaveEnd still goes out to everyone: the client's size check then
+                // rejects the short file, removes its partial copy and says so, instead of waiting for pieces that never come.
                 CloseSaveSource();
+                _saveCursors.Cut = true;
                 _sendWatch.Clear();   // #259: an incomplete save is not timed
                 SaveNotice = "Could not send save: " + HidePaths(ex.Message ?? ex.GetType().Name) + ". Send it again.";
                 _game.Log("Co-op: the save could not be read to the end while sending (" + HidePaths(ex.Message ?? ex.GetType().Name) + "); the players are told it is incomplete");
-                return _saveQueue.Dequeue();
+                _saveCursors.Sent(id, Savecursors.Step.End, 0);
+                return _saveQueue.Last();
             }
         }
 
         void CloseSaveSource()
         {
             Stream source = _saveSource;
-            _saveSource = null; _saveLeft = 0; _saveSourcePath = null;
+            _saveSource = null; _saveSourceBase = 0; _saveSourcePath = null;
             if (source != null) { try { source.Dispose(); } catch { } }
         }
 
@@ -2192,7 +2226,7 @@ namespace KingmakerCoop
         {
             if (_savePrep != null) { _savePrep.Dropped = true; _savePrepDropped.Add(new KeyValuePair<SaveWorker.Job, PartsJob>(_savePrep, _savePrepParts)); _savePrep = null; _savePrepParts = null; }
             CloseSaveSource();
-            _saveQueue.Clear(); _saveBegun = false;
+            _saveQueue.Clear(); _saveCursors.Clear();
             _sendWatch.Clear();
         }
 
@@ -3427,15 +3461,6 @@ namespace KingmakerCoop
         /// <summary>Host (n-edge B8): this player is one the save being sent (or last sent) was started for.</summary>
         bool IsSaveRecipient(int id) { return _saveFor != null && _saveFor.Contains(id); }
 
-        void ToSaveRecipients(byte[] piece, bool bulk)
-        {
-            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
-            {
-                if (!IsSaveRecipient(kv.Value.Id)) continue;
-                if (bulk) SendBulkTo(kv.Key, piece); else NetSend(kv.Key, piece);
-            }
-        }
-
         /// <summary>
         /// Host (#22): the save to send when the game will not save now (a fight, a conversation) and someone cannot
         /// play on without one. Only saves known to belong to this session's campaign come before "the newest file in
@@ -3507,7 +3532,12 @@ namespace KingmakerCoop
                 {
                     // No caller starts a save while another is being sent, but if one ever does: the first one's
                     // recipients get its SaveEnd now, so they drop their partial copy instead of waiting for the rest.
-                    if (_saveBegun) { while (_saveQueue.Count > 1) _saveQueue.Dequeue(); ToSaveRecipients(_saveQueue.Dequeue(), _net is ISendLanes); }
+                    if (_savePrep == null)
+                    {
+                        byte[] end = _saveQueue.Last();
+                        foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
+                            if (_saveCursors.Begun(kv.Value.Id) && _saveCursors.Going(kv.Value.Id)) { if (_net is ISendLanes) SendBulkTo(kv.Key, end); else NetSend(kv.Key, end); }
+                    }
                     _game.Log("Co-op: a newer save replaces the one still being sent");
                     DropOutgoingSave();
                 }
@@ -3544,7 +3574,7 @@ namespace KingmakerCoop
                     else send = PartsPlan(source, size, newest.FullName, to, out sendSize, out partsLine);
                 }
                 else { _partsLastPath = null; foreach (int id in to) _partsSentTo.Remove(id); }
-                _saveSource = send; _saveLeft = sendSize; _saveBegun = false;
+                _saveSource = send; _saveSourceBase = SourceStart(send); _saveCursors.Start(to, sendSize);
                 _saveSourcePath = send is FileStream ? newest.FullName : null; _saveSourceStamp = stamp;
                 if (sendSize == 0) CloseSaveSource();
                 DecideEpochForSave(to, DecideTableFor(newest.FullName, stamp, older));   // #433: before the save, on the game lane
@@ -5404,19 +5434,6 @@ namespace KingmakerCoop
             return most;
         }
 
-        /// <summary>Host: the most bulk bytes waiting for any one recipient of the save being sent (n-edge C1: another
-        /// player's busy lane must not hold a newcomer's save).</summary>
-        long SaveRecipientsBulkQueued()
-        {
-            var lanes = _net as ISendLanes;
-            if (lanes == null) return 0;
-            if (Mode == SessionMode.Client) return BulkQueued();
-            long most = 0;
-            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if (IsSaveRecipient(kv.Value.Id)) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
-            return most;
-        }
-
         void SendBulkTo(int conn, byte[] data)
         {
             var lanes = _net as ISendLanes;
@@ -6395,7 +6412,7 @@ namespace KingmakerCoop
             // A save handed out to them and not yet through, as DerivePlayerPhase judges it (SendingSave): pieces still
             // queued here, or (#332) bulk bytes not yet sent on by the network library; it is only asked during a handoff.
             bool saving = _awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id)
-                && ((_saveQueue.Count > 0 && IsSaveRecipient(player.Id)) || BulkUnsent(lanes, conn) > 0);
+                && (SaveGoingTo(player.Id) || BulkUnsent(lanes, conn) > 0);   // n-edge C2: their own part of the save
 #if COOP_MUT
             if (!Mut.On("snap_hold_save"))   // twin: snapshots compete with a save on its way
 #endif
@@ -7847,7 +7864,7 @@ namespace KingmakerCoop
             }
             _needSave.Remove(gone.Id);
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
-            _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id);
+            _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id); _saveCursors.Forget(gone.Id);
             _savePartsHave.Remove(gone.Id);   // #25
             _partsSentTo.Remove(gone.Id); _partsBaseOf.Remove(gone.Id); _partsSentHist.Remove(gone.Id); _packCan.Remove(gone.Id); _packRefused.Remove(gone.Id); _linkKBps.Remove(gone.Id);   // #25 step 2: a player back after this gets the whole save
             PhaseMachine gonePhase;
@@ -7996,7 +8013,7 @@ namespace KingmakerCoop
         void ForgetSeatState(int id)
         {
             _awaitingReady.Remove(id); _saveDelivered.Remove(id); _needSave.Remove(id); _joining.Remove(id);
-            _sendWatch.Remove(id); _sendSentAt.Remove(id); _sendStartFor.Remove(id); _helloAt.Remove(id);
+            _sendWatch.Remove(id); _sendSentAt.Remove(id); _sendStartFor.Remove(id); _helloAt.Remove(id); _saveCursors.Forget(id);
             _lastResync.Remove(id); _repairAnsweredAt.Remove(id); _checkAnsweredFor.Remove(id); _awaitingSinceFor.Remove(id);
             if (_saveFor != null) _saveFor.Remove(id);
             _playerAct.Remove(id); _playerLight.Remove(id); _catchUpAnsweredAt.Remove(id); _partsResend.Remove(id);
@@ -10332,7 +10349,7 @@ namespace KingmakerCoop
             {
                 var lanes = _net as ISendLanes;
                 // Once handed over in full it stays sent (a lagging transport's count of waiting bytes can go up and down).
-                if (!_saveDelivered.Contains(player.Id) && (_saveQueue.Count > 0 || BulkUnsent(lanes, conn) > 0)) { why = "the save is on its way to them"; return SessionPhase.SendingSave; }
+                if (!_saveDelivered.Contains(player.Id) && (SaveGoingTo(player.Id) || BulkUnsent(lanes, conn) > 0)) { why = "the save is on its way to them"; return SessionPhase.SendingSave; }
                 _saveDelivered.Add(player.Id);
                 why = "the save was sent; waiting for them to load it"; return SessionPhase.PlayerLoading;
             }
