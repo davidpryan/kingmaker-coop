@@ -12,6 +12,7 @@
 # Passing: every step PASS. After the spawn both copies print the same `units`, `new`, `newnames` and `zones`/`active`;
 #   `inzone` and `occupied` agree too. Never run in the game (written 2026-12-08). It does not prove a REAL zone's
 #   spawn reaches player 2: for that stand the party in a zone of an ambush room and read `ambush-state` on both.
+# Real ambush names (blueprint list, 2026-12-08), not yet tied to an area: 2ndFloorRoomAmbush01..03, BasementRoomAmbush01, CentipedeAmbush, SpiderAmbush, TrollLairOutdoorAmbush, AmbushKobolds, AmbushTroll. Until one is tied to a loaded area this scenario uses the bot's own spawn as a stand-in.
 H ambush-state mark
 C ambush-state mark
 H zone-state on

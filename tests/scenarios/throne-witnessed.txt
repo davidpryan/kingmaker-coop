@@ -16,6 +16,7 @@
 #   in the capital; see throne-queue in COVERAGE.md).
 # Passing: every step PASS or SKIP; expect-same day, raven, throneevents, pending, planned, flags agree after
 #   expect-instep; the client's kingdom-loads at most 1.
+# Real flags (blueprint list, 2026-12-08): ThroneStatus, ThroneFound, CoronationInProgress, KTC41_Coronation. No 'witnessed' flag exists; throne-state prints the flags matching Throne|Coronation|Witness.
 H backup-save kingdomthrone
 wait 15
 H kingdom-found
