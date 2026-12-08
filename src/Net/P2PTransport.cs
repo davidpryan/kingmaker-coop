@@ -57,7 +57,8 @@ namespace KingmakerCoop.Net
     /// </summary>
     public class P2PTransport : ITransport, ISendLanes, IPriorityBacklog, IBulkUnsent
     {
-        public const int MaxPlayers = 8;
+        /// <summary>Lobby members, the host included: co-op is made for four (docs/design/N-PLAYER.md, D2; Session.MaxPlayers is 3 joiners).</summary>
+        public const int MaxPlayers = 4;
         /// <summary>Largest piece handed to Steam in one send; bigger messages are split and rejoined.</summary>
         public const int PieceBytes = 200 * 1024;
         /// <summary>Piece size of bulk messages (ISendLanes). They use their own kinds, so priority pieces can come between.</summary>
@@ -452,9 +453,9 @@ namespace KingmakerCoop.Net
                     if (peer == null)
                     {
 #if COOP_MUT
-                        if (!(Mut.On("p2p_stranger_accepted") && _peers.Count < MaxPlayers))   // twin: a Steam user outside the lobby may connect
+                        if (!(Mut.On("p2p_stranger_accepted") && _peers.Count < MaxPlayers - 1))   // twin: a Steam user outside the lobby may connect
 #endif
-                        if (_peers.Count >= MaxPlayers || !_steam.LobbyMembers(_lobby).Contains(from)) return;
+                        if (_peers.Count >= MaxPlayers - 1 || !_steam.LobbyMembers(_lobby).Contains(from)) return;
                         peer = Register(from, run, now);
                     }
                     peer.LastHeard = now;

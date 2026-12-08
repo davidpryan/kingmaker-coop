@@ -572,3 +572,11 @@ F3 per-newcomer wait (`_newcomerWaiting`, `_blockedFor`) · F4 `NoteSaveSent` pe
 `_checkAnsweredAt` · F6 notice queue (pause, leave, save, travel, switches) · F7 per-player `TravelSay` text ·
 F8 `Loadlimit` per seat · F9 mercenary hire per conversation · F10 `Joincheck` fallback name · F11 `Gearowner` numeric
 order · F12 stale comment and "player 2" labels · B1-B6 bot letters (section 8.2) · fuzzer seeds with 3 and 4 players.
+
+Status 2026-12-08 (P0 and P1 pull requests): B1-B6 done (bot tables); F1 (cap 3 joiners, lobby of 4), F2 (per-player
+wait for loaders), F5, F8, F10, F12 (switch labels and the Decisions comment; the hook labels in `Main.cs` wait for a
+build that can regenerate the hook inventory) and seats (switch `seats`, off by default until 14 rejoin checks pass with it on: a person keeps their player id for the session;
+ownership still uses the existing give-back) done. Found not to be needed on a closer read: F4 (every recipient of one
+send has the same start), F11 (the keys there are unit ids, not players), the fuzzer item (it already runs 20 seeds each
+with 3 and 4 joined players), and F3 is benign (the fallback save goes to every waiting newcomer at once). Left: F3 if
+runs show it, F6, F7, F9.
