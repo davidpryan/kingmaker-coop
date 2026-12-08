@@ -61,13 +61,16 @@ class FakeGame : IGame, IBotGame {
         if (Inv.Gold < host.Gold || (Inv.Gold > host.Gold && !keepGold)) Inv.Gold = host.Gold;
         if (Inv.Xp < host.Xp) Inv.Xp = host.Xp;
     }
-    public int TakeLoot(string id, int count)
+    /// <summary>n-edge E8/E9: the player each pick-up was carried out for (TakeLoot and TakeGold), in order.</summary>
+    public readonly List<int> TakeFor = new List<int>();
+    public int TakeLoot(int player, string id, int count)
     {
+        TakeFor.Add(player);
         int there; Chest.TryGetValue(id, out there);
         int n = Math.Min(there, count); if (n <= 0) return 0;
         Chest[id] = there - n; int have; Inv.Items.TryGetValue(id, out have); Inv.Items[id] = have + n; return n;
     }
-    public long TakeGold(long amount) { long n = Math.Min(ChestGold, amount); ChestGold -= n; Inv.Gold += n; return n; }
+    public long TakeGold(int player, long amount) { TakeFor.Add(player); long n = Math.Min(ChestGold, amount); ChestGold -= n; Inv.Gold += n; return n; }
     public List<string> GetEquipment(string unitId) { List<string> w; return Worn.TryGetValue(unitId, out w) ? new List<string>(w) : new List<string> { "", "" }; }
     /// <summary>#382: like the game, an item goes on only while an unworn copy is in the party inventory (off: any list is taken as it is).</summary>
     public bool EquipNeedsCopy;
@@ -3863,6 +3866,26 @@ static class HandlerFailureTest {
             for (int i = 0; i < 5; i++) a.OnLocalCommand("u-amiri", Move(60 + i));
             Fast(2, host, a);
             Check(host.HandlerFailures == 6 && hg.Logs.Count(l => l.StartsWith("Co-op: could not carry out Command")) == 1 && a.Status == "Joined", "more failures in a short time: counted, the log line is rate-limited, still joined");
+
+            // audit R8: a game message's handler that throws is logged per topic: the whole stack once, then rate-limited
+            hg.ThrowOnTopic = "hf.one";
+            for (int i = 0; i < 3; i++) a.SendGame("hf.one", new Dictionary<string, string> { { "n", i.ToString() } });
+            Fast(1, host, a);
+            hg.ThrowOnTopic = "hf.two";
+            a.SendGame("hf.two", new Dictionary<string, string>());
+            Fast(1, host, a);
+            var one = hg.Logs.Where(l => l.StartsWith("Game message 'hf.one' from Alice failed: ")).ToList();
+            var two = hg.Logs.Where(l => l.StartsWith("Game message 'hf.two' from Alice failed: ")).ToList();
+            Check(one.Count == 1 && one[0].Contains("test: handler failed") && one[0].Contains(" at "), "audit R8: three failures of one topic log one line, with the stack (" + one.Count + ")");
+            Check(two.Count == 1 && two[0].Contains(" at "), "audit R8: a second failing topic is named and gets its own stack (" + two.Count + ")");
+            Fast(Session.HandlerFailureLogSeconds + 1, host, a);
+            hg.ThrowOnTopic = "hf.one";
+            a.SendGame("hf.one", new Dictionary<string, string>());
+            Fast(1, host, a);
+            hg.ThrowOnTopic = null;
+            one = hg.Logs.Where(l => l.StartsWith("Game message 'hf.one' from Alice failed: ")).ToList();
+            Check(one.Count == 2 && !one[1].Contains(" at ") && one[1].Contains("(2 more not logged)") && a.Status == "Joined",
+                "audit R8: after the quiet time a short line says how many were left out (" + (one.Count > 1 ? one[1] : "none") + ")");
 
             hg.ThrowOnExecute = 1000;
             for (int i = 0; i < Session.HandlerFailureLimit + 5; i++) a.OnLocalCommand("u-amiri", Move(100 + i));

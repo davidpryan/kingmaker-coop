@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Root;
 using Kingmaker.Designers.EventConditionActionSystem.Evaluators;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
@@ -22,6 +23,13 @@ namespace KingmakerCoop
     //
     //   mid-hp <n|half>          host: the game's own RuleDealDamage on the unit last spawned, n hit points or half of what it
     //                            has left (a boss crossing a threshold); answers hit points left
+    //   mid-heal <n|full>        host: the game's own RuleHealDamage(initiator, target, int) on the unit last spawned, n hit
+    //                            points or all it lacks (chapter 5: Engelidis heals Irovetti after his first defeat and the
+    //                            fight restarts); answers hit points left. The joined copy must take the host's hit points.
+    //   mid-side <enemy|neutral|player>  host: the unit last spawned changes side mid-fight the way a script's SwitchFaction does
+    //                            (UnitDescriptor.SwitchFactions, as faction-set does for a party member): chapter 5's bards
+    //                            defecting at Littletown, Gaetane's wardens leaving. A joined copy follows the host's script,
+    //                            not one of its own; switch "npccheck" reports a side that differs.
     //   mid-vanish [show]        host: the unit last spawned leaves the game as the HideUnit script action does (IsInGame
     //                            false); "show" puts it back. The joined copy must follow the host, not its own script.
     //   mid-state [all]          this copy: every living unit that is not in the party (hostile and friendly): count, then
@@ -40,7 +48,8 @@ namespace KingmakerCoop
     //
     // Game members used (2.1.7b, from the member lists and this repository's other parts): ScriptZone.ContainsUnit /
     // .ContainsPosition / .m_Bounds, RandomPartyUnit.GetValue, UnitEntityData.IsInGame / HPLeft / Position /
-    // Descriptor.Buffs, RuleDealDamage(initiator, target, DamageBundle), UnitMoveTo.
+    // Descriptor.Buffs, RuleDealDamage(initiator, target, DamageBundle), UnitMoveTo; RuleHealDamage(initiator, target, int) [IL
+    // 2026-12-08], UnitEntityData.MaxHP, UnitDescriptor.SwitchFactions, SystemMechanics.FactionMobs / FactionNeutrals, PlayerFaction.
     public partial class GameBridge
     {
 #if !COOP_STUBS
@@ -52,6 +61,8 @@ namespace KingmakerCoop
             {
                 case "mid-hp": return BotmidHp(w, session);
                 case "mid-vanish": return BotmidVanish(w, session);
+                case "mid-heal": return BotmidHeal(w, session);
+                case "mid-side": return BotmidSide(w, session);
                 case "mid-state": return BotmidState(w);
                 case "mid-arena": return BotmidArena(w, session);
                 case "mid-pick-name": return BotmidPickName(w);
@@ -60,7 +71,7 @@ namespace KingmakerCoop
                 case "mid-zone-in": return BotmidZoneIn(w);
                 case "mid-near": return BotmidNear(w);
             }
-            return "fail: unknown mid- action '" + w[0] + "' (mid-hp, mid-vanish, mid-state, mid-arena, mid-pick-name, mid-zones, mid-zone-go, mid-zone-in, mid-near)";
+            return "fail: unknown mid- action '" + w[0] + "' (mid-hp, mid-heal, mid-side, mid-vanish, mid-state, mid-arena, mid-pick-name, mid-zones, mid-zone-go, mid-zone-in, mid-near)";
         }
 
         UnitEntityData BotmidLast()
@@ -86,6 +97,34 @@ namespace KingmakerCoop
             var description = new DamageDescription { TypeDescription = new DamageTypeDescription { Type = DamageType.Direct }, Dice = new DiceFormula(0, DiceType.Zero), Bonus = amount };
             Rulebook.Trigger(new RuleDealDamage(unit, unit, new DamageBundle(description.CreateDamage())));
             return "ok: " + amount + " damage to " + unit.CharacterName + "; hit points left " + unit.HPLeft;
+        }
+
+        string BotmidHeal(string[] w, Session session)
+        {
+            if (session == null || session.Mode == SessionMode.Client) return "fail: mid-heal is for the host (a joined copy heals nothing of its own)";
+            UnitEntityData unit = BotmidLast();
+            if (unit == null) return "skip: nothing was spawned on this copy (spawn enemy hp <n> first)";
+            if (unit.Descriptor.State.IsDead) return "fail: " + unit.CharacterName + " is dead; a heal does not raise (the boss must be brought low, not killed)";
+            int amount;
+            if (w.Length < 2 || w[1] == "full") amount = Math.Max(0, unit.MaxHP - unit.HPLeft);
+            else if (!int.TryParse(w[1], out amount) || amount < 1 || amount > 100000) return "fail: mid-heal <n|full>";
+            if (amount == 0) return "ok: " + unit.CharacterName + " lacks nothing; hit points left " + unit.HPLeft;
+            Rulebook.Trigger(new RuleHealDamage(unit, unit, amount));
+            return "ok: " + amount + " healed on " + unit.CharacterName + "; hit points left " + unit.HPLeft + " of " + unit.MaxHP;
+        }
+
+        string BotmidSide(string[] w, Session session)
+        {
+            if (session == null || session.Mode == SessionMode.Client) return "fail: mid-side is for the host (the joined copy follows)";
+            if (w.Length != 2 || (w[1] != "enemy" && w[1] != "neutral" && w[1] != "player")) return "fail: mid-side <enemy|neutral|player>";
+            UnitEntityData unit = BotmidLast();
+            if (unit == null) return "skip: nothing was spawned on this copy";
+            BlueprintFaction f = w[1] == "enemy" ? BlueprintRoot.Instance.SystemMechanics.FactionMobs : w[1] == "neutral" ? BlueprintRoot.Instance.SystemMechanics.FactionNeutrals : BlueprintRoot.Instance.PlayerFaction;
+            if (f == null) return "skip: the game names no " + w[1] + " faction";
+            string was = unit.Descriptor.Faction == null ? "none" : unit.Descriptor.Faction.name;
+            unit.Descriptor.SwitchFactions(f, true);
+            UnitEntityData me = Game.Instance.Player.MainCharacter.Value;
+            return "ok: " + unit.CharacterName + " faction " + was + " -> " + f.name + " (enemy of the party " + (me != null && me.IsEnemy(unit) ? "yes" : "no") + ")";
         }
 
         string BotmidVanish(string[] w, Session session)

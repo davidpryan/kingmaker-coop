@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Kingmaker;
 using KingmakerCoop.Net;
 using UnityEngine;
@@ -24,6 +25,14 @@ namespace KingmakerCoop
     //     welcomed joined copy, switch off: the box as before, except the kingdom box, whose click only says that the
     //       kingdom's time is the host's (ClientWaitsForHostRolls, the rule that already skips the kingdom day here).
     //   A copy not in a session, or not yet welcomed, is left alone.
+    // - switch "boxspeaker" (finding U5; with "storybox" and "dlgspeaker" on), rule in StoryBoxOwners: a box opened
+    //   while a conversation runs whose speaker is a joined player who is present is that player's. The host shows no
+    //   box: it holds its wrapped callback (BoxHostWrap) and the box's type; the speaker's copy shows its own box, whose
+    //   click sends "box.ask" (key, button) and runs nothing there; the host checks it (StoryBoxOwners.Ask), runs the
+    //   held callback with that button (which sends "box.answer" as for its own click) and refuses anything else in
+    //   plain words. Every joined copy, the speaker's too, then follows "box.answer" as above. The host shows a held box
+    //   itself (UIUtility.ShowMessageBox with the kept text and type) when the speaker leaves, stops being the speaker,
+    //   is away 10 s or does not answer in 45 s, and at the session's end; a load drops it (the area is gone).
     //
     // Game members used (2.1.7b member lists and IL; nothing here has run in the game):
     //   ShowDialogBox (fields Text: LocalizedString, OnAccept, OnCancel: ActionList; RunAction() calls
@@ -54,6 +63,15 @@ namespace KingmakerCoop
         string _botBoxPress;            // bot: the button for the next story box ("Yes", "No", "Close")
         float _boxTickAt;
         public int BoxAnswersSent, BoxesFollowed, BoxClicksRefused, BoxesDropped, KingdomBoxesKept;
+        // switch "boxspeaker" (finding U5): host: boxes held for a conversation's speaker
+        readonly StoryBoxOwners _boxOwners = new StoryBoxOwners();
+        readonly Dictionary<int, object> _boxHeldCalls = new Dictionary<int, object>();   // held id -> Action<BoxButton> (the host's wrapped callback)
+        readonly Dictionary<int, string> _boxHeldTexts = new Dictionary<int, string>();
+        readonly Dictionary<int, int> _boxHeldTypes = new Dictionary<int, int>();          // held id -> DialogMessageBoxBase.BoxType
+        readonly Dictionary<int, int> _boxHeldOwners = new Dictionary<int, int>();         // held id -> the player it is held for
+        public int BoxesHeld, BoxAsksRun, BoxAsksSent, BoxesTakenBack;
+
+        bool BoxSpeakerOn { get { return FeatureSwitches.On(FeatureSwitches.StoryBox) && FeatureSwitches.On(FeatureSwitches.BoxSpeaker) && FeatureSwitches.On(FeatureSwitches.DlgSpeaker); } }
         public static int BoxBotAccepts, BoxBotCancels;
 
 #if !COOP_STUBS
@@ -74,7 +92,7 @@ namespace KingmakerCoop
         public void StoryBoxEnd() { _boxKey = null; }
 
         /// <summary>Hook, prefix on UIUtility.ShowMessageBox: false keeps the box from opening (this copy follows the host's answer).</summary>
-        public bool StoryBoxShow(string text, ref Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> onClose)
+        public bool StoryBoxShow(string text, int boxType, ref Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> onClose)
         {
             string key = _boxKeyFrame == Time.frameCount ? _boxKey : null;   // an action that threw left no postfix behind
             _boxKey = null;   // one box per action run
@@ -82,6 +100,7 @@ namespace KingmakerCoop
             if (Session.Mode == SessionMode.Host)
             {
                 onClose = new BoxHostWrap { Bridge = this, Key = key, Orig = onClose }.Call;
+                if (BoxSpeakerOn && DlgspeakerOn && BoxHold(key, text, boxType, onClose)) { BotPressBox(ref onClose, false); return false; }
                 return BotPressBox(ref onClose, true);
             }
             if (!IsWelcomedClient) return BotPressBox(ref onClose, true);
@@ -95,10 +114,92 @@ namespace KingmakerCoop
             if (hostButton != null) { BoxFollow(onClose, key, text, hostButton); BotPressBox(ref onClose, false); return false; }
             _boxCallbacks[id] = onClose;
             _boxTexts[id] = text;
+            int speaker = _dlgspeakerView.Speaker;
+            if (BoxSpeakerOn && StoryBoxOwners.SpeakerShows(key, speaker, Session.LocalId, Session.HostId))
+            {
+                // switch "boxspeaker": this copy's player picked the answer; the box shows here, its click asks the host
+                onClose = new BoxAskWrap { Bridge = this, Key = key, Id = id }.Call;
+                Log("Co-op: story box '" + key + "' is yours to answer (you pick this conversation's answers); your click goes to the host (box " + id + ")");
+                FeedbackShow(StoryBoxOwners.AskLine(text));
+                return BotPressBox(ref onClose, true);
+            }
             Log("Co-op: story box '" + key + "' waits for the host's answer (box " + id + ")");
-            FeedbackShow(StoryBoxes.WaitLine(text));
+            FeedbackShow(BoxSpeakerOn && speaker >= 0 && speaker != Session.HostId && speaker != Session.LocalId ? StoryBoxOwners.HoldLine(_dlgspeakerView.SpeakerName, text) : StoryBoxes.WaitLine(text));
             BotPressBox(ref onClose, false);
             return false;
+        }
+
+        /// <summary>Host, switch "boxspeaker": hold the box for the conversation's speaker. False: the host answers it (shown here as before).</summary>
+        bool BoxHold(string key, string text, int boxType, Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> wrapped)
+        {
+            int speaker = _dlgspeaker.Speaker;
+            bool open = _dlgspeaker.Open && Dialogs.Dialog != null && Dialogs.Dialog.AssetGuid == _dlgspeaker.Dialog;
+            int owner = StoryBoxOwners.OwnerFor(key, open, speaker, Session.HostId, speaker >= 0 && DlgspeakerPresent(speaker));
+            if (owner == Session.HostId) return false;
+            int id = _boxOwners.Hold(key, owner, Time.realtimeSinceStartup);
+            _boxHeldCalls[id] = wrapped; _boxHeldTexts[id] = text; _boxHeldTypes[id] = boxType; _boxHeldOwners[id] = owner;
+            BoxesHeld++;
+            string name = Session.PlayerName(owner);
+            Log("Co-op: story box '" + key + "' opened in " + name + "'s conversation; " + name + " answers it (held " + id + ")");
+            FeedbackShow(StoryBoxOwners.HoldLine(name, text));
+            return true;
+        }
+
+        /// <summary>Host: the speaker answered a held box (box.ask). Runs the host's callback with that button, or refuses.</summary>
+        void BoxAsk(int fromPlayer, string key, string button)
+        {
+            string why;
+            int id = _boxOwners.Ask(fromPlayer, key, button, out why);
+            if (id == 0)
+            {
+                Log("Co-op: story box '" + key + "' answered " + button + " by " + Session.PlayerName(fromPlayer) + ": refused (" + why + ")");
+                Session.Refuse(fromPlayer, why);
+                return;
+            }
+            object cb; _boxHeldCalls.TryGetValue(id, out cb);
+            BoxHeldForget(id);
+            var call = cb as Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton>;
+            Kingmaker.UI.DialogMessageBoxBase.BoxButton b;
+            try { b = (Kingmaker.UI.DialogMessageBoxBase.BoxButton)Enum.Parse(typeof(Kingmaker.UI.DialogMessageBoxBase.BoxButton), button); }
+            catch (Exception) { Log("Co-op: story box '" + key + "': button '" + button + "' unknown here"); return; }
+            BoxAsksRun++;
+            Log("Co-op: story box '" + key + "' answered " + button + " by " + Session.PlayerName(fromPlayer) + "; run here and sent to everyone");
+            if (call != null) call(b);   // BoxHostWrap: sends box.answer, then runs the host's own branch
+        }
+
+        void BoxHeldForget(int id) { _boxHeldCalls.Remove(id); _boxHeldTexts.Remove(id); _boxHeldTypes.Remove(id); _boxHeldOwners.Remove(id); }
+
+        /// <summary>Host: show a held box here after all (the speaker left, handed on, was away or slow; the session ended).</summary>
+        void BoxTakeBack(int id, string why, bool show)
+        {
+            object cb; string text; int type, owner;
+            _boxHeldCalls.TryGetValue(id, out cb); _boxHeldTexts.TryGetValue(id, out text); _boxHeldTypes.TryGetValue(id, out type);
+            if (!_boxHeldOwners.TryGetValue(id, out owner)) owner = -1;
+            BoxHeldForget(id);
+            BoxesTakenBack++;
+            string name = owner >= 0 && Session != null ? Session.PlayerName(owner) : "the speaker";
+            Log("Co-op: held story box " + id + " taken back from " + name + " (" + why + ")" + (show ? "; shown here" : "; dropped"));
+            var call = cb as Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton>;
+            if (!show || call == null) return;
+            FeedbackShow(StoryBoxOwners.ReclaimLine(name, text, why));
+            Kingmaker.UI.Common.UIUtility.ShowMessageBox(text ?? "", (Kingmaker.UI.DialogMessageBoxBase.BoxType)type, call, null);   // no story action runs now: the prefix lets it through
+        }
+
+        sealed class BoxAskWrap
+        {
+            public GameBridge Bridge; public string Key; public int Id;
+            public void Call(Kingmaker.UI.DialogMessageBoxBase.BoxButton button)
+            {
+                try
+                {
+                    Session s = Bridge.Session;
+                    if (s == null || s.Mode != SessionMode.Client || !Bridge._boxCallbacks.ContainsKey(Id)) { Bridge.Log("Co-op: story box '" + Key + "' clicked " + button + " after it was answered; nothing sent"); return; }
+                    s.SendGame("box.ask", StoryBoxOwners.AskMessage(Key, button.ToString()));   // StoryBoxOwners.AskTopic
+                    Bridge.BoxAsksSent++;
+                    Bridge.Log("Co-op: story box '" + Key + "' answered " + button + " here; sent to the host, which runs it for everyone");
+                }
+                catch (Exception ex) { Bridge.Log("Co-op: story box answer not sent: " + ex.Message); }
+            }
         }
 
         /// <summary>Bot: press the next story box (<paramref name="shown"/>: it opens here; else the press is refused, the host decides).</summary>
@@ -168,6 +269,17 @@ namespace KingmakerCoop
         /// <summary>The game message of this part. True when the topic was it.</summary>
         bool StoryboxMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
+            if (topic == "box.ask")   // StoryBoxOwners.AskTopic (switch "boxspeaker"): the speaker's click, to the host
+            {
+#if !COOP_STUBS
+                if (Session != null && Session.Mode == SessionMode.Host)
+                {
+                    if (BoxSpeakerOn) BoxAsk(fromPlayer, Value(v, "key"), Value(v, "button"));
+                    else Session.Refuse(fromPlayer, "story questions are answered by the host here (switch boxspeaker off on the host)");
+                }
+#endif
+                return true;
+            }
             if (!(topic == "box.answer")) return false;   // StoryBoxes.Topic, written out for the wiring check
 #if !COOP_STUBS
             if (Session == null || Session.Mode != SessionMode.Client || !IsWelcomedClient || !FeatureSwitches.On(FeatureSwitches.StoryBox)) return true;
@@ -188,6 +300,9 @@ namespace KingmakerCoop
             float now = Time.realtimeSinceStartup;
             if (now - _boxTickAt < 1f) return;
             _boxTickAt = now;
+#if !COOP_STUBS
+            BoxHeldTick(session, now);
+#endif
             bool keep = session != null && session.Mode == SessionMode.Client && InGame;
             List<int> gone = keep ? _boxes.Expire(now) : (_boxes.Waiting > 0 || _boxes.AnswersKept > 0 ? _boxes.Clear() : null);
             if (gone == null) return;
@@ -203,6 +318,21 @@ namespace KingmakerCoop
         }
 
 #if !COOP_STUBS
+        /// <summary>Host, once a second (switch "boxspeaker"): held boxes whose speaker left, handed on, is away or slow are shown here.</summary>
+        void BoxHeldTick(Session session, float now)
+        {
+            if (_boxOwners.Count == 0) return;
+            if (session == null || session.Mode != SessionMode.Host || !InGame || !BoxSpeakerOn)
+            {
+                bool show = InGame;   // the session ended (or the switch went off) in the same area: the host answers; a load: the box is gone
+                foreach (int id in _boxOwners.Clear()) BoxTakeBack(id, StoryBoxOwners.ReclaimEnd, show);
+                return;
+            }
+            int speaker = _dlgspeaker.Open ? _dlgspeaker.Speaker : -1;
+            var back = _boxOwners.Reclaim(now, p => session.Players.Any(x => x.Id == p), p => DlgspeakerPresent(p), speaker);
+            foreach (var kv in back) BoxTakeBack(kv.Key, kv.Value, true);
+        }
+
         string StoryboxBotAction(string[] w, Session session)
         {
             if (w.Length == 0) return null;
@@ -210,7 +340,8 @@ namespace KingmakerCoop
             {
                 string state = "accept ran " + BoxBotAccepts + ", cancel ran " + BoxBotCancels + "; answers sent " + BoxAnswersSent + ", followed " + BoxesFollowed
                     + ", clicks refused " + BoxClicksRefused + ", dropped " + BoxesDropped + ", kingdom boxes kept " + KingdomBoxesKept + ", waiting " + _boxes.Waiting
-                    + "; storybox " + (FeatureSwitches.On(FeatureSwitches.StoryBox) ? "on" : "off");
+                    + "; speaker boxes: held " + BoxesHeld + ", asked " + BoxAsksSent + ", run for the speaker " + BoxAsksRun + ", taken back " + BoxesTakenBack + ", refused " + _boxOwners.Refused
+                    + "; storybox " + (FeatureSwitches.On(FeatureSwitches.StoryBox) ? "on" : "off") + ", boxspeaker " + (FeatureSwitches.On(FeatureSwitches.BoxSpeaker) ? "on" : "off");
                 if (w.Length > 1 && w[1] == "reset") { BoxBotAccepts = 0; BoxBotCancels = 0; return "ok: reset; " + state; }
                 if (w.Length > 2 && w[1] == "expect")
                 {
@@ -221,10 +352,17 @@ namespace KingmakerCoop
                 }
                 return "ok: " + state;
             }
+            if (w[0] == "box-press")
+            {
+                // switch "boxspeaker": the next box shown here (a held box the host takes back later) is pressed with this button
+                if (w.Length < 2 || (w[1] != "accept" && w[1] != "cancel")) return "fail: box-press accept|cancel";
+                _botBoxPress = w[1] == "accept" ? "Yes" : "No";
+                return "ok: the next story box shown here is pressed " + w[1];
+            }
             if (w[0] == "script-box")
             {
                 if (!InGame) return "fail: not in a game";
-                if (w.Length < 2 || (w[1] != "accept" && w[1] != "cancel")) return "fail: script-box accept|cancel";
+                if (w.Length < 2 || (w[1] != "accept" && w[1] != "cancel" && w[1] != "none")) return "fail: script-box accept|cancel|none";
                 var box = ScriptableObject.CreateInstance<Kingmaker.Designers.EventConditionActionSystem.Actions.ShowDialogBox>();
                 box.Text = new Kingmaker.Localization.LocalizedString();
                 var yes = ScriptableObject.CreateInstance<BoxCountAction>(); yes.Accept = true;
@@ -232,7 +370,7 @@ namespace KingmakerCoop
                 box.OnAccept = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { yes } };
                 box.OnCancel = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { no } };
                 int a = BoxBotAccepts, c = BoxBotCancels, refused = BoxClicksRefused, followed = BoxesFollowed;
-                _botBoxPress = w[1] == "accept" ? "Yes" : "No";
+                _botBoxPress = w[1] == "accept" ? "Yes" : w[1] == "cancel" ? "No" : null;   // none: nobody presses (a box held for the speaker)
                 try { box.RunAction(); }
                 finally { _botBoxPress = null; }
                 string ran = BoxBotAccepts > a ? "accept ran" : BoxBotCancels > c ? "cancel ran" : "nothing ran";
