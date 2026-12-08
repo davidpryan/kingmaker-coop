@@ -1,0 +1,41 @@
+# Scenario: ch1-thylacine-fork (risk walkthrough-early item 8) - the road to Oleg's: the story's fixed route has a scripted "random"
+#   encounter, three Thylacines at the fork, that the host triggers by travel. Both copies see the same fight (same units, same
+#   ids) and it ends on both; a rolled encounter and a scripted one must not differ in what the joined copy shows.
+# fixture: ch1-road chapter 1
+# features: maptravel, encounterfollow, mappawn
+# Needs: a save named "Coop fixture ch1-road" in the HOST test copy's save folder: the world map, the party on the road to
+#   Oleg's before the fork (`H fixture-save ch1-road`). Both copies joined. Without it the scenario is SKIPPED.
+#   IT CHANGES THE STORY STATE (a fight, travel days): the "always" lines clear the fight and load the fixture again.
+# Not part of "all". Never run in the game (written 2026-12-07). If the fork's fight does not start within 3 minutes of
+#   travelling the encounter step fails with "no encounter" and the fixture was saved on the wrong side of the fork.
+# Passing: every step PASS; both copies list the same enemies after the fight starts (expect-same units; ids-expect-same 1),
+#   the encounter stats match, and both in step after the fight is over.
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+retry 300 H map-ready road
+retry 120 C expect-with-host
+expect-instep 120
+H map-go far
+wait 3
+H map-state
+C map-note expect host travelling yes
+retry 240 C enter-stats
+H unpause
+wait 5
+retry 120 H encounter-check
+H encounter-stats
+C encounter-stats
+C encounter-check
+H units
+C units
+C ids-expect-same 1
+expect-instep 60
+H clear-enemies 60
+wait 6
+retry 120 C expect-with-host
+expect-instep 90
+always H assign {mine} {mine.owner}
+always H cleanup
+always H fixture-load ch1-road
+always wait 45

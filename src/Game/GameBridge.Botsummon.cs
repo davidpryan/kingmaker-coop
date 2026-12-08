@@ -29,7 +29,7 @@ namespace KingmakerCoop
     //                                  a mob is not directly controllable); run on both copies, retry on the joined one
     //   summon-kill <member>            host: kills the summon (as kill-enemy does)
     //   summon-lists <member>           "lists ctl<N>-all<M>" (sizes of Player.ControllableCharacters and AllCharacters here) and
-    //                                  where the summon is (in the lists, dead, gone); for "expect-same lists"
+    //                                  where the newest summon of the member is (living ones first; the game keeps dead summons in the lists on both copies); for "expect-same lists"
     //   summon-check <member> [mark] [owner mine|host|player] [moved <m>]   this copy has the summon (fails while it is missing);
     //                                  mark: remember where it stands now; owner: Session.OwnerOf and AuthorityOf answer that; with moved: it is at least <m> metres
     //                                  from where "mark" or the last summon-move found it
@@ -177,23 +177,22 @@ namespace KingmakerCoop
             return "ok: " + summon.CharacterName + " (" + summon.UniqueId + ") marked to die on the next tick" + (Game.Instance.IsPaused ? " (game is paused: nothing happens until it is unpaused)" : "");
         }
 
-        /// <summary>The unit this party member summoned, controllable or not, or null. With <paramref name="includeDead"/> a
-        /// living summon still wins over a dead one, and the newest dead one over older ones (review 2026-12-08: summon-death
-        /// after summon-owner, same caster, read summon-owner's dead summon first).</summary>
+        /// <summary>The unit this party member summoned, controllable or not, or null.</summary>
         UnitEntityData BotsummonFindAny(UnitEntityData member, bool includeDead = false)
         {
-            UnitEntityData dead = null;
+            // Run G: the game keeps dead summons in the character lists on both copies, so earlier scenarios' summons are still
+            // here; the answer is a living one if there is one, else the last one in the area's unit list (the newest).
+            UnitEntityData best = null;
             foreach (UnitEntityData u in Game.Instance.State.Units)
             {
                 if (u == null) continue;
-                bool gone = !u.IsInGame || u.Descriptor.State.IsDead;
-                if (gone && !includeDead) continue;
+                bool dead = u.Descriptor.State.IsDead;
+                if (!includeDead && (!u.IsInGame || dead)) continue;
                 var part = u.Get<Kingmaker.UnitLogic.Parts.UnitPartSummonedMonster>();
                 if (part == null || part.Summoner != member) continue;
-                if (!gone) return u;
-                dead = u;
+                if (best == null || dead == best.Descriptor.State.IsDead || !dead) best = u;
             }
-            return dead;
+            return best;
         }
 
         /// <summary>The unit this party member summoned and a player can control, or null.</summary>
