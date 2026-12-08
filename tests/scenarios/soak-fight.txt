@@ -40,7 +40,12 @@ H summon-lists {sum}
 C* summon-lists {sum}
 expect-same lists 1
 H ability-use {fire} 68a9e6d7256f1354289a39003a46d826 at enemy
-wait 8
+# #745: the cloud starts the fight and the host's auto-pause stops every copy; no area ticks in a pause, so a joined
+# copy's cloud that was not paired yet stays empty until the game runs again. Unpause before counting, but not for
+# long: at caster level 1 the cloud lasts one round.
+wait 3
+H unpause
+wait 2
 H crowd-count from 68a9e6d7256f1354289a39003a46d826
 C* crowd-count from 68a9e6d7256f1354289a39003a46d826
 expect-same with-buff 1

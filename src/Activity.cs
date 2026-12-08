@@ -141,6 +141,44 @@ namespace KingmakerCoop
             return actual == want ? "ok: the host is " + (want == None ? "in the game" : Describe(want)) : "fail: the host's activity is '" + actual + "', not '" + want + "'";
         }
 
+        // U4 (docs/risks/n-player-edge-cases.md): the host relays every joined player's code to all joined copies as
+        // records of type "act" (key: the player's id, payload: the code; the record stream sends only what changed), so
+        // a third player's copy knows that P2 is in the inventory. The host's own code still travels on its keep-alive.
+
+        /// <summary>U4: the record type of the relayed activity codes.</summary>
+        public const string RecordType = "act";
+
+        /// <summary>U4, host: the records for the players' codes (id -> code); none for a player with nothing open.</summary>
+        public static List<KeyValuePair<string, string>> Rows(IEnumerable<KeyValuePair<int, string>> codes)
+        {
+            var rows = new List<KeyValuePair<string, string>>();
+            foreach (KeyValuePair<int, string> kv in codes)
+            {
+                string code = Clean(kv.Value);
+                if (code != None) rows.Add(new KeyValuePair<string, string>(kv.Key.ToString(System.Globalization.CultureInfo.InvariantCulture), code));
+            }
+            return rows;
+        }
+
+        /// <summary>U4, joined copy: a player's code from the host's "act" records ("" none or unknown).</summary>
+        public static string FromRows(IDictionary<string, string> records, int playerId)
+        {
+            string code;
+            if (records == null || !records.TryGetValue(playerId.ToString(System.Globalization.CultureInfo.InvariantCulture), out code)) return None;
+            return Clean(code);
+        }
+
+        /// <summary>U4: what a copy knows of a player's activity. The host: from that player's keep-alive (playerCodes; its own is not here).
+        /// A joined copy: its own, the host's (keep-alive), and any other player's from the host's records.</summary>
+        public static string Known(bool isHost, int playerId, int localId, int hostId, string localCode, string hostCode, IDictionary<string, string> hostRecords, IDictionary<int, string> playerCodes)
+        {
+            string code;
+            if (isHost) return playerCodes != null && playerCodes.TryGetValue(playerId, out code) ? Clean(code) : None;   // as before U4 (the host's own is LocalActivity)
+            if (playerId == localId) return Clean(localCode);
+            if (playerId == hostId) return Clean(hostCode);
+            return FromRows(hostRecords, playerId);
+        }
+
         /// <summary>The game's full-screen window kind (its enum name) as a code.</summary>
         public static string FromWindowKind(string kind)
         {

@@ -161,14 +161,14 @@ namespace KingmakerCoop
         }
 
         /// <summary>
-        /// Step 6: is the unit's owner away, as this copy can tell? The host knows each player's activity from the
-        /// keep-alive (ownerActOnHost); every copy knows its own (localAct). A joined copy does not know a third
-        /// player's activity and answers false (that order is cancelled there as another player's anyway).
+        /// Step 6: is the unit's owner away, as this copy can tell? Every copy knows its own (localAct). ownerAct is the
+        /// owner's code as this copy knows it: the host from the owner's keep-alive; a joined copy, since U4, the host's
+        /// from its keep-alive and a third player's from the host's records ("" when not known: not away).
         /// </summary>
-        public static bool OwnerAwayFor(bool isHost, int owner, int localId, string localAct, string ownerActOnHost)
+        public static bool OwnerAwayFor(bool isHost, int owner, int localId, string localAct, string ownerAct)
         {
             if (owner == localId) return IsAwayCode(localAct);
-            return isHost && IsAwayCode(ownerActOnHost);
+            return IsAwayCode(ownerAct);
         }
 
         /// <summary>The order log line's type part: "UnitAttack [ai, control lost]" (or "UnitAttack" without a tag).</summary>

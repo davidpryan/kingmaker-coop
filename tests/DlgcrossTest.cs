@@ -33,6 +33,21 @@ static class DlgcrossTest {
         Check(H(true, true, true, false, false) == "Refuse:" + DialogCross.NotOfferedReason, "the same line but an answer the host does not offer: refused, not offered");
         Check(H(false, true, true, false, false) == "Refuse:" + DialogCross.NotOfferedReason && H(false, true, false, true, true) == "Refuse:" + DialogCross.AlreadyAnsweredReason && H(false, false, false, true, false) == "Refuse:" + DialogCross.OverReason,
             "an answer the host's game does not know is never dropped quietly");
+        // D9 (thread "dlgspeaker"): a suggester's real answer that crossed the speaker's pick is dropped quietly
+        {
+            string reason;
+            Check(DialogCross.Host(true, true, false, false, true, true, true, out reason) == DialogCross.Verdict.Quiet && reason == null,
+                "D9: a suggester's answer for a line the speaker has already answered: dropped, no 'the host had already answered' warning");
+            Check(DialogCross.Host(true, true, false, false, true, true, false, out reason) == DialogCross.Verdict.Refuse && reason == DialogCross.AlreadyAnsweredReason,
+                "D9: the speaker's own crossed answer is still refused as information");
+            Check(DialogCross.Host(true, true, true, false, false, true, true, out reason) == DialogCross.Verdict.Refuse && reason == DialogCross.NotOfferedReason
+                && DialogCross.Host(true, false, false, false, true, true, true, out reason) == DialogCross.Verdict.Refuse && reason == DialogCross.OverReason
+                && DialogCross.Host(false, true, false, false, true, true, true, out reason) == DialogCross.Verdict.Refuse,
+                "D9: a suggester is still told about an answer not offered, a conversation that is over, an unknown answer");
+            Check(DialogCross.Host(true, true, false, false, true, false, true, out reason) == DialogCross.Verdict.Refuse && reason == DialogCross.MovedOnReason,
+                "D9: switch dlgcross off: as before");
+            Check(DialogCross.Host(true, true, true, false, true, true, true, out reason) == DialogCross.Verdict.Run, "D9: a suggester's current answer reaches the speaker rule (Run here)");
+        }
         // switched off: as before #148
         Check(H(true, true, true, true, false, false) == "Run:" && H(true, true, false, true, false, false) == "Refuse:" + DialogCross.MovedOnReason && H(true, true, false, false, true, false) == "Refuse:" + DialogCross.MovedOnReason
             && H(true, false, false, true, false, false) == "Refuse:" + DialogCross.OverReason && H(true, true, true, false, false, false) == "Refuse:" + DialogCross.MovedOnReason,
