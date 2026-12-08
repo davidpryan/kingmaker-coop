@@ -141,6 +141,12 @@ namespace KingmakerCoop
             if (!Session.SendGameBulk(topic, values)) Session.SendGame(topic, values);   // too big for one bulk message: try the normal way
         }
 
+        /// <summary>Host: SendBulk to one player only (an answer to that player's ask; the others would drop it).</summary>
+        void SendBulkTo(int toPlayer, string topic, Dictionary<string, string> values)
+        {
+            if (!Session.SendGameBulk(topic, values, toPlayer)) Session.SendGameTo(toPlayer, topic, values);
+        }
+
         /// <summary>Host: send a vendor's whole stock to every player. Without force, the same list is not sent twice within 2 s.</summary>
         void SendVendorStock(UnitEntityData unit, string why, bool force)
         {
@@ -428,7 +434,7 @@ namespace KingmakerCoop
             VendorSay("refused|" + fromPlayer, "refused " + who + "'s deal" + (vendorUnit != null ? " with " + vendorUnit.CharacterName : "") + ": " + reason);
             var answer = new Dictionary<string, string> { { "player", fromPlayer.ToString(CultureInfo.InvariantCulture) }, { "reason", reason } };
             if (vendorUnit != null) { answer["vendor"] = HostId(vendorUnit); answer["name"] = vendorUnit.CharacterName; }
-            Session.SendGame("vendor.refused", answer);
+            Session.SendGameTo(fromPlayer, "vendor.refused", answer);
             if (vendorUnit != null) SendVendorStock(vendorUnit, "after refusing " + who + "'s deal", true);
         }
 

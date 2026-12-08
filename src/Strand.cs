@@ -70,20 +70,18 @@ namespace KingmakerCoop
         public static bool IsStranded(int state, int questChapter, int chapterNow) { return state == Started && chapterNow > questChapter; }
 
         /// <summary>
-        /// The game's chapter is a code, not 1..7: the area scripts' SwitchChapter actions carry 11 (Oleg's Trading Post) and 71 (First
-        /// World capital square), and the kingdom flags are KTC21, KTC31 ... (chapter, part). 1..9 means the start of that chapter
-        /// (n*10+1); 10..99 is a raw code. [data: only 11 and 71 read, 21..61 are the pattern]
+        /// The bot's "chapter-set &lt;n&gt;": only forward (the game's SwitchChapter writes Max(current, new)). Player.Chapter
+        /// is chapter x 10 + part (11, 21, ... 71; see Fixture.ChapterOf), so 1 to 9 names a chapter and sets its first part
+        /// (3 -> 31), and 10 to 99 is the game's own value. <paramref name="chapter"/> is the value to write. Null when fine.
         /// </summary>
-        public static int ChapterCode(int n) { return n < 10 ? n * 10 + 1 : n; }
-
-        /// <summary>The bot's "chapter-set &lt;n&gt;": 1 to 9 (the chapter's first part) or a raw code 11 to 99, and only forward (the game's SwitchChapter writes Max(current, new)). <paramref name="chapter"/> is the code. Null when fine.</summary>
         public static string CheckChapterSet(string[] w, int current, out int chapter)
         {
             chapter = 0;
-            if (w == null || w.Length < 2 || !int.TryParse(w[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out chapter) || chapter < 1 || chapter > 99 || chapter == 10)
-                return "fail: chapter-set <1-9 or a code 11-99> (host only; forward only, as the story's SwitchChapter action)";
-            chapter = ChapterCode(chapter);
-            if (chapter < current) return "skip: the chapter is " + current + " already; the game's SwitchChapter never goes back";
+            int n;
+            if (w == null || w.Length < 2 || !int.TryParse(w[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out n) || n < 1 || n > 99)
+                return "fail: chapter-set <1-9 | 10-99> (a chapter, or the game's chapter x 10 + part; host only; forward only, as the story's SwitchChapter action)";
+            chapter = n < 10 ? n * 10 + 1 : n;
+            if (chapter < current) return "skip: Player.Chapter is " + current + " already (chapter " + Fixture.ChapterOf(current) + "); the game's SwitchChapter never goes back";
             return null;
         }
     }

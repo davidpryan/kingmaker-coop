@@ -119,7 +119,9 @@ namespace KingmakerCoop
             // Read in 2.1.7b: Add(EnergyDrainType, int count, MechanicsContext parentContext, TimeSpan? duration, SavingThrowType); RemoveAll().
             if (apply) part.Add(Kingmaker.RuleSystem.Rules.EnergyDrainType.Permanent, n, null, null, Kingmaker.EntitySystem.Stats.SavingThrowType.Unknown);
             else part.RemoveAll();
-            return "ok: " + unit.CharacterName + " negative levels " + before + " -> " + part.Count;
+            // review 2026-12-08: "ok" only when the count moved, so energy-drain's later "expect-same negl" cannot pass on 0 = 0
+            bool moved = apply ? part.Count > before : part.Count == 0;
+            return (moved ? "ok: " : "fail: the count did not move: ") + unit.CharacterName + " negative levels " + before + " -> " + part.Count;
         }
 
         string BotchangePets(UnitEntityData owner)
@@ -163,7 +165,7 @@ namespace KingmakerCoop
             }
             if (w[0] == "formation-print")
             {
-                var party = player.ControllableCharacters.ToList();
+                var party = RealControllable(player);
                 var sb = new StringBuilder("ok: formation " + player.CurrentFormationIndex + " of " + player.FormationSetCount + " offsets");
                 foreach (UnitEntityData u in party)
                     sb.Append(' ').Append(Math.Round(u.Position.x - party[0].Position.x).ToString("0", inv)).Append(',').Append(Math.Round(u.Position.z - party[0].Position.z).ToString("0", inv));

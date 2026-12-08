@@ -1,0 +1,19 @@
+# Scenario: arena-teleport (risk walkthrough-middle item 31: the party is moved into a fight area by a script) - the whole
+#   party jumps tens of metres inside the area while player 2's character holds an order. Positions, orders and the
+#   fight that follows must agree.
+# features: scripttravel, orderhost
+# Needs: any save in an area in the normal mode, no fight, both bots running, room to move 15 m east (the navmesh point
+#   nearest is used if not). Changes only positions.
+# Passing: every step PASS. After the jump both copies are in step within 30 s and the client's member did not walk back.
+H pick mine 0|any
+H assign {mine} C
+C script-move {mine} 4 0
+wait 1
+H mid-arena 15 0
+wait 6
+expect-instep 40
+H mid-state
+C mid-state
+expect-same fp
+always H assign {mine} {mine.owner}
+always H cleanup
