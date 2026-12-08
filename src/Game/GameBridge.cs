@@ -280,6 +280,7 @@ namespace KingmakerCoop
             _ts = tsOn ? TickSample.Begin() : 0; try { ZoneTick(); } catch (Exception ex) { Once("zone-tick", "Co-op: script zones do not follow the host: " + ex.Message); }   // switch "zonehost"
             if (tsOn) TickSample.End(TsZone, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ArealistTick(session); } catch (Exception ex) { Once("arealist-tick", "Co-op: who is inside area effects does not follow the host: " + ex.Message); }   // part "areafollow" (#368)
+            try { ArearoundTick(session); } catch (Exception ex) { Once("arearound-tick", "Co-op: scripted rolls in area rounds: ended areas are not forgotten: " + ex.Message); }   // scripted rolls in area rounds (src/Arearound.cs)
             if (tsOn) TickSample.End(TsArealist, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
             if (tsOn) TickSample.End(TsProne, _ts);
@@ -2908,9 +2909,11 @@ namespace KingmakerCoop
             { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
             { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
+            { string bottiming = BotTimingAction(w, session); if (bottiming != null) return bottiming; }   // risk rows "timing": kill-pool
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
+            { string botchecks = BotChecksAction(w, session); if (botchecks != null) return botchecks; }   // autocheck-kill, spot-hidden, spot-count, sees (src/Game/GameBridge.BotChecks.cs)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
             { string origins = OrderoriginBotAction(w); if (origins != null) return origins; }   // design #436 "orderorigin"
@@ -2919,6 +2922,7 @@ namespace KingmakerCoop
             { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
             { string inspect = InspectBotAction(w, session); if (inspect != null) return inspect; }   // issue #384
             { string arealist = ArealistBotAction(w, session); if (arealist != null) return arealist; }   // part "areafollow" (#368)
+            { string arearound = ArearoundBotAction(w, session); if (arearound != null) return arearound; }   // scripted rolls in area rounds (src/Arearound.cs)
             { string prone = ProneBotAction(w, session); if (prone != null) return prone; }   // part "prone" (#266)
             { string mirror = MirrorBotAction(w, session); if (mirror != null) return mirror; }   // part "mirror" (#267)
             { string killhost = KillhostBotAction(w, session); if (killhost != null) return killhost; }   // issue #367
@@ -2958,7 +2962,8 @@ namespace KingmakerCoop
             { string botdice = BotdiceAction(w, session); if (botdice != null) return botdice; }   // part "botdice": poison and disease risks (wiki-systems M)
             { string botsaves = BotsavesAction(w, session); if (botsaves != null) return botsaves; }   // #354 F: the game's own saves, the rescue save (#331)
             { string botsummon = BotsummonAction(w, session); if (botsummon != null) return botsummon; }   // part "botsummon" (#445): a real summon, ordered by its summoner's player
-            { string botchange = BotchangeAction(w, session); if (botchange != null) return botchange; }   // part "botchange": faction, control hold, negative levels, pets, polymorph prints
+            { string botchange = BotchangeAction(w, session); if (botchange != null) return botchange; }
+            { string botpet = BotpetAction(w, session); if (botpet != null) return botpet; }   // part "botpet": pet-stats, pet-buff (scenario pet-growth)   // part "botchange": faction, control hold, negative levels, pets, polymorph prints
             { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
 #if !COOP_STUBS
             { string bpdump = BpdumpAction(w); if (bpdump != null) return bpdump; }   // part "bpdump": blueprint contents to text (docs/bpdump.md)
@@ -3115,9 +3120,14 @@ namespace KingmakerCoop
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
+            { string botcamo = BotcamoAction(w, session); if (botcamo != null) return botcamo; }   // camp-camo (read-only)
+            { string botartisan = BotartisanAction(w, session); if (botartisan != null) return botartisan; }   // artisan-tier (read-only)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
             { string botcurse = BotcurseAction(w, session); if (botcurse != null) return botcurse; }   // botcurse: buff-apply, buff-drop, buff-list
             { string botrisk = BotriskAction(w, session); if (botrisk != null) return botrisk; }   // botrisk: kingdom-finish, resources, pet-state, achievements-state
+            { string botthrone = BotThroneAction(w); if (botthrone != null) return botthrone; }   // botthrone: throne-state
+            { string botambush = BotAmbushAction(w); if (botambush != null) return botambush; }   // botambush: ambush-state
+            { string botsiding = BotSidingAction(w); if (botsiding != null) return botsiding; }   // botsiding: siding-state
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
             { string botmerc = BotMercAction(w, session); if (botmerc != null) return botmerc; }   // #312: merc-turn, merc-fill, merc-state   // part "botparty" (#354 A: companions, party, xp, mercenary trace)

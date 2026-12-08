@@ -392,10 +392,12 @@ namespace KingmakerCoop
             Player player = Game.Instance.Player;
             Func<Dictionary<string, int>> inPlay = () => player.ControllableCharacters.Where(u => u != null).GroupBy(u => u.UniqueId).ToDictionary(g => g.Key, g => g.First().Descriptor.Progression.CharacterLevel);
             Dictionary<string, int> levelsHere = inPlay();
+            var petsHere = new HashSet<string>(player.ControllableCharacters.Where(u => u != null && u.Descriptor.IsPet).Select(u => u.UniqueId));
             Storyfix.LevelsPlan plan = Storyfix.PlanLevels(host,
                 id => { int l; return levelsHere.TryGetValue(id, out l) ? l : -1; },   // #483: the characters story.levels sums
                 (id, level) => { bool drop; return Storyfix.ReadPlan(v, id, level, out drop) != null; },
-                LevelUpsAwaitingHost());
+                LevelUpsAwaitingHost(),
+                petsHere.Contains);   // a pet grows with its master's replay (TurnOff/TurnOn in ApplyLevelPlan, as the window's Commit)
             if (plan.Why != null) return plan.Why;
             foreach (Storyfix.LevelStep step in plan.Steps)
             {
