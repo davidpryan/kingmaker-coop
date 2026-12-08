@@ -9,7 +9,9 @@
 #   (`H backup-load advisorrow` goes back).
 # Needs: any save out of combat in the normal mode with a companion besides the main character (the early save: Linzi or
 #   Tartuccio); kingdom-setup skips what the early save cannot do, and the rest of the steps still compare what exists.
-# Passing: every step PASS. "kingdom-state" lines (advisors) are equal on both copies before the break and after the repair;
+# Review 2026-12-08: it compared "expect-same kingdom" on kingdom-state, which reads the word "day" on both copies (always the
+#   same); it compares kingdom-stats' "seats" token now, and the "always" line loads the backup.
+# Passing: every step PASS. "kingdom-stats" seats are equal on both copies before the break and after the repair;
 #   the joined copy's log has the repair-roster lines (see there) and no load of the host's save was needed.
 #   Not covered, and not built: naming the event row itself (the game picks it when an event starts).
 C feature repairroster on
@@ -24,9 +26,9 @@ wait 20
 expect-instep 90
 H kingdom-advisors
 wait 5
-H kingdom-state
-C kingdom-state
-expect-same kingdom
+H kingdom-stats
+C kingdom-stats
+expect-same seats
 H pick gone Linzi|Tartuccio|any not-main
 C story-break roster {gone}
 retry 60 C storyfix-done roster
@@ -35,9 +37,10 @@ wait 10
 H party-print
 C party-print
 expect-same party 3
-H kingdom-state
-C kingdom-state
-expect-same kingdom
+H kingdom-stats
+C kingdom-stats
+expect-same seats
 expect-instep 60
 always C feature repairroster off
 always C feature repairparty off
+always H backup-load advisorrow

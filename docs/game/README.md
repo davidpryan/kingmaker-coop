@@ -78,7 +78,9 @@ Where to go next:
   notes at the top of `GameBridge.Spellprep.cs`). [IL]
 - Buffs: `BuffCollection.AddBuff(blueprint, caster, duration)`; the mod matches buffs by blueprint for party members
   and units in combat; stacks and durations are not compared (#324). Lingering area spells
-  (`ContextActionSpawnAreaEffect` → `AreaEffectEntityData`) are made on each copy. [IL]
+  (`ContextActionSpawnAreaEffect` → `AreaEffectEntityData`) are made on each copy. [IL] Each area runs its `Round`
+  actions for every unit inside once per 6 s of its own game clock (`BlueprintAbilityAreaEffect.HandleRound`; round 0
+  on its first tick), so a random pick there is paired by area, unit and round number (src/Arearound.cs). [IL]
 - Summons: `ContextActionSpawnMonster` is skipped on a joined copy, which makes the host's summon with the host's id.
 
 ## Story: conversations, cutscenes, scripts, quests, flags
@@ -147,6 +149,10 @@ Where to go next:
 
 - Party screen: `GroupManager.Show(bool)`, private `SetGroup(List<UnitReference>)`; dismiss
   `GroupManagerBase.DismissCompanion`. Story-opened party screens show on both copies (#310). [IL]
+- Story party screen: `ShowPartySelection.RunAction()` raises `IGroupChangerHandler.HandleCall(go, null, true)` and
+  returns (the action list does not wait). `GroupManager.Go()` (isCapital: an overloaded party is refused) runs
+  `SetGroup`, `Show(false)`, then `go`, which brings party members with `IsInGame` false into play beside the main
+  character; `Close()` changes nothing (no close callback). With "partysel" a joined copy skips the action. [IL 2026-12-08]
 - Experience alone never levels anyone. Windowless level-up: `LevelUpController.StartWithoutAssigningStaticInstance
   (unit, instantCommit, unitJson, onSuccess, mode)`, then the calls `AddClassLevels` makes. [IL 2026-11-28]
 - `Player.GainPartyExperience(int)`; `partyxp` sets each character's experience to the host's figure.

@@ -146,6 +146,20 @@ sent at once.
 - When a player comes back, they get their characters back. Not after the host stopped hosting or restarted the
   game: then the host hands the characters out again.
 
+## Backups, and going back to one
+
+The host's game keeps its own backup saves, named **Coop auto backup ...** in the game's load list (switch "autobackup",
+on by default; built, not yet run in the game). One is made at the first quiet moment (no fight, conversation, cutscene or
+load) after a new chapter begins, after the party enters a boss area, two days before a kingdom day on which a story
+deadline ends the game, and every 10 minutes otherwise. The newest 3 of the 10-minute ones and 6 of the others are kept;
+the backup that was newest when a conversation or cutscene began is kept as well (the game does not save inside one), so
+a story choice can be taken back. Boss areas are a guessed list; more can be added, one name part per line, in
+`autobackup-areas.txt` in the mod's folder.
+
+If a session goes wrong, the host presses **Restore last backup for everyone** in the mod window (and confirms). The host's
+game loads the newest backup and the usual save handoff then gives that state to every connected player, who each load
+it. Progress since the backup is gone for everyone.
+
 ## Taking turns at hosting
 
 Two of you can take turns: one evening one hosts, next time the other. Built (issue #396), not yet seen in
@@ -175,6 +189,16 @@ Press **Save my logs** in the mod window. It makes a zip in `Mods/KingmakerCoop/
 and this mod's logs; no saves). Send that file with the time and a few words on what happened. In the text logs and
 in the zip, player names are replaced by a short code (the same code on every computer) and your home folder's
 name is taken out.
+
+In a session, **Report a problem** does this for everyone at once: every copy makes a small zip of its logs and a
+summary of its game state (at most 8 MB), the joined players' copies send theirs to the host in the background, and
+all of them land in one folder on the host's computer: `Mods/KingmakerCoop/logs/reports/report-<time>-<why>/`, with
+`host.zip`, `player<number>.zip` and a `README.txt` that says which copies arrived. The host's copy also makes such a
+report by itself (feature switch **Automatic playtest reports**, on by default) when the state check finds the copies
+out of step, when a player's connection is lost, when the game throws a burst of errors, or when a copy's game ended
+without closing last time (a crash: that copy asks once it has joined again). Automatic reports are spaced (ten minutes
+apart for the same reason, eight a session at most) and the newest 30 folders are kept. To put the folder elsewhere,
+write the full path of a folder into `Mods/KingmakerCoop/report-folder.txt` (one line) on the host's computer.
 
 When something odd happens, press **Mark this moment in the log** and note the marker's name (such as "Marker
 2-3"). In a session one press writes the same marker into every player's log, so the logs of two computers can

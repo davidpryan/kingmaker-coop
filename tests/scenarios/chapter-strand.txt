@@ -2,12 +2,16 @@
 #   chapter with a timed errand still open (Second Breath without the berries is the wiki's example: "not failed, not solved").
 #   The host's quest state is the truth, however stranded; the joined copy follows it by the state check (story.chapter,
 #   story.quests, repaired in place) and must not "fix" a quest on its own, nor run the errand's deadline ("questclock").
-#   Needs no named quest: the bot starts any objective with a deadline ("objective-start any") and sets the chapter.
+#   The dump gives the wiki's SecondBreath objective no deadline (b20a8a9004344c345bebdd74c64cd140, AutoFailDays=0), so the bot starts
+#   another timed errand: "objective-start Obj3_FindJewelcrafter" (98483135780818248ae8e4fe56b640f9, quest Quest_ThreeWishes,
+#   AutoFailDays=14, "Find Mim") and sets the chapter.
 # features: questclock, repair
 # Needs: any save in the normal mode, before the last chapter. IT CHANGES THE STORY FOR GOOD (a chapter, a started objective):
-#   test copies only; the "always" line goes back to the backup. "objective-start any" is GUESSED until a real build (see
+#   test copies only; the "always" line goes back to the backup. Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game; GiveObjective is GUESSED until a real build (see
 #   quest-deadline); where it answers SKIP the quest part is skipped and nothing was changed. "chapter-set" and "quest-print"
 #   are in src/Game/GameBridge.BotCalendar.cs (not yet built against the game's dlls). Not part of "all". Never run in the game.
+#   "chapter-set 3" writes Player.Chapter 31 (the game keeps chapter x 10 + part; fixed 2026-12-08: it wrote 3, or was
+#   skipped as "backwards" on every real save).
 # Passing: every step PASS or SKIP. After the chapter change both copies report the same chapter ("expect-same chapter")
 #   and the same "quests" word; "C quest-clock expect-fails 0" passes (no deadline failed on the joined copy by itself).
 H backup-save chapterstrand
@@ -15,7 +19,7 @@ wait 15
 H feature questclock on
 C feature questclock on
 H unpause
-H objective-start any
+H objective-start Obj3_FindJewelcrafter
 expect-instep 90
 H quest-print
 C quest-print

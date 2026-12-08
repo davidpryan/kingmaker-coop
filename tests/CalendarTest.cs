@@ -26,7 +26,12 @@ static class CalendarTest {
         Check(t != null && t.Over.Day == 278 && t.Rungs.Length == 6 && Calendar.Passed(t, 217) == 0 && Calendar.Passed(t, 218) == 1 && Calendar.Passed(t, 278) == 6, "Troll Trouble: five warnings from day 218, the attack on day 278");
         Check(Calendar.IsOver(t, 278) && !Calendar.IsOver(t, 277) && Calendar.Next(t, 271).Day == 278 && Calendar.Next(t, 278) == null, "the game over is reached on its own day; nothing follows it");
         Check(Calendar.Find("Season") == Calendar.Find("bloom") && Calendar.Find("var") != null && Calendar.Find("nope") == null && Calendar.Find("") == null, "a ladder is found by key or by a part of its title");
-        Check(Calendar.Ladders.All(l => l.Key != "rivers"), "War of the River Kings is not placed (its trigger day is unknown)");
+        var rv = Calendar.Find("rivers");
+        Check(rv != null && rv.Over.Day == 1249 && rv.Rungs.Length == 3 && Calendar.Passed(rv, 1084) == 0 && Calendar.Passed(rv, 1085) == 1 && Calendar.Passed(rv, 1189) == 2 && Calendar.IsOver(rv, 1249) && !Calendar.IsOver(rv, 1248), "War of the River Kings: war begins 1085, warning 1189, game over 1249 (the wiki's default-timeline days; the real limit moves with the Rushlight result)");
+        Check(Calendar.Find("war of") == rv && Calendar.Find("river") == rv, "the war ladder is found by a part of its title");
+        Check(Calendar.Word(1249).EndsWith(",rivers") && !Calendar.Word(1248).EndsWith("rivers") && Calendar.Compare(1248, 1249) == Calendar.Verdict.JoinedAhead && Calendar.Compare(1249, 1248) == Calendar.Verdict.JoinedBehind, "the war's game over shows in the word and in the verdict on the day it is reached");
+        Calendar.Ladder lj; int dj;
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "rivers", "over", "before", "2" }, out lj, out dj) == null && dj == 1247, "calendar-jump rivers over before 2: day 1247");
     }
 
     static void Jump() {
@@ -68,17 +73,18 @@ static class CalendarTest {
 
     static void Chapter() {
         int c;
-        Check(Strand.CheckChapterSet(new[] { "chapter-set", "3" }, 2, out c) == null && c == 3, "forward is fine");
-        Check(Strand.CheckChapterSet(new[] { "chapter-set", "2" }, 2, out c) == null, "the same chapter is fine");
-        Check(Strand.CheckChapterSet(new[] { "chapter-set", "1" }, 2, out c).StartsWith("skip:"), "backwards is skipped, the game never goes back");
-        Check(Strand.CheckChapterSet(new[] { "chapter-set", "0" }, 2, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set" }, 2, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set", "10" }, 2, out c).StartsWith("fail:"), "0, 10 and a missing number are refused");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "3" }, 21, out c) == null && c == 31, "a chapter number sets the game's chapter x 10 + part (3 -> 31)");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "32" }, 31, out c) == null && c == 32, "the game's own value is written as given");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "21" }, 21, out c) == null, "the same chapter is fine");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "1" }, 21, out c).StartsWith("skip:") && Strand.CheckChapterSet(new[] { "chapter-set", "3" }, 41, out c).StartsWith("skip:"), "backwards is skipped, the game never goes back");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "0" }, 21, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set" }, 21, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set", "100" }, 21, out c).StartsWith("fail:"), "0, 100 and a missing number are refused");
     }
 
     static void Files() {
         string root = Directory.GetCurrentDirectory();
         while (root != null && !Directory.Exists(Path.Combine(root, "tests", "scenarios"))) root = Path.GetDirectoryName(root);
         if (root == null) { Check(true, "scenario files: not found from here, skipped"); return; }
-        foreach (string name in new[] { "deadline-ladder", "chapter-strand" }) {
+        foreach (string name in new[] { "deadline-ladder", "chapter-strand", "dlc-event-guest" }) {
             string f = Path.Combine(root, "tests", "scenarios", name + ".txt");
             Check(File.Exists(f), name + ".txt exists");
             if (!File.Exists(f)) continue;

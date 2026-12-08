@@ -1,0 +1,75 @@
+# Scenario: auto-check-memory - the host's conversation skill check run twice on the same conversation: what the game
+#   REMEMBERS of the check (Player.Dialog.AnswerChecks: answer -> Passed|Failed; "you won't have to make the check again",
+#   "attempted automatically") must be the same on both copies after the first run and after the second, and the cue the
+#   second run reaches must be the same. Builds on dialog-check-twice (same spawn, same steps) and adds the new bot action
+#   "check-memory" (src/Game/GameBridge.Botmemory.cs: the game's AnswerChecks, SelectedAnswers and ShownDialogs, as
+#   count:hash tokens; the entries are in the log as "check-memory checks n: ...").
+#   Risk item: docs/risks/walkthrough-middle.md 15 (auto-check-memory).
+# features: dlgdecide
+# Needs: as dialog-check-twice: any save where the party stands in an area in the normal mode, outside combat (a new game is
+#   enough); the host spawns a "check-talker" and is backed up first; NOT part of "all". None found: the spawn answers
+#   "skip: ..." and the rest is SKIPped. If the first conversation ends before its check, "answer seek check" skips and
+#   "check-memory" then shows an empty memory on both copies (0:- = 0:-, a PASS that proves nothing: read the log line).
+#   No real auto-check conversation is named yet (Candlemere thicket Lore (Nature) 25 and Dallirun Lore (Nature) 33 are the
+#   walkthrough's; their dialog names are not in the repository), so this uses whatever the spawned talker offers.
+# Not run in the game (written 2026-12-08, never built or run against the game). "check-memory" is GUESSED to compile and to
+#   read the real members: Player.Dialog fields from the IL only.
+# Passing: every step PASS or SKIP: "expect-same checks" agrees after the first run and after the second; a change of
+#   host-checks between the runs is the game's own memory (read both log lines); a difference between host and client is a finding.
+#   The client's METRICS dialog.outofstep stays 0.
+H backup-save checkmemory
+wait 15
+H feature dlgdecide on
+C feature dlgdecide on
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first any check-talker near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
+H check-memory
+C check-memory
+expect-same checks
+H talk {hosts} now
+wait 4
+H answer seek check if-open
+wait 3
+H answer check if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+H check-memory
+C check-memory
+expect-same checks
+expect-same selected
+expect-same dialogs
+H talk {hosts} now
+wait 4
+H answer seek check if-open
+wait 3
+H answer check if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+H check-memory
+C check-memory
+expect-same checks
+expect-same selected
+expect-same dialogs
+expect-instep 20
+always H assign {mine} {mine.owner}
+always H feature dlgdecide off
+always C feature dlgdecide off
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cleanup
+always H backup-load checkmemory

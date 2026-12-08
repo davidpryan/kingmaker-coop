@@ -1,10 +1,12 @@
-# Scenario: dlc-missing-guest (wiki F, late risk 2) - a DLC companion (Wildcards, Varnhold's Lot) is in the host's party and the
+# Scenario: dlc-missing-guest (wiki F, late risk 2) - a DLC companion (Varnhold's Lot) is in the host's party and the
 #   joined copy does not own the DLC. The joined copy's answer is forced to "no" (DlcData's cached m_Enabled, as a copy without the
 #   DLC gives), the host recruits a companion and hands over, and the mod must refuse or stand in, not desync or crash.
 # shortcuts: dlc-off / dlc-on / dlc-print (Botchange), recruit, handoff, party-print, log-seen.
 # features: dlcitems, repairroster
-# Needs: any save out of combat, fewer than six in the party, both bots running. The DLC name part is a guess: "H dlc-print"
-#   lists the real names ("fail:" with the names from dlc-off otherwise). The recruit line names companions of the base game and
+# Needs: any save out of combat, fewer than six in the party, both bots running. The DLC name part is Varnhold (the DlcRoot
+#   field "Varnhold" of dlc-settings.json; the others are Tieflings, Endless, Arcane, BloodOnCharacterDLC). "Wildcards" is no DlcRoot entry. The bot lists DlcType names, which are not read from the
+#   file: if "Varnhold" does not match exactly one, dlc-off answers "fail:" with the names, and "H dlc-print" lists the real ones.
+#   Names from dlc-settings.json (2026-12-08), not yet run in the game. The recruit line names companions of the base game and
 #   the DLCs; with none available the recruit SKIPs. Whether a DLC unit exists is not forced here: the check is that the joined
 #   copy, told it lacks the DLC, keeps the host's party line or says why not.
 # Passing: every step PASS; READ "C dlc-print" (the DLC off) and the party lines after the handoff; "expect-instep" holds or the
@@ -12,7 +14,7 @@
 H backup-save dlcmissing
 H dlc-print
 C dlc-print
-C dlc-off Wildcards
+C dlc-off Varnhold
 C dlc-print
 H recruit Kalikke|Kanerah|Maegar|Amiri|Valerie any
 H pick newcomer Kalikke|Kanerah|Maegar|Amiri|Valerie owned H
@@ -23,5 +25,6 @@ H party-print
 C party-print
 expect-same party 3
 expect-instep 30
-always C dlc-on Wildcards
+always C dlc-on Varnhold
 always H recruit-undo
+always H backup-load dlcmissing

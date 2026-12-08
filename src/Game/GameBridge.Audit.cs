@@ -147,7 +147,7 @@ namespace KingmakerCoop
         void AuditPartyKeys(Dictionary<string, string> d)
         {
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
-            List<UnitEntityData> party = Game.Instance.Player.ControllableCharacters.ToList();
+            List<UnitEntityData> party = RealControllable(Game.Instance.Player);
             var named = new Dictionary<string, int>();
             foreach (UnitEntityData unit in party)
             {

@@ -133,7 +133,7 @@ namespace KingmakerCoop
             Vector3 away = me.Position - target; away.y = 0;
             away = away.sqrMagnitude < 0.01f ? new Vector3(1, 0, 0) : away.normalized;
             int n = 0;
-            foreach (UnitEntityData member in game.Player.ControllableCharacters)
+            foreach (UnitEntityData member in RealControllable(game.Player))
             {
                 if (member == null || !member.IsInGame) continue;
                 Vector3 side = new Vector3(-away.z, 0, away.x) * (n - 1) * 1.5f;
@@ -174,7 +174,10 @@ namespace KingmakerCoop
             else
             {
                 if (w.Length > 2 && (!int.TryParse(w[2], NumberStyles.Integer, inv, out n) || n < 1 || n > 99)) return "fail: a count must be 1 to 99";
-                bp = BotfillLib.Item(w[1], out why);   // a guid, an exact name, or the only name containing the word
+                // "ration(s)": the camping ration, BlueprintRoot.RestItem (review 2026-12-08: no item blueprint is named so, and
+                // the name search found the Restoration potions, scrolls and wands)
+                if (w[1] == "ration" || w[1] == "rations") { bp = Game.Instance.BlueprintRoot.RestItem; why = "fail: the game has no BlueprintRoot.RestItem"; }
+                else bp = BotfillLib.Item(w[1], out why);   // a guid, an exact name, or the only name containing the word
                 if (bp == null) return why;
             }
             Game game = Game.Instance;
