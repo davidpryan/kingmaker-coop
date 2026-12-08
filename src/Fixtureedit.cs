@@ -14,7 +14,7 @@ namespace KingmakerCoop
     /// </summary>
     public static class Fixtureedit
     {
-        public enum Kind { Chapter, Day, KingdomDay, KingdomSyncDay, Flag, Unflag, Objective }
+        public enum Kind { Chapter, Day, KingdomDay, KingdomSyncDay, KingdomAge, Flag, Unflag, Objective }
 
         public class Edit
         {
@@ -37,7 +37,7 @@ namespace KingmakerCoop
         public static int ChapterCode(int n) { return n < 10 ? n * 10 + FirstPartOffset : n; }
         public const int MaxDay = 5000;
 
-        public const string Usage = "fixture-set chapter <n> | day <n> | kingdom-day <n> | kingdom-sync-day | flag <name> [value] | unflag <name> | objective <name> give|complete|fail|reset";
+        public const string Usage = "fixture-set chapter <n> | day <n> | kingdom-day <n> | kingdom-sync-day | kingdom-age <n> | flag <name> [value] | unflag <name> | objective <name> give|complete|fail|reset";
 
         /// <summary>Reads the words of a "fixture-set" line (w[0] is "fixture-set"). Null with <paramref name="error"/> set when it does not read.</summary>
         public static Edit Parse(string[] w, out string error)
@@ -56,6 +56,9 @@ namespace KingmakerCoop
                 case "kingdom-day":
                     if (w.Length != 3 || !int.TryParse(w[2], NumberStyles.None, CultureInfo.InvariantCulture, out n) || n > MaxDay) { error = "usage: fixture-set kingdom-day <0.." + MaxDay + ">"; return null; }
                     return new Edit { Kind = Kind.KingdomDay, Number = n };
+                case "kingdom-age":
+                    if (w.Length != 3 || !int.TryParse(w[2], NumberStyles.None, CultureInfo.InvariantCulture, out n) || n > MaxDay) { error = "usage: fixture-set kingdom-age <0.." + MaxDay + ">  (kingdom day n, founded n days before today's game day)"; return null; }
+                    return new Edit { Kind = Kind.KingdomAge, Number = n };
                 case "kingdom-sync-day":
                     if (w.Length != 2) { error = "usage: fixture-set kingdom-sync-day"; return null; }
                     return new Edit { Kind = Kind.KingdomSyncDay };
@@ -159,6 +162,15 @@ namespace KingmakerCoop
         }
 
         /// <summary>The kingdom's day for a clock day: the game's own relation (clock day minus the kingdom's first day), never below 0.</summary>
+        /// <summary>
+        /// kingdom-age (fourth review pass): the start day that keeps the game's relation for kingdom day
+        /// <paramref name="age"/> (KingdomTimelineManager.MaybeUpdateTimeline runs a day while CurrentDay &lt;
+        /// (int)GameTime.TotalDays - StartDay). Setting CurrentDay alone after founding on a jumped clock froze the
+        /// kingdom's days for that many game days. Not below 0: the kingdom day is then smaller than asked (see
+        /// <see cref="KingdomDayFor"/>).
+        /// </summary>
+        public static int StartDayFor(double clockTotalDays, int age) { return Math.Max(0, (int)Math.Floor(clockTotalDays) - age); }
+
         public static int KingdomDayFor(double clockTotalDays, int startDay) { return Math.Max(0, (int)Math.Floor(clockTotalDays) - startDay); }
 
         /// <summary>

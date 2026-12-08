@@ -177,6 +177,10 @@ static class MercaskTest {
         b.Book(P2, 20, true, null, null, false);
         Check(b.Count == 1 && b.Waiting(P2, 21).Free, "a newer hire replaces the older");
         Check(b.Waiting(P2, 20 + Mercask.HireSeconds + 1) == null && b.Count == 0, "a hire too old is forgotten");
+        var rb = new Mercask.HireBook();
+        rb.Book(2, 0, false, null, null, false); rb.Book(3, 0, true, null, null, false); rb.Book(4, 0, false, null, null, false);
+        int freed = rb.ReleaseAbsent(id => id != 3);
+        Check(freed == 1 && rb.Count == 2 && rb.Waiting(2, 1) != null && rb.Waiting(4, 1) != null && rb.Waiting(3, 1) == null, "a booked hire of a player who left is released; the other players' hires stay (3-4 players)");
         b.Book(P3, 0, false, null, null, false); b.Clear();
         Check(b.Count == 0, "a session's end clears the book");
     }

@@ -250,6 +250,7 @@ namespace KingmakerCoop
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LoadmemTick();   // #424
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
+            if (_mercBook.Count > 0 && session != null && session.Mode == SessionMode.Host) { int freed = _mercBook.ReleaseAbsent(id => session.Players.Any(pl => pl.Id == id)); if (freed > 0) Log("Mercenary: " + freed + " booked hire(s) released, the player left before the character was made"); }   // mercenary rule: a hire only booked is not kept for a player who left
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { PlayreportTick(); } catch (Exception ex) { Once("playreport-tick", "Co-op: playtest report watcher failed: " + ex.Message); } Framecost.Lap(FcPlayreport, ref _fc);   // thread "playreport"
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
@@ -503,6 +504,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             d["story.kingdom"] = KingdomPrint();
             MapkeyDigest(d);   // story.map (#214)
+            RestdriftDigest(d);   // story.encounters, story.camp, story.compstories, info.vendors (thread "restdrift")
             var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
@@ -517,6 +519,7 @@ namespace KingmakerCoop
             ObjcheckDigestKeys(d);   // info.objects.out/state, info.loot: broken objects, object states, containers, report only (weak-spot item 8)
             RuleswatchDigestKeys(d);   // info.rules: the difficulty options, report only (weak-spot item 9)
             DialoghistDigestKeys(d);   // info.dialog.*: cues seen, answers chosen, report only (blueprint scan S5)
+            BuildcheckDigestKeys(d);   // info.party.<who>.build.*/temphp/nonlethal/cond/carry/weary, info.camp: report only (weak spots 6, 7, 14)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -3012,6 +3015,7 @@ namespace KingmakerCoop
             { string ruleswatch = RuleswatchBotAction(w, session); if (ruleswatch != null) return ruleswatch; }   // weak-spot item 9
             { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
             { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
+            { string buildcheck = BuildcheckBotAction(w, session); if (buildcheck != null) return buildcheck; }   // weak spots 6, 7, 14: build-print
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
             { string bottiming = BotTimingAction(w, session); if (bottiming != null) return bottiming; }   // risk rows "timing": kill-pool
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
@@ -3253,6 +3257,7 @@ namespace KingmakerCoop
             { string journal = BotJournal(w); if (journal != null) return journal; }   // #547
             { string entities = BotEntities(w, session); if (entities != null) return entities; }   // entity table, step S1
             { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
+            { string rest = BotRestdrift(w, session); if (rest != null) return rest; }   // thread "restdrift"
             { string romance = BotRomance(w); if (romance != null) return romance; }   // risk #26
             { string alignshift = BotAlignShift(w, session); if (alignshift != null) return alignshift; }   // part "alignshift": align-shift
             { string botstory = BotStory(w); if (botstory != null) return botstory; }   // part "botstory": align-print, flags-print

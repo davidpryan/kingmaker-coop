@@ -16,7 +16,7 @@
 # release page. Nothing is published here: see docs/PLAYTEST.md "Making a release".
 # The zips hold the mod, Unity Mod Manager's own files and the docs, never a file of the game: this script checks it.
 set -euo pipefail
-REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
+CALLER="$PWD"; REPO="$(cd "$(dirname "$0")/.." && pwd)"
 [ $# -ge 1 ] || { sed -n '2,10p' "$0" >&2; exit 2; }
 OUT="$1"; shift
 MANAGED=""; HARMONY=""; UMMDLL=""; INSTALLER=""; DIRTY=0; DOORSTOP=""; MAC=0
@@ -27,6 +27,13 @@ while [ $# -gt 0 ]; do
     *) echo "release: unknown option $1" >&2; exit 2;;
   esac
 done
+# Paths given relative to where the script was started, not to the repository (fourth review pass: a relative
+# --doorstop resolved against the repository, and a wrong one became only a "no Mac zip" warning).
+abs() { case "$1" in ""|/*) printf '%s' "$1";; *) printf '%s' "$CALLER/$1";; esac; }
+OUT="$(abs "$OUT")"; MANAGED="$(abs "$MANAGED")"; HARMONY="$(abs "$HARMONY")"; UMMDLL="$(abs "$UMMDLL")"
+INSTALLER="$(abs "$INSTALLER")"; DOORSTOP="$(abs "$DOORSTOP")"
+if [ -n "$DOORSTOP" ] && [ ! -f "$DOORSTOP" ]; then echo "release: --doorstop $DOORSTOP: no such file" >&2; exit 2; fi
+cd "$REPO"
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 STATE="$(git status --porcelain --untracked-files=no)"
 if [ -n "$STATE" ] && [ "$DIRTY" != 1 ]; then echo "release: uncommitted changes; commit first or pass --allow-dirty (never publish such a build)" >&2; exit 1; fi

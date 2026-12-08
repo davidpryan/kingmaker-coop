@@ -68,8 +68,14 @@ summary() {
     echo
     echo "Against $(basename "$old"):"
     if [ -f "$old" ]; then
-      python3 tools/compare-results.py "$old" "$result" | sed 's/^/  /'
-      [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
+      # COOP_PYTHON, else the first of python3, python that runs (on Windows python3 is a Store stub that fails; as test-quiet.sh)
+      local py="${COOP_PYTHON:-}"
+      if [ -z "$py" ]; then for c in python3 python; do if "$c" -c '' >/dev/null 2>&1; then py="$c"; break; fi; done; fi
+      if [ -z "$py" ]; then echo "  no python found (set COOP_PYTHON): comparison not made"
+      else
+        "$py" tools/compare-results.py "$old" "$result" | sed 's/^/  /'
+        [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
+      fi
     else
       echo "  no such file"
     fi
