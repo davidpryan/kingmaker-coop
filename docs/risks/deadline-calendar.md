@@ -46,5 +46,23 @@ as it is, which is right; the wrong results are a joined copy that starts again 
 - The camp, rest and day clock are the camp/rest/time thread's (PR 609, scenario `deadline-rest`): a deadline passing
   during a long rest. `deadline-ladder` jumps the kingdom day directly and does not use the camp clock.
 - Kingdom collapse by stats (PR 617, `kingdom-gameover`).
-- The DLC enable days (risk #25 in PR 613's list): the DLC-start days and events were not found in the pages this work
-  could reach, so no table was made. Open.
+- The DLC enable days (risk #25 in PR 613's list): see the section below.
+
+## DLC enable days (risk #25), checked against the game's blueprint names
+
+The blueprint list (`blueprint-names.tsv`, names and types only; the blueprints' contents are in the game's asset bundles,
+not in `Assembly-CSharp.dll`, so Cecil cannot read their delays) confirms that the DLC content is switched on by kingdom
+events and flags, which are the host's story state and reach a joined copy through the state check:
+
+- Kingdom events: `DLC1-KT-TieflingTwins_MidGame`, `DLC1-KT-TieflingTwins_Devil` (Beneath the Stolen Lands' Tiefling twins),
+  `DLC2-KT-MaegarVarn` (Varnhold's Lot), `DLC3-DreamAboutHub`, `DLC3-FirstDepthUnlock`, `-SecondDepthUnlock`,
+  `-ThirdDepthUnlock` (the Endless Dungeon / Tenebrous Depths unlocks).
+- Flags of the same names (`DLC1-KT-TieflingTwins_*`, `DLC2-KT-MaegarVarn`, `DLC3-First/Second/ThirdDepthUnlockFlag`,
+  `DLC3_KTC_Started`, `DLC1_TieflingTwins_HouseEnabled`), and DLC areas such as `VarnholdDLC2`, `RestovThroneRoom_DLC2`,
+  `RoadLairDLC2`, `GlobalMapAreaDLC2`.
+- What this settles: the names a scenario can look for (`flags-print DLC`, `kingdom-event list DLC`). What it does not: the
+  enable days. "3 days after Season of Bloom", "1 day after Troubles in the Barony" and "7 days after" stay wiki-only
+  [web, unverified]; no day table was made, and `Calendar.cs` has none. Reading them needs the blueprints themselves
+  (an asset-bundle reader on the owner's Mac), which is not in the cloud copy of the game's libraries.
+- Next scenario if wanted: `dlc-flag-day` on a fixture near the enable event, with the guest without the DLC; assert the
+  flag and event arrive by the state check and that the guest gets a refusal or stand-in, not a hang.
