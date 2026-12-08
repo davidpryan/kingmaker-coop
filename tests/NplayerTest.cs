@@ -2,6 +2,7 @@
 // real Session on a RecoverFakeGame over PartyHub (in memory).
 //   seats      every person keeps their player id for the session: ids 1-3 for three players, the same id after a
 //              cut and reconnect and after leaving and joining again, a new person gets an id nobody had; off: new ids
+//   twins      a second live copy of one person gets its own id, and that id is never a new person's (sweep B5)
 //   full       a fourth joined player is refused as full (four in all), and let in once someone has left
 //   loads      the load-time limits keep one number per player: a slow player who left no longer stretches the waits
 using System;
@@ -59,6 +60,7 @@ static class NplayerTest
             FeatureSwitches.Set(FeatureSwitches.Seats, true);
             Seats();
             Full();
+            Twins();
             FeatureSwitches.Set(FeatureSwitches.Seats, false);
             SeatsOff();
         }
@@ -100,6 +102,26 @@ static class NplayerTest
         P d = r.Join("Dee");
         r.Until(() => d.S.Welcomed, 20); r.Step(1);
         Check(d.S.Welcomed && d.S.LocalId == 4, "seats: a new person gets an id nobody had this session, not Ann's (" + d.S.LocalId + ")");
+        r.Stop();
+    }
+
+    /// <summary>Edge-case sweep B5: an id a second live copy of one person had is never given to a new person.</summary>
+    static void Twins()
+    {
+        var r = new Rig();
+        P a = r.Join("Ann");
+        r.Until(() => a.S.Welcomed, 10); r.Step(1);
+        var twin = new P { Name = "Ann", G = new RecoverFakeGame("np-Ann-twin") };
+        twin.G.Digest["area"] = "Oleg";
+        twin.S = new Session(twin.G) { PlayerKey = "key-Ann" };
+        r.Players.Add(twin); r.Rejoin(twin);
+        r.Until(() => twin.S.Welcomed, 10); r.Step(1);
+        int twinId = twin.S.LocalId;
+        Check(twin.S.Welcomed && a.S.Welcomed && twinId != a.S.LocalId && r.H.Players.Count == 3, "twins: a second live copy of Ann gets its own id (" + Ids(r) + ")");
+        twin.S.Stop(); r.Players.Remove(twin); r.Step(2);
+        P b = r.Join("Bo");
+        r.Until(() => b.S.Welcomed, 10); r.Step(1);
+        Check(b.S.Welcomed && b.S.LocalId != twinId && b.S.LocalId != a.S.LocalId, "twins: a new person after the second copy left does not get its id (" + twinId + "; Bo " + b.S.LocalId + ")");
         r.Stop();
     }
 
