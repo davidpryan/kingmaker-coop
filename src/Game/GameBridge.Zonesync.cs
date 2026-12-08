@@ -214,6 +214,11 @@ namespace KingmakerCoop
             {
                 HashSet<UnitEntityData> s = ZoneInsideSet(zones[d.ZoneId]);
                 UnitEntityData u = FindUnit(d.UnitId);
+                // A unit inside here but not on the host that this copy can no longer find by its id (destroyed here,
+                // e.g. a summon that ended, while the zone's own RemoveUnit was skipped as this copy's own): take the
+                // set's own entry, so it does not stay inside for the rest of the area.
+                if (u == null && s != null && !d.HostHas)
+                    foreach (UnitEntityData x in s) if (x != null && HostId(x) == d.UnitId) { u = x; break; }
                 if (s == null || u == null) continue;
                 if (d.HostHas) s.Add(u); else s.Remove(u);
                 fixedNow++;

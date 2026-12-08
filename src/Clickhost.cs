@@ -117,6 +117,20 @@ namespace KingmakerCoop
         /// </summary>
         public static bool HostMayRunTriggers(string componentType) { return IsLoot(componentType); }
 
+        /// <summary>
+        /// Host, any "local.interact" request (a whole use or a loot container's triggers): why the user may not use
+        /// the object on the host's game now, or null. A character that is dead or unconscious on the host cannot use
+        /// anything there (the game never offers a click to such a unit); the joined copy only learns of the fall a
+        /// moment later (two agreeing snapshots, or the visible hold), and a click in that window must not pull a
+        /// lever, open a door or fire a chest's story triggers for a fallen character on the copy whose game counts.
+        /// </summary>
+        public static string HostRefusesUser(bool dead, bool conscious, string who)
+        {
+            if (dead) return (string.IsNullOrEmpty(who) ? "that character" : who) + " is dead in the host's game";
+            if (!conscious) return (string.IsNullOrEmpty(who) ? "that character" : who) + " is unconscious in the host's game";
+            return null;
+        }
+
         /// <summary>The joined player's log line for a use the host runs.</summary>
         public static string SayClient(Route route, string what, string who)
         {

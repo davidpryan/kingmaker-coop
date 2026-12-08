@@ -138,6 +138,17 @@ static class ZonesyncTest {
         Check(f.Drift(d, 10.5).Count == 0, "a difference that went away and came back starts its wait again");
         f.Add(E("z1", "b", true), 11);
         Check(f.Drift(d, 20).Count == 1, "a difference with the host's event still waiting here is not drift");
+
+        // Review 2026-12-08: a unit inside here only, that this copy can no longer find by id (destroyed here while
+        // the zone's own RemoveUnit was skipped as this copy's own), is taken out by the set's own entry.
+        string root = System.IO.Directory.GetCurrentDirectory();
+        while (root != null && !System.IO.File.Exists(System.IO.Path.Combine(root, "AGENTS.md"))) root = System.IO.Path.GetDirectoryName(root);
+        string part = root == null ? "" : System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Game/GameBridge.Zonesync.cs"));
+        int find = part.IndexOf("UnitEntityData u = FindUnit(d.UnitId);", StringComparison.Ordinal);
+        int own = part.IndexOf("if (u == null && s != null && !d.HostHas)", StringComparison.Ordinal);
+        int skip = part.IndexOf("if (s == null || u == null) continue;", StringComparison.Ordinal);
+        Check(find > 0 && own > find && skip > own && part.IndexOf("HostId(x) == d.UnitId", own, StringComparison.Ordinal) > own,
+            "the drift fix takes a unit this copy cannot find any more out of the set by its own entry (not left inside for the rest of the area)");
     }
 
     static void Switch()
