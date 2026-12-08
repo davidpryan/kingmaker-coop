@@ -38,6 +38,7 @@ namespace KingmakerCoop
                 case "save-kinds": return BotLoadsaveKinds();
                 case "load-save": return BotLoadsaveLoad(w, session);
                 case "loaded-save": return BotLoadsaveLoaded(w);
+                case "own-save": return BotLoadsaveOwn(w, session);
             }
             return null;
         }
@@ -96,6 +97,21 @@ namespace KingmakerCoop
                     : "fail: could not load '" + pick.Name + "' (" + Path.GetFileName(pick.Path) + "; see the log)";
             }
             catch (Exception ex) { Log("Co-op: test bot: load-save threw " + ex); return "fail: load-save threw " + ex.GetType().Name + ": " + ex.Message; }
+        }
+
+        // own-save <name>: the host writes a plain manual save under the player's own name (letters and digits, not starting with
+        // "coop"), as a game without the mod would leave one, so a test copy with no save of its own can still run load-save manual.
+        string BotLoadsaveOwn(string[] w, Session session)
+        {
+            if (w.Length != 2 || !BotgiveLib.NameOk(w[1]) || w[1].StartsWith("coop", StringComparison.OrdinalIgnoreCase)) return "fail: own-save <name: letters and digits, not starting with Coop>";
+            if (session.Mode != SessionMode.Host) return "fail: only the host saves";
+            if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load)";
+            if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds";
+            SaveInfo save = Game.Instance.SaveManager.CreateNewSave(w[1]);
+            _fixtureWriting = w[1];
+            try { Game.Instance.SaveGame(save, () => { _fixtureWriting = null; Log("Co-op: test bot: own save '" + w[1] + "' written"); }); }
+            catch (Exception ex) { _fixtureWriting = null; return "fail: the game could not save: " + ex.Message; }
+            return "ok: writing the plain manual save '" + w[1] + "' (wait a few seconds before load-save)";
         }
 
         string BotLoadsaveLoaded(string[] w)
