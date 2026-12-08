@@ -2963,6 +2963,7 @@ namespace KingmakerCoop
             { string killhost = KillhostBotAction(w, session); if (killhost != null) return killhost; }   // issue #367
             { string savebuff = SavebuffBotAction(w, session); if (savebuff != null) return savebuff; }   // issue #366
             { string atk = AttackrollBotAction(w, session); if (atk != null) return atk; }   // #369 "attackhost", "visiblehold"
+            { string rolls = RollsBotAction(w, session); if (rolls != null) return rolls; }   // srhost, dispelhost, dialogcue counters
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
             { string scenes = ScenesetsBotAction(w, session); if (scenes != null) return scenes; }   // thread "scenesets": scenes-print
