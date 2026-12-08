@@ -1,0 +1,48 @@
+# Scenario: choice-curse-branch - on a chapter 2 save during the Ancient Curse calendar the host lets kingdom days pass and
+#   resolves the open events (Problem with Taxes, Jaethal in Fury, the Letter from Brevoy projects are the branches: one
+#   click each, not undoable); after every step the story flags, quests and kingdom events the Ancient Curse and its
+#   branches set are the same on both copies. The branch's answers depend on the main character's alignment (Problem with
+#   Taxes, from 1.2.5), which no digest key names: the alignment line is compared too.
+#   Risk items: docs/risks/walkthrough-early.md 17 (and walkthrough-middle.md 10 for the alignment).
+# fixture: ch2-curse chapter 2
+# features: kingdom, kingdomhold, questclock
+# Needs: a save named "Coop fixture ch2-curse" in the HOST test copy's save folder: chapter 2, kingdom founded, An Ancient
+#   Curse part 1 or 2 running, some days before one of its dated events (Troll Trouble: before "Troll Invasion"; Part Two: before
+#   "Problem with Taxes"). Without it the scenario is SKIPPED. Both copies joined. New bot action: "choice-print" (src/Game/
+#   GameBridge.Botchoice.cs, NOT built against the game yet: Mac build first; it includes the main character's alignment as the
+#   section "align".).
+#   IT CHANGES THE STORY STATE (days, events, build points): backup first, "always" loads it back. Not part of "all".
+# Not run in the game (written 2026-12-07 against the fake game). Which events appear within the days passed is the game's own
+#   calendar, so the scenario compares the two copies and names no outcome; "skip:" answers are the fixture's limits.
+# Passing: every step PASS or SKIP. After each step "expect-same flags|quests|events" agree. A difference is a finding: file
+#   an issue with both log lines "choice-print <section> n: ..." (diff the two lists; the name that differs is the event or flag).
+H backup-save choicecurse
+wait 15
+H kingdom-advisors
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same day
+H choice-print Curse|AAC|Troll|Taxes|Jaethal|Brevoy|Aldori|Bloom|Kesten|Bartholomew
+C choice-print Curse|AAC|Troll|Taxes|Jaethal|Brevoy|Aldori|Bloom|Kesten|Bartholomew
+expect-same flags
+expect-same align
+expect-same quests
+expect-same events
+H kingdom-day 7
+wait 5
+H kingdom-day 7
+wait 5
+H kingdom-resolve
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same day
+H choice-print Curse|AAC|Troll|Taxes|Jaethal|Brevoy|Aldori|Bloom|Kesten|Bartholomew
+C choice-print Curse|AAC|Troll|Taxes|Jaethal|Brevoy|Aldori|Bloom|Kesten|Bartholomew
+expect-same flags
+expect-same align
+expect-same quests
+expect-same events
+expect-instep 30
+always H backup-load choicecurse
