@@ -71,6 +71,8 @@ static class NedgeTest
         Run("A7 same item", TwoTakeTheLastItem);
         Run("E2 two buyers", TwoBuyersAtOnce);
         Run("B1 resync while saving", ResyncWhileJoinSaveIsWritten);
+        Run("C2 slow recipient, savedelta off", () => SlowRecipientDoesNotPaceOthers(false));
+        Run("C2 slow recipient, savedelta on", () => SlowRecipientDoesNotPaceOthers(true));
         Console.WriteLine(failed == 0 ? "NEDGE PASSED" : "NEDGE " + failed + " FAILED");
         return failed;
     }
@@ -319,5 +321,39 @@ static class NedgeTest
             Check(ann, "B1s: Ann, who asked while it was being written, loads it too (" + la + "->" + a.G.Loads + ")");
         }
         finally { r.Stop(); }
+    }
+
+    // C2: a save to three players. Dee's bulk lane is held (a slow link); Ann and Bo get every piece and load at
+    // their own lanes' speed while Dee still waits, and Dee gets the whole save once her lane drains.
+    static void SlowRecipientDoesNotPaceOthers(bool parts)
+    {
+        bool wasParts = FeatureSwitches.On(FeatureSwitches.SaveParts);
+        FeatureSwitches.Set(FeatureSwitches.SaveParts, parts);
+        var hub = new NedgeLanesHub();
+        var r = new Rig("c2" + (parts ? "p" : ""), hub);
+        r.H.SaveWorker.Inline = true;   // the parts are made in the frame: the test steps faster than a thread
+        string tag = parts ? "C2 (savedelta on): " : "C2 (savedelta off): ";
+        try
+        {
+            P ann = r.Join("Ann"), bo = r.Join("Bo"), dee = r.Join("Dee");
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10);
+            r.Until(() => !r.H.HandoffPending, 60); r.Step(2);
+            var bytes = new byte[3 * 1024 * 1024 + 333]; new Random(parts ? 22 : 2).NextBytes(bytes);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(r.HG.SaveFolder, "Big.zks"), bytes);
+            System.IO.File.SetLastWriteTimeUtc(System.IO.Path.Combine(r.HG.SaveFolder, "Big.zks"), DateTime.UtcNow.AddMinutes(1));
+            int la = ann.G.Loads, lb = bo.G.Loads, ld = dee.G.Loads;
+            hub.Hold[dee.End.Conn] = 300 * 1024;   // Dee's lane: 300 KB still waiting, so no 256 KB piece fits under 512 KB
+            r.H.SendLatestSave();
+            bool fast = r.Until(() => ann.G.Loads > la && bo.G.Loads > lb, 20);
+            bool intact = ann.G.LoadedBytes != null && ann.G.LoadedBytes.SequenceEqual(bytes) && bo.G.LoadedBytes != null && bo.G.LoadedBytes.SequenceEqual(bytes);
+            Check(fast && intact && dee.G.Loads == ld, tag + "with Dee's lane held, Ann and Bo get the whole save and load it (Ann " + la + "->" + ann.G.Loads + ", Bo " + lb + "->" + bo.G.Loads + ", Dee " + ld + "->" + dee.G.Loads + (intact ? "" : ", bytes differ") + ", notice '" + r.H.SaveNotice + "')");
+            Check(r.HG.Logs.Any(l => l.StartsWith("Co-op: save sent to player " + ann.S.LocalId + ":")) && !r.HG.Logs.Any(l => l.StartsWith("Co-op: save sent to player " + dee.S.LocalId + ":")),
+                tag + "the host times Ann's save as sent while Dee's is still on its way");
+            hub.Hold.Clear();
+            bool slow = r.Until(() => dee.G.Loads > ld, 30);
+            Check(slow && dee.G.LoadedBytes != null && dee.G.LoadedBytes.SequenceEqual(bytes), tag + "once her lane drains, Dee gets the whole save and loads it (Dee " + dee.G.Loads + ")");
+            Check(r.Until(() => !r.H.HandoffPending, 30), tag + "the host is not left with a save in hand (pending " + r.H.HandoffPending + ", notice '" + r.H.SaveNotice + "')");
+        }
+        finally { hub.Hold.Clear(); r.Stop(); FeatureSwitches.Set(FeatureSwitches.SaveParts, wasParts); }
     }
 }
