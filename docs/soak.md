@@ -80,6 +80,40 @@ The overnight line for a table of four (one line in run.txt; nothing after it is
 
     soak: 600 seed 11 guard go-on check-every 3 cycle-every 6 cycle soak-fight,n-dialog,soak-travel,soak-saveload,n-drop,soak-talk,soak-camp,summon-owner,n-standin,crowd-aoe lag-every 45 disconnect-every 70
 
+## Random play on the late-chapter fixtures ("fuzz", 2026-12-08)
+
+Scripted scenarios check what someone thought of; random play looks for what nobody did. Two soak options:
+
+- **`fuzz`** adds five kinds to the random menu, each a short scenario file run with the soak's own seeded picks
+  (`$who`, `$unit`, ... in the file; `include fuzz-<kind> who=C2 unit=1 ...` in the script, noted as `SOAK-NOTE ... fuzz`):
+
+  | Kind (weight) | File | What one step does |
+  |---|---|---|
+  | `fight` (3) | `fuzz-fight` | 2-6 test enemies near a random member, one copy's character attacks, 10-40 s of fighting, living counts compared |
+  | `talk` (3) | `fuzz-talk` | one copy's character talks to the nearest person with a conversation (the area's real ones), three random answers, cue compared after each |
+  | `travel` (2) | `fuzz-travel` | the host takes the party through a random exit of the area (never the world map, `H soak-exit <n>`), every copy follows, a walk there, back home (`goto-area home`, `trip-spot`) |
+  | `levelup` (1) | `fuzz-levelup` | a random member gets the experience for its next level (the window is not opened), levels compared |
+  | `kingdom` (1) | `fuzz-kingdom` | a backup save, 1-3 kingdom days on the screen, the open event rolled, stats/day/events compared; skipped without a kingdom |
+
+  The weights change like the others (`talk=6`, `kingdom=0`). The answers are real story choices: run `fuzz` on test
+  saves only. A conversation or a fight while one of these runs does not stop the soak (they count as cycles).
+- **`fixtures a,b,c`** (or `fixture a`): the soak starts from the save `Coop fixture a` (src/Fixture.cs; built by the
+  `build-*.txt` recipes, docs/fixtures/BUILDING.md) instead of a `Coop soak` save, and every `fixture-every <min>`
+  (default: the minutes shared out) the host loads the next one, every copy follows, and the preamble runs again. A
+  missing fixture at the start refuses the soak; a missing one later is a skipped step and play stays where it is.
+
+**Desync reports.** In any soak, a step that compares the copies (`expect-instep`, `expect-same`, `expect-with-host`)
+and fails writes `autotest/desync-<soak id>-<n>.txt` (at most 25 a soak): what differed, the plan, seed and fixture to
+make the same picks again, and the last 40 steps with their answers. The progress file notes each one.
+
+Lines for the PC (a table of four; nothing of this has run in the game yet):
+
+    soak: 240 seed 21 fuzz guard go-on check-every 3 fixtures irovetti-synth,nyrissa-synth,ravaged-synth,ch3-soul-jars,epilogue,ch1-thornford,varnhold-lot,wildcards-taldor
+    soak: 60 seed 22 fuzz fixtures ch3-soul-jars talk=8 fight=1        (one fixture, mostly conversations)
+
+The nightly run (`tools/overnight/overnight.ps1`) runs one after its soak when the config has `fuzzMinutes` (and
+`fuzzOptions`, the rest of the line), with its own report.
+
 ## Start an 8-hour run on the two test copies
 
 1. Both copies built with this mod version, both at the main menu or in the test save, both with

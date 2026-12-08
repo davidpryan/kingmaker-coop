@@ -3,14 +3,17 @@
 #   time. Alignment decides who joins at the end of the Prologue and which answers exist in chapters 3 and 4, and no digest
 #   key names it (docs/risks/walkthrough-middle.md 10). dialog-story-state only READS the alignment; this one moves it.
 #   Risk item: walkthrough-middle.md 10 (align-shift).
-# features: dlgdecide
+# features: dlgdecide, alignsync
 # Needs: any save in the normal mode, outside combat, and a "plain-talker" (the spawn answers "skip: ..." else). New bot
 #   action "align-shift" (src/Game/GameBridge.Alignshift.cs: UnitAlignment.Shift(direction, value, provider), written from
 #   the IL, NOT yet built against the real libraries) and the existing "align-print" (Botstory). It CHANGES THE STORY'S
 #   ALIGNMENT: test copies only; the host is backed up first and "always H backup-load" puts it back. Not part of "all".
 #   The answer count can differ between the two conversations only where the game gates an answer on alignment; a plain
-#   talker has none, so a difference there is a note to read, not a failure. GUESSED: that the joined copy takes the host's
-#   alignment by the state check within the wait; if it never does, "expect-same align" is the finding.
+#   talker has none, so a difference there is a note to read, not a failure. Game run 2026-12-08 (before the switch): the
+#   joined copy stayed TrueNeutral while the host went ChaoticEvil. Since then the switch "alignsync" (src/Alignsync.cs,
+#   src/Game/GameBridge.Alignsync.cs) sends the host's alignment vector and the joined copy writes it; "C alignsync
+#   expect-host" fails until the joined copy has the host's vector, and "expect-same align" must then agree. NOT RUN IN
+#   THE GAME with the switch yet.
 # Not run in the game (written 2026-12-08 against the fake game; the fake game has no alignment, the action answers "skip").
 # Passing: every step PASS or SKIP; "expect-same align" agrees before and after; the "align-shift" line shows a changed
 #   vector; "expect-same with" agrees on both copies at each conversation.
@@ -34,6 +37,7 @@ H end-dialog
 wait 3
 H align-shift ChaoticEvil 50
 wait 6
+retry 10 C alignsync expect-host
 expect-instep 30
 H align-print
 C align-print
@@ -48,6 +52,7 @@ H end-dialog
 wait 3
 H align-shift LawfulGood 50
 wait 6
+retry 10 C alignsync expect-host
 expect-instep 30
 H align-print
 C align-print

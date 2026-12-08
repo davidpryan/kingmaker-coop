@@ -308,6 +308,7 @@ namespace KingmakerCoop
             if (tsOn) TickSample.End(TsAttackroll, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
             if (tsOn) TickSample.End(TsWeather, _ts);
+            try { AlignsyncTick(session); } catch (Exception ex) { Once("alignsync-tick", "Co-op: the alignment is not sent or taken from the host: " + ex.Message); }   // thread "alignsync" (src/Alignsync.cs)
             _ts = tsOn ? TickSample.Begin() : 0; try { ScenesetsTick(session); } catch (Exception ex) { Once("scenesets-tick", "Co-op: area scenes do not follow the host: " + ex.Message); }   // thread "scenesets" (scan S1, S2, S11)
             if (tsOn) TickSample.End(TsScenesets, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { PartyxpTick(session); } catch (Exception ex) { Once("partyxp-tick", "Co-op: each character's experience is not sent or set: " + ex.Message); }   // #432
@@ -1964,6 +1965,7 @@ namespace KingmakerCoop
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
+            if (AlignsyncMessage(topic, v, fromPlayer)) return;   // thread "alignsync"
             if (ScenesetsMessage(topic, v, fromPlayer)) return;   // thread "scenesets" (scan S1, S2, S11)
             if (PartyxpMessage(topic, v, fromPlayer)) return;   // #432
             if (StoryboxMessage(topic, v, fromPlayer)) return;   // issue #375
@@ -3074,6 +3076,7 @@ namespace KingmakerCoop
             { string rolls = RollsBotAction(w, session); if (rolls != null) return rolls; }   // srhost, dispelhost, dialogcue counters
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
+            { string alignsync = AlignsyncBotAction(w, session); if (alignsync != null) return alignsync; }   // thread "alignsync"
             { string scenes = ScenesetsBotAction(w, session); if (scenes != null) return scenes; }   // thread "scenesets": scenes-print
 #if !COOP_STUBS
             { string levelcheck = LevelcheckBotAction(w, session); if (levelcheck != null) return levelcheck; }   // #430 step 3
@@ -3269,6 +3272,7 @@ namespace KingmakerCoop
             { string dungeon = DungeonkeepBotAction(w, session); if (dungeon != null) return dungeon; }   // COVERAGE row R9: dungeon-fingerprint, dungeon-deeper (src/Dungeonkeep.cs)
             { string dualowner = DualownerBotAction(w, session); if (dualowner != null) return dualowner; }   // part "dualowner": twins-state, twins-link, twins-follow
             { string packdeath = PackdeathBotAction(w, session); if (packdeath != null) return packdeath; }   // switch "packdeath": packdeath-stats, dungeon-state, dungeon-kill-pack (src/Packdeath.cs)
+            { string botesc = BotescAction(w); if (botesc != null) return botesc; }   // esc-close: the game's Esc menu closed (fixture builds)
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botcamo = BotcamoAction(w, session); if (botcamo != null) return botcamo; }   // camp-camo (read-only)
