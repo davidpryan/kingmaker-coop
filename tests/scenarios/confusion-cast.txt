@@ -5,8 +5,8 @@
 # Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat; a
 #   party of two or more (one character is given to the joined player and back at the end). Self-sufficient:
 #   switches "confusionhost" on on both copies at the start and off at the end; the host's character is given the
-#   spell Confusion as an own ability on both copies (guid cf6c901fb7acc904e85c63b342e9c949, one other Kingmaker
-#   mods load; src/Botcombat.cs) with its save DC set to 60, so the target fails its Will save. Player 2's character
+#   spell Confusion as an own ability on both copies (guid cf6c901fb7acc904e85c63b342e9c949, ConfusionSpell, BlueprintAbility, confirmed in the
+#   blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game; one other Kingmaker mods load; src/Botcombat.cs) with its save DC set to 60, so the target fails its Will save. Player 2's character
 #   first walks 8 m away so that the burst misses the rest of the party.
 # Passing: every step PASS. "ability-buffs ... expect on" (host): the victim has a buff from the spell. The rest as
 #   in "confusion". GUESSED: that the spell's burst takes friends too; if the buff line fails although the cast

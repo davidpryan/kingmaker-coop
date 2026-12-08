@@ -74,6 +74,11 @@ static class ArealistTest {
         Check(s.HostTick(0.3, areas, "m", 2) == null, "changed: not within MinGap of the last");
         Check(s.HostTick(0.36, areas, "m", 2) != null, "changed: sent after MinGap");
         Check(s.HostTick(1.0, areas, "m", 2) == null && s.HostTick(1.37, areas, "m", 2) != null, "unchanged: sent every Every s");
+        {   // N players: a leave and a join between two ticks keep the count
+            var n = new AreaSender();
+            n.HostTick(0, areas, "m", 3, 2);
+            Check(n.HostTick(0.1, areas, "m", 3, 2) == null && n.HostTick(0.2, areas, "m", 3, 3) != null, "N players: a newcomer at the same count is sent the list at once");
+        }
         Check(s.Sent == 3, "three sent (" + s.Sent + ")");
     }
 

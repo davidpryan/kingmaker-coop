@@ -6,8 +6,9 @@
 #   inventory's weight in whole pounds).
 # Needs: the early save is enough (both copies joined).
 # Not part of "all": it adds items to the host's inventory (restore the test copies' save to undo) and spends a night.
-# Never run in the game (written 2026-12-07). "give <FullplateStandard guid> 6" is the weight (six suits of full plate; no item name contains "ration"): rations are light; if the load word does not
-#   change, use a heavy blueprint with "give list" and edit the line.
+# Never run in the game (written 2026-12-07). The heavy load is 6 x FullplateStandard (BlueprintItemArmor, guid
+#   559b0b6f194656c428c403a000ceee78, plain mundane full plate). Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game.
+#   Its weight in the game (GUESSED: about 50 lb each) is not read; if the load word does not change, pick another armor.
 # Passing: every step PASS; "expect-same load" PASSES before and after the give; the host's load rises; "expect-same weary" after the camp.
 retry 300 H camp-area
 retry 120 C expect-with-host

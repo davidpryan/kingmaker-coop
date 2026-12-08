@@ -2,8 +2,8 @@
 #   round (switch "roundsavehost", on the joined copy).
 # features: roundsavehost
 # Needs: any save where the party stands in an area in the normal mode, out of combat, with two or more in the party.
-#   Self-sufficient: the host's character is given Hold Person as an own ability ("HoldPerson"; GUESSED blueprint
-#   name, and that the held condition ends on a save each round, #365) with DC 60 and casts it at an enemy the host
+#   Self-sufficient: the host's character is given Hold Person as an own ability ("HoldPerson": BlueprintAbility c7104f7526c4c524f91474614054547e,
+#   name confirmed in the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game; GUESSED: that the held condition ends on a save each round, #365) with DC 60 and casts it at an enemy the host
 #   spawns (Hold Person takes enemies only: run C on 0.9.4 failed with "HoldPerson cannot be aimed at Linzi (targets
 #   self/enemies)"). The enemy is corrected by the host's snapshots, so the joined copy leaves its round save to the host.
 # Passing: every step PASS. The joined copy's log has "a per-round saving throw (condition that ends on a save) is
@@ -15,7 +15,7 @@ H pick hosts 2|1|any owned H
 H protect all
 H unpause
 wait 2
-H spawn enemy near {hosts} dist 12
+H spawn enemy near {hosts} dist 24
 wait 3
 H unpause
 wait 1
@@ -26,6 +26,10 @@ H unpause
 H ability-use {hosts} HoldPerson at spawned
 wait 4
 retry 20 H ability-buffs spawned HoldPerson expect on
+# Run G (Windows): the fight started, Hold Person landed, and the joined copy logged no round save; the party of six killed
+#   the held kobold before a round passed (roundsave-state: 0 skipped). The target now stands 24 m away (Hold Person reaches
+#   far) so the party has to walk to it, which takes longer than a round. If the line is still missing, the new
+#   'roundsave-state' line says whether the hook was asked at all and why the save was kept here.
 # Run E/F: Hold Person landed but the joined copy never logged a per-round save: nobody fought (the held kobold does not, the
 #   party does not start), so no combat round came and the condition's round save never ran. The host's character attacks the
 #   held kobold (the bot's "attack": UnitAttack at the nearest living enemy, as spawn-fight does for the joined copy), which

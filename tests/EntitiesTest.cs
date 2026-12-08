@@ -12,7 +12,8 @@ static class EntitiesTest
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[entities] " + what); if (!ok) failed++; }
 
-    public static int Run()
+    public static int Run() { return NoHold.Around(RunWithoutHold); }   // switch "rejoinhold" off: these look at the path after a hold (tests/RejoinholdTest.cs)
+    static int RunWithoutHold()
     {
         failed = 0;
         bool summonWas = FeatureSwitches.On(FeatureSwitches.SummonOwner), tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable), recWas = FeatureSwitches.On(FeatureSwitches.RecStream);

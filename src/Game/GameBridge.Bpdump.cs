@@ -125,7 +125,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Walks one blueprint into JSON text. One instance per blueprint.</summary>
-        sealed class BpdumpWalker
+        internal sealed class BpdumpWalker
         {
             public int Limit = 14;
             public bool Truncated;
@@ -150,6 +150,27 @@ namespace KingmakerCoop
                 _path.Clear();
                 if (Truncated) _sb.Append(",\"truncated\":true");
                 return _sb.Append('}').ToString();
+            }
+
+            /// <summary>One component of a level scene (GameBridge.Scenedump.cs): <paramref name="head"/> is the line's
+            /// first members, already JSON ("\"area\":..,\"path\":.."), then "fields".</summary>
+            public string SceneComponent(string head, UnityEngine.Component c)
+            {
+                _sb = new StringBuilder(1024);
+                _sb.Append('{').Append(head).Append(",\"fields\":");
+                _path.Add(c);
+                Fields(c, 1, null);
+                _path.Clear();
+                if (Truncated) _sb.Append(",\"truncated\":true");
+                return _sb.Append('}').ToString();
+            }
+
+            /// <summary>An object's path in its scene, root first ("Root/Triggers/Zone_01").</summary>
+            public static string ScenePath(UnityEngine.Transform t)
+            {
+                var names = new List<string>();
+                for (; t != null; t = t.parent) names.Add(t.name);
+                return Scenedump.PathOf(names);
             }
 
             static object Member(object o, string name)
@@ -185,7 +206,8 @@ namespace KingmakerCoop
                     first = false;
                 }
                 var types = new List<Type>();
-                for (Type t = o.GetType(); t != null && t != typeof(object) && t != typeof(UnityEngine.Object) && t != typeof(UnityEngine.ScriptableObject) && t != typeof(ValueType); t = t.BaseType) types.Add(t);
+                for (Type t = o.GetType(); t != null && t != typeof(object) && t != typeof(UnityEngine.Object) && t != typeof(UnityEngine.ScriptableObject) && t != typeof(ValueType)
+                    && t != typeof(UnityEngine.MonoBehaviour) && t != typeof(UnityEngine.Behaviour) && t != typeof(UnityEngine.Component); t = t.BaseType) types.Add(t);
                 types.Reverse();
                 foreach (Type t in types)
                 {
@@ -224,12 +246,21 @@ namespace KingmakerCoop
                 if (++_nodes > BpdumpNodeLimit) { Truncated = true; _sb.Append("\"...size limit\""); return; }
 
                 var unity = v as UnityEngine.Object;
-                if (unity != null)
+                if (!ReferenceEquals(unity, null))
                 {
+                    if (unity == null) { _sb.Append("{\"$missing\":").Append(Bpdump.Quote(type.Name)).Append('}'); return; }   // destroyed
                     var other = v as BlueprintScriptableObject;
                     if (other != null)
                     {
                         Ref(other);
+                        return;
+                    }
+                    // An object placed in a loaded scene (not a prefab asset): its path there, for the scene reader.
+                    UnityEngine.GameObject go = v as UnityEngine.GameObject;
+                    if (go == null && v is UnityEngine.Component) go = ((UnityEngine.Component)v).gameObject;
+                    if (go != null && go.scene.IsValid())
+                    {
+                        _sb.Append("{\"$obj\":").Append(Bpdump.Quote(ScenePath(go.transform))).Append(",\"$scene\":").Append(Bpdump.Quote(go.scene.name)).Append(",\"$type\":").Append(Bpdump.Quote(type.Name)).Append('}');
                         return;
                     }
                     if (!(v is UnityEngine.ScriptableObject))

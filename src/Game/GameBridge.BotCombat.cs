@@ -70,12 +70,13 @@ namespace KingmakerCoop
         string BotcombatAction(string[] w, Session session)
         {
             if (w.Length == 0) return null;
-            if (w[0] != "spawn-fact" && w[0] != "ability-add" && w[0] != "ability-use" && w[0] != "ability-buffs" && w[0] != "pit-count" && w[0] != "stealth-set" && w[0] != "stealth-state") return null;
+            if (w[0] != "spawn-fact" && w[0] != "ability-add" && w[0] != "ability-use" && w[0] != "ability-buffs" && w[0] != "buff-give" && w[0] != "pit-count" && w[0] != "stealth-set" && w[0] != "stealth-state") return null;
             if (!InGame) return "fail: not in a game";
             if (w[0] == "spawn-fact") return BotcombatSpawn(w, session);
             if (w[0] == "ability-add") return BotcombatAdd(w, session);
             if (w[0] == "ability-use") return BotcombatUse(w, session);
             if (w[0] == "ability-buffs") return BotcombatBuffs(w);
+            if (w[0] == "buff-give") return BotcombatBuffGive(w);
             if (w[0] == "pit-count") return BotcombatPit(w);
             if (w[0] == "stealth-set") return BotcombatStealthSet(w, session);
             return BotcombatStealthState(w, session);
@@ -193,10 +194,30 @@ namespace KingmakerCoop
         /// <summary>A party member, or with "spawned" the unit the bot last spawned on this copy (run B, savebuff).</summary>
         UnitEntityData BotUnitOrSpawned(string which)
         {
-            if (which != "spawned") return BotUnit(which);
-            if (_botspawnLastId == "") return null;
-            UnitEntityData u = FindUnit(_botspawnLastId);
+            if (which != "spawned" && which != "spawned-prev") return BotUnit(which);
+            string id = which == "spawned" ? _botspawnLastId : _botspawnPrevId;
+            if (id == "") return null;
+            UnitEntityData u = FindUnit(id);
             return u != null && u.IsInGame ? u : null;
+        }
+
+        /// <summary>buff-give &lt;member|spawned&gt; &lt;buff guid&gt; [off]: puts a buff blueprint on a unit on THIS copy (run it on both), or takes it off.</summary>
+        string BotcombatBuffGive(string[] w)
+        {
+            const string usage = "fail: buff-give <member|spawned> <buff guid> [off]";
+            if (w.Length < 3 || w.Length > 4 || (w.Length == 4 && w[3] != "off") || !Botcombat.IsGuid(w[2])) return usage;
+            UnitEntityData unit = BotUnitOrSpawned(w[1]);
+            if (unit == null) return "fail: no party member '" + w[1] + "'" + (w[1] == "spawned" ? " (nothing spawned on this copy, or not in the area)" : "");
+            Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff bp = ResourcesLibrary.TryGetBlueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>(w[2].ToLowerInvariant());
+            if (bp == null) return "fail: no buff blueprint " + w[2];
+            if (w.Length == 4)
+            {
+                Buff has = unit.Descriptor.Buffs.GetBuff(bp);
+                if (has != null) has.Remove();
+                return "ok: " + bp.name + (has != null ? " taken from " : " was not on ") + unit.CharacterName + " on this copy";
+            }
+            if (unit.Descriptor.Buffs.GetBuff(bp) == null) unit.Descriptor.Buffs.AddBuff(bp, unit, (System.TimeSpan?)null);
+            return unit.Descriptor.Buffs.GetBuff(bp) != null ? "ok: " + bp.name + " is on " + unit.CharacterName + " on this copy" : "fail: the game did not add " + bp.name + " to " + unit.CharacterName;
         }
 
         string BotcombatBuffs(string[] w)
