@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using KingmakerCoop.Net;
 
 namespace KingmakerCoop
@@ -413,6 +414,48 @@ namespace KingmakerCoop
 
         public int NextSeq() { return ++_seq; }
 
+        // Audit P6: what each link was sent since the last WindowLine, and which fields the deltas carried.
+        sealed class Window { public int Keys, Deltas; public long KeyBytes, DeltaBytes; }
+        readonly SortedDictionary<int, Window> _window = new SortedDictionary<int, Window>();
+        static readonly string[] FieldNames = { "pos", "damage", "life", "blueprint", "side", "attack", "buffs", "velocity", "motion", "facing" };
+        readonly int[] _windowFields = new int[FieldNames.Length];
+        int _windowDeltaUnits;
+
+        Window W(int conn) { Window w; if (!_window.TryGetValue(conn, out w)) _window[conn] = w = new Window(); return w; }
+
+        /// <summary>
+        /// Audit P6: one line on what went to each link since the last call, then the counts start again: keyframes and
+        /// deltas with their bytes, and how many changed units the deltas carried with which fields (a unit counts once
+        /// per field it changed). "" when nothing was sent. linkName names a connection (the session's player).
+        /// </summary>
+        public string WindowLine(Func<int, string> linkName)
+        {
+            if (_window.Count == 0) return "";
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new StringBuilder("snapshots sent:");
+            bool first = true;
+            foreach (KeyValuePair<int, Window> kv in _window)
+            {
+                Window w = kv.Value;
+                string name = linkName != null ? linkName(kv.Key) : null;
+                sb.Append(first ? " " : "; ").Append(string.IsNullOrEmpty(name) ? "connection " + kv.Key.ToString(ci) : name).Append(' ')
+                  .Append((w.KeyBytes + w.DeltaBytes) / 1024).Append(" KB (keys ").Append(w.Keys.ToString(ci)).Append(" = ").Append(w.KeyBytes / 1024).Append(" KB, deltas ")
+                  .Append(w.Deltas.ToString(ci)).Append(" = ").Append(w.DeltaBytes / 1024).Append(" KB");
+                if (w.Deltas > 0) sb.Append(", avg ").Append((w.DeltaBytes / w.Deltas).ToString(ci)).Append(" B");
+                sb.Append(')');
+                first = false;
+            }
+            if (_windowDeltaUnits > 0)
+            {
+                sb.Append("; delta units ").Append(_windowDeltaUnits.ToString(ci)).Append(", fields");
+                for (int i = 0; i < FieldNames.Length; i++) if (_windowFields[i] > 0) sb.Append(' ').Append(FieldNames[i]).Append(' ').Append(_windowFields[i].ToString(ci));
+            }
+            _window.Clear();
+            Array.Clear(_windowFields, 0, _windowFields.Length);
+            _windowDeltaUnits = 0;
+            return sb.ToString();
+        }
+
         Link L(int conn) { Link l; if (!_links.TryGetValue(conn, out l)) _links[conn] = l = new Link(); return l; }
 
         public void Drop(int conn) { _links.Remove(conn); }
@@ -454,6 +497,11 @@ namespace KingmakerCoop
                 if (d == null || d.Units.Count >= Math.Max(1, f.Units.Count * Snapdelta.KeyShare)) sendKey = true;
                 else
                 {
+                    foreach (DeltaUnit du in d.Units)   // audit P6: which fields change
+                    {
+                        _windowDeltaUnits++;
+                        for (int i = 0; i < FieldNames.Length; i++) if ((du.Mask & (1 << i)) != 0) _windowFields[i]++;
+                    }
                     data = Protocol.Encode(new Message { Type = MsgType.SnapDelta, Area = f.Area, HasClock = true, HostTime = f.HostTime, HostGameHours = f.GameHours, Seq = f.Seq, BaseSeq = b.Seq, Delta = d });
                     // what the player will have: the same decode and merge it runs, so the two never drift apart
                     Message back = Protocol.Decode(data);
@@ -468,8 +516,9 @@ namespace KingmakerCoop
                 keep = _keyDecoded;
                 l.ForceKey = false; l.LastKeyAt = now;
                 Keys++; KeyBytes += data.Length;
+                Window w = W(conn); w.Keys++; w.KeyBytes += data.Length;
             }
-            else { Deltas++; DeltaBytes += data.Length; }
+            else { Deltas++; DeltaBytes += data.Length; Window w = W(conn); w.Deltas++; w.DeltaBytes += data.Length; }
             isKey = sendKey;
             l.Sent[f.Seq] = keep;
             int cap = l.Capable ? Snapdelta.KeepFrames : 4;

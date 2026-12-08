@@ -1,0 +1,84 @@
+# Scenario: ch5-dream-party (ch5 risk items 12 and 17: The Path of the Dreams takes only the protagonist and Linzi into the
+#   dream; the rest of the party is restored on the way out) - on a table of three or four copies the party is cut to two
+#   members (the host's protagonist and C1's character, the Linzi stand-in) while C2's character is cut, then restored.
+#   Players are by letter, never "player 2": C1 keeps a character in the dream, C2 has none there, C3 (on a table of four)
+#   owns nothing the whole time. The cut is the party screen's own SwitchCharacter/GoToGroup, as in forced-party-two; the
+#   story's own forced-party action (the Storyteller's "I am ready") is not run, so a difference seen only here is checked
+#   against the real place before it is called a bug.
+# players: 3
+# shortcuts: party-screen open|toggle|go|close, party-print, owners, owner-is, refusals-mark/new, last-order, assign.
+# features: partyundo
+# Needs: a save with three or more in the party (the early save has three; the main character is member 0), out of combat,
+#   a table of three or four copies (autotest/table.txt "size 3" or "size 4"), every bot running. Changes the party: a backup
+#   save first, loaded again at the end.
+# WRITTEN, NOT RUN in the game (2026-12-08). Guessed: that a cut member keeps its owner row on the host's table while out of
+#   the party (Session keeps entity rows by unit id; only another campaign clears them) and that C2's order for a member out
+#   of the party is refused (refusals-new 1) or never starts (last-order shows nothing new); either answer is a PASS of the
+#   step that runs, read the lines.
+# Passing: every step PASS. After the cut the party lines of the host and of every joined copy show the same two members
+#   (expect-same party 3), "owners" party fingerprints agree on every copy, C1 still controls {kept} (owner-is {kept} C1) and
+#   its move runs and keeps every copy in step; C2's move for {cut} does not run (refusal or no order). After the restore
+#   every copy shows the original party, C2 controls {cut} again on every copy (owner-is on the host, owners fingerprints
+#   the same) and C2's move runs; expect-instep holds for every joined copy throughout.
+H backup-save dreamparty
+H pick lead 0|any
+H pick kept 1|any
+H pick cut 2|any
+H assign {kept} C1
+H assign {cut} C2
+wait 3
+H party-print
+C* party-print
+expect-same party 3
+H owners
+C* owners
+expect-same party: 1
+H owner-is {kept} C1
+H owner-is {cut} C2
+# the cut: only the protagonist and C1's character go into the dream
+H party-screen open
+H party-screen toggle {cut}
+H party-screen go
+wait 6
+H party-print
+C* party-print
+expect-same party 3
+expect-instep 45
+H owners
+C* owners
+expect-same party: 1
+H owner-is {kept} C1
+C1 move {kept} 2 0
+wait 3
+C1 last-order {kept}
+expect-instep 30
+C2 refusals-mark
+C2 move {cut} 2 0
+wait 3
+C2 last-order {cut}
+C2 refusals-new 0
+expect-instep 30
+# the way out: the whole party again, C2's character back with C2
+H party-screen open
+H party-screen toggle {cut}
+H party-screen go
+wait 6
+H party-print
+C* party-print
+expect-same party 3
+expect-instep 45
+H owner-is {kept} C1
+H owner-is {cut} C2
+H owners
+C* owners
+expect-same party: 1
+C2 move {cut} 2 0
+wait 3
+C2 last-order {cut}
+expect-instep 30
+always H party-screen close
+always H assign {kept} {kept.owner}
+always H assign {cut} {cut.owner}
+always H cleanup
+always H backup-load dreamparty
+always wait 45
