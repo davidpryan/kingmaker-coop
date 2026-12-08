@@ -30,6 +30,22 @@ namespace KingmakerCoop
 
         public const string Script = "script", DlgCheck = "dlgcheck", Pit = "pit", Confuse = "confuse", Trigger = "trigger", D20Chance = "d20mod";
 
+        /// <summary>
+        /// Domains whose items are events the joined copy runs only from the host's word (script zones, health and item
+        /// triggers): a skip there loses the event's story actions on the joined copy for good, since it runs none of its
+        /// own. Such an item that waited past <see cref="MaxDelaySeconds"/> goes over the frame's budget instead of as a
+        /// skip (they are a few dozen bytes). Review 2026-12-08, finding 3.
+        /// </summary>
+        public static bool NeverSkipLate(string domain) { return domain == Trigger || domain == ZoneDomain; }
+        /// <summary>Script zones' domain (src/Zonesync.cs uses this one).</summary>
+        public const string ZoneDomain = "zone";
+        /// <summary>
+        /// Scripted rolls inside an area effect's round (src/Arearound.cs): the occurrence is not a count of runs but the
+        /// area's round number, given by the call site (<see cref="DecisionHost.DecideAt"/>, <see cref="DecisionStore.AskAt"/>).
+        /// The rounds themselves are counted in it too (subject "round|&lt;area&gt;"), so the epoch table carries them.
+        /// </summary>
+        public const string AreaRound = "arearound";
+
         /// <summary>The one log format: "Co-op: host decision &lt;domain&gt; &lt;subject&gt;#&lt;occ&gt;: &lt;what&gt;".</summary>
         public static string Line(string domain, string subject, long occ, string what)
         {
@@ -239,6 +255,10 @@ namespace KingmakerCoop
                 if (!x.Skip && used + b > budget && batch.Count > 0)
                 {
                     if (now - x.At < Decisions.MaxDelaySeconds) break;
+#if COOP_MUT
+                    if (!Mut.On("decide_event_skipped_late"))   // twin: a late zone or trigger event goes as a skip
+#endif
+                    if (Decisions.NeverSkipLate(x.Domain)) { used += b; batch.Add(x); continue; }   // an event: over budget rather than lost
                     x.Skip = true; x.Value = null; b = 0;
                 }
                 used += b;
@@ -273,6 +293,29 @@ namespace KingmakerCoop
         }
 
         public long Occurrences(string domain, string subject) { long n; _occ.TryGetValue(Decisions.TableKey(domain, subject), out n); return n; }
+
+        /// <summary>
+        /// The host decided <paramref name="value"/> for a given occurrence of a subject, named by the call site instead
+        /// of counted here (an area's round number, src/Arearound.cs): nothing is counted, so a copy that runs the event
+        /// fewer or more times shifts nothing. The subject never enters the occurrence table.
+        /// </summary>
+        public void DecideAt(string domain, string subject, long occ, string value, double now)
+        {
+            if (occ < 0) return;
+            var x = new DecisionItem { Domain = domain, Subject = subject, Occ = occ, Value = value ?? "", Seq = NextSeq++, Epoch = Epoch, At = now };
+            if (x.Value.Length > Decisions.MaxValue || _pending.Count >= MaxPending) { x.Skip = true; x.Value = null; }
+            _pending.Add(x);
+        }
+
+        /// <summary>Drops the counts of a domain's subjects that <paramref name="gone"/> picks (their events will not come again); how many.</summary>
+        public int ForgetSubjects(string domain, System.Func<string, bool> gone)
+        {
+            string prefix = domain + "|";
+            var drop = new List<string>();
+            foreach (string k in _occ.Keys) if (k.StartsWith(prefix, System.StringComparison.Ordinal) && gone(k.Substring(prefix.Length))) drop.Add(k);
+            foreach (string k in drop) _occ.Remove(k);
+            return drop.Count;
+        }
 
         /// <summary>A copy of the occurrence table as it is now (kept with a save made now).</summary>
         public Dictionary<string, long> Table() { return new Dictionary<string, long>(_occ); }
@@ -346,7 +389,11 @@ namespace KingmakerCoop
             public long Next;
             public long HeldOcc = -1; public double HeldSince, HeldLast;
             public int LateDiffRun;
+            /// <summary>Asked with <see cref="DecisionStore.AskAt"/>: the occurrence is the call site's, never rebased by the drift rule.</summary>
+            public bool Keyed;
             public long LastLateOcc = -1;
+            /// <summary>The occurrence a call site last found not ready (<see cref="DecisionStore.Ready"/>): while it equals Next an event of this subject is waiting.</summary>
+            public long WaitingFor = -1;
             public readonly SortedDictionary<long, Res> Early = new SortedDictionary<long, Res>();
             public readonly SortedDictionary<long, string> Own = new SortedDictionary<long, string>();   // null: rolled own, value not told
         }
@@ -376,6 +423,34 @@ namespace KingmakerCoop
         /// runs ahead of the host also gets late results that differ, and rebasing it would shift it.
         /// </summary>
         public int DriftThreshold;
+
+        sealed class DriftRule { public int Threshold; public bool LateToWaiting; }
+        readonly Dictionary<string, DriftRule> _driftRules = new Dictionary<string, DriftRule>();
+
+        /// <summary>
+        /// The drift rule of one domain, over <see cref="DriftThreshold"/> (which stays the rule of every other domain).
+        /// <paramref name="lateToWaiting"/>: for a domain whose call site holds each event until the host's result is
+        /// here (src/Attackwait.cs). There this copy runs each event before the host does, so when it has counted one
+        /// event more than the host, the host's result for occurrence n arrives while this copy's event that belongs to
+        /// it waits for n + 1, and this copy has already rolled its own for n (the extra event). Taking the host's count
+        /// as the plain rule does (next = n + 1) changes nothing there. With this set, when the run of late results that
+        /// differ reaches the threshold and the late one is for the occurrence just before an event that is waiting now,
+        /// the copy goes back one: the waiting event takes that late result (next = n). In that form the plain rule is
+        /// not used for the domain (a run of late results with no event waiting is counted in DriftSeen only).
+        /// </summary>
+        public void SetDrift(string domain, int threshold, bool lateToWaiting)
+        {
+            _driftRules[domain ?? ""] = new DriftRule { Threshold = threshold, LateToWaiting = lateToWaiting };
+        }
+
+        /// <summary>The drift threshold a domain uses (its own, or <see cref="DriftThreshold"/>).</summary>
+        public int DriftThresholdOf(string domain)
+        {
+            DriftRule r;
+            return _driftRules.TryGetValue(domain ?? "", out r) ? r.Threshold : DriftThreshold;
+        }
+
+        bool LateToWaiting(string domain) { DriftRule r; return _driftRules.TryGetValue(domain ?? "", out r) && r.LateToWaiting; }
         public const int DefaultCap = 512, MaxOwnPerDomain = 512;
         internal DecisionMutant Mutant;
         /// <summary>Test hook: (domain, evicted distance ahead, furthest distance kept) on each eviction.</summary>
@@ -461,7 +536,19 @@ namespace KingmakerCoop
                     Say(x.Domain, x.Subject, x.Occ, "came after this copy rolled its own: host " + x.Value + ", here " + mine + ": dropped");
                     s.LateDiffRun = s.LastLateOcc == x.Occ - 1 || s.LateDiffRun == 0 ? s.LateDiffRun + 1 : 1;
                     s.LastLateOcc = x.Occ;
-                    if (DriftThreshold > 0 ? s.LateDiffRun >= DriftThreshold : s.LateDiffRun == 3) Drift(s, c, x.Occ + 1);
+                    int th = DriftThresholdOf(x.Domain);
+                    if (!s.Keyed && (th > 0 ? s.LateDiffRun >= th : s.LateDiffRun == 3))
+                    {
+                        if (th > 0 && LateToWaiting(x.Domain))
+                        {
+                            // Only the waiting form: an event that ran ahead of the host in time (no wait) also sees late
+                            // results that differ, and taking the host's count there would shift it.
+                            if (s.WaitingFor == s.Next && x.Occ == s.Next - 1) BackToWaiting(s, c, x, th);
+                            else if (s.LateDiffRun == th) c.DriftSeen++;
+                            return;
+                        }
+                        Drift(s, c, x.Occ + 1);
+                    }
                     return;
                 }
                 c.Expired++;
@@ -470,13 +557,26 @@ namespace KingmakerCoop
             Keep(s, c, x.Occ, x);
         }
 
+        /// <summary>The drift rule of a waiting domain (<see cref="SetDrift"/>): the event waiting now takes the late result <paramref name="x"/>.</summary>
+        void BackToWaiting(Subj s, DecisionCounters c, DecisionItem x, int th)
+        {
+            List<long> drop = null;
+            foreach (long o in s.Own.Keys) if (o >= x.Occ) (drop ?? (drop = new List<long>())).Add(o);
+            if (drop != null) foreach (long o in drop) { s.Own.Remove(o); Add(_owns, s.Domain, -1); }
+            Say(s.Domain, s.Subject, x.Occ, "this copy counted one more than the host (" + th + " late results in a row differed): the event waiting now takes this one");
+            s.Next = x.Occ; s.LateDiffRun = 0; s.HeldOcc = -1; s.WaitingFor = -1;
+            c.Rebased++;
+            Keep(s, c, x.Occ, x);
+        }
+
         void Drift(Subj s, DecisionCounters c, long hostNext)
         {
-            if (DriftThreshold <= 0) { c.DriftSeen++; s.LateDiffRun = 0; Say(s.Domain, s.Subject, s.Next, "late results differ " + 3 + " times in a row (drift rule off: counted only)"); return; }
+            int th = DriftThresholdOf(s.Domain);
+            if (th <= 0) { c.DriftSeen++; s.LateDiffRun = 0; Say(s.Domain, s.Subject, s.Next, "late results differ " + 3 + " times in a row (drift rule off: counted only)"); return; }
             List<long> drop = null;
             foreach (long o in s.Own.Keys) if (o >= hostNext) (drop ?? (drop = new List<long>())).Add(o);
             if (drop != null) foreach (long o in drop) { s.Own.Remove(o); Add(_owns, s.Domain, -1); }
-            Say(s.Domain, s.Subject, s.Next, "takes the host's count " + hostNext + " (" + DriftThreshold + " late results in a row differed)");
+            Say(s.Domain, s.Subject, s.Next, "takes the host's count " + hostNext + " (" + th + " late results in a row differed)");
             s.Next = hostNext; s.LateDiffRun = 0; s.HeldOcc = -1;
             c.Rebased++;
         }
@@ -571,6 +671,85 @@ namespace KingmakerCoop
             KeepOwn(s, occ, null, false);
             Say(domain, subject, occ, canWait ? "no host result after " + waitSeconds.ToString("0.#", CultureInfo.InvariantCulture) + " s: this copy rolls its own" : "no host result yet: this copy rolls its own");
             return new DecisionAnswer { Verdict = DecisionVerdict.RollOwn, Occ = occ, Why = canWait ? "waited" : "cannot wait" };
+        }
+
+        /// <summary>
+        /// True when <see cref="Ask"/> for this subject would answer at once without a wait: the host's result for this
+        /// copy's next occurrence is here (usable, or a skip), or this copy has no table and rolls its own anyway. Takes
+        /// nothing and counts nothing: a call site that may hold the event (src/Attackwait.cs) asks this each frame and
+        /// only asks for the result itself when it lets the event go on. A subject found not ready is marked as having an
+        /// event waiting for its next occurrence (only the drift rule of a waiting domain reads that, <see cref="SetDrift"/>).
+        /// </summary>
+        public bool Ready(string domain, string subject)
+        {
+            if (Unsynced) return true;
+            Subj s; Res r;
+            if (!_s.TryGetValue(Decisions.TableKey(domain, subject), out s)) return false;
+            if (s.Early.TryGetValue(s.Next, out r) && Usable(r)) return true;
+            s.WaitingFor = s.Next;   // an event waits for this occurrence (the drift rule of a waiting domain, SetDrift)
+            return false;
+        }
+
+        /// <summary>
+        /// This copy reached the event <paramref name="occ"/> of a subject whose occurrences the call site names (an area's
+        /// round number, src/Arearound.cs), and it cannot wait. The host's result for exactly that occurrence is used when
+        /// it is here; otherwise this copy rolls its own (told with <see cref="Own"/>) and a result that comes later is
+        /// compared and dropped. Results waiting for earlier occurrences are for events this copy did not have (the unit
+        /// was not inside here that round): they go, counted as expired. Nothing shifts when one copy has more or fewer
+        /// events than the other, because no occurrence is counted here.
+        /// </summary>
+        public DecisionAnswer AskAt(string domain, string subject, long occ, double now)
+        {
+            Subj s = Get(domain, subject);
+            s.Keyed = true;
+            DecisionCounters c = Counters(domain);
+            if (occ < 0) { c.Own++; return new DecisionAnswer { Verdict = DecisionVerdict.RollOwn, Occ = -1, Why = "no occurrence" }; }
+            if (Unsynced)
+            {
+                if (occ >= s.Next) s.Next = occ + 1;
+                c.Own++;
+                Say(domain, subject, occ, "this copy loaded a save without the host's table: it rolls its own until the next save with one");
+                return new DecisionAnswer { Verdict = DecisionVerdict.RollOwn, Occ = occ, Why = "unsynced" };
+            }
+            List<long> passed = null;
+            foreach (long o in s.Early.Keys) { if (o >= occ) break; (passed ?? (passed = new List<long>())).Add(o); }
+            if (passed != null) foreach (long o in passed) { s.Early.Remove(o); Add(_waiting, domain, -1); c.Expired++; }
+            if (occ >= s.Next) s.Next = occ + 1;
+            Res r;
+            if (s.Early.TryGetValue(occ, out r) && Usable(r))
+            {
+                s.Early.Remove(occ); Add(_waiting, domain, -1);
+                if (r.Skip)
+                {
+                    c.HostSkipped++; c.Own++;
+                    Say(domain, subject, occ, "the host could not send it: this copy rolls its own");
+                    return new DecisionAnswer { Verdict = DecisionVerdict.RollOwn, Occ = occ, Why = "host skipped" };
+                }
+                c.Used++;
+                return new DecisionAnswer { Verdict = DecisionVerdict.Use, Value = r.Value, Occ = occ };
+            }
+            c.Own++;
+            KeepOwn(s, occ, null, false);
+            Say(domain, subject, occ, "no host result yet: this copy rolls its own");
+            return new DecisionAnswer { Verdict = DecisionVerdict.RollOwn, Occ = occ, Why = "cannot wait" };
+        }
+
+        /// <summary>
+        /// Drops a domain's subjects that <paramref name="gone"/> picks (an area that ended): their waiting results go
+        /// (counted as expired) and so do their own rolls and counts; how many subjects went.
+        /// </summary>
+        public int ForgetSubjects(string domain, System.Func<string, bool> gone)
+        {
+            var drop = new List<string>();
+            foreach (var kv in _s) if (kv.Value.Domain == domain && gone(kv.Value.Subject)) drop.Add(kv.Key);
+            foreach (string k in drop)
+            {
+                Subj s = _s[k];
+                if (s.Early.Count > 0) { Counters(domain).Expired += s.Early.Count; Add(_waiting, domain, -s.Early.Count); }
+                Add(_owns, domain, -s.Own.Count);
+                _s.Remove(k);
+            }
+            return drop.Count;
         }
 
         /// <summary>

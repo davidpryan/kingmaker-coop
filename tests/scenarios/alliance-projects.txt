@@ -1,0 +1,66 @@
+# Scenario: alliance-projects - after the Hour of Rage alliance answer the kingdom's PROJECT LIST must be the same on both
+#   copies and must follow the answer: each answer unlocks some projects and excludes others (Brevoy: StrategicPartnershipBrevoy;
+#   Surtova: TradingWithSurtova, EnhancedSurtovaTrading; Aldori: AldoriFightingSchool; independence: the border-control
+#   projects ClosedBorders, LighterBorderControl, TighterBorderControl, EnhancedBorderControl; these names are from the game's
+#   blueprint list, which answer unlocks which is the wiki's word [web, unverified]). Builds on choice-alliance (same fixture, same
+#   answer steps) and adds the bot action "project-list" (src/Game/GameBridge.Botmemory.cs: the projects the game's own
+#   CanStartEventInRegion allows in a claimed region, the started ones and the finished ones, as count:hash tokens; the names
+#   are in the log as "project-list offered n: ...").
+#   Risk item: docs/risks/walkthrough-middle.md 34.
+# fixture: ch4-rage-end chapter 4
+# features: dlgdecide, dlgcross, kingdom
+# Needs: as choice-alliance: a save named "Coop fixture ch4-rage-end" in the HOST test copy's save folder (chapter 4, Hour of Rage
+#   won, the party at the person who asks the alliance question, kingdom founded). Without the fixture the scenario is SKIPPED.
+#   IT CHANGES THE STORY STATE: backup first, "always" loads it back. Not part of "all". The scenario takes ONE answer (the
+#   first); the other answers need a rerun with "answer 1", "answer 2" ... in the two answer lines.
+# Not run in the game (written 2026-12-08; "project-list" never built or run against the game). The projects offered are what
+#   the game's CanStartEventInRegion says in any claimed region, which may differ from the kingdom screen's list (it may
+#   also need an advisor or build points): the scenario compares the two copies and the before/after of the answer, it does
+#   not assert the wiki's mapping. A SKIP is the fixture's limit.
+# Passing: every step PASS or SKIP: "expect-same offered" agrees before and after the answer on both copies and "flags" agrees;
+#   the host's offered list AFTER the answer differs from BEFORE (read the two log lines: the names that appeared are the
+#   projects the answer unlocked, and they must match the flag the answer set); a client's wrong click changes neither.
+H backup-save allianceprojects
+wait 15
+H pick mine 0
+H assign {mine} C
+H people
+H project-list
+C project-list
+expect-same offered
+expect-same started
+H choice-print Alliance|Allied|Brevoy|Surtova|Aldori|Independ
+C choice-print Alliance|Allied|Brevoy|Surtova|Aldori|Independ
+expect-same flags
+H talk any now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+C answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 4
+expect-instep 30
+H choice-print Alliance|Allied|Brevoy|Surtova|Aldori|Independ
+C choice-print Alliance|Allied|Brevoy|Surtova|Aldori|Independ
+expect-same flags
+expect-same events
+H project-list
+C project-list
+expect-same offered
+expect-same started
+expect-same finished
+H kingdom-state
+C kingdom-state
+expect-same events
+always H assign {mine} {mine.owner}
+always H end-dialog
+always H close-trade
+always C close-trade
+always H backup-load allianceprojects
