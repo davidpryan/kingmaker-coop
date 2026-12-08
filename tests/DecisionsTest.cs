@@ -331,6 +331,11 @@ static class DecisionsTest {
         for (int i = 0; i < 6; i++) { var a = s2.Ask("script", "d", false, 0, 0); s2.Own("script", "d", a.Occ, "own" + i); }
         s2.Arrive(It("script", "d", 0, "h0", 0)); s2.Arrive(It("script", "d", 1, "h1", 1)); s2.Arrive(It("script", "d", 2, "h2", 2));
         Check(s2.Counters("script").Rebased == 1 && s2.Next("script", "d") == 3, "drift rule on: this copy 6 ahead, three differ in a row: it goes back to the host's next run (3)");
+        var s4 = new DecisionStore(); s4.SetDrift("attack", 3, true);
+        for (int i = 0; i < 6; i++) { var a = s4.Ask("attack", "d", false, 0, 0); s4.Own("attack", "d", a.Occ, "own" + i); }
+        s4.Arrive(It("attack", "d", 0, "h0", 0)); s4.Arrive(It("attack", "d", 1, "h1", 1)); s4.Arrive(It("attack", "d", 2, "h2", 2));
+        Check(s4.Counters("attack").Rebased == 0 && s4.Counters("attack").DriftSeen == 1 && s4.Next("attack", "d") == 6 && s4.DriftThresholdOf("attack") == 3 && s4.DriftThresholdOf("script") == 0,
+            "a waiting domain's drift rule (SetDrift): with no event waiting, a run of late results is only counted, and other domains keep the store's rule");
         var s3 = new DecisionStore();
         s3.Ask("script", "q", false, 0, 0); s3.Ask("script", "q", false, 0, 0);
         s3.Announce(0, 0, new Dictionary<string, long> { { "script|q", 1 } }, false, false, true);
@@ -442,7 +447,7 @@ static class DecisionsTest {
                 {
                     Pos p = script[hc];
                     if (p.JoinedOnly) continue;
-                    if (p.HostOnly) { List<int> l; if (!driftAt.TryGetValue(p.Subj, out l)) driftAt[p.Subj] = l = new List<int>(); l.Add(hc); }
+                    if (p.HostOnly) { List<int> l; if (!driftAt.TryGetValue(p.Subj, out l)) driftAt[p.Subj] = l = new List<int>(); l.Add(w * 100000 + hc); }
                     string key = w + "." + hc;
                     if (r.Next(50) == 0) { host.DecideSkip(dom[p.Subj], subj[p.Subj], now); truth[key] = null; }
                     else { string v = "v" + key + "." + r.Next(1000); host.Decide(dom[p.Subj], subj[p.Subj], v, now); truth[key] = v; }
@@ -461,7 +466,7 @@ static class DecisionsTest {
                 }
                 else if (x < 0.0025 && hc > lastSave)
                 {   // the host loads its last save
-                    w++; hc = lastSave; loadTo = hc; driftAt.Clear();
+                    w++; hc = lastSave; loadTo = hc;
                     send(host.NewEpoch("all"), true, false, true);
                     loadStart = now + 0.5 + r.NextDouble() * 3; loads++; hostLoads++;
                 }
@@ -508,7 +513,7 @@ static class DecisionsTest {
             {
                 Pos p = script[jc];
                 if (p.HostOnly) { jc++; continue; }
-                if (p.JoinedOnly) { List<int> l; if (!driftAt.TryGetValue(p.Subj, out l)) driftAt[p.Subj] = l = new List<int>(); l.Add(jc); drifts++; }
+                if (p.JoinedOnly) { List<int> l; if (!driftAt.TryGetValue(p.Subj, out l)) driftAt[p.Subj] = l = new List<int>(); l.Add(wj * 100000 + jc); drifts++; }
                 string key = wj + "." + jc;
                 var a = store.Ask(dom[p.Subj], subj[p.Subj], wait[p.Subj], 3, now);
                 if (a.Verdict == DecisionVerdict.Hold)
@@ -528,7 +533,7 @@ static class DecisionsTest {
                     {
                         bool drifted = false;
                         List<int> l;
-                        if (driftAt.TryGetValue(p.Subj, out l)) foreach (int dp in l) if (dp >= startJ && dp < jc) drifted = true;
+                        if (driftAt.TryGetValue(p.Subj, out l)) foreach (int dp in l) if (dp >= wj * 100000 + startJ && dp < wj * 100000 + jc) drifted = true;
                         if (p.JoinedOnly) drifted = true;
                         string src = a.Value != null && a.Value.StartsWith("v") ? a.Value.Substring(1, a.Value.LastIndexOf('.') - 1) : null;
                         if (drifted) { }

@@ -5,8 +5,17 @@ using System.Linq;
 using KingmakerCoop;
 
 /// <summary>A host game that can make backups under their own names, as GameBridge does (in memory, on a fake clock).</summary>
-class AutobackupFakeGame : RecoverFakeGame, IAutobackupGame {
+class AutobackupFakeGame : RecoverFakeGame, IAutobackupGame, IGame {
     public AutobackupFakeGame(string n) : base(n) { }
+    public int Listings;
+    /// <summary>The load is accepted but the game stays on the game screen until the test takes it out (a late start).</summary>
+    public bool LateLoad;
+    bool IGame.LoadSave(string path) {
+        if (!LateLoad) return LoadSave(path);
+        if (!LoadWorks) return false;
+        Loaded = path; LoadedBytes = File.ReadAllBytes(path); Loads++;
+        return true;
+    }
     public int ChapterNo = 2, Day = -1, Started;
     public List<CoopSaveRules.Entry> Made = new List<CoopSaveRules.Entry>();
     public List<string> Pins = new List<string>();
@@ -27,7 +36,7 @@ class AutobackupFakeGame : RecoverFakeGame, IAutobackupGame {
         return true;
     }
     public string LastAutoBackupPath { get { return _last; } }
-    public List<CoopSaveRules.Entry> AutoBackups() { return Made.Where(e => File.Exists(e.Path)).ToList(); }
+    public List<CoopSaveRules.Entry> AutoBackups() { Listings++; return Made.Where(e => File.Exists(e.Path)).ToList(); }
     public int TidyAutoBackups() {
         var gone = Autobackup.ToRemove(Made, SaveFolder, Made.Select(e => e.Path).ToList(), LoadedSavePath, Pins);
         foreach (var e in gone) { File.Delete(e.Path); Made.Remove(e); }
@@ -186,6 +195,26 @@ static class AutobackupTest {
         var pins = new List<string> { "a", "b", "c", "d", "e" };
         Check(string.Join(",", Autobackup.PinsToRelease(pins).ToArray()) == "a,b" && Autobackup.PinsToRelease(new List<string> { "a" }).Count == 0, "pins: only the newest " + Autobackup.KeepPins + " are held");
         Check(CoopSaveRules.ToRemove(all, 1, f, ledger, syncs[0].Path, Path.Combine(f, "x.zks")).All(e => CoopSaveRules.IsOwnName(e.Name)), "the sync tidy-up never touches a backup");
+        Ledger(f, rolling.Select(e => e.Path).ToList());
+    }
+
+    /// <summary>Review 2026-12-08 (low on 660): the ledger drops what the tidy-up removed and files that are gone.</summary>
+    static void Ledger(string folder, List<string> paths) {
+        var exists = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
+        exists.Remove(paths[1]);                                   // deleted by the player
+        var kept = Autobackup.PrunedLedger(paths, new[] { paths[0].ToUpperInvariant() }, p => exists.Contains(p));   // paths[0] removed by the tidy-up (case differs)
+        Check(kept.Count == paths.Count - 2 && !kept.Contains(paths[0]) && !kept.Contains(paths[1]) && kept.SequenceEqual(paths.Skip(2)), "pruned ledger: the removed and the gone are dropped, the rest kept in order");
+        Check(Autobackup.PrunedLedger(paths, null, p => { throw new IOException("x"); }).Count == paths.Count, "a file that cannot be checked is kept");
+        Check(Autobackup.PrunedLedger(null, null, null).Count == 0, "nothing in, nothing out");
+        string file = Path.Combine(folder, "autobackups-made.txt");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(file, string.Join("\n", paths.ToArray()) + "\n");
+        Check(Autobackup.PruneLedger(file, new[] { paths[0] }, p => exists.Contains(p)) == 2, "the ledger file loses two lines");
+        Check(CoopSaveRules.ReadMade(file).SequenceEqual(paths.Skip(2)), "and keeps the others");
+        File.SetLastWriteTimeUtc(file, File.GetLastWriteTimeUtc(file).AddMinutes(-5));
+        DateTime before = File.GetLastWriteTimeUtc(file);
+        Check(Autobackup.PruneLedger(file, null, p => true) == 0 && File.GetLastWriteTimeUtc(file) == before, "nothing to drop: the file is not written");
+        Check(Autobackup.PruneLedger(null, null, null) == 0 && Autobackup.PruneLedger(Path.Combine(folder, "none.txt"), null, null) == 0, "no ledger: nothing");
     }
 
     static void Scenarios() {
@@ -262,6 +291,17 @@ static class AutobackupTest {
         Check(host.BackupNow("chapter").StartsWith("ok"), "backup-now: the host starts a backup by hand");
         Fast(4, host, a, b);
         Check(hg.Made.Count == 1 && host.RestoreOffer().Contains("Coop auto backup chapter"), "the window offers the newest backup (" + host.RestoreOffer() + ")");
+        // Review M10: the window asks on every GUI event; the saves are listed at most every few seconds.
+        int listed = hg.Listings, offers = host.RestoreOfferListings;
+        string line = "";
+        for (int i = 0; i < 50; i++) line = host.RestoreOffer();
+        Check(hg.Listings == listed && host.RestoreOfferListings == offers && line.Contains("chapter"), "50 GUI events in a moment: the saves are not listed again (" + (hg.Listings - listed) + " listings)");
+        Fast(Session.OfferRefreshSeconds + 1, host, a, b);
+        host.RestoreOffer(); host.RestoreOffer();
+        Check(host.RestoreOfferListings == offers + 1, "after a few seconds the line is listed afresh once (" + (host.RestoreOfferListings - offers) + ")");
+        Check(host.BackupNow("rolling").StartsWith("ok"), "a second backup by hand");
+        Fast(1, host, a, b);
+        Check(host.RestoreOffer().Contains("rolling"), "a new backup refreshes the line at once (" + host.RestoreOffer() + ")");
         Fast(60, host, a, b);
         hg.ChapterNo = 3; Fast(3, host, a, b);   // a second backup
         byte[] wanted = File.ReadAllBytes(hg.Made.Last().Path);
@@ -275,6 +315,17 @@ static class AutobackupTest {
         Check(ag.LoadedBytes != null && ag.LoadedBytes.SequenceEqual(new byte[] { 77, 77, 77 }) && bg.LoadedBytes.SequenceEqual(ag.LoadedBytes), "both load the same co-op save the host made after loading the backup");
         Check(host.RestoresDone == 1 && !host.BackupBusy && host.BackupNotice.Contains("being sent"), "the window says every player is being sent it (" + host.BackupNotice + ")");
         Check(hg.Logs.Any(l => l.Contains("Restoring")) && hg.Logs.Any(l => l.Contains("restored the backup")) || hg.Logs.Any(l => l.Contains("Saving for the others")), "the log shows the restore and the handoff");
+
+        // Second review pass (L 660): a load that starts late is waited for; the state goes out only after it.
+        Fast(30, host, a, b);
+        hg.LateLoad = true;
+        int done = host.RestoresDone;
+        Check(host.RestoreLastBackup().StartsWith("ok"), "late load: the restore starts");
+        Fast(6, host, a, b);
+        Check(host.RestoresDone == done && host.BackupBusy, "late load: still on the game screen after 6 s, nothing is handed over yet");
+        hg.InGame = false; Fast(1, host, a, b); hg.InGame = true; Fast(1, host, a, b);
+        Check(host.RestoresDone == done + 1 && !host.BackupBusy, "late load: handed over once the load was seen (" + host.BackupNotice + ")");
+        hg.LateLoad = false;
         a.Stop(); b.Stop(); host.Stop();
     }
 
@@ -289,6 +340,10 @@ static class AutobackupTest {
         hg.StoryBusy = false;
         Check(host.BackupNow("nonsense").StartsWith("fail"), "an unknown kind is refused");
         host.BackupNow("rolling"); Fast(4, host, a, b);
+        // Second review pass (2026-12-08): with automatic saves off the others would never get it, so restore refuses.
+        host.AutoSendSaves = false;
+        Check(host.RestoreLastBackup().StartsWith("fail: 'send my save automatically' is off") && hg.Loads == 0, "restore with automatic saves off: refused, the host's game not touched");
+        host.AutoSendSaves = true;
         hg.LoadWorks = false;
         Check(host.RestoreLastBackup().StartsWith("fail: the game would not load") && !host.BackupBusy, "a load the game refuses is reported and leaves nothing waiting");
         a.Stop(); b.Stop(); host.Stop();

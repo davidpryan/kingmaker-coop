@@ -28,8 +28,10 @@ namespace KingmakerCoop
         public const int MaxChapter = 9;
         // The game's chapter numbers are codes, not 1..7: the scripts' SwitchChapter actions in the area blueprints carry 11 (Oleg's
         // Trading Post) and 71 (the First World capital square, "c7_before"), and the kingdom flags are named KTC21, KTC22, KTC31 ...
-        // (chapter, part). So "fixture-set chapter 3" means the start of chapter 3, code 31; 10..99 is taken as the raw code. [data: two
-        // switches seen; 21, 31, 41, 51, 61 are the pattern, not read]
+        // (chapter, part). So "fixture-set chapter 3" means the start of chapter 3, code 31; 10..99 is taken as the raw code. [data, read
+        // 2026-12-08 in the dialog dump: SwitchChapter 12 (Cue_0038, to Restov), 21 VSKE_TrollTrouble, 22 Dialogue_BrevoyEnvoy_Safari,
+        // 31 Dialogue_EnvoyVarnholdIntro, 41 ktc41_Dialogue_EnvoyStart, 51 Dialogue_Linzi_Rushlight, 61 ktc61-BloomInvasion-LinziAndAll,
+        // and 11 / 71 in the area scripts of OlegsTradingPost / CapitalSquareFW; no other SwitchChapter exists]
         public const int FirstPartOffset = 1;
         /// <summary>The code for a chapter number: 1..9 -> n*10+1 (the first part), 10..99 as given.</summary>
         public static int ChapterCode(int n) { return n < 10 ? n * 10 + FirstPartOffset : n; }
@@ -66,7 +68,7 @@ namespace KingmakerCoop
                     if (w.Length != 3 || !NameOk(w[2])) { error = "usage: fixture-set unflag <name>"; return null; }
                     return new Edit { Kind = Kind.Unflag, Name = w[2] };
                 case "objective":
-                    if (w.Length != 4 || !NameOk(w[2]) || Array.IndexOf(ObjectiveVerbs, w[3]) < 0) { error = "usage: fixture-set objective <name> give|complete|fail|reset"; return null; }
+                    if (w.Length != 4 || !NameOk(w[2], true) || Array.IndexOf(ObjectiveVerbs, w[3]) < 0) { error = "usage: fixture-set objective <name> give|complete|fail|reset"; return null; }
                     return new Edit { Kind = Kind.Objective, Name = w[2], Verb = w[3] };
                 default:
                     error = "unknown edit '" + w[1] + "'; usage: " + Usage; return null;
@@ -74,11 +76,49 @@ namespace KingmakerCoop
         }
 
         /// <summary>A name is blueprint-name characters only (letters, digits, '_', '-', '.'), 2..120 long: no spaces or paths.</summary>
-        public static bool NameOk(string s)
+        public static bool NameOk(string s) { return NameOk(s, false); }
+
+        /// <summary>As <see cref="NameOk(string)"/>; with <paramref name="questSlash"/> one '/' between two names is allowed
+        /// ("Quest/Objective", for an objective name that several quests use).</summary>
+        public static bool NameOk(string s, bool questSlash)
         {
-            if (string.IsNullOrEmpty(s) || s.Length < 2 || s.Length > 120) return false;
+            if (string.IsNullOrEmpty(s) || s.Length < 2 || s.Length > 200) return false;
+            int slash = s.IndexOf('/');
+            if (slash >= 0)
+            {
+                if (!questSlash || slash == 0 || slash == s.Length - 1 || s.IndexOf('/', slash + 1) >= 0) return false;
+                return NameOk(s.Substring(0, slash) + "_" + s.Substring(slash + 1), false);
+            }
+            if (s.Length > 120) return false;
             foreach (char c in s) if (!char.IsLetterOrDigit(c) && c != '_' && c != '-' && c != '.') return false;
             return true;
+        }
+
+        /// <summary>
+        /// The one objective <paramref name="wanted"/> stands for, as "Quest/Objective". <paramref name="qualified"/> holds every
+        /// objective as "Quest/Objective" (an objective without a quest as "/Objective"). Objective names repeat across quests
+        /// (Objective_0001 is in many), so a bare name that several quests use is ambiguous and must be written Quest/Objective;
+        /// a bare name is otherwise resolved as <see cref="Resolve"/> does (exact, else a unique part).
+        /// </summary>
+        public static string ResolveObjective(IEnumerable<string> qualified, string wanted, out string error)
+        {
+            error = null;
+            var all = (qualified ?? new string[0]).Where(s => !string.IsNullOrEmpty(s) && s.IndexOf('/') >= 0).Distinct(StringComparer.Ordinal).ToList();
+            if (wanted != null && wanted.IndexOf('/') >= 0)
+            {
+                var hit = all.Where(s => string.Equals(s, wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (hit.Count == 1) return hit[0];
+                error = hit.Count == 0 ? "no objective is '" + wanted + "' (Quest/Objective; find one with fixture-find objective)" : "'" + wanted + "' matches several: " + Sample(hit);
+                return null;
+            }
+            Func<string, string> obj = s => s.Substring(s.IndexOf('/') + 1);
+            var exact = all.Where(s => string.Equals(obj(s), wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (exact.Count == 1) return exact[0];
+            if (exact.Count > 1) { error = "'" + wanted + "' is an objective of " + exact.Count + " quests, write Quest/Objective: " + Sample(exact); return null; }
+            var part = all.Where(s => obj(s).IndexOf(wanted ?? "", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            if (part.Count == 1) return part[0];
+            error = part.Count == 0 ? "no objective name holds '" + wanted + "' (find one with fixture-find objective)" : "'" + wanted + "' matches " + part.Count + " objectives, say which (Quest/Objective): " + Sample(part);
+            return null;
         }
 
         /// <summary>
@@ -121,8 +161,20 @@ namespace KingmakerCoop
         /// <summary>The kingdom's day for a clock day: the game's own relation (clock day minus the kingdom's first day), never below 0.</summary>
         public static int KingdomDayFor(double clockTotalDays, int startDay) { return Math.Max(0, (int)Math.Floor(clockTotalDays) - startDay); }
 
+        /// <summary>
+        /// The answer of fixture-preset before the game loads: refuses a preset whose DLC campaign this copy does not have
+        /// (the game's own Load menu refuses such a save too), else names what will load. <paramref name="dlc"/> is the
+        /// preset's DlcCampaign ("None", "Varnhold", "Endless", ...), <paramref name="dlcOn"/> whether this copy has it.
+        /// </summary>
+        public static string PresetRefusal(string preset, string dlc, bool dlcOn)
+        {
+            if (string.IsNullOrEmpty(preset)) return "no preset";
+            if (!string.IsNullOrEmpty(dlc) && dlc != "None" && !dlcOn) return "preset " + preset + " starts the " + Dlcimport.DlcName(dlc) + " campaign, which this copy does not have";
+            return null;
+        }
+
         /// <summary>The kinds of name "fixture-find" lists.</summary>
-        public static readonly string[] FindKinds = { "flag", "objective", "quest", "area" };
+        public static readonly string[] FindKinds = { "flag", "objective", "quest", "area", "preset" };
 
         /// <summary>The answer of fixture-find: "ok: N <kind>s hold 'part': a, b, ..." (at most 25 shown), or "ok: none ...".</summary>
         public static string FindAnswer(string kind, string part, IEnumerable<string> names)

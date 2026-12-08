@@ -13,8 +13,8 @@ namespace KingmakerCoop
     /// </summary>
     public sealed class Roundsave
     {
-        /// <summary>The two components whose round save may be left to the host.</summary>
-        public enum Kind { StatusCondition, SaveOrDie }
+        /// <summary>The components (the third is BuffPoisonStatDamage, a poison or disease that saves every round) whose round save may be left to the host.</summary>
+        public enum Kind { StatusCondition, SaveOrDie, PoisonStat }
 
         /// <summary>A unit counts as covered for this long after the last correction that named it.</summary>
         public const double CoveredSeconds = 2.0;
@@ -25,7 +25,7 @@ namespace KingmakerCoop
         readonly Dictionary<string, double> _buffs = new Dictionary<string, double>(StringComparer.Ordinal);
 
         /// <summary>Round saves left to the host so far (by kind), for the log and the bot.</summary>
-        public int SkippedStatus, SkippedDie;
+        public int SkippedStatus, SkippedDie, SkippedPoison;
 
         /// <summary>Round saves this copy was asked about (the hook ran) and did not leave to the host, with the reason of the latest
         /// one; for the bot's "roundsave-state", so a run says whether the hook never ran or ran and found the unit uncovered.</summary>
@@ -39,7 +39,7 @@ namespace KingmakerCoop
             if (!client) return "this copy is not a joined copy";
             if (!hostDecides) return "the host does not decide outcomes";
             if (!switchOn) return "switch roundsavehost is off";
-            if (kind == Kind.StatusCondition) return !saveEachRound ? "the condition does not save each round" : "the host's corrections did not carry this unit's buffs in the last " + CoveredSeconds + " s";
+            if (kind == Kind.StatusCondition || kind == Kind.PoisonStat) return !saveEachRound ? "the condition does not save each round" : "the host's corrections did not carry this unit's buffs in the last " + CoveredSeconds + " s";
             return "the host's corrections did not name this unit in the last " + CoveredSeconds + " s";
         }
 
@@ -61,7 +61,7 @@ namespace KingmakerCoop
 
         public int Count { get { return _seen.Count; } }
 
-        public void Reset() { _seen.Clear(); _buffs.Clear(); SkippedStatus = SkippedDie = 0; Asked = KeptHere = 0; LastKept = ""; }
+        public void Reset() { _seen.Clear(); _buffs.Clear(); SkippedStatus = SkippedDie = SkippedPoison = 0; Asked = KeptHere = 0; LastKept = ""; }
 
         static bool Fresh(Dictionary<string, double> d, string id, double now)
         {
@@ -89,7 +89,7 @@ namespace KingmakerCoop
         public static bool LeaveToHost(bool client, bool hostDecides, bool switchOn, Kind kind, bool saveEachRound, bool buffsCovered, bool seen)
         {
             if (!client || !hostDecides || !switchOn) return false;
-            if (kind == Kind.StatusCondition) return saveEachRound && buffsCovered;
+            if (kind == Kind.StatusCondition || kind == Kind.PoisonStat) return saveEachRound && buffsCovered;   // a poison's save ends or counts down the buff the host's list carries
             return seen;
         }
     }

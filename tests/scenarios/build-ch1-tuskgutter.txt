@@ -1,0 +1,20 @@
+# Scenario: build-ch1-tuskgutter - BUILDS the fixture "ch1-tuskgutter" (gate-area-needs-companion); tests nothing. Recruits Amiri, then moves the party to Tuskgutter's Lair, then saves.
+#   Writes the save "Coop fixture ch1-tuskgutter" in the HOST test copy's save folder; ask for it with "# fixture: ch1-tuskgutter chapter 1".
+#   STATE ONLY (docs/fixtures/BUILDING.md): Amiri may not be recruitable this early [guess]; the scenario wants her in the party. Names come from the game's blueprint list (2026-12-08); the early test save is
+#   in chapter code 11. Compare with a real save before calling a difference a co-op bug. A TEST copy only; run it alone;
+#   the fixture is never committed. An "H goto-area" that answers skip: or fail: means a wrong name: `H goto-area list <part>`.
+H backup-save beforebuild
+wait 15
+H recruit Amiri any
+wait 15
+H party-screen close
+H goto-area TuskguttersLair_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+retry 30 H fixture-save ch1-tuskgutter
+wait 25
+H fixture-list
+H fixture-state
+always retry 120 H backup-load beforebuild
+always wait 45

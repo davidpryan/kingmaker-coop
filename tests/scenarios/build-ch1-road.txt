@@ -1,0 +1,15 @@
+# Scenario: build-ch1-road - BUILDS the fixture "ch1-road" (ch1-thylacine-fork); tests nothing. Leaves the area for the world map and opens a road, then saves.
+#   Writes the save "Coop fixture ch1-road" in the HOST test copy's save folder; ask for it with "# fixture: ch1-road chapter 1".
+#   STATE ONLY (docs/fixtures/BUILDING.md): the party stands on the map, not yet on a road to the Stag Lord's lands. Names come from the game's blueprint list (2026-12-08); the early test save is
+#   in chapter code 11. Compare with a real save before calling a difference a co-op bug. A TEST copy only; run it alone;
+#   the fixture is never committed. An "H goto-area" that answers skip: or fail: means a wrong name: `H goto-area list <part>`.
+H backup-save beforebuild
+wait 15
+retry 60 H map-ready road
+wait 5
+retry 30 H fixture-save ch1-road
+wait 25
+H fixture-list
+H fixture-state
+always retry 120 H backup-load beforebuild
+always wait 45

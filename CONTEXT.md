@@ -7,18 +7,21 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 ## The mod in ten lines
 
 - A Unity Mod Manager mod (C#, .NET 4.x, Harmony) that adds co-op to **Pathfinder: Kingmaker 2.1.7b** (Steam, macOS
-  and Windows). Version in `Info.json` (0.9.5 when this page was last changed, 2026-12-07; 0.9.4 was the last cut).
+  and Windows). Version in `Info.json` (0.9.5 when this page was last changed, 2026-12-08; 0.9.4 was the last cut).
 - One player hosts; **the host's game is the truth**. Each player owns the party members the host assigns and their
   orders are relayed. A joined copy skips its own outcomes (damage, rolls, AI, travel, kingdom day, ...) and is
   corrected towards the host's snapshots, story keys and decisions; when story state differs it loads the host's save.
-- Transport: Steam lobby + P2P (real), TCP on localhost/LAN (tests, the bot's two copies on one Mac).
+- Transport: Steam lobby + P2P (real), TCP on localhost/LAN (tests, and the bot's copies on one machine).
   Both are reliable and ordered; `LagTransport` simulates delay, jitter, per-packet loss (as resend stalls) and upload
   speed, by numbers or a profile name (`good-wifi`, `bad-link`) in `autotest/lag.txt`; `NetprofileTest` runs the flows under each.
-- Behaviour is cut into ~120 **feature switches** (`docs/generated/features.md`); the former opt-ins are on by default since 2026-12-06 (owner's call, most never run in the game; a failing one is switched off in `switches.txt`).
-- Tested three ways: the game-free suite against a fake game (~5300 checks), mutation twins and a sync fuzzer, and an
-  **in-game test bot** that drives two copies on one Mac from scripts (`tests/scenarios/*.txt`).
-- Seen working only on one Mac with two copies, plus one early two-computer session. Fake-game passes are not runs
-  in the game; say which one you mean (AGENTS.md).
+- Behaviour is cut into 153 **feature switches** (87 plain, 66 former opt-ins, 20 that must match on both copies; list in
+  `docs/generated/features.md`). The former opt-ins are on by default since 2026-12-06 (owner's call; a failing one is
+  switched off in the copy's `switches.txt`).
+- Tested three ways: the game-free suite against a fake game (6934 checks in 176 suites on 2026-12-08), mutation twins and a
+  sync fuzzer, and an **in-game test bot** that drives the copies from scripts (`tests/scenarios/*.txt`).
+- Seen in the game: the owner's Windows PC, 2026-12-08 (two to four copies, `docs/progress/2026-12-08-*.md`); earlier,
+  one Mac with two copies, plus one early two-computer session. Fake-game passes are not runs in the game; say which
+  one you mean (AGENTS.md).
 
 ## Where each kind of fact lives
 
@@ -29,8 +32,8 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | How the game itself behaves at a hook point | `docs/game/README.md`, then the "game notes at" lines in `docs/generated/codemap.md` | decompiled code, until those two run out |
 | Which game members the mod touches, and which switch owns each | `docs/generated/game-members.md` | `hooks/hooks-*.txt`, `tools/hook-inventory/inventory.txt` (machine files) |
 | Which file holds a feature, its suite, its game part | `docs/generated/codemap.md` | `ls` + opening files to see what they are |
-| What a switch does, default, both copies | `docs/generated/features.md` | `src/Session.cs` lines 9546–10130 |
-| Inside one big file | `python3 tools/outline.py <file> [word ...]`, then `sed -n 'a,bp'` | the whole file (`Session.cs` is 11k lines, `GameBridge.cs` 4k, `Main.cs` 3k) |
+| What a switch does, default, both copies | `docs/generated/features.md` | the `FeatureSwitches` class at the end of `src/Session.cs` |
+| Inside one big file | `python3 tools/outline.py <file> [word ...]`, then `sed -n 'a,bp'` | the whole file (`Session.cs` is 12.6k lines, `GameBridge.cs` 4.5k, `Main.cs` 3.4k) |
 | Observed vs guessed vs unknown, with dates | `NOTES.md` (grep a word; read a section) | the whole file every session |
 | Rules for helper agents | `docs/agent-briefing.md` | |
 | Designs (owner-approved steps) | `docs/design/*.md` | |
@@ -61,7 +64,7 @@ hook's owner in an `OwnerPart` beside the rule (example: `src/Pitwire.cs`). Copy
 ## Commands
 
 ```
-tools/test-quiet.sh                    whole suite, short output; full log in local/test-logs/  (~9 min, mostly waits)
+tools/test-quiet.sh                    whole suite, short output; full log in local/test-logs/  (~11 min, mostly waits)
 tools/test-quiet.sh Fizzle Door        only those suites (COOP_TEST_ONLY)                      (seconds)
 tools/test-quiet.sh --changed          only the suites of files changed since origin/main
 COOP_TEST_PORT_OFFSET=2000 tools/test-quiet.sh   a second copy at the same time
@@ -69,24 +72,25 @@ python3 tools/gen-docs.py              make docs/generated/ (gitignored, not com
 tools/progress.sh [--all|--fold]       newest progress entry / all waiting / fold into PROGRESS.md (not in feature PRs)
 python3 tools/outline.py <file> [word] types, sections, members with line numbers
 tools/playbook-check.sh                has the coop-anything playbook changed since AGENTS.md's recorded commit?
-tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real build (needs the game's dlls; Mac)
+tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real build (needs the game's dlls)
 tools/mutants/run.sh                   mutation twins (README there)
 COOP_TEST_NET=full tools/test-quiet.sh Netprofile   network tier: flows under the named lag profiles, 5 seeds + Steam (~10 s)
 ```
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in
-`PROGRESS.md` (AGENTS.md). In the cloud, Mono comes from `apt-get install mono-mcs mono-devel` (ask the owner first).
-The real build, coretypes and hook inventory need the game's dlls, so they run on the owner's Mac.
+`PROGRESS.md` (AGENTS.md). In a cloud container, Mono comes from `apt-get install mono-mcs mono-devel` (standing OK from the owner; run
+`apt-get update` first). The real build, coretypes and hook inventory need the game's dlls, so they run on the
+owner's machine (the PC or the Mac), not in the cloud.
 
 ## Words used here
 
-- **host / joined copy (player 2)**: the copy whose game counts / every other copy.
+- **host / joined copy**: the copy whose game counts / every other copy (any player's copy, not only "player 2").
 - **thread**: a feature line of work, named in quotes ("pit") and usually matching a switch and a file.
 - **snapshot / correction**: the host's unit states four times a second / a joined copy moving towards them.
 - **story key**: chapter, hours, levels, party, roster, quests, flags, kingdom; a difference asks for the host's save
   or is repaired in place.
 - **host decision**: a roll the host makes and sends on the ordered channel (`src/Decisions.cs`).
-- **test copies**: two copies of the game on the owner's Mac (never the real install); `autotest/run.txt` tells the
+- **test copies**: copies of the game on the owner's test machine (never the real install); `autotest/run.txt` tells the
   bot what to run; results in `autotest/result-*.txt`.
 - **round**: one session of work with one goal, ending with a `docs/progress/` entry and a fresh `HANDOFF.md`.
 
