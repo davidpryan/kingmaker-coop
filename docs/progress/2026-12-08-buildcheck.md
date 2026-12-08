@@ -24,4 +24,4 @@ show how often each really differs.
 
 Game members read by reflection from the 2.1.7b libraries and compiled against them in the cloud
 (`tools/build-mcs.sh`: `coretypes: ok`). Guessed: a skill's BaseValue is its ranks. Tests: `BuildcheckTest` (four
-copies, one level-up replayed differently on the third); whole suite 8441 ok, 0 failed (`tools/test-quiet.sh`). Never run in the game.
+copies, one level-up replayed differently on the third); whole suite 8527 ok, 0 failed (after merging main) (`tools/test-quiet.sh`). Never run in the game.
