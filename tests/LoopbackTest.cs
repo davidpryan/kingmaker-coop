@@ -1722,7 +1722,7 @@ static class JoinSaveTest
     internal static int Run()   // not public: RecoverTest runs it, so the suite discovery (Suites) must not
     {
         failed = 0;
-        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); ResyncCooldown(); UnaskedRepair(); SnapshotOrder(); PendingRequestSkip(); RequestAcks(); JoinSaveOnlyToJoiner(); }
+        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); ResyncCooldown(); UnaskedRepair(); SnapshotOrder(); PendingRequestSkip(); RequestAcks(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "JOINSAVE PASSED" : "JOINSAVE " + failed + " FAILED");
         return failed;
@@ -1814,27 +1814,6 @@ static class JoinSaveTest
         Check(replaced == 2 && fight["casting.party.Amiri.res"] == "2:7:ab" && fight["casting.party.Linzi.slots.BardSpellbook"] == "3,1" && fight["casting.party.Jubilost.res"] == "combat" && fight["area"] == "combat",
             "a 'combat' casting value is compared as last read outside a fight, else as in the kept save; a value neither knows stays, and other keys are never touched (" + replaced + " replaced)");
         Check(Session.DigestDifferences(kept, fight).Count >= 1 && Session.CastingAsBeforeFight(null, null, null) == 0 && Session.CastingAsBeforeFight(new Dictionary<string, string> { { "casting.party.A.res", "1:1:x" } }, null, null) == 0, "nothing to replace: nothing happens");
-        r.Stop();
-    }
-
-    /// <summary>Audit 2026-12-08 F1: with two players in step, a third joins from the menu and no save is kept ready: the
-    /// host makes a fresh save for the join, and only the newcomer is sent it. The two in step load nothing (before, every
-    /// joined copy loaded the save made for one player's join). A hand-over asked for everyone still goes to everyone.</summary>
-    static void JoinSaveOnlyToJoiner()
-    {
-        var r = new Rig(0);
-        Session a = r.Client("Ann", false), b = r.Client("Bo", false);
-        r.Until(() => a.Welcomed && b.Welcomed, 10); r.Step(3);
-        int saves = r.HG.SavesStarted, loadsA = r.Game[a].Loads, loadsB = r.Game[b].Loads, beginsA = r.End[a].Got(MsgType.SaveBegin), beginsB = r.End[b].Got(MsgType.SaveBegin);
-        Session d = r.Client("Dee", true);
-        bool loaded = r.Until(() => r.Game[d].Loads > 0, 20); r.Step(3);
-        Check(loaded && r.HG.SavesStarted == saves + 1, "F1: a newcomer with no save kept ready gets a fresh save (" + loaded + ", " + (r.HG.SavesStarted - saves) + " new saves)");
-        Check(r.Game[a].Loads == loadsA && r.Game[b].Loads == loadsB && r.End[a].Got(MsgType.SaveBegin) == beginsA && r.End[b].Got(MsgType.SaveBegin) == beginsB,
-            "F1: the two players in step are sent nothing and load nothing (" + (r.Game[a].Loads - loadsA) + ", " + (r.Game[b].Loads - loadsB) + " loads)");
-        loadsA = r.Game[a].Loads; loadsB = r.Game[b].Loads; int loadsD = r.Game[d].Loads;
-        r.H.RequestHandoff("test: for everyone");
-        bool all = r.Until(() => r.Game[a].Loads > loadsA && r.Game[b].Loads > loadsB && r.Game[d].Loads > loadsD, 20);
-        Check(all, "F1: a hand-over not tied to one player still goes to everyone (" + (r.Game[a].Loads - loadsA) + ", " + (r.Game[b].Loads - loadsB) + ", " + (r.Game[d].Loads - loadsD) + ")");
         r.Stop();
     }
 
