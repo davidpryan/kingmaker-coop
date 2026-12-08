@@ -68,6 +68,8 @@ static class SyncpanelTest {
     static void Rejoin()
     {
         FeatureSwitches.Set(FeatureSwitches.SyncPanel, true);
+        bool seats = FeatureSwitches.On(FeatureSwitches.Seats);
+        FeatureSwitches.Set(FeatureSwitches.Seats, false);   // a rejoin under a new id (with seats, on since #714, she keeps her id)
         var hub = new PartyHub();
         var hg = new RecoverFakeGame("sp-rh"); hg.Digest["area"] = "Oleg";
         var host = new Session(hg) { ReadySaveMinutes = 0 };
@@ -108,7 +110,7 @@ static class SyncpanelTest {
             host.StartHost(new PartyHub(), "Hosty", "hosting");
             Check(host.SyncRows().Count == 1, "a new session: nobody from the last one shows as disconnected (" + host.SyncPanelText() + ")");
         }
-        finally { foreach (Session x in all) x.Stop(); }
+        finally { foreach (Session x in all) x.Stop(); FeatureSwitches.Set(FeatureSwitches.Seats, seats); }
     }
 
     static void Flow(int port)

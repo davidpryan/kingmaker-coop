@@ -116,7 +116,7 @@ static class RejoinholdTest
         try
         {
             FeatureSwitches.Set(FeatureSwitches.RejoinHold, true);
-            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Silent(); RejoinFirst(); PauseWish(); SharedName(); Off(); Bot();
+            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Silent(); RejoinFirst(); PauseWish(); SharedName(); SharedNameBoth(); Off(); Bot();
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.RejoinHold, was); }
@@ -345,6 +345,39 @@ static class RejoinholdTest
     // Second review pass (2026-12-08), L3 of #668: two players without a key share the name "Ann" (#390). When one drops
     // in a fight, the other one still in must not count as her being back: the wait is kept by player id and ends only
     // when her copy reconnects naming its old id.
+    /// <summary>Third review pass M10 (seats + rejoinhold): two key-less "Ann"s both drop in a fight; the second one
+    /// reconnects first. With seats it got the first Ann's seat (by the shared name) and so ended her wait: the fight
+    /// went on without her. Now a shared name is not seated by name: the copy gets back the id it names.</summary>
+    static void SharedNameBoth()
+    {
+        bool seats = FeatureSwitches.On(FeatureSwitches.Seats);
+        FeatureSwitches.Set(FeatureSwitches.Seats, true);
+        var r = new Rig();
+        try
+        {
+            P a = r.Join("Ann", ""), a2 = r.Join("Ann", ""), b = r.Join("Bo");
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(2);
+            int aId = a.S.LocalId, a2Id = a2.S.LocalId;
+            r.H.Assign("u-amiri", aId); r.H.Assign("u-linzi", a2Id); r.H.Assign("u-main", b.S.LocalId);
+            r.Step(2);
+            r.Fight = true; r.HG.Fighting = true;
+            r.Step(1);
+            a.Blocked = true; a2.Blocked = true;
+            r.Cut(a); r.Cut(a2);
+            r.Step(3);
+            Check(r.H.DropPauseActive && r.H.DropPauseWaitingFor.Count == 2, "both Anns: the host waits for two (" + r.H.LoadPauseNotice + ")");
+            a2.Blocked = false;
+            r.Until(() => a2.S.Welcomed && r.H.Players.Count == 3, 15);
+            r.Step(1);
+            Check(a2.S.Welcomed && a2.S.LocalId != aId, "both Anns: the second Ann does not get the first one's id (" + a2.S.LocalId + ", first " + aId + ")");
+            Check(r.H.DropPauseActive && r.HG.Paused, "both Anns: the first Ann's wait goes on (" + r.H.LoadPauseNotice + ")");
+            a.Blocked = false;
+            bool back = r.Until(() => !r.H.DropPauseActive, 20);
+            Check(back && a.S.Welcomed && r.H.Players.Count == 4, "both Anns: her reconnect ends the wait");
+        }
+        finally { r.Stop(); FeatureSwitches.Set(FeatureSwitches.Seats, seats); }
+    }
+
     static void SharedName()
     {
         var r = new Rig();

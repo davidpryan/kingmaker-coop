@@ -365,6 +365,7 @@ namespace KingmakerCoop
         int _nextPlayerId = 1;
         readonly Dictionary<string, int> _seatOf = new Dictionary<string, int>();   // host, switch "seats": a person's (identity's) player id this session
         readonly HashSet<int> _seatsGiven = new HashSet<int>();   // host, switch "seats": every id handed out this session, a second live copy's too
+        readonly Dictionary<int, string> _seatKeyOf = new Dictionary<int, string>();   // host, switch "seats": whose (memory key) each id handed out was
         bool _lobbyDirty;
         string _lastPartyKey = "";
         float _lobbyTimer;
@@ -662,7 +663,7 @@ namespace KingmakerCoop
             _clientHeld.Clear(); _clientHeldEpisode = 0; _clientHeldOtherLoading = false;   // #381
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
-            _nextPlayerId = 1; _seatOf.Clear(); _seatsGiven.Clear();
+            _nextPlayerId = 1; _seatOf.Clear(); _seatsGiven.Clear(); _seatKeyOf.Clear();
             _lastPartyKey = "";
             if (_incomingSave != null || (SaveNotice ?? "").StartsWith("Receiving the host's save")) SaveNotice = Rejoinnote.TransferCut;   // a percentage must not outlive the transfer
             DropIncomingSave();
@@ -2357,7 +2358,7 @@ namespace KingmakerCoop
                     return;
                 }
                 _strangers.Remove(conn);
-                player = new PlayerInfo { Id = SeatFor(identity), Name = Clean(m.Text) };
+                player = new PlayerInfo { Id = SeatFor(identity, m.RejoinOf), Name = Clean(m.Text) };
                 // Two players with the same name make the party list unreadable ("este=Player, Linzi=Player").
                 for (int n = 2; Players.Any(p => p.Name == player.Name); n++) player.Name = Clean(m.Text) + " " + n;
                 _connToPlayer[conn] = player;
@@ -7478,12 +7479,25 @@ namespace KingmakerCoop
         /// gets the lowest id no one has had this session. So ids stay 1-3 with four players and a rejoin keeps its id
         /// (the bot's letters, logs and per-player counters keep naming the same person). Off: a new id on every Hello.
         /// </summary>
-        int SeatFor(string identity)
+        int SeatFor(string identity, int rejoinOf = 0)
         {
             if (!FeatureSwitches.On(FeatureSwitches.Seats)) return _nextPlayerId++;
             string key = MemoryKey(identity) ?? "";
             int id;
-            if (key != "" && _seatOf.TryGetValue(key, out id) && Players.All(p => p.Id != id))
+            // Third review pass (seats + rejoinhold): a key-less name two players hold does not say which of them this is;
+            // seating by it gave one the other's id, and that ended the other's drop wait. Such a copy gets back the id it
+            // names (when that id was handed to this name and is free), else a fresh one.
+            if (key != "" && _sharedIdentities.Contains(key))
+            {
+                string had;
+                if (rejoinOf > 0 && rejoinOf != HostId && Players.All(p => p.Id != rejoinOf) && _seatKeyOf.TryGetValue(rejoinOf, out had) && had == key)
+                {
+                    ForgetSeatState(rejoinOf);
+                    return rejoinOf;
+                }
+                key = "";
+            }
+            else if (key != "" && _seatOf.TryGetValue(key, out id) && Players.All(p => p.Id != id))
             {
                 ForgetSeatState(id);
                 return id;
@@ -7497,6 +7511,8 @@ namespace KingmakerCoop
             while (id == HostId || taken.Contains(id)) id++;
             if (key != "" && !_seatOf.ContainsKey(key)) _seatOf[key] = id;   // a second live copy of one person gets a fresh id and keeps none
             _seatsGiven.Add(id);
+            string named = MemoryKey(identity) ?? "";
+            if (named != "") _seatKeyOf[id] = named;
             if (id >= _nextPlayerId) _nextPlayerId = id + 1;
             return id;
         }
