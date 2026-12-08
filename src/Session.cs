@@ -157,7 +157,7 @@ namespace KingmakerCoop
             if (string.IsNullOrEmpty(hostPrint) || string.IsNullOrEmpty(herePrint)) return "no kingdom fingerprint";
             if (hostPrint == "none" || herePrint == "none") return hostPrint == herePrint ? null : "the kingdom exists on only one copy";
             List<string> differ = Differing(hostPrint, herePrint);
-            var unsafeParts = differ.Where(p => Array.IndexOf(PlainParts, p) < 0 && p != FinishedPart && !Kingdomdeep.IsCopiedPrintPart(p)).ToList();   // kbuffs/kdecks/ktimeline: copied by the game part, which refuses what it cannot copy
+            var unsafeParts = differ.Where(p => Array.IndexOf(PlainParts, p) < 0 && p != FinishedPart && !Kingdomdeep.IsCopiedPrintPart(p)).ToList();   // kbuffs/kdecks/ktimeline/kday/kecon/kstats/kunrestlog: copied by the game part, which refuses what it cannot copy
             if (unsafeParts.Count > 0) return "differs in " + string.Join(", ", unsafeParts.ToArray()) + " (only the host's save carries those)";
             if (differ.Contains(FinishedPart))
             {

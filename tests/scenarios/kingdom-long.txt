@@ -123,7 +123,9 @@ H kingdom-days 5
 wait 30
 expect-instep 90
 C* kingdom-patch
-C* kingdom-loads at-most 0
+# at most one save: the buff, the numbers, the decks and the timeline are copied in place, but an event from Block A
+# that ends on one of these days changes "events", which only the host's save brings (PR 749 run: "differs in events")
+C* kingdom-loads at-most 1
 H kingdom-full
 C* kingdom-full
 expect-same day

@@ -47,13 +47,18 @@ namespace KingmakerCoop
         /// a save, each with its own fingerprint part: buffs (only buffs that ran out on the host's day are removed here,
         /// as the day does), decks (plain lists of event and deck blueprints, replaced), timeline (an append-only list of
         /// plain entries, extended). These are what a plain kingdom day changes, so a day still needs no save.
+        /// PR 749 game run (2026-12-08): the day, the build-point figures, the stats and the unrest log were copied by
+        /// the in-place correction but were not in the fingerprint, so a change of only those (a stat set on the host,
+        /// a day's BPPerTurn) never started one: kingdom-full showed "stats" and "econ" differing on every joined copy
+        /// for the rest of the run. Now they are parts kday, kecon, kstats, kunrestlog: the correction copies the
+        /// numbers and replaces the unrest log (plain records the kingdom screen lists; the setter adds none).
         /// </summary>
-        public static readonly string[] CopiedParts = { "buffs", "decks", "timeline" };
+        public static readonly string[] CopiedParts = { "buffs", "decks", "timeline", "day", "econ", "stats", "unrestlog" };
 
         /// <summary>The fingerprint part name of a copied part ("kbuffs", ...).</summary>
         public static string PrintName(string part) { return "k" + part; }
 
-        /// <summary>True for the fingerprint parts KingdomPatch may leave to the in-place copy (kbuffs, kdecks, ktimeline).</summary>
+        /// <summary>True for the fingerprint parts KingdomPatch may leave to the in-place copy (kbuffs, kdecks, ktimeline, kday, kecon, kstats, kunrestlog).</summary>
         public static bool IsCopiedPrintPart(string printPart)
         {
             foreach (string p in CopiedParts) if (PrintName(p) == printPart) return true;

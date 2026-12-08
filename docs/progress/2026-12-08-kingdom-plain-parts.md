@@ -1,0 +1,22 @@
+# 2026-12-08: kingdom numbers that drifted on joined copies (PR 749 game run)
+
+Thread "Kingdom system tests". Game run of PR 749 (head 44ee01c) on the PC, pair and 4 copies:
+
+- kingdom-long pair: 161 passed, 7 failed. `kingdom-full` showed only `stats` differing after setup (step 26/27)
+  and only `econ` differing after Block A (step 57/58), on every joined copy for the rest of the run.
+- kingdom-table (4 copies): the three joined copies agreed with each other and differed from the host the same way.
+- Cause: the in-place correction (RepairKingdom) already copies the day, the build-point figures, the raven
+  visit and the stats, but none of them was in the compared fingerprint (story.kingdom), so a change of only those
+  (a stat set on the host, a day's BPPerTurn) never started a correction. The unrest log and the scheduled
+  settlement improvement were neither compared nor copied.
+- Fix (switch kingdomdeep): parts kday, kecon, kstats, kunrestlog in the fingerprint, all copied in place; the
+  correction now also replaces the unrest log (plain records; KingdomState.Unrest's setter adds none, IL) and sets
+  ScheduledSettlementImprovement (public setter, IL). No save load for any of them.
+- kingdom-long Block B: `kingdom-loads at-most 0` became `at-most 1`: an event from Block A that ends on one of
+  those days changes "events", which only the host's save brings (the run's log: "differs in events").
+- Open: kingdom-weeks, the host dropped to the menu after kingdom day 42 -> 49 with a NullReferenceException in
+  SaveManager.SaveRoutine (a save made in the kingdom area; no Co-op line asked for one). Not yet known whether
+  the mod is involved.
+
+Ran: real build (`tools/build-mcs.sh`, coretypes: ok); whole suite (`tools/test-quiet.sh`), count in the commit.
+Not yet run in the game.
