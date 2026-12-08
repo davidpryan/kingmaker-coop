@@ -3867,6 +3867,26 @@ static class HandlerFailureTest {
             Fast(2, host, a);
             Check(host.HandlerFailures == 6 && hg.Logs.Count(l => l.StartsWith("Co-op: could not carry out Command")) == 1 && a.Status == "Joined", "more failures in a short time: counted, the log line is rate-limited, still joined");
 
+            // audit R8: a game message's handler that throws is logged per topic: the whole stack once, then rate-limited
+            hg.ThrowOnTopic = "hf.one";
+            for (int i = 0; i < 3; i++) a.SendGame("hf.one", new Dictionary<string, string> { { "n", i.ToString() } });
+            Fast(1, host, a);
+            hg.ThrowOnTopic = "hf.two";
+            a.SendGame("hf.two", new Dictionary<string, string>());
+            Fast(1, host, a);
+            var one = hg.Logs.Where(l => l.StartsWith("Game message 'hf.one' from Alice failed: ")).ToList();
+            var two = hg.Logs.Where(l => l.StartsWith("Game message 'hf.two' from Alice failed: ")).ToList();
+            Check(one.Count == 1 && one[0].Contains("test: handler failed") && one[0].Contains(" at "), "audit R8: three failures of one topic log one line, with the stack (" + one.Count + ")");
+            Check(two.Count == 1 && two[0].Contains(" at "), "audit R8: a second failing topic is named and gets its own stack (" + two.Count + ")");
+            Fast(Session.HandlerFailureLogSeconds + 1, host, a);
+            hg.ThrowOnTopic = "hf.one";
+            a.SendGame("hf.one", new Dictionary<string, string>());
+            Fast(1, host, a);
+            hg.ThrowOnTopic = null;
+            one = hg.Logs.Where(l => l.StartsWith("Game message 'hf.one' from Alice failed: ")).ToList();
+            Check(one.Count == 2 && !one[1].Contains(" at ") && one[1].Contains("(2 more not logged)") && a.Status == "Joined",
+                "audit R8: after the quiet time a short line says how many were left out (" + (one.Count > 1 ? one[1] : "none") + ")");
+
             hg.ThrowOnExecute = 1000;
             for (int i = 0; i < Session.HandlerFailureLimit + 5; i++) a.OnLocalCommand("u-amiri", Move(100 + i));
             Fast(3, host, a);

@@ -13,7 +13,7 @@ static class PartywipeTest {
             Check(Partywipe.OwnCheck(true, true, null) == Partywipe.Check.WaitForHost, "null host activity counts as playing on");
             foreach (string c in new[] { Activity.Esc, Activity.Kingdom, Activity.Away, Activity.Window })
                 Check(Partywipe.OwnCheck(true, true, c) == Partywipe.Check.WaitForHost, "host activity '" + c + "': still the host's game goes on");
-            foreach (string c in new[] { Activity.GameOver, Activity.GameOverMain, Activity.GameOverKingdom, Activity.GameOverQuest, Activity.GameOverOther })
+            foreach (string c in new[] { Activity.GameOver, Activity.GameOverMain, Activity.GameOverKingdom, Activity.GameOverQuest, Activity.GameOverOther, Activity.GameOverWon })
                 Check(Partywipe.OwnCheck(true, true, c) == Partywipe.Check.FollowHost, "host on game-over '" + c + "': the own check stays off, the host's screen is followed");
             Check(Partywipe.OwnCheck(false, true, "") == Partywipe.Check.Run, "host, offline or not yet welcomed: the game's own check runs");
             Check(Partywipe.OwnCheck(true, false, "") == Partywipe.Check.Run, "switch off: the game's own check runs on the joined copy as before");

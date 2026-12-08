@@ -306,6 +306,17 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   Guessed: that "all down" is `IsDead` on every `Player.Party` unit; that the host's game-over screen reaches the copy
   through `Session.HostActivity` in a real wipe (scenario `party-wipe` never ran); what the game does on the host
   between the wipe and its screen. Seen: only the earlier all-down revive throw (see the revive comment).
+- Read, not run (2026-12-08, chapter 7 thread; blueprint dump and the 2.1.7b assembly): the game's last conversation,
+  the Interchapter book `Epilogues`, ends with `GameOver(Won)` in its FinishActions (`GameOverReasonType`: PartyIsDefeated 0,
+  EssentialUnitIsDead 2, KingdomIsDestroyed 3, Won 4, QuestFailed 5). Won used to become the activity code
+  `gameover-other`, which "showgameover" does not copy, so a joined copy whose own book closed before the host's (its
+  GameOver refused by "hostgameover") would never end; it is now `gameover-won` and copied. The Cursed King's
+  "fifteen days" are `CursedKing/06_DoomCounter_short` (AutoFailDays 15) and `05_DoomCounter_long` (20), game clock,
+  each failing into `GameOver(QuestFailed)`: a hard game over. The curse itself is one aura buff
+  (`LanternKingCurseBuffStack1..4`, AddAreaEffect) that hands out the party and enemy effect buffs. The Battle of Words
+  (`LKBattle_FinalDungeon_dialog`) detaches the whole party (`PartyMembersDetach`, no exception) for a scene. Unknown:
+  what the game's end screen offers after Won (main menu, credits or load), and whether a joined copy's book closes
+  with the host's. Scenarios `epilogue-end`, `ch7-*` (never run in the game).
 - Unknown: whether real summons hang on a paused joined copy the way the bot's spawn did; whether `onesided` and
   `mapcheck` give false alarms in real play; whether weather written on the joined copy eases cleanly.
 
