@@ -61,6 +61,13 @@ namespace KingmakerCoop
                 return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; " + why + ")";
             }
             if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds";
+            // The game names a second save of the same name "<name> 1", so loading the tag would still give the OLD fixture (PC, 2026-12-08):
+            // an earlier fixture of this tag is deleted first, through the game's own delete.
+            int replaced = 0;
+            var old = new List<SaveInfo>();
+            foreach (SaveInfo existing in Game.Instance.SaveManager) if (existing != null && existing.Name == Fixture.SaveName(w[1])) old.Add(existing);
+            foreach (SaveInfo existing in old) { try { Game.Instance.SaveManager.DeleteSave(existing); replaced++; } catch (Exception ex) { Log("Co-op: test bot: the old fixture '" + existing.Name + "' could not be deleted: " + ex.GetType().Name); } }
+            if (replaced > 0) Log("Co-op: test bot: " + replaced + " earlier fixture save(s) '" + Fixture.SaveName(w[1]) + "' deleted, to be replaced");
             SaveInfo save = Game.Instance.SaveManager.CreateNewSave(Fixture.SaveName(w[1]));
             _fixtureWriting = w[1];
             try { Game.Instance.SaveGame(save, () => { _fixtureWriting = null; FixtureEternalKingdom(false); Log("Co-op: test bot: fixture save '" + Fixture.SaveName(w[1]) + "' written"); }); }

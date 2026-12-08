@@ -18,6 +18,11 @@ H fixture-set chapter 7
 H fixture-set objective 01_DefeatNyrissa give
 H fixture-state
 H fixture-check chapter 7 area HouseAtTheEdgeOfTime kingdom yes kingdom-day 1500+ quest SoundOfAThousandScreams started party 4+
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+wait 3
+# a conversation (an area opens one on arrival) would hold the save
 retry 30 H fixture-save ch7-house
 wait 25
 H fixture-list
