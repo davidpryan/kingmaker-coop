@@ -149,6 +149,10 @@ Where to go next:
 
 - Party screen: `GroupManager.Show(bool)`, private `SetGroup(List<UnitReference>)`; dismiss
   `GroupManagerBase.DismissCompanion`. Story-opened party screens show on both copies (#310). [IL]
+- Story party screen: `ShowPartySelection.RunAction()` raises `IGroupChangerHandler.HandleCall(go, null, true)` and
+  returns (the action list does not wait). `GroupManager.Go()` (isCapital: an overloaded party is refused) runs
+  `SetGroup`, `Show(false)`, then `go`, which brings party members with `IsInGame` false into play beside the main
+  character; `Close()` changes nothing (no close callback). With "partysel" a joined copy skips the action. [IL 2026-12-08]
 - Experience alone never levels anyone. Windowless level-up: `LevelUpController.StartWithoutAssigningStaticInstance
   (unit, instantCommit, unitJson, onSuccess, mode)`, then the calls `AddClassLevels` makes. [IL 2026-11-28]
 - `Player.GainPartyExperience(int)`; `partyxp` sets each character's experience to the host's figure.
