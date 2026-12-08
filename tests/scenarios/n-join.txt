@@ -1,0 +1,20 @@
+# Scenario: n-join - tables of 3-4 copies (docs/design/N-PLAYER.md section 9, docs/test-tables.md): two joined copies
+#   each get a character from the host and order it; every copy stays in step.
+# players: 3
+# Needs: a table of 3 copies (autotest/table.txt "size 3"), the test copies' save in Oleg's Trading Post with at least
+#   three party members, no fight going on.
+# Passing: every step PASS; each expect-instep has one PASS line per joined copy (C1 and C2).
+H pick p1 1
+H pick p2 2
+H assign {p1} C1
+H assign {p2} C2
+wait 3
+H owner-is {p1} C1
+H owner-is {p2} C2
+expect-instep 30
+C1 move {p1} 2 0
+C2 move {p2} -2 0
+wait 5
+expect-instep 30
+always H assign {p1} {p1.owner}
+always H assign {p2} {p2.owner}

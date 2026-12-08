@@ -66,7 +66,7 @@ namespace KingmakerCoop
         }
 
 #if !COOP_STUBS
-        string _botspawnLastId = "";
+        string _botspawnLastId = "", _botspawnPrevId = "";   // the unit spawned last and the one before it ("spawned-prev")
         int _botspawnMade, _botspawnIgnored;
 
         /// <summary>Bot actions of this part; null when the words are not one of them.</summary>
@@ -110,7 +110,7 @@ namespace KingmakerCoop
             catch (Exception ex) { return "fail: the game could not make " + bp.name + ": " + ex.Message; }
             if (made == null) return "fail: the game made no unit for " + bp.name;
             if (hp > 0 && made.MaxHP > hp) made.Damage = made.MaxHP - hp;
-            _botspawnLastId = made.UniqueId; _botspawnMade++;
+            _botspawnPrevId = _botspawnLastId; _botspawnLastId = made.UniqueId; _botspawnMade++;
             BotspawnWatch(made, made.UniqueId);
             BotcleanupSpawned(made);   // #427: "cleanup" kills it if still alive
 
@@ -432,7 +432,7 @@ namespace KingmakerCoop
             string why;
             UnitEntityData made = MakeHostUnit(hostId, bp, new Vector3(x, y, z), Value(v, "side"), out why);
             if (made == null) { Log("Co-op: test bot: " + why); return false; }
-            _botspawnLastId = made.UniqueId; _botspawnMade++;
+            _botspawnPrevId = _botspawnLastId; _botspawnLastId = made.UniqueId; _botspawnMade++;
             BotspawnWatch(made, hostId);
             Log("Co-op: test bot: made the host's test unit " + bp.name + " (host id " + hostId + ", here " + made.UniqueId + ", side " + Value(v, "side") + ")");
             return true;

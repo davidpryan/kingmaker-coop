@@ -1,0 +1,9 @@
+# Scenario: scene-here - writes what designers placed in the current level (script zones, spawners, map objects and
+#   their interaction parts, perception checks, flag triggers, hand-written map scripts) to text, with the game's own
+#   loaded scenes (docs/scenedump.md). The blueprint dump (bp-dump) cannot see these.
+# Needs: a copy of the game with the test bot on and a save loaded in the area to read. Reads only; changes nothing.
+#   Output: <mod folder>/bpdump/scene-here.jsonl (appended to; delete it between runs).
+# Passing: both steps answer "ok:". "0 component(s)" means nothing matched: try "all" on a copy of this file.
+#   Nothing here has run in the game.
+H scenes-print
+H scene-dump scene-here.jsonl
