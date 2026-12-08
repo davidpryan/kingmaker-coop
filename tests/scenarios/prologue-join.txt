@@ -8,11 +8,19 @@
 #   with `H fixture-save prologue` on a test copy. Without it the whole scenario is SKIPPED with that reason. Both copies joined.
 #   IT CHANGES THE STORY STATE (a recruit, flags): the "always" lines load the fixture again at the end.
 # Not part of "all": needs the fixture. Never run in the game (written 2026-12-07; the conversation's name is a guess, see below).
+#   Checked 2026-12-08 against blueprint-names.tsv: no BlueprintDialog name clearly is the prologue recruit talk (only
+#   Dialogue_FirstDialog_startPrologue, Prologue, RecruitTest, Dialogue_OctaviaRegongarRecruit), so the line is left. NOTE: the
+#   first word of find-dialog is a kind (fight/trade/check), so "Recruit" searches nothing by name: it reports like "fight".
 #   "H find-dialog Recruit any" prints the conversations that could start now and name a recruit; if it names none the
 #   scenario cannot pick one, and the step after it says "skip:" instead of failing. To use a named one, replace the
 #   "start-dialog" line with `H start-dialog <name> <speaker>` from that list.
 # Passing: every step PASS; after the host's answers both copies list the same party ("expect-same party 3") and the same
 #   owners; both in step (the owner table is part of the step check).
+# Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game.
+# Candidates by name, none confirmed as the prologue recruit: Dialogue_HarrimDialog (Recruit of Harrim_Companion, Diplomacy and Intimidate
+# DC 15), Dialogue_OctaviaRegongarRecruit (two Recruit actions, needs a quest objective), OlegDialog_OTPnormal (RecruitInactive x5).
+# Dialogue_FirstDialog_startPrologue has no answers and no recruit. 'start-dialog <name> <speaker>' exists on this branch, but which of these
+# is reached in the prologue is not known, so the steps are left.
 H party-print
 C party-print
 expect-same party 3

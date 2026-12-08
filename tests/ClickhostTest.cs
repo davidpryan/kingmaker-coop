@@ -18,7 +18,7 @@ static class ClickhostTest
     {
         failed = 0;
         bool gateWas = FeatureSwitches.On(FeatureSwitches.VerbGate), tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable);
-        try { Rules(); Request(); Switch(); Wiring(); Copies(); }
+        try { Rules(); Request(); Switch(); Wiring(); Copies(); Fallback(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.VerbGate, gateWas); FeatureSwitches.Set(FeatureSwitches.Entitytable, tableWas); }
         Console.WriteLine(failed == 0 ? "CLICKHOST PASSED" : "CLICKHOST " + failed + " FAILED");
@@ -197,5 +197,34 @@ static class ClickhostTest
             Check(got(Clickhost.Topic).Count() == before && b.S.LastRefusal != "", "Bo's click with Ann's Amiri is stopped at the host's gate and Bo is told (" + b.S.LastRefusal + ")");
         }
         finally { host.Stop(); foreach (P p in players) p.S.Stop(); }
+    }
+
+    // Review M9 (2026-12-08): a walk-up use left to the host's copy of the order ran nowhere when that order was cut short.
+    static void Fallback()
+    {
+        var w = new Clickhost.ArrivalWatch();
+        Func<string, string> same = tag => "p;0=c0";
+        Check(w.Start("lever", "u1", "Lever", Clickhost.Route.HostOrder, 10, "p;0=c0"), "a walk-up lever left to the host is watched");
+        Check(w.Start("chest", "u1", "Chest", Clickhost.Route.HoldTriggers, 10, null, true), "a walk-up chest's held triggers are watched");
+        Check(!w.Start("door", "u1", "Door", Clickhost.Route.Host, 10, null), "a click sent to the host is not (its request is the use)");
+        Check(w.Due(10 + Clickhost.FallbackSeconds - 0.1, Clickhost.FallbackSeconds, same).Count == 0, "nothing asked before the wait is up");
+        var due = w.Due(10 + Clickhost.FallbackSeconds, Clickhost.FallbackSeconds, same);
+        Check(due.Count == 2 && w.FellBack == 2 && w.Count == 0, "the host's arrival did not come: both are asked for, once (" + due.Count + ")");
+        Check(w.Due(100, Clickhost.FallbackSeconds, same).Count == 0, "and never again");
+        var lever = due.Find(x => x.Tag == "lever");
+        var chest = due.Find(x => x.Tag == "chest");
+        var rl = Clickhost.FallbackRequest(lever.Tag, lever.User, lever.Route, lever.Restricted);
+        var rc = Clickhost.FallbackRequest(chest.Tag, chest.User, chest.Route, chest.Restricted);
+        Check(Clickhost.ModeOf(rl) == Clickhost.ModeAll && rl[Clickhost.FallbackField] == "1" && rl["user"] == "u1", "the lever's fallback asks for the whole use");
+        Check(Clickhost.ModeOf(rc) == Clickhost.ModeTriggers && rc[Clickhost.RestrictedField] == "1", "the chest's fallback asks for its triggers (restricted as here)");
+
+        var a = new Clickhost.ArrivalWatch();
+        a.Start("lever", "u1", "Lever", Clickhost.Route.HostOrder, 0, "p;0=c0");
+        a.Start("chest", "u1", "Chest", Clickhost.Route.HoldTriggers, 0, null);
+        Check(a.Arrived("chest", "u1") && !a.Arrived("chest", "u2"), "the host's arrival message ends that watch only");
+        Check(a.Due(1, Clickhost.FallbackSeconds, tag => "p;0=c1").Count == 0 && a.Count == 0 && a.Arrivals == 2, "the lever's state changed here (the host's objects came): no fallback");
+
+        Check(Clickhost.HostSkipsDouble(100, 110) && !Clickhost.HostSkipsDouble(-1000, 110) && !Clickhost.HostSkipsDouble(100, 100 + Clickhost.DoubleUseSeconds),
+            "host: a fallback and its own late arrival close together are one use");
     }
 }

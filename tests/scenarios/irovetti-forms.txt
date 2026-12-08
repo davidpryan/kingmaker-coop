@@ -1,0 +1,50 @@
+# Scenario: irovetti-forms (coverage audit, 'Irovetti fight and Engelidis revival': Irovetti, his bards and Engelidis spawn on both copies)
+#   Each boss unit is spawned by its real blueprint name (from the game's blueprint list) away from the party, cut to 30 hit points so the
+#   party ends it fast, fights briefly, and is killed; both copies must hold the unit (spawn-check), agree on its state, and stay in step.
+#   No new hook is needed: the unit is made by the host's bot spawn (as spawn-fight does), so this checks that each form's
+#   blueprint spawns on the joined copy under the host's id, whatever its brain is (their brains are not read yet).
+#   What is NOT tested: the story script that swaps one form for the next, and the dialogue contest; those need the late fixture
+#   (PR 642's build-irovetti recipe) and a script hook.
+# fixture: irovetti-synth chapter 6
+# Needs: the fixture "Coop fixture irovetti-synth" (build it with `scenarios: build-irovetti`, PR 642); without it the scenario is SKIPPED. Both bots running,
+#   party out of combat. A blueprint name the game does not know makes that spawn answer "skip: ..." and the part is SKIPPED, not failed.
+#   WRITTEN, NOT RUN in the game.
+# Passing: every step PASS or SKIP; "ids-expect-same 1" after each spawn; expect-instep after each kill.
+H pick mine 0
+H protect all
+H unpause
+wait 2
+H spawn Irovetti near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+H spawn IrovettiBard near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+H spawn Engelidis near {mine} dist 12 enemy hp 30
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C ids-expect-same 1
+expect-same state
+H kill-enemy {mine} if-any
+wait 4
+expect-instep 30
+H cleanup fight
+always H cleanup

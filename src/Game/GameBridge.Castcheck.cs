@@ -60,7 +60,7 @@ namespace KingmakerCoop
         /// <summary>The party with the names AuditPartyKeys gives its members (blueprint name; "~" and a part of the id for doubles).</summary>
         List<KeyValuePair<string, UnitEntityData>> CastcheckParty()
         {
-            List<UnitEntityData> party = Game.Instance.Player.ControllableCharacters.ToList();
+            List<UnitEntityData> party = RealControllable(Game.Instance.Player);
             var named = new Dictionary<string, int>();
             foreach (UnitEntityData unit in party)
             {

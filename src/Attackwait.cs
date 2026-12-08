@@ -27,11 +27,29 @@ namespace KingmakerCoop
     /// The animation keeps playing while the act waits, so the cost is one round trip between the swing landing and its
     /// result showing, not a delay to the order.
     /// Only the hold is here; it asks nothing from the store but <see cref="DecisionStore.Ready"/>, which consumes nothing.
+    ///
+    /// Second review pass, M5: a swing this copy made and the host never ran (the order was cancelled there) left this
+    /// copy one ahead for that attacker and target for good: every later swing waited for a result that was the host's
+    /// next swing, timed out, rolled its own, and the host's dice came late and were dropped. The store's drift rule is
+    /// now on for the attack domain (<see cref="DriftRun"/> late results in a row that differ, Session.DecideReset), in
+    /// its waiting form (DecisionStore.SetDrift): the swing waiting now takes the late result, and the pair is back in
+    /// step from then on. And the wait grows with the link (<see cref="Limit"/>, set from Session.LagAllowance), so a
+    /// slow link does not time out swings, which is also what keeps the drift rule from firing there. Left open: a
+    /// slow link whose host results still come after the wait <see cref="DriftRun"/> times in a row, with the next
+    /// swing already waiting, would put the copy one behind (the copy cannot tell that from one ahead).
+    /// The other way round (a swing only the host made, an attack of opportunity) still uses the host's previous dice.
     /// </summary>
     public sealed class AttackWait
     {
         /// <summary>The longest a swing waits. The host sends a skip after 1.0 s for a result that did not fit its frame (Decisions.MaxDelaySeconds); this leaves room for that skip to arrive.</summary>
         public const double MaxSeconds = 1.5;
+        /// <summary>The wait grows with the round trip up to this (Session.LagAllowance(MaxSeconds, 2, MaxLimitSeconds)).</summary>
+        public const double MaxLimitSeconds = 4;
+        /// <summary>Late results in a row that differ before the attack domain's drift rule puts a pair back in step.</summary>
+        public const int DriftRun = 3;
+
+        /// <summary>The wait now: <see cref="MaxSeconds"/>, or more on a slow link (set each frame by the game part).</summary>
+        public double Limit = MaxSeconds;
 
         /// <summary>Swings held at least one frame, swings let go because the host's result came, swings let go after the wait ran out, frames held, the longest wait that ended with the result.</summary>
         public int Swings, Released, TimedOut, Frames;
@@ -52,7 +70,7 @@ namespace KingmakerCoop
             if (swing == null) return false;
             double since;
             bool known = _since.TryGetValue(swing, out since);
-            if (known && (now < since || now - since > MaxSeconds * 4)) { _since.Remove(swing); known = false; }   // a clock that went back, or a swing whose entry was left behind
+            if (known && (now < since || now - since > Limit * 4)) { _since.Remove(swing); known = false; }   // a clock that went back, or a swing whose entry was left behind
             if (ready)
             {
                 if (known)
@@ -63,7 +81,7 @@ namespace KingmakerCoop
                 return false;
             }
             if (!known) { Prune(now); _since[swing] = now; since = now; Swings++; }
-            if (now - since >= MaxSeconds) { _since.Remove(swing); TimedOut++; return false; }
+            if (now - since >= Limit) { _since.Remove(swing); TimedOut++; return false; }
             Frames++;
             return true;
         }
@@ -73,7 +91,7 @@ namespace KingmakerCoop
         {
             if (_since.Count < 16) return;
             List<object> old = null;
-            foreach (var kv in _since) if (now - kv.Value > MaxSeconds * 4 || now < kv.Value) (old ?? (old = new List<object>())).Add(kv.Key);
+            foreach (var kv in _since) if (now - kv.Value > Limit * 4 || now < kv.Value) (old ?? (old = new List<object>())).Add(kv.Key);
             if (old != null) foreach (object o in old) _since.Remove(o);
             if (_since.Count >= 64) _since.Clear();
         }

@@ -18,7 +18,7 @@ static class AttackwaitTest
 
     public static int Run()
     {
-        try { Rule(); Ready(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
+        try { Rule(); Ready(); Extra(false); Extra(true); Lag(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "ATTACKWAIT PASSED" : "ATTACKWAIT: " + failed + " FAILED");
         return failed;
@@ -106,6 +106,7 @@ static class AttackwaitTest
             r.Step(0.3);
         }
         r.Step(3);
+        if (wait) Check(r.C.DecideStore.DriftThresholdOf(Attackroll.Domain) == AttackWait.DriftRun && r.C.DecideStore.DriftThresholdOf("script") == 0, tag + "a joined copy's store has the drift rule on for the attack domain only");
         DecisionCounters c = r.C.DecideStore.Counters(Attackroll.Domain);
         int late = c.LateDiffers + c.LateSame + c.LateUnseen;
         if (!wait)
@@ -120,6 +121,59 @@ static class AttackwaitTest
         r.Stop();
     }
 
+    /// <summary>
+    /// Review M5: the joined copy made one swing the host never ran (its order was cancelled there), then both make the
+    /// same swings. The host runs each a trip later and its dice arrive a trip after that. Without the attack domain's
+    /// drift rule every later swing waits the full time, rolls its own, and the host's dice are dropped as late; with it,
+    /// after <see cref="AttackWait.DriftRun"/> such swings the waiting swing takes the host's dice and the pair stays in step.
+    /// </summary>
+    static void Extra(bool rule)
+    {
+        string tag = rule ? "one extra swing, drift rule on: " : "one extra swing, drift rule off: ";
+        var host = new DecisionHost(); var store = new DecisionStore();
+        if (rule) store.SetDrift(Attackroll.Domain, AttackWait.DriftRun, true);
+        var gate = new AttackWait();
+        string S = Attackroll.Subject("u-amiri", "u-kobold");
+        const int N = 12; const double Every = 3, Trip = 0.15, Dt = 1.0 / 60;
+        var inflight = new List<KeyValuePair<double, DecisionItem>>();
+        int right = 0, wrong = 0, own = 0; bool lastRight = true;
+        for (int i = 0; i < N; i++)
+        {
+            double start = i * Every; var token = new object(); bool acted = false, hostRan = i == 0;   // swing 0: the host never runs it
+            for (double t = start; t < start + Every - 1e-9; t += Dt)
+            {
+                if (!hostRan && t >= start + Trip) { host.Decide(Attackroll.Domain, S, "h" + i, t); hostRan = true; }
+                long e; List<DecisionItem> got;
+                foreach (var m in host.Flush(t, int.MaxValue)) { Decisions.Decode(m, out e, out got); foreach (var x in got) inflight.Add(new KeyValuePair<double, DecisionItem>(t + Trip, x)); }
+                for (int k = 0; k < inflight.Count; k++) if (inflight[k].Key <= t) { store.Arrive(inflight[k].Value); inflight.RemoveAt(k); k--; }
+                if (acted || gate.Hold(token, store.Ready(Attackroll.Domain, S), t)) continue;
+                acted = true;
+                DecisionAnswer a = store.Ask(Attackroll.Domain, S, false, 0, t);
+                if (a.Verdict != DecisionVerdict.Use) { own++; store.Own(Attackroll.Domain, S, a.Occ, "o" + i); if (i == N - 1) lastRight = false; }
+                else if (a.Value == "h" + i) right++;
+                else { wrong++; if (i == N - 1) lastRight = false; }
+            }
+        }
+        if (!rule) Check(right == 0 && own == N && gate.TimedOut == N, tag + "the bug: every later swing times out and rolls its own (right " + right + ", own " + own + ", timed out " + gate.TimedOut + ")");
+        else Check(wrong == 0 && right == N - AttackWait.DriftRun && own == AttackWait.DriftRun && lastRight && store.Counters(Attackroll.Domain).Rebased == 1,
+            tag + "after " + AttackWait.DriftRun + " swings the waiting swing takes the host's dice, and every later one its own (right " + right + ", wrong " + wrong + ", own " + own + ")");
+    }
+
+    /// <summary>Review M5: the wait grows with the link (Session.LagAllowance), so a slow host is not taken for a missing one.</summary>
+    static void Lag()
+    {
+        var w = new AttackWait { Limit = 3.0 };
+        var a = new object();
+        Check(w.Hold(a, false, 0) && w.Hold(a, false, 2.0) && !w.Hold(a, false, 3.0) && w.TimedOut == 1, "a longer limit (slow link) holds past 1.5 s and lets go at the limit");
+        var r = new LifeRig(seed: 5, net: NetProfile.All.Last());
+        bool joined = r.Until(() => r.C.Welcomed, 30);
+        r.Step(5);
+        double slow = r.C.LagAllowance(AttackWait.MaxSeconds, 2, AttackWait.MaxLimitSeconds);
+        Check(joined && slow > AttackWait.MaxSeconds && slow <= AttackWait.MaxLimitSeconds,
+            "the wait is more than 1.5 s on " + NetProfile.All.Last().Name + " (" + slow.ToString("0.00") + " s), at most " + AttackWait.MaxLimitSeconds + " s");
+        r.Stop();
+    }
+
     static void Wiring()
     {
         string dir = FindRoot();
@@ -131,6 +185,7 @@ static class AttackwaitTest
         Check(m.Contains("static bool AttackWaitPrefix") && m.Contains("GameBridge.AttackWaitHolds"), "wiring: the patch calls the bridge and never throws into the game");
         Check(g.Contains("FeatureSwitches.On(FeatureSwitches.AttackWait)") && g.Contains("FeatureSwitches.On(FeatureSwitches.AttackHost)") && g.Contains("AtkRole != \"client\""), "wiring: the hold needs both switches and a joined copy");
         Check(g.Contains("DecideStore.Ready(Attackroll.Domain") && !g.Contains("DecideStore.Ask("), "wiring: the hold only peeks (Ready); the attack roll alone takes the result");
+        Check(g.Contains("_atkWait.Limit = b.Session.LagAllowance(AttackWait.MaxSeconds"), "wiring: the wait is scaled with the link each frame");
         Check(g.Contains("IsActed") && g.Contains("m_IsAnimationActHandled"), "wiring: only a swing whose animation has acted and not yet been handled is held");
         Check(a.Contains("DecideStore.Ask(Attackroll.Domain, subject, false, 0,"), "wiring: the attack roll itself still never holds");
     }
