@@ -485,6 +485,7 @@ namespace KingmakerCoop
             StashDigestKeys(d);
             PartsDigestKeys(d);   // areapart: the part this copy's lights are for (not a story key)
             InfluenceDigestKeys(d);   // info.companions.influence: report only (#548)
+            RomanceDigestKeys(d);   // info.story.romance: report only (risk #26)
             ItemstateDigestKeys(d);   // items.state: charges, identified, non-removable per item (not a story key)
             CastcheckDigestKeys(d);   // info.party.<who>.res/slots/known: report only (thread "castcheck", #89)
             CombatcheckDigestKeys(d);   // info.areas, info.party.<who>.bufft/buffc/stealth: report only (thread "combatcheck", #368, #324, #216)
@@ -3097,6 +3098,7 @@ namespace KingmakerCoop
             { string journal = BotJournal(w); if (journal != null) return journal; }   // #547
             { string entities = BotEntities(w, session); if (entities != null) return entities; }   // entity table, step S1
             { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
+            { string romance = BotRomance(w); if (romance != null) return romance; }   // risk #26
             { string botstory = BotStory(w); if (botstory != null) return botstory; }   // part "botstory": align-print, flags-print
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
