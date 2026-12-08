@@ -27,7 +27,7 @@ only). E2 stays open: it needs a per-deal ack from the host.
 
 Third batch (same PR, host decides, older builds keep the old behaviour): E2 (`vendor.done` ends a trader's hold at
 the next copy of the host's belongings, `NedgeTest`), A3 (the world-map pause key sends `want=stop/go`; `MaptravelTest`),
-A4, A5, A6/E6 (`src/Firstclaim.cs`: a second player's use of the same object within 2 s, a different party pick within
+A4, A5, A6/E6 (`src/Firstclaim.cs`: a second player's use of the same object within 2 s, by request or by a walk-up order's arrival on the host, a different party pick within
 10 s or a different exit within 8 s is refused with a line naming the first; `FirstclaimTest`). Whole suite 6834 ok,
 0 failed; build-mcs and coretypes ok. The game parts have not run. Scenario for a table of 3 (needs PR 683):
 `n-two-buyers` (in the project files, not committed until 683 is in).

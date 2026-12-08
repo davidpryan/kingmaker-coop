@@ -2531,9 +2531,12 @@ namespace KingmakerCoop
             try { if (Main.Bridge != null) Main.Bridge.ClickhostLeave(); } catch (Exception ex) { Main.Bridge.Log("Click hook (end) failed: " + ex); }
         }
 
-        static void ClickhostArrivalPrefix(Kingmaker.UnitLogic.Commands.UnitInteractWithObject __instance)
+        static bool ClickhostArrivalPrefix(Kingmaker.UnitLogic.Commands.UnitInteractWithObject __instance)
         {
             try { if (Main.Bridge != null) Main.Bridge.ClickhostArrivalEnter(__instance.Executor); } catch (Exception) { }
+            try { if (Main.Bridge != null && !Main.Bridge.RecentuseArrival(__instance.Executor, __instance.Interaction)) return false; }   // n-edge A4: walk-up uses too
+            catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Walk-up hook (recent use) failed: " + ex.Message); }
+            return true;
         }
 
         static void ClickhostArrivalPostfix()
