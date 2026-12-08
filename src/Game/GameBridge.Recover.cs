@@ -288,6 +288,15 @@ namespace KingmakerCoop
                     Session.SyncLightInfo light = session.SyncLight;
                     return "ok: " + (light.Level == 1 ? "green" : light.Level == 2 ? "yellow" : light.Level == 3 ? "red" : "off") + " - " + light.Text;
                 }
+                case "sync-panel":   // the player list under the sync light: its rows in words; an optional word (a row's text) must be part of it
+                {
+                    if (!FeatureSwitches.On(FeatureSwitches.SyncPanel)) return "fail: the syncpanel switch is off";
+                    string text = session.SyncPanelText();
+                    if (text == "") return "fail: the panel is empty (not in a session)";
+                    string want = w.Length > 1 ? string.Join(" ", w.Skip(1).ToArray()) : "";
+                    if (want != "" && text.IndexOf(want, StringComparison.OrdinalIgnoreCase) < 0) return "fail: the panel says '" + text + "', expected it to contain '" + want + "'";
+                    return "ok: " + session.SyncRows().Count + " rows: " + text;
+                }
                 case "recover-report":
                 {
                     string path = session.WriteDiffReportNow("asked by the test bot");
