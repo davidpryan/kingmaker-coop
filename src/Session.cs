@@ -2538,9 +2538,11 @@ namespace KingmakerCoop
                 else if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers) ReplaceDoubleCopyWhenFull(conn);
                 if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
                 {
-                    string full = "The session is full (" + MaxPlayers + " players besides the host; co-op is made for " + (MaxPlayers + 1) + " in all)";
+                    string full = "The session is full (" + MaxPlayers + " players besides the host; co-op is made for " + (MaxPlayers + 1) + " in all): press Join again once someone has left";
                     NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = full }));
                     RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + full);
+                    // Weak-spot sweep (playtester UX 7): the other refusals reach the host's window; this one was a log line only.
+                    Notices.Add("join", Clean(m.Text) + " tried to join, but the session is full (" + (MaxPlayers + 1) + " players in all)", _now);
                     return;
                 }
                 _strangers.Remove(conn);
