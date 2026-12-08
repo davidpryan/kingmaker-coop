@@ -28,7 +28,7 @@ namespace KingmakerCoop
     //   spawn <blueprint name|guid|enemy|vendor> [near <member>] [dist <m>] [enemy|neutral|asis] [hp <n>]     (host)
     //       enemy  = BlueprintRoot.Cheats.Enemy (the game's own test enemy), side "enemy" unless another is given
     //       vendor = the first unit blueprint (by name) that carries AddVendorItems with a loot table, side "neutral"
-    //       hp <n> = the host lowers the new unit to n hit points (clients get it through the usual copy)
+    //       hp <n> = the host sets the new unit to n hit points: lowers them, or raises its base hit points when the blueprint has fewer (clients get it through the usual copy)
     //   find-unit-bp <name part> [vendor]     up to 15 "name guid faction" entries; vendor: only vendor blueprints
     //   spawn-stock                           the goods of the unit last spawned, on this copy (fingerprint as vendor-stock)
     //   spawn-check                           where the unit last spawned is on this copy and on the others (#179): "state
@@ -110,6 +110,9 @@ namespace KingmakerCoop
             catch (Exception ex) { return "fail: the game could not make " + bp.name + ": " + ex.Message; }
             if (made == null) return "fail: the game made no unit for " + bp.name;
             if (hp > 0 && made.MaxHP > hp) made.Damage = made.MaxHP - hp;
+            // A tougher target than the blueprint's (sr-wait: the party's own swings killed the enemy before the second
+            // cast): raise the base hit points. Only the host's unit counts; deaths and damage are the host's.
+            else if (hp > 0 && made.MaxHP < hp) made.Descriptor.Stats.HitPoints.BaseValue += hp - made.MaxHP;
             _botspawnPrevId = _botspawnLastId; _botspawnLastId = made.UniqueId; _botspawnMade++;
             BotspawnWatch(made, made.UniqueId);
             BotcleanupSpawned(made);   // #427: "cleanup" kills it if still alive

@@ -10,20 +10,27 @@
 # Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
 H backup-save beforebuild
 wait 15
+H fixture-set day 500
+wait 10
+# the day jump comes BEFORE the kingdom exists: with a kingdom the game runs every elapsed day through its daily update and a bare kingdom falls (PC runs 2026-12-08); the kingdom day is then set outright
 retry 60 H kingdom-found
 wait 30
 expect-instep 90
 H kingdom-setup
 wait 20
 H fixture-set chapter 3
-H fixture-set day 500
 wait 10
-H fixture-set kingdom-sync-day
+H fixture-set kingdom-day 500
 H fixture-set objective 01_GetToVarnhold complete
 H fixture-set objective 02_LookAtVarnhold give
 H goto-area VarnholdVarnhold_Enter
 wait 5
 retry 120 C expect-with-host
+wait 8
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+# an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 expect-instep 90
 H fixture-state
 H fixture-check chapter 3 area VarnholdVanished kingdom yes quest VarnholdVanished started objective 02_LookAtVarnhold started dlc none

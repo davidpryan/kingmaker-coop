@@ -3010,6 +3010,8 @@ namespace KingmakerCoop
             { string bottiming = BotTimingAction(w, session); if (bottiming != null) return bottiming; }   // risk rows "timing": kill-pool
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
+            { string spawnpick = SpawnpickBotAction(w, session); if (spawnpick != null) return spawnpick; }   // scene scan row 3
+            { string climb = ClimbBotAction(w, session); if (climb != null) return climb; }   // scene scan row 2 ("listteleport")
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
             { string botchecks = BotChecksAction(w, session); if (botchecks != null) return botchecks; }   // autocheck-kill, spot-hidden, spot-count, sees (src/Game/GameBridge.BotChecks.cs)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
@@ -3361,7 +3363,15 @@ namespace KingmakerCoop
                 var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
                 if (rules == null) return "fail: not on the world map";
                 var state = Kingmaker.Globalmap.GlobalMapRules.State;
-                var data = state.Locations.Values.FirstOrDefault(l => l != null && l.Blueprint != null && l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0);
+                Kingmaker.Globalmap.State.LocationData data = null;
+                if (w[1] == "any")
+                {
+                    // thread "catch up after time skips": the first location not revealed yet that has a map object (scenario map-catchup)
+                    foreach (Kingmaker.Globalmap.GlobalMapLocation l in rules.AllLocations)
+                        if (l != null && l.Blueprint != null && l.Data != null && !l.Data.IsRevealed && (int)l.Blueprint.Type != 4) { data = l.Data; break; }   // type 4: RevealLocation does nothing for it (IL)
+                    if (data == null) return "skip: every location with a map object is revealed already";
+                }
+                else data = state.Locations.Values.FirstOrDefault(l => l != null && l.Blueprint != null && l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0);
                 if (data == null) return "fail: no location named like '" + w[1] + "' (" + string.Join(", ", state.Locations.Keys.Where(new Func<Kingmaker.Globalmap.Blueprints.BlueprintLocation, bool>(CtLocationNotNull)).Select(new Func<Kingmaker.Globalmap.Blueprints.BlueprintLocation, string>(CtLocationBpName)).Take(15).ToArray()) + ")";
                 var target = rules.GetLocationObject(data.Blueprint);
                 if (target == null) return "fail: no map object for " + data.Blueprint.name;

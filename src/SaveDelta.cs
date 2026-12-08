@@ -13,6 +13,8 @@ namespace KingmakerCoop
         public string Name;
         public uint Crc;
         public long Compressed, Size, Offset;
+        /// <summary>Compression method from the central directory (0 stored, 8 deflate).</summary>
+        public int Method;
     }
 
     /// <summary>
@@ -108,6 +110,7 @@ namespace KingmakerCoop
                 if (p + 46 + nameLen + extraLen + commentLen > dir.Length) return null;
                 var e = new ZipEntryInfo
                 {
+                    Method = U16(dir, p + 10),
                     Crc = U32(dir, p + 16),
                     Compressed = U32(dir, p + 20),
                     Size = U32(dir, p + 24),
@@ -247,8 +250,13 @@ namespace KingmakerCoop
         /// <summary>The first bytes of a payload (true) or of anything else, a save among them (false).</summary>
         public static bool IsParts(byte[] head)
         {
-            if (head == null || head.Length < Magic.Length) return false;
-            for (int i = 0; i < Magic.Length; i++) if (head[i] != Magic[i]) return false;
+            return StartsWith(head, Magic) || StartsWith(head, Savepack.Magic);   // savepack: a packed payload is parts too
+        }
+
+        internal static bool StartsWith(byte[] head, byte[] magic)
+        {
+            if (head == null || head.Length < magic.Length) return false;
+            for (int i = 0; i < magic.Length; i++) if (head[i] != magic[i]) return false;
             return true;
         }
 
@@ -286,7 +294,7 @@ namespace KingmakerCoop
             public long CopiedBytes, LiteralBytes, PayloadBytes, FileBytes;
         }
 
-        static Dictionary<string, ZipEntryInfo> ByName(List<ZipEntryInfo> dir)
+        internal static Dictionary<string, ZipEntryInfo> ByName(List<ZipEntryInfo> dir)
         {
             var map = new Dictionary<string, ZipEntryInfo>(StringComparer.Ordinal);
             var twice = new HashSet<string>(StringComparer.Ordinal);
@@ -392,6 +400,7 @@ namespace KingmakerCoop
         public static byte[] Rebuild(byte[] payload, byte[] baseFile, byte[] baseFileSha, long maxBytes, out string why, out byte[] fullSha)
         {
             why = null; fullSha = null;
+            if (StartsWith(payload, Savepack.Magic)) return Savepack.Rebuild(payload, baseFile, baseFileSha, maxBytes, Savepack.Codec, out why, out fullSha);   // savepack
             try
             {
                 if (!IsParts(payload)) { why = "not a parts payload"; return null; }
