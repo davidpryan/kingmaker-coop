@@ -1,0 +1,54 @@
+# Scenario: kingdom-advisor-quit - an advisor who leaves for good (risk entry 2, B). A quit cannot be repaired by a
+#   state check of plain values, so a one-sided quit would stay. The throne-room discussion that makes an advisor quit
+#   (a rank-up answer the advisor dislikes, three times) is a dialogue and the host's; the game removes the advisor
+#   with KingdomState.ForceRemoveLeader, which `kingdom-quit` calls. The host busies an advisor on an event, makes
+#   that advisor quit, passes days, and both copies must show the same seats, stats and events afterwards (the joined
+#   copy must not bring the advisor back, nor keep a half-taken event). The hidden displeasure counter is not a named
+#   field in the game's kingdom types (2.1.7b): it is not read; the dialogue itself is for the dialogue scenarios.
+# features: kingdomhold, hostwindows, kingdom
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup` (as kingdom-day.txt does; a kingdom that already exists makes kingdom-found
+#   answer, and the scenario goes on with it). IT CHANGES THE STORY STATE FOR GOOD: test copies only, after a backup
+#   save; the "always" lines go back with `H backup-load kingdomadvisorquit`. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the kingdom setup's limit, not a sync bug.
+#   New bot words (src/Game/GameBridge.BotKingdomRisk.cs): kingdom-stats (a one-word report, for expect-same stats /
+#   unrest / bp / day / seats / events / finished), kingdom-days <n>, kingdom-roll, kingdom-stat, kingdom-unrest.
+# Passing: every step PASS or SKIP; expect-same seats (the advisor is gone on both copies) and stats agree, the
+#   client's kingdom-loads at most 1, no advisor comes back on the client by itself.
+H backup-save kingdomadvisorquit
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-stats
+C kingdom-stats
+expect-same seats
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-event start any
+wait 2
+H kingdom-assign
+wait 2
+H kingdom-quit
+wait 3
+H kingdom-stats
+H kingdom-day 2
+wait 5
+H kingdom-stats
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-stats
+C kingdom-stats
+expect-same seats
+expect-same stats
+expect-same events
+C kingdom-poke advisor
+always H backup-load kingdomadvisorquit
+always wait 45

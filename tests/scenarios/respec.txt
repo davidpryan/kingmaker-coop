@@ -1,0 +1,20 @@
+# Scenario: respec (wiki F: the "character retrain" option rebuilds a whole character in the level-up dialog) - the respec is a
+#   level-up with no level change. Levelcheck's hook (BeforeLevelUpWindow) lets every mode but LevelUp through, so a respec window
+#   is not checked for ownership.
+# shortcuts: respec-check (Botchange): asks the hook directly for CharBuildMode.Respec and prints what the level-up check says
+#   for the same character. No window is drawn and nothing changes.
+# features: levelcheck
+# Needs: any save, a party member given to player 2, both bots running, the joined copy welcomed.
+# Passing: every step PASS. The joined copy's respec of the host's character is REFUSED ("belongs to ..."), of its own character
+#   OPENS. (Before this check a respec was let through for every character: the gap found by the first version.)
+H pick mine 0|any
+H pick theirs 1|any
+H assign {theirs} C
+wait 2
+retry 30 C respec-check {mine} refused
+C respec-check {theirs} open
+H level-print {theirs}
+C level-print {theirs}
+expect-same level 3
+expect-instep 30
+always H assign {theirs} {theirs.owner}

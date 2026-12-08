@@ -1,0 +1,33 @@
+# Scenario: time-weather-leg - risk list section 5 (weather and the clock): the host travels a leg on the world map after the
+#   weather is moved a step, and both copies compare weather, day and meal buffs on arrival. NOTES line 296 flags "weather written
+#   on the joined copy eases cleanly" as guessed, not seen: this puts a world-map leg (hours of clock) across a change.
+# features: weather, clock, maptravel
+# Shortcuts: "map-ready road", "map-go far", "map-state arrived" (see ch2-map-travel), "weather-set next" (see weather), "rest-state".
+# Needs: the early save is enough (both copies joined; a road on the world map).
+# Not part of "all": the party travels and the host's clock moves by the journey.
+# Never run in the game (written 2026-12-07). The weather on the world map may be capped differently from an area's: a "skip:" from
+#   weather-set is fine, the arrival check still runs.
+# Passing: every step PASS or SKIP; "expect-same weather" and "day" PASS on arrival (the client's weather is the host's within 3 s).
+retry 300 H map-ready road
+retry 120 C expect-with-host
+expect-instep 120
+H weather-set next
+wait 3
+C weather expect-host
+H rest-state
+C rest-state
+expect-same weather
+H map-go far
+wait 3
+H map-state
+C map-note expect host travelling yes
+retry 300 H map-state arrived
+retry 20 C map-note expect host travelling no
+expect-instep 120
+wait 5
+H rest-state
+C rest-state
+expect-same weather
+expect-same day
+expect-same meals
+always H weather-set 0

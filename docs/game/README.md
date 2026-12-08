@@ -88,6 +88,10 @@ Where to go next:
   reflection and feeding the host's answers keeps both at the same cue; "Continue" is an answer
   (`DialogRoot.ContinueAnswer`). [run 2026-11-27]
 - Cutscenes: `CutscenePlayerData.Start(bool) / set_IsFinished / Stop()` are hooked to watch them. [IL]
+- Cutscene steps: tracks run commands one at a time through the private `TrackData.StartNextCommand()`; gates open
+  with `GateData.Activate()` and keep one track with `StopExtraTracksOnStart()` (FirstTrack/RandomTrack). Random per
+  copy: `CommandDelay` waits, `CommandUnitPlayCutsceneAnimation` loop times, the RandomTrack pick. "scenestep" hooks
+  these three (details at the top of `src/Game/GameBridge.Scenestep.cs`). [IL, compiler; not run]
 - Scripted actions (`ActionList.Run`) run on every copy whose trigger fires; the mod does not skip lists as a whole.
   Script-made units (`Spawn`, `Summon`, `RecruitInactive`, ...) get random ids per copy (#389, `scriptunits`); script
   area changes (`TeleportParty`, `EnterKingdomArea`, dungeon actions) call `Game.LoadArea` on whichever copy runs
@@ -162,6 +166,10 @@ Where to go next:
   stand-in on a copy without the DLC. [IL]
 - Map objects (locks, traps, hidden caches, skill-check objects) are reached through `InteractionComponent.Interact`;
   a joined copy skips the ones that would roll and takes the host's state (`GameBridge.Local.cs` line 48 onward). [IL]
+- A click uses a Direct map object at once (`ClickMapObjectHandler.TryInteract` -> `Interact(user)`, no order); an
+  Approach one becomes a relayed `UnitInteractWithObject` order. The object's story triggers listen on
+  `IInteractionHandler` (Generic/Device/DoorInteractionView triggers). With "clickhost" a joined player's Direct click
+  that does not roll is run by the host (loot containers: window here, triggers on the host). [IL] (`src/Clickhost.cs`)
 
 ## Kingdom
 

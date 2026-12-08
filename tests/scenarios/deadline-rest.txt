@@ -1,0 +1,40 @@
+# Scenario: deadline-rest - risk list section 4: a quest objective's deadline passes during a long rest, so the host's camp clock,
+#   not a bot shortcut, is what fails it. The joined copy runs no deadline of its own (switch "questclock") and must get the host's
+#   result by the state check. This is the "long rest across the deadline" variant that quest-deadline's header asks for.
+# features: questclock
+# Shortcuts: "objective-start any" and "objective-deadline <seconds>" (see quest-deadline), "camp-go 8" (8 hours = 28800 s), "rest-state".
+# Needs: any save in the normal mode, an area where camping is allowed. Needs a "backup-save" first: IT FAILS A QUEST OBJECTIVE FOR
+#   GOOD on the host (in the worst case a game over): test copies only; the "always" line goes back to the backup.
+# Not part of "all".
+# Never run in the game (written 2026-12-07). "objective-start any" is GUESSED until a real build (see quest-deadline); where it
+#   answers SKIP the rest of this scenario is skipped and nothing was changed.
+# Passing: every step PASS or SKIP. "C quest-clock expect-fails 0" passes after the night (no deadline failed on the joined copy by
+#   itself); the host's quest-clock shows the fail; "expect-instep" passes after it; "expect-same day".
+H backup-save deadlinerest
+wait 15
+H feature questclock on
+C feature questclock on
+retry 300 H camp-area
+retry 120 C expect-with-host
+expect-instep 120
+H unpause
+H objective-start any
+expect-instep 90
+H objective-deadline 7200
+C objective-deadline 7200
+H quest-clock
+H camp-start
+retry 60 H camp-go 8
+wait 3
+retry 300 H camp-jobs over
+always H camp-end
+retry 120 C camp-note expect host camping no
+expect-instep 120
+H quest-clock
+C quest-clock expect-fails 0
+H rest-state
+C rest-state
+expect-same day
+always H feature questclock off
+always C feature questclock off
+always H backup-load deadlinerest

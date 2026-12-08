@@ -64,6 +64,7 @@ namespace KingmakerCoop
         static readonly int TsInspect = TickSample.Register("inspect");
         static readonly int TsSavebuff = TickSample.Register("savebuff");
         static readonly int TsHealthtrigDrain = TickSample.Register("healthtrigdrain");
+        static readonly int TsZone = TickSample.Register("zone");
         static readonly int TsArealist = TickSample.Register("arealist");
         static readonly int TsProne = TickSample.Register("prone");
         static readonly int TsMirror = TickSample.Register("mirror");

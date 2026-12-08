@@ -26,6 +26,11 @@ H unpause
 H ability-use {hosts} HoldPerson at spawned
 wait 4
 retry 20 H ability-buffs spawned HoldPerson expect on
+# Run E/F: Hold Person landed but the joined copy never logged a per-round save: nobody fought (the held kobold does not, the
+#   party does not start), so no combat round came and the condition's round save never ran. The host's character attacks the
+#   held kobold (the bot's "attack": UnitAttack at the nearest living enemy, as spawn-fight does for the joined copy), which
+#   starts the fight; "H unpause" lets its rounds run.
+H attack {hosts}
 H unpause
 wait 8
 retry 30 C log-seen a per-round saving throw
@@ -33,4 +38,5 @@ C roundsave-state
 H roundsave-state
 expect-instep 30
 always H ability-add {hosts} HoldPerson off
+always H clear-enemies 40
 always H cleanup

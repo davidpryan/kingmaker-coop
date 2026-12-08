@@ -26,6 +26,7 @@ namespace KingmakerCoop
     public partial class GameBridge
     {
         bool _ownsaveSaidSave, _ownsaveSaidArea;
+        int _ownsaveSkipped;   // autosaves skipped on this copy (bot: autosave-skipped)
 
         bool OwnsaveJoined
         {
@@ -37,6 +38,7 @@ namespace KingmakerCoop
         {
             if (saveInfo == null) return true;
             if (!AutosaveSkip.SkipsSave(FeatureSwitches.On(FeatureSwitches.SkipAutosave), OwnsaveJoined, _saving, (int)saveInfo.Type)) return true;
+            _ownsaveSkipped++;
             if (!_ownsaveSaidSave)
             {
                 _ownsaveSaidSave = true;
@@ -50,6 +52,7 @@ namespace KingmakerCoop
         {
             int mode = AutosaveSkip.AreaMode(FeatureSwitches.On(FeatureSwitches.SkipAutosave), OwnsaveJoined, (int)autoSaveMode);
             if (mode == (int)autoSaveMode) return;
+            _ownsaveSkipped++;
             if (!_ownsaveSaidArea)
             {
                 _ownsaveSaidArea = true;
