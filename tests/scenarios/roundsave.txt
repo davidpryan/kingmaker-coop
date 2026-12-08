@@ -15,7 +15,7 @@ H pick hosts 2|1|any owned H
 H protect all
 H unpause
 wait 2
-H spawn enemy near {hosts} dist 12
+H spawn enemy near {hosts} dist 24
 wait 3
 H unpause
 wait 1
@@ -26,6 +26,10 @@ H unpause
 H ability-use {hosts} HoldPerson at spawned
 wait 4
 retry 20 H ability-buffs spawned HoldPerson expect on
+# Run G (Windows): the fight started, Hold Person landed, and the joined copy logged no round save; the party of six killed
+#   the held kobold before a round passed (roundsave-state: 0 skipped). The target now stands 24 m away (Hold Person reaches
+#   far) so the party has to walk to it, which takes longer than a round. If the line is still missing, the new
+#   'roundsave-state' line says whether the hook was asked at all and why the save was kept here.
 # Run E/F: Hold Person landed but the joined copy never logged a per-round save: nobody fought (the held kobold does not, the
 #   party does not start), so no combat round came and the condition's round save never ran. The host's character attacks the
 #   held kobold (the bot's "attack": UnitAttack at the nearest living enemy, as spawn-fight does for the joined copy), which
