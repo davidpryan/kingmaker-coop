@@ -1,0 +1,49 @@
+# Scenario: auto-check-death (risk rows "Addendum 15 Shrewish Gulch companion-death check" and "Addendum middle item
+#   15 (Shrewish Gulch escape check)") - an automatic skill check outside a conversation whose failure kills a unit
+#   has the same result, and the same death, on both copies.
+#   The wiki's "Shrewish Gulch" check (Lore (Nature)/Mobility/Stealth 35, "failing costs a companion's life") was not
+#   found in 2.1.7b: no area, event or location of that name (nor "Shallow Gulch") in the blueprint names, and none of
+#   the automatic checks in the area data (RollPartySkillCheck 5, RollSkillCheck 1) kills or damages in a branch. So
+#   this builds the same shape on any save: "autocheck-kill" runs a RollPartySkillCheck (the game's own action, as an
+#   area script runs it) whose OnFailure is the game's Kill action on the bot's summon.
+# features: scriptrolls, summonowner
+# Needs: any save, party of one or more, normal mode, out of combat, both bots running. "scriptrolls" is on by default;
+#   the scenario does not change it. The joined copy waits for the host's result ("autocheck-ready") before it runs
+#   the check: an area script cannot wait like that, so this shows the host's result is used and the death agrees,
+#   not what happens when the joined copy runs a script before the host's result is there (it rolls its own and
+#   logs "this copy rolled its own"; see docs/progress/2026-12-08-uncovered-checks.md).
+#   Never run in the game (written 2026-12-08).
+# Passing: every step PASS. First check DC 35 Mobility (fails for most parties): both copies answer the same
+#   "failed|passed; summon dead|alive" (expect-same ok: 4), the joined copy's answer ends "all 1 from the host", and
+#   summon-lists agree afterwards. Then the same with DC 0 (passes) on a new summon: both "passed; summon alive".
+H pick caster 0|any
+wait 2
+H protect all
+H unpause
+H summon-make {caster} enemy
+wait 3
+H unpause
+wait 2
+retry 20 C summon-check {caster}
+H autocheck-kill SkillMobility 35 {caster}
+retry 10 C autocheck-ready SkillMobility 35
+C autocheck-kill SkillMobility 35 {caster}
+expect-same ok: 4
+wait 5
+H summon-lists {caster}
+C summon-lists {caster}
+expect-same lists
+H cleanup
+wait 3
+H summon-make {caster} enemy
+wait 3
+H unpause
+wait 2
+retry 20 C summon-check {caster}
+H autocheck-kill SkillMobility 0 {caster}
+retry 10 C autocheck-ready SkillMobility 0
+C autocheck-kill SkillMobility 0 {caster}
+expect-same ok: 4
+C script-rolls
+expect-instep 30
+always H cleanup

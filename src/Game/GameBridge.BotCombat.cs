@@ -194,9 +194,10 @@ namespace KingmakerCoop
         /// <summary>A party member, or with "spawned" the unit the bot last spawned on this copy (run B, savebuff).</summary>
         UnitEntityData BotUnitOrSpawned(string which)
         {
-            if (which != "spawned") return BotUnit(which);
-            if (_botspawnLastId == "") return null;
-            UnitEntityData u = FindUnit(_botspawnLastId);
+            if (which != "spawned" && which != "spawned-prev") return BotUnit(which);
+            string id = which == "spawned" ? _botspawnLastId : _botspawnPrevId;
+            if (id == "") return null;
+            UnitEntityData u = FindUnit(id);
             return u != null && u.IsInGame ? u : null;
         }
 

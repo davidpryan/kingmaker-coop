@@ -309,6 +309,14 @@ namespace KingmakerCoop
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
+        static void InstallDlgactorHooks(HarmonyInstance harmony)
+        {
+            // Risk walkthrough-middle 7 (switch "dlgactor"), checked in 2.1.7b: public UnitEntityData CharacterSelection.SelectUnit(
+            // BlueprintAnswer answer, UnitEntityData manualSelection, bool forceManual). The host notes a Random answer's draw; a
+            // joined copy playing the host's answer returns the host's unit.
+            Hook(harmony, "random speakers of conversation answers (each copy would pick its own)", typeof(Kingmaker.DialogSystem.CharacterSelection), "SelectUnit", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData), typeof(bool) }, "DlgactorSelectPrefix", false, "DlgactorSelectPostfix");
+        }
+
         static void InstallZonesyncHooks(HarmonyInstance harmony)
         {
             // Switch "zonehost" (src/Zonesync.cs), checked in the 2.1.7b IL: private void ScriptZone.AddUnit(UnitEntityData unit)
@@ -317,6 +325,10 @@ namespace KingmakerCoop
             Type zone = typeof(Kingmaker.View.MapObjects.SriptZones.ScriptZone);
             Hook(harmony, "script zone entered (each copy will decide from its own positions)", zone, "AddUnit", new[] { typeof(UnitEntityData) }, "ZoneAddPrefix");
             Hook(harmony, "script zone left (each copy will decide from its own positions)", zone, "RemoveUnit", new[] { typeof(UnitEntityData) }, "ZoneRemovePrefix");
+            // Review 2026-12-08: the zone's own TriggerConditions are checked once, on the host, and the joined copy runs the
+            // actions by the host's verdict (private void OnUnitEnter/OnUnitExit(UnitEntityData), 2.1.7b IL).
+            Hook(harmony, "script zone actions (each copy will check the zone's conditions against its own state)", zone, "OnUnitEnter", new[] { typeof(UnitEntityData) }, "ZoneEnterActionsPrefix");
+            Hook(harmony, "script zone actions (each copy will check the zone's conditions against its own state)", zone, "OnUnitExit", new[] { typeof(UnitEntityData) }, "ZoneExitActionsPrefix");
         }
 
         static void InstallHealthtrigHooks(HarmonyInstance harmony)
@@ -343,6 +355,7 @@ namespace KingmakerCoop
         /// </summary>
         static void InstallAreadecideHooks(HarmonyInstance harmony)
         {
+            Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
         }
 
@@ -461,6 +474,16 @@ namespace KingmakerCoop
             Hook(harmony, "scripted random branches (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction), "RunAction", new Type[0], "ScriptRandomPrefix");
             Hook(harmony, "area scripts with random picks (a joined copy would run them before the host's picks come)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ActivateTrigger), "OnFactActivate", new Type[0], "TriggerHoldPrefix");
             Hook(harmony, "random party member in scripts (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit), "GetValue", new Type[0], "ScriptPartyUnitPrefix", false, "ScriptPartyUnitPostfix");
+        }
+
+        /// <summary>
+        /// Scripted rolls inside an area effect's round (src/Arearound.cs; switch "scriptrolls"), checked in 2.1.7b: the
+        /// public BlueprintAbilityAreaEffect.HandleRound(MechanicsContext context, AreaEffectEntityData areaEffect), called
+        /// once per area and round. The round is counted with the switch off too (both copies keep the same count).
+        /// </summary>
+        static void InstallArearoundHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "area effect rounds (a random pick inside one would be paired with the wrong round)", typeof(Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect), "HandleRound", new[] { typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext), typeof(AreaEffectEntityData) }, "ArearoundRoundPrefix", false, "ArearoundRoundPostfix");
         }
 
         /// <summary>
@@ -852,10 +875,12 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
+            Safely("InstallArearoundHooks", () => InstallArearoundHooks(harmony));   // scripted rolls in area rounds (src/Arearound.cs)
             Safely("InstallScenestepHooks", () => InstallScenestepHooks(harmony));   // part "scenestep"
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
             Safely("InstallClickhostHooks", () => InstallClickhostHooks(harmony));   // thread "clickhost" (game-data scan row 3)
@@ -2998,6 +3023,17 @@ namespace KingmakerCoop
             try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
         }
 
+        // Switch "dlgactor". Real parameter names: answer, manualSelection, forceManual. False returns the host's unit; any failure lets the game draw.
+        static bool DlgactorSelectPrefix(Kingmaker.DialogSystem.CharacterSelection __instance, Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, ref UnitEntityData __result)
+        {
+            try { return GameBridge.DlgactorBefore(__instance, answer, ref __result); } catch (Exception) { return true; }
+        }
+
+        static void DlgactorSelectPostfix(Kingmaker.DialogSystem.CharacterSelection __instance, UnitEntityData __result)
+        {
+            try { GameBridge.DlgactorAfter(__instance, __result); } catch (Exception) { }
+        }
+
         // Switch "zonehost". Real parameter name on both: unit. False skips a joined copy's own enter or exit.
         static bool ZoneAddPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
         {
@@ -3009,9 +3045,29 @@ namespace KingmakerCoop
             try { return GameBridge.ZoneBefore(__instance, unit, false); } catch (Exception) { return true; }
         }
 
+        static bool ZoneEnterActionsPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData triggeringUnit)   // the original's own parameter name (Harmony binds by name)
+        {
+            try { return GameBridge.ZoneActionsBefore(__instance, triggeringUnit, true); } catch (Exception) { return true; }
+        }
+
+        static bool ZoneExitActionsPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData triggeringUnit)   // the original's own parameter name (Harmony binds by name)
+        {
+            try { return GameBridge.ZoneActionsBefore(__instance, triggeringUnit, false); } catch (Exception) { return true; }
+        }
+
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
             try { GameBridge.HealthtrigListRuns(__instance); } catch (Exception) { }
+        }
+
+        static void SrCheckPrefix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SrCheckBefore(__instance); } catch (Exception) { }
+        }
+
+        static void SrCheckPostfix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SrCheckAfter(__instance); } catch (Exception) { }
         }
 
         // Part "areahost" (#368). Real parameter name: TryOvercomeSpellResistance(UnitEntityData unit). Harmony 2 runs this
@@ -3194,6 +3250,19 @@ namespace KingmakerCoop
             bool ran = false;
             try { return Main.Bridge == null || Main.Bridge.ScriptRandomAction(__instance, out ran); }
             catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: scripted rolls: random branch failed: " + ex.Message); return !ran; }
+        }
+
+        // Scripted rolls in area rounds (src/Arearound.cs). Real parameter names: HandleRound(MechanicsContext context,
+        // AreaEffectEntityData areaEffect). The postfix pops what the prefix pushed; a round that threw leaves an entry the
+        // next push drops (another frame).
+        static void ArearoundRoundPrefix(AreaEffectEntityData areaEffect)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ArearoundRoundBegin(areaEffect); } catch (Exception) { }
+        }
+
+        static void ArearoundRoundPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ArearoundRoundEnd(); } catch (Exception) { }
         }
 
         static bool ScriptPartyUnitPrefix(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit __instance, ref UnitEntityData __result, out bool __state)
