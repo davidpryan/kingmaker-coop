@@ -1,0 +1,12 @@
+# Scenario: fuzz-levelup - random play (soak option "fuzz", docs/soak.md "Random play"): the host gives a random party
+#   member the experience for its next level; every copy must then show the same level and experience.
+# features: partyxp, levelcheck
+# Needs: run by the soak only, which fills in its picks ($any = any party member). Any save; the level-up window itself
+#   is not opened (a window would stall the soak).
+# Passing: every step PASS. Never run in the game (written 2026-12-08).
+H level-up $any xp
+wait 6
+H level-print $any
+C* level-print $any
+expect-same level 3
+expect-instep 45

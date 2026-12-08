@@ -84,6 +84,14 @@ namespace KingmakerCoop
         public double CheckEveryMinutes;
         /// <summary>"guard go-on": a guard trip is noted and flagged but does not end the soak (default: it ends it).</summary>
         public bool GuardStops = true;
+        /// <summary>"fuzz": random play beyond the safe menu: fights, conversations with whoever is near (random answers),
+        /// trips through an area exit and back, experience for a level, kingdom days (SoakMenu.FuzzDefaults). Each is a
+        /// short scenario file (tests/scenarios/fuzz-*.txt) given the generator's random picks. Off by default.</summary>
+        public bool Fuzz;
+        /// <summary>"fixtures a,b,c": the soak starts from the fixture save "Coop fixture a" (src/Fixture.cs) instead of a
+        /// "Coop soak" save, and the host loads the next one every FixtureEveryMinutes (default: the minutes shared out).</summary>
+        public List<string> Fixtures = new List<string>();
+        public double FixtureEveryMinutes;
 
         public const double MaxMinutes = 24 * 60;
         public static readonly SoakProfile[] DefaultProfiles = { new SoakProfile(0, 0, 0), new SoakProfile(80, 20, 1), new SoakProfile(150, 50, 5), new SoakProfile(300, 100, 10) };
@@ -137,6 +145,7 @@ namespace KingmakerCoop
                 double v;
                 if (k == "parts") { Parts = true; continue; }
                 if (k == "packets") { Packets = true; continue; }
+                if (k == "fuzz") { Fuzz = true; continue; }
                 if (k == "guard")
                 {
                     string g = i + 1 < w.Length ? w[++i].ToLowerInvariant() : "";
@@ -159,6 +168,13 @@ namespace KingmakerCoop
                     string bad = names.FirstOrDefault(n => !IsScenarioName(n));
                     if (names.Count == 0 || bad != null) { error = "cycle takes scenario names, comma separated with no spaces (e.g. soak-fight,soak-talk), not '" + (bad ?? val) + "'"; return false; }
                     Cycle = names; continue;
+                }
+                if (k == "fixtures" || k == "fixture")
+                {
+                    var tags = val.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
+                    string bad = tags.FirstOrDefault(n => !Fixture.TagOk(n));
+                    if (tags.Count == 0 || bad != null) { error = "fixtures takes fixture tags (letters, digits, '-'), comma separated with no spaces (e.g. irovetti-synth,nyrissa-synth), not '" + (bad ?? val) + "'"; return false; }
+                    Fixtures = tags; continue;
                 }
                 if (k == "profiles")
                 {
@@ -183,14 +199,18 @@ namespace KingmakerCoop
                     case "radius": if (v < 1 || v > 30) { error = "radius is 1 to 30 metres"; return false; } Radius = v; break;
                     case "cycle-every": if (v < 1) { error = "cycle-every is at least 1 minute"; return false; } CycleEveryMinutes = v; break;
                     case "check-every": if (v < 1 && v != 0) { error = "check-every is at least 1 minute (0 = off)"; return false; } CheckEveryMinutes = v; break;
+                    case "fixture-every": if (v < 5) { error = "fixture-every is at least 5 minutes"; return false; } FixtureEveryMinutes = v; break;
                     default: error = "unknown soak option '" + w[i - 1] + "' (" + OptionList + ")"; return false;
                 }
             }
             return true;
         }
 
-        static readonly string[] ValueOptions = { "seed", "lag-every", "profiles", "disconnect-every", "radius", "cycle", "cycle-every", "check-every" };
-        const string OptionList = "seed, lag-every, profiles, disconnect-every, radius, cycle, cycle-every, check-every, guard go-on|stop, parts, packets, <kind>=<weight>";
+        static readonly string[] ValueOptions = { "seed", "lag-every", "profiles", "disconnect-every", "radius", "cycle", "cycle-every", "check-every", "fixtures", "fixture", "fixture-every" };
+        const string OptionList = "seed, lag-every, profiles, disconnect-every, radius, cycle, cycle-every, check-every, fixtures, fixture-every, guard go-on|stop, parts, packets, fuzz, <kind>=<weight>";
+
+        /// <summary>Minutes on each fixture: fixture-every, or the soak's minutes shared out evenly (one fixture: all of them).</summary>
+        public double FixtureMinutes { get { return Fixtures.Count == 0 ? 0 : FixtureEveryMinutes > 0 ? FixtureEveryMinutes : Minutes / Fixtures.Count; } }
 
         /// <summary>A scenario file's name as "include" takes it: letters, digits, '-' and '_'.</summary>
         public static bool IsScenarioName(string n)
@@ -213,6 +233,8 @@ namespace KingmakerCoop
             if (Cycle.Count > 0) parts.Add("cycle=" + string.Join(",", Cycle.ToArray()) + " cycle-every=" + SoakProfile.Num(CycleEveryMinutes));
             if (CheckEveryMinutes > 0) parts.Add("check-every=" + SoakProfile.Num(CheckEveryMinutes));
             if (!GuardStops) parts.Add("guard=go-on");
+            if (Fuzz) parts.Add("fuzz");
+            if (Fixtures.Count > 0) parts.Add("fixtures=" + string.Join(",", Fixtures.ToArray()) + (Fixtures.Count > 1 ? " fixture-every=" + SoakProfile.Num(FixtureMinutes) : ""));
             foreach (var kv in Weights.OrderBy(k => k.Key, StringComparer.Ordinal)) parts.Add(kv.Key + "=" + SoakProfile.Num(kv.Value));
             return string.Join(" ", parts.ToArray());
         }
@@ -238,6 +260,17 @@ namespace KingmakerCoop
             new KeyValuePair<string, double>("rest", 2),
             new KeyValuePair<string, double>("rejoin", 1),
             new KeyValuePair<string, double>("parts", 0),
+            // "fuzz" only (0 otherwise): each runs a tests/scenarios/fuzz-<kind>.txt with the generator's picks
+            new KeyValuePair<string, double>("fight", 0),
+            new KeyValuePair<string, double>("talk", 0),
+            new KeyValuePair<string, double>("travel", 0),
+            new KeyValuePair<string, double>("levelup", 0),
+            new KeyValuePair<string, double>("kingdom", 0),
+        };
+        /// <summary>Weights of the random-play kinds with "fuzz" (each is a whole short scenario, so a few per hour each).</summary>
+        public static readonly Dictionary<string, double> FuzzDefaults = new Dictionary<string, double>(StringComparer.Ordinal)
+        {
+            { "fight", 3 }, { "talk", 3 }, { "travel", 2 }, { "levelup", 1 }, { "kingdom", 1 },
         };
         public static readonly List<string> Kinds = Defaults.Select(d => d.Key).ToList();
 
@@ -256,6 +289,7 @@ namespace KingmakerCoop
                 double w;
                 if (plan.Weights.TryGetValue(d.Key, out w)) return new KeyValuePair<string, double>(d.Key, w);
                 if (d.Key == "parts" && plan.Parts) return new KeyValuePair<string, double>(d.Key, 3);
+                if (plan.Fuzz && FuzzDefaults.TryGetValue(d.Key, out w)) return new KeyValuePair<string, double>(d.Key, w);
                 return d;
             }));
         }
@@ -292,8 +326,8 @@ namespace KingmakerCoop
         public readonly SoakPlan Plan;
         readonly SoakRandom _random;
         readonly SoakMenu _menu;
-        int _actions, _profile, _cycle;
-        double _nextLagAt, _nextDropAt, _nextCheckAt, _nextCycleAt;
+        int _actions, _profile, _cycle, _fixture;
+        double _nextLagAt, _nextDropAt, _nextCheckAt, _nextCycleAt, _nextFixtureAt;
         bool _cycleOut;   // the last lines handed out were a cycle scenario; the next call is after it ended
         public SoakProfile? CurrentProfile { get; private set; }
 
@@ -310,7 +344,15 @@ namespace KingmakerCoop
             _nextCheckAt = plan.CheckEveryMinutes > 0 ? plan.CheckEveryMinutes : double.MaxValue;
             // the first cycle early (half the interval, at most 3 minutes in), so a broken scenario shows in the first minutes
             _nextCycleAt = plan.Cycle.Count > 0 ? Math.Min(3, plan.CycleEveryMinutes / 2) : double.MaxValue;
+            // the first fixture is loaded before the soak starts (soak-load fixture); the next ones when their time comes
+            _nextFixtureAt = plan.Fixtures.Count > 1 ? plan.FixtureMinutes : double.MaxValue;
         }
+
+        /// <summary>The fixture the soak is on now (null without "fixtures").</summary>
+        public string CurrentFixture { get { return Plan.Fixtures.Count == 0 ? null : Plan.Fixtures[_fixture % Plan.Fixtures.Count]; } }
+
+        /// <summary>The scenario file a random-play kind runs ("fuzz-fight" for "fight"), or null for the other kinds.</summary>
+        public static string FuzzScenario(string kind) { return SoakMenu.FuzzDefaults.ContainsKey(kind ?? "") ? "fuzz-" + kind : null; }
 
         /// <summary>Lines run once before the random actions (after any lines run.txt has after the soak line).</summary>
         public static List<SoakLine> Preamble() { return Preamble(2); }
@@ -348,6 +390,20 @@ namespace KingmakerCoop
             if (byLetter == null || byLetter.Count == 0) byLetter = new List<IList<int>> { new List<int>() };
             bool table = byLetter.Count > 1;
             if (_cycleOut) { _cycleOut = false; _nextCycleAt = minute + Plan.CycleEveryMinutes; }   // counted from the end of the last one
+            if (minute >= _nextFixtureAt)
+            {
+                // the next fixture: the host loads it, every copy follows with the host's save, then the preamble again
+                // (start points for walks, a character for each joined copy)
+                _fixture++;
+                _nextFixtureAt = minute + Plan.FixtureMinutes;
+                string tag = CurrentFixture;
+                lines.Add(new SoakLine("H fixture-load " + tag, "fixture"));
+                lines.Add(new SoakLine("wait 45", "fixture"));
+                lines.Add(new SoakLine("retry 120 " + (table ? "C*" : "C") + " expect-with-host", "fixture"));
+                lines.Add(new SoakLine("expect-instep 90", "fixture"));
+                foreach (SoakLine l in Preamble(byLetter.Count + 1)) lines.Add(new SoakLine(l.Line, "fixture"));
+                return lines;
+            }
             if (minute >= _nextLagAt && Plan.Profiles.Count > 0)
             {
                 SoakProfile p = Plan.Profiles[_profile % Plan.Profiles.Count];
@@ -387,6 +443,13 @@ namespace KingmakerCoop
             Func<string, bool> allowed = k =>
                 (!k.EndsWith(".host") || hostUnits.Count > 0) && (!k.EndsWith(".client") || byLetter.Any(u => u.Count > 0)) || k.StartsWith("pause.");
             string kind = _menu.Pick(_random, allowed) ?? "check";
+            string fuzz = FuzzScenario(kind);
+            if (fuzz != null)
+            {
+                lines.Add(new SoakLine(IncludeWord + " " + fuzz + " " + FuzzArgs(kind, hostUnits, byLetter, table), "fuzz." + kind));
+                _actions++;
+                return lines;
+            }
             bool host = kind.EndsWith(".host");
             string side = "H";
             IList<int> units = hostUnits;
@@ -459,8 +522,110 @@ namespace KingmakerCoop
             return lines;
         }
 
+        /// <summary>
+        /// The picks a random-play scenario gets, as "name=value" words (SoakInclude puts each value where the file says
+        /// $name): who = the copy that acts (H, C or C1..C3) and unit = one of that copy's own party members; for the
+        /// rest see the files' headers. Every number comes from the soak's seeded generator, so a seed repeats them.
+        /// </summary>
+        string FuzzArgs(string kind, IList<int> hostUnits, IList<IList<int>> byLetter, bool table)
+        {
+            var sides = new List<KeyValuePair<string, IList<int>>>();
+            if (hostUnits.Count > 0) sides.Add(new KeyValuePair<string, IList<int>>("H", hostUnits));
+            for (int i = 0; i < byLetter.Count; i++) if (byLetter[i].Count > 0) sides.Add(new KeyValuePair<string, IList<int>>(Letter(table ? i + 1 : 0), byLetter[i]));
+            if (sides.Count == 0) sides.Add(new KeyValuePair<string, IList<int>>("H", new List<int> { 0 }));
+            var side = sides[_random.Next(sides.Count)];
+            int unit = side.Value[_random.Next(side.Value.Count)];
+            var all = hostUnits.Concat(byLetter.SelectMany(u => u)).Distinct().OrderBy(u => u).ToList();
+            int any = all.Count > 0 ? all[_random.Next(all.Count)] : 0;
+            string a = "who=" + side.Key + " unit=" + unit;
+            switch (kind)
+            {
+                case "fight": return a + " n=" + (2 + _random.Next(5)) + " near=" + any + " dist=" + (8 + _random.Next(7)) + " secs=" + (10 + _random.Next(31));
+                case "talk": return a + " a1=" + _random.Next(4) + " a2=" + _random.Next(4) + " a3=" + _random.Next(4);
+                case "travel": return a + " n=" + _random.Next(1000) + " stay=" + (5 + _random.Next(16));
+                case "levelup": return a + " any=" + any;
+                case "kingdom": return a + " days=" + (1 + _random.Next(3));
+                default: return a;
+            }
+        }
+
         /// <summary>"C" on a table of two (letter 0), "C1".."C3" on a bigger one.</summary>
         static string Letter(int letter) { return letter <= 0 ? "C" : "C" + letter; }
+    }
+
+    /// <summary>
+    /// Random play on top of the soak ("fuzz", docs/soak.md): the picks a fuzz-*.txt scenario gets, and the trail of the
+    /// latest steps that a desync report carries. Game-free.
+    /// </summary>
+    public static class FuzzPlay
+    {
+        /// <summary>Steps kept for a desync report.</summary>
+        public const int TrailSize = 40;
+        /// <summary>Desync reports written at most per soak (a copy that stays apart would otherwise write one per check).</summary>
+        public const int MaxReports = 25;
+
+        /// <summary>"a=1 who=C2" as a map; words without '=' or with an empty name are ignored.</summary>
+        public static Dictionary<string, string> Args(IEnumerable<string> words)
+        {
+            var d = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string w in words ?? new string[0])
+            {
+                int eq = w == null ? -1 : w.IndexOf('=');
+                if (eq <= 0) continue;
+                d[w.Substring(0, eq)] = w.Substring(eq + 1);
+            }
+            return d;
+        }
+
+        /// <summary>The line with every $name of <paramref name="args"/> replaced, longest names first ($unit before $u).</summary>
+        public static string Fill(string line, Dictionary<string, string> args)
+        {
+            if (string.IsNullOrEmpty(line) || line.IndexOf('$') < 0 || args == null) return line;
+            foreach (var kv in args.OrderByDescending(k => k.Key.Length).ThenBy(k => k.Key, StringComparer.Ordinal))
+                line = line.Replace("$" + kv.Key, kv.Value);
+            return line;
+        }
+
+        /// <summary>A step for the trail: "m=12 fuzz.talk ok | C2 answer 1 if-open -> ok: chose ...".</summary>
+        public static string TrailLine(int minute, string kind, string verdict, string line, string text)
+        {
+            text = text ?? "";
+            if (text.Length > 300) text = text.Substring(0, 300) + "...";
+            return "m=" + minute + " " + (kind ?? "?") + " " + verdict + " | " + (line ?? "") + " -> " + text;
+        }
+
+        /// <summary>A step that compares the copies (its failure is a desync, not an action that found nothing to do).</summary>
+        public static bool IsCompare(string line)
+        {
+            string l = (line ?? "").Trim();
+            if (l.StartsWith("always ", StringComparison.Ordinal)) l = l.Substring(7);
+            if (l.StartsWith("retry ", StringComparison.Ordinal)) { string[] w = l.Split(new[] { ' ' }, 3); l = w.Length > 2 ? w[2] : ""; }
+            return l.StartsWith("expect-instep", StringComparison.Ordinal) || l.StartsWith("expect-same", StringComparison.Ordinal)
+                || l.EndsWith(" expect-with-host", StringComparison.Ordinal);
+        }
+
+        /// <summary>The desync report: what differed, how to start the same run again, and the steps before it.</summary>
+        public static List<string> Report(string runId, int number, string plan, long seed, string fixture, int minute, string kind, string line, string text, IEnumerable<string> trail)
+        {
+            var r = new List<string>
+            {
+                "DESYNC " + number + " in soak " + runId + " at minute " + minute,
+                "plan: " + plan,
+                "fixture: " + (fixture ?? "(none: a Coop soak or co-op save)"),
+                "same picks again: the same build, save" + (fixture != null ? " (Coop fixture " + fixture + ")" : "") + " and soak line with seed " + seed + " (the game's own answers may still differ)",
+                "failed step (" + (kind ?? "?") + "): " + line,
+                "result: " + (text ?? ""),
+                "",
+                "the last steps before it, oldest first:",
+            };
+            r.AddRange(trail ?? new string[0]);
+            return r;
+        }
+
+        public static string ReportFile(string folder, string runId, int number)
+        {
+            return System.IO.Path.Combine(folder, "desync-" + runId + "-" + number.ToString("00", CultureInfo.InvariantCulture) + ".txt");
+        }
     }
 
     /// <summary>Results of the soak's steps per kind: ok, skipped (nothing to do there now) or failed.</summary>
@@ -476,6 +641,8 @@ namespace KingmakerCoop
             "no container with anything in it", "nothing was opened to take from", "no loose item", "nothing in the shared stash",
             "nothing the soak put", "the party is in combat", "no other enter point", "is not in a game yet", "cannot rest in mode",
             "only the host keeps a save ready", "no body with anything",
+            // random play (fuzz): nothing of that kind here now
+            "no kingdom founded", "no usable area exit", "has a conversation to offer", "no living enemy within", "no other area to go to",
         };
 
         public static bool IsBenign(string result)
@@ -634,7 +801,13 @@ namespace KingmakerCoop
 
         public static bool Allowed(string name, string file)
         {
-            return IsSoakSave(name, file) || Starts(name, SyncName) || Has(file, "Coop_sync") || Has(file, "Coop sync");
+            return IsSoakSave(name, file) || IsFixture(name, file) || Starts(name, SyncName) || Has(file, "Coop_sync") || Has(file, "Coop sync");
+        }
+
+        /// <summary>A bot-built or hand-made chapter fixture ("Coop fixture &lt;tag&gt;", src/Fixture.cs): test saves, so a soak may play on them.</summary>
+        public static bool IsFixture(string name, string file)
+        {
+            return Starts(name, Fixture.Prefix.TrimEnd()) || Has(file, Fixture.Prefix.TrimEnd().Replace(' ', '_')) || Has(file, Fixture.Prefix.TrimEnd());
         }
 
         static bool Starts(string s, string what) { return s != null && s.TrimStart().StartsWith(what, StringComparison.OrdinalIgnoreCase); }
@@ -1187,6 +1360,7 @@ namespace KingmakerCoop
             _soakPlan = null; _soakGen = null; _soakStats = null; _soakFile = null; _soakStop = null; _soakPrevWrap = null; _soakProfile = null;
             _soakStartedAt = -1; _soakLoadAt = 0; _soakDialogSince = -1; _soakCombatSince = -1; _soakMinute = 0; _soakSampleNo = 0; _soakCycleNo = 0; _soakStopSentAt = -1000; _soakCycleEndedAt = -1000;
             _soakReady = false; _soakLoadAsked = false; _soakStaying = false; _soakStopSent = false; _soakBegun = false;
+            _soakTrail.Clear(); _soakDesyncs = 0;
         }
 
         /// <summary>Host: the progress file. False when this soak id already ran in an earlier process (crashed): not run twice.</summary>
@@ -1221,7 +1395,7 @@ namespace KingmakerCoop
 
         string SoakBot(string action)
         {
-            try { return _game.BotAction(new[] { action }, _session) ?? "fail: no answer"; }
+            try { return _game.BotAction(action.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), _session) ?? "fail: no answer"; }
             catch (Exception ex) { return "fail: " + ex.GetType().Name + ": " + ex.Message; }
         }
 
@@ -1232,7 +1406,8 @@ namespace KingmakerCoop
             if (!_soakLoadAsked)
             {
                 if (inPhase < 3 || _clock < _soakLoadAt) return false;
-                string r = SoakBot("soak-load");
+                // "fixtures a,b": the first fixture save, not a "Coop soak" one
+                string r = SoakBot(_soakPlan.Fixtures.Count > 0 ? "soak-load fixture " + _soakPlan.Fixtures[0] : "soak-load");
                 if (r.StartsWith("wait"))
                 {
                     // e.g. a loading screen: ask again in a few seconds, for at most five minutes
@@ -1417,6 +1592,28 @@ namespace KingmakerCoop
             bool check = _step < _script.Count && _script[_step].StartsWith("expect-instep", StringComparison.Ordinal);
             string verdict = _soakStats.Note(kind, ok, text, check, skipped);
             if (verdict == "failed" && _soakFile != null) SoakFiles.Append(_soakFile, "SOAK-FAIL m=" + _soakMinute + " kind=" + kind + " " + (text.Length > 400 ? text.Substring(0, 400) : text));
+            string stepLine = _step < _script.Count ? _script[_step] : line;
+            if (verdict == "failed" && FuzzPlay.IsCompare(stepLine)) SoakDesync(kind, stepLine, text);
+            _soakTrail.Enqueue(FuzzPlay.TrailLine(_soakMinute, kind, verdict, stepLine, text));
+            while (_soakTrail.Count > FuzzPlay.TrailSize) _soakTrail.Dequeue();
+        }
+
+        readonly Queue<string> _soakTrail = new Queue<string>();
+        int _soakDesyncs;
+
+        /// <summary>Host: a check that found the copies apart writes autotest/desync-&lt;id&gt;-&lt;n&gt;.txt (at most FuzzPlay.MaxReports a soak).</summary>
+        void SoakDesync(string kind, string line, string text)
+        {
+            if (_soakDesyncs >= FuzzPlay.MaxReports || _soakPlan == null) return;
+            int n = ++_soakDesyncs;
+            string file = FuzzPlay.ReportFile(_folder, _runId, n);
+            try
+            {
+                File.WriteAllLines(file, LogScrub.CleanLines(FuzzPlay.Report(_runId, n, _soakPlan.Describe(), _soakPlan.Seed, _soakGen != null ? _soakGen.CurrentFixture : null, _soakMinute, kind, line, text, _soakTrail).ToArray()));
+                if (_soakFile != null) SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " desync report " + Path.GetFileName(file));
+                Say("soak: the copies differ; desync report " + Path.GetFileName(file));
+            }
+            catch (Exception ex) { Say("soak: could not write the desync report: " + ex.Message); }
         }
 
         /// <summary>Bot actions the bot does itself (either copy): soak-lag &lt;latency ms&gt; &lt;jitter ms&gt; &lt;loss %&gt;. Null otherwise.</summary>
@@ -1495,15 +1692,24 @@ namespace KingmakerCoop
         /// the files it includes too), so a "skip:" answer skips the rest of this run of it only, and a {name} it picks
         /// holds only there. A mode check first (both copies out of windows and conversations), a state check after.
         /// </summary>
-        void SoakInclude(string name)
+        void SoakInclude(string nameAndArgs)
         {
+            string[] words = nameAndArgs.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            string name = words.Length > 0 ? words[0] : "";
             int n = ++_soakCycleNo;
             string label = CycleLabel + name + "#" + n;
-            SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " cycle " + name + " (" + n + ")");
+            if (words.Length <= 1) SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " cycle " + name + " (" + n + ")");
             int from = _script.Count;
             string[] text = SoakPlan.IsScenarioName(name) ? ScenarioText(name) : null;
             Add("soak-cycle-start " + name, label, -1);
             if (text == null) { Add("missing-scenario " + name, label, 0); return; }
+            if (words.Length > 1)
+            {
+                // random play: the generator's picks go where the file says $name (header lines too, e.g. "# players:")
+                var args = FuzzPlay.Args(words.Skip(1));
+                text = text.Select(l => FuzzPlay.Fill(l, args)).ToArray();
+                SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " fuzz " + nameAndArgs);
+            }
             Add("mode-check " + name + " " + StartModesOf(text), label, -1);
             Expand(text, label, 1);
             for (int i = from; i < _lineScenario.Count; i++)
