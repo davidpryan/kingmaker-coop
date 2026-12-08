@@ -1190,7 +1190,8 @@ namespace KingmakerCoop
                 try { Handle(e); }
                 catch (Exception ex)
                 {
-                    _game.Log("Bad network event from connection " + e.ConnId + ": " + ex);
+                    string bad = _badEventLog.Line("Bad network event from connection " + e.ConnId, ex, _now);   // audit R3: a joined copy can get one per message
+                    if (bad != null) _game.Log(bad);
                     if (Mode == SessionMode.Host) _net.Disconnect(e.ConnId);
                 }
                 if (fcGame != Framecost.Off) Framecost.End(fcPart, fcGame);
@@ -2300,6 +2301,8 @@ namespace KingmakerCoop
         // logged (rate-limited per message type, the full stack the first time), counted, and on the host an order is
         // refused back to its sender so their copy stops it too. Only a connection that keeps failing
         // (HandlerFailureLimit in HandlerFailureWindowSeconds) is still closed.
+
+        readonly FailLog _badEventLog = new FailLog(10);
 
         public const int HandlerFailureLimit = 50;
         public const double HandlerFailureWindowSeconds = 60;
