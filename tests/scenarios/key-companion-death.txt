@@ -1,0 +1,32 @@
+# Scenario: key-companion-death (risk walkthrough-early item 14) - a companion the story needs dies on the host (Jaethal's death was
+#   a game-over bug in 1.0.x): the joined copy must show a game over only when the host's game is over too, and a death that the host
+#   takes back (a reload or a resurrection) must not end the other copy's game either.
+# features: hostgameover, showgameover, deathdoor
+# Needs: any save with a companion who is not the main character, owned by the host, party of two or more and a third member
+#   standing, out of combat; both copies joined. "H down ... final" kills for good and refuses an essential character: then the
+#   step answers "fail:" and the scenario fails, which is the answer (that member's death ends the game by the game's own rule;
+#   pick another with "not-main"). THE LAST LINES REVIVE AND LOAD NOTHING: the companion is revived by "revive" and the "always"
+#   cleanup stands the party up. By hand: load the last co-op save if the party stays dead.
+# Not part of "all". Never run in the game (written 2026-12-07). summon-death is a different case (a summon's death).
+# Passing: every step PASS; both copies show the same life state of the companion ("expect-same life"); the joined copy's
+#   activity is not gameover while the host stands; after the revive both copies agree; both in step.
+H pick fallen any owned H not-main
+H precheck
+C expect-host-activity none-or-away
+H protect all off
+H down {fallen} final
+wait 4
+H life {fallen}
+C life {fallen}
+expect-same life
+H activity
+C activity
+C expect-host-activity none-or-away
+H revive {fallen}
+wait 4
+H life {fallen}
+C life {fallen}
+expect-same life
+expect-instep 40
+always H revive {fallen}
+always H cleanup

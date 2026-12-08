@@ -1,0 +1,50 @@
+# Scenario: ch1-stag-lord-wine (risk walkthrough-early addendum to item 6) - the Stag Lord's fort choices made in a conversation:
+#   poisoning the wine, the owlbear swap, and the bandit who flees to sound the alarm. The choice must be the same on both copies
+#   (the host's answer, carried by the host-decision channel), and what it starts (a poison flag, a fight, an alarm) must show on
+#   both.
+# fixture: ch1-stag-fort chapter 1
+# features: dlgdecide, dlgcross
+# Needs: the save "Coop fixture ch1-stag-fort" of ch1-fort-checks, with the speaker or object that offers the wine or the swap
+#   nearby. Both copies joined. Without the fixture, or when "H need talker" finds nobody, the scenario is SKIPPED.
+#   IT CHANGES THE STORY STATE: the "always" lines clean up and load the fixture again. Not part of "all". Never run in the
+#   game (written 2026-12-07; "H find-dialog Wine any" and "Owlbear" are reports that name the conversation if there is one).
+# Passing: every step PASS; same cue on both copies after each answer; the same flags afterwards (the story key in expect-instep);
+#   a fight started by the answer exists on both copies; both in step.
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H find-dialog Wine any
+H find-dialog Owlbear any
+H need talker {hosts}
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer seek fight if-open
+wait 3
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 1 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-instep 40
+H end-dialog
+wait 3
+H units
+C units
+C ids-expect-same 1
+H clear-enemies 60
+wait 6
+expect-instep 60
+always H end-dialog
+always H close-trade
+always C close-trade
+always H assign {mine} {mine.owner}
+always H cleanup
+always H fixture-load ch1-stag-fort
+always wait 45
