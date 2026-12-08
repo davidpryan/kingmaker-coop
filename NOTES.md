@@ -489,6 +489,28 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `SceneManager.GetSceneByName(SceneName).isLoaded` tells which extra scenes a copy really has (scenes-print relies on it).
   Still unknown: whether a copy without a DLC can load that DLC's scenes at all (the switch avoids needing to).
 
+## Learned from the game's code and data on 2026-12-08: the Wildcards twins and Varnhold's Lot (IL read with monodis, blueprint dump; compiled against, not run)
+
+- [IL] Kalikke and Kanerah are two units (`Kalikke_Companion`, `Kanerah_Companion`) linked by `UnitPartDualCompanion`
+  (`IsActive`, `PairCompanion`). `SwitchOut()` returns early without a pair, when not active or while a switch plays; else
+  it moves the pair to its own place, calls `Player.ReplaceCompanion(this, pair)` when this unit is in `PartyCharacters`,
+  and swaps `IsInGame`/`IsActive` (through the switch ability's visual when in the game). Callers: game action
+  `SwitchDualCompanion` (abilities `SwitchTo_Kalikke_Ability`/`SwitchTo_Kanerah_Ability`), `ContextActionSwitchDualCompanion`,
+  `UnitLifeController.SetLifeState` (the active twin falls) and `DialogController.TurnUnit`. `LinkDualCompanions.DoLink(a, b)`
+  is public static; `RecruitInactive` spawns a companion out of the game onto `RemoteCompanions`. Used by switch `dualowner`.
+- [data] Wildcards quest area is `TaldorTower` (preset `TaldorTower_Enter_Preset`); companions are sent away in
+  `Kalikke_TT_enter_dialog` (flag `KaessyQ1_CompanionsLeave`, `PartyMembersDetachEvaluated`) and come back by the area's
+  `DeactivateTrigger` (`PartyMembersAttach`). `TOF_Cleared_Twins` is set in `TwinsTOS_dialog`.
+- [data] Varnhold's Lot: quartermaster `Dialogue_DLC2_Quartermaster` runs `CreateCustomCompanion(ForFree, MatchPlayerXpExactly)`;
+  `CentaursvsSettlers_DLC2_end_dialog` has Intimidate DC 25 (flag `Centaur2ndAttacked` 1 fight / 2 peace); book event
+  `Bulette_DLC2_GMBE` sets `CentaurSavedFromBulette`, read by the `NomenTribe` area trigger; the ending is flag `DLC2_Ending`
+  (1-4, `Dialogue_DLC2_LK_Final`), read by `CapitalTavern_Indoor` (the general's spawner with `FightFinish_flag`) and others;
+  Lostlarn Keep trap teleports go to fixed locators (not random); trap and panel state are flags
+  (`LostlarnKeep_TrapI..VI_disabled`, `Trigger_<colour>_disabled`, `TowerPortalActivated`). No random conditions in the DLC2
+  dialogs were found (random actions only in cutscenes).
+- Guessed: whether a game started from `LostlarnKeep_Level1_Enter_Preset` counts as the Varnhold campaign (the preset has no
+  DlcCampaign field in the dump).
+
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
   often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was
