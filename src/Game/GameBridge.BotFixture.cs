@@ -39,7 +39,12 @@ namespace KingmakerCoop
         {
             if (w.Length != 2 || !Fixture.TagOk(w[1])) return "fail: fixture-save <tag>   (letters, digits and '-', up to " + Fixture.MaxTag + ")";
             if (session.Mode != SessionMode.Host) return "fail: only the host makes the fixture (its game is the one the others load)";
-            if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load)";
+            if (!QuietMoment)
+            {
+                string why = !InGame ? "not in a game" : "game mode " + Game.Instance.CurrentMode + ", the game's own save check says " + (Game.Instance.SaveManager.IsSaveAllowed() ? "allowed" : "not allowed")
+                    + (InGame ? "; in combat " + Game.Instance.Player.IsInCombat + ", cutscene mode " + Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Cutscene) + ", dialog mode " + Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog) + ", encounter " + (Game.Instance.Player.GlobalMap.CurrentEncounterData != null) + ", game over " + Game.Instance.Player.GameOverReason.HasValue : "");
+                return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; " + why + ")";
+            }
             if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds";
             SaveInfo save = Game.Instance.SaveManager.CreateNewSave(Fixture.SaveName(w[1]));
             _fixtureWriting = w[1];

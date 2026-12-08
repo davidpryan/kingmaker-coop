@@ -194,12 +194,25 @@ namespace KingmakerCoop
             int before = BotKingdomFilled(k);
             int possible = k.PossibleLeaders(false).Length;
             k.AIRunner.ImproveLeaderSetup();
-            Session.MarkStoryChanged();
             int after = BotKingdomFilled(k);
+            int raised = 0;
+            if (after == 0 && k.Stats != null)
+            {
+                // A fresh kingdom has every stat at rank 0, and a seat of an unranked stat is not available (IsStatAvailable
+                // is Rank > 0), so the AI finds nothing to fill. Lift each unranked stat just far enough to get rank 1.
+                foreach (KingdomStats.Stat s in k.Stats)
+                {
+                    if (s == null || s.Rank > 0) continue;
+                    for (int v = Math.Max(s.Value, 0) + 1; v <= Math.Max(s.Value, 0) + 40 && s.Rank <= 0; v++) s.Value = v;
+                    if (s.Rank > 0) raised++;
+                }
+                if (raised > 0) { k.AIRunner.ImproveLeaderSetup(); after = BotKingdomFilled(k); }
+            }
+            Session.MarkStoryChanged();
             string seats = Kingdomsteps.Seats(BotKingdomSeats(k));
             Log("Co-op: test bot: kingdom advisors by the game's kingdom AI: " + seats);
             if (after == 0) return "skip: no advisor could be appointed (" + possible + " possible advisor(s) in this party); " + seats;
-            return "ok: " + seats + (after == before ? " (no change)" : " (was " + before + ")") + "; " + possible + " more possible";
+            return "ok: " + seats + (after == before ? " (no change)" : " (was " + before + ")") + "; " + possible + " more possible" + (raised > 0 ? "; " + raised + " stat(s) lifted to rank 1 first" : "");
         }
 
         string BotKingdomClaim(bool now)
