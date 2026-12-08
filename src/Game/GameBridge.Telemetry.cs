@@ -108,13 +108,13 @@ namespace KingmakerCoop
         }
 
         /// <summary>From the snapshot correction, before this copy's damage is set to the host's: the first per unit per fight.</summary>
-        void TelemetryHpFix(UnitEntityData unit, string hostId, int hostDamage)
+        void TelemetryHpFix(UnitEntityData unit, string hostId, int hostDamage, int setTo)
         {
             try
             {
                 if (_telHpSaid.Count >= 60 || !_telHpSaid.Add(hostId ?? "?")) return;
                 Log("Co-op: telemetry: hp fix " + (_telCombat ? "in combat" : "out of combat") + ": " + unit.CharacterName + "[" + (hostId != null && hostId.Length > 8 ? hostId.Substring(0, 8) : hostId)
-                    + "] damage here " + unit.Damage + " -> host " + hostDamage + "; here max HP " + unit.MaxHP + ", hp left " + unit.HPLeft + " (first for this unit " + (_telCombat ? "this fight" : "since the last fight") + ")");
+                    + "] damage here " + unit.Damage + ", host " + hostDamage + ", set to " + setTo + (setTo != hostDamage ? " (hpgap: short of this copy's death)" : "") + "; here max HP " + unit.MaxHP + ", hp left " + unit.HPLeft + " (first for this unit " + (_telCombat ? "this fight" : "since the last fight") + ")");
             }
             catch (Exception) { }
         }

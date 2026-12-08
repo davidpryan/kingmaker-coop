@@ -929,7 +929,7 @@ namespace KingmakerCoop
                     try
                     {
                         unit.Descriptor.Resurrect(0f, false);
-                        unit.Damage = s.Damage;
+                        unit.Damage = HpgapDamage(unit, s);   // switch "hpgap": not straight back to dead when this copy's maximum is lower
                         // The game settles life states on its next tick, which does not run while paused (a fight
                         // pauses the game when it starts). Set it now, or the next correction finds it still dead.
                         if (unit.HPLeft > 0) unit.Descriptor.State.LifeState = UnitLifeState.Conscious;
@@ -944,7 +944,7 @@ namespace KingmakerCoop
                         {
                             var state = unit.Descriptor.State;
                             state.MarkedForDeath = false; state.ForceKill = false; state.IsFinallyDead = false;
-                            unit.Damage = s.Damage;
+                            unit.Damage = HpgapDamage(unit, s);
                             if (unit.HPLeft > 0) state.LifeState = UnitLifeState.Conscious;
                             _snapRevives++;
                             Once("revive-fallback", "Revived " + unit.CharacterName + " by setting its state directly (the game's own revive failed: " + ex.Message + ")");
@@ -972,13 +972,15 @@ namespace KingmakerCoop
                 FacingApply(unit, s);   // thread "facing" (#324 item 5): turn a standing unit to the host's facing (switch facing)
 
                 // The host's hit points are the truth: this machine no longer applies damage or healing itself.
-                if (unit.Damage != s.Damage)
+                // Switch "hpgap": never past this copy's death for a creature the host has alive (src/Hpgap.cs).
+                int damageHere = HpgapDamage(unit, s);
+                if (unit.Damage != damageHere)
                 {
                     // Damage from the host can kill a unit here on the game's next tick, and the game would then give
                     // experience for it a second time. Experience comes from the host's totals instead.
                     if (!unit.IsPlayerFaction) unit.GiveExperienceOnDeath = false;
-                    TelemetryHpFix(unit, s.UnitId, s.Damage);   // thread "telemetry": first per unit per fight, with this copy's max HP
-                    unit.Damage = s.Damage; _snapHp++;
+                    TelemetryHpFix(unit, s.UnitId, s.Damage, damageHere);   // thread "telemetry": first per unit per fight, with this copy's max HP
+                    unit.Damage = damageHere; _snapHp++;
                 }
 
                 if (s.Dead)
