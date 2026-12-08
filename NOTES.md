@@ -411,6 +411,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Compiled against the real 2.1.7b dlls in the cloud on 2026-12-07 (`tools/build-mcs.sh`, coretypes ok, 210 of 210
   hooks match). Which objects in the story are Direct is still unknown (scenario `p2-lever` lists and uses one).
 
+## Learned from the game's code on 2026-12-08 (area extra scenes, thread "scenesets"; IL read with ikdasm, compiled against, not run)
+
+- Observed (IL, 2.1.7b): an area part's extra scenes are `BlueprintAreaPart.m_ChangeableDynamics` (private
+  `AdditionalDynamicEntry[]`; public fields `Scene`, `AdditionalDataBank`, `Condition`). `AdditionalDynamicEntry.Check()`
+  runs `Condition.Check(null)` in a try (an exception answers false) and is the only place the condition is asked.
+- Observed (IL): `Check` is called by the part's iterators `GetStaticAndActiveDynamicScenes`, `GetActiveDynamicScenes` and
+  `GetActiveSoundBankNames`; those are used by `SceneLoader.LoadAreaCoroutine`, `ReloadAreaMechanicsCoroutine`,
+  `MatchAreaStaticAndDynamicScenesCoroutine` (also from `Game.MatchStaticAndDynamicScenes`, called by the grass setting),
+  `Game.AreaLoadingComplete` (adds the names to `Player.VisitedAreasData`) and the condition `ChangeableDynamicIsLoaded`
+  (which asks again now, not what was loaded). Nothing saves the picked set: every load asks again.
+- Observed (IL): `IsDLCEnabled.CheckCondition` (protected override) answers `BlueprintRoot.Instance.DlcSettings.Get(DLC).Enabled`.
+  `BlueprintArea.GetParts()` lists an area's parts; `SceneReference.SceneName` is the Unity scene name.
+- Compiled against the real 2.1.7b dlls in the cloud on 2026-12-08 (`tools/build-mcs.sh`, coretypes ok). Guess, not seen:
+  `SceneManager.GetSceneByName(SceneName).isLoaded` tells which extra scenes a copy really has (scenes-print relies on it).
+  Still unknown: whether a copy without a DLC can load that DLC's scenes at all (the switch avoids needing to).
+
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
   often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was

@@ -289,6 +289,8 @@ namespace KingmakerCoop
             if (tsOn) TickSample.End(TsAttackroll, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
             if (tsOn) TickSample.End(TsWeather, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { ScenesetsTick(session); } catch (Exception ex) { Once("scenesets-tick", "Co-op: area scenes do not follow the host: " + ex.Message); }   // thread "scenesets" (scan S1, S2, S11)
+            if (tsOn) TickSample.End(TsScenesets, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { PartyxpTick(session); } catch (Exception ex) { Once("partyxp-tick", "Co-op: each character's experience is not sent or set: " + ex.Message); }   // #432
             if (tsOn) TickSample.End(TsPartyxp, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { StoryboxTick(session); } catch (Exception ex) { Once("storybox-tick", "Co-op: story boxes waiting for the host are not dropped: " + ex.Message); }   // issue #375
@@ -465,6 +467,7 @@ namespace KingmakerCoop
 
             AuditItemKeys(d);
             WeatherDigest(d);   // info.weather (#213)
+            ScenesetsDigest(d);   // info.scenes (thread "scenesets")
             AuditUnitKeys(d);   // units.dead, units.inCombat, units.combatDamage, info.units.*
 
             // Story state: what cannot be patched piece by piece. A client that differs here asks for the host's save.
@@ -1887,6 +1890,7 @@ namespace KingmakerCoop
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
+            if (ScenesetsMessage(topic, v, fromPlayer)) return;   // thread "scenesets" (scan S1, S2, S11)
             if (PartyxpMessage(topic, v, fromPlayer)) return;   // #432
             if (StoryboxMessage(topic, v, fromPlayer)) return;   // issue #375
             if (StealthMessage(topic, v, fromPlayer)) return;   // thread "stealth" (#216)
@@ -2910,6 +2914,7 @@ namespace KingmakerCoop
             { string atk = AttackrollBotAction(w, session); if (atk != null) return atk; }   // #369 "attackhost", "visiblehold"
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
+            { string scenes = ScenesetsBotAction(w, session); if (scenes != null) return scenes; }   // thread "scenesets": scenes-print
 #if !COOP_STUBS
             { string levelcheck = LevelcheckBotAction(w, session); if (levelcheck != null) return levelcheck; }   // #430 step 3
             { string showgo = ShowgameoverBotAction(w, session); if (showgo != null) return showgo; }   // issue #532
