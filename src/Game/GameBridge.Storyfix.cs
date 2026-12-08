@@ -63,7 +63,7 @@ namespace KingmakerCoop
             ApplyingRemote = true;
             try
             {
-                if (w[1] == "party") player.RemoveCompanion(unit, false);
+                if (w[1] == "party") { if (!BotToReserve(player, unit)) return "fail: " + unit.CharacterName + " is not in the party here (already in the reserve)"; }
                 else { string why = BotPartyLib.Unrecruit(unit); if (why != null) return "fail: " + why; }
             }
             finally { ApplyingRemote = false; }

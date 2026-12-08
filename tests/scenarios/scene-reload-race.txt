@@ -15,10 +15,11 @@
 #   (BotParty), "goto-area" (Fieldtrip). A shortcut skips the story's set-up: a difference seen only here is checked
 #   against a real later save before it is called a co-op bug.
 # Needs: a save outside combat from which GoblinShrines is reachable by enter point (chapter 2 or later, the goblin quest
-#   line) and room in the party for Nok-Nok. From the early Oleg's save "goto-area ... try" answers "skip:" and the rest
+#   line). A full party sends its last member to the reserve for Nok-Nok ("recruit ... room"; recruit-undo brings them back). From the early Oleg's save "goto-area ... try" answers "skip:" and the rest
 #   is skipped, nothing changed. The area and scene names are the scan's: a mismatch is a finding about this file.
 # Changes the test copy: the party and the area; "backup-save" first, the "always" lines go back.
-# Not part of "all". Never run in the game (written 2026-12-08).
+# Not part of "all". Run in the game 2026-12-08 (PC, table of 3): 4 failures, fixed in this file and the bot (goto-area
+#   name, a full party, the duplicate reserve entry, a stale party-screen flag).
 # Passing: every step PASS or SKIP. "C scenes-print expect-stale" passes right after the joined copy's reload; both
 #   "expect-no-ask" steps pass (the second one after the 15 s settle); "expect-same scenes" and "C scenes-print
 #   expect-host" pass at the end. READ the host's first and last scenes-print lines: they should differ in which
@@ -32,11 +33,11 @@ H feature scenesets on
 C feature scenesets on
 H feature scripttravel on
 C feature scripttravel on
-H recruit Nok-Nok|Nok any
+H recruit Nok-Nok|Nok any room
 retry 120 C party-has Nok-Nok|Nok
 H pick newcomer Nok-Nok|Nok
 wait 5
-H goto-area GoblinShrines|Goblin Shrine try
+H goto-area GoblinShrines try
 wait 8
 retry 120 C expect-with-host
 expect-instep 60
