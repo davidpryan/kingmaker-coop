@@ -167,13 +167,74 @@ counters decide the outcome (existing late item 3 and 6). *Covered:* Not coverab
 **R16. The Trickery DC 50 Rushlight check is broken (6 XP) [web]** — a game bug the mod should not flag as a desync:
 add it to the known-differences list when a check chain is compared.
 
+## 4b. Second half of the pass: bosses, dialogue checks, kingdom event outcomes (same night)
+
+Data: `fifth-pass/dialogue-checks.tsv` (146 of the wiki's 628 `Dialogue_(...)` pages show skill checks; every GUID was found in
+`blueprint-names.tsv` as `BlueprintDialog`; four pages name none). Boss unit blueprints below were checked in the dump as
+`BlueprintUnit`. [web] for all stat and phase text.
+
+| Boss | Blueprints (name, guid) |
+|---|---|
+| Lantern King, five fights | `DisguisedLanternKing_sycamorecunscene` (8fca0e0b...), `FinalDungeon_LanternKing_1` (c8665280...), `_2` (adbea1ed...), `_3` (adbade24...), `_4` (0ff22a99...), `_5_final` (00087e37...), `LanternKing_Big` (3fa2c6ca...) |
+| Irovetti | `Rushlight_Irovetti` (26b0157a...), `Irovetti` (8b2cbf45...), `Dreamscape_Irovetti` (757ad2fe...) |
+| Nyrissa | `FinalDungeon_NyrissaEvil` (73d0c852...), `FinalDungeon_NyrissaGood` (5900064c...), `C71_NyrissaCapitalSquareFW` (603af696...) |
+
+Facts worth keeping:
+- The Lantern King's phases are different units (Monk 20 as Remus, Bard 20 as Old Gnome, Fighter 20 as Horned Hunter, then
+  two Fey forms), each a separate blueprint; the first form's abilities include Become Dust (Fortitude), Doomsday and End
+  of All; the bard form casts Hold Monster, Greater Invisibility, Mirror Image, Dominate Monster and Weird. Failing the
+  Lore (Religion) 45 or Knowledge (Arcana) 45 check before the fight gives the Immolation Curse (fire and divine
+  vulnerability). The "Game of Words" dialogue page is a 404 on the wiki. [web]
+- Nyrissa's *Call Minions* summons 2 or 3 beasts picked from eight named summon blueprints: Black Dweomerowlbear, Green
+  Dweomerwyvern, Owlbear-like Treant, Quickodon, Red Dweomerowlbear, Venomodon, Wyvern-like Treant (and a Quickodon
+  variant) (`Nyrissa Summon`). The pick and the count are random. Fighting her gives 138,240 XP; peaceful routes give none. [web]
+- Irovetti is a 19th-level Bard with Storm of Razors and a Rod of Razors; Nyrissa's Briar goes to Engelidis, who kills him,
+  if the Oculus of Abaddon is not destroyed first (War of the River Kings page). [web]
+- The endings page (74,000 characters) says the game ends in chapter 6 (House at the Edge of Time) or chapter 7 (Ravaged
+  Capital), with three Lantern King endings and slides for 29 groups (kingdom ranks, Brevoy, Tiger Lords, Pitax, the
+  Academy, Varnhold, Old Sycamore, Oleg's, Season of Bloom, and each companion with romance and Linzi). It also says there
+  are "300 kingdom events"; the problem and opportunity pages list 193, the rest are throne-room events. [web]
+- Kingdom problems: an unanswered problem copies a named advisor's *Failure* line ("Same as Regent Failure": Regent 15, General 16, Councilor 12, Treasurer 8, Warden 8, Magister 8, Minister 7, Curator 6, other advisors 30 of 111). Sixteen problems can raise Unrest:
+  Free Thinkers (9 lines), Contagious Madness (8), Doppelganger on the Throne (6), Revolution (4), An Act of Terror (3), and
+  eleven more with 1 or 2. Brazen Thieves takes 500 BP when it appears and ignoring it does not recover them. [web]
+- Dialogues: 31 have two or more checks of one skill with different DCs (Zorek: Diplomacy 28, 25, 30, 32; Judgment of the
+  Gods: Diplomacy 24, 27, 30, Bluff 30, 35); 38 show "Hidden" checks the player does not pick (Knurly Witch Hidden Perception
+  46; Barghest Hidden Perception 27). Hidden checks run on a cue, not on an answer. [web, counted from `dialogue-checks.tsv`]
+
+New rows:
+
+**R17. The Lantern King is five unit blueprints, and his curse comes from two pre-fight checks [web]** *Risk:* a phase
+change is a unit swap by script on the host; a joined copy that keeps the old unit, or a curse check rolled twice, differs
+for the rest of chapter 7. *Covered:* Partial (`spawnpace`, `scriptrolls`, `dlgdecide`). *Scenario:* `lantern-phases`: needs
+the chapter 7 fixture; assert the unit blueprint per phase on both copies.
+
+**R18. Nyrissa's Call Minions picks 2 or 3 of eight summons at random [web]** *Risk:* the pick is a random choice inside a
+unit ability; summon owner and count must come from the host. `summon-owner` is still failing (runs D to F). *Covered:*
+Partial (`summon-owner` failing, `scriptrolls` covers scripts, not an ability's pick). *Scenario:* `nyrissa-minions`:
+force the ability on the host, assert both copies list the same summoned blueprints.
+
+**R19. An ignored problem copies another advisor's failure, and some cost BP or Unrest at once [web]** *Risk:* the ignored
+outcome is looked up by which advisor was slotted (R9), and per-day or one-off BP loss (Brazen Thieves, 500 BP) and Unrest
+changes are kingdom values the joined copy must take from the host. *Covered:* Partial (`kingdom`, `kingdomhold`).
+*Scenario:* `kingdom-ignored`: let Brazen Thieves expire, compare BP and Unrest.
+
+**R20. Endings are chosen by many hidden conditions and end the game in chapter 6 or 7 [web]** *Risk:* the end screen and
+slides read allies, companion fates, romance and stat ranks on the copy that shows them. *Covered:* Partial
+(`showgameover`; the slide inputs are not compared). *Scenario:* `ending-slides`: needs a chapter 7 fixture; assert both
+copies show the same ending id.
+
+**R21. Hidden checks and repeated-skill checks in one conversation [web]** (`dialogue-checks.tsv`). *Risk:* a hidden check
+runs on a cue with no player click; `dlgdecide` pairs by conversation, cue, skill and run, and a conversation with four
+Diplomacy checks relies on the cue part. *Covered:* Partial (`dialog-check-chain`, `dlgdecide`). *Scenario:*
+`dialog-hidden-checks`: open the Knurly Witch dialogue (`KnurlyWitch_HATEOT`, 1e4782f1...) and compare the hidden results.
+
 ## 5. Still unread after this pass
 
 - The text of the Game Over events themselves and what the mod's `showgameover` does when two copies sit on different
   day numbers.
-- Fextralife pages (Lantern King, Irovetti, Endings) and Reddit/Steam/Owlcat forum: not retried; the wiki now holds most of
-  the same facts. Use the wiki pages `The_Lantern_King`, `Castruccio_Irovetti`, `Nyrissa` next.
-- The 74 `Dialogue_(...)` pages (the wiki has per-dialogue pages with cue and check blueprint names), which would give
-  every check's blueprint name; only the book events were taken.
-- Per-event outcome text of the 193 kingdom events (kept only days and DC).
+- The other 482 dialogue pages (no check text found by the pattern, or only a Result list) and the cue-level check
+  blueprint names; the 'Game of Words' dialogue (404).
+- Fextralife pages and Reddit/Steam/Owlcat forum: not retried; the wiki holds most of the same facts. The Lantern King,
+  Irovetti and Nyrissa pages were read (section 4b) but their fight mechanics are only the stat blocks.
+- Full outcome text of the 193 kingdom events (kept days, DC, ignored rule, Unrest and BP effects only).
 - Whether "(R)" on an opportunity means repeatable.

@@ -398,7 +398,7 @@ two documents, so the counts are rows, not unique risks.
 
 Row S12 of that scan (settings and difficulty) found nothing in the data and is not listed. PR 633's `coverage-late-wiki-scan.md` maps existing rows, it adds no new risks.
 
-## walkthrough-fifth-pass.md (fifth pass, 2026-12-08: wiki data read through the built-in browser)
+## walkthrough-fifth-pass.md (fifth pass, 2026-12-08: wiki data read through the built-in browser; R1 to R21)
 
 Statuses are assigned from `docs/generated/features.md` and the scenario list on main, not from a run. None ran in the game.
 
@@ -421,4 +421,10 @@ Statuses are assigned from `docs/generated/features.md` and the scenario list on
 | R15 repeatable XP line (So Shall You Reap) | Partial | dlgdecide, partyxp | main | no | `dialog-repeat-xp` |
 | R16 known game bug: Trickery DC 50 Rushlight check | Not coverable | none | none | no | add to a known-differences list; not a mod bug |
 
-These 16 rows are not in the totals above (283 rows); they would make it 299. Data behind them is in `fifth-pass/`.
+| R17 Lantern King as five unit blueprints | Partial | spawnpace, scriptrolls, dlgdecide | main | no | needs ch7 fixture; `lantern-phases` |
+| R18 Nyrissa Call Minions picks 2-3 of 8 summons | Partial | summon-owner (failing runs D-F), scriptrolls | main | no | `nyrissa-minions` |
+| R19 ignored problem copies an advisor's failure; BP and Unrest at once | Partial | kingdom, kingdomhold | main | no | `kingdom-ignored` |
+| R20 endings from hidden conditions, game ends ch6 or ch7 | Partial | showgameover | main | no | needs ch7 fixture; `ending-slides` |
+| R21 hidden and repeated-skill checks in one conversation | Partial | dialog-check-chain, dlgdecide | main | no | `dialog-hidden-checks` |
+
+These 21 rows are not in the totals above (283 rows); they would make it 304. Data behind them is in `fifth-pass/`.
