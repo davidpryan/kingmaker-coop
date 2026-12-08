@@ -1,0 +1,29 @@
+# Scenario: siding-choice - the siding choice in Chase my Shadow (COVERAGE item 6, "Siding choice in Chase my Shadow
+#   is unread"). `siding-state` (src/Game/GameBridge.Botsiding.cs, read-only) prints per copy the story flags holding
+#   Side, JaethalQ3 or Enneo (PlayerChoseJaethalSide and PlayerChoseEnneoSide are in the game's blueprint list; which
+#   conversation sets them is not read), every party member's faction and whether the game counts it hostile to the
+#   player, and how many living Enneo units stand in the area. The choice itself is dialogue and a fight, played by
+#   hand in the Valley of the Dead; this scenario
+#   only reads before, and again after, and fails when the two copies differ or a party member is hostile to the party.
+# features: orderorigin, orderhost
+# Needs: a chapter 4 save in or after the Valley of the Dead with Jaethal in the party (any save works, but then every
+#   flag reads "none" and nothing is proved), both copies joined. READ-ONLY: nothing is changed, so no cleanup. Run it
+#   once before the choice and once after, at least a minute after the fight ended. Never run in the game (written
+#   2026-12-08).
+# Passing: every step PASS; expect-same flags, party, hostile, enneo agree after expect-instep. Read the printed lines:
+#   after siding, the chosen flag should show and `hostile` should be 0 for the party (a member left hostile after the
+#   fight is the finding to file); `party` shows each faction name, so a faction that stayed on the mob side after
+#   the scene shows here.
+H siding-state
+C siding-state
+expect-same flags
+expect-same party
+expect-same hostile
+expect-same enneo
+expect-instep 60
+wait 30
+H siding-state
+C siding-state
+expect-same flags
+expect-same party
+expect-same hostile
