@@ -1,0 +1,17 @@
+# Scenario: check-ch3-soul-jars - loads the fixture "ch3-soul-jars" (made by build-ch3-soul-jars) on every copy and checks that it is the point it claims:
+#   Vordakai's Tomb level 2 with the Varnhold search and the tomb exploration objectives done (soul-jar choice).
+# fixture: ch3-soul-jars chapter 3
+# Needs: the save "Coop fixture ch3-soul-jars" in the HOST test copy's save folder (run build-ch3-soul-jars first); without it SKIPPED.
+#   Every joined copy of the table (2 to 4 copies: "C*"). It changes nothing (only reads), so it needs no "always" line.
+#   Not part of "all". The checked values are the recipe's own fixture-set and goto-area lines (written 2026-12-08, never
+#   run in the game).
+# Passing: every step PASS: fixture-check "ok:" on the host and on each joined copy, all in step, and the chapter, day
+#   and quest counts the same on every copy.
+retry 120 H fixture-check chapter 3 area VordakaiTombLevel2 kingdom yes objective 03_FindMissingInhabitantsOfVarnahold completed objective 04_ExploreVordakaiLair completed dlc none
+retry 180 C* fixture-check chapter 3 area VordakaiTombLevel2 kingdom yes objective 03_FindMissingInhabitantsOfVarnahold completed objective 04_ExploreVordakaiLair completed dlc none
+expect-instep 120
+H fixture-state
+C* fixture-state
+expect-same chapter
+expect-same day
+expect-same quests 8
