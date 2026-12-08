@@ -210,6 +210,7 @@ namespace KingmakerCoop
                 string who = Session.PlayerName(fromPlayer);
                 Log("Co-op: " + who + "'s DLC as its game reads them: " + (theirs.Count == 0 ? "none" : string.Join(", ", theirs.ToArray()))
                     + " [store " + Value(v, "store") + (Value(v, "settled") == "1" ? "" : ", not settled yet") + "]" + (why.Count == 0 ? "" : " - " + string.Join("; ", why.ToArray())));
+                ScenesetsPlayerDlc(fromPlayer, theirs);   // thread "scenesets": DLC scenes only from the DLC every copy has
                 List<string> mine = DlcsaveDlcs();
                 DlcsaveWarn(Session, who, mine, theirs, why, true);
                 Session.SendGame(DlcsaveTopic, DlcsaveValues(mine));   // every client gets it; each compares with its own

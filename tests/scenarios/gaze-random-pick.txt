@@ -1,0 +1,100 @@
+# Scenario: gaze-random-pick (blueprint scan row 2, docs/risks/blueprint-scan-random.md) - a random pick inside an area
+#   effect's round (WildGazeAreaEffect's RandomAction, run each round for each enemy of the gazer inside) is the host's
+#   for the same area, the same unit and the same round on the joined copy, even when the two copies run those rounds
+#   at different moments, in another order, and with another unit inside for some of them.
+# features: scriptrolls, areafollow
+# BEFORE writing run.txt, put a file autotest/lag.txt on both copies containing:   bad-link
+#   (200+-60 ms, 5 % loss, as lag-moderate explains; delete it afterwards). Without it the scenario runs too, but the
+#   lag is what makes the walker's step in or out of the gaze fall before a round on one copy and after it on the other.
+# Needs: any save where the party stands in an area in the normal mode with room around it (the Oleg's Trading Post
+#   save does), out of combat, at least two party members.
+#   Self-sufficient: switches "scriptrolls" and "areafollow" on on both copies at the start (both are on by default;
+#   they are left on). "cleanup" kills the two enemies at the end. The host
+#   spawns two enemies; each copy makes a Wild Gaze (WildGazeAreaEffect 04f6b9af9fa6fac479e655f2331b1716, read from
+#   the blueprint dump: 60 ft, Round: if the target is an enemy of the gazer, a RandomAction of two equal branches, one
+#   a saving throw) on each enemy itself ("area-spawn", 150 s), the host gazer A first and B 2 s later, the joined copy
+#   B first and A 3 s after it, so the areas' rounds come in another order on each copy (the old pairing by the
+#   element's count of runs then gave B's runs A's picks). The host's walker steps out of the gazes' reach and back
+#   five times, so it is inside for a round on one copy and not on the other; that must not shift anybody's pick.
+#   Both enemies get the invulnerability cheat buff ("area-immortal", taken off at the end): in the first game run
+#   (PC, 2026-12-08) the protected party killed the first enemy before its gaze was made ("no unit 'spawned-prev'")
+#   and no pick ran at all. The party fights them for the whole run, which keeps everybody near the gazes.
+# Passing: every step PASS. "area-picks 1 6 only {still}" on both copies lists the still member's picks in rounds 1..6
+#   of both gazes ("a0r3:<id>=1"): the host's and the joined copy's must be the same ("expect-same picks 1000"), and
+#   the joined copy's must all be the host's ("expect-host"). By eye: "area-rounds" shows both gazes with about the
+#   same round count on both copies (one may be a round behind) and "rolls in area rounds here: N keyed, 0 counted"
+#   with N above 0 (0 keyed: no enemy of a gazer was inside; counted above 0: the unit could not be read); "decisions arearound" on the joined copy shows "used"
+#   high, "lateDiffers 0" and "rebased 0"; the joined copy's log has no "came after this copy rolled its own: host ...,
+#   here ..." line for a "pick|" subject of the still member.
+#   Round 0 is left out: it runs on the area's first tick, before "areafollow" has paired the joined copy's new area
+#   with the host's, and an unpaired area keeps everybody outside, so the joined copy has no round 0 picks (PC run 4,
+#   2026-12-08: every other round's pick matched the host's).
+# Old pairing (before this scenario's fix): the same steps would show different digests or own rolls on the joined copy.
+H feature scriptrolls on
+C feature scriptrolls on
+H feature areafollow on
+C feature areafollow on
+H pick walker 2|1|any owned H
+H pick still 0|1|any
+H protect all
+H unpause
+H spawn enemy near {still} dist 8
+H area-immortal spawned
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H spawn enemy near {still} dist 11
+H area-immortal spawned
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+# gazer A = the first enemy (spawned-prev), gazer B = the second (spawned)
+H area-spawn 04f6b9af9fa6fac479e655f2331b1716 on spawned-prev secs 150
+wait 2
+H area-spawn 04f6b9af9fa6fac479e655f2331b1716 on spawned secs 150
+wait 1
+C area-spawn 04f6b9af9fa6fac479e655f2331b1716 on spawned secs 150
+wait 3
+C area-spawn 04f6b9af9fa6fac479e655f2331b1716 on spawned-prev secs 150
+H unpause
+H move {walker} 25 0
+wait 5
+H move {walker} -25 0
+wait 4
+H move {walker} 25 0
+wait 6
+H move {walker} -25 0
+wait 4
+H move {walker} 25 0
+wait 5
+H move {walker} -25 0
+wait 4
+H move {walker} 25 0
+wait 6
+H move {walker} -25 0
+wait 4
+H move {walker} 25 0
+wait 5
+H move {walker} -25 0
+wait 8
+H unpause
+H area-rounds
+C area-rounds
+retry 10 C area-list expect-host
+H area-picks 1 6 only {still}
+C area-picks 1 6 only {still} expect-host
+expect-same picks 1000
+H area-picks 1 6
+C area-picks 1 6
+C decisions arearound
+C script-rolls
+always H area-end-all
+always C area-end-all
+always H area-immortal spawned off
+always H area-immortal spawned-prev off
+always H protect all off
+always H cleanup
