@@ -195,3 +195,8 @@ enter point's area is the one the check names). Which flags and objectives the r
 **[guess]** from the chapter-start dialogs, the presets and the wiki (`docs/risks/fifth-pass/quests.tsv` in PR 707); each recipe
 header gives its source. None of it has run in the game. The DLC fixtures need the DLC on every copy (the Steam edition the
 owner plays includes them).
+
+
+### Day jumps come before the kingdom (2026-12-08)
+
+Every `build-*` recipe that moves the clock now does `fixture-set day N` BEFORE `kingdom-found` and sets the kingdom's day outright with `fixture-set kingdom-day N`. With a kingdom, the game runs each elapsed day through its daily update (and on the joined copy as well), and a bare kingdom falls (`KingdomIsDestroyed`) before the build can save; a hold on unrest or the Eternal Kingdom setting on the host did not cover the joined copy. [PC runs; not yet rerun with this order]

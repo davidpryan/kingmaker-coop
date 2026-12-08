@@ -316,6 +316,15 @@ namespace KingmakerCoop
             Hook(harmony, "level guards (a joined copy's guard would spot the party and start a fight there only)", typeof(Kingmaker.Controllers.Units.UnitGuardController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "GuardhostTickPrefix", false, "GuardhostTickPostfix");
         }
 
+        static void InstallLoottrigHooks(HarmonyInstance harmony)
+        {
+            // Scene scan High risk (switch "loottrig"), checked in 2.1.7b: public void LootComponent.HandleItemsRemoved(ItemsCollection
+            // collection, ItemEntity item, int count) and private void LootComponent.OnLootClosed(). A joined copy skips the
+            // container's own lists (the host runs them); the host names what ran.
+            Hook(harmony, "loot container scripts (a chest's item-taken actions would run on every copy)", typeof(Kingmaker.View.MapObjects.LootComponent), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "LoottrigTakenPrefix", false, "LoottrigTakenPostfix");
+            Hook(harmony, "loot container scripts (a chest's window-closed actions would run only on the copy that looted it)", typeof(Kingmaker.View.MapObjects.LootComponent), "OnLootClosed", new Type[0], "LoottrigClosedPrefix", false, "LoottrigClosedPostfix");
+        }
+
         static void InstallPartyselHooks(HarmonyInstance harmony)
         {
             // Risk S9 (switch "partysel"), checked in 2.1.7b: public override void ShowPartySelection.RunAction().
@@ -929,6 +938,7 @@ namespace KingmakerCoop
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
             Safely("InstallGuardhostHooks", () => InstallGuardhostHooks(harmony));   // scene scan row 4
+            Safely("InstallLoottrigHooks", () => InstallLoottrigHooks(harmony));   // scene scan High risk
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
@@ -3285,6 +3295,27 @@ namespace KingmakerCoop
         static void GuardhostTickPostfix(UnitEntityData unit)
         {
             try { GameBridge.GuardhostAfter(unit); } catch (Exception) { }
+        }
+
+        // Scene scan High risk "loottrig": a loot container's own item-taken and window-closed lists run on the host only.
+        static void LoottrigTakenPrefix(Kingmaker.View.MapObjects.LootComponent __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
+        {
+            try { GameBridge.LoottrigTakeBefore(__instance, collection, item); } catch (Exception) { }
+        }
+
+        static void LoottrigTakenPostfix(Kingmaker.View.MapObjects.LootComponent __instance)
+        {
+            try { GameBridge.LoottrigTakeAfter(__instance); } catch (Exception) { }
+        }
+
+        static bool LoottrigClosedPrefix(Kingmaker.View.MapObjects.LootComponent __instance)
+        {
+            try { return GameBridge.LoottrigCloseBefore(__instance); } catch (Exception) { return true; }
+        }
+
+        static void LoottrigClosedPostfix(Kingmaker.View.MapObjects.LootComponent __instance)
+        {
+            try { GameBridge.LoottrigCloseAfter(__instance); } catch (Exception) { }
         }
 
         // Thread "scenesets": the loader asks one area scene's condition; the joined copy's answer becomes the host's.
