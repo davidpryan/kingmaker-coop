@@ -58,7 +58,7 @@ namespace KingmakerCoop
                 if (session.PlayerCount < 2) { if (_partyxpSent.Count > 0) _partyxpSent.Forget(); return; }
                 var here = new HashSet<string>();
                 Dictionary<string, string> send = null;
-                foreach (UnitEntityData unit in Game.Instance.Player.AllCharacters)
+                foreach (UnitEntityData unit in RealAll(Game.Instance.Player))
                 {
                     if (unit == null || unit.Descriptor == null || unit.Descriptor.IsPet || unit.Descriptor.Progression == null) continue;
                     string id = HostId(unit), line = Partyxp.Line(unit.Descriptor.Progression.Experience);
@@ -119,7 +119,7 @@ namespace KingmakerCoop
         void PartyxpCatchUp(Dictionary<string, string> p)
         {
             if (Session == null || !Session.SyncBelongings) return;
-            foreach (UnitEntityData unit in Game.Instance.Player.AllCharacters)
+            foreach (UnitEntityData unit in RealAll(Game.Instance.Player))
                 if (unit != null && unit.Descriptor != null && !unit.Descriptor.IsPet && unit.Descriptor.Progression != null)
                     p[Partyxp.CatchUpPrefix + HostId(unit)] = Partyxp.Line(unit.Descriptor.Progression.Experience);
         }

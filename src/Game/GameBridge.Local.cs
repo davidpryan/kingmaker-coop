@@ -604,7 +604,7 @@ namespace KingmakerCoop
         {
             UnitEntityData best = Game.Instance.Player.MainCharacter.Value;
             float bestDistance = float.MaxValue;
-            foreach (UnitEntityData u in Game.Instance.Player.ControllableCharacters)
+            foreach (UnitEntityData u in RealControllable(Game.Instance.Player))
             {
                 float distance = (u.Position - p).magnitude;
                 if (distance < bestDistance) { best = u; bestDistance = distance; }
@@ -647,6 +647,13 @@ namespace KingmakerCoop
             UnitEntityData user = FindUnit(Value(v, "user"));
             if (c == null || user == null) { Log("Co-op: use of '" + Value(v, "tag") + "' asked by player " + fromPlayer + ": " + (c == null ? "no such object here" : "unknown character")); return; }
             if (Session.OwnerOf(user.UniqueId) != fromPlayer) { Log("Co-op: use of '" + c.name + "' by player " + fromPlayer + " ignored: " + user.CharacterName + " is not theirs"); return; }
+            string unfit = Clickhost.HostRefusesUser(user.Descriptor.State.IsDead, user.Descriptor.State.IsConscious, user.CharacterName);   // a fall the asker's copy has not seen yet
+            if (unfit != null)
+            {
+                Log("Co-op: use of '" + c.name + "' by player " + fromPlayer + " not run: " + unfit);
+                Session.Refuse(fromPlayer, "'" + (c.MapObject != null ? c.MapObject.name : c.name) + "' was not used: " + unfit, new Dictionary<string, string> { { "kind", "local.interact" } });
+                return;
+            }
             if (Clickhost.ModeOf(v) == Clickhost.ModeTriggers) { ClickhostRunTriggers(c, user, Value(v, Clickhost.RestrictedField) == "1", fromPlayer); return; }   // thread "clickhost": the loot window was the asker's
             if (!c.CanInteract()) { Log("Co-op: '" + c.name + "' cannot be used now (asked by player " + fromPlayer + ")"); return; }
             ApplyingRemote = true;

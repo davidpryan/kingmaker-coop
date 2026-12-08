@@ -36,6 +36,8 @@ namespace KingmakerCoop
     //                                  whose DlcType name contains the part (the private m_Enabled cache Dlcsave already reads
     //                                  by reflection, then restored by dlc-on / ResetCache), as a copy without the DLC would;
     //                                  dlc-print lists every DLC "name on|off" for "expect-same dlc"
+    //                                  dlc-off also drops it from the list this copy sends the host (thread "dlcsave"), so the
+    //                                  host's area scene picks (thread "scenesets") see a copy without it; dlc-on reads the list again
     //   respec-check <member> [open|refused]   joined copy: asks the mod's own hook (BeforeLevelUpWindow, the prefix on
     //                                  CharacterBuildController.HandleLevelUpStart) whether the window would open in CharBuildMode.Respec
     //                                  for this member, and what the level-up check says for it: "ok: respec window OPENS|is REFUSED ...".
@@ -119,7 +121,9 @@ namespace KingmakerCoop
             // Read in 2.1.7b: Add(EnergyDrainType, int count, MechanicsContext parentContext, TimeSpan? duration, SavingThrowType); RemoveAll().
             if (apply) part.Add(Kingmaker.RuleSystem.Rules.EnergyDrainType.Permanent, n, null, null, Kingmaker.EntitySystem.Stats.SavingThrowType.Unknown);
             else part.RemoveAll();
-            return "ok: " + unit.CharacterName + " negative levels " + before + " -> " + part.Count;
+            // review 2026-12-08: "ok" only when the count moved, so energy-drain's later "expect-same negl" cannot pass on 0 = 0
+            bool moved = apply ? part.Count > before : part.Count == 0;
+            return (moved ? "ok: " : "fail: the count did not move: ") + unit.CharacterName + " negative levels " + before + " -> " + part.Count;
         }
 
         string BotchangePets(UnitEntityData owner)
@@ -163,7 +167,7 @@ namespace KingmakerCoop
             }
             if (w[0] == "formation-print")
             {
-                var party = player.ControllableCharacters.ToList();
+                var party = RealControllable(player);
                 var sb = new StringBuilder("ok: formation " + player.CurrentFormationIndex + " of " + player.FormationSetCount + " offsets");
                 foreach (UnitEntityData u in party)
                     sb.Append(' ').Append(Math.Round(u.Position.x - party[0].Position.x).ToString("0", inv)).Append(',').Append(Math.Round(u.Position.z - party[0].Position.z).ToString("0", inv));
@@ -194,11 +198,14 @@ namespace KingmakerCoop
             foreach (var kv in DlcsaveEntries(root)) if (kv.Key.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0) hit.Add(kv);
             if (hit.Count != 1) return "fail: " + hit.Count + " DLCs match '" + w[1] + "': " + BotchangeDlcNames(root);
             DlcRoot.DlcData data = hit[0].Value;
-            if (w[0] == "dlc-on") { data.ResetCache(); return "ok: " + hit[0].Key + " asked again: " + (data.Enabled ? "on" : "off"); }
+            if (w[0] == "dlc-on") { data.ResetCache(); DlcsaveRead(); return "ok: " + hit[0].Key + " asked again: " + (data.Enabled ? "on" : "off"); }   // re-read: the list sent to the host is this copy's again
             if (DlcsaveEnabledField == null) return "skip: DlcData has no m_Enabled field here";
             object off = DlcsaveEnabledField.FieldType == typeof(bool) ? (object)false : DlcsaveEnabledField.FieldType == typeof(bool?) ? (object)(bool?)false : null;
             if (off == null) return "skip: m_Enabled is a " + DlcsaveEnabledField.FieldType.Name + ", not a bool";
             DlcsaveEnabledField.SetValue(data, off);
+            // Thread "scenesets": the list the host knows (thread "dlcsave") says so too, so the host's scene picks see a copy without it.
+            // Not DlcsaveRead: it asks Steam again and would undo this. Sent by DlcsaveTick at its next frame.
+            if (_dlcsaveList != null && _dlcsaveList.Remove(hit[0].Key)) _dlcsaveVersion++;
             return "ok: " + hit[0].Key + " now reads " + (data.Enabled ? "ON (the cache was not what Enabled reads)" : "off") + " on this copy";
         }
 

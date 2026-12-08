@@ -26,6 +26,26 @@ static class ZonesyncTest {
         Check(Zonesync.Subject(a) == "zone-1|u-7" && Zonesync.Value(a) == Zonesync.In, "an enter goes as subject 'zone|unit', value 'in'");
         Check(Zonesync.FromDecision(Zonesync.Subject(a), Zonesync.Value(a), out e) && e.ZoneId == "zone-1" && e.UnitId == "u-7" && e.Enter, "and comes back whole");
         Check(Zonesync.FromDecision("zone-1|u-7", Zonesync.Out, out e) && !e.Enter, "an exit is 'out'");
+        // Review 2026-12-08, finding 4: the host's conditions verdict travels with the event.
+        Zonesync.Event held = a; held.Held = 1; Zonesync.Event not = a; not.Held = -1; not.Enter = false;
+        Check(Zonesync.Value(a) == "in" && Zonesync.Value(held) == "in:1" && Zonesync.Value(not) == "out:0", "the value says whether the zone's conditions held on the host ('in:1', 'out:0'), nothing when not known");
+        Check(Zonesync.FromDecision("zone-1|u-7", "in:1", out e) && e.Enter && e.Held == 1 && Zonesync.FromDecision("zone-1|u-7", "out:0", out e) && !e.Enter && e.Held == -1
+            && Zonesync.FromDecision("zone-1|u-7", "in", out e) && e.Held == 0, "and comes back (an older host's plain 'in' is 'not known')");
+        Check(!Zonesync.FromDecision("zone-1|u-7", "in:2", out e) && !Zonesync.FromDecision("zone-1|u-7", "up:1", out e) && !Zonesync.FromDecision("zone-1|u-7", "in:", out e), "a bad verdict is refused");
+        Check(Zonesync.ActionsVerdict(true, true, 1) == true && Zonesync.ActionsVerdict(true, true, -1) == false, "a decided call runs the actions by the verdict, without checking again");
+        Check(Zonesync.ActionsVerdict(true, true, 0) == null && Zonesync.ActionsVerdict(true, false, 1) == null && Zonesync.ActionsVerdict(false, true, 1) == null,
+            "not known, not this call, or the switch off: the game checks its own conditions as before");
+        {
+            string root = System.IO.Directory.GetCurrentDirectory();
+            while (root != null && !System.IO.File.Exists(System.IO.Path.Combine(root, "AGENTS.md"))) root = System.IO.Path.GetDirectoryName(root);
+            string part = root == null ? "" : System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Game/GameBridge.Zonesync.cs"));
+            string main = root == null ? "" : System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Main.cs"));
+            int send = part.IndexOf("Held = ZoneConditionsHold(zone, unit)", StringComparison.Ordinal), decide = part.IndexOf("Session.DecideHost.Decide(Zonesync.Domain", StringComparison.Ordinal);
+            Check(send > 0 && decide > send && part.Contains("ZoneVerdictSet(_zones[e.ZoneId], U(e.UnitId), e.Enter, e.Held)")
+                && main.Contains("\"OnUnitEnter\"") && main.Contains("\"OnUnitExit\"") && HookOwners.Patches.ContainsKey("ZoneEnterActionsPrefix") && HookOwners.Patches["ZoneExitActionsPrefix"] == FeatureSwitches.ZoneHost,
+                "the host works the verdict out before sending, the joined copy hands the host's to the game, and the actions hooks are installed and owned by zonehost");
+            Check(part.Contains("DecisionVerdict.RollOwn) Once(\"zone-lost|"), "a zone event that came without its value is said once (finding 3)");
+        }
         Check(!Zonesync.FromDecision("zone-1|u-7", "maybe", out e) && !Zonesync.FromDecision("zone-1", Zonesync.In, out e) && !Zonesync.FromDecision("|u", Zonesync.In, out e)
             && !Zonesync.FromDecision("a|b|c", Zonesync.In, out e) && !Zonesync.FromDecision(null, Zonesync.In, out e), "anything else is refused");
         Check(Zonesync.Subject(E("z|x", "u", true)) == null && Zonesync.Subject(E("z", "", true)) == null && Zonesync.Subject(E("z", "a,b", true)) == null,

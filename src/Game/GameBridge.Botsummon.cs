@@ -1,5 +1,6 @@
 using System;
 #if !COOP_STUBS
+using System.Collections.Generic;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
@@ -27,9 +28,12 @@ namespace KingmakerCoop
     //                                  "enemy" (the game's own test unit, always there), default 100 rounds. "cleanup" kills it.
     //   summon-side <member>           run F: the summon takes its summoner's faction on this copy (the test enemy is a mob, and
     //                                  a mob is not directly controllable); run on both copies, retry on the joined one
+    //   summon-counts <member>          "party <n> levels <n> roster <n> print <hash>": what the state check (story.party, story.levels,
+    //                                  story.roster) is made of on this copy, with summons left out (Realparty); for "expect-same party"
+    //                                  and to see that the member's own owner is unchanged ("owner <player>")
     //   summon-kill <member>            host: kills the summon (as kill-enemy does)
     //   summon-lists <member>           "lists ctl<N>-all<M>" (sizes of Player.ControllableCharacters and AllCharacters here) and
-    //                                  where the summon is (in the lists, dead, gone); for "expect-same lists"
+    //                                  where the newest summon of the member is (living ones first; the game keeps dead summons in the lists on both copies); for "expect-same lists"
     //   summon-check <member> [mark] [owner mine|host|player] [moved <m>]   this copy has the summon (fails while it is missing);
     //                                  mark: remember where it stands now; owner: Session.OwnerOf and AuthorityOf answer that; with moved: it is at least <m> metres
     //                                  from where "mark" or the last summon-move found it
@@ -48,7 +52,7 @@ namespace KingmakerCoop
 
         string BotsummonAction(string[] w, Session session)
         {
-            if (w.Length == 0 || (w[0] != "summon-make" && w[0] != "summon-side" && w[0] != "summon-kill" && w[0] != "summon-lists" && w[0] != "summon-check" && w[0] != "summon-move" && w[0] != "summon-last-order")) return null;
+            if (w.Length == 0 || (w[0] != "summon-make" && w[0] != "summon-side" && w[0] != "summon-kill" && w[0] != "summon-lists" && w[0] != "summon-counts" && w[0] != "summon-check" && w[0] != "summon-move" && w[0] != "summon-last-order")) return null;
             if (!InGame) return "fail: not in a game";
             if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
             if (w.Length < 2) return "fail: " + w[0] + " needs a party member";
@@ -59,6 +63,7 @@ namespace KingmakerCoop
 
             if (w[0] == "summon-side") return BotsummonSide(member);
             if (w[0] == "summon-lists") return BotsummonLists(member);
+            if (w[0] == "summon-counts") return BotsummonCounts(member);
             if (w[0] == "summon-kill") return BotsummonKill(member);
             UnitEntityData summon = BotsummonFind(member);
             if (summon == null) return "fail: " + member.CharacterName + " has no controllable summon on this copy";
@@ -168,6 +173,20 @@ namespace KingmakerCoop
             return "ok: lists ctl" + player.ControllableCharacters.Count() + "-all" + player.AllCharacters.Count() + " summon " + where;
         }
 
+        /// <summary>
+        /// Scenario summon-party: what the state check counts on this copy (RealControllable / RealAll, as story.party,
+        /// story.levels and story.roster are made), the same words on both copies when they agree, and the raw sizes of
+        /// the game's lists after them for the reader. The owner of the summoner is told so a changed table shows.
+        /// </summary>
+        string BotsummonCounts(UnitEntityData member)
+        {
+            Player player = Game.Instance.Player;
+            List<UnitEntityData> party = RealControllable(player), roster = RealAll(player);
+            string print = Fingerprint(party.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
+            return "ok: party " + party.Count + " levels " + PartyLevelSum + " roster " + roster.Count + " print " + print
+                + " (the game's lists here: ctl" + player.ControllableCharacters.Count() + "-all" + player.AllCharacters.Count() + ")";
+        }
+
         /// <summary>Kills the summon the way "kill-enemy" kills (GameHelper.KillUnit, the summoner as killer). Host.</summary>
         string BotsummonKill(UnitEntityData member)
         {
@@ -180,13 +199,19 @@ namespace KingmakerCoop
         /// <summary>The unit this party member summoned, controllable or not, or null.</summary>
         UnitEntityData BotsummonFindAny(UnitEntityData member, bool includeDead = false)
         {
+            // Run G: the game keeps dead summons in the character lists on both copies, so earlier scenarios' summons are still
+            // here; the answer is a living one if there is one, else the last one in the area's unit list (the newest).
+            UnitEntityData best = null;
             foreach (UnitEntityData u in Game.Instance.State.Units)
             {
-                if (u == null || (!includeDead && (!u.IsInGame || u.Descriptor.State.IsDead))) continue;
+                if (u == null) continue;
+                bool dead = u.Descriptor.State.IsDead;
+                if (!includeDead && (!u.IsInGame || dead)) continue;
                 var part = u.Get<Kingmaker.UnitLogic.Parts.UnitPartSummonedMonster>();
-                if (part != null && part.Summoner == member) return u;
+                if (part == null || part.Summoner != member) continue;
+                if (best == null || dead == best.Descriptor.State.IsDead || !dead) best = u;
             }
-            return null;
+            return best;
         }
 
         /// <summary>The unit this party member summoned and a player can control, or null.</summary>

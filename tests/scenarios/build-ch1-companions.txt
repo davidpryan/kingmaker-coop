@@ -1,0 +1,24 @@
+# Scenario: build-ch1-companions - BUILDS the fixture "ch1-companions" (jaethal-quest-needs-party); tests nothing. Recruits the early companions (as build-party), then saves.
+#   Writes the save "Coop fixture ch1-companions" in the HOST test copy's save folder; ask for it with "# fixture: ch1-companions chapter 1".
+#   STATE ONLY (docs/fixtures/BUILDING.md): which companions can be recruited this early is a guess; a name the game cannot make answers skip:. Names come from the game's blueprint list (2026-12-08); the early test save is
+#   in chapter code 11. Compare with a real save before calling a difference a co-op bug. A TEST copy only; run it alone;
+#   the fixture is never committed. An "H goto-area" that answers skip: or fail: means a wrong name: `H goto-area list <part>`.
+H backup-save beforebuild
+wait 15
+H recruit Valerie any
+wait 10
+H recruit Amiri any
+wait 10
+H recruit Linzi any
+wait 10
+H recruit Harrim any
+wait 10
+H recruit Ekun|Ekundayo any
+wait 10
+wait 10
+H party-screen close
+H party-print
+retry 30 H fixture-save ch1-companions
+wait 25
+H fixture-list
+H fixture-state
