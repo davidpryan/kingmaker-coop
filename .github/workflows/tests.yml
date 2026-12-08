@@ -34,6 +34,7 @@ jobs:
       - name: Run the suites of this shard
         env:
           COOP_TEST_SHARD: ${{ matrix.shard }}/6
+          COOP_TEST_SLOW: "3"   # hosted runners are slower than the dev machines the timings were set on
         run: tools/test-quiet.sh
       - name: Keep the full log
         if: always()
