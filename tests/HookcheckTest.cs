@@ -388,7 +388,7 @@ class Main {
                 "ClearBlocks lifts the opt-in block too: rng is on again, announced once");
             FeatureSwitches.Set(FeatureSwitches.Rng, false);
         }
-        finally { FeatureSwitches.Changed -= listen; FeatureSwitches.ClearBlocks(); FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); try { Directory.Delete(folder, true); } catch (Exception) { } }
+        finally { FeatureSwitches.Changed -= listen; FeatureSwitches.ClearBlocks(); FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.ResetToDefaults(); try { Directory.Delete(folder, true); } catch (Exception) { } }
     }
 
     static Dictionary<string, string> Facts(HookReport r, string build)

@@ -598,7 +598,7 @@ static class DecisionsTest {
     // ---------------------------------------------------------------------------------------------------------------
     // Step 2: the store on the wire (real Sessions, fake games, TCP on this machine).
 
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.1) { foreach (var x in s) x.Update(0.1f); Thread.Sleep(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.1) { foreach (var x in s) x.Update(0.1f); TW.Nap(3); } }
 
     static void SessionFlow(int port)
     {

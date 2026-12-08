@@ -13,7 +13,7 @@ using KingmakerCoop.Net;
 static class SaveDeltaTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[savedelta] " + what); if (!ok) failed++; }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run() {
         foreach (Action step in new Action[] { Parser, Parts, () => Flow(12963), Rebuild, Fuzz, () => PartsFlow(12964), Wiring }) {
@@ -330,7 +330,7 @@ static class SaveDeltaTest {
             host.SendLatestSave();
             Until(() => ag.Loaded != null && host.SaveNotice.StartsWith("Sent"), 30, host, a);
             Until(() => File.Exists(kept) && host.PartsSends + host.PartsFallbacks > 0 && hg.Logs.Count(l => l.StartsWith("Co-op: save sent to player")) > 0, 3, host, a);
-            for (int i = 0; i < 8; i++) { host.Update(0.25f); a.Update(0.25f); Thread.Sleep(3); }   // the "have" reaches the host
+            for (int i = 0; i < 8; i++) { host.Update(0.25f); a.Update(0.25f); TW.Nap(3); }   // the "have" reaches the host
             return ag.LoadedBytes != null && ag.LoadedBytes.SequenceEqual(bytes);
         };
 
@@ -360,7 +360,7 @@ static class SaveDeltaTest {
         File.WriteAllBytes(path, three); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(15));
         host.SendLatestSave();
         Until(() => ag.LoadedBytes != null && host.SaveNotice.StartsWith("Sent"), 40, host, a);
-        for (int i = 0; i < 8; i++) { host.Update(0.25f); a.Update(0.25f); Thread.Sleep(3); }
+        for (int i = 0; i < 8; i++) { host.Update(0.25f); a.Update(0.25f); TW.Nap(3); }
         string miss = ag.Logs.Skip(agBefore).FirstOrDefault(l => l.StartsWith("Co-op: save parts: the host's save came as changed parts but could not be rebuilt"));
         Check(miss != null && a.PartsRebuildMisses == 1 && host.PartsMisses == 1 && ag.Loads == 3 && ag.LoadedBytes != null && ag.LoadedBytes.SequenceEqual(three),
             "a damaged kept copy: the parts are refused (" + miss + "), the joined copy never loads them, and the whole save follows and loads (" + host.PartsReport() + ")");
@@ -369,7 +369,7 @@ static class SaveDeltaTest {
 
         // a joined copy that says it keeps another save than the one sent: the host sends whole
         a.SendGame(Session.PartsHaveTopic, new Dictionary<string, string> { { "sha", new string('0', 64) } });
-        for (int i = 0; i < 8; i++) { host.Update(0.25f); a.Update(0.25f); Thread.Sleep(3); }
+        for (int i = 0; i < 8; i++) { host.Update(0.25f); a.Update(0.25f); TW.Nap(3); }
         int fb = host.PartsFallbacks;
         Check(send(one, 17) && host.PartsFallbacks == fb + 1 && host.LastPartsNote.Contains("keeps no earlier save"), "a kept save the host did not send (hash differs): the save goes whole (" + host.LastPartsNote + "; mutation twin savedelta_have_unchecked)");
 
@@ -391,7 +391,7 @@ static class SaveDeltaTest {
         File.WriteAllBytes(path, four); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(30));
         ag.Loaded = null; host.SendLatestSave();
         Until(() => ag.Loaded != null && host.SaveNotice.StartsWith("Sent"), 30, host, a);
-        for (int i = 0; i < 8; i++) { host.Update(0.25f); a.Update(0.25f); Thread.Sleep(3); }
+        for (int i = 0; i < 8; i++) { host.Update(0.25f); a.Update(0.25f); TW.Nap(3); }
         SetSwitch(true);
         fallbacks = host.PartsFallbacks;
         Check(!File.Exists(kept) && send(two, 35) && host.PartsFallbacks == fallbacks + 1 && host.LastPartsNote.Contains("keeps no earlier save"), "with the switch off the joined copy keeps no copy and says so; the host then sends whole (" + host.LastPartsNote + ")");

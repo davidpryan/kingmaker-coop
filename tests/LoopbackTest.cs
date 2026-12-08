@@ -900,6 +900,27 @@ static class Suites {
         return m != null && m.ReturnType == typeof(int) ? m : null;
     }
 
+    /// <summary>Feature switches are process-wide: a suite that leaves one changed makes every later suite run differently
+    /// in the whole suite than alone (VerbsTest passed in the whole suite only because SwitchesTest left the opt-ins off;
+    /// alone it failed). Each suite starts with every switch at its default, as it does alone (COOP_TEST_ONLY); a suite
+    /// that leaves one changed is a failure naming it and the switches.</summary>
+    static void SwitchesToDefaults() {
+        string saved = FeatureSwitches.FilePath; FeatureSwitches.FilePath = null;
+        try { FeatureSwitches.ClearBlocks(); FeatureSwitches.ResetToDefaults(); }
+        finally { FeatureSwitches.FilePath = saved; }
+    }
+    static int SwitchesLeftChanged(string suite) {
+        string after = FeatureSwitches.List();
+        SwitchesToDefaults();
+        string defaults = FeatureSwitches.List();
+        if (after == defaults) return 0;
+        var d = defaults.Split(' ');
+        string diff = string.Join(", ", after.Split(' ').Where(x => !d.Contains(x)).ToArray());
+        Console.WriteLine("FAIL [suites] " + suite + " left feature switches changed for the suites after it: " + diff + " (put back to the defaults)");
+        return 1;
+    }
+
+
     /// <summary>The suites in the order they run (LoopbackTest itself is not one: its Main runs them).</summary>
     public static List<Type> Discover() {
         var found = typeof(Suites).Assembly.GetTypes().Where(t => t.Name.EndsWith("Test", StringComparison.Ordinal) && t.DeclaringType == null && t != typeof(LoopbackTest) && RunOf(t) != null).ToList();
@@ -914,8 +935,10 @@ static class Suites {
         foreach (Type t in all) {
             if (Only != null && !Only.Contains(t.Name)) continue;
             if (!seen.Add(t.Name)) { Console.WriteLine("FAIL [suites] " + t.Name + " was found twice"); bad++; continue; }
+            SwitchesToDefaults();
             try { bad += (int)RunOf(t).Invoke(null, null); }
             catch (TargetInvocationException ex) { Console.WriteLine("FAIL [suites] " + t.Name + " threw: " + ex.InnerException); bad++; }
+            bad += SwitchesLeftChanged(t.Name);
         }
         if (Only == null) {
             foreach (string f in First) if (!seen.Contains(f)) { Console.WriteLine("FAIL [suites] Suites.First names '" + f + "', which is no suite"); bad++; }
@@ -3005,7 +3028,7 @@ static class SwitchesTest {
         Check(FeatureSwitches.DuplicateNames.Count == 0, "switches: no switch name is given twice in FeatureSwitches' lists: " + string.Join(", ", FeatureSwitches.DuplicateNames.ToArray()));
         string saved = FeatureSwitches.FilePath;
         try { Rules(); CatchUpAndReadySave(12450); Repair(12452); }
-        finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.FilePath = saved; }
+        finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.ResetToDefaults(); FeatureSwitches.FilePath = saved; }   // "All on" leaves the opt-ins off after safe mode
         Console.WriteLine(failed == 0 ? "SWITCHES PASSED" : "SWITCHES: " + failed + " FAILED");
         return failed;
     }
