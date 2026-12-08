@@ -317,6 +317,7 @@ namespace KingmakerCoop
             if (tsOn) TickSample.End(TsClog, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { BotsavesTick(session, dt); } catch (Exception ex) { Once("botsaves-tick", "Co-op: test bot: the game-save and burst steps failed: " + ex.Message); }   // #354 F: nothing unless the bot asked
             if (tsOn) TickSample.End(TsBotsaves, _ts);
+            try { NewgameTick(); } catch (Exception ex) { Once("newgame-tick", "Co-op: test bot: the new game's co-op save failed: " + ex.Message); }   // nothing unless "new-game" ran
             Framecost.Lap(FcNotices, ref _fc);   // #156: the notice lines have their own slot
             bool inGame = InGame;
             try { TablesTick(); } catch (Exception ex) { Once("tables-tick", "Co-op: trimming the mod's own tables failed: " + ex.Message); }   // #156
@@ -2420,11 +2421,11 @@ namespace KingmakerCoop
         /// Point the game at another folder for saves (a test copy should not write into the real saves).
         /// If the new folder has no saves yet, the newest co-op save is copied over so there is something to load.
         /// </summary>
-        public string UseSaveFolder(string folder, string usual)
+        public string UseSaveFolder(string folder, string usual, bool seedFromUsual = true)
         {
             Directory.CreateDirectory(folder);
             int copied = 0;
-            if (Directory.GetFiles(folder, "*.zks").Length == 0 && Directory.Exists(usual) && Path.GetFullPath(usual) != Path.GetFullPath(folder))
+            if (seedFromUsual && Directory.GetFiles(folder, "*.zks").Length == 0 && Directory.Exists(usual) && Path.GetFullPath(usual) != Path.GetFullPath(folder))
             {
                 FileInfo newest = new DirectoryInfo(usual).GetFiles("*Coop_sync*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
                 if (newest != null) { File.Copy(newest.FullName, Path.Combine(folder, newest.Name), false); copied = 1; }
@@ -2847,6 +2848,7 @@ namespace KingmakerCoop
         {
             var dir = new DirectoryInfo(SaveFolder);
             FileInfo newest = dir.Exists ? dir.GetFiles("*Coop_sync*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault() : null;
+            if (newest == null && AtMainMenu) return "no co-op save found in " + SaveFolder + "; starting a new game instead: " + NewgameStart();   // src/Newgame.cs
             if (newest == null) return "no co-op save found in " + SaveFolder;
             return LoadSave(newest.FullName) ? "loading " + newest.Name : "could not load " + newest.Name;
         }
@@ -2871,6 +2873,7 @@ namespace KingmakerCoop
         {
             { string time = BotTime(w, session); if (time != null) return time; }
             { string botrest = BotrestAction(w, session); if (botrest != null) return botrest; }   // part "botrest": rest-state, camp-role, fatigue-set
+            { string botspeed = BotMoveSpeed(w); if (botspeed != null) return botspeed; }   // part "botspeed": move-speed
             { string rng = RngBotAction(w, session); if (rng != null) return rng; }
             { string soak = BotSoak(w, session); if (soak != null) return soak; }   // thread "soak" (some work outside a game)
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
@@ -3095,6 +3098,7 @@ namespace KingmakerCoop
             { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }
             { string botfill = BotfillAction(w, session); if (botfill != null) return botfill; }   // thread "botfill" (#142)
             { string reward = RewardBotAction(w, session); if (reward != null) return reward; }   // thread "reward" (switch "rewardhost")
+            { string botnewgame = BotNewgameAction(w); if (botnewgame != null) return botnewgame; }   // new game from the main menu (src/Newgame.cs)
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
