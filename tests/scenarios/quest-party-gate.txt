@@ -16,6 +16,7 @@
 #   their quests' state unchanged on both copies and does not make the joined copy start or fail a quest on its own.
 # Passing: every step PASS or SKIP; "expect-same party 3" and "expect-same quests" agree after each party change; the quests
 #   word is identical before and after (a companion in the reserve must not move a quest); the two "with" counts agree.
+# Real names (blueprint list, 2026-12-08): the Nok-Nok conversations are `NokNok_Companion_Dialogue` and `NokNokTOS_dialgue`; there is no Lost Brother quest name in the list. Not used by name yet: the scenario still compares a plain talker's answers.
 H backup-save questpartygate
 wait 15
 H pick theirs any owned H not-main
