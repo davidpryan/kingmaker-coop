@@ -12,11 +12,39 @@ static class OnesidedTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run() {
-        try { Rules(); Flow(12930); NotFixed(12931); }
+        try { Rules(); GoneOnHost(); Flow(12930); NotFixed(12931); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.Onesided, true); }
         Console.WriteLine(failed == 0 ? "ONESIDED PASSED" : "ONESIDED: " + failed + " FAILED");
         return failed;
+    }
+
+    // #744 (4-player soak): a unit the host had and ended is taken out on the joined copy; one the host never had is not.
+    static void GoneOnHost()
+    {
+        var o = new Onesided();
+        o.NoteMatched(new[] { "kob-1", "kob-2" });
+        o.Observe(0, true, L());
+        // kob-1 died and went on the host; ghost-9 was only ever here
+        for (int t = 1; t <= 12; t++) o.Observe(t, true, L(U("kob-1", false, "FirstKobold"), U("ghost-9", false, "Ghost")));
+        List<string> gone = o.GoneOnHost();
+        Check(o.Count == 2 && gone.Count == 1 && gone[0] == "kob-1", "a here-only unit once matched to a host unit is gone on the host; one never matched is not (" + string.Join(",", gone.ToArray()) + ")");
+        var early = new Onesided();
+        early.NoteMatched(new[] { "kob-1" });
+        early.Observe(0, true, L(U("kob-1", false)));
+        early.Observe(3, true, L(U("kob-1", false)));
+        Check(early.GoneOnHost().Count == 0, "not before it has settled (10 s of running game): a death on its way is not cut short");
+        var host = new Onesided();
+        host.NoteMatched(new[] { "kob-1" });
+        for (int t = 0; t <= 12; t++) host.Observe(t, true, L(U("kob-1", true)));
+        Check(host.GoneOnHost().Count == 0, "a unit only the host has is never taken out here");
+        var excused = new Onesided();
+        excused.NoteMatched(new[] { "kob-1" });
+        for (int t = 0; t <= 12; t++) excused.Observe(t, true, L(U("kob-1", false, "", "in the creation queue")));
+        Check(excused.GoneOnHost().Count == 0, "an excused unit is left alone");
+        o.Reset();
+        for (int t = 20; t <= 32; t++) o.Observe(t, true, L(U("kob-1", false)));
+        Check(o.GoneOnHost().Count == 0, "after a reset (a loading screen, another area) the matches are forgotten");
     }
 
     static OnesidedUnit U(string id, bool hostOnly, string name = "", string excuse = null) { return new OnesidedUnit { Id = id, Name = name, HostOnly = hostOnly, Excuse = excuse }; }
