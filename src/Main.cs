@@ -309,6 +309,16 @@ namespace KingmakerCoop
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
+        static void InstallScenesetsHooks(HarmonyInstance harmony)
+        {
+            // Thread "scenesets" (src/Scenesets.cs), checked in the 2.1.7b IL: public bool BlueprintAreaPart.AdditionalDynamicEntry.Check()
+            // is the only place an area's extra scene is asked for (by the loader, the sound banks and ChangeableDynamicIsLoaded);
+            // protected override bool IsDLCEnabled.CheckCondition() reads this copy's DLC. Host: DLC scenes only from the DLC
+            // every copy has; joined copy: the host's pick.
+            Hook(harmony, "area scene picked (each copy picks an area's extra scenes from its own DLC, party and flags)", typeof(Kingmaker.Blueprints.Area.BlueprintAreaPart.AdditionalDynamicEntry), "Check", new Type[0], "SceneEntryCheckPrefix", false, "SceneEntryCheckPostfix");
+            Hook(harmony, "DLC asked while an area scene is picked (a DLC only the host has adds units on the host only)", typeof(Kingmaker.Designers.EventConditionActionSystem.Conditions.IsDLCEnabled), "CheckCondition", new Type[0], "NothingPrefix", false, "SceneDlcCheckPostfix");
+        }
+
         static void InstallDlgactorHooks(HarmonyInstance harmony)
         {
             // Risk walkthrough-middle 7 (switch "dlgactor"), checked in 2.1.7b: public UnitEntityData CharacterSelection.SelectUnit(
@@ -355,6 +365,9 @@ namespace KingmakerCoop
         /// </summary>
         static void InstallAreadecideHooks(HarmonyInstance harmony)
         {
+            Hook(harmony, "dispel magic (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleDispelMagic), "OnTrigger", new[] { typeof(RulebookEventContext) }, "DispelPrefix", false, "DispelPostfix");
+            Hook(harmony, "dispel magic buff removal (each copy will roll its own)", typeof(Kingmaker.UnitLogic.Buffs.Buff), "Remove", new Type[0], "DispelBuffRemovePrefix");
+            Hook(harmony, "dispel magic area end (each copy will roll its own)", typeof(AreaEffectEntityData), "ForceEnd", new Type[0], "DispelAreaEndPrefix");
             Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
         }
@@ -878,6 +891,7 @@ namespace KingmakerCoop
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
+            Safely("InstallScenesetsHooks", () => InstallScenesetsHooks(harmony));   // thread "scenesets"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
             Safely("InstallArearoundHooks", () => InstallArearoundHooks(harmony));   // scripted rolls in area rounds (src/Arearound.cs)
@@ -3023,6 +3037,22 @@ namespace KingmakerCoop
             try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
         }
 
+        // Thread "scenesets": the loader asks one area scene's condition; the joined copy's answer becomes the host's.
+        static void SceneEntryCheckPrefix()
+        {
+            try { GameBridge.ScenesetsCheckBefore(); } catch (Exception) { }
+        }
+
+        static void SceneEntryCheckPostfix(Kingmaker.Blueprints.Area.BlueprintAreaPart.AdditionalDynamicEntry __instance, ref bool __result)
+        {
+            try { GameBridge.ScenesetsCheckAfter(__instance != null && __instance.Scene != null ? __instance.Scene.SceneName : null, ref __result); } catch (Exception) { }
+        }
+
+        static void SceneDlcCheckPostfix(Kingmaker.Designers.EventConditionActionSystem.Conditions.IsDLCEnabled __instance, ref bool __result)
+        {
+            try { if (__instance != null) GameBridge.ScenesetsDlcAfter(__instance.DLC.ToString(), ref __result); } catch (Exception) { }
+        }
+
         // Switch "dlgactor". Real parameter names: answer, manualSelection, forceManual. False returns the host's unit; any failure lets the game draw.
         static bool DlgactorSelectPrefix(Kingmaker.DialogSystem.CharacterSelection __instance, Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, ref UnitEntityData __result)
         {
@@ -3058,6 +3088,26 @@ namespace KingmakerCoop
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
             try { GameBridge.HealthtrigListRuns(__instance); } catch (Exception) { }
+        }
+
+        static void DispelPrefix(Kingmaker.RuleSystem.Rules.RuleDispelMagic __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.DispelBefore(__instance); } catch (Exception) { }
+        }
+
+        static void DispelPostfix(Kingmaker.RuleSystem.Rules.RuleDispelMagic __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.DispelAfter(__instance); } catch (Exception) { }
+        }
+
+        static bool DispelBuffRemovePrefix()
+        {
+            try { return Main.Bridge == null || Main.Bridge.DispelRemovalAllowed(); } catch (Exception) { return true; }
+        }
+
+        static bool DispelAreaEndPrefix()
+        {
+            try { return Main.Bridge == null || Main.Bridge.DispelRemovalAllowed(); } catch (Exception) { return true; }
         }
 
         static void SrCheckPrefix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
