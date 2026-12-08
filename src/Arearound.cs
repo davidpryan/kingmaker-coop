@@ -60,22 +60,35 @@ namespace KingmakerCoop
 
         static string Clean(string s) { return s.Replace("|", "_").Replace("@", "_"); }
 
-        /// <summary>The subject that counts an area's rounds (occurrence = rounds run so far).</summary>
-        public static string RoundSubject(string tag) { return RoundPrefix + (tag ?? ""); }
+        /// <summary>
+        /// The short name of an area tag in subjects: "a" and 16 hex digits of a 64-bit FNV-1a hash of the tag's
+        /// characters (the same on every copy and every runtime, unlike string.GetHashCode). The full tag spelled out in
+        /// a roll's subject (blueprint 32, three unit ids of 36) went past the channel's 200 characters, so every roll in
+        /// the first game run (PC, 2026-12-08) fell back to the count.
+        /// </summary>
+        public static string Key(string tag)
+        {
+            ulong h = 14695981039346656037UL;
+            foreach (char c in tag ?? "") { h ^= c; h *= 1099511628211UL; }
+            return "a" + h.ToString("x16", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The subject that counts an area's rounds (occurrence = rounds run so far): "round|&lt;key&gt;".</summary>
+        public static string RoundSubject(string tag) { return RoundPrefix + Key(tag); }
 
         /// <summary>
-        /// The subject of one scripted roll element in an area's round for one unit: "&lt;kind&gt;|&lt;element&gt;@&lt;tag&gt;|&lt;unit&gt;";
+        /// The subject of one scripted roll element in an area's round for one unit: "&lt;kind&gt;|&lt;element&gt;@&lt;key&gt;|&lt;unit&gt;";
         /// null when a part is missing or it is too long for the channel (the roll then falls back to the element's count).
         /// </summary>
         public static string Subject(string kind, string elementName, string tag, string unitHostId)
         {
             if (string.IsNullOrEmpty(kind) || string.IsNullOrEmpty(tag) || string.IsNullOrEmpty(unitHostId)) return null;
-            string s = kind + "|" + Clean(elementName ?? "") + "@" + tag + "|" + Clean(unitHostId);
+            string s = kind + "|" + Clean(elementName ?? "") + "@" + Key(tag) + "|" + Clean(unitHostId);
             return s.Length > Decisions.MaxSubject ? null : s;
         }
 
-        /// <summary>The area tag a subject of this domain belongs to (a round counter or a roll), or null.</summary>
-        public static string TagOf(string subject)
+        /// <summary>The area key (<see cref="Key"/>) a subject of this domain belongs to (a round counter or a roll), or null.</summary>
+        public static string KeyOf(string subject)
         {
             if (subject == null) return null;
             if (subject.StartsWith(RoundPrefix, StringComparison.Ordinal)) return subject.Substring(RoundPrefix.Length);

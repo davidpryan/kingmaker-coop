@@ -75,8 +75,9 @@ namespace KingmakerCoop
             }
             List<string> stale = _roundTags.TakeStale(live, now);
             if (stale.Count == 0) return;
-            var gone = new HashSet<string>(stale, StringComparer.Ordinal);
-            Func<string, bool> ofGone = subject => { string t = Arearound.TagOf(subject); return t != null && gone.Contains(t); };
+            var gone = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string t in stale) gone.Add(Arearound.Key(t));
+            Func<string, bool> ofGone = subject => { string k = Arearound.KeyOf(subject); return k != null && gone.Contains(k); };
             if (session.Mode == SessionMode.Host) session.DecideHost.ForgetSubjects(Arearound.Domain, ofGone);
             else session.DecideStore.ForgetSubjects(Arearound.Domain, ofGone);
 #endif
@@ -169,7 +170,7 @@ namespace KingmakerCoop
             if (subject == null)
             {
                 _roundRunsCounted++;
-                if (_roundFallbackSaid++ < 5) Log("Co-op: scripted rolls: " + kind + " " + name + " in an area round has no unit or too long a name; it is paired by its count of runs instead");
+                if (_roundFallbackSaid++ < 5) Log("Co-op: scripted rolls: " + kind + " " + name + " in an area round " + (unitId == null ? "has no unit (no target in its context)" : "makes too long a subject") + "; it is paired by its count of runs instead");
                 return site;
             }
             _roundRunsKeyed++;

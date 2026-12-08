@@ -44,12 +44,18 @@ static class ArearoundTest {
         Check(Arearound.Tag(Gaze, "", false, null, 0, 0).Contains("@none@") && Arearound.Tag(null, "c", false, null, 0, 0) == null, "no caster: 'none'; no blueprint: no tag");
         Check(Arearound.Tag(Gaze, "c", true, null, 1.04, 2) == Gaze + "@c@p:1.0,2.0", "an area on a unit whose unit cannot be named falls back to its point");
         string sub = Arearound.Subject(Scriptroll.Pick, Elem, onUnit, "unit-7");
-        Check(sub == "pick|" + Elem + "@" + onUnit + "|unit-7" && Arearound.TagOf(sub) == onUnit, "a roll's subject: kind, element, area tag, unit; the tag reads back (" + sub + ")");
-        Check(Arearound.TagOf(Arearound.RoundSubject(onUnit)) == onUnit && Arearound.TagOf("nonsense") == null, "a round counter's tag reads back; anything else has none");
+        Check(sub == "pick|" + Elem + "@" + Arearound.Key(onUnit) + "|unit-7" && Arearound.KeyOf(sub) == Arearound.Key(onUnit), "a roll's subject: kind, element, area key, unit; the key reads back (" + sub + ")");
+        Check(Arearound.KeyOf(Arearound.RoundSubject(onUnit)) == Arearound.Key(onUnit) && Arearound.KeyOf("nonsense") == null, "a round counter's key reads back; anything else has none");
+        Check(Arearound.Key("x") == "aaf63f54c86021707" && Arearound.Key(onUnit) != Arearound.Key(Arearound.Tag(Gaze, "caster-2", true, "caster-2", 0, 0)) && Arearound.Key(onUnit).Length == 17,
+            "the area key: a fixed 64-bit FNV-1a hash, the same on every copy; two gazers' areas differ");
+        string g1 = Guid.NewGuid().ToString(), g2 = Guid.NewGuid().ToString(), g3 = Guid.NewGuid().ToString();
+        string real = Arearound.Subject(Scriptroll.Pick, Elem, Arearound.Tag(Gaze, g1, true, g2, 0, 0), g3);
+        Check(real != null && real.Length <= Decisions.MaxSubject && Arearound.Subject(Scriptroll.Party, "$RollPartySkillCheck$" + g1, Arearound.Tag(Gaze, g1, false, null, -1234.5, 6789.1), g3) != null,
+            "PC run 2026-12-08: a Wild Gaze pick with game-sized ids (three 36-character unit ids) fits the channel (" + (real ?? "null").Length + " characters)");
         Check(Arearound.Subject(Scriptroll.Pick, Elem, onUnit, null) == null && Arearound.Subject(Scriptroll.Pick, Elem, null, "u") == null, "no unit or no area: no keyed subject (the count is used)");
         Check(Arearound.Subject(Scriptroll.Pick, new string('x', 300), onUnit, "u") == null, "a subject too long for the channel: none");
         string odd = Arearound.Subject(Scriptroll.Pick, "a|b@c", onUnit, "u|1");
-        Check(odd != null && Arearound.TagOf(odd) == onUnit, "separators inside an element or unit name do not break the tag (" + odd + ")");
+        Check(odd != null && Arearound.KeyOf(odd) == Arearound.Key(onUnit), "separators inside an element or unit name do not break the tag (" + odd + ")");
         Check(Scriptroll.KeyIn("e", Scriptroll.Pick, "Varnhold") != Scriptroll.KeyIn("e", Scriptroll.Pick, "VarnholdBefore") && Scriptroll.KeyIn("e", Scriptroll.Pick, null) == Scriptroll.Key("e", Scriptroll.Pick),
             "outside areas: two scenes that share an element name count apart (Varnhold, VarnholdBefore); without a scene the old key");
     }
@@ -129,8 +135,8 @@ static class ArearoundTest {
         h.DecideAt(D, Arearound.Subject(Scriptroll.Pick, Elem, t1, "u"), 5, "1", 0);
         Feed(h, s, 0);
         s.Pass(D, Arearound.RoundSubject(t1));
-        int nh = h.ForgetSubjects(D, x => Arearound.TagOf(x) == t1);
-        int ns = s.ForgetSubjects(D, x => Arearound.TagOf(x) == t1);
+        int nh = h.ForgetSubjects(D, x => Arearound.KeyOf(x) == Arearound.Key(t1));
+        int ns = s.ForgetSubjects(D, x => Arearound.KeyOf(x) == Arearound.Key(t1));
         Check(nh == 1 && !h.Table().ContainsKey(Decisions.TableKey(D, Arearound.RoundSubject(t1))) && h.Occurrences(D, Arearound.RoundSubject(t2)) == 3 && h.Occurrences(Decisions.Script, "pick|other") == 1,
             "the host forgets an ended area's round count only (other areas and other domains keep theirs)");
         Check(ns == 2 && s.Waiting(D) == 0 && s.Counters(D).Expired == 1 && s.Next(D, Arearound.RoundSubject(t1)) == 0, "the joined copy forgets its count and the results waiting for that area (counted as expired)");

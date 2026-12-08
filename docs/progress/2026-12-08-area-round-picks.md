@@ -35,3 +35,9 @@ so one gaze was made, ran 11 rounds on both copies and sent nothing. Fixed in th
 invulnerability cheat buff right after their spawn (new bot word `area-immortal`, taken off at the end); `area-spawn`
 now says why a unit word found nobody (id, destroyed, dead); `area-rounds` counts the rolls that ran inside area
 rounds (keyed or counted), so a run without picks says whether no enemy was inside or the unit could not be read.
+
+Second PC run (bad-link, 48 passed, 2 failed): both gazes ran 11 rounds, but `area-rounds` said "0 keyed, 190 counted"
+on the host: every roll fell back to the count. The subject spelled the whole area tag out (blueprint 32 characters,
+caster, target and unit ids of 36 each) and went past the channel's 200-character limit. Now subjects carry a 17-character
+key of the tag (`Arearound.Key`, 64-bit FNV-1a, the same on every copy): a Wild Gaze pick's subject is 110 characters.
+The fallback log line now says whether the unit was missing or the subject too long. A test pins the game-sized case.
