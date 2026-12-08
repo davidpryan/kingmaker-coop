@@ -3269,6 +3269,7 @@ namespace KingmakerCoop
             { string dungeon = DungeonkeepBotAction(w, session); if (dungeon != null) return dungeon; }   // COVERAGE row R9: dungeon-fingerprint, dungeon-deeper (src/Dungeonkeep.cs)
             { string dualowner = DualownerBotAction(w, session); if (dualowner != null) return dualowner; }   // part "dualowner": twins-state, twins-link, twins-follow
             { string packdeath = PackdeathBotAction(w, session); if (packdeath != null) return packdeath; }   // switch "packdeath": packdeath-stats, dungeon-state, dungeon-kill-pack (src/Packdeath.cs)
+            { string botesc = BotescAction(w); if (botesc != null) return botesc; }   // esc-close: the game's Esc menu closed (fixture builds)
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botcamo = BotcamoAction(w, session); if (botcamo != null) return botcamo; }   // camp-camo (read-only)

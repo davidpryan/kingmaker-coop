@@ -7,6 +7,7 @@
 #   calling a difference a co-op bug. Used by: R13, the rogue-like mode (no import, random loot) in co-op, DLC campaign saves.
 # Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
 #   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# PC run 2026-12-08: the save was refused in the game mode EscMode (the Esc menu open after the preset); "esc-close" closes it first.
 # Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
 H backup-save beforebuild
 wait 15
@@ -16,6 +17,7 @@ retry 300 H fixture-check area DungeonStartHub_Roguelike
 wait 10
 H fixture-state
 H fixture-check dlc Endless area DungeonStartHub_Roguelike kingdom no
+retry 30 H esc-close
 retry 30 H fixture-save dlc3-endless
 wait 25
 H fixture-list

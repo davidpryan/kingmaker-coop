@@ -6,6 +6,8 @@
 #   by the host's game on its first load. Needs the DLC on every copy (Steam running: without it the preset is refused).
 #   STATE ONLY (docs/fixtures/BUILDING.md): the party is the game's default character, no character creation, no boon.
 #   Which stage area the seed picks is random; the stage need not have an altar near the party (dungeon-shrine says so).
+# PC run 2026-12-08: the Esc menu was open after the preset (EscMode) and no stage was reached in 300 s; "esc-close" now
+#   closes it before the go-deeper and before the save.
 # Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed.
 # Passing: every step PASS; "dungeon-fingerprint" answers "ok:" with "made-here yes" on the host; the last line lists the fixture.
 H backup-save beforebuild
@@ -21,6 +23,7 @@ H fixture-dialog-close
 wait 4
 H fixture-dialog-close
 # an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
+retry 30 H esc-close
 H dungeon-deeper
 wait 20
 retry 300 H dungeon-fingerprint
@@ -28,6 +31,7 @@ expect-min stage 1 H
 retry 300 C expect-with-host
 expect-instep 120
 H dungeon-state
+retry 30 H esc-close
 retry 30 H fixture-save dungeon-stage
 wait 25
 H fixture-list
