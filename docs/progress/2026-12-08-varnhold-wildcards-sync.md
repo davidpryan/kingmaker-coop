@@ -27,7 +27,7 @@ three joined players; mutation twin `dualowner_never_follows` caught).
   `build-/check-wildcards-taldor` (preset `TaldorTower_Enter_Preset`). Table rows in `docs/fixtures/BUILDING.md`; IL and data
   facts in `NOTES.md`.
 
-**Tests:** whole suite `tools/test-quiet.sh`: 7820 ok, 0 failed. `tools/build-mcs.sh` against the
+**Tests:** whole suite `tools/test-quiet.sh`: 7820 ok, 0 failed; again after merging main: 7863 ok, 0 failed. `tools/build-mcs.sh` against the
 2.1.7b libraries in the cloud: built, `coretypes: ok`; `hooks/hooks-2.1.7b.txt` regenerated (one new hook line).
 
 **For the PC (game run, needs the DLCs on every copy):** build `build-varnhold-lostlarn` and `build-wildcards-taldor` alone
