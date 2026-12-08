@@ -228,6 +228,19 @@ runs on a cue with no player click; `dlgdecide` pairs by conversation, cue, skil
 Diplomacy checks relies on the cue part. *Covered:* Partial (`dialog-check-chain`, `dlgdecide`). *Scenario:*
 `dialog-hidden-checks`: open the Knurly Witch dialogue (`KnurlyWitch_HATEOT`, 1e4782f1...) and compare the hidden results.
 
+**R22. Kingdom projects are timed purchases with exclusive pairs [web]** (`fifth-pass/kingdom-projects-advisors.md`: about 214
+projects, 7 to 120 days, 0 to 1000 BP; Pillage or Rebuild the Temple of the Elk; Ezvanki's Offer; region claims 150 to 400 BP).
+*Risk:* BP spent on the host's day tick; a claim changes the region state, the encounter rate and the map; an exclusive choice
+cannot be undone. A joined copy must not start or pay for one. *Covered:* Partial (`kingdom-projects`, `kingdomhold`).
+*Scenario:* `kingdom-project-exclusive`: start the Elk pair from the host, try the other on the joined copy, assert refusal and
+equal BP.
+
+**R23. Advisor stats depend on the advisor's own ability scores [web]** (Advisors page). *Risk:* a gear or level-up change on
+the advisor character moves a kingdom stat on the host; the state check compares kingdom stats but not why they moved, and a
+joined copy that levels the advisor in its own window (`levelcheck`) could apply a difference the host never sees. *Covered:*
+Partial (`kingdom`, `levelcheck`). *Scenario:* `advisor-stat-shift`: change the General's Strength by an item on the host,
+compare Military on both copies after the next day.
+
 ## 5. Still unread after this pass
 
 - The text of the Game Over events themselves and what the mod's `showgameover` does when two copies sit on different

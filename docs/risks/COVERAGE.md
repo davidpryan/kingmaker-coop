@@ -398,7 +398,7 @@ two documents, so the counts are rows, not unique risks.
 
 Row S12 of that scan (settings and difficulty) found nothing in the data and is not listed. PR 633's `coverage-late-wiki-scan.md` maps existing rows, it adds no new risks.
 
-## walkthrough-fifth-pass.md (fifth pass, 2026-12-08: wiki data read through the built-in browser; R1 to R21)
+## walkthrough-fifth-pass.md (fifth pass, 2026-12-08: wiki data read through the built-in browser; R1 to R23)
 
 Statuses are assigned from `docs/generated/features.md` and the scenario list on main, not from a run. None ran in the game.
 
@@ -426,5 +426,7 @@ Statuses are assigned from `docs/generated/features.md` and the scenario list on
 | R19 ignored problem copies an advisor's failure; BP and Unrest at once | Partial | kingdom, kingdomhold | main | no | `kingdom-ignored` |
 | R20 endings from hidden conditions, game ends ch6 or ch7 | Partial | showgameover | main | no | needs ch7 fixture; `ending-slides` |
 | R21 hidden and repeated-skill checks in one conversation | Partial | dialog-check-chain, dlgdecide | main | no | `dialog-hidden-checks` |
+| R22 kingdom projects: timed, exclusive pairs, region claims | Partial | kingdom-projects, kingdomhold | main | no | `kingdom-project-exclusive` |
+| R23 advisor stat from the advisor's own ability scores | Partial | kingdom, levelcheck | main | no | `advisor-stat-shift` |
 
-These 21 rows are not in the totals above (283 rows); they would make it 304. Data behind them is in `fifth-pass/`.
+These 23 rows are not in the totals above (283 rows); they would make it 306. Data behind them is in `fifth-pass/`.
