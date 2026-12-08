@@ -44,6 +44,17 @@ class T(unittest.TestCase):
             self.assertIn("Kingdom", page)
             self.assertIn('href="#log-', page)
 
+    def test_each_player_against_its_own_report(self):
+        # fourth review pass: P1 matched the host at 10:00 (100), P2 matched it at 11:00 (200): nobody differs on gold
+        with tempfile.TemporaryDirectory() as d:
+            for n, t, v in ((2, "11:00:00", "200"), (1, "10:00:00", "100")):
+                with open(os.path.join(d, "diff-p%d.txt" % n), "w") as fh: fh.write(diff_text(n, "2026-12-08 " + t, v, v, []))
+            rep, logs = dv.gather([d])
+            cols, rows, diff, firsts, notes = dv.build_model(rep, logs)
+            self.assertNotIn("gold", diff)
+            self.assertEqual(rows["gold"]["host"], "200")       # the newest host value is shown
+            self.assertIn("k.day", diff)
+
     def test_nothing_found(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(dv.main([d, "-o", os.path.join(d, "o.html")]), 2)

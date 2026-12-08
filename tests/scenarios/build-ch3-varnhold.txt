@@ -20,7 +20,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 3
 wait 10
-H fixture-set kingdom-day 500
+H fixture-set kingdom-age 500
 H fixture-set objective 01_GetToVarnhold complete
 H fixture-set objective 02_LookAtVarnhold give
 H goto-area VarnholdVarnhold_Enter

@@ -48,6 +48,7 @@ back with `H backup-load <name>`.
 | `H fixture-set chapter <n>` | Chapter = Max(Chapter, n), as `SwitchChapter` | `Player.Chapter` (public int field) |
 | `H fixture-set day <n>` | clock forward to the start of game day n (never back); handlers run as for time passing, so deadlines react. Wait a few seconds before saving | `Game.AdvanceGameTime(TimeSpan)`, `Player.GameTime` |
 | `H fixture-set kingdom-day <n>` | kingdom day = n | `KingdomState.CurrentDay` (plain set) |
+| `H fixture-set kingdom-age <n>` | kingdom day = n and start day = game day - n, so the game's relation holds and days go on running as the clock moves (the build recipes use it after `kingdom-found` on a jumped clock; `kingdom-day` alone froze the kingdom's days there) | `KingdomState.StartDay`, `CurrentDay` |
 | `H fixture-set kingdom-sync-day` | kingdom day = game day - start day (the game's own relation, as the mod's repair uses it) | `KingdomState.StartDay` |
 | `H fixture-set flag <name> [v]` / `unflag <name>` | a story flag, default value 1 | `UnlockableFlagsManager.Unlock/SetFlagValue/Lock` |
 | `H fixture-set objective <name> give\|complete\|fail\|reset` | a quest objective | `QuestBook.GiveObjective/CompleteObjective/FailObjective/ResetObjective` |

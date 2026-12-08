@@ -20,6 +20,7 @@ namespace KingmakerCoop
     //                                        so quest deadlines and the kingdom's time react as to real time passing
     //   fixture-set kingdom-day <n>          KingdomState.CurrentDay = n (a plain field set, as the mod's own kingdom sync does)
     //   fixture-set kingdom-sync-day         CurrentDay = clock day - StartDay: the relation the game keeps while time passes
+    //   fixture-set kingdom-age <n>          StartDay = clock day - n, CurrentDay = clock day - StartDay: kingdom day n with the relation kept
     //   fixture-set flag <name> [value]      unlockable flag: Unlock + SetFlagValue (default 1)
     //   fixture-set unflag <name>            unlockable flag: Lock
     //   fixture-set objective <name> give|complete|fail|reset   QuestBook.GiveObjective / CompleteObjective / FailObjective / ResetObjective
@@ -88,10 +89,12 @@ namespace KingmakerCoop
                 }
                 case Fixtureedit.Kind.KingdomDay:
                 case Fixtureedit.Kind.KingdomSyncDay:
+                case Fixtureedit.Kind.KingdomAge:
                 {
                     var k = player.Kingdom;
                     if (k == null || !Kingmaker.Kingdom.KingdomState.Founded) return "fail: no kingdom founded (`H kingdom-found` first)";
                     int before = k.CurrentDay;
+                    if (edit.Kind == Fixtureedit.Kind.KingdomAge) k.StartDay = Fixtureedit.StartDayFor(player.GameTime.TotalDays, edit.Number);   // public set (IL)
                     k.CurrentDay = edit.Kind == Fixtureedit.Kind.KingdomDay ? edit.Number : Fixtureedit.KingdomDayFor(player.GameTime.TotalDays, k.StartDay);
                     // The kingdom's daily update ends the game (KingdomIsDestroyed) when unrest is below Crumbling; the day jump
                     // lets days of a bare kingdom pass. A fixture is no test of that, so hold unrest at Stable.

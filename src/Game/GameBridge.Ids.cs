@@ -58,6 +58,7 @@ namespace KingmakerCoop
     {
         #region ids
         int _idsSameId, _idsAliasMade, _idsGuessPaired;
+        int _idsSameMark;   // bot: _idsSameId at the last ids-mark (ids-expect-same counts from there)
         int _idsInteractById, _idsInteractByPos, _idsDialogById, _idsDialogByPos, _idsExitById, _idsExitByPos;
         readonly Dictionary<string, float> _idsNoteAt = new Dictionary<string, float>();
 
@@ -119,7 +120,9 @@ namespace KingmakerCoop
         /// <summary>
         /// Bot actions of thread "ids" (null when the words are not one of them):
         ///   ids-stats                  aliases in use, summons made with the host's id or their own, position fallbacks
-        ///   ids-expect-same N          fails unless at least N host summons were made here with the host's id
+        ///   ids-mark                   ids-expect-same counts from here (fourth review pass: the count is never reset,
+        ///                              so after the first summon of a session every later "ids-expect-same 1" passed)
+        ///   ids-expect-same N          fails unless at least N host summons were made here with the host's id (since the last ids-mark)
         ///   ids-expect-no-fallback     fails if a map object was matched by position, or a summon needed an alias
         /// </summary>
         string IdsBotAction(string[] w)
@@ -129,14 +132,20 @@ namespace KingmakerCoop
             {
                 int want;
                 if (!int.TryParse(w[1], out want)) return "fail: ids-expect-same needs a number";
-                return (_idsSameId >= want ? "ok: " : "fail: ") + _idsSameId + " host summon(s) made with the host's id, " + _idsAliasMade + " with their own (wanted at least " + want + ")";
+                int since = _idsSameId - _idsSameMark;
+                return (since >= want ? "ok: " : "fail: ") + since + " host summon(s) made with the host's id" + (_idsSameMark > 0 ? " since the mark" : "") + ", " + _idsAliasMade + " with their own (wanted at least " + want + ")";
+            }
+            if (w[0] == "ids-mark")
+            {
+                _idsSameMark = _idsSameId;
+                return "ok: ids-expect-same counts from here (" + _idsSameId + " so far)";
             }
             if (w[0] == "ids-expect-no-fallback")
             {
                 int pos = _idsInteractByPos + _idsDialogByPos + _idsExitByPos;
                 return (pos == 0 && _idsAliasMade == 0 ? "ok: " : "fail: ") + pos + " position fallback(s), " + _idsAliasMade + " summon(s) with their own id";
             }
-            if (w[0] != "ids-stats") return "fail: unknown ids action '" + w[0] + "' (ids-stats, ids-expect-same N, ids-expect-no-fallback)";
+            if (w[0] != "ids-stats") return "fail: unknown ids action '" + w[0] + "' (ids-stats, ids-mark, ids-expect-same N, ids-expect-no-fallback)";
             return "ok: aliases in use " + IdsAliasesInUse() + " (of " + _aliasToLocal.Count + " pairs); host summons made with the host's id "
                 + _idsSameId + ", with their own id " + _idsAliasMade + "; paired by guess " + _idsGuessPaired
                 + "; by id: interact " + _idsInteractById + ", dialog " + _idsDialogById + ", exit " + _idsExitById
