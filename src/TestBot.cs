@@ -56,6 +56,9 @@ namespace KingmakerCoop
     /// <unit> is a party member's name or its number in the party list (0 = first).
     /// Steam mode: with autotest/steam.txt ("friends" or "public") the copies meet in a Steam lobby instead of on
     /// 127.0.0.1 (src/Botsteam.cs: the files, the shared folder for two macOS users, and the Steam actions).
+    /// Tables (docs/test-tables.md): with autotest/table.txt "size 3" or "size 4" the host waits for that many copies in
+    /// all and names the joined ones C1, C2, C3; "C" is C1, "C2 <action>" one copy, "C* <action>" every joined copy, and
+    /// expect-instep asks every joined copy. "# players: 3" in a scenario skips it on a smaller table.
     /// </summary>
     /// <summary>What the bot needs from the running game. Implemented by GameBridge; faked in the tests.</summary>
     public interface IBotGame
@@ -138,7 +141,22 @@ namespace KingmakerCoop
         readonly Dictionary<string, string> _vars = new Dictionary<string, string>();   // #253: what "pick" chose
         readonly Dictionary<string, bool> _switchesBefore = new Dictionary<string, bool>(StringComparer.Ordinal);   // 2026-12-08 review: switches a scenario changed, as they were before
         string _lastH, _lastC;         // newest result of a host step and of a client step (for expect-same)
-        Botcleanup.Copy _hostCopy, _clientCopy;          // #427: both copies' builds (the result file's first line)
+        Botcleanup.Copy _hostCopy, _clientCopy;          // #427: both copies' builds (the result file's first line); _clientCopy is C1's
+
+        // ---- tables of 2-4 copies (docs/design/N-PLAYER.md section 9): one host and joined copies called C1, C2, C3.
+        // "C" in a script is C1, so every two-copy scenario keeps its meaning; "C*" is every joined copy of the table.
+        /// <summary>The file in the shared autotest folder that says how many copies play a run ("size 3"); none: 2.</summary>
+        public const string TableFile = "table.txt";
+        /// <summary>The most copies a table may have (the host included).</summary>
+        public const int MaxTable = 4;
+        int _tableSize = 2;                                                       // host: copies in this run's table, host included
+        readonly Dictionary<int, int> _letterOfCopy = new Dictionary<int, int>();  // host: a joined copy's copy id -> its letter (1 = C1)
+        readonly Dictionary<int, int> _playerOfLetter = new Dictionary<int, int>(); // host: letter -> session player id (the newest message from it)
+        readonly Dictionary<int, Botcleanup.Copy> _clientCopies = new Dictionary<int, Botcleanup.Copy>();   // host: letter -> its build
+        int _letter;                                                              // joined copy: its letter, 0 until the host said
+        readonly HashSet<int> _awaitLetters = new HashSet<int>();                 // host: letters the current step waits for
+        readonly SortedDictionary<int, string[]> _stepReplies = new SortedDictionary<int, string[]>();   // host: letter -> its reply's parts
+        Dictionary<int, string> _lastCs = new Dictionary<int, string>();          // host: letter -> its answer to the newest client step (expect-same)
         Dictionary<string, int> _ownersAtStart;          // #427: party owners when the steps began ("cleanup" gives back)
 
         public string Status { get; private set; }
@@ -161,7 +179,7 @@ namespace KingmakerCoop
             session.StateChecked = report =>
             {
                 _lastReport = report;
-                if (_checkStep >= 0 && report.StartsWith("State check: in step")) { session.SendBot("state|" + _checkStep + "|ok|" + report); _checkStep = -1; }
+                if (_checkStep >= 0 && report.StartsWith("State check: in step")) { session.SendBot("state|" + Mine(_checkStep.ToString()) + "|ok|" + report); _checkStep = -1; }
             };
         }
 
@@ -280,7 +298,7 @@ namespace KingmakerCoop
             ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
             if (soak) SoakAppend(SoakGenerator.Preamble());
             _scenarioOrder.Clear(); _scenarioCounts.Clear(); _scenarioClock.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
-            _hostCopy = null; _clientCopy = null; _ownersAtStart = null; _turnEndStep = -1; _turnAwait = false; _turnSeen = null;   // #396
+            _hostCopy = null; _clientCopy = null; _letterOfCopy.Clear(); _playerOfLetter.Clear(); _clientCopies.Clear(); _awaitLetters.Clear(); _stepReplies.Clear(); _lastCs.Clear(); _tableSize = ReadTableSize(); _ownersAtStart = null; _turnEndStep = -1; _turnAwait = false; _turnSeen = null;   // #396
             _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
             SteamModeForRun();   // Steam or TCP (autotest/steam.txt); a session of the other kind is left first
 
@@ -290,7 +308,14 @@ namespace KingmakerCoop
                 // Take the lock too, so a copy that has just left a session cannot claim this run as a second host.
                 try { using (new FileStream(Path.Combine(_folder, id + ".hostlock"), FileMode.CreateNew)) { } } catch (IOException) { }
             }
-            else if (_session.Mode == SessionMode.Client && _session.Welcomed) _role = Role.Client;
+            else if (_session.Mode == SessionMode.Client && _session.Welcomed)
+            {
+                _role = Role.Client;
+                // Tables: a copy still joined under a name it shares with the others (an earlier run) joins again under its
+                // own, or the host would count those copies as one person (TableJoinName).
+                string mine = _session.PlayerName(_session.LocalId) ?? "";
+                if (_tableSize > 2 && _steamKind == null && !mine.StartsWith(TableJoinName(), StringComparison.Ordinal)) { Say("joined as '" + mine + "'; joining again as '" + TableJoinName() + "' for a table of " + _tableSize); _session.Stop(); }
+            }
             else
             {
                 // Both copies see the same folder; whoever creates the lock file first hosts. The copy that hosted
@@ -349,20 +374,27 @@ namespace KingmakerCoop
                     SteamLetInOwnClient();   // a public Steam lobby asks the host first (#278)
                     while (_inbox.Count > 0)
                     {
-                        string msg = _inbox.Dequeue().Value;
+                        KeyValuePair<int, string> item = _inbox.Dequeue();
+                        string msg = item.Value;
                         if (msg != "ready" && !msg.StartsWith("ready|", StringComparison.Ordinal)) continue;
-                        // #427: both copies' builds go on the result file's first line; a copy on an old DLL or two
+                        // #427: every copy's build goes on the result file's first lines; a copy on an old DLL or two
                         // different builds refuse the run with one line that says why, instead of a run on the wrong build.
                         string[] rp = msg.Split(new[] { '|' }, 3);
-                        _clientCopy = Botcleanup.Parse(rp.Length == 3 ? rp[2] : "");
+                        int letter = NoteReady(rp.Length >= 2 ? rp[1] : "", item.Key, Botcleanup.Parse(rp.Length == 3 ? rp[2] : ""));
+                        if (letter <= 0) continue;
+                        if (_letterOfCopy.Count < _tableSize - 1) { Say("C" + letter + " is in the game; waiting for " + (_tableSize - 1 - _letterOfCopy.Count) + " more of a table of " + _tableSize); continue; }
                         _hostCopy = Botcleanup.Parse(DescribeSelf());
-                        string refused = Botcleanup.VersionRefusal(_hostCopy, _clientCopy);
-                        if (refused != null) { Record(false, "run refused: " + refused); Finish(false); return; }
-                        Say("the client is in the game; starting the script (" + Botcleanup.VersionLine(_hostCopy, _clientCopy).Substring(3) + ")");
+                        _clientCopy = _clientCopies.ContainsKey(1) ? _clientCopies[1] : null;
+                        foreach (KeyValuePair<int, Botcleanup.Copy> kv in _clientCopies)
+                        {
+                            string refused = Botcleanup.VersionRefusal(_hostCopy, kv.Value);
+                            if (refused != null) { Record(false, "run refused: " + (_clientCopies.Count > 1 ? "C" + kv.Key + ": " : "") + refused); Finish(false); return; }
+                        }
+                        Say((_tableSize > 2 ? "every joined copy is in the game (" + _tableSize + " copies)" : "the client is in the game") + "; starting the script (" + Botcleanup.VersionLine(_hostCopy, _clientCopy).Substring(3) + ")");
                         _ownersAtStart = _session.Party.Where(p => !string.IsNullOrEmpty(p.UnitId)).GroupBy(p => p.UnitId).ToDictionary(g => g.Key, g => _session.OwnerOf(g.Key));   // #427: what "cleanup" gives back
                         _lastInGame = _clock; _busySince = _clock; _quietSince = _clock; Enter("steps"); BeginMark(ScenarioOf(0)); return;
                     }
-                    if (inPhase > 600) { Say("no client became ready in ten minutes"); Finish(false); }
+                    if (inPhase > 600) { Say(_tableSize > 2 ? "only " + _letterOfCopy.Count + " of " + (_tableSize - 1) + " joined copies became ready in ten minutes" : "no client became ready in ten minutes"); Finish(false); }
                     break;
 
                 case "steps":
@@ -420,39 +452,30 @@ namespace KingmakerCoop
                 }
                 while (_inbox.Count > 0)
                 {
-                    string[] p = _inbox.Dequeue().Value.Split(new[] { '|' }, 4);
-                    if (p.Length >= 3 && (p[0] == "done" || p[0] == "state") && p[1] == _step.ToString())
-                    {
-                        if (_script[_step].StartsWith("mode-check ", StringComparison.Ordinal))
-                        {
-                            string answer = string.Join(" ", p.Skip(2).ToArray());
-                            if (p[0] == "done" && ModeRefused(answer)) ModeStop("client", answer);
-                            else Say("scenario " + ScenarioOf(_step) + ": host " + Short(_modeHost) + "; client " + Short(answer));
-                            _waitingReply = false; _step++; _nextAt = _clock;
-                            return;
-                        }
-                        bool retryC = _script[_step].StartsWith("retry ");
-                        if (retryC) _retryFor = Number(_script[_step].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), 1, 20);
-                        if (p[0] == "done" && RetryAgain(retryC, p[2])) { _waitingReply = false; return; }
-                        bool ok = p[0] == "done" ? p[2].StartsWith("ok") : p[2] == "ok";
-                        if (p[0] == "done") _lastC = string.Join(" ", p.Skip(2).ToArray());
-                        if (p[0] == "done") SteamClientAnswered(_script[_step], _lastC);   // a client away on purpose (Steam mode)
-                        if (p[0] == "done" && IsSkip(p[2])) RecordSkip(_script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()), SkipReason(p[2]));
-                        else Record(ok, _script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()) + RetryNote(retryC));
-                        _waitingReply = false; _step++; _nextAt = _clock + 0.5f;
-                        return;
-                    }
+                    KeyValuePair<int, string> item = _inbox.Dequeue();
+                    string[] p = item.Value.Split(new[] { '|' }, 4);
+                    if (p.Length >= 2 && p[0] == "ready") { NoteReady(p[1], item.Key, Botcleanup.Parse(p.Length >= 3 ? string.Join("|", p.Skip(2).ToArray()) : "")); continue; }   // a copy back after a restart
+                    string stepField; int from;
+                    if (p.Length < 3 || (p[0] != "done" && p[0] != "state") || !SplitStep(p[1], out stepField, out from) || stepField != _step.ToString()) continue;
+                    _playerOfLetter[from] = item.Key;   // a rejoin gives the copy a new player id
+                    if (!_awaitLetters.Contains(from) || _stepReplies.ContainsKey(from)) continue;
+                    _stepReplies[from] = p;
+                    if (_stepReplies.Count < _awaitLetters.Count) continue;
+                    ClientStepAnswered();
+                    return;
                 }
                 if (_script[_step].StartsWith("expect-instep") && _clock - _lastNudge > 2f) { _lastNudge = _clock; _session.SendDigestNow(); }
                 if (_clock > _replyDeadline && _script[_step].StartsWith("mode-check ", StringComparison.Ordinal))
                 {
-                    Say("scenario " + ScenarioOf(_step) + ": the client did not answer the mode check in time; going on");
+                    Say("scenario " + ScenarioOf(_step) + ": " + MissingLetters("the client") + " did not answer the mode check in time; going on");
+                    if (_stepReplies.Count > 0) { ClientStepAnswered(); return; }
                     _waitingReply = false; _step++;
                     return;
                 }
                 if (_clock > _replyDeadline)
                 {
-                    Record(false, _script[_step] + " -> no answer from the client in time");
+                    Record(false, _script[_step] + " -> no answer from " + MissingLetters("the client") + " in time");
+                    if (_stepReplies.Count > 0) { ClientStepAnswered(); return; }
                     _waitingReply = false; _step++;
                 }
                 return;
@@ -499,8 +522,7 @@ namespace KingmakerCoop
             if (_step >= _script.Count && !SoakRefill()) { _finishing = true; BeginMark(null); return; }
             if (_session.PlayerCount < 2 && !ClientAwayAllowed) { Record(false, "the client left before step " + _step); Finish(false); return; }
 
-            string line = FillVars(FillNames(_script[_step], _session.PlayerName(Session.HostId),
-                _session.Players.Where(p => p.Id != Session.HostId).Select(p => p.Name).FirstOrDefault()));
+            string line = FillVars(FillLetterNames(FillNames(_script[_step], _session.PlayerName(Session.HostId), ClientName(1))));
             string[] w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             string skipWhy;
             // #253: "always <step>" runs even when an earlier step skipped the rest of its scenario (a give-back at the
@@ -511,12 +533,14 @@ namespace KingmakerCoop
                 w = w.Skip(1).ToArray(); line = string.Join(" ", w);
                 if (System.Text.RegularExpressions.Regex.IsMatch(line, @"\{[A-Za-z0-9_.]+\}")) { Say("step " + _step + " left out: " + line + " (nothing was picked for it)"); _step++; return; }
             }
-            bool retry = w[0] == "retry" && w.Length > 3 && (w[2] == "H" || w[2] == "C");
+            int ignored;
+            bool retry = w[0] == "retry" && w.Length > 3 && (w[2] == "H" || ClientRole(w[2], out ignored));
             if (retry)
             {
                 _retryFor = Number(w, 1, 20);
                 w = w.Skip(2).ToArray();
             }
+            int letterOf;
             if (w[0] == "fresh-counters")
             {
                 // #190: before a scenario named in run.txt, every copy starts its bot counters anew ("fresh-counters"),
@@ -567,8 +591,8 @@ namespace KingmakerCoop
                 catch (Exception ex) { result = "fail: " + ex.Message; }
                 if (ModeRefused(result)) { ModeStop("host", result); _step++; _nextAt = _clock; return; }
                 _modeHost = result ?? "";
-                _session.SendBot("do|" + _step + "|mode-check " + modes);
-                _waitingReply = true; _replyDeadline = _clock + 30;
+                SendDo(AllLetters(), "mode-check " + modes);
+                _replyDeadline = _clock + 30;
             }
             else if (w[0] == "missing-scenario")
             {
@@ -583,12 +607,17 @@ namespace KingmakerCoop
             else if (w[0] == "expect-same")
             {
                 if (w.Length < 2) Record(false, line + " -> expect-same needs the word to compare after");
-                else if (_lastH == null || _lastC == null) Record(false, line + " -> needs a host (H) and a client (C) result before it");
+                else if (_lastH == null || _lastCs.Count == 0) Record(false, line + " -> needs a host (H) and a client (C) result before it");
                 else
                 {
+                    // Tables: the host's result against every joined copy that answered the newest client step.
                     int tokens = (int)Number(w, 2, 1);
-                    string a = WordsAfter(_lastH, w[1], tokens), b = WordsAfter(_lastC, w[1], tokens);
-                    Record(a != null && a == b, line + " -> host '" + (a ?? "(no '" + w[1] + "')") + "', client '" + (b ?? "(no '" + w[1] + "')") + "'");
+                    string a = WordsAfter(_lastH, w[1], tokens);
+                    foreach (KeyValuePair<int, string> kv in _lastCs)
+                    {
+                        string b = WordsAfter(kv.Value, w[1], tokens);
+                        Record(a != null && a == b, line + " -> host '" + (a ?? "(no '" + w[1] + "')") + "', " + (_lastCs.Count > 1 ? "C" + kv.Key : "client") + " '" + (b ?? "(no '" + w[1] + "')") + "'");
+                    }
                 }
                 _step++; _nextAt = _clock + 0.5f;
             }
@@ -596,24 +625,35 @@ namespace KingmakerCoop
             {
                 float limit = Number(w, 1, 20);
                 _session.SendDigestNow(); _lastNudge = _clock;
-                _session.SendBot("check|" + _step + "|" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                _waitingReply = true; _replyDeadline = _clock + limit + 10;
+                _session.SendBot("check|" + _step + "|" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture));   // every joined copy answers
+                AwaitLetters(AllLetters());
+                _replyDeadline = _clock + limit + 10;
             }
             else if (w[0] == "H" && w.Length > 1 && w[1] == "turn-end")
             {
                 if (!_session.CanHandOver) { Record(false, line + " -> fail: no hand-over possible (switch hostturns off on the host, or nobody joined)"); _step++; return; }
                 string shared = _session.SharedAccountWith();   // run A on 0.9.4: two copies on one account
                 if (shared != null) { string why = "skip: " + Session.SharedAccountWhy(shared); RecordSkip(line + " -> " + why, SkipReason(why)); _step++; return; }
-                _session.SendBot("do|" + _step + "|turn-await");   // the client waits for the end, then rejoins and answers
+                SendDo(AllLetters(), "turn-await");   // every joined copy waits for the end, then rejoins and answers
                 _session.EndAndHandOver();
                 _turnEndStep = _step; _turnRehosted = false; _turnSince = _clock;
-                _waitingReply = true; _replyDeadline = _clock + HoldLimit(600);
+                _replyDeadline = _clock + HoldLimit(600);
                 Say("step " + _step + ": ending the session with a hand-over");
             }
-            else if (w[0] == "C" && w.Length > 1)
+            else if (ClientRole(w[0], out letterOf) && w.Length > 1)
             {
-                _session.SendBot("do|" + _step + "|" + string.Join(" ", w.Skip(1).ToArray()));
-                _waitingReply = true; _replyDeadline = _clock + (w[1] == "rejoin" || w[1] == "soak-drop" ? 360 : 30);
+                List<int> to = letterOf < 0 ? AllLetters() : new List<int> { letterOf };
+                if (letterOf > 0 && letterOf >= _tableSize) { RecordSkip(line + " -> skip: needs C" + letterOf + " (a table of " + (letterOf + 1) + " copies; this one has " + _tableSize + ")", "needs C" + letterOf); _step++; return; }
+                SendDo(to, string.Join(" ", w.Skip(1).ToArray()));
+                _replyDeadline = _clock + (w[1] == "rejoin" || w[1] == "soak-drop" ? 360 : 30);
+            }
+            else if (w[0] == "players")
+            {
+                // "# players: 3" in a scenario file: the table must have at least that many copies, else the scenario is skipped.
+                int need = (int)Number(w, 1, 2);
+                if (need > _tableSize) RecordSkip("scenario " + ScenarioOf(_step) + " -> skip: needs " + need + " players (this table has " + _tableSize + "; autotest/" + TableFile + ")", "needs " + need + " players");
+                else Say("scenario " + ScenarioOf(_step) + " needs " + need + " players -> ok (table of " + _tableSize + ")");
+                _step++; _nextAt = _clock;
             }
             else if (w[0] == "H" && w.Length > 1)
             {
@@ -649,7 +689,8 @@ namespace KingmakerCoop
             {
                 Net.PartySlot slot = SlotFor(w[1]);
                 if (slot == null) return "fail: no party member '" + w[1] + "'";
-                int owner = w[2] == "C" ? _session.Players.Where(p => p.Id != Session.HostId).Select(p => p.Id).DefaultIfEmpty(Session.HostId).First() : Session.HostId;
+                int letter;
+                int owner = ClientRole(w[2], out letter) && letter > 0 ? PlayerOfLetter(letter) : Session.HostId;
                 _session.Assign(slot.UnitId, owner);
                 return "ok: " + slot.Name + " now belongs to " + _session.PlayerName(owner);
             }
@@ -662,25 +703,235 @@ namespace KingmakerCoop
                 // death's door mark on the main character ended the game in a later scenario).
                 bool notMain = w.Length > 3 && w[w.Length - 1] == "not-main";
                 if (notMain) w = w.Take(w.Length - 1).ToArray();
-                if (w.Length < 3 || (w.Length > 3 && (w.Length != 5 || w[3] != "owned" || (w[4] != "H" && w[4] != "C"))))
-                    return "fail: pick <name> <member|member|...|any> [owned H|C] [not-main]";
+                int ownedLetter;
+                if (w.Length < 3 || (w.Length > 3 && (w.Length != 5 || w[3] != "owned" || (w[4] != "H" && !(ClientRole(w[4], out ownedLetter) && ownedLetter > 0)))))
+                    return "fail: pick <name> <member|member|...|any> [owned H|C|C1|C2|C3] [not-main]";
                 string mainId = notMain ? MainCharacterId() : null;
                 int index; string why = PickMember(_session.Party, w[2], w.Length == 5 ? w[4] : null, out index, mainId);
                 if (index < 0) return "skip: " + why;
                 Net.PartySlot slot = _session.Party[index];
-                string owner = OwnerOfSlot(slot) == Session.HostId ? "H" : "C";
+                string owner = RoleOf(OwnerOfSlot(slot));
                 string scope = ScenarioOf(_step) + "|";
                 _vars[scope + w[1]] = index.ToString(); _vars[scope + w[1] + ".owner"] = owner;
                 _vars[scope + w[1] + ".name"] = slot.Name;   // run B: {name.name} still finds a member moved to the reserve (its index is gone)
                 return "ok: {" + w[1] + "} = " + index + " (" + slot.Name + ", controlled by " + _session.PlayerName(OwnerOfSlot(slot)) + ", " + owner + ")";
             }
             if (w[0] == "owner-is" && w.Length == 3 && (w[2] == "H" || w[2] == "C")) return _session.BotOwnerIs(SlotFor(w[1]), w[2]);
+            { int ol; if (w[0] == "owner-is" && w.Length == 3 && ClientRole(w[2], out ol) && ol > 0) return OwnerIsLetter(SlotFor(w[1]), ol); }
             if (w[0] == "handoff") { _session.RequestHandoff("the test asked for it"); return "ok: save requested"; }
             if (w[0] == "cleanup") return Cleanup(w);
             return PhaseAction(w, _session) ?? SoakAction(w) ?? SteamAction(w) ?? _game.BotAction(w, _session);
         }
 
         int OwnerOfSlot(Net.PartySlot slot) { return _session.OwnerOf(slot.UnitId); }
+
+        // ---------------------------------------------------------------- tables of 2-4 copies (docs/design/N-PLAYER.md section 9)
+
+        /// <summary>"C" is C1, "C1".."C3" that joined copy, "C*" every joined copy (letter -1). False for anything else.</summary>
+        public static bool ClientRole(string word, out int letter)
+        {
+            letter = 0;
+            if (word == "C") { letter = 1; return true; }
+            if (word == "C*") { letter = -1; return true; }
+            int n;
+            if (word != null && word.Length == 2 && word[0] == 'C' && int.TryParse(word.Substring(1), out n) && n >= 1 && n < MaxTable) { letter = n; return true; }
+            return false;
+        }
+
+        /// <summary>"12@2" is step 12 from C2; "12" (no letter) is C1's. False when the letter cannot be read.</summary>
+        public static bool SplitStep(string field, out string step, out int letter)
+        {
+            step = field ?? ""; letter = 1;
+            int at = step.IndexOf('@');
+            if (at < 0) return true;
+            string l = step.Substring(at + 1); step = step.Substring(0, at);
+            return int.TryParse(l, out letter) && letter >= 1 && letter < MaxTable;
+        }
+
+        /// <summary>The copies a run's table has (autotest/table.txt "size N", 2 to MaxTable); 2 without the file.</summary>
+        int ReadTableSize()
+        {
+            try
+            {
+                string f = Path.Combine(_folder, TableFile);
+                if (!File.Exists(f)) return 2;
+                return ParseTableSize(File.ReadAllLines(f));
+            }
+            catch (Exception) { return 2; }
+        }
+
+        /// <summary>"size 3" (or a line that is just "3") in table.txt; 2 when there is none or it is out of range.</summary>
+        public static int ParseTableSize(IEnumerable<string> lines)
+        {
+            foreach (string raw in lines ?? new string[0])
+            {
+                string[] w = (raw ?? "").Trim().Split(new[] { ' ', '\t', ':', '=' }, StringSplitOptions.RemoveEmptyEntries);
+                int n;
+                if (w.Length == 2 && w[0] == "size" && int.TryParse(w[1], out n)) return n >= 2 && n <= MaxTable ? n : 2;
+                if (w.Length == 1 && int.TryParse(w[0], out n)) return n >= 2 && n <= MaxTable ? n : 2;
+            }
+            return 2;
+        }
+
+        /// <summary>Joined copy: the step field of an answer, with this copy's letter ("12@2").</summary>
+        string Mine(string step) { return step + "@" + (_letter > 0 ? _letter : 1); }
+
+        /// <summary>Joined copy: true when a "do" or "check" text is for this copy; the address ("@2 " or "@* ") is taken off.</summary>
+        bool ForMe(ref string text)
+        {
+            if (text == null || !text.StartsWith("@", StringComparison.Ordinal)) return true;
+            int space = text.IndexOf(' ');
+            string target = space < 0 ? text.Substring(1) : text.Substring(1, space - 1);
+            text = space < 0 ? "" : text.Substring(space + 1);
+            return target == "*" || target == (_letter > 0 ? _letter : 1).ToString();
+        }
+
+        /// <summary>Host: a joined copy said it is ready ("0@&lt;copy id&gt;"). Gives it its letter (the next free one, kept for
+        /// the run) and tells it; 0 when the table is full. The newest player id of that copy is noted.</summary>
+        int NoteReady(string field, int from, Botcleanup.Copy copy)
+        {
+            int at = (field ?? "").IndexOf('@');
+            int copyId;
+            if (at < 0 || !int.TryParse(field.Substring(at + 1), out copyId)) copyId = -1 - from;   // an older build: tell copies apart by player id
+            int letter;
+            if (!_letterOfCopy.TryGetValue(copyId, out letter))
+            {
+                if (_letterOfCopy.Count >= _tableSize - 1) { if (_tableSize > 2 || _letterOfCopy.Count > 0) Say("one more joined copy is ready than this table has (" + _tableSize + " copies, autotest/" + TableFile + "); it is left out of the run"); return 0; }
+                letter = _letterOfCopy.Count + 1;
+                _letterOfCopy[copyId] = letter;
+            }
+            _playerOfLetter[letter] = from;
+            _clientCopies[letter] = copy;
+            _session.SendBot("letter|0|" + copyId + " " + letter);
+            return letter;
+        }
+
+        /// <summary>Host: the letters of every joined copy of this run (C1 alone in a two-copy run, or before anyone said ready).</summary>
+        List<int> AllLetters()
+        {
+            var all = _letterOfCopy.Values.OrderBy(l => l).ToList();
+            return all.Count == 0 ? new List<int> { 1 } : all;
+        }
+
+        void AwaitLetters(List<int> letters)
+        {
+            _awaitLetters.Clear(); _stepReplies.Clear();
+            foreach (int l in letters) _awaitLetters.Add(l);
+            _waitingReply = true;
+        }
+
+        /// <summary>Host: a "do" line for these joined copies ("@2 " for one, "@* " for every one); the step waits for each answer.</summary>
+        void SendDo(List<int> letters, string text)
+        {
+            bool all = letters.Count > 1 || (letters.Count == 1 && _letterOfCopy.Count <= 1 && letters[0] == 1);
+            _session.SendBot("do|" + _step + "|" + (all ? "@* " : "@" + letters[0] + " ") + text);
+            AwaitLetters(letters);
+        }
+
+        /// <summary>Host: the letters a step still waits for, as words ("C2, C3"); <paramref name="one"/> when it waits for one copy only.</summary>
+        string MissingLetters(string one)
+        {
+            if (_awaitLetters.Count <= 1) return one;
+            return string.Join(", ", _awaitLetters.Where(l => !_stepReplies.ContainsKey(l)).OrderBy(l => l).Select(l => "C" + l).ToArray());
+        }
+
+        /// <summary>Host: the session's player id of a letter: the newest one that copy answered from, else the joined players in join order.</summary>
+        int PlayerOfLetter(int letter)
+        {
+            int id;
+            if (_playerOfLetter.TryGetValue(letter, out id) && _session.Players.Any(p => p.Id == id)) return id;
+            var joined = _session.Players.Where(p => p.Id != Session.HostId && !_playerOfLetter.Where(kv => kv.Key != letter).Any(kv => kv.Value == p.Id)).OrderBy(p => p.Id).Select(p => p.Id).ToList();
+            return letter == 1 && joined.Count > 0 ? joined[0] : _playerOfLetter.Count == 0 && letter - 1 < joined.Count ? joined[letter - 1] : Session.HostId;
+        }
+
+        /// <summary>Host: the name of a joined copy's player, or null.</summary>
+        string ClientName(int letter)
+        {
+            int id = PlayerOfLetter(letter);
+            return id == Session.HostId ? null : _session.PlayerName(id);
+        }
+
+        /// <summary>{c1}, {c2}, {c3}: the joined copies' player names ({client} is {c1}).</summary>
+        string FillLetterNames(string line)
+        {
+            if (line == null || line.IndexOf("{c", StringComparison.Ordinal) < 0) return line;
+            for (int l = 1; l < MaxTable; l++) { string name = ClientName(l); if (name != null) line = line.Replace("{c" + l + "}", name); }
+            return line;
+        }
+
+        /// <summary>"H" for the host, "C" for C1 (as before tables), "C2"/"C3" for the others; "C" for a joined player with no letter.</summary>
+        string RoleOf(int playerId)
+        {
+            if (playerId == Session.HostId) return "H";
+            for (int l = 2; l < MaxTable; l++) if (_playerOfLetter.ContainsKey(l) && PlayerOfLetter(l) == playerId) return "C" + l;
+            return "C";
+        }
+
+        /// <summary>"pick ... owned &lt;who&gt;": H the host's, C any joined player's, C1..C3 that copy's.</summary>
+        bool OwnedFits(int owner, string owned)
+        {
+            if (owned == null) return true;
+            if (owned == "H") return owner == Session.HostId;
+            if (owned == "C") return owner != Session.HostId;
+            int l;
+            return ClientRole(owned, out l) && l > 0 && owner != Session.HostId && owner == PlayerOfLetter(l);
+        }
+
+        /// <summary>"owner-is &lt;unit&gt; C2": that joined copy's player controls the unit.</summary>
+        string OwnerIsLetter(Net.PartySlot slot, int letter)
+        {
+            if (slot == null) return "fail: no such party member";
+            int owner = OwnerOfSlot(slot), want = PlayerOfLetter(letter);
+            bool ok = want != Session.HostId && owner == want;
+            return (ok ? "ok: " : "fail: ") + slot.Name + " is controlled by " + _session.PlayerName(owner) + (ok ? "" : ", not C" + letter + (want == Session.HostId ? " (no such joined copy)" : ""));
+        }
+
+        /// <summary>The result file's line for a table of three or four copies: every joined copy's build.</summary>
+        IEnumerable<string> TableLines()
+        {
+            if (_tableSize <= 2 && _clientCopies.Count <= 1) return Enumerable.Empty<string>();
+            return new[] { "TABLE " + _tableSize + " copies: " + string.Join("; ", _clientCopies.OrderBy(kv => kv.Key).Select(kv => "C" + kv.Key + " " + (kv.Value == null ? "(not known)" : kv.Value.Text)).ToArray()) };
+        }
+
+        /// <summary>Host: every joined copy the step waited for has answered (or the time is over): record the answers.</summary>
+        void ClientStepAnswered()
+        {
+            var replies = _stepReplies.ToList();
+            bool many = _awaitLetters.Count > 1;
+            _stepReplies.Clear(); _awaitLetters.Clear();
+            if (_script[_step].StartsWith("mode-check ", StringComparison.Ordinal))
+            {
+                bool stopped = false;
+                foreach (var r in replies)
+                {
+                    string answer = string.Join(" ", r.Value.Skip(2).ToArray());
+                    if (!stopped && r.Value[0] == "done" && ModeRefused(answer)) { ModeStop(many ? "C" + r.Key : "client", answer); stopped = true; }
+                }
+                if (!stopped) Say("scenario " + ScenarioOf(_step) + ": host " + Short(_modeHost) + "; " + string.Join("; ", replies.Select(r => (many ? "C" + r.Key : "client") + " " + Short(string.Join(" ", r.Value.Skip(2).ToArray()))).ToArray()));
+                _waitingReply = false; _step++; _nextAt = _clock;
+                return;
+            }
+            bool retryC = _script[_step].StartsWith("retry ");
+            if (retryC) _retryFor = Number(_script[_step].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), 1, 20);
+            if (retryC && !many && replies.Count == 1 && replies[0].Value[0] == "done" && RetryAgain(true, replies[0].Value[2])) { _waitingReply = false; return; }
+            var last = new Dictionary<int, string>();
+            foreach (var r in replies)
+            {
+                string[] p = r.Value;
+                bool ok = p[0] == "done" ? p[2].StartsWith("ok") : p[2] == "ok";
+                string text = string.Join(" ", p.Skip(2).ToArray());
+                if (p[0] == "done")
+                {
+                    last[r.Key] = text;
+                    if (r.Key == 1) { _lastC = text; SteamClientAnswered(_script[_step], text); }   // a client away on purpose (Steam mode)
+                }
+                string head = _script[_step] + " -> " + (many ? "C" + r.Key + ": " : "");
+                if (p[0] == "done" && IsSkip(p[2])) RecordSkip(head + text, SkipReason(p[2]));
+                else Record(ok, head + text + RetryNote(retryC));
+            }
+            if (last.Count > 0) _lastCs = last;
+            _waitingReply = false; _step++; _nextAt = _clock + 0.5f;
+        }
 
         /// <summary>#427: the main character's unit id as the host's game names it ("main-character" answers "ok: &lt;id&gt; ..."), or null.</summary>
         string MainCharacterId()
@@ -782,7 +1033,7 @@ namespace KingmakerCoop
 #if COOP_MUT
                 if (Mut.On("bot_pick_main_not_avoided")) allowAvoided = true;
 #endif
-                Func<int, bool> fits = i => (owned == null || ((OwnerOfSlot(party[i]) == Session.HostId) == (owned == "H"))) && (allowAvoided || party[i].UnitId != avoidId);
+                Func<int, bool> fits = i => OwnedFits(OwnerOfSlot(party[i]), owned) && (allowAvoided || party[i].UnitId != avoidId);
                 foreach (string alt in wanted.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     int n;
@@ -792,8 +1043,8 @@ namespace KingmakerCoop
                     if (index >= 0) return null;
                 }
             }
-            return "no party member like '" + wanted + "'" + (owned == null ? "" : " controlled by " + (owned == "H" ? "the host" : "a joined player"))
-                + " (party: " + string.Join(", ", party.Select(p => p.Name + "=" + (OwnerOfSlot(p) == Session.HostId ? "H" : "C")).ToArray()) + ")";
+            return "no party member like '" + wanted + "'" + (owned == null ? "" : " controlled by " + (owned == "H" ? "the host" : owned == "C" ? "a joined player" : owned))
+                + " (party: " + string.Join(", ", party.Select(p => p.Name + "=" + RoleOf(OwnerOfSlot(p))).ToArray()) + ")";
         }
 
         /// <summary>#253: puts the values "pick" chose into a script line ({name}, {name.owner}); unknown tokens stay.</summary>
@@ -998,7 +1249,7 @@ namespace KingmakerCoop
                     string answer = "ok: left and rejoined";
                     if (_turnSeen != null) answer = (!string.IsNullOrEmpty(_turnKept) ? "ok: kept '" + Path.GetFileName(_turnKept) + "'; " : "fail: no hand-over save kept; ") + _turnSeen;   // #396
                     _turnSeen = null; _turnKept = null;
-                    _session.SendBot("done|" + _rejoinStep + "|" + answer);
+                    _session.SendBot("done|" + Mine(_rejoinStep) + "|" + answer);
                     Say("step " + _rejoinStep + ": rejoined");
                     _rejoinStep = null; _phaseSince = _clock;
                 }
@@ -1009,11 +1260,11 @@ namespace KingmakerCoop
             if (ClientAwayTick()) return;   // Steam mode: away from the session on purpose (steam-expect-drop, steam-ask-again)
 
             // Tell the host we are ready until it starts giving orders.
-            if (!_clientAnnounced && _clock >= _nextAt) { _nextAt = _clock + 3; _session.SendBot("ready|0|" + DescribeSelf()); }   // #427: with this copy's build
+            if (!_clientAnnounced && _clock >= _nextAt) { _nextAt = _clock + 3; _session.SendBot("ready|0@" + _pid + "|" + DescribeSelf()); }   // #427: with this copy's build
 
             if (_checkStep >= 0 && _clock > _checkDeadline)
             {
-                _session.SendBot("state|" + _checkStep + "|differs|" + _lastReport + DiffDetail(_lastReport));
+                _session.SendBot("state|" + Mine(_checkStep.ToString()) + "|differs|" + _lastReport + DiffDetail(_lastReport));
                 _checkStep = -1;
             }
 
@@ -1022,7 +1273,16 @@ namespace KingmakerCoop
                 string[] p = _inbox.Dequeue().Value.Split(new[] { '|' }, 3);
                 if (p.Length < 3) continue;
                 _clientAnnounced = true;
-                if (p[0] == "metrics") { _session.SendBot("metrics|" + p[1] + "|" + EncodeMetrics(Counters())); continue; }
+                if (p[0] == "metrics") { _session.SendBot("metrics|" + Mine(p[1]) + "|" + EncodeMetrics(Counters())); continue; }
+                if (p[0] == "letter")
+                {
+                    // Tables: the host names this copy C1, C2 or C3 ("letter|0|<copy id> <n>"); lines for other letters are not this copy's.
+                    string[] lw = p[2].Split(' ');
+                    int lc, ln;
+                    if (lw.Length == 2 && int.TryParse(lw[0], out lc) && lc == _pid && int.TryParse(lw[1], out ln) && ln != _letter) { _letter = ln; Say("this copy is C" + ln + " in this run"); }
+                    continue;
+                }
+                if ((p[0] == "do" || p[0] == "check") && !ForMe(ref p[2])) continue;   // a line for another joined copy of the table
                 if (p[0] == "begin")
                 {
                     // #190: the host's bot starts a scenario; this copy's counters start anew too. No answer is sent.
@@ -1063,7 +1323,7 @@ namespace KingmakerCoop
                     try { string[] words = p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); RememberSwitches(words); result = PhaseAction(words, _session) ?? SoakAction(words) ?? SteamAction(words) ?? _game.BotAction(words, _session); }
                     catch (Exception ex) { result = "fail: " + ex.Message; }
                     Say("step " + p[1] + ": " + p[2] + " -> " + result);
-                    _session.SendBot("done|" + p[1] + "|" + result);
+                    _session.SendBot("done|" + Mine(p[1]) + "|" + result);
                 }
                 else if (p[0] == "check")
                 {
@@ -1098,7 +1358,19 @@ namespace KingmakerCoop
         {
             { string feature = FeatureAction(w, session); if (feature != null) return feature; }   // thread "switches"
             { string parts = SavePartsAction(w, session); if (parts != null) return parts; }   // #25
-            if (w != null && w.Length > 0 && w[0] == "decisions") return "ok: " + session.DecisionsReport(w.Length > 1 ? w[1] : null);   // #433: the host decision channel's counters
+            if (w != null && w.Length > 0 && w[0] == "decisions")
+            {
+                // #433: the host decision channel's counters. "decisions <domain> noskip" (review 2026-12-08): fails when an
+                // item of that domain went as a skip (host: Skipped; joined copy: HostSkipped).
+                string report = session.DecisionsReport(w.Length > 1 ? w[1] : null);
+                if (w.Length > 2 && w[2] == "noskip")
+                {
+                    DecisionCounters c = session.Mode == SessionMode.Host ? session.DecideHost.Counters(w[1]) : session.DecideStore.Counters(w[1]);
+                    int skips = session.Mode == SessionMode.Host ? c.Skipped : c.HostSkipped;
+                    if (skips > 0) return "fail: " + skips + " " + w[1] + " item(s) went as skips (" + report + ")";
+                }
+                return "ok: " + report;
+            }
             { string turn = TurnAction(w, session); if (turn != null) return turn; }   // #396
             { string sw = BotSwitches.Action(w, session); if (sw != null) return sw; }   // diskroom, requestwait, partymemory (src/Botswitches.cs)
             if (w == null || w.Length == 0 || w[0] != "phase") return null;
@@ -1249,7 +1521,7 @@ namespace KingmakerCoop
                 {
                     Directory.CreateDirectory(_folder);
                     if (soakRun) SoakWriteResult(completed, summary, metrics);
-                    else File.WriteAllLines(Path.Combine(_folder, "result-" + _runId + ".txt"), LogScrub.CleanLines(new[] { summary + Botcleanup.VersionLine(_hostCopy ?? Botcleanup.Parse(DescribeSelf()), _clientCopy) }.Concat(heads).Concat(_results).Concat(metrics)));   // #325: no player names; #427: both builds
+                    else File.WriteAllLines(Path.Combine(_folder, "result-" + _runId + ".txt"), LogScrub.CleanLines(new[] { summary + Botcleanup.VersionLine(_hostCopy ?? Botcleanup.Parse(DescribeSelf()), _clientCopy) }.Concat(TableLines()).Concat(heads).Concat(_results).Concat(metrics)));   // #325: no player names; #427: both builds
                 }
                 catch (Exception ex) { _game.Log("BOT could not write the result file: " + ex.Message); }
             }
@@ -1391,6 +1663,7 @@ namespace KingmakerCoop
                 // chapter fixtures: "# fixture: ch2-kingdom chapter 2" loads the test copy's save "Coop fixture ch2-kingdom" first (src/Fixture.cs)
                 if (scenario != "main") foreach (string fx in HeaderList(line, "fixture") ?? new List<string>()) { var fsteps = Fixture.Steps(fx); if (fsteps.Count == 0) Add("missing-fixture " + fx, scenario, 0); foreach (string st in fsteps) Add(st, scenario, -1); }
                 if (scenario != "main") foreach (string need in HeaderList(line, "needs") ?? new List<string>()) Add("H needs " + need, scenario, -1);
+                if (scenario != "main") foreach (string pl in HeaderList(line, "players") ?? new List<string>()) Add("players " + pl, scenario, -1);   // tables: "# players: 3"
                 if (line.Length == 0 || line.StartsWith("#")) continue;
                 List<string> names = null;
                 if (IsScenarioList(line)) names = line.Substring("scenarios:".Length).Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
@@ -1493,7 +1766,8 @@ namespace KingmakerCoop
             while (_inbox.Count > 0)
             {
                 string[] p = _inbox.Dequeue().Value.Split(new[] { '|' }, 3);
-                if (p.Length == 3 && p[0] == "metrics" && p[1] == _markId.ToString()) { _marks[_marks.Count - 1].Client = DecodeMetrics(p[2]); _markDeadline = _clock; }
+                string mid; int ml;
+                if (p.Length == 3 && p[0] == "metrics" && SplitStep(p[1], out mid, out ml) && ml == 1 && mid == _markId.ToString()) { _marks[_marks.Count - 1].Client = DecodeMetrics(p[2]); _markDeadline = _clock; }   // C1's counters (tables: the others are not kept)
             }
             if (_clock < _markDeadline) return;
             if (_marks[_marks.Count - 1].Client == null) Say("no counters from the client in time for the metrics");

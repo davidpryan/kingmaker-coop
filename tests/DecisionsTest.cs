@@ -67,6 +67,20 @@ static class DecisionsTest {
         var rest = new List<DecisionItem>(); foreach (var m in later) { Decisions.Decode(m, out e, out got); rest.AddRange(got); }
         Check(h.Pending == 0 && rest.Any(x => x.Skip) && rest.Any(x => !x.Skip) && h.Counters("script").Skipped == rest.Count(x => x.Skip), "items that waited too long go as skips (no silent drop), counted");
         Check(rest.First().Seq == 150 + (40 - rest.Count) && rest.Zip(rest.Skip(1), (a, b) => b.Seq - a.Seq).All(d => d == 1), "seq numbers stay consecutive across frames");
+        // Review 2026-12-08, finding 3: a zone or trigger event that waited too long goes over the budget, never as a skip.
+        var ev = new DecisionHost();
+        for (int i = 0; i < 30; i++) ev.Decide("script", "c", "value-" + i, 10);
+        ev.Decide(Decisions.ZoneDomain, "z1|u1", "in", 10);
+        ev.Decide(Decisions.Trigger, "fact|0|unit", "x", 10);
+        for (int i = 0; i < 10; i++) ev.Decide("script", "c", "value-" + i, 10);
+        ev.Flush(10, 200);
+        var evLater = new List<DecisionItem>(); foreach (var m in ev.Flush(10 + Decisions.MaxDelaySeconds + 0.1, 200)) { Decisions.Decode(m, out e, out got); evLater.AddRange(got); }
+        var zoneItem = evLater.FirstOrDefault(x => x.Domain == Decisions.ZoneDomain);
+        var trigItem = evLater.FirstOrDefault(x => x.Domain == Decisions.Trigger);
+        Check(ev.Pending == 0 && evLater.Any(x => x.Skip) && zoneItem != null && !zoneItem.Skip && zoneItem.Value == "in" && trigItem != null && !trigItem.Skip && trigItem.Value == "x",
+            "a late zone or trigger event goes with its value over the frame's budget (a skip would lose its story actions on the joined copy); late dice still go as skips");
+        Check(evLater.Zip(evLater.Skip(1), (a, b) => b.Seq - a.Seq).All(d => d == 1) && Zonesync.Domain == Decisions.ZoneDomain && Decisions.NeverSkipLate(Zonesync.Domain) && !Decisions.NeverSkipLate("script"),
+            "order is kept; only the event domains are exempt");
         var ep = h.NewEpoch("all");
         long ne, ns; string loads; Dictionary<string, long> t; bool cut;
         Check(Decisions.DecodeEpoch(ep, out ne, out ns, out loads, out t, out cut) && ne == 2 && ns == h.NextSeq && t["script|a"] == 150 && t["script|b"] == 40 && loads == "all", "a new epoch carries the host's counts");
