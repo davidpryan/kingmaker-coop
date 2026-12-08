@@ -1,0 +1,22 @@
+# Scenario: skip-catchup - a long time skip on the host reaches every joined copy (thread "catch up after time skips",
+#   switches rearm, readyonce, mapcatch). The host rests a week in an area (168 game hours: more than the 3 hours a
+#   joined copy may move its own clock in place), so each joined copy must load the host's save; then the world map's
+#   places are compared off the map too (map-key answers "offmap|..." now).
+# features: rearm, readyonce, mapcatch
+# mode: Default
+# Runs on a pair or on a table of up to 4 copies (expect-instep asks every joined copy).
+# Needs: any save in an area out of combat where resting is allowed (the early save). IT CHANGES THE STORY STATE (a week
+#   passes: timed quests, kingdom days, buffs): test copies only, after a backup save; the "always" line goes back.
+# Passing: every step PASS: in step within 180 s of the rest on every copy, the same game time (expect-instep compares
+#   story.hours), and expect-same key agrees off the map. Nothing here has run in the game (2026-12-08).
+H backup-save skipcatchup
+wait 15
+expect-instep 120
+H rest 168
+wait 10
+expect-instep 180
+H map-key
+C map-key
+expect-same key
+always H backup-load skipcatchup
+always wait 60
