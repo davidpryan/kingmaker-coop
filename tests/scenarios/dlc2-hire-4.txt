@@ -1,0 +1,63 @@
+# Scenario: dlc2-hire-4 (Varnhold's Lot, risk items 1, 2 and A2 of risks-late/dlc-varnhold-wildcards.md and gap-dlc.md) -
+#   the DLC campaign starts with the main character, Maegar Varn and Cephal Lorentus; the quartermaster (Dialogue_DLC2_Quartermaster,
+#   Cue_0012: CreateCustomCompanion ForFree, MatchPlayerXpExactly) makes the rest of the party. In co-op each joined player
+#   makes their own character ("mercask"): here all three joined copies of a four-copy table do, one after another, at the
+#   campaign's level (well past level 1, unlike mercenary-ask on the early save), so the party ends at six with each new
+#   character owned by the player who made it.
+# players: 4
+# fixture: varnhold-lot
+# features: mercask
+# Shortcuts: merc-turn <player> free (host: books a hire for that player, as their conversation answer would),
+#   mercenary-trace start free (runs the game's own CreateCustomCompanion action on that copy, MatchPlayerXpExactly),
+#   merc-fill <name> (fills the open character window with fixed simple choices), merc-state (src/Game/GameBridge.Mercask.cs).
+# Needs: the save "Coop fixture varnhold-lot" in the HOST test copy's save folder (build-varnhold-lot); without it SKIPPED.
+#   A table of 4 copies (autotest/table.txt "size 4"), the Varnhold's Lot DLC on every copy. IT CHANGES THE PARTY: the
+#   always line loads the fixture's backup. Not part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS. Each joined copy's window opens only after its own hire, its finished character is made on
+#   the host ("Mercenary Dlc2c<n> from <player>: made"), and owner-is names that copy; no copy opens a second window for
+#   the levels the hire starts with (the host makes the character at the party's experience); the party is six on every
+#   copy (expect-same party) and every copy is in step. A level-up window left open on one copy is the finding.
+H backup-save dlc2hire
+wait 15
+H feature mercask on
+C* feature mercask on
+H fixture-check dlc Varnhold
+H merc-turn {c1} free
+retry 10 C1 log-seen the host gave this copy the hire
+C1 mercenary-trace start free
+retry 10 C1 log-seen the character window opens here
+wait 3
+C1 merc-fill Dlc2c1
+retry 30 C1 log-seen the host made your mercenary Dlc2c1
+retry 15 H log-seen Mercenary Dlc2c1 from
+H merc-turn {c2} free
+retry 10 C2 log-seen the host gave this copy the hire
+C2 mercenary-trace start free
+retry 10 C2 log-seen the character window opens here
+wait 3
+C2 merc-fill Dlc2c2
+retry 30 C2 log-seen the host made your mercenary Dlc2c2
+retry 15 H log-seen Mercenary Dlc2c2 from
+H merc-turn {c3} free
+retry 10 C3 log-seen the host gave this copy the hire
+C3 mercenary-trace start free
+retry 10 C3 log-seen the character window opens here
+wait 3
+C3 merc-fill Dlc2c3
+retry 30 C3 log-seen the host made your mercenary Dlc2c3
+retry 15 H log-seen Mercenary Dlc2c3 from
+wait 20
+expect-instep 120
+H owner-is Dlc2c1 C1
+H owner-is Dlc2c2 C2
+H owner-is Dlc2c3 C3
+H party-print
+C* party-print
+expect-same party
+H level-print Dlc2c1
+C* level-print Dlc2c1
+expect-same level 3
+C* merc-state
+always C* merc-state
+always H backup-load dlc2hire
+always wait 45

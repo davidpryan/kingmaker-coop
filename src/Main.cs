@@ -294,6 +294,13 @@ namespace KingmakerCoop
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
         }
 
+        static void InstallDualownerHooks(HarmonyInstance harmony)
+        {
+            // Wildcards twins (switch "dualowner"), checked in 2.1.7b: public void UnitPartDualCompanion.SwitchOut().
+            // Never blocks; the host gives the twin that came in to the player whose twin went out.
+            Hook(harmony, "the twins' switch (the sister who comes in would become the host's)", typeof(Kingmaker.UnitLogic.Parts.UnitPartDualCompanion), "SwitchOut", new Type[0], "NothingPrefix", false, "DualownerSwitchOutPostfix");
+        }
+
         static void InstallPoolsyncHooks(HarmonyInstance harmony)
         {
             // Game data scan row 4 (switch "poolsync"), checked in 2.1.7b: public void SummonPool.Register(UnitEntityData unit).
@@ -943,6 +950,7 @@ namespace KingmakerCoop
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
+            Safely("InstallDualownerHooks", () => InstallDualownerHooks(harmony));   // Wildcards twins (switch "dualowner")
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallScenesetsHooks", () => InstallScenesetsHooks(harmony));   // thread "scenesets"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
@@ -3263,6 +3271,12 @@ namespace KingmakerCoop
         }
 
         static void HealthtrigPostfix() { GameBridge.HealthtrigAfter(); }
+
+        // Wildcards twins: UnitPartDualCompanion.SwitchOut(). Never blocks.
+        static void DualownerSwitchOutPostfix(Kingmaker.UnitLogic.Parts.UnitPartDualCompanion __instance)
+        {
+            try { GameBridge.DualownerSwitchedOut(__instance); } catch (Exception) { }
+        }
 
         // Game data scan row 4: SummonPool.Register(UnitEntityData unit). Never blocks.
         static void PoolsyncRegisterPostfix(Kingmaker.AreaLogic.SummonPool.SummonPool __instance, UnitEntityData unit)
