@@ -15,6 +15,10 @@
 #   given (it FAILs with "did not count once" when the client's report made the host take the container's copy);
 #   "C reward-stats" says a scripted gain was noted and nothing more than the reward arrived; "H loot-stats" shows
 #   takes 0; the state check is in step.
+# Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game.
+# The conversation that rewards is OlegSvetlana_AfterBattleDialog (gives GoldCoins, 2 x AlchemistsFire and experience; speaker
+# OTP_Oleg_FirstVisit). This scenario gives the reward by the bot's own 'reward' step and starts no conversation, so nothing here was
+# changed; a real run would be 'H start-dialog OlegSvetlana_AfterBattleDialog Oleg' followed by the reward-stats lines.
 H go-near-container
 wait 4
 H feature rewardhost on

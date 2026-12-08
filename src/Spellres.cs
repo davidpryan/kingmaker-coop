@@ -21,6 +21,17 @@ namespace KingmakerCoop
             return s.Length > Decisions.MaxSubject ? null : s;
         }
 
+        /// <summary>
+        /// The host's value for a check with no roll (the target has no spell resistance and is not immune). Both copies
+        /// count every check of a subject: the joined copy's Ask in the prefix uses an occurrence before it can know
+        /// whether there is a roll, so the host sends one for every check too, or the counts part and every later host
+        /// result for that caster, target and spell is dropped as late (second review pass, 2026-12-08).
+        /// </summary>
+        public const string NoRoll = "-";
+
+        /// <summary>Whether a host value is <see cref="NoRoll"/>.</summary>
+        public static bool IsNoRoll(string value) { return value == NoRoll; }
+
         /// <summary>What a joined copy has to do to its own rule to match the host's result.</summary>
         public enum Fix { None, ForceOvercome, ForceResisted }
 

@@ -1,0 +1,69 @@
+# Scenario: scene-reload-race (second review pass 2026-12-08, finding H3 on 675 scenesets) - a story step's
+#   ReloadMechanic reloads the area's mechanics on each copy on its own schedule. A joined copy that reloads before the
+#   host's new scene list arrives must not be forced to the host's OLD list (and then, when the new one comes after the
+#   15 s settle, ask for the host's save). With the fix (Scenesets.LocalReload, src/Scenesets.cs) the joined copy marks
+#   the host's list stale at its reload, picks its own scenes until a newer list comes (at most 60 s), and neither
+#   compares nor asks meanwhile. Here the race is made by hand: the party changes inside GoblinShrines (whose
+#   GoblinShrines_GoblinsQ3 / _NotAlone scenes are chosen by Nok-Nok being in the party, blueprint scan S11), then the
+#   joined copy reloads first and the host 5 s later.
+# features: scenesets, scripttravel, partyundo
+# Shortcuts: "scenes-reload" (Scenesets: Game.ReloadAreaMechanic(false) on that copy, what a story step's ReloadMechanic
+#   is guessed to call; added for this file), "scenes-print [expect-host|expect-stale|expect-no-ask]" (Scenesets: the
+#   extra scenes loaded here as "scenes <count:hash>" for expect-same, what the host sent, "stale yes|no", saves asked;
+#   expect-stale fails unless the host's list is stale here, expect-no-ask fails if the host's save was asked for, or is
+#   waiting to be, because of the area scenes since the last scenes-reload here), "recruit" / "dismiss" / "recruit-undo"
+#   (BotParty), "goto-area" (Fieldtrip). A shortcut skips the story's set-up: a difference seen only here is checked
+#   against a real later save before it is called a co-op bug.
+# Needs: a save outside combat from which GoblinShrines is reachable by enter point (chapter 2 or later, the goblin quest
+#   line) and room in the party for Nok-Nok. From the early Oleg's save "goto-area ... try" answers "skip:" and the rest
+#   is skipped, nothing changed. The area and scene names are the scan's: a mismatch is a finding about this file.
+# Changes the test copy: the party and the area; "backup-save" first, the "always" lines go back.
+# Not part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP. "C scenes-print expect-stale" passes right after the joined copy's reload; both
+#   "expect-no-ask" steps pass (the second one after the 15 s settle); "expect-same scenes" and "C scenes-print
+#   expect-host" pass at the end. READ the host's first and last scenes-print lines: they should differ in which
+#   GoblinsQ3 scene is loaded; if they do not, the reload did not re-pick (or the condition is not what the scan says)
+#   and the race was not made: note it, not a co-op bug. "expect-stale" failing with "stale no" means the host's list
+#   changed within 5 s before the reload (raise the wait before "C scenes-reload") or the reload prefix did not run
+#   (look for "reloads here before a new scene list" in the joined copy's log). A save asked for is the finding: file
+#   an issue with the scenes-print lines and both logs.
+H backup-save scenereload
+H feature scenesets on
+C feature scenesets on
+H feature scripttravel on
+C feature scripttravel on
+H recruit Nok-Nok|Nok any
+retry 120 C party-has Nok-Nok|Nok
+H pick newcomer Nok-Nok|Nok
+wait 5
+H goto-area GoblinShrines|Goblin Shrine try
+wait 8
+retry 120 C expect-with-host
+expect-instep 60
+retry 60 C scenes-print expect-host
+H scenes-print
+H dismiss {newcomer}
+wait 5
+H party-print
+C party-print
+expect-same party 3
+wait 8
+C scenes-reload
+C scenes-print expect-stale
+wait 5
+H scenes-reload
+wait 10
+retry 60 C scenes-print expect-host
+C scenes-print expect-no-ask
+wait 20
+C scenes-print expect-no-ask
+H scenes-print
+C scenes-print
+expect-same scenes
+expect-instep 60
+always H recruit-undo
+always H party-screen close
+always C party-screen close
+always H feature scripttravel off
+always C feature scripttravel off
+always H backup-load scenereload

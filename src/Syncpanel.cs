@@ -129,28 +129,51 @@ namespace KingmakerCoop
             return advice == "" ? text : text + "; " + advice;
         }
 
-        /// <summary>Remembers who was connected, so a player who dropped stays on the list as disconnected for a while.</summary>
+        /// <summary>One connected player as the tracker sees it: the id of this connection, who they are across
+        /// connections (the host's identity key, or the name on a joined copy; empty: the id), and the name shown.</summary>
+        public struct Seen
+        {
+            public int Id; public string Key; public string Name;
+            public Seen(int id, string key, string name) { Id = id; Key = key; Name = name; }
+        }
+
+        /// <summary>Remembers who was connected, so a player who dropped stays on the list as disconnected for a while.
+        /// Keyed by who the player is, not the connection's id (review M11): every join gets a new id, so a player who
+        /// rejoins replaces their own "disconnected" row instead of showing twice.</summary>
         public sealed class Tracker
         {
             public const double KeepSeconds = 120;
-            readonly Dictionary<int, string> _names = new Dictionary<int, string>();
-            readonly Dictionary<int, double> _lostAt = new Dictionary<int, double>();
+            readonly Dictionary<string, KeyValuePair<int, string>> _seen = new Dictionary<string, KeyValuePair<int, string>>();   // key -> (last id, name)
+            readonly Dictionary<string, double> _lostAt = new Dictionary<string, double>();
 
-            public void Clear() { _names.Clear(); _lostAt.Clear(); }
+            public void Clear() { _seen.Clear(); _lostAt.Clear(); }
 
-            /// <summary>The ids that were seen and are not connected now, within <see cref="KeepSeconds"/> of vanishing, with their names.</summary>
+            static string KeyOf(int id, string key) { return string.IsNullOrEmpty(key) ? "#" + id : key; }
+
+            /// <summary>The same, by id only (each id its own player).</summary>
             public List<KeyValuePair<int, string>> Gone(IEnumerable<KeyValuePair<int, string>> connected, double now)
             {
-                var present = new HashSet<int>();
-                foreach (var c in connected) { present.Add(c.Key); _names[c.Key] = c.Value; _lostAt.Remove(c.Key); }
-                var result = new List<KeyValuePair<int, string>>();
-                foreach (int id in _names.Keys.ToList())
+                return Gone(connected.Select(c => new Seen(c.Key, null, c.Value)), now);
+            }
+
+            /// <summary>The players who were seen and are not connected now (under any id), within <see cref="KeepSeconds"/>
+            /// of vanishing, as (their last id, name), by id.</summary>
+            public List<KeyValuePair<int, string>> Gone(IEnumerable<Seen> connected, double now)
+            {
+                var present = new HashSet<string>();
+                foreach (Seen c in connected)
                 {
-                    if (present.Contains(id)) continue;
+                    string k = KeyOf(c.Id, c.Key);
+                    present.Add(k); _seen[k] = new KeyValuePair<int, string>(c.Id, c.Name); _lostAt.Remove(k);
+                }
+                var result = new List<KeyValuePair<int, string>>();
+                foreach (string k in _seen.Keys.ToList())
+                {
+                    if (present.Contains(k)) continue;
                     double at;
-                    if (!_lostAt.TryGetValue(id, out at)) { at = now; _lostAt[id] = now; }
-                    if (now - at > KeepSeconds) { _names.Remove(id); _lostAt.Remove(id); continue; }
-                    result.Add(new KeyValuePair<int, string>(id, _names[id]));
+                    if (!_lostAt.TryGetValue(k, out at)) { at = now; _lostAt[k] = now; }
+                    if (now - at > KeepSeconds) { _seen.Remove(k); _lostAt.Remove(k); continue; }
+                    result.Add(_seen[k]);
                 }
                 result.Sort((a, b) => a.Key.CompareTo(b.Key));
                 return result;
