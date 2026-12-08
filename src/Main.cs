@@ -39,6 +39,7 @@ namespace KingmakerCoop
             Hook(harmony, "camp marker (a client could camp on its own)", rest, "SpawnCampPlace", new[] { typeof(Vector3) }, "SpawnCampPlacePrefix");
             Hook(harmony, "camp fire (a client could camp on its own)", typeof(RestInteraction), "OnInteract", new[] { typeof(UnitEntityData) }, "RestInteractPrefix");
             Hook(harmony, "camp start", rest, "Start", new[] { typeof(CampPlaceView) }, "RestStartPrefix", false, "RestStartPostfix");
+            Hook(harmony, "scripted camp (a client's FakePartyRest would roll its own hunting, cooking and building)", rest, "StartScripted", new[] { typeof(bool) }, "RestScriptedPrefix", true);
             Hook(harmony, "camp end (no save is sent after the host camps)", rest, "Stop", new Type[0], "NothingPrefix", false, "RestStopPostfix");
             Hook(harmony, "camp encounter", rest, "StartRandomEncounter", new[] { typeof(bool) }, "CampEncounterPrefix", true, "CampEncounterPostfix");
             var cutscene = typeof(CutscenePlayerData);
@@ -453,6 +454,7 @@ namespace KingmakerCoop
             Hook(harmony, "scripted party skill checks (each copy will roll its own outside conversations)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RollPartySkillCheck), "RunAction", new Type[0], "ScriptPartyActionPrefix", false, "ScriptCheckPostfix");
             Hook(harmony, "party skill check result (each copy will roll its own outside conversations)", typeof(Kingmaker.RuleSystem.Rules.RulePartySkillCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "ScriptPartyRulePrefix", false, "ScriptPartyRulePostfix");
             Hook(harmony, "scripted random branches (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction), "RunAction", new Type[0], "ScriptRandomPrefix");
+            Hook(harmony, "area scripts with random picks (a joined copy would run them before the host's picks come)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ActivateTrigger), "OnFactActivate", new Type[0], "TriggerHoldPrefix");
             Hook(harmony, "random party member in scripts (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit), "GetValue", new Type[0], "ScriptPartyUnitPrefix", false, "ScriptPartyUnitPostfix");
         }
 
@@ -1963,6 +1965,11 @@ namespace KingmakerCoop
             try { return Main.Bridge.OnRestStart(campPlace); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); return true; }
         }
 
+        static bool RestScriptedPrefix(bool immediate)
+        {
+            try { return Main.Bridge.OnRestScripted(immediate); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); return true; }
+        }
+
         static void RestStartPostfix(CampPlaceView campPlace)
         {
             try { Main.Bridge.AfterRestStart(campPlace); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); }
@@ -3063,6 +3070,12 @@ namespace KingmakerCoop
         static void ScriptPartyRulePostfix(Kingmaker.RuleSystem.Rules.RulePartySkillCheck __instance)
         {
             try { if (Main.Bridge != null) Main.Bridge.ScriptAfterPartyCheck(__instance); } catch (Exception) { }
+        }
+
+        static bool TriggerHoldPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ActivateTrigger __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.OnActivateTrigger(__instance); }
+            catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: holding an area script failed: " + ex.Message); return true; }
         }
 
         static bool ScriptRandomPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction __instance)

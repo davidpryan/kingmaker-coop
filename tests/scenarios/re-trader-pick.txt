@@ -1,0 +1,42 @@
+# Scenario: re-trader-pick (switch "scriptrolls", the hold of area scripts with random picks) - the trader random
+#   encounters (RE_TraderForest / RE_TraderHills / RE_TraderPlains) are custom encounters: their area's own ActivateTrigger
+#   Summons the trader at one of 3 spots (RandomAction) and attaches SE_TraderDelay to the main character with one of 3
+#   lengths (RandomAction). A joined copy that loads the area before the host's picks arrive used to roll its own.
+# features: scriptrolls, scriptunits, encounterfollow
+# mode: GlobalMap, Default
+# Needs: a save where the party stands on the world map (see map-encounter; "map-ready" gets it from the early save),
+#   and a game whose data has custom encounters named like "Trader". "H map-encounter Trader custom" enters one: if the
+#   name part fits several, the answer lists them and the scenario FAILs: say which with `H map-encounter <name> custom`.
+#   NOTHING HERE HAS RUN IN THE GAME: the scenario is written from the IL and the dumps (docs/research/re-script-rolls.md).
+# Passing: every step PASS. After the host enters, the joined copy follows (plain area change: custom encounters are not
+#   rebuilt, #187), its area script is held until the host's pick is here ("waits here for the host's picks" in its log,
+#   at most 3 s), then "C script-rolls" shows "own 0" and "lateDiffers 0": every pick was the host's. "C buff-left
+#   {mainchar} SE_TraderDelay" is not used: compare by eye that both copies' main character carries SE_TraderDelay with
+#   the same days left ("party-print" on both). A trader spawned by the Summon has the host's id on the joined copy
+#   ("C script-units" counts one paired or made, none twice).
+# Repeat for the three traders by naming each (RE_TraderForest, RE_TraderHills, RE_TraderPlains); the encounter's
+#   own name is not the area's, so try "Trader" first.
+H feature scriptrolls on
+C feature scriptrolls on
+H feature scriptunits on
+C feature scriptunits on
+retry 300 H map-ready
+retry 120 C expect-with-host
+expect-instep 120
+wait 2
+H map-encounter Trader custom
+wait 6
+retry 120 C expect-with-host
+H script-rolls
+C script-rolls
+C decisions script
+H script-units
+C script-units
+H party-print
+C party-print
+expect-instep 60
+always H cleanup
+always H feature scriptrolls off
+always C feature scriptrolls off
+always H feature scriptunits off
+always C feature scriptunits off

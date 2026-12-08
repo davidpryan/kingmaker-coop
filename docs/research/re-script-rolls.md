@@ -1,0 +1,35 @@
+# Random-encounter area scripts (RE_* areas) and the script switches
+
+Question: do `encounterfollow`, `scriptrolls`, `scriptunits` cover the RandomActions in the RE_* areas?
+Short answer: partly. The hook sees them and uses the host's pick when it has arrived, but nothing makes a joined copy wait, so an early joined copy rolls its own. The buff after the pick is then fixed only by `buffends`.
+Tags: [IL] 2.1.7b Assembly-CSharp read with Mono.Cecil; [data] `areas.jsonl.gz`; [code] this repository; [guess] not seen in the game. Nothing here ran in the game.
+
+## 1. How the game runs the RE area scripts
+
+- [data] The RandomActions sit in `ActivateTrigger` components of the `BlueprintArea` itself (m_Once false, m_AlsoOnAreaLoad false), not in enter points. The enter points (`RE_*` BlueprintAreaEnterPoint) hold no scripts. In the file (areas are `truncated`, so there may be more) there are 21 RandomActions in 12 RE_ areas.
+  - 9 areas (ForestAnimals, ForestCampBandits/Kobolds/Trolls, ForestKobolds, ForestNorthNarlmarches, ForestUndead, NewForestRoad, NewForestRoadRiver): 3 branches of weight 1; they `Spawn` units, with `SwitchFaction`, `SwitchToEnemy` (target `SpawnedUnit`), `CreaturesAround` and sometimes `AttachBuff` in `ActionsOnSpawn`. ForestAnimals: branch 0 spawns the ally cat, branches 1 and 2 are empty.
+  - RE_TraderForest/Hills/Plains: inside a `Conditional` (KingdomDay at most 490), 3 `RandomAction`s, each 3 branches (weight 1) of `Summon` RE_Trader with different locators, plus one `RandomAction` of 3 `AttachBuff` SE_TraderDelay, Target `PlayerCharacter`, Duration `IntConstant` 432000, 648000 or 864000.
+- [IL] `AreaPersistentState.Activate()` runs `Fact.Activate` on the area (first time) or, when already active, `CallComponents<ActivateTrigger>` for those with AlsoOnAreaLoad. Its only caller is `Game.OnAreaLoaded`, right after `CombatEncounterInitializer.StartCombatIfNeeded`. `ActivateTrigger.OnFactActivate`: if (!m_Once || !m_AlreadyTriggered) and Conditions.Check(null) then `Actions.Run()`.
+- [IL] `RandomAction.RunAction` is the single place that picks: it filters `Actions` by `Conditions.Check(null)`, sums weights, takes one `UnityEngine.Random.Range(0, sum)` and runs the first branch with start <= roll < start + weight. The mod's `Scriptroll.PickWeighted` copies this rule and returns an index into the full array (the game indexes the filtered one; no problem, only the mod uses it).
+- [IL] `AttachBuff.RunAction`: `Target.GetValue()` then `GameHelper.ApplyBuff(unit, Buff, Duration.Rounds())`. `PlayerCharacter.GetValue` = `Game.Player.MainCharacter.Value`, so each copy buffs its own main character object (same character on both copies [guess]).
+
+## 2. Does the hook see it
+
+- [code] Yes. `Main.cs` hooks `RandomAction.RunAction` (ScriptRandomPrefix -> `GameBridge.ScriptRandomAction`), whatever started it. Key = `pick|` + element name (`$RandomAction$<guid>`, one name per element, so the 4 RandomActions of a trader area are separate subjects). Occurrence = the per-subject run count on each side (`DecisionStore.Ask` `Next`). Both copies count every run, also with the switch off (`Count` / `Pass`).
+- [code] The nested branch actions (`Spawn`, `Summon`) are hooked separately by `scriptunits` (`ScriptunitsPrefix`/`Postfix`), `AttachBuff` is not hooked.
+- [code] The encounter path: host `EnterEncounter` prefix sends `map.encounter`; the joined copy (`encounterfollow`) calls `Game.LoadArea(enterPoint)`. Both copies therefore run `Game.OnAreaLoaded` -> `ActivateTrigger` -> `RandomAction`, so the occurrence numbers stay in step (one run per entry per side) as long as both enter the area once.
+
+## 3. AttachBuff on PlayerCharacter after the host's pick
+
+- [code] If the host's pick is there, the joined copy runs the host's branch (`all[index].Action.Run()`), so its own `AttachBuff` runs with the host's duration: the buff comes through the pick, not through correction.
+- [code] If it is not there (`RollOwn`), the copy rolls its own with `UnityEngine.Random` and the run is only compared later (`Own` / `Unforced`); it is never corrected. Every branch attaches the same buff (SE_TraderDelay) with a different duration, so only the duration differs (5, 7.5 or 10 days of game time [guess: Rounds() of 6 s units per IL name, check]).
+- [code] The remaining difference would be repaired by `buffends` (matches buffs by blueprint, sets the end after more than 6 s difference seen twice in 2 s) when it is on, and the host's snapshot buff list otherwise. [guess] It works for a multi-day duration; not run.
+
+## 4. Gaps and proposed fix
+
+1. [code] Timing gap (the main one). `ScriptTake` asks with `canWait=false`: the joined copy has no host result yet when its own `Game.OnAreaLoaded` runs first (the host's load and the joined copy's load are independent, the host sends its result only when its own trigger runs). Then the joined copy picks its own branch, the Spawn/Summon positions and the buff duration can differ. [guess] Likely often, since the joined copy loads without waiting for the host's area to finish.
+   Proposed host-authoritative fix: let the host send the area's picks before it enters. At `EnterEncounter` the host knows only the data, not the dice; so instead hold the joined copy's `ActivateTrigger` of an area whose actions contain a RandomAction: prefix on `ActivateTrigger.OnFactActivate` (joined copy, scriptrolls on, area name starts with RE_ or any ActivateTrigger whose Actions list holds a RandomAction), return false and set a flag while the host's `pick|...` results for that area's RandomActions are not here; poll in `ScriptunitsTick`-like per-frame code up to a limit (about 5 s), then call the original method with the result flag cleared (the game's m_AlreadyTriggered is only set when it ran). The RandomAction hook is unchanged. The area is still usable meanwhile (the trigger is not a cutscene), but the Spawn/Summon appear late.
+   Cheaper alternative [guess]: let the host announce the picks of the RE area in the `map.encounter` follow-up as soon as `Game.OnAreaLoaded` finishes there and let the joined copy replace what it already ran (undo is not possible for Spawn), so the hold above is the real fix.
+2. [code] `encounterfollow` rebuilds only `IsRandomizedCombat` encounters. RE_ areas are the arenas of those, but the cat, trader and similar branches are in the area's own script, not in the data, so `encounterfollow` does not cover them: the first and third switches do, with the timing gap above.
+3. [code] No scenario runs a real RE_ area: `tests/scenarios/script-roll.txt` uses the bot's own "coopbot-pick" RandomAction, `map-encounter.txt` an encounter without checking the area's picks. Suggested check: with the host in an RE_ area, `script-rolls` counters (`Used` vs `Own`) on the joined copy; `Own > 0` shows gap 1.
+4. [guess] `ScriptunitsActive()` refuses while `SpawningForHost` or not `InGame`; a joined copy that runs its trigger during area load may be before `InGame`, so its own spawn is not noted and is paired late by kind and distance. Not checked.
