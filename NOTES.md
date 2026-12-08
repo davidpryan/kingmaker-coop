@@ -544,10 +544,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   draws the location. IsClosed, EdgesOpened, IsExplored, IsSeen are public serialized fields. GlobalMapState.
   GetLocationData(BlueprintLocation) adds an entry when there is none. So a joined copy sets IsRevealed through the
   setter first and then calls RevealLocation only to draw: no reveal actions run twice.
-- Not compared after a skip, and left to the host's save: the
-  random encounter manager (Player.REManager), camping state, companion stories (Player.CompanionStories), shared
-  vendor tables (restock), visited-area data, and LocationData.IsExplored/IsSeen/LastVisited (a skip of more than 3 hours loads the host's save, and rearm keeps that working after a stop). A skip of up to 3 hours
+- Not compared after a skip, and left to the host's save: visited-area data and LocationData.IsExplored/IsSeen/LastVisited
+  (a skip of more than 3 hours loads the host's save, and rearm keeps that working after a stop). A skip of up to 3 hours
   is moved in place (AdvanceGameTime), so the joined copy's own clock runs those.
+- 2026-12-08 (IL, 2.1.7b, Mono.Cecil in the cloud; switch restdrift, src/Restdrift.cs): compared and corrected in place
+  since, as story.encounters / story.camp / story.compstories: Player.REManager (RandomEncounterManager: private
+  serialized m_LastEncounterInRegionTime Dictionary<RegionId, TimeSpan>, m_SecuenceOfNormalEncountersLength int,
+  m_LastCampEncounterTime TimeSpan; written only by OnGlobalMapEncounterStarted / OnCampEncounterStarted with the
+  copy's own TimeController.GameTime), Player.Camping (CampingState: public ExtraEncounters, KnownRecipes, PlayedBanters;
+  CampsCount and LastCampTime are not serialized; ExtraEncounters are never removed by a rest roll, only by the
+  RemoveCampingEncounter action) and Player.CompanionStories (private m_Stories Dictionary<BlueprintUnit,
+  List<BlueprintCompanionStory>>; CompanionStoriesManager.Unlock only adds to that list: no event, no action).
+- 2026-12-08 (IL): there is no timed vendor restock in 2.1.7b. Shared vendor tables (Player.SharedVendorTables, private
+  m_Dictionary) change by deals, the story actions AddItemsToVendor / RemoveItemsFromVendor / ItemAddVendorTable, the
+  dungeon's PlayerDungeonState.AddItemsToVendors, and VendorLogic.CleanupStoreItems in BeginTrading (drops sold goods
+  older than CleanupStoreItemsFrequency). Shown as info.vendors (report only); a joined copy takes the host's whole list
+  each time trading opens (thread "vendor").
 
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections

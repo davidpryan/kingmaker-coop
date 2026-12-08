@@ -4422,6 +4422,7 @@ namespace KingmakerCoop
         {
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             if (key == Mapkey.Key) return Mapkey.Same(a, b);   // #214: off the map or travelling is not comparable
+            if (Restdrift.IsStoryKey(key)) return Restdrift.Same(key, a, b);   // thread "restdrift": encounter times within an hour
             if (key.EndsWith(".hours"))
             {
                 // Each machine runs its own clock; within an hour is the same time of day.
@@ -11817,6 +11818,8 @@ namespace KingmakerCoop
         public const string Rearm = "rearm";
         /// <summary>Thread "catch up after time skips" (src/Rearm.cs): the save kept ready goes to the same player once; a second ask gets a fresh save.</summary>
         public const string ReadyOnce = "readyonce";
+        /// <summary>Thread "restdrift" (src/Restdrift.cs): random encounter timers, camp state and companion stories compared and corrected in place.</summary>
+        public const string RestDrift = "restdrift";
         /// <summary>Part "prone" (#266): the host decides who is knocked prone. Opt-in until a game run.</summary>
         public const string ProneHost = "pronehost";
         /// <summary>Thread "stealth" (#216): who is hidden is the host's; a joined copy rolls no stealth of its own. Opt-in.</summary>
@@ -12114,6 +12117,7 @@ namespace KingmakerCoop
             O(RejoinHold, "Hold and rejoin after a short drop", "both", "a joined copy whose connection is lost (not a goodbye) pauses as soon as it can, holds its orders and conversation answers and reconnects at once, for up to 20 s: back within that, it follows the host's state again with no loading screen (same area) and nothing played alone; the host pauses a fight for up to 20 s for a player who dropped and unpauses when they are back (an unpause by anyone wins); off: the joined copy plays on alone at once and reconnects every 10 s, and the host's fight runs on; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
             O(KingdomDeep, "Whole kingdom in the story check", "both", "the kingdom's fingerprint also covers what a kingdom day changes on the host besides the numbers: kingdom buffs that ran out, the event decks, the event and timeline histories (story conditions read them), artisans, the kingdom's alignment, the advisors on offer and free buildings; a difference there brings the host's save instead of an in-place copy of the numbers that left the rest behind; switch it the same on every copy; off: only the numbers, events, regions and advisors are compared, as before; never run in the game yet").MustMatch(),
+            O(RestDrift, "Rest and time-skip state from the host", "client", "the state check also compares what rests and time skips change besides the clock: the random encounter timers (per region, the run of normal encounters, the last camp encounter), the camp's story encounters, known recipes and banters played, and the companion stories unlocked; a difference is corrected in place from the host's (no save loaded), and only when that fails the host's save is loaded; the shared vendor tables are shown as a note (trading takes the host's goods anyway); off: shown as notes only, left to the host's save that a skip of more than 3 hours loads; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         /// <summary>Switch names given twice in the lists above (a merge that doubled an entry): the first entry is kept and
@@ -12375,6 +12379,7 @@ namespace KingmakerCoop
             if (key.StartsWith("party.", StringComparison.Ordinal) && key.EndsWith(".abil", StringComparison.Ordinal)) return !On(StatDamage);   // thread "abil" (#219)
             if (key.StartsWith("party.", StringComparison.Ordinal) && key.EndsWith(".door", StringComparison.Ordinal)) return !On(DeathDoor);   // thread "door" (#220)
             if (key == Mapkey.Key) return !On(MapCheck);   // #214
+            if (Restdrift.IsStoryKey(key)) return !On(RestDrift);   // thread "restdrift"
             if (Partyxp.IsKey(key)) return !On(PartyXp);   // #432
             return false;
         }
