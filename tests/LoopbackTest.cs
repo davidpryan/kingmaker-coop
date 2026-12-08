@@ -61,13 +61,16 @@ class FakeGame : IGame, IBotGame {
         if (Inv.Gold < host.Gold || (Inv.Gold > host.Gold && !keepGold)) Inv.Gold = host.Gold;
         if (Inv.Xp < host.Xp) Inv.Xp = host.Xp;
     }
-    public int TakeLoot(string id, int count)
+    /// <summary>n-edge E8/E9: the player each pick-up was carried out for (TakeLoot and TakeGold), in order.</summary>
+    public readonly List<int> TakeFor = new List<int>();
+    public int TakeLoot(int player, string id, int count)
     {
+        TakeFor.Add(player);
         int there; Chest.TryGetValue(id, out there);
         int n = Math.Min(there, count); if (n <= 0) return 0;
         Chest[id] = there - n; int have; Inv.Items.TryGetValue(id, out have); Inv.Items[id] = have + n; return n;
     }
-    public long TakeGold(long amount) { long n = Math.Min(ChestGold, amount); ChestGold -= n; Inv.Gold += n; return n; }
+    public long TakeGold(int player, long amount) { TakeFor.Add(player); long n = Math.Min(ChestGold, amount); ChestGold -= n; Inv.Gold += n; return n; }
     public List<string> GetEquipment(string unitId) { List<string> w; return Worn.TryGetValue(unitId, out w) ? new List<string>(w) : new List<string> { "", "" }; }
     /// <summary>#382: like the game, an item goes on only while an unworn copy is in the party inventory (off: any list is taken as it is).</summary>
     public bool EquipNeedsCopy;
