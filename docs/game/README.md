@@ -68,8 +68,9 @@ Where to go next:
   weather, lights) and is never seeded or saved. [IL] (`docs/research/rng.md`)
 - Ways to inject a known roll: `RuleRollD20.m_PreRolledResult`, `RuleRollDice.Override(int)`. [IL]
 - Rules the mod moves to the host so far: damage, heal, stat damage, attack rolls (`attackhost`), saving throws in
-  some contexts, conversation skill checks (`dlgdecide`), spell resistance in area spells (`areahost`), trips and
-  knockdowns (`pronehost`). The host-decisions channel is `src/Decisions.cs`; design `docs/design/host-decisions.md`.
+  some contexts, conversation skill checks (`dlgdecide`), spell resistance in area spells (`areahost`) and single-target spells
+  (`srhost`; a joined copy's effect on a target with spell resistance waits for the host's result: `srwait`), dispels
+  (`dispelhost`), trips and knockdowns (`pronehost`). The host-decisions channel is `src/Decisions.cs`; design `docs/design/host-decisions.md`.
 - Still rolled per copy: scripted `RandomAction`, `RollSkillCheck`, `RollPartySkillCheck` outside conversations,
   random-target context actions, kingdom rolls (#387, #370). [IL]
 

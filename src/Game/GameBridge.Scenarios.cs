@@ -40,6 +40,7 @@ namespace KingmakerCoop
             m["dialog.outofstep"] = DialogsOutOfStep;
             m["feedback.shown"] = _feedbackShown;
             m["feedback.cancelled"] = _feedbackCancelled;
+            SrWaitMetrics(m);   // "srwait": spell effects held for the host's spell resistance result
             _atkWait.Metrics(m);   // "attackwait": the extra delay before a joined player's swing resolves (zero on the host)
             SoakMetrics(m);   // thread "soak": only while a soak runs
             return m;
