@@ -3,9 +3,11 @@
 # features: dialogcue
 # Needs: a save and a conversation with a CueSelection whose Strategy is Random. The sample dumps have none
 #   (all 10 use First); the full dump asked for in docs/risks/blueprint-scan-random.md (CueSelection and
-#   CharacterSelection nodes with their Strategy) names them. "H talk" starts whatever the first person here offers
-#   (see dialog-check); to test the rule, `H people` must show one whose conversation has a Random CueSelection, else
-#   "dcue sent" stays 0 and this is only a check that the switch breaks nothing. NOT RUN IN THE GAME.
+#   CharacterSelection nodes with their Strategy) names them. "H start-dialog Dialogue_ScaredTrader" starts the conversation
+#   with a Random CueSelection that is easiest to reach (Cue_14026, 2 cues; Diplomacy DC 15, Intimidate DC 10; list of
+#   the others: project file standins/random-cue-dialogs.md: LizardfolkGardeners, Kalannah, Vidya, Teacher_Saved).
+#   The random cue sits some answers in, so the answers step below chooses answer 0 a few times; if "dcue sent" is
+#   still 0 the pick was not reached, say which answers the conversation offered. NOT RUN IN THE GAME.
 # Passing: every step PASS. "rolls-stats" on the host shows "dcue sent" 1 or more after the conversation, on the joined
 #   copy "dcue used" the same number (an "own" count means the host's pick was late; the answer check then decides).
 #   No "OutOfStep" line in the joined copy's log.
@@ -13,11 +15,18 @@ H feature dialogcue on
 C feature dialogcue on
 H pick mine 0
 H assign {mine} C
-H pick hosts 1|any owned H
 wait 2
-H people
-H talk {hosts} now
+H start-dialog Dialogue_ScaredTrader
 wait 6
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
 H dialog-state
 C dialog-state
 expect-same cue

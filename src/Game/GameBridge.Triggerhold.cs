@@ -31,6 +31,8 @@ namespace KingmakerCoop
         readonly List<string> _holdReady = new List<string>();
         bool _holdReleasing;
         int _holdCount, _holdTimedOut;
+        public int TrigSeen, TrigWithPicks, TrigNotHeld, TrigReleased;
+        string _trigWhy = "";
 
         /// <summary>Names of the RandomActions in an action tree (Conditional branches and RandomAction branches walked).</summary>
         static void CollectPickNames(ActionList list, HashSet<string> into, int depth)
@@ -53,12 +55,15 @@ namespace KingmakerCoop
         /// <summary>Hook, prefix on ActivateTrigger.OnFactActivate: false = held here (run again from the tick).</summary>
         public bool OnActivateTrigger(ActivateTrigger trigger)
         {
-            if (_holdReleasing || trigger == null || !ScriptRollOn || ScriptRole != "client" || !InGame) return true;
-            if (_held.Count >= TriggerHoldMax) return true;
-            foreach (HeldTrigger h in _held) if (h.Trigger == trigger) return false;
+            if (_holdReleasing || trigger == null) return true;
+            TrigSeen++;
             var names = new HashSet<string>();
             CollectPickNames(trigger.Actions, names, 0);
             if (names.Count == 0) return true;
+            TrigWithPicks++;
+            string why = !ScriptRollOn ? "scriptrolls is off" : ScriptRole != "client" ? "this copy is not a joined copy (role " + (ScriptRole ?? "none") + ")" : !InGame ? "not in game yet" : _held.Count >= TriggerHoldMax ? "too many held" : "";
+            if (why != "") { TrigNotHeld++; _trigWhy = why; Once("trighold-" + why, "Co-op: an area script with " + names.Count + " random pick(s) ran here without waiting: " + why); return true; }
+            foreach (HeldTrigger h in _held) if (h.Trigger == trigger) return false;
             _held.Add(new HeldTrigger { Trigger = trigger, Names = names, Since = Time.realtimeSinceStartup, Area = AreaId });
             _holdCount++;
             Log("Co-op: an area script with " + names.Count + " random pick(s) waits here for the host's picks (up to " + TriggerHoldSeconds + " s)");
@@ -80,7 +85,7 @@ namespace KingmakerCoop
                 foreach (string s in _holdReady) if (h.Names.Contains(s)) { picked = true; break; }
                 bool late = now - h.Since >= TriggerHoldSeconds;
                 if (!picked && !late) continue;
-                _held.RemoveAt(i);
+                _held.RemoveAt(i); TrigReleased++;
                 if (late && !picked) { _holdTimedOut++; Log("Co-op: the host's picks for an area script did not come in " + TriggerHoldSeconds + " s; this copy runs it with its own"); }
                 _holdReleasing = true;
                 try { h.Trigger.OnFactActivate(); }
@@ -91,9 +96,11 @@ namespace KingmakerCoop
 
         /// <summary>Session over or a load: nothing stays held.</summary>
         void TriggerholdForget() { _held.Clear(); }
+        public string TriggerholdStats() { return "area scripts seen " + TrigSeen + ", with picks " + TrigWithPicks + ", ran unheld " + TrigNotHeld + (_trigWhy != "" ? " (" + _trigWhy + ")" : "") + ", held " + _holdCount + ", released " + TrigReleased + ", timed out " + _holdTimedOut; }
 #else
         void TriggerholdTick() { }
         void TriggerholdForget() { }
+        public string TriggerholdStats() { return ""; }
 #endif
     }
 }

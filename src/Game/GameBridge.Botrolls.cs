@@ -18,6 +18,7 @@ namespace KingmakerCoop
             string line = (session.Mode == SessionMode.Host ? "host" : "joined") + ": sr sent " + SrSent + " forced " + SrForced + " own " + SrOwn + " agreed " + SrAgreed
                 + "; sr seen " + SrSeen + " (no roll " + SrNoRoll + ")" + "; dispel seen " + DsSeen + " (no subject " + DsNoSubject + ") sent " + DsSent + " own " + DsOwn + " blocked " + DsBlocked
                 + "; dcue sent " + DcSent + " used " + DcUsed + " own " + DcOwn
+                + "; " + TriggerholdStats()
                 + "; poison skipped " + RoundsaveRule.SkippedPoison;
             if (w.Length > 1 && w[1] == "expect-sent")
             {
