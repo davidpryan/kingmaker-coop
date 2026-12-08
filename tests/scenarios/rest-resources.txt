@@ -1,0 +1,40 @@
+# Scenario: rest-resources (docs/risks/COVERAGE.md: "charged healing touch on rest", "pet revives on every rest") - the
+#   charges a character has left (healing touch, lay on hands and every other ability resource) and a dead pet are the
+#   host's; a rest gives both back, and a joined copy must show what the host's rest gave, not its own count.
+# Needs: any save outside combat, in an area in the normal mode, both copies joined, a party member with a charged
+#   ability (a paladin, a cleric, a witch with healing touch...) and, for the second half, a member with a pet (animal
+#   companion, familiar). Neither is in every save: "skip:" lines and "has no pet" are the save's limits, not sync bugs.
+#   `H resources 0` lists every resource of member 0; pick the member and the word from that line and edit the two
+#   lines marked EDIT, or leave "heal" (healing touch, lay on hands) and member {mine}.
+# Never run in the game (written 2026-12-07; the bot actions are in src/Game/GameBridge.Botrisk.cs and compiled only).
+# Passing: after `H resource-spend` both copies print the same charges (one fewer than before); after `H rest` both
+#   print the full charges again; a pet killed on the host shows dead on both copies, and after the rest both show it
+#   alive with the same hit points (the game's own "resurrect on rest" flag, UnitState.ResurrectOnRest).
+H pick mine 0
+H assign {mine} C
+wait 2
+H resources {mine}
+C resources {mine}
+expect-instep 30
+H resource-spend {mine} heal
+wait 3
+H resources {mine}
+C resources {mine}
+expect-instep 30
+H pet-state {mine}
+C pet-state {mine}
+expect-instep 30
+H pet-kill {mine}
+wait 5
+H pet-state {mine}
+C pet-state {mine}
+expect-instep 30
+H rest
+wait 5
+H resources {mine}
+C resources {mine}
+expect-instep 30
+H pet-state {mine}
+C pet-state {mine}
+expect-instep 30
+always H assign {mine} {mine.owner}

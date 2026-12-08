@@ -1,0 +1,16 @@
+# Scenario: sync-panel (switch "syncpanel") - the player list under the sync light: one row per player with connection,
+#   sync state and ping, on each copy.
+# shortcut: "sync-panel [text]" reads the panel as words ("Name [host] (you): connected | in sync | 40 ms; ...") and
+#   fails when it is empty or does not contain the optional text.
+# Needs: a save out of combat, both copies in step. Changes nothing in the game.
+# Passing: every step PASS. The host's panel has two rows (itself and the joined player, in sync, with a ping); the
+#   joined copy's panel has two rows (itself, in sync; the host with a ping).
+#   NEVER RUN IN THE GAME (written 2026-12-08).
+# features: syncpanel
+C feature syncpanel on
+H feature syncpanel on
+expect-instep 30
+H sync-panel [host]
+H sync-panel in sync
+C sync-panel (you): connected | in sync
+C sync-panel [host]: connected
