@@ -22,6 +22,18 @@ namespace KingmakerCoop
     //   save-burst-report                   "fail:" while the burst runs, then how many requests failed here
     //   later <s> <action> [args]           run one bot action on this copy after s seconds, from the frame tick (the
     //   later-report                        other copy's bot holds its steps while its game saves); then its answer
+    //   when host-busy|player-busy <max s> <action> [args]
+    //                                       run one bot action on the first frame the condition holds: host-busy (joined
+    //                                       copy: the host's keep-alive says it is saving or loading), player-busy (host:
+    //                                       a player is loading or saving); after max s it is dropped; later-report answers
+    //                                       (skip: when the condition never came). Shares later's one slot.
+    //   refuse-players <text>               host: a refusal with this text to every joined player (Session.Refuse, what the
+    //                                       host sends when it does not do what a player asked), to test its way through
+    //   ownsave-mark / ownsave-report [refusals=<n>]
+    //                                       joined copy: since the mark, host's saves whose load waited for this copy's own
+    //                                       save ("waited"), host messages held during its own save and handed on
+    //                                       ("held-replayed") or dropped ("held-dropped"), refusals counted ("refusals");
+    //                                       refusals=<n> fails unless exactly n were counted (soak 2026-12-08, PR 738)
     //   rescue-mark / rescue-report         client: a rescue save (#24) made since the mark, and its file there
     //   rescue-share                        client: copy that save into the shared autotest folder (rescue-save.zks)
     //   rescue-load                         host, test copy only: load the shared rescue save (players follow)
@@ -48,6 +60,7 @@ namespace KingmakerCoop
         readonly SaveBurst _bsBurst = new SaveBurst();
         readonly BotLater _bsLater = new BotLater();
         int _bsRescueMark = -1, _bsSoloMark = -1;
+        int[] _bsOwnsaveMark;   // ownsave-mark: waited, held replayed, held dropped, refusals received
 
         const string BotsavesShared = "rescue-save.zks";
         const string BotsavesLocal = "bot-rescue-test.zks";
@@ -76,7 +89,10 @@ namespace KingmakerCoop
             }
             if (_bsLater.Pending)
             {
-                string[] words = _bsLater.Frame(dt);
+                string cond = _bsLater.WaitsFor;
+                bool now = cond == "host-busy" ? session != null && session.HostLoading
+                    : cond == "player-busy" && session != null && session.AnyPlayerBusyLoading;
+                string[] words = _bsLater.Frame(dt, now);
                 if (words != null)
                 {
                     string result;
@@ -86,6 +102,11 @@ namespace KingmakerCoop
                     Log("Co-op: test bot: later '" + string.Join(" ", words) + "' -> " + result);
                 }
             }
+        }
+
+        static int[] BotsavesOwnsave(Session s)
+        {
+            return new[] { s.LoadsWaitedForOwnSave, s.ClientHeldReplayed, s.ClientHeldDropped, s.RefusalsReceived };
         }
 
         int[] BotsavesCounts(Session s)
@@ -122,6 +143,42 @@ namespace KingmakerCoop
                     return why != null ? "fail: " + why : "ok: '" + string.Join(" ", w.Skip(2).ToArray()) + "' runs in " + w[1] + " s (later-report for its answer)";
                 }
                 case "later-report": return _bsLater.Report();
+                case "when":
+                {
+                    double secs;
+                    if (w.Length < 4 || !double.TryParse(w[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out secs)) return "fail: when host-busy|player-busy <max s> <action> [args]";
+                    if (w[1] == "host-busy" && (session == null || session.Mode != SessionMode.Client)) return "fail: host-busy is for a joined copy (C when ...)";
+                    if (w[1] == "player-busy" && (session == null || session.Mode != SessionMode.Host)) return "fail: player-busy is for the host (H when ...)";
+                    string why = _bsLater.ArmWhen(w[1], secs, w.Skip(3).ToArray());
+                    return why != null ? "fail: " + why : "ok: '" + string.Join(" ", w.Skip(3).ToArray()) + "' runs when " + w[1] + " (at most " + w[2] + " s; later-report for its answer)";
+                }
+                case "refuse-players":
+                {
+                    if (session == null || session.Mode != SessionMode.Host) return "fail: refuse-players is the host's";
+                    if (w.Length < 2) return "fail: refuse-players <text>";
+                    string text = "test: " + string.Join(" ", w.Skip(1).ToArray());
+                    int sent = 0, players = 0;
+                    foreach (Net.PlayerInfo p in session.Players) { if (p.Id == Session.HostId) continue; players++; if (session.Refuse(p.Id, text)) sent++; }
+                    return players == 0 ? "fail: nobody joined" : (sent == players ? "ok: " : "fail: ") + "refusal sent to " + sent + " of " + players + " player(s): " + text;
+                }
+                case "ownsave-mark":
+                    if (session == null || session.Mode != SessionMode.Client) return "fail: ownsave-mark is a joined copy's";
+                    _bsOwnsaveMark = BotsavesOwnsave(session);
+                    return "ok: waited " + _bsOwnsaveMark[0] + " held-replayed " + _bsOwnsaveMark[1] + " held-dropped " + _bsOwnsaveMark[2] + " refusals " + _bsOwnsaveMark[3] + " so far";
+                case "ownsave-report":
+                {
+                    if (_bsOwnsaveMark == null) return "fail: ownsave-mark first";
+                    int[] now = BotsavesOwnsave(session), d = new int[4];
+                    for (int i = 0; i < 4; i++) d[i] = now[i] - _bsOwnsaveMark[i];
+                    string said = "waited " + d[0] + " held-replayed " + d[1] + " held-dropped " + d[2] + " refusals " + d[3] + " since ownsave-mark";
+                    foreach (string arg in w.Skip(1))
+                    {
+                        int want;
+                        if (!arg.StartsWith("refusals=", StringComparison.Ordinal) || !int.TryParse(arg.Substring(9), out want)) return "fail: ownsave-report [refusals=<n>]";
+                        if (d[3] != want) return "fail: wanted refusals " + want + "; " + said;
+                    }
+                    return "ok: " + said;
+                }
                 case "rescue-mark":
                     if (session.Mode != SessionMode.Client) return "fail: only a client makes rescue saves";
                     _bsRescueMark = session.RescueSavesMade;

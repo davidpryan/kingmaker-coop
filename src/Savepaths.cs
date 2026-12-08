@@ -300,6 +300,7 @@ namespace KingmakerCoop
     {
         string[] _words;
         double _at, _clock;
+        string _when;   // "when": the condition the action waits for (null: a plain delay)
         public string Result { get; private set; } = "";
         public bool Pending { get { return _words != null; } }
 
@@ -309,7 +310,41 @@ namespace KingmakerCoop
             if (Pending) return "an action is waiting already (" + string.Join(" ", _words) + ")";
             if (words == null || words.Length == 0 || seconds < 0 || seconds > 600 || double.IsNaN(seconds)) return "later <0-600 s> <action> [args]";
             if (words[0] == "later" || words[0] == "later-report") return "later cannot run itself";
-            _words = (string[])words.Clone(); _at = seconds; _clock = 0; Result = "";
+            _words = (string[])words.Clone(); _at = seconds; _clock = 0; Result = ""; _when = null;
+            return null;
+        }
+
+        /// <summary>Conditions "when" can wait for (the game layer says each frame whether it holds).</summary>
+        public static readonly string[] Conditions = { "host-busy", "player-busy" };
+
+        /// <summary>
+        /// "when &lt;condition&gt; &lt;max s&gt; &lt;action&gt;" (soak 2026-12-08): run the action on the first frame the
+        /// condition holds (host-busy: on a joined copy, the host is saving or loading; player-busy: on the host, a
+        /// player is loading or saving), so it lands inside the other copy's save; after max seconds without it the
+        /// action is dropped and later-report answers "skip:". Null, or why not.
+        /// </summary>
+        public string ArmWhen(string condition, double maxSeconds, string[] words)
+        {
+            if (Array.IndexOf(Conditions, condition) < 0 || maxSeconds <= 0 || maxSeconds > 600 || double.IsNaN(maxSeconds))
+                return "when <" + string.Join("|", Conditions) + "> <1-600 s> <action> [args]";
+            string why = Arm(maxSeconds, words);
+            if (why != null) return why.StartsWith("later <", StringComparison.Ordinal) ? "when <" + string.Join("|", Conditions) + "> <1-600 s> <action> [args]" : why;
+            _when = condition;
+            return null;
+        }
+
+        /// <summary>The condition an armed "when" waits for, or null.</summary>
+        public string WaitsFor { get { return _words != null ? _when : null; } }
+
+        /// <summary>One frame of a "when": the action to run now (the condition holds), or null; past the time limit the
+        /// action is dropped with a skip.</summary>
+        public string[] Frame(double dt, bool conditionNow)
+        {
+            if (_words == null) return null;
+            if (_when == null) return Frame(dt);
+            _clock += dt;
+            if (conditionNow) { string[] w = _words; _words = null; _when = null; return w; }
+            if (_clock >= _at) { Result = "skip: " + _when + " did not happen within " + _at.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s ('" + string.Join(" ", _words) + "' not run)"; _words = null; _when = null; }
             return null;
         }
 
