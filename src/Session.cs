@@ -664,7 +664,7 @@ namespace KingmakerCoop
             _snapSentAt.Clear(); _snapHeld.Clear(); SnapshotsHeld.Clear(); _snapHeldSaidAt = -1000;   // #258
             ResetSnapshotCounters();   // crowd-report
             ResetTravel(); ArrivalSavesSent = TravelFollowsAsked = TravelFollowsDone = OrdersKeptFromOtherArea = 0; _ordersKeptSaidAt = -1000;   // #187
-            _heldWhileSaving.Clear(); _heldEpisode.Clear();
+            _heldWhileSaving.Clear(); _heldEpisode.Clear(); _heldNames.Clear();
             _clientHeld.Clear(); _clientHeldEpisode = 0; _clientHeldOtherLoading = false;   // #381
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureQuiet.Clear(); _handlerFailureStackShown.Clear();
@@ -2570,6 +2570,7 @@ namespace KingmakerCoop
                 SendBothSwitches(conn);   // #394
                 SendDecideEpoch(conn, DecideHost.EpochMessage(""), true);   // #433
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
+                if (_localAct != "") _aliveTimer = AliveSeconds;   // drophold: the host's open window ("act") goes out on the next frame, not up to 2 s later (#251's pause)
                 _lobbyDirty = true;
                 _hostInventory = null;   // resend belongings to the newcomer
                 _sentFlags = null;
@@ -4867,6 +4868,7 @@ namespace KingmakerCoop
         readonly List<HeldWhileSaving> _heldWhileSaving = new List<HeldWhileSaving>();
         // per player in the current hold episode: [held, replayed, dropped]
         readonly Dictionary<int, int[]> _heldEpisode = new Dictionary<int, int[]>();
+        readonly Dictionary<int, string> _heldNames = new Dictionary<int, string>();   // dropasks: the name for the episode line, kept after the player left
         string _lastInGameArea = "";
         bool _replayingHeld;
         /// <summary>Host: messages held right now while the host saves.</summary>
@@ -4939,6 +4941,7 @@ namespace KingmakerCoop
                 return true;
             }
             ep[0]++;
+            _heldNames[player.Id] = player.Name;
             string identity;
             _playerKeys.TryGetValue(player.Id, out identity);
             _heldWhileSaving.Add(new HeldWhileSaving { Conn = conn, PlayerId = player.Id, Msg = m, At = _now, Area = _lastInGameArea, Identity = identity });
@@ -5092,9 +5095,9 @@ namespace KingmakerCoop
             if (_heldWhileSaving.Count == 0 && _heldEpisode.Count > 0)
             {
                 foreach (var kv in _heldEpisode)
-                    _game.Log("Co-op: held " + kv.Value[0] + " order(s) from " + PlayerName(kv.Key) + " while the host saved; replayed " + kv.Value[1]
+                    _game.Log("Co-op: held " + kv.Value[0] + " order(s) from " + (Players.Any(p => p.Id == kv.Key) || !_heldNames.ContainsKey(kv.Key) ? PlayerName(kv.Key) : _heldNames[kv.Key] + " (left)") + " while the host saved; replayed " + kv.Value[1]
                         + (kv.Value[2] > 0 ? ", dropped " + kv.Value[2] : ""));
-                _heldEpisode.Clear();
+                _heldEpisode.Clear(); _heldNames.Clear();
             }
         }
 
@@ -6522,10 +6525,14 @@ namespace KingmakerCoop
             {
                 if (_loadEpisodeStart >= 0)
                 {
-                    if (_loadPauseOwned && paused)
+                    if (_loadPauseOwned && paused && loading.Count == 0 && DropWaitTakesLoadPause(combat))
+                    {
+                        // Drophold: the loader was lost in a fight; the drop wait keeps the pause (no unpaused frame between them).
+                    }
+                    else if (_loadPauseOwned && paused)
                     {
                         _game.Paused = false;
-                        LoadPauseSay(loading.Count == 0 ? "Co-op: " + _loadNames + (_loadNames.Contains(", ") ? " are" : " is") + " back; unpaused" : "Co-op: pausing while players load is off; unpaused");
+                        LoadPauseSay(loading.Count == 0 ? "Co-op: " + LoadersBackOrLeft() + "; unpaused" : "Co-op: pausing while players load is off; unpaused");
                     }
                     else if (loading.Count == 0) LoadPauseNotice = "";
                 }
@@ -6565,6 +6572,31 @@ namespace KingmakerCoop
                 LoadPauseSay("Co-op: Paused while " + names + (loading.Count > 1 ? " are" : " is") + " loading");
             }
             _loadLastPaused = paused;
+        }
+
+        /// <summary>Host (drophold): the loading pause ends because its loader is gone; a drop wait that wants the pause in a
+        /// fight takes it over as it is, instead of an unpause now and a pause on the next frame (which every copy saw).</summary>
+        bool DropWaitTakesLoadPause(bool combat)
+        {
+            if (_dropWait.Count == 0 || _dropPauseOwned || _dropOverruled) return false;
+            bool story = false;
+            try { story = _game.StoryBusy; } catch (Exception) { }
+            if (!Rejoinhold.PauseWanted(FeatureSwitches.On(FeatureSwitches.RejoinHold), combat, DropPauseOutOfCombat, true, false, story)) return false;
+            _dropPauseOwned = true; _dropLastPaused = true;
+            DropPausesTaken++;
+            LoadPauseSay("Co-op: " + Rejoinhold.PauseNotice(DropPauseWaitingFor, _dropWait.Values.Max() - _now));
+            return true;
+        }
+
+        /// <summary>Host (drophold): the end-of-loading line, "X is back" only for loaders still in the session.</summary>
+        string LoadersBackOrLeft()
+        {
+            var back = new List<string>(); var left = new List<string>();
+            foreach (string n in _loadNames.Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries))
+                (_connToPlayer.Values.Any(p => p.Name == n) ? back : left).Add(n);
+            string s = back.Count > 0 ? Rejoinhold.Names(back) + (back.Count > 1 ? " are" : " is") + " back" : "";
+            if (left.Count > 0) s += (s != "" ? "; " : "") + Rejoinhold.Names(left) + " left the session";
+            return s != "" ? s : _loadNames + " is back";
         }
 
         /// <summary>Host, stopping: a loading pause that is still the mod's own is undone.</summary>

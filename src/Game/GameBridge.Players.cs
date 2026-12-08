@@ -199,7 +199,7 @@ namespace KingmakerCoop
             var wanted = new List<Kingmaker.EntitySystem.Entities.UnitReference>();
             if (_groupScreenOpen) why = "the host has the party screen open itself";
             else if (Time.realtimeSinceStartup - _hostChosePartyAt < 30f) why = "the host chose the party itself moments ago";
-            else if (_partyClaim.Refuses(PartyClaimKey(Value(v, "ids")), fromPlayer, Time.realtimeSinceStartup)) why = _partyClaim.Who + " chose the party moments ago";   // n-edge A5
+            else if (_partyClaim.Refuses(PartyClaimKey(Value(v, "ids")), fromPlayer, Time.realtimeSinceStartup, claimer => Session.Players.Any(pl => pl.Id == claimer))) why = _partyClaim.Who + " chose the party moments ago";   // n-edge A5; dropasks: not for a player who has left
             else if (mode != GameModeType.Default && mode != GameModeType.Pause && mode != GameModeType.GlobalMap) why = "the host is busy (" + mode + ")";
             else if (Value(v, "area") != AreaId) why = "the host is in another area";
             else if (Value(v, "map") == "1" && mode != GameModeType.GlobalMap) why = "the host is not on the world map";
