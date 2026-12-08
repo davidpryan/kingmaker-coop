@@ -752,3 +752,15 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
 - `CampingState` builders differ between copies after the bot's `camp-role` on the host (host "Valerie", client none).
   Expected: camp jobs are set only in the host's camp screen and reach the others with the save at every camp's end
   (`AfterRestStop` -> handoff). Not yet seen agreeing after a camp in a run.
+
+## Observed on the Windows PC on 2026-12-08 (clock-behind; two copies), cause read from the game's code (monodis)
+
+- The bot's `H buff <member> EntangleBuff 100` buff was there 5 s later on both copies (`buff-left ... 550` passed) and
+  gone from both by the steps after the clock test ("has no buff named like 'Entangle'"). Cause (IL and the blueprint
+  dump): `EntangleBuff` (f7f63307...) has `AddFactContextActions.NewRound` = `ContextActionBreakFree` (UseCMB and
+  UseCMD false) -> `ContextActionRemoveSelf` on success. `UnitHelper.TryBreakFree` with neither flag takes the DC from
+  `MechanicsContext.Params.DC`; the bot adds the buff with no caster and no params, so `Params` falls back to
+  `AbilityParams.Empty` (DC 0) and the Mobility/Athletics check passes: the buff frees itself at its first round tick.
+  A buff the bot adds for its duration must have no such tick: `BlessBuff` (87b8c627..., AddStatBonus and a save bonus,
+  nothing per round) is used in clock-behind, buffends and cutscene-buff now (not yet run). fizzle still uses
+  EntangleBuff for the Entangled condition: only casts in its first 6 s are concentration checks.

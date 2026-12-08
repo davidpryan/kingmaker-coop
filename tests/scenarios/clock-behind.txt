@@ -8,23 +8,26 @@
 # Passing: every step PASS. The client's log has one line "Co-op: this copy's game clock was ... s ahead of the host's;
 #   set back to the host's in one step" and no "too far to ease" line; no save was handed out for it; the state check
 #   stays in step. With "clockback" off, the "within 5 ahead 5" step FAILs (the old behaviour: it stays ahead).
-# Read also: right after the skip, "C buff-left {victim} Entangle 450" would fail (about 290 s left here, 590 on the host);
+# Buff: Bless (BlessBuff, guid 87b8c627...), not Entangle: EntangleBuff's own round tick (ContextActionBreakFree) frees the
+#   unit on its first round when the bot adds it (no caster, so the DC is AbilityParams.Empty's 0), which made the
+#   buff-left steps fail on the PC (2026-12-08). Bless has no tick of its own.
+# Read also: right after the skip, "C buff-left {victim} BlessBuff 450" would fail (about 290 s left here, 590 on the host);
 #   after the step back it passes again.
 expect-instep 30
 retry 30 C clock-offset within 5 ahead 60
 C feature buffends off
 H pick victim any not-main
-H buff {victim} EntangleBuff 100
+H buff {victim} 87b8c6270ea85c743afc734dfe99afee 100
 wait 5
-C buff-left {victim} Entangle 550
+C buff-left {victim} BlessBuff 550
 C clock-ahead 300
 wait 3
 C clock-offset
 retry 40 C clock-offset within 5 ahead 5
-C buff-left {victim} Entangle 450
+C buff-left {victim} BlessBuff 450
 C net-stats
 expect-instep 30
 always C feature buffends on
-always H buff-end {victim} Entangle 1
-always C buff-end {victim} Entangle 1
+always H buff-end {victim} BlessBuff 1
+always C buff-end {victim} BlessBuff 1
 always H cleanup
