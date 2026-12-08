@@ -9,7 +9,7 @@ static class ScenestepTest {
 
     public static int Run() {
         failed = 0;
-        try { Messages(); Values(); Matching(); Stepping(); Ending(); Skipping(); Passes(); LettingGo(); Restored(); Housekeeping(); Bot(); Owners(); }
+        try { Messages(); Values(); Matching(); Stepping(); Ending(); Skipping(); Passes(); LettingGo(); Restored(); RestoredWaits(); Housekeeping(); Bot(); Owners(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "SCENESTEP PASSED" : "SCENESTEP: " + failed + " FAILED");
         return failed;
@@ -25,6 +25,25 @@ static class ScenestepTest {
         s.LocalStarted("L", Guid, 0.1);
         if (hostStarted) s.HostStarted("H", Guid, "Scene", steps, 0.2);
         return s;
+    }
+
+    // n-edge U3: a cutscene that came in the host's save, while the host's tracks wait in its conversation: held, not let
+    // go after 10 s, and it follows the host once the host's step comes; let go only after QuietSeconds of silence.
+    static void RestoredWaits() {
+        var st = new Scenestep();
+        double t0 = 100;
+        var v0 = st.Next("scene-1", "guid-a", "gate-1", 0, 2, 5, true, t0);
+        var v1 = st.Next("scene-1", "guid-a", "gate-1", 0, 2, 5, true, t0 + 10.5);
+        st.HostStep(Scenestep.Step("scene-1", "gate-1", 0, 1, 2, false, null), t0 + 30);
+        var v2 = st.Next("scene-1", "guid-a", "gate-1", 0, 2, 5, false, t0 + 30.1);
+        Check(v0 == Hold, "U3: a restored cutscene is held at first (" + v0 + ")");
+        Check(v1 != Free, "U3: not let go after 10 s while a conversation is open here (" + v1 + ", " + st.LastFree + ")");
+        Check(v2 == Go, "U3: it follows the host once its step comes (" + v2 + ")");
+        var q = new Scenestep();
+        q.Next("scene-2", "guid-b", "gate-1", 0, 2, 5, false, t0);
+        var w1 = q.Next("scene-2", "guid-b", "gate-1", 0, 2, 5, false, t0 + Scenestep.QuietSeconds - 1);
+        var w2 = q.Next("scene-2", "guid-b", "gate-1", 0, 2, 5, false, t0 + Scenestep.QuietSeconds + 1);
+        Check(w1 == Hold && w2 == Free && q.LastFree.Contains("came in a save"), "U3: with no step from the host it is let go after " + Scenestep.QuietSeconds + " s, saying why (" + w1 + ", " + w2 + ", '" + q.LastFree + "')");
     }
 
     static void Step(Scenestep s, int track, int pass, int index, double now, bool skipped = false, string value = null, string scene = "H", string gate = G) {

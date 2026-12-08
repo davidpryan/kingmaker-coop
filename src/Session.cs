@@ -1391,7 +1391,7 @@ namespace KingmakerCoop
         bool SaveLeftForAll(ISendLanes lanes)
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if (!SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;
+                if ((_saveFor == null || _saveFor.Contains(kv.Value.Id)) && !SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;   // n-edge C8: only the save's recipients
             return true;
         }
 
@@ -2274,11 +2274,25 @@ namespace KingmakerCoop
                     if (SyncBelongings && m.Inventory != null && HoldWhileSaving(conn, player, m)) break;   // #23
                     if (SyncBelongings && m.Inventory != null && !_game.InGame) { RefuseHeld(player.Id, m, LoadingRefusal); break; }   // #344: not taken on the host; the player is told
                     if (!SyncBelongings || !_game.InGame || m.Inventory == null) break;
+                    int missing = 0; long goldMissing = 0;
                     foreach (var kv in m.Inventory.Items)
                         if (kv.Value > 0 && kv.Value <= 10000)
-                            _game.Log("Loot from " + player.Name + ": " + kv.Value + " x " + kv.Key + " -> found " + _game.TakeLoot(kv.Key, kv.Value) + " in the host's loot");
+                        {
+                            int found = _game.TakeLoot(kv.Key, kv.Value);
+                            if (found < kv.Value) missing += kv.Value - found;
+                            _game.Log("Loot from " + player.Name + ": " + kv.Value + " x " + kv.Key + " -> found " + found + " in the host's loot");
+                        }
                     if (m.Inventory.Gold > 0 && m.Inventory.Gold <= MaxGoldPerReport)
-                        _game.Log("Gold from " + player.Name + ": " + m.Inventory.Gold + " -> found " + _game.TakeGold(m.Inventory.Gold));
+                    {
+                        long found = _game.TakeGold(m.Inventory.Gold);
+                        if (found < m.Inventory.Gold) goldMissing = m.Inventory.Gold - found;
+                        _game.Log("Gold from " + player.Name + ": " + m.Inventory.Gold + " -> found " + found);
+                    }
+                    // n-edge A7: two players took the same thing; the one whose pick-up came second hears why it leaves their
+                    // inventory with the next totals, instead of seeing it vanish without a word.
+                    if (missing > 0 || goldMissing > 0)
+                        Refuse(player.Id, "pick-up not done: " + (missing > 0 ? missing + " item(s)" : "") + (missing > 0 && goldMissing > 0 ? " and " : "") + (goldMissing > 0 ? goldMissing + " gold" : "")
+                            + " already gone on the host (another player may have taken " + (missing + (goldMissing > 0 ? 1 : 0) == 1 ? "it" : "them") + " first); this goes back with the next inventory update");
                     _hostInventory = null;   // send fresh totals on the next tick
                     break;
 
@@ -2425,7 +2439,7 @@ namespace KingmakerCoop
                         if (m.PlayerId == LocalId) _pauseEchoes--;
                         if (_pauseEchoes > 0 || m.PlayerId != LocalId)
                         {
-                            if (m.PlayerId != LocalId) PauseNote("Co-op: a pause change from the host crossed this player's own on the way; following the host's order of events");
+                            if (m.PlayerId != LocalId) PauseNote("Co-op: a pause change from " + (m.PlayerId == HostId ? "the host" : PlayerName(m.PlayerId)) + " crossed this player's own on the way; following the host's order of events");   // n-edge A10: name who it came from
                             break;
                         }
                     }
@@ -2919,6 +2933,17 @@ namespace KingmakerCoop
             foreach (PlayerInfo p in _connToPlayer.Values)
                 if (_handoffFor.Contains(p.Id) || _joining.Contains(p.Id) || _needSave.Contains(p.Id)) to.Add(p.Id);
             return to.Count == 0 ? null : to;
+        }
+
+        /// <summary>Host (n-edge C4): nobody the next hand-over save is for is still loading the last one. A save only
+        /// for newcomers (HandoffRecipients) does not wait for an unrelated player's load: a newcomer at the menu would
+        /// otherwise sit there for the whole of that wait, and the 10 s newcomer fallback could not fire.</summary>
+        bool HandoffLoadersClear()
+        {
+            if (_awaitingReady.Count == 0) return true;
+            if (_handoff != Handoff.Settling) return false;
+            HashSet<int> only = HandoffRecipients();
+            return only != null && !_awaitingReady.Overlaps(only);
         }
 
         public void SendLatestSave() { SendLatestSave(null); }
@@ -5157,9 +5182,14 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (Mut.On("save_handoff_no_wait_ready")) _awaitingReady.Clear();   // twin: a new save is sent while players still load the last
 #endif
-            bool clear = _awaitingReady.Count == 0 && _now - _lastHandoffAt >= MinHandoffGapSeconds;
+            bool clear = HandoffLoadersClear() && _now - _lastHandoffAt >= MinHandoffGapSeconds;
             if (_handoff == Handoff.Settling && _handoffTimer >= HandoffSettleSeconds && _saveQueue.Count == 0 && !clear)
+            {
                 SaveNotice = "A save for the others is due (" + _handoffReason + "); waiting for them to finish loading the last one.";
+                // n-edge C3: the host travelled while someone still loads: the others hear why and, after the same
+                // wait as for a refused save, follow by their own area change instead of sitting in the old area.
+                if (_awaitingReady.Count > 0) TravelBlocked(HandoffRetryStep(dt), true);
+            }
             if (_handoff == Handoff.Settling && _handoffTimer >= HandoffSettleSeconds && _saveQueue.Count == 0 && clear)
             {
                 if (_connToPlayer.Count == 0) { _handoff = Handoff.Idle; TravelOver(); return; }
@@ -5428,7 +5458,7 @@ namespace KingmakerCoop
 
         /// <summary>Host, each frame the game refuses the travel save: say so on both sides (once), and after
         /// TravelWaitSeconds tell the players still elsewhere the point to follow by (once per arrival).</summary>
-        void TravelBlocked(float step)
+        void TravelBlocked(float step, bool loaders = false)
         {
             if (!_travelDue) return;
             _travelBlocked += step;
@@ -5439,8 +5469,8 @@ namespace KingmakerCoop
                 if (behind.Count == 0) return;
                 _travelSaid = true;
                 string names = string.Join(", ", behind.Select(p => p.Name).ToArray());
-                TravelSay(names + (behind.Count == 1 ? " is" : " are") + " still in the previous area: the game cannot save here yet (a fight, conversation or cutscene on arrival)",
-                    "The host is in " + area + " and its game cannot save there yet (a fight, conversation or cutscene on arrival); you stay here for a moment", area);
+                TravelSay(names + (behind.Count == 1 ? " is" : " are") + " still in the previous area: " + (loaders ? "the save waits for a player who is still loading" : "the game cannot save here yet (a fight, conversation or cutscene on arrival)"),
+                    "The host is in " + area + (loaders ? "; its save waits for a player who is still loading" : " and its game cannot save there yet (a fight, conversation or cutscene on arrival)") + "; you stay here for a moment", area);
             }
             if (_travelFollowSent || _travelBlocked < TravelWaitSeconds) return;
             _travelFollowSent = true;
@@ -5452,12 +5482,12 @@ namespace KingmakerCoop
             try { point = tg != null ? tg.ArrivalPoint : null; } catch (Exception) { }
             if (string.IsNullOrEmpty(point))
             {
-                TravelSay(who + (still.Count == 1 ? " stays" : " stay") + " in the previous area until the game lets the host save (how the host got here is not known, so they cannot follow by themselves)",
-                    "You stay in this area until the host's game can save (it is in " + area + ", in a fight, conversation or cutscene)", area);
+                TravelSay(who + (still.Count == 1 ? " stays" : " stay") + " in the previous area until " + (loaders ? "the loading player is in" : "the game lets the host save") + " (how the host got here is not known, so they cannot follow by themselves)",
+                    "You stay in this area until " + (loaders ? "the host's save can go (it is in " + area + ", waiting for a player who is still loading)" : "the host's game can save (it is in " + area + ", in a fight, conversation or cutscene)"), area);
                 return;
             }
             TravelFollowsAsked++;
-            TravelSay(who + (still.Count == 1 ? " follows" : " follow") + " into " + area + " without a save (the game has refused to save for " + (int)_travelBlocked + " s); the save comes when the game allows it",
+            TravelSay(who + (still.Count == 1 ? " follows" : " follow") + " into " + area + " without a save (" + (loaders ? "the save has waited for a loading player for " : "the game has refused to save for ") + (int)_travelBlocked + " s); the save comes when " + (loaders ? "they have loaded" : "the game allows it"),
                 "Following the host into " + area + " by this copy's own area change (its game cannot save there yet); the host's save comes when it can", area, point);
         }
 

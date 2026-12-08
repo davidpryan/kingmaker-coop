@@ -151,6 +151,10 @@ namespace KingmakerCoop
                 return;
             }
             if (session.Mode != SessionMode.Client || !Main.HostDecidesOutcomes) return;
+            // n-edge E4: the host's zone events are for the host's area. While this copy is still in another one (the
+            // follow path, a slow load), leave them in the store; they are taken in order once it is there, or dropped
+            // as stale if it gets there by loading the host's save (which already holds what they did).
+            if (session.AreaMismatch) return;
             List<string> ready = session.DecideStore.ReadySubjects(Zonesync.Domain, _zoneReady);
             if (ready.Count > 0)
             {

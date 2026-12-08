@@ -52,7 +52,8 @@ static class NedgeTest
             p.S.Join(connect(), p.Name, "joining", connect, "mem:" + p.Name);
         }
         public IEnumerable<Session> All { get { return new[] { H }.Concat(Players.Select(p => p.S)); } }
-        public void Step(double seconds) { for (double e = 0; e < seconds; e += 0.05) foreach (Session s in All.ToList()) s.Update(0.05f); }
+        public readonly HashSet<Session> Frozen = new HashSet<Session>();   // a copy in one long loading screen: no frames
+        public void Step(double seconds) { for (double e = 0; e < seconds; e += 0.05) foreach (Session s in All.ToList()) if (!Frozen.Contains(s)) s.Update(0.05f); }
         public bool Until(Func<bool> done, double seconds) { for (double e = 0; e < seconds && !done(); e += 0.25) Step(0.25); return done(); }
         public void Stop() { foreach (Session s in All) s.Stop(); }
     }
@@ -65,6 +66,9 @@ static class NedgeTest
         Run("C1 save pacing", NonRecipientLaneDoesNotHoldSave);
         Run("B1 join save", JoinSaveOnlyToNewcomer);
         Run("B2 owed save", FallbackKeepsOwedSave);
+        Run("C4 newcomer and a loader", NewcomerNotHeldByOtherLoader);
+        Run("C3 travel and a loader", TravelWhileOneLoads);
+        Run("A7 same item", TwoTakeTheLastItem);
         Console.WriteLine(failed == 0 ? "NEDGE PASSED" : "NEDGE " + failed + " FAILED");
         return failed;
     }
@@ -188,6 +192,73 @@ static class NedgeTest
             Check(r.H.HandoffPending, "B2: the camp save is still owed to Ann and Bo (" + r.H.SaveNotice + ")");
             r.HG.CanSave = true; r.Step(60);
             Check(a.G.Loads > 0 && b.G.Loads > 0, "B2: once the host can save, Ann and Bo get the camp save (Ann " + a.G.Loads + ", Bo " + b.G.Loads + ")");
+        }
+        finally { r.Stop(); }
+    }
+
+    // C4: Bo sits in a long loading screen of a save; Dee joins from the main menu with no ready save. Dee's save is for
+    // her alone, so it does not wait for Bo's load.
+    static void NewcomerNotHeldByOtherLoader()
+    {
+        var r = new Rig("c4");
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo");
+            r.Until(() => a.S.Welcomed && b.S.Welcomed, 10); r.Step(25);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(r.HG.SaveFolder, "First.zks"), new byte[] { 1, 2, 3, 4 });
+            b.G.OnLoad = () => r.Frozen.Add(b.S);
+            r.H.SendLatestSave();
+            r.Until(() => b.G.Loads > 0 && a.G.Loads > 0, 10); r.Step(25);
+            Check(r.Frozen.Contains(b.S), "C4: Bo is in a long loading screen");
+            P d = r.Join("Dee", true);
+            bool loaded = r.Until(() => d.G.Loads > 0, 40);
+            Check(loaded, "C4: Dee, from the menu, gets her save within 40 s although Bo still loads (host notice '" + r.H.SaveNotice + "')");
+            r.Frozen.Clear();
+        }
+        finally { r.Stop(); }
+    }
+
+    // C3: Dee sits in a long loading screen; the host travels. Ann and Bo, in game in the old area, are told why the
+    // save waits instead of hearing nothing for the whole wait.
+    static void TravelWhileOneLoads()
+    {
+        var r = new Rig("c3");
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo"), d = r.Join("Dee");
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(25);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(r.HG.SaveFolder, "First.zks"), new byte[] { 1, 2, 3, 4 });
+            d.G.OnLoad = () => r.Frozen.Add(d.S);
+            r.H.SendLatestSave();
+            r.Until(() => d.G.Loads > 0 && a.G.Loads > 0 && b.G.Loads > 0, 15); r.Step(25);
+            int la = a.G.Loads;
+            r.HG.AreaId = "Trading Post"; r.HG.Digest["area"] = "Trading Post";
+            r.Step(20);
+            Check(a.G.Loads == la, "C3: the travel save still waits for Dee's load (Ann loads " + (a.G.Loads - la) + ")");
+            Check(a.S.TravelNotice.Contains("loading") && b.S.TravelNotice.Contains("loading"), "C3: Ann and Bo are told why they stay behind (Ann '" + a.S.TravelNotice + "', Bo '" + b.S.TravelNotice + "')");
+            r.Frozen.Clear();
+        }
+        finally { r.Stop(); }
+    }
+
+    // A7: Ann and Bo both take the chest's one potion on their copies. The host gives it to the first; the second is
+    // told why it leaves her inventory.
+    static void TwoTakeTheLastItem()
+    {
+        var r = new Rig("a7");
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo");
+            r.Until(() => a.S.Welcomed && b.S.Welcomed, 10); r.Step(5);
+            r.HG.Chest["potion"] = 1;
+            r.Step(3);
+            int ra = a.S.RefusalsReceived, rb = b.S.RefusalsReceived;
+            a.G.Inv.Items["potion"] = a.G.Inv.Items["potion"] + 1;
+            b.G.Inv.Items["potion"] = b.G.Inv.Items["potion"] + 1;
+            r.Step(4);
+            Check(r.HG.Chest["potion"] == 0, "A7: the host's chest gives its one potion once (" + r.HG.Chest["potion"] + ")");
+            int refused = (a.S.RefusalsReceived - ra) + (b.S.RefusalsReceived - rb);
+            Check(refused == 1, "A7: exactly one of the two is told the potion was already gone (" + refused + ": Ann '" + a.S.LastRefusal + "', Bo '" + b.S.LastRefusal + "')");
         }
         finally { r.Stop(); }
     }

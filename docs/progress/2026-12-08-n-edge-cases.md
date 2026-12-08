@@ -18,6 +18,12 @@ Fixed here (game-free, `src/Session.cs`), each with a check in the new `NedgeTes
 - B2: the 10 s fallback save for a newcomer keeps a save owed to everyone (camp, hire, a loaded save) owed.
 - C1: a save is paced by its own recipients' bulk lanes, not by another player's.
 
-Left for their owners (told them): A1/E3 and D-series to PR 700's thread, B3-B6 to the seats work. Next small ones:
-C3 (travel line while waiting for a loader), C4 (newcomer waits on an unrelated loader), E4, U3.
+Second batch (same PR): C3 (the others hear why the travel save waits for a loader, and follow after the usual wait),
+C4 (a newcomer-only save waits only on its own recipients' loads), U3 (a cutscene that came in a save waits 60 s for the
+host's step, not 10 s, not counting an open conversation; `ScenestepTest`), A7 (a second take of the same item is
+refused with a line), E4 (game part: zone and health-trigger events stay in the store while the copy is not in the
+host's area), E5 (game part: the area's loot list goes only to the asker), A10 and C8 (wording, "Sent" for recipients
+only). E2 stays open: it needs a per-deal ack from the host.
+
+Left for their owners (told them): A1/E3 and D-series to PR 700's thread, B3-B6 to the seats work. Next: E2 (host ack per deal), A3-A6/E6 (requests carry the state the asker saw), C2 (per-recipient save cursors).
 Never run in the game.
