@@ -1,0 +1,41 @@
+# Scenario: dialog-cue (switch "dialogcue", PR 682) - a conversation step that picks its next line at random shows the
+#   host's line on the joined copy, so the host's following answer fits and no conversation is dropped.
+# features: dialogcue
+# Needs: a save and a conversation with a CueSelection whose Strategy is Random. The sample dumps have none
+#   (all 10 use First); the full dump asked for in docs/risks/blueprint-scan-random.md (CueSelection and
+#   CharacterSelection nodes with their Strategy) names them. "H start-dialog Dialogue_ScaredTrader" starts the conversation
+#   with a Random CueSelection that is easiest to reach (Cue_14026, 2 cues; Diplomacy DC 15, Intimidate DC 10; list of
+#   the others: project file standins/random-cue-dialogs.md: LizardfolkGardeners, Kalannah, Vidya, Teacher_Saved).
+#   The random cue sits some answers in, so the answers step below chooses answer 0 a few times; if "dcue sent" is
+#   still 0 the pick was not reached, say which answers the conversation offered. NOT RUN IN THE GAME.
+# Passing: every step PASS. "rolls-stats" on the host shows "dcue sent" 1 or more after the conversation, on the joined
+#   copy "dcue used" the same number (an "own" count means the host's pick was late; the answer check then decides).
+#   No "OutOfStep" line in the joined copy's log.
+H feature dialogcue on
+C feature dialogcue on
+H pick mine 0
+H assign {mine} C
+wait 2
+H start-dialog Dialogue_ScaredTrader
+wait 6
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H dialog-state
+C dialog-state
+expect-same cue
+H rolls-stats
+C rolls-stats
+expect-instep 30
+always H end-dialog
+always H close-trade
+always C close-trade
+always H feature dialogcue off
+always C feature dialogcue off
+always H assign {mine} {mine.owner}

@@ -9,6 +9,7 @@ using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.GameModes;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
 using KingmakerCoop.Net;
 using UnityEngine;
 using CultureInfo = System.Globalization.CultureInfo;
@@ -17,7 +18,7 @@ using CultureInfo = System.Globalization.CultureInfo;
 namespace KingmakerCoop
 {
     // Part of GameBridge: the "botcrowd" part, a crowd stress test for the test copies. Test bot only; nothing here
-    // runs for players, installs a hook or does a reflection lookup. Rules (positions, wave timer, words, the report)
+    // runs for players or installs a hook; the only reflection is crowd-count's walk over an ability's blueprint (BotcrowdBuffsOf). Rules (positions, wave timer, words, the report)
     // in src/Crowd.cs, game-free, with tests/CrowdTest.cs. Scenarios: crowd-40, crowd-100 (with waves), crowd-aoe.
     //
     // Bot actions:
@@ -204,10 +205,10 @@ namespace KingmakerCoop
                 if (u.Descriptor.State.IsDead) { dead++; continue; }
                 living++;
                 if (u.Damage > 0) hurt++;
-                if (from != null && BotcrowdHasBuffFrom(u, from)) marked++;
+                if (from != null && BotcrowdHasBuffFrom(u, from, BotcrowdBuffsOf(from))) marked++;
             }
             // "living N hurt N dead N with-buff N": words a script's "expect-same living 1" / "expect-same with-buff 1" compare
-            string text = "living " + living + " hurt " + hurt + " dead " + dead + (from != null ? " with-buff " + marked + " (from " + from.name + ")" : "")
+            string text = "living " + living + " hurt " + hurt + " dead " + dead + (from != null ? " with-buff " + marked + " (from " + from.name + "; buffs " + BotcrowdBuffNames(from) + ")" : "")
                 + " hostile unit(s) in this area on the " + (Session != null ? Session.Mode.ToString().ToLowerInvariant() : "offline") + " copy";
             if (atLeast >= 0 && living < atLeast) return "fail: wanted at least " + atLeast + " living; " + text;
             if (atMost >= 0 && living > atMost) return "fail: wanted at most " + atMost + " living; " + text;
@@ -215,11 +216,74 @@ namespace KingmakerCoop
             return "ok: " + text;
         }
 
-        static bool BotcrowdHasBuffFrom(UnitEntityData u, BlueprintAbility from)
+        /// <summary>
+        /// A buff the ability put on the unit: its context names the ability, or (PC soak, 2026-12-08) its blueprint is one
+        /// the ability applies. A buff a joined copy got from the host's corrections (GameBridge.Buffparams.cs) has a new
+        /// context without a source ability, so "with-buff" said 0 on a joined copy that had the buffs.
+        /// </summary>
+        static bool BotcrowdHasBuffFrom(UnitEntityData u, BlueprintAbility from, HashSet<BlueprintBuff> applied)
         {
             foreach (Buff buff in u.Descriptor.Buffs.Enumerable)
-                if (buff != null && buff.Context != null && buff.Context.SourceAbility == from) return true;
+            {
+                if (buff == null) continue;
+                if (buff.Context != null && buff.Context.SourceAbility == from) return true;
+                if (applied != null && buff.Blueprint != null && applied.Contains(buff.Blueprint)) return true;
+            }
             return false;
+        }
+
+        /// <summary>The cache in a nested class: a field of GameBridge itself may not name BlueprintAbility (tools/coretypes).</summary>
+        static class CrowdApplied { public static readonly Dictionary<BlueprintAbility, HashSet<BlueprintBuff>> Map = new Dictionary<BlueprintAbility, HashSet<BlueprintBuff>>(); }
+
+        /// <summary>
+        /// The buffs an ability applies, read from its blueprint: every BlueprintBuff referenced from its components and
+        /// their actions, also through an area effect it spawns (whose components and actions are read too), never
+        /// through another kind of blueprint. Test bot only (crowd-count from); reflection over fields, cached per ability.
+        /// </summary>
+        static HashSet<BlueprintBuff> BotcrowdBuffsOf(BlueprintAbility ability)
+        {
+            HashSet<BlueprintBuff> set;
+            if (ability == null) return null;
+            if (CrowdApplied.Map.TryGetValue(ability, out set)) return set;
+            set = new HashSet<BlueprintBuff>();
+            var seen = new HashSet<object>();
+            try { BotcrowdWalk(ability.ComponentsArray, set, seen, 0); } catch (Exception) { }
+            CrowdApplied.Map[ability] = set;
+            return set;
+        }
+
+        static void BotcrowdWalk(object o, HashSet<BlueprintBuff> found, HashSet<object> seen, int depth)
+        {
+            if (o == null || depth > 14 || seen.Count > 5000) return;
+            Type t = o.GetType();
+            if (t.IsPrimitive || o is string || t.IsEnum) return;
+            if (o is UnityEngine.Object && (UnityEngine.Object)o == null) return;
+            if (!t.IsValueType && !seen.Add(o)) return;
+            var buff = o as BlueprintBuff;
+            if (buff != null) { found.Add(buff); return; }
+            var area = o as BlueprintAbilityAreaEffect;
+            if (area != null) { BotcrowdWalk(area.ComponentsArray, found, seen, depth + 1); return; }
+            if (o is BlueprintScriptableObject) return;   // other blueprints (the caster's, a unit's): not followed
+            var list = o as System.Collections.IEnumerable;
+            if (list != null) { foreach (object e in list) BotcrowdWalk(e, found, seen, depth + 1); return; }
+            string ns = t.Namespace ?? "";
+            if (!ns.StartsWith("Kingmaker", StringComparison.Ordinal)) return;
+            for (Type k = t; k != null && k != typeof(object) && k != typeof(UnityEngine.Object); k = k.BaseType)
+                foreach (System.Reflection.FieldInfo f in k.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                {
+                    Type ft = f.FieldType;
+                    if (ft.IsPrimitive || ft == typeof(string) || ft.IsEnum) continue;
+                    object v;
+                    try { v = f.GetValue(o); } catch (Exception) { continue; }
+                    BotcrowdWalk(v, found, seen, depth + 1);
+                }
+        }
+
+        static string BotcrowdBuffNames(BlueprintAbility ability)
+        {
+            HashSet<BlueprintBuff> set = BotcrowdBuffsOf(ability);
+            if (set == null || set.Count == 0) return "none found";
+            return string.Join(",", set.Select(b => b.name).OrderBy(n => n, StringComparer.Ordinal).Take(6).ToArray()) + (set.Count > 6 ? ",+" + (set.Count - 6) : "");
         }
 
         string BotcrowdReport(string[] w, Session session)
