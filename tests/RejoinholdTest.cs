@@ -70,11 +70,12 @@ static class RejoinholdTest
             H.InCombat = () => Fight;
             H.StartHost(Hub, "Host", "hosting");
         }
-        public P Join(string name)
+        public P Join(string name) { return Join(name, "key-" + name); }
+        public P Join(string name, string key)
         {
             var p = new P { Name = name, G = new RecoverFakeGame("rh-" + name) };
             p.G.Digest["area"] = "Oleg";
-            p.S = new Session(p.G) { PlayerKey = "key-" + name };
+            p.S = new Session(p.G) { PlayerKey = key };
             P me = p;
             Func<ITransport> connect = () =>
             {
@@ -115,7 +116,7 @@ static class RejoinholdTest
         try
         {
             FeatureSwitches.Set(FeatureSwitches.RejoinHold, true);
-            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Silent(); RejoinFirst(); PauseWish(); Off(); Bot();
+            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Silent(); RejoinFirst(); PauseWish(); SharedName(); Off(); Bot();
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.RejoinHold, was); }
@@ -338,6 +339,30 @@ static class RejoinholdTest
         Check(back && r.H.Players.Count == 4 && a.G.Loads == loads, "silent for good: she rejoins, the old connection is replaced, Amiri is hers, no load (" + r.H.Players.Count + " players)");
         r.Step(25);
         Check(r.H.DropPausesTaken == pauses + 1 && !r.HG.Paused && r.H.Players.Count == 4 && b.S.Welcomed && c.S.Welcomed, "silent for good: no second pause later for the old connection; Bo and Cy stayed in (pauses " + (r.H.DropPausesTaken - pauses) + ")");
+        r.Stop();
+    }
+
+    // Second review pass (2026-12-08), L3 of #668: two players without a key share the name "Ann" (#390). When one drops
+    // in a fight, the other one still in must not count as her being back: the wait is kept by player id and ends only
+    // when her copy reconnects naming its old id.
+    static void SharedName()
+    {
+        var r = new Rig();
+        P a = r.Join("Ann", ""), a2 = r.Join("Ann", ""), b = r.Join("Bo");
+        r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(2);
+        r.H.Assign("u-amiri", a.S.LocalId); r.H.Assign("u-linzi", a2.S.LocalId); r.H.Assign("u-main", b.S.LocalId);
+        r.Step(2);
+        r.Fight = true; r.HG.Fighting = true;
+        r.Step(1);
+        a.Blocked = true;
+        r.Cut(a);
+        r.Step(3);
+        Check(r.H.DropPauseActive && r.HG.Paused && r.H.DropPauseWaitingFor.Count == 1, "shared name: one Ann drops in a fight: the host pauses, though another Ann is still in (" + r.H.LoadPauseNotice + ")");
+        r.Step(3);
+        Check(r.H.DropPauseActive && r.HG.Paused, "shared name: the other Ann does not end the wait");
+        a.Blocked = false;
+        bool back = r.Until(() => !r.H.DropPauseActive, 15);
+        Check(back && !r.HG.Paused && a.S.Welcomed && a2.S.Welcomed && r.H.Players.Count == 4, "shared name: her copy's reconnect (naming its old id) ends the wait (" + r.H.LoadPauseNotice + ")");
         r.Stop();
     }
 

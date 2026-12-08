@@ -1,0 +1,33 @@
+# Scenario: build-epilogue - BUILDS the fixture "epilogue"; tests nothing. The end: Nyrissa dealt with, the return to Golarion, the party on the capital square where the last scene plays.
+#   Writes the save "Coop fixture epilogue" in the HOST test copy's save folder; scenarios ask for it with "# fixture: epilogue chapter 7"
+#   (tests/scenarios/check-epilogue.txt checks it on every copy).
+# synthetic: a NEW GAME from the game's own start preset HouseAtTheEdgeOfTime_Enter_BackupPreset (fixture-preset), then the lines below.
+# Source: the House preset as for ch7-house; 04_DealWithNyrissa is completed and 05_ReturnToGolarion given by NyrissaIfAlive_dialog; CapitalSquare_LastScene is an enter point of the capital square. The Epilogues dialog is played by a cutscene gate (CueSequence_0001_MainFinal), which a goto does not start [guess: that the last scene starts from here].
+#   STATE ONLY (docs/fixtures/BUILDING.md): no area script, cutscene or dialog ran for the edits. Compare with a real save before
+#   calling a difference a co-op bug. Used by: epilogue rows (risks-late ch7-epilogue.md: epilogue slides, kingdom end state, achievements per copy).
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
+#   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+retry 60 H fixture-preset HouseAtTheEdgeOfTime_Enter_BackupPreset
+wait 20
+retry 300 H fixture-check area HouseAtTheEdgeOfTime
+wait 10
+H fixture-set chapter 7
+H fixture-set objective 01_DefeatNyrissa give
+H fixture-set objective 01_DefeatNyrissa complete
+H fixture-set objective 04_DealWithNyrissa give
+H fixture-set objective 04_DealWithNyrissa complete
+H fixture-set objective 05_ReturnToGolarion give
+H goto-area CapitalSquare_LastScene
+wait 5
+retry 120 C expect-with-host
+retry 120 H fixture-check area CapitalSquare
+H fixture-state
+H fixture-check chapter 7 area CapitalSquare kingdom yes quest SoundOfAThousandScreams started objective 05_ReturnToGolarion started objective 04_DealWithNyrissa completed
+retry 30 H fixture-save epilogue
+wait 25
+H fixture-list
+always retry 120 H backup-load beforebuild
+always wait 45
