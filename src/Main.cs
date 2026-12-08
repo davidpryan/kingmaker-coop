@@ -842,6 +842,7 @@ namespace KingmakerCoop
             _session.FreeMbOf = GameBridge.FreeMbOf;   // #398
             _session.SaveBaseFolder = System.IO.Path.Combine(modEntry.Path, "session");   // #25 step 2: the kept copy of the host's last save
             _session.MemReader = GameBridge.ReadMemory;   // #424
+            _session.LocalBuildSource = _bridge.BuildFingerprint;   // told to the host at join
             _session.LocalOs = GameBridge.OsWord();   // #471: told to the host at join
             _session.SummonerLookup = _bridge.OrderoriginSummonerOf;   // #445: a summon the host did not see made (design #436 step 7)
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
@@ -1319,6 +1320,7 @@ namespace KingmakerCoop
             GUILayout.Label("Players:");
             foreach (PlayerInfo p in _session.Players)
                 GUILayout.Label("  " + p.Name + (p.Id == _session.LocalId ? " (you)" : "") + (p.Id == Session.HostId ? " [host]" : ""));
+            GroupRulesGUI();   // N-PLAYER P2: conversation speaker, stand-in, kingdom screen
 
             GUILayout.Label(_session.Mode == SessionMode.Host ? "Party (click a name to hand the character to the next player):" : "Party:");
             foreach (PartySlot slot in _session.Party)
@@ -1647,6 +1649,56 @@ namespace KingmakerCoop
                 }
                 GUILayout.Label("(only the mod's own \"Coop sync\" saves; yours are never touched)");
                 GUILayout.EndHorizontal();
+            }
+        }
+
+        /// <summary>
+        /// The group rules (docs/design/N-PLAYER.md P2): who picks the answers in the open conversation and the button to
+        /// hand it on ("dlgspeaker"), the stand-in a joined player names ("standin"), and who is looking at the kingdom
+        /// screen (the host runs the kingdom; others look).
+        /// </summary>
+        static void GroupRulesGUI()
+        {
+            GameBridge bridge = _bridge;
+            if (bridge != null)
+            {
+                string talk = bridge.DlgspeakerWindowLine();
+                int speaker = bridge.DlgspeakerNow;
+                if (talk != "" || speaker >= 0)
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label(talk != "" ? talk : "Conversation: " + _session.PlayerName(speaker) + " picks the answers", GUILayout.Width(460));
+                    if ((speaker == _session.LocalId || _session.Mode == SessionMode.Host) && _session.Players.Count > 1)
+                    {
+                        int next = NextPlayer(speaker);
+                        if (GUILayout.Button("Hand it to " + _session.PlayerName(next), GUILayout.Width(200)))
+                        {
+                            string why = bridge.DlgspeakerHandTo(next);
+                            if (why != null) bridge.Log("Co-op: conversation not handed on: " + why);
+                        }
+                    }
+                    GUILayout.EndHorizontal();
+                }
+            }
+            if (_session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.Standin))
+            {
+                int named = _session.StandinWanted;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("While you are in the Esc menu or the kingdom screens, or gone, your characters are played by:", GUILayout.Width(460));
+                if (GUILayout.Button(named < 0 ? "the host" : _session.PlayerName(named), GUILayout.Width(200)))
+                {
+                    int next = NextPlayer(named < 0 ? Session.HostId : named);
+                    if (next == _session.LocalId) next = NextPlayer(next);
+                    string why = _session.NameStandin(next == Session.HostId ? -1 : next);
+                    if (why != null && bridge != null) bridge.Log("Co-op: stand-in not set: " + why);
+                }
+                GUILayout.EndHorizontal();
+            }
+            if (!string.IsNullOrEmpty(_session.StandinNotice)) GUILayout.Label(_session.StandinNotice);
+            if (_session.Mode == SessionMode.Host)
+            {
+                var looking = _session.Players.Where(p => p.Id != Session.HostId && Activity.Clean(_session.PlayerActivity(p.Id)) == Activity.Kingdom).Select(p => p.Name).ToArray();
+                if (looking.Length > 0) GUILayout.Label("Kingdom screen: " + string.Join(", ", looking) + (looking.Length == 1 ? " is" : " are") + " looking; only you change the kingdom.");
             }
         }
 
