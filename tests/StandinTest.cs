@@ -16,7 +16,7 @@ static class StandinTest
     {
         failed = 0;
         bool tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable), standinWas = FeatureSwitches.On(FeatureSwitches.Standin), windowsWas = FeatureSwitches.On(FeatureSwitches.HostWindows);
-        try { Rule(); Book(); FeatureSwitches.Set(FeatureSwitches.Entitytable, true); FeatureSwitches.Set(FeatureSwitches.Standin, true); FeatureSwitches.Set(FeatureSwitches.HostWindows, true); Copies(); Off(); }
+        try { Rule(); Book(); FeatureSwitches.Set(FeatureSwitches.Entitytable, true); FeatureSwitches.Set(FeatureSwitches.Standin, true); FeatureSwitches.Set(FeatureSwitches.HostWindows, true); Copies(); NextSession(); Off(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.Entitytable, tableWas); FeatureSwitches.Set(FeatureSwitches.Standin, standinWas); FeatureSwitches.Set(FeatureSwitches.HostWindows, windowsWas); }
         Console.WriteLine(failed == 0 ? "STANDIN PASSED" : "STANDIN " + failed + " FAILED");
@@ -195,6 +195,39 @@ static class StandinTest
             Check(r.Host.NameStandin(99, ann.S.LocalId) != null, "refused (host side): a player who is not in the session");
         }
         finally { r.Stop(); }
+    }
+
+    /// <summary>Third review pass (700): Ann named Bo yesterday; today Cy joins before Bo and gets Bo's old id. Ann's
+    /// choice must find Bo by name, not hand her characters to Cy.</summary>
+    static void NextSession()
+    {
+        P ann, bo, cy;
+        Rig r = Three(out ann, out bo, out cy);
+        int boOld = bo.S.LocalId;
+        try
+        {
+            ann.S.NameStandin(bo.S.LocalId);
+            r.Step(1);
+            Check(r.Host.StandinOf(ann.S.LocalId) == bo.S.LocalId, "next session: Ann named Bo");
+        }
+        finally { r.Stop(); }
+        var r2 = new Rig();
+        try
+        {
+            var ann2 = new P { Name = "Ann", G = ann.G, S = ann.S };
+            Func<ITransport> connect = () => { ann2.End = r2.Hub.Connect(); return ann2.End; };
+            ann2.S.Join(connect(), "Ann", "joining", connect, "mem:Ann");
+            r2.Players.Add(ann2);
+            r2.Until(() => ann2.S.Welcomed, 10);
+            P cy2 = r2.Join("Cy");
+            r2.Until(() => cy2.S.Welcomed, 10);
+            P bo2 = r2.Join("Bo");
+            r2.Until(() => bo2.S.Welcomed, 10); r2.Step(2);
+            Check(cy2.S.LocalId == boOld || bo2.S.LocalId != boOld, "next session: Cy now has an id that was Bo's (" + boOld + "), or ids moved");
+            Check(r2.Host.StandinOf(ann2.S.LocalId) != cy2.S.LocalId, "next session: Cy is not Ann's stand-in (" + r2.Host.StandinSummary() + ")");
+            Check(r2.Host.StandinOf(ann2.S.LocalId) == bo2.S.LocalId, "next session: Bo is found by name (" + r2.Host.StandinSummary() + ")");
+        }
+        finally { r2.Stop(); }
     }
 
     static void Off()

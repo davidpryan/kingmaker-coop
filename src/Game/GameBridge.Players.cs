@@ -234,7 +234,7 @@ namespace KingmakerCoop
             _hostPartyDoneDue = false; _requestsLive = true;
             _partyTally.Note("done-sent", null);
             var ids = Game.Instance.Player.PartyCharacters.Select(r => r.UniqueId).ToList();
-            Session.SendGame("players.party.done", _requests.MakeDone("party", _partysel.MarkDone(Partyask.MakeDone(ids))));   // S9: marked when from a story screen
+            Session.SendGame("players.party.done", _requests.MakeDone("party", _partysel.MarkDone(Partyask.MakeDone(ids), PartyselOn)));   // S9: marked when from a story screen
             Log("Co-op: the host's party sent to every copy (" + why + "): " + ids.Count + " characters");
         }
 

@@ -474,11 +474,28 @@ namespace KingmakerCoop
             Log("report " + g.Id + " ready: " + copies + " of " + (g.Slots.Count + 1) + " copies in " + g.Folder);
         }
 
+        // Third review pass: a player's ask that comes while a report is being made was dropped, with the asker told
+        // "Asked the host" (a crash ask is sent once). One per reason waits now, and starts when the current one is done;
+        // an ask for the same reason as the report being made is already covered by it.
+        readonly List<KeyValuePair<ReportWhy, string>> _wants = new List<KeyValuePair<ReportWhy, string>>();
+        public const int MaxWaitingWants = 4;
+        /// <summary>Host: players' asks waiting for the current report to finish.</summary>
+        public int WantsWaiting { get { return _wants.Count; } }
+
         void OnWant(Dictionary<string, string> v, int from)
         {
             ReportWhy why;
             if (!PlayreportRules.TryParse(Get(v, "why"), out why)) why = ReportWhy.Button;
-            Start(why, "asked by player " + from + (Get(v, "detail") != "" ? ": " + Short(Get(v, "detail")) : ""));
+            string detail = "asked by player " + from + (Get(v, "detail") != "" ? ": " + Short(Get(v, "detail")) : "");
+            if (Busy)
+            {
+                if (_gather != null && _gather.Why == why) { Log("player " + from + "'s " + PlayreportRules.Word(why) + " ask is covered by the report being made (" + _gather.Id + ")"); return; }
+                if (_wants.Count >= MaxWaitingWants || _wants.Any(w => w.Key == why)) { Log("player " + from + "'s " + PlayreportRules.Word(why) + " ask not kept: one for that reason waits already"); return; }
+                _wants.Add(new KeyValuePair<ReportWhy, string>(why, detail));
+                Log("player " + from + "'s " + PlayreportRules.Word(why) + " ask waits for the report being made");
+                return;
+            }
+            Start(why, detail);
         }
 
         void OnPart(Dictionary<string, string> v, int from)
@@ -620,6 +637,11 @@ namespace KingmakerCoop
             double now = Now;
             if (_gather != null) GatherTick(now);
             if (_out != null) OutTick(now);
+            if (_wants.Count > 0 && !Busy)
+            {
+                var w = _wants[0]; _wants.RemoveAt(0);
+                if (_session.Mode == SessionMode.Host) { _lastAt.Remove(w.Key); Start(w.Key, w.Value); }   // asked while busy: the gap does not hold it back
+            }
             if (_session.Mode == SessionMode.Client && _session.Welcomed) { if (_welcomedAt < 0) _welcomedAt = now; }
             else _welcomedAt = -1;
             // A crash in the last run: once the copies play together, collect from everyone (the others' logs of the

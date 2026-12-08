@@ -141,12 +141,13 @@ namespace KingmakerCoop
         public static void ScenesetsLocalReload()
         {
             GameBridge b = Main.Bridge;
-            if (b == null || b.Session == null || b.Session.Mode != SessionMode.Client || !ScenesetsOn) return;
+            if (b == null || b.Session == null || b.Session.Mode == SessionMode.Offline || !ScenesetsOn) return;
             float now = Time.realtimeSinceStartup;
-            b._scenesetsAreaSince = now;
 #if !COOP_STUBS
             string area = null;
             try { area = Game.Instance != null && Game.Instance.CurrentlyLoadedArea != null ? Game.Instance.CurrentlyLoadedArea.name : null; } catch (Exception) { }
+            if (b.Session.Mode == SessionMode.Host) { b._scenesets.HostReload(area); return; }   // third review pass: counted, sent with the list
+            b._scenesetsAreaSince = now;
             if (b._scenesets.LocalReload(area, now))
                 b.ScenesetsSay("Co-op: area scenes: " + area + " reloads here before a new scene list from the host; this copy picks its own scenes until the host's new list comes (at most " + (int)Scenesets.StaleWaitSeconds + " s)");
 #endif
@@ -184,6 +185,7 @@ namespace KingmakerCoop
             List<string> mine, notMine;
             string here = ScenesetsHere(out mine, out notMine);
             if (here != _scenesetsArea) { _scenesetsArea = here; _scenesetsAreaSince = now; }
+            _scenesets.Entered(here);
             if (_scenesets.Waiting(now)) return;   // review H3: this copy reloaded after the host's list was made; a newer one is awaited
             string differs = _scenesets.Differs(here, mine, _scenesetsLeftOut);
             if (differs == null) { if (_scenesetsAsk.Pending) _scenesetsAsk.Forget(); return; }   // mended meanwhile (the host's save came)
