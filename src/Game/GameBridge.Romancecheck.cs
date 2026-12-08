@@ -24,13 +24,20 @@ namespace KingmakerCoop
         float _romanceAt = -100;
         string _romanceFound = "not looked yet";
         bool _romanceSaid;
+        System.Collections.IList _romanceCounters;   // BlueprintRomanceCounter, listed once; IList so no field names a feature-only game type (tools/coretypes)
         readonly Dictionary<string, string> _romanceFlags = new Dictionary<string, string>();   // counter blueprint name -> its CounterFlag name
 
         void RomanceDigestKeys(Dictionary<string, string> d)
         {
             if (!FeatureSwitches.On(FeatureSwitches.RomanceCheck)) return;
             float now = Time.realtimeSinceStartup;
-            if (now - _romanceAt > 5f) { _romanceAt = now; _romanceText = RomanceRead(); }
+            if (now - _romanceAt > 5f)
+            {
+                _romanceAt = now;
+                // Review 2026-12-08: report only, so a failure here must not stop the state check (the call in GetDigest is not guarded).
+                try { _romanceText = RomanceRead(); }
+                catch (Exception ex) { Once("romancecheck", "Co-op: romance counters could not be read for the state check: " + ex.Message); }
+            }
             d[Romancecheck.Key] = _romanceText;
         }
 
@@ -41,10 +48,19 @@ namespace KingmakerCoop
         {
             var counters = new List<KeyValuePair<string, string>>();
             var manager = Game.Instance.Player.UnlockableFlags;
-            int blueprints = 0;
-            foreach (var c in ResourcesLibrary.GetBlueprints<Kingmaker.Blueprints.BlueprintRomanceCounter>())
+            // Review 2026-12-08: GetBlueprints walks every blueprint of the library (IL: LibraryScriptableObject.GetAllBlueprints);
+            // the counters never change while the game runs, so they are listed once, not every 5 s on the main thread.
+            if (_romanceCounters == null)
             {
-                if (c == null || c.CounterFlag == null) continue;
+                var found = new List<Kingmaker.Blueprints.BlueprintRomanceCounter>();
+                foreach (var c in ResourcesLibrary.GetBlueprints<Kingmaker.Blueprints.BlueprintRomanceCounter>())
+                    if (c != null && c.CounterFlag != null) found.Add(c);
+                _romanceCounters = found;
+            }
+            int blueprints = 0;
+            foreach (object o in _romanceCounters)
+            {
+                var c = (Kingmaker.Blueprints.BlueprintRomanceCounter)o;
                 blueprints++;
                 if (!manager.IsUnlocked(c.CounterFlag)) continue;   // not started: nothing to compare
                 string min = c.MinValueFlag != null && manager.IsUnlocked(c.MinValueFlag) ? manager.GetFlagValue(c.MinValueFlag).ToString(CultureInfo.InvariantCulture) : "-";
