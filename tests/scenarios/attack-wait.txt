@@ -1,0 +1,48 @@
+# Scenario: attack-wait - player 2's own swings wait for the host's dice, over a slow network (switch "attackwait").
+#   Found on the first Windows run (2026-12-08): player 2's log said "host decision attack ... came after this copy rolled
+#   its own: host 20=17|hit, here 20=9|hit: dropped", followed by corrections ("Experience ... set to the host's 324",
+#   "Kobold Sentinel set to the host's 18"). Without the wait player 2's copy swings the moment its animation lands, one
+#   trip before the host has swung; with it the swing waits (at most 1.5 s) and draws the host's dice.
+# features: attackhost, attackwait, visiblehold, clog, summonids, enternow
+# Needs: the same save as attack-agree (a party in an area in the normal mode), AND a simulated slow network on both
+#   copies: autotest/lag.txt holding "bad-link" (or "good-wifi"; see docs/steam-bot.md) before the two copies start.
+#   Without lag the host's result is often there in time and the check below fails with "no swing was held": that is the
+#   scenario saying it did not test what it is for. Run it a second time with "C feature attackwait off" in place of
+#   "on" (and the last check removed): the late count then equals the number of player 2's own swings (the bug shown).
+# Passing: every step PASS. "C attack-wait expect 0" needs at least one swing held and no host result that came after
+#   this copy rolled its own. "C attack-state" shows the wait counters (held, released, timedOut, longest).
+H feature attackhost on
+C feature attackhost on
+C feature attackwait on
+C feature visiblehold on
+H pick mine 0|any
+H assign {mine} C
+H protect all
+C attack-log reset
+H unpause
+wait 2
+H spawn enemy near {mine} dist 3
+H spawn enemy near {mine} dist 4
+wait 3
+# Run A on 0.9.4: the host adds a spawned unit only on an unpaused tick; unpause before the spawn checks (#235).
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H unpause
+wait 30
+H attack-state
+C attack-state
+C attack-log
+retry 5 C attack-log expect-agree 5
+C attack-wait expect 0
+H pick killer 2|1|any owned H
+H kill-enemy {killer} if-any
+wait 4
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H feature attackhost off
+always C feature attackhost off
+always C feature attackwait off
+always C feature visiblehold off
+always H cleanup

@@ -12,11 +12,11 @@ namespace KingmakerCoop
     /// </summary>
     public static class Botrest
     {
-        /// <summary>True for a buff whose name looks like a camp meal, a hunting or cooking result or a rest bonus (name parts, case ignored). GUESSED: the real buff names are not known until a run.</summary>
+        /// <summary>True for a buff whose name looks like a camp meal, a hunting or cooking result or a rest bonus (name parts, case ignored). Names from the blueprint list (2026-12-08): HeartyMeal, <Dish>Buff such as HuntersRoastBuff, MastodonSteakBuff, HeartyPurpleSoupBuff, OnionSoupBuff, BlackLinnormStewBuff; which of them a camp gives is GUESSED (not run).</summary>
         public static bool IsMealBuff(string name)
         {
             if (string.IsNullOrEmpty(name)) return false;
-            foreach (string part in new[] { "meal", "food", "wellfed", "well_fed", "stew", "feast", "campfire", "rested", "cook", "hunt" })
+            foreach (string part in new[] { "meal", "food", "wellfed", "well_fed", "stew", "feast", "campfire", "rested", "cook", "hunt", "steak", "roast", "soup" })
                 if (name.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0) return true;
             return false;
         }

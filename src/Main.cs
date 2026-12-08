@@ -309,6 +309,27 @@ namespace KingmakerCoop
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
+        static void InstallPartyselHooks(HarmonyInstance harmony)
+        {
+            // Risk S9 (switch "partysel"), checked in 2.1.7b: public override void ShowPartySelection.RunAction().
+            // False skips the story's party screen on a joined copy; the host only notes it.
+            Hook(harmony, "story party screen (a joined copy would pick its own party)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowPartySelection), "RunAction", new Type[0], "PartyselPrefix");
+        }
+
+        static void InstallScenesetsHooks(HarmonyInstance harmony)
+        {
+            // Thread "scenesets" (src/Scenesets.cs), checked in the 2.1.7b IL: public bool BlueprintAreaPart.AdditionalDynamicEntry.Check()
+            // is the only place an area's extra scene is asked for (by the loader, the sound banks and ChangeableDynamicIsLoaded);
+            // protected override bool IsDLCEnabled.CheckCondition() reads this copy's DLC. Host: DLC scenes only from the DLC
+            // every copy has; joined copy: the host's pick.
+            Hook(harmony, "area scene picked (each copy picks an area's extra scenes from its own DLC, party and flags)", typeof(Kingmaker.Blueprints.Area.BlueprintAreaPart.AdditionalDynamicEntry), "Check", new Type[0], "SceneEntryCheckPrefix", false, "SceneEntryCheckPostfix");
+            Hook(harmony, "DLC asked while an area scene is picked (a DLC only the host has adds units on the host only)", typeof(Kingmaker.Designers.EventConditionActionSystem.Conditions.IsDLCEnabled), "CheckCondition", new Type[0], "NothingPrefix", false, "SceneDlcCheckPostfix");
+            // Review H3: public void Game.ReloadAreaMechanic(bool) and public override void ReloadMechanic.RunAction() (a story
+            // step; runs on every copy on its own schedule). A joined copy's reload before the host's new list keeps its own picks.
+            Hook(harmony, "area reloaded here (a joined copy reloading before the host's new scene list would be forced to the old one)", typeof(Kingmaker.Game), "ReloadAreaMechanic", new[] { typeof(bool) }, "SceneReloadPrefix");
+            Hook(harmony, "story step reloads the area (a joined copy reloading before the host's new scene list would be forced to the old one)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ReloadMechanic), "RunAction", new Type[0], "SceneReloadPrefix");
+        }
+
         static void InstallDlgactorHooks(HarmonyInstance harmony)
         {
             // Risk walkthrough-middle 7 (switch "dlgactor"), checked in 2.1.7b: public UnitEntityData CharacterSelection.SelectUnit(
@@ -355,6 +376,12 @@ namespace KingmakerCoop
         /// </summary>
         static void InstallAreadecideHooks(HarmonyInstance harmony)
         {
+            Hook(harmony, "dispel magic (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleDispelMagic), "OnTrigger", new[] { typeof(RulebookEventContext) }, "DispelPrefix", false, "DispelPostfix");
+            Hook(harmony, "dispel magic buff removal (each copy will roll its own)", typeof(Kingmaker.UnitLogic.Buffs.Buff), "Remove", new Type[0], "DispelBuffRemovePrefix");
+            Hook(harmony, "dispel magic area end (each copy will roll its own)", typeof(AreaEffectEntityData), "ForceEnd", new Type[0], "DispelAreaEndPrefix");
+            // Quiet: without it the postfix removes what the host removed itself, so a failure must not switch dispelhost off.
+            Hook(harmony, "dispel magic result follows the host's", typeof(Kingmaker.RuleSystem.Rules.RuleDispelMagic), "get_Success", new Type[0], "DispelSuccessPrefix", true);
+            Hook(harmony, "random conversation cues (each copy will pick its own)", typeof(Kingmaker.DialogSystem.CueSelection), "Select", new Type[0], "DialogcuePrefix", false, "DialogcuePostfix");
             Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
         }
@@ -477,6 +504,16 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Scripted rolls inside an area effect's round (src/Arearound.cs; switch "scriptrolls"), checked in 2.1.7b: the
+        /// public BlueprintAbilityAreaEffect.HandleRound(MechanicsContext context, AreaEffectEntityData areaEffect), called
+        /// once per area and round. The round is counted with the switch off too (both copies keep the same count).
+        /// </summary>
+        static void InstallArearoundHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "area effect rounds (a random pick inside one would be paired with the wrong round)", typeof(Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect), "HandleRound", new[] { typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext), typeof(AreaEffectEntityData) }, "ArearoundRoundPrefix", false, "ArearoundRoundPostfix");
+        }
+
+        /// <summary>
         /// Step 3 of #41 (switch "clogquiet"): a joined copy's own attack line and floating attack and save texts, rolled
         /// with dice the host ignores, are held back while the host's results arrive. All public in 2.1.7b, parameter
         /// names as in the game: BattleLogManager.HandleAttackHitRoll(RuleAttackRoll rollAttackHit),
@@ -510,6 +547,7 @@ namespace KingmakerCoop
         {
             Hook(harmony, "attack rolls (each copy will roll its own attacks)", typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AttackRollPrefix", false, "AttackRollPostfix");
             Hook(harmony, "attack dice (each copy will roll its own attacks)", typeof(RulebookEvent.Dice), "D", new[] { typeof(int), typeof(DiceType) }, "AttackDicePrefix", false, "AttackDicePostfix");
+            Hook(harmony, "swings wait for the host's dice (player 2's swing would roll its own before the host's result is there)", typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand), "Tick", new Type[0], "AttackWaitPrefix");
             Hook(harmony, "deaths held until the host agrees (a death rolled here shows at once)", typeof(Kingmaker.Controllers.Units.UnitLifeController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "VholdLifePrefix");
             Hook(harmony, "buffs held until the host agrees (a buff rolled here shows at once)", typeof(Kingmaker.UnitLogic.Buffs.BuffCollection), "TriggerRuleApplyBuff",
                 new[] { typeof(Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff), typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext), typeof(TimeSpan?) }, "VholdBuffPrefix");
@@ -536,6 +574,7 @@ namespace KingmakerCoop
         {
             Hook(harmony, "per-round saves of conditions (each copy will roll its own, against DC 11 once the host's buff is copied)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffStatusCondition), "OnNewRound", new Type[0], "RoundsaveStatusPrefix");
             Hook(harmony, "per-round save-or-die (each copy will roll its own and kill on its own)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffSaveOrDieEachRound), "OnNewRound", new Type[0], "RoundsaveDiePrefix");
+            Hook(harmony, "per-round saves of poisons and diseases (each copy will roll its own and count its own)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffPoisonStatDamage), "OnNewRound", new Type[0], "RoundsavePoisonPrefix");
         }
 
         /// <summary>
@@ -865,11 +904,14 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
+            Safely("InstallScenesetsHooks", () => InstallScenesetsHooks(harmony));   // thread "scenesets"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
+            Safely("InstallArearoundHooks", () => InstallArearoundHooks(harmony));   // scripted rolls in area rounds (src/Arearound.cs)
             Safely("InstallScenestepHooks", () => InstallScenestepHooks(harmony));   // part "scenestep"
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
             Safely("InstallClickhostHooks", () => InstallClickhostHooks(harmony));   // thread "clickhost" (game-data scan row 3)
@@ -1848,15 +1890,33 @@ namespace KingmakerCoop
         Vector2 _size;
         GUIStyle _style;
 
+        // #669: the rows' GUIContent, sizes and colours are made here (every 0.25 s, only when a text changed), not per GUI
+        // event in DrawRows; sizes need the style, made in the first OnGUI, so they are measured there once per change.
+        GUIContent[] _rowContent = new GUIContent[0];
+        Vector2[] _rowSize = new Vector2[0];
+        int[] _rowLevel = new int[0];
+        readonly GUIContent _adviceContent = new GUIContent();
+        Vector2 _adviceSize;
+        bool _sizesStale = true;
+
         void Update()
         {
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 0.25f;
             _light = Main.SyncLightNow();
             _rows = Main.SyncPanelNow();
-            _rowText = new string[_rows.Count];
-            for (int i = 0; i < _rows.Count; i++) _rowText[i] = Syncpanel.Line(_rows[i]);
-            _advice = _rows.Count == 0 ? "" : Syncpanel.Advice(_rows, _rows[0].IsHost);
+            bool changed = _rowText.Length != _rows.Count;
+            if (changed) { _rowText = new string[_rows.Count]; _rowContent = new GUIContent[_rows.Count]; _rowSize = new Vector2[_rows.Count]; _rowLevel = new int[_rows.Count]; }
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                string line = Syncpanel.Line(_rows[i]);
+                _rowLevel[i] = Syncpanel.Level(_rows[i]);
+                if (_rowContent[i] == null) _rowContent[i] = new GUIContent();
+                if (line != _rowText[i]) { _rowText[i] = line; _rowContent[i].text = line; changed = true; }
+            }
+            string advice = _rows.Count == 0 ? "" : Syncpanel.Advice(_rows, _rows[0].IsHost);
+            if (advice != _advice) { _advice = advice; _adviceContent.text = advice; changed = true; }
+            if (changed) _sizesStale = true;
         }
 
         static Color LevelColour(int level) { return level == 1 ? new Color(0.25f, 0.85f, 0.3f) : level == 2 ? new Color(1f, 0.8f, 0.15f) : level == 3 ? new Color(1f, 0.25f, 0.2f) : new Color(0.6f, 0.6f, 0.6f); }
@@ -1864,29 +1924,35 @@ namespace KingmakerCoop
         /// <summary>Switch "syncpanel": one small row per player under the light, a dot coloured by the row's worst state.</summary>
         void DrawRows(float top)
         {
-            if (_rows.Count == 0) return;
+            if (_rowText.Length == 0) return;
+            if (_sizesStale)
+            {
+                for (int i = 0; i < _rowContent.Length; i++) _rowSize[i] = _style.CalcSize(_rowContent[i]);
+                _adviceSize = _advice == "" ? Vector2.zero : _style.CalcSize(_adviceContent);
+                _sizesStale = false;
+            }
             float y = top;
             Color before = GUI.color;
-            for (int i = 0; i < _rows.Count; i++)
+            for (int i = 0; i < _rowText.Length; i++)
             {
-                Vector2 size = _style.CalcSize(new GUIContent(_rowText[i]));
+                Vector2 size = _rowSize[i];
                 var box = new Rect(6f, y, size.x + 26f, Mathf.Max(16f, size.y + 2f));
                 GUI.color = new Color(0f, 0f, 0f, 0.5f);
                 GUI.DrawTexture(box, Texture2D.whiteTexture);
-                GUI.color = LevelColour(Syncpanel.Level(_rows[i]));
+                GUI.color = LevelColour(_rowLevel[i]);
                 GUI.DrawTexture(new Rect(box.x + 6f, box.y + (box.height - 7f) / 2f, 7f, 7f), Texture2D.whiteTexture);
                 GUI.color = before;
-                GUI.Label(new Rect(box.x + 19f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _rowText[i], _style);
+                GUI.Label(new Rect(box.x + 19f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _rowContent[i], _style);
                 y += box.height + 1f;
             }
             if (_advice != "")
             {
-                Vector2 size = _style.CalcSize(new GUIContent(_advice));
+                Vector2 size = _adviceSize;
                 var box = new Rect(6f, y, size.x + 12f, Mathf.Max(16f, size.y + 2f));
                 GUI.color = new Color(0f, 0f, 0f, 0.5f);
                 GUI.DrawTexture(box, Texture2D.whiteTexture);
                 GUI.color = before;
-                GUI.Label(new Rect(box.x + 6f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _advice, _style);
+                GUI.Label(new Rect(box.x + 6f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _adviceContent, _style);
             }
         }
 
@@ -1898,6 +1964,7 @@ namespace KingmakerCoop
                 _style = new GUIStyle(GUI.skin.label) { fontSize = 11, wordWrap = false, padding = new RectOffset(0, 0, 0, 0) };
                 _style.normal.textColor = Color.white;
                 _text = "";
+                _sizesStale = true;
             }
             if (_text != _light.Text) { _text = _light.Text; _size = _style.CalcSize(new GUIContent(_text)); }
             var box = new Rect(6f, 6f, _size.x + 26f, Mathf.Max(18f, _size.y + 4f));
@@ -2766,6 +2833,16 @@ namespace KingmakerCoop
             catch (Exception) { return true; }
         }
 
+        static bool RoundsavePoisonPrefix(Kingmaker.Designers.Mechanics.Buffs.BuffPoisonStatDamage __instance)
+        {
+            try
+            {
+                var owner = __instance.Owner;
+                return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.PoisonStat, true, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
+            }
+            catch (Exception) { return true; }
+        }
+
         static bool RoundsaveDiePrefix(Kingmaker.Designers.Mechanics.Buffs.BuffSaveOrDieEachRound __instance)
         {
             try
@@ -2806,6 +2883,12 @@ namespace KingmakerCoop
         static void AttackDicePostfix(DiceType dice, int __result, int __state)
         {
             try { GameBridge.AttackDiceNote((int)dice, __state, __result); } catch (Exception) { }
+        }
+
+        // "attackwait": a swing whose animation has acted waits for the host's dice (UnitCommand.Tick, public, no parameters).
+        static bool AttackWaitPrefix(Kingmaker.UnitLogic.Commands.Base.UnitCommand __instance)
+        {
+            try { return !GameBridge.AttackWaitHolds(__instance); } catch (Exception) { return true; }
         }
 
         // "visiblehold": skip the life tick of a unit whose death rolled here is held.
@@ -3001,6 +3084,12 @@ namespace KingmakerCoop
             try { GameBridge.PoolsyncRegistered(__instance, unit); } catch (Exception) { }
         }
 
+        // Risk S9: ShowPartySelection.RunAction. False skips a joined copy's story party screen; any failure lets it open.
+        static bool PartyselPrefix()
+        {
+            try { return Main.Bridge == null || Main.Bridge.PartyselAllow(); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: story party screen hook failed (the screen opens here): " + ex.Message); return true; }
+        }
+
         // Game data scan row 11: ItemTrigger.HandleItemsAdded/Removed. False skips a joined copy's own firing; any failure lets it run.
         static bool ItemtrigAddedPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
         {
@@ -3010,6 +3099,27 @@ namespace KingmakerCoop
         static bool ItemtrigRemovedPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
         {
             try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
+        }
+
+        // Thread "scenesets": the loader asks one area scene's condition; the joined copy's answer becomes the host's.
+        static void SceneEntryCheckPrefix()
+        {
+            try { GameBridge.ScenesetsCheckBefore(); } catch (Exception) { }
+        }
+
+        static void SceneEntryCheckPostfix(Kingmaker.Blueprints.Area.BlueprintAreaPart.AdditionalDynamicEntry __instance, ref bool __result)
+        {
+            try { GameBridge.ScenesetsCheckAfter(__instance != null && __instance.Scene != null ? __instance.Scene.SceneName : null, ref __result); } catch (Exception) { }
+        }
+
+        static void SceneReloadPrefix()
+        {
+            try { GameBridge.ScenesetsLocalReload(); } catch (Exception) { }
+        }
+
+        static void SceneDlcCheckPostfix(Kingmaker.Designers.EventConditionActionSystem.Conditions.IsDLCEnabled __instance, ref bool __result)
+        {
+            try { if (__instance != null) GameBridge.ScenesetsDlcAfter(__instance.DLC.ToString(), ref __result); } catch (Exception) { }
         }
 
         // Switch "dlgactor". Real parameter names: answer, manualSelection, forceManual. False returns the host's unit; any failure lets the game draw.
@@ -3047,6 +3157,48 @@ namespace KingmakerCoop
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
             try { GameBridge.HealthtrigListRuns(__instance); } catch (Exception) { }
+        }
+
+        static void DispelPrefix(Kingmaker.RuleSystem.Rules.RuleDispelMagic __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.DispelBefore(__instance); } catch (Exception) { }
+        }
+
+        static void DispelPostfix(Kingmaker.RuleSystem.Rules.RuleDispelMagic __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.DispelAfter(__instance); } catch (Exception) { }
+        }
+
+        static bool DispelBuffRemovePrefix()
+        {
+            try { return Main.Bridge == null || Main.Bridge.DispelRemovalAllowed(); } catch (Exception) { return true; }
+        }
+
+        static bool DispelAreaEndPrefix()
+        {
+            try { return Main.Bridge == null || Main.Bridge.DispelRemovalAllowed(); } catch (Exception) { return true; }
+        }
+
+        static bool DispelSuccessPrefix(Kingmaker.RuleSystem.Rules.RuleDispelMagic __instance, ref bool __result)
+        {
+            try
+            {
+                bool? forced = Main.Bridge == null ? null : Main.Bridge.DispelReportedSuccess(__instance);
+                if (forced == null) return true;
+                __result = forced.Value;
+                return false;
+            }
+            catch (Exception) { return true; }
+        }
+
+        static bool DialogcuePrefix(Kingmaker.DialogSystem.CueSelection __instance, ref Kingmaker.DialogSystem.Blueprints.BlueprintCueBase __result)
+        {
+            try { return Main.Bridge == null || Main.Bridge.DialogcueBefore(__instance, ref __result); } catch (Exception) { return true; }
+        }
+
+        static void DialogcuePostfix(Kingmaker.DialogSystem.CueSelection __instance, Kingmaker.DialogSystem.Blueprints.BlueprintCueBase __result)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.DialogcueAfter(__instance, __result); } catch (Exception) { }
         }
 
         static void SrCheckPrefix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
@@ -3239,6 +3391,19 @@ namespace KingmakerCoop
             bool ran = false;
             try { return Main.Bridge == null || Main.Bridge.ScriptRandomAction(__instance, out ran); }
             catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: scripted rolls: random branch failed: " + ex.Message); return !ran; }
+        }
+
+        // Scripted rolls in area rounds (src/Arearound.cs). Real parameter names: HandleRound(MechanicsContext context,
+        // AreaEffectEntityData areaEffect). The postfix pops what the prefix pushed; a round that threw leaves an entry the
+        // next push drops (another frame).
+        static void ArearoundRoundPrefix(AreaEffectEntityData areaEffect)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ArearoundRoundBegin(areaEffect); } catch (Exception) { }
+        }
+
+        static void ArearoundRoundPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ArearoundRoundEnd(); } catch (Exception) { }
         }
 
         static bool ScriptPartyUnitPrefix(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit __instance, ref UnitEntityData __result, out bool __state)

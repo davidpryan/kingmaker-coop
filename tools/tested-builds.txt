@@ -4,3 +4,4 @@
 # Windows:  Get-FileHash -Algorithm SHA256 "<game>\Kingmaker_Data\Managed\Assembly-CSharp.dll"
 # Mac:      shasum -a 256 "<game>/Kingmaker.app/Contents/Resources/Data/Managed/Assembly-CSharp.dll"
 # Lines starting with # and blank lines are ignored. While no hash is listed the installers say nothing about it.
+3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb  2.1.7b windows steam (build 6757524)

@@ -1,0 +1,44 @@
+# Scenario: summon-party (#445 follow-up) - a summon that is made and then dies is not a party member on either copy.
+#   The game keeps a summon of a party member in Player.ControllableCharacters and AllCharacters, alive or dead (2.1.7b IL;
+#   run F: the host kept the dead one and the joined copy dropped it). The mod counts only real members (src/Realparty.cs,
+#   GameBridge.Realparty.cs): story.party, story.levels, story.roster, the xp and portrait tables, the bot's member indexes.
+# features: summonowner
+# Needs: any save, party of two or more, normal mode, out of combat, both bots running.
+# Passing: every step PASS. "summon-counts" gives party, level sum, roster size and the party print the state check uses:
+#   they are the same on both copies before the summon, with it alive, and after it died (expect-same party); the numbers
+#   after the death are the numbers before it; the summon is the joined player's while alive on both copies; and no
+#   "story state differs" line is logged on either copy.
+H pick caster 0|any
+H assign {caster} C
+wait 2
+H protect all
+H unpause
+wait 1
+H summon-counts {caster}
+C summon-counts {caster}
+expect-same party
+H summon-make {caster} enemy
+wait 3
+H unpause
+wait 2
+retry 20 H summon-side {caster}
+retry 20 C summon-side {caster}
+retry 20 H summon-check {caster} owner player
+retry 20 C summon-check {caster} owner mine
+H summon-counts {caster}
+C summon-counts {caster}
+expect-same party
+H summon-kill {caster}
+H unpause
+wait 8
+H summon-lists {caster}
+C summon-lists {caster}
+H summon-counts {caster}
+C summon-counts {caster}
+expect-same party
+wait 5
+H log-unseen story state differs
+C log-unseen story state differs
+expect-instep 30
+always H assign {caster} {caster.owner}
+always H cleanup
