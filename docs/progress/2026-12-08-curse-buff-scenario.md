@@ -1,9 +1,10 @@
-## 2026-12-08 — curse-tier row: nearest named curse as a scenario; area placement still open
+## 2026-12-08 — curse tiers and area placement rows built from the blueprint dumps
 
-Using the game's blueprint name list (74,038 names, `blueprint-names.tsv` in the project folder): no buff, feature or flag is
-named for the chapter-7 curse (40/30/20/10% d20 auto-miss), so that row stays unbuilt. The nearest named stacked, roll-affecting
-curse is the Lantern King's (`LanternKingCurseBuffStack1..4`). New bot part `src/Game/GameBridge.Botcurse.cs` (`buff-apply`, `buff-drop`,
-`buff-list`) and scenario `curse-buff`: a stack, a tier change and removal must list the same on both copies. Area placement: the
-list names 413 areas, 89 area parts and 1,219 enter points, but not which level scene or unit sits where (that is in the data
-files, not the list), so no scenario or tool was added for it. Ran: `tools/build-mcs.sh` with the project's gamelibs (compiles,
-`coretypes: ok`); full suite 6329 ok, 0 failed. Never run in the game.
+The blueprint dump (curse.jsonl.gz) shows the chapter-7 curse is the Lantern King's: `LanternKingCursePartyEffectBuffStack1..4` (ModifyD20,
+less damage, lower BAB, saves and HP, spell-level cap) and `LanternKingCurseEnemiesEffectBuffStack1..4`. New bot part
+`src/Game/GameBridge.Botcurse.cs` (`buff-apply`, `buff-drop`, `buff-list`) and scenario `curse-buff`: a tier, a tier change and removal
+must list the same buffs on both copies. The percent roll itself stays `attack-agree`'s question. Area placement: new
+`tools/game-data-scan/areas.py` makes `docs/risks/area-placement.md` from areas.jsonl.gz (517 areas, 55 split into parts, 65 shared
+scenes, 7 without an enter point), and scenario `area-parts` walks into the multi-part areas (the "floors" switch moves lights and
+camera on a part change). Unit placement inside a scene is in the scene files, which the dump lacks. Ran: `tools/build-mcs.sh` with
+the project's gamelibs, `coretypes: ok`; full suite 6485 ok, 0 failed. Never run in the game.

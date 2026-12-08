@@ -21,10 +21,10 @@ namespace KingmakerCoop
     //   buff-drop <unit> <name part>         host: removes the first buff whose name has that part
     //   buff-list <unit> [name part]         THIS copy: the unit's buffs by name, sorted (only those with the part, if given)
     //
-    // The wiki's chapter-7 curse (40% of your d20 rolls auto-miss, tiers by objective) has no blueprint named for it in the
-    // game's blueprint list (checked 2026-12-08, 74,038 names): its effect is not a buff or feature named "curse". The
-    // Lantern King's curse stacks (LanternKingCurseBuffStack1..4) are the nearest named, stacked, roll-affecting curse, so
-    // the scenario uses them to check that a curse buff and its tier changes reach both copies the same.
+    // The wiki's chapter-7 curse (10-40% of your d20 rolls come up 1, tiers by objective) is the Lantern King's curse:
+    // LanternKingCursePartyEffectBuffStack1..4 (ModifyD20 and the damage, BAB, save, HP and spell-level changes) and
+    // LanternKingCurseEnemiesEffectBuffStack1..4 (ModifyD20, a chance of a 20), read from the blueprint dump of 2026-12-08.
+    // The scenario gives a member those buffs and checks that both copies list the same.
     public partial class GameBridge
     {
 #if !COOP_STUBS
