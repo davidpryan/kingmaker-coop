@@ -1,6 +1,6 @@
 ## 2026-12-08 — Stand-ins found again after a rehost or a rejoin (risks B3, B4)
 
-Rows B3 and B4 of `docs/risks/n-player-edge-cases.md`. Game-free only; nothing here has run in the game.
+Rows B3 and B4 of `docs/risks/n-player-edge-cases.md` (PR 756). Game-free only; nothing here has run in the game.
 
 What was still broken on main (new fake-game checks in `tests/StandinTest.cs`, failing before this change):
 
