@@ -18,6 +18,7 @@ namespace KingmakerCoop
     //                           copy has none (the scenario is skipped with that reason); the other players follow with
     //                           the host's next co-op save, as after backup-load
     //   fixture-list            any copy: the fixtures in this copy's save folder (tag and date), for the run's coverage line
+    //   fixture-dialog-close    host: ends the conversation an area opens on arrival, so the fixture can be saved
     //   fixture-chapter <n>     any copy: "ok" when Player.Chapter is n (use "retry": the load takes 10-40 s)
     //
     // Game members used: exactly those of backup-save / backup-load (SaveManager.CreateNewSave, Game.SaveGame,
@@ -32,7 +33,21 @@ namespace KingmakerCoop
             if (w[0] == "fixture-load") return BotFixtureLoad(w, session);
             if (w[0] == "fixture-chapter") return BotFixtureChapter(w);
             if (w[0] == "fixture-list") return BotFixtureList();
+            if (w[0] == "fixture-dialog-close") return BotFixtureDialogClose(session);
             return null;
+        }
+
+        /// <summary>Host: ends the conversation that an area opens on arrival (the Nyrissa and Ravaged Capital squares), which
+        /// otherwise keeps the game from saving ("game mode Dialog"). The game's own StopDialog, as the dialog's close button.</summary>
+        string BotFixtureDialogClose(Session session)
+        {
+            if (session.Mode != SessionMode.Host) return "fail: only the host ends a conversation here";
+            var dc = Game.Instance.DialogController;
+            if (dc == null || dc.Dialog == null) return "ok: no conversation is open";
+            string name = dc.Dialog.name;
+            try { dc.StopDialog(); } catch (Exception ex) { return "fail: StopDialog threw " + ex.GetType().Name; }
+            Session.MarkStoryChanged();
+            return "ok: ended the conversation '" + name + "'";
         }
 
         string BotFixtureSave(string[] w, Session session)

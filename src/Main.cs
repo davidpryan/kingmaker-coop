@@ -294,6 +294,13 @@ namespace KingmakerCoop
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
         }
 
+        static void InstallDualownerHooks(HarmonyInstance harmony)
+        {
+            // Wildcards twins (switch "dualowner"), checked in 2.1.7b: public void UnitPartDualCompanion.SwitchOut().
+            // Never blocks; the host gives the twin that came in to the player whose twin went out.
+            Hook(harmony, "the twins' switch (the sister who comes in would become the host's)", typeof(Kingmaker.UnitLogic.Parts.UnitPartDualCompanion), "SwitchOut", new Type[0], "NothingPrefix", false, "DualownerSwitchOutPostfix");
+        }
+
         static void InstallPoolsyncHooks(HarmonyInstance harmony)
         {
             // Game data scan row 4 (switch "poolsync"), checked in 2.1.7b: public void SummonPool.Register(UnitEntityData unit).
@@ -307,6 +314,13 @@ namespace KingmakerCoop
             // HandleItemsRemoved(ItemsCollection collection, ItemEntity item, int count). False skips a joined copy's own firing.
             Hook(harmony, "item triggers (story actions when an item enters the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsAdded", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigAddedPrefix");
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
+        }
+
+        static void InstallSpawnpickHooks(HarmonyInstance harmony)
+        {
+            // Scene scan row 3 (switch "spawnpicks"), checked in 2.1.7b: public UnitEntityData UnitSpawner.Spawn(). Never
+            // blocks; the prefix and postfix mark the spawner whose SpawnActions run inside.
+            Hook(harmony, "spawner picks (a random pick in a spawner's actions would pair by run order)", typeof(Kingmaker.View.Spawners.UnitSpawner), "Spawn", new Type[0], "SpawnpickSpawnPrefix", false, "SpawnpickSpawnPostfix");
         }
 
         static void InstallLoottrigHooks(HarmonyInstance harmony)
@@ -931,10 +945,12 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallSpawnpickHooks", () => InstallSpawnpickHooks(harmony));   // scene scan row 3
             Safely("InstallLoottrigHooks", () => InstallLoottrigHooks(harmony));   // scene scan High risk
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
+            Safely("InstallDualownerHooks", () => InstallDualownerHooks(harmony));   // Wildcards twins (switch "dualowner")
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallScenesetsHooks", () => InstallScenesetsHooks(harmony));   // thread "scenesets"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
@@ -3256,6 +3272,12 @@ namespace KingmakerCoop
 
         static void HealthtrigPostfix() { GameBridge.HealthtrigAfter(); }
 
+        // Wildcards twins: UnitPartDualCompanion.SwitchOut(). Never blocks.
+        static void DualownerSwitchOutPostfix(Kingmaker.UnitLogic.Parts.UnitPartDualCompanion __instance)
+        {
+            try { GameBridge.DualownerSwitchedOut(__instance); } catch (Exception) { }
+        }
+
         // Game data scan row 4: SummonPool.Register(UnitEntityData unit). Never blocks.
         static void PoolsyncRegisterPostfix(Kingmaker.AreaLogic.SummonPool.SummonPool __instance, UnitEntityData unit)
         {
@@ -3277,6 +3299,17 @@ namespace KingmakerCoop
         static bool ItemtrigRemovedPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
         {
             try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
+        }
+
+        // Scene scan row 3 "spawnpicks": the spawner whose SpawnActions run inside UnitSpawner.Spawn.
+        static void SpawnpickSpawnPrefix(Kingmaker.View.Spawners.UnitSpawner __instance)
+        {
+            try { GameBridge.SpawnpickBegin(__instance); } catch (Exception) { }
+        }
+
+        static void SpawnpickSpawnPostfix()
+        {
+            try { GameBridge.SpawnpickEnd(); } catch (Exception) { }
         }
 
         // Scene scan High risk "loottrig": a loot container's own item-taken and window-closed lists run on the host only.

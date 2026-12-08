@@ -1,0 +1,17 @@
+# Scenario: precheck-auto - weak-spot sweep 2026-12-08: "Check before playing" runs by itself on the host once a joined
+#   player has been in step for 15 s, so a language, difficulty or turn-based difference is shown without the button.
+#   During a bot run the automatic check is off unless the script asks ("precheck-auto on"), so it never takes the
+#   place of another scenario's own "precheck".
+# features: precheckauto
+# Needs: any save; both copies joined and in step; the same build, DLC, language and settings on both.
+# Not run in the game (written 2026-12-08 against the fake game; the bot words are in src/Game/GameBridge.Precheck.cs).
+# Passing: every step PASS. The host starts one run within a few seconds of "on" (both copies have been in step longer
+#   than 15 s), each copy records one automatic result, and with matching settings the notice is "(none)".
+expect-instep 30
+H precheck-auto on
+wait 12
+H precheck-auto expect 1
+C precheck-auto expect 1
+H precheck-auto
+C precheck-auto
+always H precheck-auto off
