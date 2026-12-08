@@ -441,7 +441,7 @@ namespace KingmakerCoop.Net
         void Receive(ulong from, byte[] packet, double now)
         {
             byte kind = packet[0];
-            uint run = BitConverter.ToUInt32(packet, 1);
+            uint run = (uint)(packet[1] | (packet[2] << 8) | (packet[3] << 16) | (packet[4] << 24));   // little endian, as Frame writes it
             Peer peer;
             _peers.TryGetValue(from, out peer);
 
@@ -492,29 +492,34 @@ namespace KingmakerCoop.Net
                     if (peer.Partial == null) peer.Partial = new MemoryStream();
                     peer.Partial.Write(packet, 5, packet.Length - 5);
                     if (peer.Partial.Length > Protocol.MaxMessageBytes) { Drop(peer, true); return; }
-                    if (kind == KLast)
-                    {
-                        byte[] whole = peer.Partial.ToArray();
-                        peer.Partial = null;
-                        Deliver(peer, whole, 0, whole.Length);
-                    }
+                    if (kind == KLast) peer.Partial = DeliverWhole(peer, peer.Partial);
                     break;
                 case KBulkPart:
                 case KBulkLast:
-                    if (peer.BulkPartial == null) peer.BulkPartial = new MemoryStream();
+                    if (peer.BulkPartial == null) peer.BulkPartial = new MemoryStream(ReceiveKeepBytes);   // a save piece (256 KB + 5) fits without growing
                     peer.BulkPartial.Write(packet, 5, packet.Length - 5);
                     if (peer.BulkPartial.Length > Protocol.MaxMessageBytes) { Drop(peer, true); return; }
-                    if (kind == KBulkLast)
-                    {
-                        byte[] whole = peer.BulkPartial.ToArray();
-                        peer.BulkPartial = null;
-                        Deliver(peer, whole, 0, whole.Length);
-                    }
+                    if (kind == KBulkLast) peer.BulkPartial = DeliverWhole(peer, peer.BulkPartial);
                     break;
                 case KBye:
                     Drop(peer, true);
                     break;
             }
+        }
+
+        /// <summary>Audit P4: a peer's reassembly stream is kept between messages up to this capacity (one save piece and
+        /// change); a bigger one is let go after its message.</summary>
+        public const int ReceiveKeepBytes = BulkPieceBytes * 8 + 1024;
+
+        /// <summary>Audit P4: hands the reassembled message over straight from the stream's buffer (Deliver makes the one
+        /// copy the session keeps; no ToArray), then returns the stream emptied for the next message, or null when it grew
+        /// past ReceiveKeepBytes.</summary>
+        MemoryStream DeliverWhole(Peer peer, MemoryStream whole)
+        {
+            Deliver(peer, whole.GetBuffer(), 0, (int)whole.Length);
+            if (whole.Capacity > ReceiveKeepBytes) return null;
+            whole.SetLength(0);
+            return whole;
         }
 
         void Deliver(Peer peer, byte[] buffer, int offset, int length)
@@ -547,7 +552,7 @@ namespace KingmakerCoop.Net
         {
             var packet = new byte[length + 5];
             packet[0] = kind;
-            Buffer.BlockCopy(BitConverter.GetBytes(run), 0, packet, 1, 4);
+            packet[1] = (byte)run; packet[2] = (byte)(run >> 8); packet[3] = (byte)(run >> 16); packet[4] = (byte)(run >> 24);   // audit P4: little endian as BitConverter wrote it on every platform the game runs, no 4-byte array per packet
             if (length > 0) Buffer.BlockCopy(payload, offset, packet, 5, length);
             return packet;
         }
