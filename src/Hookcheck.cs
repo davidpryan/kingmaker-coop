@@ -638,7 +638,7 @@ namespace KingmakerCoop
             { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
             { "OrderoriginFearPrefix", "orderorigin" }, { "OrderoriginFearPostfix", "orderorigin" }, { "OrderoriginClickPrefix", "orderorigin" }, { "OrderoriginClickPostfix", "orderorigin" }, { "OrderoriginFollowUpPrefix", "orderorigin" },
             // pithost: src/Pitwire.cs (OwnerPart)
-            { "SrCheckPrefix", "srhost" }, { "SrCheckPostfix", "srhost" }, { "AreaSrPrefix", "areahost" }, { "AreaSrPostfix", "areahost" },
+            { "DispelPrefix", "dispelhost" }, { "DispelPostfix", "dispelhost" }, { "DispelBuffRemovePrefix", "dispelhost" }, { "DispelAreaEndPrefix", "dispelhost" }, { "SrCheckPrefix", "srhost" }, { "SrCheckPostfix", "srhost" }, { "AreaSrPrefix", "areahost" }, { "AreaSrPostfix", "areahost" },
             { "HostlistSkillCheckPostfix", "hostlists" }, { "HostlistTrapPostfix", "hostlists" }, { "HostlistDisarmPrefix", "hostlists" }, { "HostlistDisarmPostfix", "hostlists" },
             { "ScriptCheckPrefix", "scriptrolls" }, { "ScriptPartyActionPrefix", "scriptrolls" }, { "ScriptCheckPostfix", "scriptrolls" }, { "ScriptPartyRulePrefix", "scriptrolls" },
             { "ScriptPartyRulePostfix", "scriptrolls" }, { "ScriptRandomPrefix", "scriptrolls" }, { "ScriptPartyUnitPrefix", "scriptrolls" }, { "ScriptPartyUnitPostfix", "scriptrolls" },
