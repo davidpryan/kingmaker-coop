@@ -342,6 +342,12 @@ namespace KingmakerCoop
         string _lastDigestReport = "";
         /// <summary>Why the most recent OnLocalCommand answered as it did (for the log).</summary>
         public string LastVerdict { get; private set; }
+        /// <summary>Audit 2026-12-08: orders OnLocalCommand cancelled on this copy, ever, and the newest one's verdict. The
+        /// test bot compares the count before and after an action that gives an order, so "ok: ... ordered to ..."
+        /// for an order that never ran here fails instead of passing.</summary>
+        public int LocalCancels { get; private set; }
+        public string LastCancel { get; private set; }
+        bool CancelHere(string verdict) { LastVerdict = verdict; LastCancel = verdict; LocalCancels++; return false; }
 
         /// <summary>
         /// True on a joined client: the host decides damage, healing and what non-party units do,
@@ -1079,7 +1085,7 @@ namespace KingmakerCoop
 #if COOP_MUT
                 if (!Mut.On("local_hostdecided_client_runs"))   // twin: a client runs enemy orders and forced actions itself
 #endif
-                if (Mode == SessionMode.Client) { LastVerdict = "cancelled here: the host decides this"; return false; }
+                if (Mode == SessionMode.Client) return CancelHere("cancelled here: the host decides this");
                 if (cmd != null && _connToPlayer.Count > 0) { byte[] decided = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }); Blackbox.Input(_net, decided); ToPlayersInHostArea(decided); }
                 LastVerdict = cmd != null ? "host decides: run and sent" : "host decides: run, not a kind that is sent";
                 return true;
@@ -1092,12 +1098,12 @@ namespace KingmakerCoop
 #if COOP_MUT
                 if (Mut.On("local_unsynced_client_runs")) return true;   // twin: a client runs unsynced order kinds itself
 #endif
-                return Mode == SessionMode.Host;
+                return Mode == SessionMode.Host || CancelHere(LastVerdict);
             }
 #if COOP_MUT
             if (!Mut.On("local_order_owner"))   // twin: any copy runs and sends orders for characters it does not control
 #endif
-            if (AuthorityOf(unitId) != LocalId) { LastVerdict = "cancelled here: belongs to " + PlayerName(AuthorityOf(unitId)); return false; }
+            if (AuthorityOf(unitId) != LocalId) return CancelHere("cancelled here: belongs to " + PlayerName(AuthorityOf(unitId)));
             if (Mode == SessionMode.Client && AreaMismatch) { NoteOrderNotSent(); return true; }   // #36: not into the host's other area
             if (Mode == SessionMode.Client) SendAreaIfChanged();   // #36: the host learns this copy's area before its order
             LastVerdict = "run and sent";

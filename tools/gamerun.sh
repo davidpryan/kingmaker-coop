@@ -47,7 +47,9 @@ summary() {
   echo
   echo "Scenarios (one per run.txt step):"
   if grep -q '^SCENARIO ' "$result"; then
-    grep '^SCENARIO ' "$result" | sed -E 's/^SCENARIO ([^:]*): (.*)$/  \1: \2/' | awk '{ mark = ($0 ~ /[1-9][0-9]* failed/) ? "FAIL" : (($0 ~ /skipped/ && $0 !~ /[1-9][0-9]* passed/) ? "SKIP" : "ok  "); print "  " mark " " substr($0, 3) }'
+    grep '^SCENARIO ' "$result" | sed -E 's/^SCENARIO ([^:]*): (.*)$/  \1: \2/' | awk '{ mark = ($0 ~ /[1-9][0-9]* failed/) ? "FAIL" : ($0 ~ /NOT TESTED/) ? "NONE" : (($0 ~ /skipped/ && $0 !~ /[1-9][0-9]* passed/) ? "SKIP" : "ok  "); print "  " mark " " substr($0, 3) }'
+    # audit 2026-12-08: scenarios that passed and failed nothing (all skipped, or no steps) are named once more
+    grep '^NOT TESTED: ' "$result" | sed 's/^/  /'
   else
     echo "  (no scenarios: a plain script)"
   fi

@@ -37,7 +37,7 @@ C summon-last-order {caster} expect run and sent
 wait 6
 retry 10 C summon-check {caster} moved 1.5
 retry 10 H summon-check {caster} moved 1.5
-H summon-move {caster} 0 4
+H summon-move {caster} 0 4 may-cancel
 wait 1
 H summon-last-order {caster} expect belongs to
 wait 4

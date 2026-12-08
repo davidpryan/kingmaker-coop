@@ -9,7 +9,10 @@
 # Needs: any save where the party stands in an area in the normal mode, out of combat (an area with script zones
 #   shows more: the Oleg's Trading Post save has some), both copies' test bots running (a client makes the host's
 #   test unit only while its own bot runs). Spawned neutral, so no fight starts and no auto-pause.
-# Passing: every step PASS. After the spawn both copies print the same `units`, `new`, `newnames` and `zones`/`active`;
+# Passing: every step PASS. After the spawn both copies count the two spawned units as `new` (expect-min new 2: before the
+#   audit of 2026-12-08 `new` counted hostile units only, so the neutral wave read 0 = 0 and the step passed with nothing
+#   to compare) and print the same `units`, `new`, `newnames` and `zones`/`active`; in a save without script zones the
+#   zone words are 0 on both copies and prove nothing;
 #   `inzone` and `occupied` agree too. Never run in the game (written 2026-12-08). It does not prove a REAL zone's
 #   spawn reaches player 2: for that stand the party in a zone of an ambush room and read `ambush-state` on both.
 # Real ambush names (blueprint list, 2026-12-08), not yet tied to an area: 2ndFloorRoomAmbush01..03, BasementRoomAmbush01, CentipedeAmbush, SpiderAmbush, TrollLairOutdoorAmbush, AmbushKobolds, AmbushTroll. Until one is tied to a loaded area this scenario uses the bot's own spawn as a stand-in.
@@ -32,6 +35,7 @@ retry 20 H spawn-check
 expect-same state
 H ambush-state
 C ambush-state
+expect-min new 2
 expect-same units
 expect-same new
 expect-same newnames

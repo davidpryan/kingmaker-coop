@@ -17,7 +17,7 @@ wait 6
 retry 20 C mid-zone-in 0 1
 retry 20 H mid-zone-in 0 1
 expect-instep 30
-C script-move {mine} 12 0
+C move {mine} 12 0
 wait 8
 retry 20 C mid-zone-in 0 0
 retry 20 H mid-zone-in 0 0

@@ -203,7 +203,7 @@ static class FramecostTest {
         int triesGone = ModTables.TrimSpent(tries, t => t[0], t => t[1], 9060f, 1800f, 120f);
         Check(triesGone == 2 && tries.ContainsKey("recent") && tries.ContainsKey("gaveup-now"), "TrimSpent: tries last made over half an hour ago go unless a give-up window is running (" + triesGone + " gone; left: " + string.Join(", ", tries.Keys.ToArray()) + ")");
         var session = new Session(new RecoverFakeGame("tables"));
-        Check(session.TableEntries() >= 0, "a session counts its own tables (" + session.TableEntries() + " entries when new)");
+        Check(session.TableEntries() > 0, "a session counts its own tables (" + session.TableEntries() + " entries when new)");
     }
 
     static void Cost()

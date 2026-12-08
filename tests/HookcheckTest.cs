@@ -179,7 +179,7 @@ class Main {
     static void RepoSource()
     {
         string repo = Repo();
-        if (repo == null) { Console.WriteLine("(hookcheck: src/ not found from " + Directory.GetCurrentDirectory() + "; the source checks are skipped)"); return; }
+        if (repo == null) { Check(false, "src/ not found from " + Directory.GetCurrentDirectory() + ": the source checks did not run"); return; }
         var files = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("Main.cs", File.ReadAllText(Path.Combine(repo, "src/Main.cs"))) };
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "src/Game"), "*.cs").OrderBy(f => f, StringComparer.Ordinal)) files.Add(new KeyValuePair<string, string>(Path.GetFileName(f), File.ReadAllText(f)));
         List<HookSite> sites = HookSourceScan.Scan(files);
