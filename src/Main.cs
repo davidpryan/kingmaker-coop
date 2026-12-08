@@ -409,6 +409,11 @@ namespace KingmakerCoop
             Hook(harmony, "scripted rewards on a joined copy (each would be reported to the host as a pick-up)", typeof(Kingmaker.ElementsSystem.ActionList), "Run", new Type[0], "RewardListPrefix", false, "RewardListPostfix");
         }
 
+        static void InstallD20chanceHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "d20 replacement chance of buffs such as the Lantern King's curse (each copy will draw its own)", typeof(Kingmaker.Designers.Mechanics.Facts.ModifyD20), "OnEventAboutToTrigger", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleRollD20) }, "D20ChancePrefix", false, "D20ChancePostfix");
+        }
+
         static void InstallPitHooks(HarmonyInstance harmony)
         {
             Type pit = typeof(Kingmaker.Controllers.Units.UnitInPitController);
@@ -837,6 +842,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallD20chanceHooks", () => InstallD20chanceHooks(harmony));
             Safely("InstallCloudskipHooks", () => InstallCloudskipHooks(harmony));   // issue #351
             Safely("InstallDlcimportHooks", () => InstallDlcimportHooks(harmony));   // issue #374
             Safely("InstallAreadecideHooks", () => InstallAreadecideHooks(harmony));
@@ -2651,7 +2657,7 @@ namespace KingmakerCoop
         {
             try
             {
-                if (!__instance.SaveEachRound) return true;   // nothing is rolled then
+                if (!__instance.SaveEachRound) { GameBridge.RoundsaveRule.Asked++; return true; }   // nothing is rolled then
                 var owner = __instance.Owner;
                 return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.StatusCondition, true, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
             }
@@ -2994,6 +3000,19 @@ namespace KingmakerCoop
         static void RewardListPostfix()
         {
             try { GameBridge.RewardScopeExit(); } catch (Exception) { }
+        }
+
+        // Blueprint scan 2026-12-08 (switch "d20chance"). ModifyD20.OnEventAboutToTrigger(RuleRollD20 evt), public override.
+        static bool D20ChancePrefix(Kingmaker.Designers.Mechanics.Facts.ModifyD20 __instance, Kingmaker.RuleSystem.Rules.RuleRollD20 evt, out GameBridge.D20State __state)
+        {
+            __state = null;
+            try { return Main.Bridge == null || Main.Bridge.D20Before(__instance, evt, out __state); }
+            catch (Exception) { return true; }
+        }
+
+        static void D20ChancePostfix(Kingmaker.Designers.Mechanics.Facts.ModifyD20 __instance, Kingmaker.RuleSystem.Rules.RuleRollD20 evt, GameBridge.D20State __state)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.D20After(__instance, evt, __state); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).
