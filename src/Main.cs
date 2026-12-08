@@ -317,6 +317,10 @@ namespace KingmakerCoop
             // every copy has; joined copy: the host's pick.
             Hook(harmony, "area scene picked (each copy picks an area's extra scenes from its own DLC, party and flags)", typeof(Kingmaker.Blueprints.Area.BlueprintAreaPart.AdditionalDynamicEntry), "Check", new Type[0], "SceneEntryCheckPrefix", false, "SceneEntryCheckPostfix");
             Hook(harmony, "DLC asked while an area scene is picked (a DLC only the host has adds units on the host only)", typeof(Kingmaker.Designers.EventConditionActionSystem.Conditions.IsDLCEnabled), "CheckCondition", new Type[0], "NothingPrefix", false, "SceneDlcCheckPostfix");
+            // Review H3: public void Game.ReloadAreaMechanic(bool) and public override void ReloadMechanic.RunAction() (a story
+            // step; runs on every copy on its own schedule). A joined copy's reload before the host's new list keeps its own picks.
+            Hook(harmony, "area reloaded here (a joined copy reloading before the host's new scene list would be forced to the old one)", typeof(Kingmaker.Game), "ReloadAreaMechanic", new[] { typeof(bool) }, "SceneReloadPrefix");
+            Hook(harmony, "story step reloads the area (a joined copy reloading before the host's new scene list would be forced to the old one)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ReloadMechanic), "RunAction", new Type[0], "SceneReloadPrefix");
         }
 
         static void InstallDlgactorHooks(HarmonyInstance harmony)
@@ -3065,6 +3069,11 @@ namespace KingmakerCoop
         static void SceneEntryCheckPostfix(Kingmaker.Blueprints.Area.BlueprintAreaPart.AdditionalDynamicEntry __instance, ref bool __result)
         {
             try { GameBridge.ScenesetsCheckAfter(__instance != null && __instance.Scene != null ? __instance.Scene.SceneName : null, ref __result); } catch (Exception) { }
+        }
+
+        static void SceneReloadPrefix()
+        {
+            try { GameBridge.ScenesetsLocalReload(); } catch (Exception) { }
         }
 
         static void SceneDlcCheckPostfix(Kingmaker.Designers.EventConditionActionSystem.Conditions.IsDLCEnabled __instance, ref bool __result)

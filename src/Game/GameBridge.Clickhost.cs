@@ -78,7 +78,12 @@ namespace KingmakerCoop
             _arrivalUser = null;
             if (!_clickHoldOnly) return;
             if (_clickLoot != null && _clickLootFired != 0)
-                Log("Co-op: the story triggers of '" + (_clickLoot.MapObject != null ? _clickLoot.MapObject.name : _clickLoot.name) + "' were held here; the host's own arrival runs them");
+            {
+                string what = _clickLoot.MapObject != null ? _clickLoot.MapObject.name : _clickLoot.name;
+                Log("Co-op: the story triggers of '" + what + "' were held here; the host's own arrival runs them");
+                // Review M9: if the host's copy of the order is cut short, they are asked for after the wait.
+                if (_clickLootUser != null) _clickWatch.Start(InteractionTag(_clickLoot), HostId(_clickLootUser), what, Clickhost.Route.HoldTriggers, Time.realtimeSinceStartup, null, _clickLootFired == 2);
+            }
             _clickLoot = null; _clickLootUser = null; _clickLootFired = 0; _clickHoldOnly = false;
         }
 
@@ -146,6 +151,8 @@ namespace KingmakerCoop
                 case Clickhost.Route.HostOrder:
                     ClickhostArrivalLeft++;
                     _clickLastTag = tag ?? "";
+                    if (mine && !string.IsNullOrEmpty(tag))   // review M9: watched; the host's use is asked for if its arrival does not come
+                        _clickWatch.Start(tag, HostId(user), what, route, Time.realtimeSinceStartup, c.MapObject != null && c.MapObject.Data != null ? ObjectState(c.MapObject.Data) : null);
                     if (mine) LocalNote("clickhost-arrival", Clickhost.SayClient(route, what, who), 10f);
                     else Log(Clickhost.SayClient(route, what, who) + " (another player's character)");
                     return false;
@@ -155,6 +162,94 @@ namespace KingmakerCoop
                     return false;
             }
             return null;
+        }
+
+        // ---------------------------------------------------------------- walk-up fallback (review M9)
+
+        readonly Clickhost.ArrivalWatch _clickWatch = new Clickhost.ArrivalWatch();
+        float _clickWatchAt;
+        // Host: when its own arrival / a fallback request last used an object for a user (tag|user).
+        readonly Dictionary<string, double> _clickArrivalRanAt = new Dictionary<string, double>(StringComparer.Ordinal);
+        readonly Dictionary<string, double> _clickFallbackRanAt = new Dictionary<string, double>(StringComparer.Ordinal);
+        /// <summary>Joined copy: walk-up uses asked for after the host's arrival did not come; host: second uses skipped.</summary>
+        public int ClickhostFellBack, ClickhostDoubleSkipped;
+
+        static double ClickhostRanAt(Dictionary<string, double> map, string key) { double t; return map.TryGetValue(key, out t) ? t : -1000; }
+
+        /// <summary>
+        /// From OnInteract on the host, before anything else: its copy of a joined player's relayed walk-up order arrived.
+        /// Tells every copy (their watch ends) and notes it; false when a fallback request already used it (one use).
+        /// Null: not such an arrival.
+        /// </summary>
+        bool? ClickhostHostArrival(InteractionComponent c, UnitEntityData user)
+        {
+            if (Session == null || Session.Mode != SessionMode.Host || c == null || user == null || ApplyingRemote || !ClickhostInOrder(user)) return null;
+            if (!FeatureSwitches.On(FeatureSwitches.ClickHost) || Session.OwnerOf(user.UniqueId) == Session.LocalId) return null;
+            string tag = InteractionTag(c);
+            if (string.IsNullOrEmpty(tag)) return null;
+            string key = tag + "|" + HostId(user);
+            double now = Time.realtimeSinceStartup;
+            if (Clickhost.HostSkipsDouble(ClickhostRanAt(_clickFallbackRanAt, key), now))
+            {
+                ClickhostDoubleSkipped++;
+                Log("Co-op: '" + c.name + "' was already used for " + user.CharacterName + " by the joined copy's fallback request; the late arrival here does not use it again");
+                return false;
+            }
+            _clickArrivalRanAt[key] = now;
+            Session.SendGame("clickhost.arrived", new Dictionary<string, string> { { "tag", tag }, { "user", HostId(user) } });
+            return null;
+        }
+
+        /// <summary>Host, ApplyInteractRequest: true when a fallback request comes after the host's own arrival used the object (skip it).</summary>
+        bool ClickhostFallbackIsDouble(Dictionary<string, string> v, InteractionComponent c, UnitEntityData user)
+        {
+            if (Value(v, Clickhost.FallbackField) != "1") return false;
+            string key = Value(v, "tag") + "|" + Value(v, "user");
+            double now = Time.realtimeSinceStartup;
+            if (Clickhost.HostSkipsDouble(ClickhostRanAt(_clickArrivalRanAt, key), now))
+            {
+                ClickhostDoubleSkipped++;
+                Log("Co-op: fallback use of '" + c.name + "' for " + user.CharacterName + " not run: the host's own arrival used it already");
+                return true;
+            }
+            _clickFallbackRanAt[key] = now;
+            return false;
+        }
+
+        /// <summary>Joined copy, the host's arrival message: the watch for that object ends.</summary>
+        void ClickhostArrivedMessage(Dictionary<string, string> v)
+        {
+            if (Session == null || Session.Mode != SessionMode.Client) return;
+            _clickWatch.Arrived(Value(v, "tag"), Value(v, "user"));
+        }
+
+        /// <summary>Every frame (twice a second at most): walk-up uses whose host arrival did not come are asked for.</summary>
+        void ClickhostWatchTick()
+        {
+            if (Session == null || Session.Mode != SessionMode.Client)
+            {
+                _clickWatch.Clear();
+                if (Session == null || Session.Mode != SessionMode.Host) { _clickArrivalRanAt.Clear(); _clickFallbackRanAt.Clear(); }
+                return;
+            }
+            if (_clickWatch.Count == 0) return;
+            float now = Time.realtimeSinceStartup;
+            if (now - _clickWatchAt < 0.5f) return;
+            _clickWatchAt = now;
+            if (!InGame) return;
+            double wait = Session.LagAllowance(Clickhost.FallbackSeconds, 2, Clickhost.FallbackMaxSeconds);
+            foreach (Clickhost.ArrivalWatch.Item it in _clickWatch.Due(now, wait, tag =>
+            {
+                InteractionComponent found = FindTaggedInteraction(tag);
+                return found != null && found.MapObject != null && found.MapObject.Data != null ? ObjectState(found.MapObject.Data) : null;
+            }))
+            {
+                Clickhost.Route asked = it.Route == Clickhost.Route.HoldTriggers ? Clickhost.Route.HostTriggers : Clickhost.Route.Host;
+                SendRequest("local.interact", Clickhost.Key(it.Tag, asked), "'" + it.What + "'", 20, Clickhost.FallbackRequest(it.Tag, it.User, it.Route, it.Restricted));
+                ClickhostFellBack++;
+                Log("Co-op: the host's copy of the walk-up to '" + it.What + "' did not use it within " + wait.ToString("0") + " s (cut short there?); "
+                    + (it.Route == Clickhost.Route.HoldTriggers ? "its story triggers are" : "its use is") + " asked of the host now (tag " + it.Tag + ")");
+            }
         }
 
         /// <summary>Host: a whole use asked by "clickhost" has run (ApplyInteractRequest).</summary>
@@ -386,8 +481,8 @@ namespace KingmakerCoop
             {
                 string line = "ok: clickhost " + (FeatureSwitches.On(FeatureSwitches.ClickHost) ? "on" : "off")
                     + (session.Mode == SessionMode.Client
-                        ? "; sent whole=" + ClickhostSent + " loot triggers sent=" + ClickhostTriggersSent + " held here=" + ClickhostHeld + " refused (another player's character)=" + ClickhostRefused + " walk-up held=" + ClickhostArrivalHeld + " walk-up left to host=" + ClickhostArrivalLeft
-                        : "; host ran whole=" + ClickhostRan + " triggers=" + ClickhostTriggersRan + " refused triggers=" + ClickhostTriggersRefused + " still locked here=" + ClickhostTriggersLockedHere + " use requests=" + InteractRequests);
+                        ? "; sent whole=" + ClickhostSent + " loot triggers sent=" + ClickhostTriggersSent + " held here=" + ClickhostHeld + " refused (another player's character)=" + ClickhostRefused + " walk-up held=" + ClickhostArrivalHeld + " walk-up left to host=" + ClickhostArrivalLeft + " fell back=" + ClickhostFellBack
+                        : "; host ran whole=" + ClickhostRan + " triggers=" + ClickhostTriggersRan + " refused triggers=" + ClickhostTriggersRefused + " still locked here=" + ClickhostTriggersLockedHere + " use requests=" + InteractRequests + " second uses skipped=" + ClickhostDoubleSkipped);
                 if (w.Length > 1 && w[1] == "reset") { ClickhostSent = ClickhostTriggersSent = ClickhostHeld = ClickhostRefused = ClickhostArrivalHeld = ClickhostArrivalLeft = 0; ClickhostRan = ClickhostTriggersRan = ClickhostTriggersRefused = ClickhostTriggersLockedHere = 0; }
                 return line;
             }
@@ -462,6 +557,8 @@ namespace KingmakerCoop
             return "ok: " + unit.CharacterName + " clicked " + best.GetType().Name + " on '" + (best.MapObject != null ? best.MapObject.name : best.name) + "' "
                 + bestDistance.ToString("0.0", inv) + " m away (game said " + ok + ", " + where + ", state [" + before + "] -> [" + after + "], tag " + InteractionTag(best) + ")";
         }
+#else
+        void ClickhostWatchTick() { }
 #endif
     }
 }

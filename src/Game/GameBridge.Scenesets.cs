@@ -125,6 +125,26 @@ namespace KingmakerCoop
                 b.ScenesetsSay("Co-op: area scenes: " + scene + " is " + (result ? "loaded" : "left out") + " as on the host (this copy alone would have " + (own ? "loaded" : "left out") + " it)");
         }
 
+        /// <summary>
+        /// Prefix of Game.ReloadAreaMechanic(bool) and of the story action ReloadMechanic.RunAction (that the action calls
+        /// the Game method is a guess: no IL bodies read; both hooks are harmless together). Review H3: the settle clock
+        /// restarts, and a host list made before the host's own reload is marked stale (this copy keeps its own picks
+        /// until a newer one comes).
+        /// </summary>
+        public static void ScenesetsLocalReload()
+        {
+            GameBridge b = Main.Bridge;
+            if (b == null || b.Session == null || b.Session.Mode != SessionMode.Client || !ScenesetsOn) return;
+            float now = Time.realtimeSinceStartup;
+            b._scenesetsAreaSince = now;
+#if !COOP_STUBS
+            string area = null;
+            try { area = Game.Instance != null && Game.Instance.CurrentlyLoadedArea != null ? Game.Instance.CurrentlyLoadedArea.name : null; } catch (Exception) { }
+            if (b._scenesets.LocalReload(area, now))
+                b.ScenesetsSay("Co-op: area scenes: " + area + " reloads here before a new scene list from the host; this copy picks its own scenes until the host's new list comes (at most " + (int)Scenesets.StaleWaitSeconds + " s)");
+#endif
+        }
+
         void ScenesetsSay(string text) { _scenesetsLines++; if (_scenesetsLines <= 40) Log(text); }
 
         // ---------------------------------------------------------------- tick
@@ -157,6 +177,7 @@ namespace KingmakerCoop
             List<string> mine, notMine;
             string here = ScenesetsHere(out mine, out notMine);
             if (here != _scenesetsArea) { _scenesetsArea = here; _scenesetsAreaSince = now; }
+            if (_scenesets.Waiting(now)) return;   // review H3: this copy reloaded after the host's list was made; a newer one is awaited
             string differs = _scenesets.Differs(here, mine, _scenesetsLeftOut);
             if (differs == null) { if (_scenesetsAsk.Pending) _scenesetsAsk.Forget(); return; }   // mended meanwhile (the host's save came)
             if (now - _scenesetsAreaSince < ScenesetsSettleSeconds) return;
@@ -179,7 +200,7 @@ namespace KingmakerCoop
         {
             if (topic != "scenes.set") return false;   // Scenesets.Topic
             if (Session == null || Session.Mode != SessionMode.Client || fromPlayer != Session.HostId) return true;
-            if (!_scenesets.OnMessage(v)) { Once("scenesets-bad", "Co-op: the host's area scene list could not be read; this copy picks its own"); return true; }
+            if (!_scenesets.OnMessage(v, Time.realtimeSinceStartup)) { Once("scenesets-bad", "Co-op: the host's area scene list could not be read; this copy picks its own"); return true; }
             _scenesetsCommonCache = _scenesets.HostDlc;
             _scenesetsCommonAt = -100f;
             return true;

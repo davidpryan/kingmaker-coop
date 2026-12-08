@@ -4373,6 +4373,7 @@ namespace KingmakerCoop
             }
             else if (Session == null || Session.Mode != SessionMode.Host) { _campOpen = false; _wasRestMode = false; }   // not left over for the next hosting
             try { TriggerholdTick(); } catch (Exception ex) { Once("triggerhold-tick", "Co-op: holding area scripts failed: " + ex.Message); }   // random-encounter thread
+            try { ClickhostWatchTick(); } catch (Exception ex) { Once("clickhost-watch", "Co-op: watching walk-up uses left to the host failed: " + ex.Message); }   // review M9
             if (Session == null || Session.Mode != SessionMode.Client) HostCamping = false;
             if (_hostEndedAt.Count == 0 || Session == null || Session.Mode != SessionMode.Client) return;
             float now = Time.realtimeSinceStartup;
