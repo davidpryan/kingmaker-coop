@@ -39,7 +39,7 @@ static class LinklossTest
         public Rig()
         {
             HG.Digest["area"] = "Oleg";
-            H = new Session(HG) { ReadySaveMinutes = 0 };
+            H = new Session(HG) { ReadySaveMinutes = 0, MaxPlayers = 4 };   // three players and a newcomer; the cap of three is NplayerTest's
             H.StartHost(Hub, "Host", "hosting");
         }
         public P Join(string name, bool atMenu = false)

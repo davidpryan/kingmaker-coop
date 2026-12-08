@@ -1689,7 +1689,7 @@ static class JoinSaveTest
         public Rig(double readyMinutes)
         {
             HG.Digest["area"] = "Oleg";
-            H = new Session(HG) { ReadySaveMinutes = readyMinutes };
+            H = new Session(HG) { ReadySaveMinutes = readyMinutes, MaxPlayers = 8 };   // many newcomers one after another; the cap of three is NplayerTest's
             H.StartHost(Hub, "H", "hosting"); All.Add(H);
         }
         public Session Client(string name, bool atMenu)
@@ -3063,7 +3063,7 @@ static class SwitchesTest {
         File.WriteAllText(file, "glide=on\n");
         FeatureSwitches.Load(file);
         Check(FeatureSwitches.On("rng") && !FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default: on, except statehash (a diagnostic, off unless asked for)");
-        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "statehash" }), "statehash (run C) and loadprobe (run D, a measurement mode) are the opt-ins that are off by default");
+        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "seats", "statehash" }), "statehash (run C), loadprobe (run D, a measurement mode) and seats (docs/design/N-PLAYER.md P0, until its rejoin paths are checked) are the opt-ins that are off by default");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 

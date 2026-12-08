@@ -12,7 +12,7 @@ namespace KingmakerCoop
     /// every result it sends ("seq", only for duplicates, gaps and the log, never for pairing) and stamps it with its
     /// epoch, which it raises on its own load and on each save it sends for loading; with the epoch it sends its
     /// occurrence table, which a joined copy that loads that save takes over.
-    /// Step 1 of the design: the store, the wire format and the counters. Nothing in the mod uses it yet.
+    /// Step 1 of the design: the store, the wire format and the counters. (Used since by the session and several features: Session.cs, Attackroll, Scriptroll, Zonesync, ...)
     /// </summary>
     public static class Decisions
     {
