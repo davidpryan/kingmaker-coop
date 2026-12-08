@@ -32,6 +32,7 @@ namespace KingmakerCoop
             m["corr.hp"] = _mHp + _snapHp;
             m["corr.killed"] = _mKilled + _snapDeaths;
             m["corr.revived"] = _mRevived + _snapRevives;
+            m["onesided.takenout"] = OnesidedTakenOut;   // #744
             m["corr.buffs"] = _mBuffAdds + _buffAdds + _mBuffRemoves + _buffRemoves;
             m["corr.sides"] = _mSides + _sideChanges;
             m["corr.combat"] = _mCombatIn + _combatJoins + _mCombatOut + _combatLeaves;
