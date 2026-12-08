@@ -3278,6 +3278,25 @@ namespace KingmakerCoop
         /// <summary>Client: host's saves whose load waited for this copy's own save (tests, the log).</summary>
         public int LoadsWaitedForOwnSave { get; private set; }
 
+        /// <summary>Test bot ("menu-hold on|off", src/Botswitches.cs), joined copy: the host's saves are not loaded while
+        /// on (the newest one waits, no Ready is sent), so a copy sent to the main menu stays there and looks like a long
+        /// loader to the host (the load pause cap, C5/C6). Off loads the save that waited, if any.</summary>
+        public bool BotHoldLoad
+        {
+            get { return _botHoldLoad; }
+            set
+            {
+                _botHoldLoad = value;
+                if (value || _botHeldTarget == null) return;
+                string target = _botHeldTarget; _botHeldTarget = null;
+                if (Mode == SessionMode.Client && _welcomed) { _game.Log("Co-op: menu-hold off; loading the host's save that waited"); LoadHostSaveNow(target, false); }
+            }
+        }
+        bool _botHoldLoad;
+        string _botHeldTarget;
+        /// <summary>Client: a host's save that waits for "menu-hold off" (null: none).</summary>
+        public string BotHeldSave { get { return _botHeldTarget; } }
+
         void LoadWaitTick()
         {
             if (_loadWaitTarget == null) return;
@@ -3298,6 +3317,12 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (Mut.On("load_no_wait_own_save")) ownSave = false;   // twin: the host's save is handed to a copy that is still saving
 #endif
+            if (_botHoldLoad && _incomingAuto && AutoLoadSaves)
+            {
+                _botHeldTarget = target;
+                _game.Log("Co-op: the host's save waits: menu-hold is on (test bot)");
+                return;
+            }
             if (ownSave)
             {
                 _loadWaitTarget = target; _loadWaitUntil = _now + LoadWaitForOwnSaveSeconds; LoadsWaitedForOwnSave++;
@@ -12595,11 +12620,15 @@ namespace KingmakerCoop
         /// <summary>The file's text: a comment, then every switch, one per line.</summary>
         public static string Format()
         {
-            var t = new System.Text.StringBuilder();
+            var t = new System.Text.StringBuilder(Savecompat.Header(Savecompat.ModVersion));
             t.Append("# Kingmaker Co-op feature switches (on/off), this computer only. Written by the mod on every change.\n");
             t.Append("# Off falls back to what the mod did before that part existed. Delete this file to have the defaults (all on).\n");
-            foreach (FeatureInfo f in _all) t.Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(")\n");
-            foreach (FeatureInfo f in _optIn) t.Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(", opt-in)\n");   // 2026-12-07: off is written too (a missing line now means the default, on)
+            // thread "savecompat" (schema 1): only a switch the player set away from its default is a "name=value" line and
+            // is read back; one at its default is a "#~ name=value" line that is shown, not read, so a later version's
+            // new default reaches it. Remove the "#~ " to pin a value.
+            t.Append("# Lines \"#~ name=...\" are at their default and follow the mod's defaults across updates; plain lines are your choices.\n");
+            foreach (FeatureInfo f in _all) t.Append(f.On == f.Default ? Savecompat.DefaultLineStart : "").Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(")\n");
+            foreach (FeatureInfo f in _optIn) t.Append(f.On == f.Default ? Savecompat.DefaultLineStart : "").Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(", opt-in)\n");   // 2026-12-07: off is written too (a missing line now means the default, on)
             return t.ToString();
         }
 
@@ -12628,12 +12657,30 @@ namespace KingmakerCoop
             foreach (FeatureInfo f in _optIn) f.On = f.Default;
             if (string.IsNullOrEmpty(path) || !SafeFile.Exists(path)) return "Co-op: feature switches: all on (no " + (string.IsNullOrEmpty(path) ? "switches.txt" : Path.GetFileName(path)) + " yet)";
             List<string> problems;
-            try { problems = Parse(SafeFile.Read(path) ?? ""); }   // #395: the backup when a swap stopped half-way
+            string migrated = "";
+            try
+            {
+                string text = SafeFile.Read(path) ?? "";   // #395: the backup when a swap stopped half-way
+                int schema = Savecompat.SchemaOf(text);
+                if (schema < Savecompat.Schema)
+                {
+                    // thread "savecompat": a file of an older mod version keeps the player's choices and drops the old defaults
+                    List<string> notes;
+                    text = Savecompat.MigrateSwitches(text, Savecompat.ModVersion, out notes);
+                    migrated = " (" + string.Join("; ", notes.ToArray()) + ")";
+                }
+                problems = Parse(text);
+                if (schema < Savecompat.Schema)
+                {
+                    try { SafeFile.Write(path, Format()); }   // the old file stays as switches.txt.bak
+                    catch (Exception ex) { migrated += " (could not write the new file: " + ex.Message + ")"; }
+                }
+            }
             catch (Exception ex) { FileProblem = "could not read " + path + ": " + ex.Message; return "Co-op: feature switches: all on (" + FileProblem + ")"; }
             FileProblem = problems.Count > 0 ? string.Join("; ", problems.ToArray()) : "";
             return "Co-op: feature switches read from " + Path.GetFileName(path) + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray()))
                 + (OptInOnNames().Count > 0 ? "; diagnostics on: " + string.Join(", ", OptInOnNames().ToArray()) : "")
-                + (problems.Count > 0 ? " (ignored: " + FileProblem + ")" : "");
+                + (problems.Count > 0 ? " (ignored: " + FileProblem + ")" : "") + migrated;
         }
 
         public static List<string> OffNames() { return _all.Where(f => !f.On || f.Blocked != null).Select(f => f.Name).ToList(); }

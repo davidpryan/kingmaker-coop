@@ -15,6 +15,9 @@
 #   every announced attacker is here under the host's id (0 missing; "under an own id" is tolerated). The camp's
 #   roll can also be taken by a camping encounter of the story (CampingState.ExtraEncounters) or stopped by a guard's
 #   Perception: then the attack-check steps fail and the log line "Try roll camping RE" on the host tells why.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H camp-area ambush
 retry 120 C expect-with-host
 expect-instep 120
@@ -39,3 +42,5 @@ retry 120 C expect-with-host
 expect-instep 120
 H camp-stats
 always H assign {mine} {mine.owner}
+always H backup-load mapreturn
+always wait 45

@@ -19,3 +19,33 @@
   separate check, not part of `tests`; add it to the required checks to block such PRs. `WINDOW` and `MIN` tune it.
   Skipped when the branch is not behind main. A file replaced on purpose is excused by a line `stale-base: intended <path>`
   in the PR body (one line per file); edit the body and re-run the check.
+
+## Red main
+
+Main went red twice on 2026-12-08 when two pull requests that each passed were merged one after the other (#803 + #806
+left `loot.closed` undeclared; #813 + #784 then declared it twice). Nobody saw it for hours, because every merge
+cancelled the run of the merge before it, so no run on main finished between 12:29 and 20:30.
+
+- **Main runs are not cancelled any more.** `concurrency` cancels only a pull request's older run. On main a started run
+  finishes and the newest push waits as the one pending run, so every finished run says whether main was green.
+- **main-watch** (`.github/workflows/main-watch.yml`, `tools/main-watch.sh`): after each finished `tests` run on a push
+  to main, a red result opens an issue labelled `main-red` (or comments on the open one) with the commit, the commits
+  since the last green main (the suspects) and the FAIL lines of each failed shard; the next green run closes it.
+  Only the newest finished run acts. `DRY_RUN=1` prints what it would write.
+- **Fixing it:** branch from main, `tools/test-quiet.sh <FailingSuite>`, a PR that only fixes main, merged as soon as
+  it passes (with `tools/merge-pr.sh <n>`). While a `main-red` issue is open, merge only that fix if you can wait.
+- Find it: `gh api "repos/davidpryan/kingmaker-coop/issues?state=open&labels=main-red" --jq '.[].html_url'`.
+
+## Merging
+
+Merge with `tools/merge-pr.sh <number>` instead of the merge API by hand. A PR's CI tested it against main as it was
+when it was pushed; main may have gained twenty merges since. The script checks that `tests` passed on the PR's head,
+merges the PR into current main in a throwaway worktree, runs there the cross-file suites (Wiring, Testfiles,
+Topicdrift, Hookcheck, Botswitches, Protocol: the declarations and registries that crossing PRs break) and the suites
+of every file the PR or main changed since they split, then squash-merges with `sha=` the head it tested. If main moved
+during the check (about 30 s) it checks again; the third check merges anyway. Both of 2026-12-08's breaks fail
+TopicdriftTest, which this catches. `--dry-run` stops before merging, `--no-ci` skips the CI verdict (for a fix to
+a red main whose CI is still queued).
+
+Runner capacity is the other limit: each PR run takes 8 hosted jobs, and with twenty PRs open the queue is long; a
+push to a PR cancels its older run, so push once when ready rather than in small steps.

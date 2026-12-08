@@ -22,6 +22,9 @@
 #   the opened road and the world map as its place; restore the test copies' save to undo. On a world-map save that
 #   already has a road it changes nothing.
 #   A journey to the opened location may be shorter than the steps below; then name a farther one: "H map-road <name>".
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H map-ready road
 retry 120 C expect-with-host
 expect-instep 120
@@ -39,3 +42,5 @@ H map-state
 retry 180 H map-state arrived
 retry 20 C map-note expect host travelling no
 expect-instep 120
+always H backup-load mapreturn
+always wait 45

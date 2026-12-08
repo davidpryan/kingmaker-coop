@@ -71,6 +71,7 @@ static class NedgeTest
         Run("C4 newcomer and a loader", NewcomerNotHeldByOtherLoader);
         Run("C3 travel and a loader", TravelWhileOneLoads);
         Run("F7 travel lines per player", TravelLinesReachLateJoiner);
+        Run("C6 bot menu-hold", MenuHoldKeepsCopyOut);
         Run("A7 same item", TwoTakeTheLastItem);
         Run("E2 two buyers", TwoBuyersAtOnce);
         Run("B1 resync while saving", ResyncWhileJoinSaveIsWritten);
@@ -324,6 +325,31 @@ static class NedgeTest
             Check(dg.Follows == 1 && d.G.AreaId == "Camp", "F7: Dee, who joined after the follow point went out, follows too (follows " + dg.Follows + ", area " + d.G.AreaId + ", host line '" + r.H.TravelNotice + "')");
             Check(ag.Follows == 1 && bg.Follows == 1, "F7: Ann and Bo are not asked to follow a second time");
             r.HG.CanSave = true;
+        }
+        finally { r.Stop(); }
+    }
+
+    // The bot's "menu-hold" (for the game check of C5/C6 on a table of 4): Dee's copy holds the host's save instead of
+    // loading it, so it stays out like a long loader, the host's load pause ends at 240 s while Ann and Bo are in the
+    // game, and "menu-hold off" loads the save that waited.
+    static void MenuHoldKeepsCopyOut()
+    {
+        var r = new Rig("hold");
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo"), d = r.Join("Dee");
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(25);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(r.HG.SaveFolder, "First.zks"), new byte[] { 1, 2, 3, 4 });
+            Check(BotSwitches.Action(new[] { "menu-hold", "on" }, d.S).StartsWith("ok") && d.S.BotHoldLoad, "hold: menu-hold on");
+            int dl = d.G.Loads;
+            d.G.InGame = false;   // "to-menu"
+            r.H.SendLatestSave();
+            r.Until(() => d.S.BotHeldSave != null, 15);
+            Check(d.S.BotHeldSave != null && d.G.Loads == dl, "hold: the host's save waits on Dee's copy instead of loading (loads " + (d.G.Loads - dl) + ")");
+            r.Step(250);
+            Check(!r.HG.Paused && r.H.LoadPauseNotice.Contains("after 240 s"), "hold: with Ann and Bo in the game the host plays on after 240 s (" + r.H.LoadPauseNotice + ")");
+            string off = BotSwitches.Action(new[] { "menu-hold", "off" }, d.S);
+            Check(off.Contains("waited") && d.G.Loads == dl + 1 && d.S.BotHeldSave == null, "hold: menu-hold off loads the save that waited (" + off + ")");
         }
         finally { r.Stop(); }
     }

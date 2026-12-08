@@ -18,6 +18,11 @@ namespace KingmakerCoop
     ///   standin-line &lt;text...&gt;   ok when the newest stand-in line contains the text (lower case compared)
     ///   activity &lt;code&gt;|off       this copy reports that activity code (levelup, vendor, ...) instead of its real one
     ///                             until "activity off" (holds an exit the way an open level-up window does)
+    ///   menu-hold on|off          joined copy: the host's saves are not loaded while on (the newest waits, no Ready
+    ///                             is sent), so after "to-menu" the copy stays at the main menu like a long loader;
+    ///                             off loads the save that waited
+    ///   load-pause [text...]      host: the load-pause line, whether the game is paused and how many load pauses were
+    ///                             taken; with text: ok when the line contains it (lower case compared)
     ///   notices [n] [text...]     the notice list of the mod window (leave, pause, travel, switches; newest first);
     ///                             with n: ok when at least n recent lines contain the text (lower case compared)
     /// "owner-is &lt;unit&gt; H|C" (host) is in TestBot.HostAction, which knows the party's names.
@@ -104,6 +109,20 @@ namespace KingmakerCoop
                     return "ok: " + (code == "" ? "this copy reports its real activity again" : "this copy reports '" + code + "' until 'activity off'")
                         + (FeatureSwitches.On(FeatureSwitches.HostWindows) ? "" : " (switch hostwindows is off: nothing is reported)");
                 }
+                case "load-pause":
+                {
+                    string line = session.LoadPauseNotice ?? "";
+                    string state = "'" + line + "', " + (session.LoadPauseActive ? "load pause active" : "no load pause") + ", pauses taken " + session.LoadPausesTaken;
+                    if (w.Length == 1) return "ok: " + state;
+                    string want = string.Join(" ", w, 1, w.Length - 1).ToLowerInvariant();
+                    return (line.ToLowerInvariant().Contains(want) ? "ok: " : "fail: wanted '" + want + "' in the line; ") + state;
+                }
+                case "menu-hold":
+                    if (w.Length != 2 || (w[1] != "on" && w[1] != "off")) return "fail: menu-hold on|off";
+                    if (session.Mode != SessionMode.Client) return "skip: menu-hold is for a joined copy";
+                    bool held = session.BotHeldSave != null;
+                    session.BotHoldLoad = w[1] == "on";
+                    return "ok: " + (session.BotHoldLoad ? "the host's saves wait here until 'menu-hold off'" : held ? "loading the host's save that waited" : "the host's saves load as usual (none waited)");
                 case "notices":
                 {
                     var lines = session.Notices.Recent(session.Now);

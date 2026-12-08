@@ -4,6 +4,8 @@ For the people who play the first real session with four players: one host and t
 own computer. It builds on `FIRST-SESSION.md` (the two-player evening) and `PLAYING.md` (the full guide). Read this
 once before the evening, and keep it open during the session.
 
+**Short version:** `docs/QUICKSTART.md`.
+
 **Status, read first.** Updated 2026-12-08 from `main` at `aa68802`.
 
 - Four players are designed (`docs/design/N-PLAYER.md`) and partly built. The fake-game suite runs a host and three
@@ -49,6 +51,19 @@ Plan three hours, with voice chat open between all four. Treat the first half ho
 
 After a Steam update of the game, or "Verify integrity of game files", run the installer again. The game starts without
 mods until you do.
+
+**Updating the mod in the middle of a campaign** (a bug was found and fixed between two evenings). Saves made with an
+older version of the mod load in a newer one: the save file is the game's own, and the mod writes nothing into it.
+1. The host saves (a manual save is never removed by the mod), and everyone quits the game.
+2. Everyone installs the same new release (section 1, step 0 onwards). The installer replaces only the mod's dll and
+   `Info.json`: switches, who controls whom and the list of the mod's own saves stay. The old dll is kept beside it as
+   `KingmakerCoop.dll.previous`.
+3. The host loads the save and hosts; the others join as usual and get the host's save. Their own copies' state does not
+   matter, so a save made while someone was out of step is fine as long as the host's game was right.
+Everyone must run the same build to play together (the join check names who must update). Switches you set yourself
+stay as you set them; the ones you never touched follow the new version's defaults (from 0.9.6 on; a 0.9.5
+`switches.txt` is moved over on the first start and kept as `switches.txt.bak`). The host's log says which version made
+the loaded save ("Co-op: loaded save ...").
 
 ## 2. Host and join (one player at a time)
 

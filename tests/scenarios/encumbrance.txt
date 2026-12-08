@@ -10,6 +10,9 @@
 #   559b0b6f194656c428c403a000ceee78, plain mundane full plate). Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game.
 #   Its weight in the game (GUESSED: about 50 lb each) is not read; if the load word does not change, pick another armor.
 # Passing: every step PASS; "expect-same load" PASSES before and after the give; the host's load rises; "expect-same weary" after the camp.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H camp-area
 retry 120 C expect-with-host
 expect-instep 120
@@ -33,3 +36,5 @@ H rest-state
 C rest-state
 expect-same load
 expect-same weary
+always H backup-load mapreturn
+always wait 45

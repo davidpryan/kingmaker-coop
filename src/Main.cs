@@ -893,6 +893,7 @@ namespace KingmakerCoop
         static bool Load(UnityModManager.ModEntry modEntry)
         {
             _mod = modEntry;
+            Savecompat.ModVersion = modEntry.Info != null ? modEntry.Info.Version ?? "" : "";   // thread "savecompat": written in the header of the mod's files
             LogScrub.SetHome(Environment.GetEnvironmentVariable("HOME"));   // #79: before the first line is logged
             LogScrub.SetHome(Environment.GetEnvironmentVariable("USERPROFILE"));
             try { LogScrub.SetMachine(Environment.MachineName); } catch (Exception) { }   // weak-spot sweep item 11
