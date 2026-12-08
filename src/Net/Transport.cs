@@ -41,6 +41,13 @@ namespace KingmakerCoop.Net
         void Disconnect(int connId);
     }
 
+    /// <summary>Optional, next to ITransport (audit P2): a transport that holds priority sends until its next Poll can
+    /// hand them over now instead (called at the end of the frame).</summary>
+    public interface IFlushSends
+    {
+        void FlushPriority();
+    }
+
     /// <summary>
     /// Optional, next to ITransport: a second, low-priority lane for big payloads (saves, pictures, state dumps).
     /// Messages sent with ITransport.Send (the priority lane) always go out before waiting bulk data, and bulk data

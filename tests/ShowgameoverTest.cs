@@ -20,6 +20,14 @@ static class ShowgameoverTest {
             Check(Showgameover.ReasonToShow(true, true, Activity.GameOverKingdom, false, false) == "KingdomIsDestroyed", "kingdom fallen");
             Check(Showgameover.ReasonToShow(true, true, Activity.GameOverQuest, false, false) == "QuestFailed", "quest failed");
             Check(Showgameover.ReasonToShow(true, true, Activity.GameOverOther, false, false) == null, "the other end screen is not copied");
+            // chapter 7 thread: the Epilogues conversation ends with GameOver(Won) on the host; a joined copy whose own
+            // conversation ended first had that action refused (hostgameover), so it must copy the host's end screen
+            Check(Showgameover.ReasonToShow(true, true, Activity.FromGameOverReason("Won"), false, false) == "Won", "the epilogue's end (Won) on the host: every joined copy ends with Won");
+            Check(Showgameover.ReasonToShow(true, true, Activity.GameOverWon, true, false) == null && Showgameover.ReasonToShow(true, true, Activity.GameOverWon, false, true) == null,
+                "Won: not again when this copy already shows an end screen or did for this one");
+            Check(!Showgameover.AskHostSave(true, true, Activity.GameOverWon, 999), "Won: a copy on its end screen asks for no save while the host is on its end screen");
+            Check(Questclock.GameOverActionRefusal(true, true, Activity.GameOverWon) == null, "Won: a joined copy's own GameOver(Won) runs once the host is on its end screen");
+            Check(Showgameover.Line("Won", "on the game's end screen").Contains("finished") && !Showgameover.Line("Won", "").Contains("load a save"), "Won: the line says the story is finished, not to wait for a save");
             Check(Showgameover.ReasonToShow(true, false, Activity.GameOver, false, false) == null, "switch off: plays on as before");
             Check(Showgameover.ReasonToShow(false, true, Activity.GameOver, false, false) == null, "host or unwelcomed copy: never");
             foreach (string c in new[] { "", Activity.Esc, Activity.Kingdom, Activity.Away, Activity.Window })
