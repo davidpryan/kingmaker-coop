@@ -2821,6 +2821,8 @@ namespace KingmakerCoop
             }
             regions.Sort(StringComparer.Ordinal);
             parts.Add("regions=" + regions.Count + ":" + Fingerprint(regions));
+            List<string> deep = KingdomDeepPrint(k);   // switch kingdomdeep (GameBridge.Kingdomdeep.cs): kbuffs, kdecks, ktimeline (copied in place), deep (the host's save)
+            if (deep != null) parts.AddRange(deep);
             return AuditKingdomText(parts);   // readable, so a difference says which part
         }
 #endif

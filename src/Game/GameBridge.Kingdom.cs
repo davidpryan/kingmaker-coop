@@ -74,6 +74,7 @@ namespace KingmakerCoop
             if (k.Stats != null)
                 foreach (KingdomStats.Stat s in k.Stats)
                     if (s != null) d["k.stat." + ((int)s.Type).ToString(inv)] = s.Value.ToString(inv) + "|" + s.Rank.ToString(inv);
+            KingdomDeepDetail(k, d);   // switch kingdomdeep: buffs, decks, timeline history for the in-place copy
             List<string> fin = KingdomFinishedIds(k);
             if (fin.Count <= KingdomMaxFinishedSent)
             {
@@ -149,6 +150,10 @@ namespace KingmakerCoop
 
             // apply: values only, no action, no event start or resolution
             var said = new List<string>();
+            // switch kingdomdeep: buffs that ran out, the decks and the timeline history first (a buff's removal undoes
+            // its stat changes; the host's stats are copied below); it checks everything before it changes anything
+            string deepWhy = KingdomDeepCopy(k, v, KingdomPatch.Differing(hostPrint, here), day.Value, said);
+            if (deepWhy != null) return KingdomRefuse(deepWhy);
             if (k.CurrentTurn != turn.Value) { said.Add("turn " + k.CurrentTurn + "->" + turn.Value); k.CurrentTurn = turn.Value; }
             if (k.BuildPoints != bp.Value) { said.Add("build points " + k.BuildPoints + "->" + bp.Value); k.BuildPoints = bp.Value; }
             if ((int)k.Unrest != unrest.Value) { said.Add("unrest " + k.Unrest + "->" + (KingdomStatusType)unrest.Value); KingdomUnrestSetter.Invoke(k, new object[] { (KingdomStatusType)unrest.Value }); }
@@ -200,7 +205,7 @@ namespace KingmakerCoop
         {
             if (w[0] == "kingdom-print") return "ok: print " + KingdomPrint();
             if (w[0] == "kingdom-patch")
-                return "ok: kingdom corrected in place " + KingdomPatches + " time(s), refused " + KingdomPatchRefusals + (_kingdomLastPatch != "" ? "; last: " + _kingdomLastPatch : "");
+                return "ok: kingdom corrected in place " + KingdomPatches + " time(s), refused " + KingdomPatchRefusals + " (each refusal asks for the host's save) deepcopies " + KingdomDeepCopies + (_kingdomLastPatch != "" ? "; last: " + _kingdomLastPatch : "");
             if (w[0] == "kingdom-bp")
             {
                 if (Session == null || Session.Mode != SessionMode.Host) return "fail: kingdom-bp is for the host";

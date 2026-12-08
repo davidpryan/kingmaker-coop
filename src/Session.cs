@@ -157,7 +157,7 @@ namespace KingmakerCoop
             if (string.IsNullOrEmpty(hostPrint) || string.IsNullOrEmpty(herePrint)) return "no kingdom fingerprint";
             if (hostPrint == "none" || herePrint == "none") return hostPrint == herePrint ? null : "the kingdom exists on only one copy";
             List<string> differ = Differing(hostPrint, herePrint);
-            var unsafeParts = differ.Where(p => Array.IndexOf(PlainParts, p) < 0 && p != FinishedPart).ToList();
+            var unsafeParts = differ.Where(p => Array.IndexOf(PlainParts, p) < 0 && p != FinishedPart && !Kingdomdeep.IsCopiedPrintPart(p)).ToList();   // kbuffs/kdecks/ktimeline: copied by the game part, which refuses what it cannot copy
             if (unsafeParts.Count > 0) return "differs in " + string.Join(", ", unsafeParts.ToArray()) + " (only the host's save carries those)";
             if (differ.Contains(FinishedPart))
             {
@@ -11193,6 +11193,8 @@ namespace KingmakerCoop
         public const string ZoneCheck = "zonecheck";
         /// <summary>Blueprint scan S5 (src/Dialoghist.cs): the dialog history (cues seen, answers chosen) in the state check, report only.</summary>
         public const string DialogHist = "dialoghist";
+        /// <summary>Thread "kingdom across copies" (src/Kingdomdeep.cs): kingdom buffs, decks, histories, artisans in story.kingdom; a difference loads the host's save.</summary>
+        public const string KingdomDeep = "kingdomdeep";
         /// <summary>Game data scan row 4 (src/Poolsync.cs): units made for the host join the host's summon pools.</summary>
         public const string PoolSync = "poolsync";
         /// <summary>#433 step 4: skill checks in conversations go on the host decision channel, paired by conversation, cue and stat. Opt-in at first.</summary>
@@ -11420,6 +11422,7 @@ namespace KingmakerCoop
             O(PartySel, "Story party screens: the host picks", "both", "when the story opens the party screen (ShowPartySelection: the gate outside after the teleport, the well), it opens on the host only; your copy shows a line instead and, when the host confirms, puts the host's party on your copy and brings its members into play beside your main character, as the screen's own confirm does (with \"Party screen asks the host\" on; without it the state check brings the host's party); safe with it off on one copy: that copy opens the screen as before and its pick is only a suggestion to the host; off: the story's party screen opens on every copy; never run in the game yet"),
             O(RejoinHold, "Hold and rejoin after a short drop", "both", "a joined copy whose connection is lost (not a goodbye) pauses as soon as it can, holds its orders and conversation answers and reconnects at once, for up to 20 s: back within that, it follows the host's state again with no loading screen (same area) and nothing played alone; the host pauses a fight for up to 20 s for a player who dropped and unpauses when they are back (an unpause by anyone wins); off: the joined copy plays on alone at once and reconnects every 10 s, and the host's fight runs on; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
+            O(KingdomDeep, "Whole kingdom in the story check", "both", "the kingdom's fingerprint also covers what a kingdom day changes on the host besides the numbers: kingdom buffs that ran out, the event decks, the event and timeline histories (story conditions read them), artisans, the kingdom's alignment, the advisors on offer and free buildings; a difference there brings the host's save instead of an in-place copy of the numbers that left the rest behind; switch it the same on every copy; off: only the numbers, events, regions and advisors are compared, as before; never run in the game yet").MustMatch(),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         /// <summary>Switch names given twice in the lists above (a merge that doubled an entry): the first entry is kept and
