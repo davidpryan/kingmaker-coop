@@ -12,3 +12,7 @@ tools/replay/replay.exe
 t.txt
 t2.txt
 *.stub.dll
+# Generated maps: made by tools/gen-docs.py, not committed (parallel PRs conflicted in them)
+docs/generated/
+# Hook inventory table: machine file made by tools/regen.sh / build-mcs.sh with the game dlls; not committed (PRs conflicted in it)
+tools/hook-inventory/inventory.txt

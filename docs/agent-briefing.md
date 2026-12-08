@@ -64,9 +64,9 @@ Issue sections: Summary / Evidence / Impact / Proposed change / How to verify / 
 - Before opening a pull request: merge current main into the branch (no force-push), run both builds (the build
   script also regenerates the hook list and inventory and runs the coretypes check) and the full suite once with
   your own `COOP_TEST_PORT_OFFSET` (`COOP_TEST_PORT_OFFSET=<offset> tools/test-quiet.sh`). Iterate with
-  single suites (`tools/test-quiet.sh <Suite> ...`). Run `python3 tools/gen-docs.py` and commit `docs/generated/`. Never `git add -A`: test outputs must not be committed.
+  single suites (`tools/test-quiet.sh <Suite> ...`). Add a progress entry as a new file in `docs/progress/`; never edit PROGRESS.md/HANDOFF.md in the PR; `docs/generated/` is not committed (`python3 tools/gen-docs.py` makes it). Never `git add -A`: test outputs must not be committed.
 - When resolving a conflict keep both sides' logic, and check that merged tables, methods and test classes are
-  still closed exactly once. Never hand-merge `hooks/hooks-*.txt` or `tools/hook-inventory/inventory.txt`: take
+  still closed exactly once. Never hand-merge `hooks/hooks-*.txt` (`tools/hook-inventory/inventory.txt` is gitignored): take
   either side and run `tools/regen.sh "<Managed>"` (the build does it too). A key or switch given twice by a merge
   shows as a named test failure (HookOwners, FeatureSwitches), not as a crash: remove one of the two.
 - Do not bump versions, do not edit `PROGRESS.md` or `NOTES.md`, do not merge to main: the coordinator does.

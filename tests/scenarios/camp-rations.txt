@@ -1,0 +1,34 @@
+# Scenario: camp-rations - risk list section 3: with no rations in the party inventory the camp has nothing to eat; with some, the
+#   camp spends them. Rations are items, so the host's count and the joined copy's count (the belongings copy) must agree before
+#   the camp, after it, and after the host gives itself more.
+# features: campnote
+# Shortcuts: see camp-meal ("give ration <n>" gives n of the first item whose blueprint name has "ration").
+# Needs: the early save is enough (both copies joined).
+# Not part of "all": the camp window opens and the night passes on the host.
+# Never run in the game (written 2026-12-07). It does not take rations away (no bot action for that yet): it compares the count
+#   before the camp, after the camp and after "give ration 4"; the count after the camp must be at most the count before.
+# Passing: every step PASS; "expect-same rations" PASSES at all three points; the host's rations fall in the camp and rise by 4 after the give.
+retry 300 H camp-area
+retry 120 C expect-with-host
+expect-instep 120
+H give ration 8
+expect-instep 60
+H rest-state
+C rest-state
+expect-same rations
+H camp-start
+retry 60 H camp-go 8
+wait 3
+retry 300 H camp-jobs over
+always H camp-end
+retry 120 C camp-note expect host camping no
+expect-instep 120
+H rest-state
+C rest-state
+expect-same rations
+H give ration 4
+expect-instep 60
+H rest-state
+C rest-state
+expect-same rations
+expect-same load
