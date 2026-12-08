@@ -1,0 +1,50 @@
+# Scenario: area-moving-target (switch "areafollow") - Stinking Cloud cast at the ground under an enemy that is running
+#   at the party: the joined copy's cloud must pair with the host's and hold the same units inside.
+#   Found in the PC's mod-lag soak (2026-12-08, soak-fight on PR 709 c9e1908): after each fight the host's cloud had
+#   "in6" and the joined copy's "in0" (once the joined copy made no cloud at all), and "expect-same with-buff" failed
+#   6 against 0. Cause not pinned yet: the joined copy now logs why a paired area holds other units than the host's
+#   ("Co-op: area effect ... has N inside here, the host M ... for 3 s ... missing inside here: <unit> eligible= sr= <m>");
+#   an area on the ground off by up to 15 m now also pairs and is moved onto the host's point (src/Arealist.cs).
+# features: areafollow, areahost, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode, out of combat (the early save or the soak's
+#   "Coop soak" save at Oleg's). Two copies; a third or fourth copy runs the C* lines too. StinkingCloud
+#   68a9e6d7256f1354289a39003a46d826 (read from the game's data, bp-dump 2026-12-07) is given to one of the host's
+#   characters on every copy and taken away at the end; six of the game's test enemies are spawned 12 m away so they
+#   run at the party while the cloud is cast; "protect all" keeps the party alive.
+# Passing: every step PASS. "C* area-list expect-host" fails unless the joined copy's cloud is paired with the host's
+#   and holds the host's units (of those it knows); "expect-same with-buff 1" compares the cloud's buff on the
+#   enemies. "C* area-notes" shows "moved N" (N >= 1 when the clouds landed apart; 0 is fine when they did not) and
+#   "strays ended 0". "C* attack-state" shows the attackwait delay counter (mean/longest delay per swing).
+#   Not yet run in the game.
+H pick fire any owned H
+H protect all
+H ability-add {fire} 68a9e6d7256f1354289a39003a46d826
+C* ability-add {fire} 68a9e6d7256f1354289a39003a46d826
+H crowd-mark
+C* crowd-mark
+H unpause
+wait 2
+H crowd-spawn 6 cluster near {fire} dist 12 gap 1.5
+wait 1
+H unpause
+retry 30 C* crowd-count at-least 6
+retry 10 H crowd-count at-least 6
+H ability-use {fire} 68a9e6d7256f1354289a39003a46d826 at enemy
+wait 8
+H area-list
+retry 20 C* area-list expect-host
+H area-notes
+C* area-notes
+H crowd-count from 68a9e6d7256f1354289a39003a46d826
+C* crowd-count from 68a9e6d7256f1354289a39003a46d826
+expect-same with-buff 1
+C* attack-state
+expect-instep 45
+always H ability-add {fire} 68a9e6d7256f1354289a39003a46d826 off
+always C* ability-add {fire} 68a9e6d7256f1354289a39003a46d826 off
+always H area-end-all
+always C* area-end-all
+always H clear-enemies 60
+always wait 4
+always H protect all off
+always H cleanup
