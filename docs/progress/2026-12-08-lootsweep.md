@@ -11,3 +11,7 @@
   doc.
 - Not run in the game. In-game check: scenario `lootwin` or `field-lootwin`, with a joined copy that loads while the
   host removes a bag.
+- Single-joiner sweep (every host-side send gate, relay and per-player field outside the bot). No real 3-4 player bug
+  was found. Two slow paths were fixed: party xp lines and item states are now sent in full as soon as a player
+  arrives (`Session.Arrivals`), not at the next periodic resend. Worth a second look later: `GameBridge.Campnote.cs`
+  (`_campOpen` across a join mid-camp), `Zonesync`, `Newgame` (`_ngSaveAsked`), `Clickhost`.
