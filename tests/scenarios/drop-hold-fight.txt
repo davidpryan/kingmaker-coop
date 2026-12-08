@@ -1,0 +1,51 @@
+# Scenario: drop-hold-fight - player 2's connection closes in the middle of a fight, without a goodbye, as a network
+#   blip would. With "rejoinhold" the client pauses and holds its orders, reconnects within a second or two and picks
+#   up from the host's state with no loading screen; the host pauses the fight until player 2 is back.
+# features: rejoinhold, refusals, summonids, enternow
+# Needs: as link-cut-fight (any save where the party stands in an area in the normal mode, the Oleg's Trading Post
+#   save does; the game's test enemy; "skip: ..." from spawn skips the rest). Both copies' test bots running. Two
+#   copies only: three or more players, two drops at once, the hold running out and the host's stall are covered
+#   game-free (tests/RejoinholdTest.cs).
+# Passing: every step PASS. The host's log has "Paused: <player 2> lost the connection" and "<player 2> is back;
+#   unpaused"; the client's log has "rejoin hold: back with the host after ... s"; rejoinhold-expect resumed and
+#   noload pass on the client (back within the hold, no save loaded since the mark); pauses 1 passes on the host
+#   (it paused the fight for them); the client's move after the return is accepted and the state check is in step.
+#   NEVER RUN IN THE GAME: written from link-cut-fight.txt; steps may need adjusting.
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
+wait 2
+H unpause
+wait 2
+H spawn enemy near {mine} dist 8
+wait 3
+C enter-stats
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+expect-same state
+H rejoinhold-mark
+C rejoinhold-mark
+C attack {mine}
+wait 3
+C soak-drop
+C rejoinhold-expect resumed
+C rejoinhold-expect noload
+H rejoinhold-expect pauses 1
+H rejoinhold
+wait 3
+expect-instep 45
+C move {mine} 2 0
+wait 5
+expect-instep 30
+H kill-enemy {hosts} if-any
+wait 4
+expect-instep 45
+H cleanup fight
+H rest
+wait 4
+expect-instep 30
+always H unpause
+always H assign {mine} {mine.owner}
+always H cleanup

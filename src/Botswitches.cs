@@ -14,12 +14,26 @@ namespace KingmakerCoop
     ///                             is read again at the next tick, as after stopping to host and hosting again
     ///   memory-reset-on-leave     the same, done at the moment the next player leaves (the host's steps wait while a "C rejoin" runs)
     ///   memory-file [n]           ok when the campaign's file names at least n characters for joined players
+    ///   standin [host|id|name]    "standin": a joined copy names its stand-in; alone: the stand-ins and the newest line
+    ///   standin-line &lt;text...&gt;   ok when the newest stand-in line contains the text (lower case compared)
     /// "owner-is &lt;unit&gt; H|C" (host) is in TestBot.HostAction, which knows the party's names.
     /// </summary>
     public static class BotSwitches
     {
         static Func<string, long> _realFree;
         static bool _fakeFree;
+
+        /// <summary>A player of the session by "host" (-1), id, or part of the name; -2 when nobody matches.</summary>
+        public static int FindPlayer(Session session, string what)
+        {
+            what = (what ?? "").Trim();
+            if (what == "host" || what == "H" || what == "-1") return -1;
+            int id;
+            if (int.TryParse(what, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out id) && session.Players.Any(p => p.Id == id)) return id == Session.HostId ? -1 : id;
+            var hit = session.Players.FirstOrDefault(p => p.Name == what) ?? session.Players.FirstOrDefault(p => what != "" && p.Name.IndexOf(what, StringComparison.OrdinalIgnoreCase) >= 0);
+            if (hit == null) return -2;
+            return hit.Id == Session.HostId ? -1 : hit.Id;
+        }
 
         public static string Action(string[] w, Session session)
         {
@@ -53,6 +67,24 @@ namespace KingmakerCoop
                     if (session.Mode != SessionMode.Host) return "skip: only the host answers requests";
                     session.BotMuteAcks = w[1] == "on";
                     return "ok: the host " + (session.BotMuteAcks ? "no longer sends" : "sends") + " req.ack";
+                case "standin":
+                {
+                    // thread "standin": "standin <host|player id|name part>" names this joined player's stand-in;
+                    // "standin" alone reports the stand-ins (host) or this player's choice and the newest line.
+                    if (w.Length == 1)
+                        return "ok: " + (session.Mode == SessionMode.Host ? "named " + session.StandinSummary() + ", grants " + session.StandinGrants + ", returned " + session.StandinReturns
+                            : "named " + (session.StandinWanted < 0 ? "the host" : session.PlayerName(session.StandinWanted))) + "; line: '" + session.StandinNotice + "'";
+                    if (session.Mode != SessionMode.Client) return "skip: a joined player names their stand-in";
+                    int to = FindPlayer(session, string.Join(" ", w, 1, w.Length - 1));
+                    if (to == -2) return "fail: no player like '" + string.Join(" ", w, 1, w.Length - 1) + "' in the session";
+                    string why = session.NameStandin(to);
+                    return why == null ? "ok: asked the host to let " + (to < 0 ? "the host" : session.PlayerName(to)) + " play this player's characters while they are away" : "fail: " + why;
+                }
+                case "standin-line":
+                {
+                    string want = string.Join(" ", w, 1, w.Length - 1).ToLowerInvariant();
+                    return session.StandinNotice.ToLowerInvariant().Contains(want) ? "ok: '" + session.StandinNotice + "'" : "fail: wanted '" + want + "' in the stand-in line, it is '" + session.StandinNotice + "'";
+                }
                 case "memory-reset":
                     return session.BotMemoryReset();
                 case "memory-reset-on-leave":

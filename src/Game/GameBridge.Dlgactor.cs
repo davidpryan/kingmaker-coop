@@ -93,7 +93,7 @@ namespace KingmakerCoop
             GameBridge bridge = Main.Bridge;
             if (bridge == null || bridge.Session == null || selection == null || result == null) return;
             if (!Dlgactor.HostRecords(bridge.Session.Mode == SessionMode.Host, bridge._dlgactorInAnswer, (int)selection.SelectionType, DlgactorOn)) return;
-            bridge._dlgactorDrawn = bridge.HostId(result);
+            bridge._dlgactorDrawn = Dlgactor.KeepDrawn(bridge._dlgactorDrawn, bridge.HostId(result));   // the first draw of the answer (review L 681)
         }
 
         /// <summary>
