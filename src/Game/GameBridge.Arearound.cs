@@ -40,7 +40,7 @@ namespace KingmakerCoop
         readonly RoundTags _roundTags = new RoundTags();
         readonly RoundPickLog _roundPicks = new RoundPickLog();
         float _roundPruneAt;
-        int _roundFallbackSaid;
+        int _roundFallbackSaid, _roundRunsKeyed, _roundRunsCounted;
         public const float RoundPruneEvery = 5f;
 
         /// <summary>Session stopped: open rounds, tags and the bot's pick list go (the counts belong to the session).</summary>
@@ -168,9 +168,11 @@ namespace KingmakerCoop
             string subject = Arearound.Subject(kind, name, round.Tag, unitId);
             if (subject == null)
             {
+                _roundRunsCounted++;
                 if (_roundFallbackSaid++ < 5) Log("Co-op: scripted rolls: " + kind + " " + name + " in an area round has no unit or too long a name; it is paired by its count of runs instead");
                 return site;
             }
+            _roundRunsKeyed++;
             site.Domain = Arearound.Domain; site.Subject = subject; site.At = round.Round; site.Tag = round.Tag; site.Unit = unitId;
             return site;
         }
@@ -180,7 +182,11 @@ namespace KingmakerCoop
         ///   area-spawn &lt;area blueprint guid&gt; on &lt;spawned|spawned-prev|member&gt; [secs N]
         ///       makes an area of that blueprint on the unit, cast by it, on this copy only (run it on every copy; the
         ///       unit must be one both copies know, such as one the host's bot spawned); default 120 s.
-        ///   area-rounds        this copy's live areas with their tag's round count, and the switch
+        ///   area-immortal &lt;spawned|spawned-prev|member&gt; [off]
+        ///       host: puts the game's invulnerability cheat buff (BlueprintRoot.Cheats.Iddqd, as "protect") on that unit
+        ///       or takes it off, so a spawned gazer is not killed by the party before its gaze has run its rounds
+        ///   area-rounds        this copy's live areas with their tag's round count, the switch, and how many scripted
+        ///       rolls ran inside area rounds here (keyed, or by the count because no unit or tag was found)
         ///   area-picks &lt;from&gt; &lt;to&gt; [only &lt;member&gt;] [expect-host]
         ///       the picks scripted rolls made in area rounds from..to (inclusive) on this copy, in a fixed order, last in
         ///       the answer after "picks", and how many were rolled here; "expect-same picks 1000" compares two copies.
@@ -189,7 +195,7 @@ namespace KingmakerCoop
         /// </summary>
         string ArearoundBotAction(string[] w, Session session)
         {
-            if (w.Length == 0 || (w[0] != "area-spawn" && w[0] != "area-rounds" && w[0] != "area-picks")) return null;
+            if (w.Length == 0 || (w[0] != "area-spawn" && w[0] != "area-rounds" && w[0] != "area-picks" && w[0] != "area-immortal")) return null;
             if (!InGame) return "fail: not in the game";
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             if (w[0] == "area-picks")
@@ -232,20 +238,46 @@ namespace KingmakerCoop
                         : session.DecideStore.Next(Arearound.Domain, Arearound.RoundSubject(tag));
                     lines.Add((area.Blueprint != null ? area.Blueprint.name : "?") + " rounds " + rounds);
                 }
-                return "ok: switch " + (ScriptRollOn ? "on" : "off") + "; " + lines.Count + " area(s): " + (lines.Count == 0 ? "none" : string.Join(", ", lines.ToArray()))
+                return "ok: switch " + (ScriptRollOn ? "on" : "off") + "; rolls in area rounds here: " + _roundRunsKeyed + " keyed, " + _roundRunsCounted + " counted; " + lines.Count + " area(s): " + (lines.Count == 0 ? "none" : string.Join(", ", lines.ToArray()))
                     + "; " + (session != null ? session.DecisionsReport(Arearound.Domain) : "no session");
+            }
+            if (w[0] == "area-immortal")
+            {
+                if (w.Length < 2) return "fail: area-immortal <spawned|spawned-prev|member> [off]";
+                if (session != null && session.Mode == SessionMode.Client) return "fail: only the host (its buffs are copied to the others)";
+                UnitEntityData who = BotUnitOrSpawned(w[1]);
+                if (who == null) return "fail: " + ArearoundNoUnit(w[1]);
+                var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance;
+                var iddqd = root != null && root.Cheats != null ? root.Cheats.Iddqd : null;
+                if (iddqd == null) return "skip: the game's data has no invulnerability cheat buff";
+                bool off = w.Length > 2 && w[2] == "off";
+                var has = who.Descriptor.Buffs.GetBuff(iddqd);
+                if (off) { if (has != null) has.Remove(); }
+                else if (has == null) who.Descriptor.Buffs.AddBuff(iddqd, who, (TimeSpan?)null);
+                bool now = who.Descriptor.Buffs.GetBuff(iddqd) != null;
+                return (now != off ? "ok: " : "fail: ") + who.CharacterName + " (" + HostId(who) + ") " + (now ? "cannot be killed now" : "can be killed now") + (who.Descriptor.State.IsDead ? "; it is dead" : "");
             }
             if (w.Length < 4 || w[2] != "on") return "fail: area-spawn <area blueprint guid> on <spawned|spawned-prev|member> [secs N]";
             var bp = ResourcesLibrary.TryGetBlueprint<BlueprintAbilityAreaEffect>(w[1]);
             if (bp == null) return "fail: no area effect blueprint " + w[1];
             UnitEntityData unit = BotUnitOrSpawned(w[3]);
-            if (unit == null || !unit.IsInGame) return "fail: no unit '" + w[3] + "' here";
+            if (unit == null || !unit.IsInGame) return "fail: " + ArearoundNoUnit(w[3]);
             double secs = 120;
             if (w.Length > 5 && w[4] == "secs" && (!double.TryParse(w[5], System.Globalization.NumberStyles.Float, inv, out secs) || secs < 1 || secs > 3600)) return "fail: secs must be 1 to 3600";
             var context = new MechanicsContext(unit, unit.Descriptor, bp, null, new TargetWrapper(unit));
             AreaEffectEntityData made = Kingmaker.Controllers.AreaEffectsController.SpawnAttachedToTarget(context, bp, unit, TimeSpan.FromSeconds(secs));
             if (made == null) return "fail: the game made no area";
             return "ok: made " + bp.name + " on " + unit.CharacterName + " (" + HostId(unit) + ") for " + secs.ToString("0", inv) + " s here; tag " + ArearoundTag(made);
+        }
+        /// <summary>Why a bot unit word found nobody: the id it stands for, and whether that unit exists here, dead or alive.</summary>
+        string ArearoundNoUnit(string which)
+        {
+            string id = which == "spawned" ? _botspawnLastId : which == "spawned-prev" ? _botspawnPrevId : null;
+            if (id == null) return "no party member '" + which + "' here";
+            if (id == "") return "no unit '" + which + "' (this copy has no such spawn on record)";
+            UnitEntityData u = null;
+            foreach (UnitEntityData x in Game.Instance.State.Units) if (x.UniqueId == id) { u = x; break; }
+            return "no unit '" + which + "' here (id " + id + (u == null ? ": not in this area's units, destroyed or never made" : ": in game " + u.IsInGame + ", dead " + u.Descriptor.State.IsDead) + ")";
         }
 #else
         string ArearoundBotAction(string[] w, Session session) { return null; }

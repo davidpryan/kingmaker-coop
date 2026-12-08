@@ -28,3 +28,10 @@ the project files folder (built, `coretypes: ok`). `ArearoundTest`'s simulation 
 150-250 ms with jitter, other round order, units in or out on one copy only) shows the old count pairing using another
 event's pick for 100 of 100 picks and the keyed pairing for none (40 seeds, 4 players). **Not run in the game**: the
 scenario `gaze-random-pick` is the next step (owner's Mac, with `autotest/lag.txt` = `bad-link`).
+
+First game run of `gaze-random-pick` (PC, bad-link, PR 667 build): 43 passed, 3 failed, no pick ran at all. Step 23
+`area-spawn ... on spawned-prev` found no unit (most likely the protected party had already killed the first enemy),
+so one gaze was made, ran 11 rounds on both copies and sent nothing. Fixed in the scenario: both enemies get the
+invulnerability cheat buff right after their spawn (new bot word `area-immortal`, taken off at the end); `area-spawn`
+now says why a unit word found nobody (id, destroyed, dead); `area-rounds` counts the rolls that ran inside area
+rounds (keyed or counted), so a run without picks says whether no enemy was inside or the unit could not be read.

@@ -16,10 +16,14 @@
 #   B first and A 3 s after it, so the areas' rounds come in another order on each copy (the old pairing by the
 #   element's count of runs then gave B's runs A's picks). The host's walker steps out of the gazes' reach and back
 #   five times, so it is inside for a round on one copy and not on the other; that must not shift anybody's pick.
+#   Both enemies get the invulnerability cheat buff ("area-immortal", taken off at the end): in the first game run
+#   (PC, 2026-12-08) the protected party killed the first enemy before its gaze was made ("no unit 'spawned-prev'")
+#   and no pick ran at all. The party fights them for the whole run, which keeps everybody near the gazes.
 # Passing: every step PASS. "area-picks 0 6 only {still}" on both copies lists the still member's picks in rounds 0..6
 #   of both gazes ("a0r3:<id>=1"): the host's and the joined copy's must be the same ("expect-same picks 1000"), and
 #   the joined copy's must all be the host's ("expect-host"). By eye: "area-rounds" shows both gazes with about the
-#   same round count on both copies (one may be a round behind); "decisions arearound" on the joined copy shows "used"
+#   same round count on both copies (one may be a round behind) and "rolls in area rounds here: N keyed, 0 counted"
+#   with N above 0 (0 keyed: no enemy of a gazer was inside; counted above 0: the unit could not be read); "decisions arearound" on the joined copy shows "used"
 #   high, "lateDiffers 0" and "rebased 0"; the joined copy's log has no "came after this copy rolled its own: host ...,
 #   here ..." line for a "pick|" subject of the still member.
 # Old pairing (before this scenario's fix): the same steps would show different digests or own rolls on the joined copy.
@@ -32,12 +36,14 @@ H pick still 0|1|any
 H protect all
 H unpause
 H spawn enemy near {still} dist 8
+H area-immortal spawned
 wait 3
 H unpause
 wait 1
 retry 20 C spawn-check
 retry 20 H spawn-check
 H spawn enemy near {still} dist 11
+H area-immortal spawned
 wait 3
 H unpause
 wait 1
@@ -85,5 +91,7 @@ C decisions arearound
 C script-rolls
 always H area-end-all
 always C area-end-all
+always H area-immortal spawned off
+always H area-immortal spawned-prev off
 always H protect all off
 always H cleanup
