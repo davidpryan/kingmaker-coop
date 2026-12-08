@@ -173,7 +173,7 @@ namespace KingmakerCoop
             T("local.hostlist", TopicKind.Event).Gap("the host's skill check or trap result on an object; a copy that missed it is only put right by a later save"),
             T("local.ident", TopicKind.State).Checked("items.state"),
             T("local.interact", TopicKind.Request),
-            T("local.objects", TopicKind.State).Because("a diff on the ordered channel, the whole list on each joined copy's ask when it arrives in an area, and the joined copy applies the host's whole list again every 15 s (Backstop in GameBridge.Local.cs)"),
+            T("local.objects", TopicKind.State).Checked("info.objects.state").Because("a diff on the ordered channel, the whole list on each joined copy's ask when it arrives in an area, and the joined copy applies the host's whole list again every 15 s (Backstop in GameBridge.Local.cs)"),
             T("log.mark", TopicKind.Diag),
             T("loot.ask", TopicKind.Request),
             T("loot.contents", TopicKind.Answer),

@@ -513,6 +513,8 @@ namespace KingmakerCoop
             CombatcheckDigestKeys(d);   // info.areas, info.party.<who>.bufft/buffc/stealth: report only (thread "combatcheck", #368, #324, #216)
             NpccheckDigestKeys(d);   // info.npcs.out/side: other units hidden or switched sides, report only (game data scan row 5)
             ZonecheckDigestKeys(d);   // info.zones.off: script zones switched off, report only (blueprint scan S4)
+            ObjcheckDigestKeys(d);   // info.objects.out/state, info.loot: broken objects, object states, containers, report only (weak-spot item 8)
+            RuleswatchDigestKeys(d);   // info.rules: the difficulty options, report only (weak-spot item 9)
             DialoghistDigestKeys(d);   // info.dialog.*: cues seen, answers chosen, report only (blueprint scan S5)
 #endif
 
@@ -3004,6 +3006,8 @@ namespace KingmakerCoop
             { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
             { string loottrig = LoottrigBotAction(w, session); if (loottrig != null) return loottrig; }   // scene scan High risk
             { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
+            { string objcheck = ObjcheckBotAction(w, session); if (objcheck != null) return objcheck; }   // weak-spot item 8
+            { string ruleswatch = RuleswatchBotAction(w, session); if (ruleswatch != null) return ruleswatch; }   // weak-spot item 9
             { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
             { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4

@@ -11876,6 +11876,10 @@ namespace KingmakerCoop
         public const string Playreport = "playreport";
         /// <summary>Weak-spot sweep 2026-12-08 (src/Precheckauto.cs): "Check before playing" runs by itself after a player joins.</summary>
         public const string PrecheckAuto = "precheckauto";
+        /// <summary>Weak-spot list 2026-12-08 item 9 (src/Ruleswatch.cs): a rules setting changed mid-session runs the check by itself.</summary>
+        public const string RulesWatch = "ruleswatch";
+        /// <summary>Weak-spot list 2026-12-08 item 8 (src/Objcheck.cs): broken or hidden map objects, object states and containers in the state check, report only.</summary>
+        public const string ObjCheck = "objcheck";
         /// <summary>The on-screen list under the sync light: one row per player with connection, sync state and ping (src/Syncpanel.cs).</summary>
         public const string SyncPanel = "syncpanel";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
@@ -12111,6 +12115,8 @@ namespace KingmakerCoop
             O(RejoinHold, "Hold and rejoin after a short drop", "both", "a joined copy whose connection is lost (not a goodbye) pauses as soon as it can, holds its orders and conversation answers and reconnects at once, for up to 20 s: back within that, it follows the host's state again with no loading screen (same area) and nothing played alone; the host pauses a fight for up to 20 s for a player who dropped and unpauses when they are back (an unpause by anyone wins); off: the joined copy plays on alone at once and reconnects every 10 s, and the host's fight runs on; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
             O(KingdomDeep, "Whole kingdom in the story check", "both", "the kingdom's fingerprint also covers what a kingdom day changes on the host besides the numbers: kingdom buffs that ran out, the event decks, the event and timeline histories (story conditions read them), artisans, the kingdom's alignment, the advisors on offer and free buildings; a difference there brings the host's save instead of an in-place copy of the numbers that left the rest behind; switch it the same on every copy; off: only the numbers, events, regions and advisors are compared, as before; never run in the game yet").MustMatch(),
+            O(RulesWatch, "Check again when a rules setting changes", "both", "each copy reads its own rules settings every 5 s (difficulty options such as damage to the party, encumbrance and dead companions staying dead; the kingdom options; turn-based mode and auto end of turn; auto-pause; the game language); when one changed mid-session and then stayed for 8 s, that copy runs 'Check before playing' by itself with everyone, so what differs from the host shows in every window concerned; the host also runs it every 25 min while players are with it; the difficulty options also go into the state check as a report-only line (info.rules); off: settings are compared only after a join and when someone presses the button; never run in the game yet"),
+            O(ObjCheck, "Broken objects and containers in the state check", "both", "the state check lists the area's map objects that are out of the game (a breakable wall that was broken, an object a script hid), the state of the others (revealed, trap off, unlocked, door open, lever position, hidden cache, skill check used) and what each loot container holds (a count and a hash), report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; it shows an object broken or a chest emptied on one copy only, without anyone opening it; off: not listed; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         /// <summary>Switch names given twice in the lists above (a merge that doubled an entry): the first entry is kept and
@@ -13155,6 +13161,9 @@ namespace KingmakerCoop
         /// <summary>Weak-spot sweep 2026-12-08: this run was started by itself after a player joined (src/Precheckauto.cs),
         /// or answers such a run of another copy.</summary>
         public bool Auto { get; private set; }
+        /// <summary>Weak-spot list item 9: why an automatic run was started, as its notice says it ("after a join",
+        /// src/Ruleswatch.cs's reasons); sent with the run so every copy's notice says the same.</summary>
+        public string AutoWhy { get; private set; } = "";
         /// <summary>The newest finished result: "" before the first.</summary>
         public string Summary { get; private set; } = "";
         public List<PrecheckLine> Lines { get; private set; } = new List<PrecheckLine>();
@@ -13198,12 +13207,15 @@ namespace KingmakerCoop
         public bool Start(bool botRun) { return Begin(botRun, -1, false); }
 
         /// <summary>Starts a run nobody pressed for (src/Precheckauto.cs). False when one is already running.</summary>
-        public bool StartAuto() { return Begin(false, -1, true); }
+        public bool StartAuto() { return Begin(false, -1, true, null); }
 
-        bool Begin(bool botRun, int asker, bool auto)
+        /// <summary>Starts a run nobody pressed for, with the reason its notice gives (src/Ruleswatch.cs).</summary>
+        public bool StartAuto(string why) { return Begin(false, -1, true, why); }
+
+        bool Begin(bool botRun, int asker, bool auto, string why = null)
         {
             if (Running) return false;
-            Running = true; BotRun = botRun; Auto = auto;
+            Running = true; BotRun = botRun; Auto = auto; AutoWhy = auto ? why ?? "" : "";
             _startedAt = Now; _theirs.Clear(); _pongMs.Clear(); _done.Clear(); _asked.Clear(); _owe.Clear();
             if (asker >= 0) _owe.Add(asker);
             _mine = Collect();
@@ -13251,6 +13263,7 @@ namespace KingmakerCoop
             v["lag"] = PrecheckRules.Get(_mine, "lag") != "" ? "1" : "";
             v["bot"] = BotRun ? "1" : "";
             v[PrecheckautoRules.AutoKey] = Auto ? "1" : "";
+            if (Auto && !string.IsNullOrEmpty(AutoWhy)) v[PrecheckautoRules.WhyKey] = AutoWhy;   // weak-spot item 9
             v["ask"] = ask;
             return v;
         }
@@ -13276,7 +13289,7 @@ namespace KingmakerCoop
             if (topic == InfoTopic)
             {
                 bool ask = PrecheckRules.Get(v, "ask") == "1";
-                if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from, PrecheckRules.Get(v, PrecheckautoRules.AutoKey) == "1");
+                if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from, PrecheckRules.Get(v, PrecheckautoRules.AutoKey) == "1", PrecheckRules.Get(v, PrecheckautoRules.WhyKey));
                 else if (ask && Running && _owe.Add(from)) SendTo(from, InfoTopic, Facts("0"));   // both pressed at once: still answer
                 if (Running) _theirs[from] = v;
                 if (from == Session.HostId && _session != null && _session.Mode == SessionMode.Client) _hostBp = PrecheckRules.Get(v, "bp");   // #330 item 8

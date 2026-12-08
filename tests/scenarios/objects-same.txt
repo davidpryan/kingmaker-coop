@@ -1,0 +1,16 @@
+# Scenario: objects-same - weak-spot list 2026-12-08 item 8: broken or hidden map objects, the other objects' states
+#   and what each loot container holds are the same on every copy (switch "objcheck"; the state check's report-only
+#   keys info.objects.out, info.objects.state and info.loot). A difference here means a breakable wall, a door, a trap
+#   or a chest that one copy alone changed.
+# features: objcheck
+# Needs: any save where the party stands in an area with map objects (the Oleg's Trading Post save does); every copy
+#   joined, in step and in the same area for a few seconds (the host's object states are applied within 1-15 s).
+# Not run in the game (written 2026-12-08 against the fake game; the bot word is in src/Game/GameBridge.Objcheck.cs).
+# Passing: every step PASS: the three texts (count and first entries or hash) are the same on host and joined copy.
+expect-instep 30
+wait 16
+H objects-print
+C objects-print
+expect-same out 2
+expect-same state 2
+expect-same loot 2
