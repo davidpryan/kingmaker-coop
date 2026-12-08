@@ -15,6 +15,7 @@
 H feature srhost on
 C feature srhost on
 H pick caster 0
+H assign {caster} H
 H ability-add {caster} c7104f7526c4c524f91474614054547e
 C ability-add {caster} c7104f7526c4c524f91474614054547e
 H protect all
@@ -40,3 +41,4 @@ always C feature srhost off
 always H ability-add {caster} c7104f7526c4c524f91474614054547e off
 always C ability-add {caster} c7104f7526c4c524f91474614054547e off
 always H cleanup
+always H assign {caster} {caster.owner}

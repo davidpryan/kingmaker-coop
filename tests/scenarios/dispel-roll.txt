@@ -13,6 +13,7 @@
 H feature dispelhost on
 C feature dispelhost on
 H pick caster 0
+H assign {caster} H
 H pick target 1
 H ability-add {caster} 143775c49ae6b7446b805d3b2e702298
 C ability-add {caster} 143775c49ae6b7446b805d3b2e702298
@@ -42,3 +43,4 @@ always H feature dispelhost off
 always C feature dispelhost off
 always H ability-add {caster} 143775c49ae6b7446b805d3b2e702298 off
 always C ability-add {caster} 143775c49ae6b7446b805d3b2e702298 off
+always H assign {caster} {caster.owner}
