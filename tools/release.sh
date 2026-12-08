@@ -6,6 +6,8 @@
 #   --umm-dll <file>     UnityModManager.dll (with --managed)
 #   --installer <folder> Unity Mod Manager's installer download (needed for the Windows and Mac zips; see
 #                        tools/windows-installer/README.md). Without it only the mod-only zip is made.
+#   --doorstop <file>    libdoorstop.dylib for the Mac zip when the installer folder has none (it is in the manager's Mac
+#                        download, or in Doorstop's own 4.x macOS release zip). Without it the Mac zip is skipped with a warning.
 #   --allow-dirty        build from a tree with uncommitted changes (the files then say so; do not publish them)
 # Writes into <out folder>: KingmakerCoop-<version>-ModOnly.zip (Unity Mod Manager mod format: drop the KingmakerCoop
 # folder into Mods/), and with --installer the -Windows.zip and -Mac.zip, plus SHA256SUMS.txt and RELEASE-NOTES.md
@@ -17,11 +19,11 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
 [ $# -ge 1 ] || { sed -n '2,10p' "$0" >&2; exit 2; }
 OUT="$1"; shift
-MANAGED=""; HARMONY=""; UMMDLL=""; INSTALLER=""; DIRTY=0
+MANAGED=""; HARMONY=""; UMMDLL=""; INSTALLER=""; DIRTY=0; DOORSTOP=""; MAC=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --managed) MANAGED="$2"; shift 2;; --harmony) HARMONY="$2"; shift 2;; --umm-dll) UMMDLL="$2"; shift 2;;
-    --installer) INSTALLER="$2"; shift 2;; --allow-dirty) DIRTY=1; shift;;
+    --installer) INSTALLER="$2"; shift 2;; --doorstop) DOORSTOP="$2"; shift 2;; --allow-dirty) DIRTY=1; shift;;
     *) echo "release: unknown option $1" >&2; exit 2;;
   esac
 done
@@ -49,7 +51,10 @@ cp PLAYING.md FIRST-SESSION.md "$W/KingmakerCoop/"
 rm -rf "$W"
 if [ -n "$INSTALLER" ]; then
   tools/windows-installer/make-bundle.sh "$INSTALLER" "$OUT/KingmakerCoop-$VERSION-Windows.zip"
-  tools/mac-installer/make-bundle.sh "$INSTALLER" "$OUT/KingmakerCoop-$VERSION-Mac.zip"
+  rc=0; DOORSTOP_DYLIB="$DOORSTOP" tools/mac-installer/make-bundle.sh "$INSTALLER" "$OUT/KingmakerCoop-$VERSION-Mac.zip" || rc=$?
+  if [ "$rc" = 0 ]; then MAC=1
+  elif [ "$rc" = 3 ]; then echo "release: WARNING: no Mac zip (libdoorstop.dylib missing; pass --doorstop <file>); the rest goes on" >&2
+  else exit "$rc"; fi
 fi
 
 # no game file may be in a release (the repository rules forbid publishing them)
@@ -59,6 +64,8 @@ for z in "$OUT"/KingmakerCoop-"$VERSION"-*.zip; do
 done
 
 (cd "$OUT" && sha256sum KingmakerCoop-"$VERSION"-*.zip > SHA256SUMS.txt)
+MACLINE="- **Mac:** not in this release (no Mac zip was built)."
+[ "$MAC" = 1 ] && MACLINE="- **Mac:** unzip \`KingmakerCoop-$VERSION-Mac.zip\`, quit the game, double-click **Install Kingmaker Co-op.command**."
 cat > "$OUT/RELEASE-NOTES.md" <<NOTES
 # Kingmaker Co-op $VERSION (build $BUILD)
 
@@ -70,7 +77,7 @@ same version number. **Check before playing** shows the build (\`$BUILD\` for th
 ## Install
 
 - **Windows:** unzip \`KingmakerCoop-$VERSION-Windows.zip\`, quit the game, double-click **Install Kingmaker Co-op.bat**.
-- **Mac:** unzip \`KingmakerCoop-$VERSION-Mac.zip\`, quit the game, double-click **Install Kingmaker Co-op.command**.
+$MACLINE
 - **Already use Unity Mod Manager:** unzip \`KingmakerCoop-$VERSION-ModOnly.zip\` into the game's \`Mods\` folder.
 - Start the game, press **Ctrl+F10** (laptop: Fn+Ctrl+F10) for the co-op window. Full guide: \`docs/PLAYTEST.md\`.
 

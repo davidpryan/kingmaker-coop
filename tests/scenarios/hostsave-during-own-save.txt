@@ -1,0 +1,31 @@
+# Scenario: hostsave-during-own-save - the host's save arrives while player 2's copy is still writing a save of its
+#   own (fuzz seed 12002008, PR 738). Before the fix the save was handed to a game that was saving; the refusal counted
+#   as "could not be loaded here" and stopped the automatic save asks for good, so player 2 stayed out of step until
+#   the Sync to Host button. Now the load waits for player 2's own save (up to 30 s), then runs.
+# features: ownsavehold
+# Shortcuts: none (player 2's save is the game's own quicksave, Game.MakeQuickSave, what F5 calls).
+# Needs: any save in the normal mode, outside combat (the Oleg's Trading Post save does). Lasting state: one more
+#   quicksave in player 2's test save folder and one more co-op save in the host's.
+# How it runs: player 2 arms its quicksave to start on the first frame the host's keep-alive says the host is saving
+#   ("C when host-busy"); the host then makes a hand-over save for player 2. Player 2's quicksave starts while the host
+#   writes its save, so the host's save reaches player 2 inside player 2's own save, if player 2's save outlasts the
+#   rest of the host's save and the transfer (it usually does on one machine; on a fast disk it may not).
+# Passing: every step PASS: player 2's quicksave ran ("tagged"), both copies are in step afterwards and nobody is left
+#   paused, and "C ownsave-report" says waited 1 or more (player 2's log: "the host's save waits until this copy's own
+#   save is written", then "this copy's own save is done; loading the host's save now"). "waited 0" skips the rest:
+#   the host's save came after player 2's save this time (no overlap), so the case was not hit; run it again.
+#   A FAIL of expect-instep after "waited 1" is the bug this scenario is for.
+wait 2
+expect-instep 30
+C ownsave-mark
+C when host-busy 60 game-save quick
+H handoff
+wait 20
+retry 60 C later-report
+retry 120 C game-save-report tagged
+expect-instep 90
+H lanes-expect-paused off
+C lanes-expect-paused off
+C ownsave-report
+expect-min waited 1 C or-skip
+C recover-light

@@ -248,7 +248,7 @@ On **each** of the four computers, at the end (and after any mess):
 `tools/release.sh <out folder> --managed <Managed> --harmony <0Harmony12.dll> --umm-dll <UnityModManager.dll> --installer <UMM installer folder>`
 builds the dll from the committed tree (it refuses uncommitted changes), makes the Windows, Mac and mod-only zips,
 checks that no game file or save is inside, and writes `SHA256SUMS.txt` and `RELEASE-NOTES.md` (version, build
-fingerprint, commit, install steps). Without `--installer` only the mod-only zip is made (Unity Mod Manager's
+fingerprint, commit, install steps). The Mac zip also needs `libdoorstop.dylib`, which is not in the manager's Windows download: pass `--doorstop <file>` (from the manager's Mac download, or from the macOS zip of a 4.x release at github.com/NeighTools/UnityDoorstop/releases; the cloud cannot fetch it, and no hash is pinned yet: record the one you used in the progress entry). Without it the Mac zip is skipped with a warning and the rest finishes. Without `--installer` only the mod-only zip is made (Unity Mod Manager's
 installer download is not in the repository). In a cloud container the game's Managed folder is `/mnt/project-files/gamelibs`.
 The build is reproducible: the same commit gives the same fingerprint.
 
