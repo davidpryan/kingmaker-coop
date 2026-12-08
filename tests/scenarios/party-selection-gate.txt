@@ -1,0 +1,59 @@
+# Scenario: party-selection-gate (risk S9 of the blueprint state scan, switch "partysel") - a story's party screen
+#   (the game's ShowPartySelection action: GateOutside after its TeleportParty, Well1_BAT twice) must not let a joined
+#   copy choose the party. The joined copy runs the game's own action and no screen opens there; the host runs it, picks
+#   and confirms; both copies end with the host's party, and the joined copy applied it with the screen's finish (its
+#   members brought into play). Then the other order: the host's screen is open first and the joined copy's action runs
+#   while it is. The two real transitions need saves the project does not have, so the action runs on any save.
+# shortcuts (#354 A): backup-save, recruit, party-screen open (the game's own ShowPartySelection action on that copy)
+#   / toggle / go (the screen's own SwitchCharacter and confirm), recruit-undo; partysel-mark / partysel-report
+#   (src/Partysel.cs counts: skipped, finished, host-story; closed = no party screen open on that copy).
+# Changes the party: the recruit ends in the reserve (recruit-undo, also after a skip); `H backup-load partysel` goes back fully.
+# Needs: as party-ask: a save out of combat with fewer than six in the party and one of the recruit line's
+#   companions not in it (the early save: any of them). Without one, recruit answers "skip: ..." and the rest is SKIPped.
+# Never run in the game (written 2026-12-08). With more than one joined copy, every joined copy should show the same
+#   (`C` is one of them); the host's party reaches all of them in one players.party.done.
+# Passing: every step PASS. The joined copy reports a skipped story screen with no screen open and, after the host's
+#   confirm, "finished" (log: "the host's party from a story party screen is on this copy"); the host reports a story
+#   screen; the party lines agree after each confirm (the newcomer in the reserve after the first, back in the party
+#   after the second) and no whole save was asked for the party (party-ask-report save-asks=0).
+# features: partysel, partyask
+H partysel-mark
+C partysel-mark
+H backup-save partysel
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
+H party-print
+C party-print
+expect-same party 3
+wait 3
+H party-ask-mark
+C party-ask-mark
+C party-screen open
+C partysel-report skipped waiting closed
+H party-screen open
+H partysel-report host-story open
+H party-screen toggle {newcomer}
+H party-screen go
+retry 15 C partysel-report finished not-waiting closed
+retry 15 C party-ask-report done-applied save-asks=0
+H party-print
+C party-print
+expect-same party 3
+wait 3
+C partysel-mark
+H partysel-mark
+H party-screen open
+C party-screen open
+C partysel-report skipped closed
+H party-screen toggle {newcomer.name}
+H party-screen go
+retry 15 C partysel-report finished not-waiting closed
+retry 15 H party-ask-report done-sent host-took=0 host-refused=0 save-asks=0
+H party-print
+C party-print
+expect-same party 3
+expect-instep 30
+always H party-screen close
+always C party-screen close
+always H recruit-undo

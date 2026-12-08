@@ -1,0 +1,66 @@
+# Scenario: quest-fails-event - risk row "Addendum to 4: per-quest warnings and 'Fails' events"
+#   (docs/risks/wiki-systems.md): companion-agreement warnings and "Fails <Quest>" kingdom events, with a wiki note that
+#   Amiri's "Fails Prove Your Worth" (day 380) puts its conditions under AND instead of OR [web, unverified]. Blueprint
+#   names (blueprint-names.tsv): quest Amiri_Q1_Proof_of_Worth, deadline objective Amiri_Q1_TimeFail, kingdom events
+#   KTC21-Amiri_Q1Warning and KTC22-Amiri_Q1_Fail, flags KTC22-Amiri_Q1_Failed and KTC22-Amiri_Q1_Failed_KEStart. The
+#   events' condition trees are not in the data at hand, so the AND/OR fault is neither confirmed nor refuted here. What
+#   the mod already does (read, not run): the kingdom day runs on the host only ("kingdomhold"), objective deadlines run on
+#   the host only ("questclock"), and the joined copy gets the host's quest states and flags ("repair"). So whatever the
+#   game's condition tree does, it is evaluated once, on the host, and the joined copy must end with the host's state.
+# features: kingdomhold, kingdom, questclock, repair
+# fixture: ch2-kingdom chapter 2
+# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, kingdom founded,
+#   at least one claimed region; see ch2-kingdom-events.txt). Without it the scenario is SKIPPED. Both copies joined.
+#   "objective-start Amiri_Q1_TimeFail" answers SKIP when that objective has no AutoFailDays or is held already;
+#   "fixture-set kingdom-day 379" is a plain set (it may go back on a fixture past day 379). IT CHANGES THE STORY FOR
+#   GOOD: test copies only; the "always" lines go back with `H backup-load questfails`. Not part of "all". Never run in
+#   the game (written 2026-12-08).
+# Passing: every step PASS or SKIP; expect-same quests, flags and eventnames agree after each step; "C quest-clock
+#   expect-fails 0"; "C kingdom-loads at-most 1".
+H backup-save questfails
+wait 15
+C kingdom-loads mark
+H objective-start Amiri_Q1_TimeFail
+wait 5
+expect-instep 90
+H quest-print Amiri
+C quest-print Amiri
+expect-same quests
+H fixture-set kingdom-day 379
+wait 10
+expect-instep 90
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-day 3
+wait 5
+H kingdom-stats
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+H kingdom-stats
+C kingdom-stats
+expect-same day
+expect-same eventnames
+H quest-print Amiri
+C quest-print Amiri
+expect-same quests
+H flags-print Amiri_Q1
+C flags-print Amiri_Q1
+expect-same flags
+H objective-deadline 20
+C objective-deadline 20
+H unpause
+wait 40
+H quest-clock
+C quest-clock expect-fails 0
+expect-instep 60
+H quest-print Amiri
+C quest-print Amiri
+expect-same quests
+H flags-print Amiri_Q1
+C flags-print Amiri_Q1
+expect-same flags
+C kingdom-loads at-most 1
+always H backup-load questfails
+always wait 45
