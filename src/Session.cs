@@ -24,10 +24,10 @@ namespace KingmakerCoop
         InventoryState GetInventory();
         /// <summary>Client: make the local inventory match the host's. Surplus of the ids in keepSurplus is left alone for now.</summary>
         void ApplyInventory(InventoryState host, ICollection<string> keepSurplus, bool keepGoldSurplus);
-        /// <summary>Host: move up to count of an item from loot lying in the area into the party inventory. Returns how many moved.</summary>
-        int TakeLoot(string itemGuid, int count);
-        /// <summary>Host: move up to amount of coins from loot lying in the area into the party's gold. Returns how much moved.</summary>
-        long TakeGold(long amount);
+        /// <summary>Host: move up to count of an item from loot lying in the area into the party inventory, for this player's pick-up (n-edge E9: the containers that player named come first). Returns how many moved.</summary>
+        int TakeLoot(int player, string itemGuid, int count);
+        /// <summary>Host: move up to amount of coins from loot lying in the area into the party's gold, for this player's pick-up (n-edge E8: from the containers that player named). Returns how much moved.</summary>
+        long TakeGold(int player, long amount);
         /// <summary>One blueprint id per equipment slot of a party member ("" for empty); null if the unit is unknown.</summary>
         List<string> GetEquipment(string unitId);
         /// <summary>Make a party member's equipment match. Safe to call repeatedly; does what it can each time.</summary>
@@ -2475,13 +2475,13 @@ namespace KingmakerCoop
                     foreach (var kv in m.Inventory.Items)
                         if (kv.Value > 0 && kv.Value <= 10000)
                         {
-                            int found = _game.TakeLoot(kv.Key, kv.Value);
+                            int found = _game.TakeLoot(player.Id, kv.Key, kv.Value);
                             if (found < kv.Value) missing += kv.Value - found;
                             _game.Log("Loot from " + player.Name + ": " + kv.Value + " x " + kv.Key + " -> found " + found + " in the host's loot");
                         }
                     if (m.Inventory.Gold > 0 && m.Inventory.Gold <= MaxGoldPerReport)
                     {
-                        long found = _game.TakeGold(m.Inventory.Gold);
+                        long found = _game.TakeGold(player.Id, m.Inventory.Gold);
                         if (found < m.Inventory.Gold) goldMissing = m.Inventory.Gold - found;
                         _game.Log("Gold from " + player.Name + ": " + m.Inventory.Gold + " -> found " + found);
                     }

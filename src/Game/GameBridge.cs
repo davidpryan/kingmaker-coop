@@ -1465,12 +1465,12 @@ namespace KingmakerCoop
             return sources;
         }
 
-        public int TakeLoot(string itemGuid, int count)
+        public int TakeLoot(int player, string itemGuid, int count)
         {
             int taken = 0;
-            int limit = count - LootwinTakeNamed(itemGuid, count, ref taken);   // lootwin: items the client took from a named container come from it only
+            int limit = count - LootwinTakeNamed(player, itemGuid, count, ref taken);   // lootwin: items this player took from a named container come from it only (n-edge E9)
             limit += taken;
-            foreach (ItemsCollection source in StashOrderSources(itemGuid, LootWithMore(LootSources())))
+            foreach (ItemsCollection source in StashOrderSources(player, itemGuid, LootWithMore(LootSources())))
             {
                 if (taken >= limit) break;
                 // Move the real items (not fresh copies), so charges and enchantments come along.
@@ -1498,19 +1498,32 @@ namespace KingmakerCoop
             return item.Blueprint == root.CoinItem || item.Blueprint == root.SystemMechanics.GoldCoin;
         }
 
-        public long TakeGold(long amount)
+        /// <summary>The blueprint ids LooksLikeCoins accepts (n-edge E8: the ids a client's "stash.from" names for coins).</summary>
+        static ICollection<string> CoinGuids()
+        {
+            BlueprintRoot root = BlueprintRoot.Instance;
+            var ids = new HashSet<string>();
+            if (root.CoinItem != null) ids.Add(root.CoinItem.AssetGuid);
+            if (root.SystemMechanics.GoldCoin != null) ids.Add(root.SystemMechanics.GoldCoin.AssetGuid);
+            return ids;
+        }
+
+        public long TakeGold(int player, long amount)
         {
             long taken = 0;
+            long limit = amount - LootwinTakeNamedGold(player, CoinGuids(), amount, ref taken);   // n-edge E8: coins this player took from a named container come from it only
+            limit += taken;
             foreach (ItemsCollection source in LootWithMore(LootSources()))
             {
-                if (taken >= amount) break;
+                if (taken >= limit) break;
                 foreach (ItemEntity item in source.Items.ToList())
                 {
-                    if (taken >= amount) break;
+                    if (taken >= limit) break;
                     if (item == null || item.Blueprint == null || !LooksLikeCoins(item)) continue;
-                    int move = (int)Math.Min(item.Count, amount - taken);
+                    int move = (int)Math.Min(item.Count, limit - taken);
                     source.Remove(item.Blueprint, move);
                     taken += move;
+                    _stashDirty.Add(source);   // n-edge E8: Remove does not pass the Transfer hook; the container's contents go out again
                 }
             }
             if (taken > 0) Game.Instance.Player.GainMoney(taken);
