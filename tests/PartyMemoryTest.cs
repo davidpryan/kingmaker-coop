@@ -9,6 +9,8 @@ using KingmakerCoop.Net;
 static class PartyMemoryTest
 {
     static int failed;
+    /// <summary>The schema line every party file starts with since thread "savecompat" (no mod version in the tests).</summary>
+    static readonly string H = Savecompat.Header(Savecompat.ModVersion);
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[partymemory] " + what); if (!ok) failed++; }
 
     sealed class Rig
@@ -52,7 +54,7 @@ static class PartyMemoryTest
         Dictionary<string, List<string>> back = PartyMemory.Parse(text);
         Check(back.Count == 2 && back["765|"].SequenceEqual(new[] { "u-a", "u-b" }) && back["|Tab\there, 100%\nline"].SequenceEqual(new[] { "u%2", "u,1" }),
             "format and parse round-trip, with tabs, commas, newlines and % in names; a player with no characters is not written (" + back.Count + ")");
-        Check(text.Split('\n').Length == 3 && PartyMemory.Format(back) == text, "one line per player, and the same content gives the same text");
+        Check(text.Split('\n').Length == 4 && text.StartsWith(H) && PartyMemory.Format(back) == text, "one line per player, and the same content gives the same text");
         var many = new Dictionary<string, List<string>>();
         for (int i = 0; i < 50; i++) many["|P" + i.ToString("00")] = new List<string> { "u" + i };
         Check(PartyMemory.Parse(PartyMemory.Format(many)).Count == PartyMemory.MaxIdentities, "at most " + PartyMemory.MaxIdentities + " players are kept");
@@ -227,13 +229,13 @@ static class PartyMemoryTest
         Session c = r.Client("Cleo", "steam-7");
         r.Until(() => c.Welcomed, 10); r.Step(1);
         r.H.Assign("u-amiri", c.LocalId); r.Step(3);
-        Check(File.Exists(file) && File.ReadAllText(file) == "steam-7|\tu-amiri\n", "evening 1: the player is written under the Steam account alone (" + (File.Exists(file) ? File.ReadAllText(file).Trim() : "no file") + ")");
+        Check(File.Exists(file) && File.ReadAllText(file) == H + "steam-7|\tu-amiri\n", "evening 1: the player is written under the Steam account alone (" + (File.Exists(file) ? File.ReadAllText(file).Trim() : "no file") + ")");
 
         r.StopAll(); r.Host();
         c = r.Client("Cleo the Bold", "steam-7");
         r.Until(() => c.Welcomed, 10); r.Step(3);
         Check(r.H.OwnerOf("u-amiri") == c.LocalId, "evening 2: the same Steam account under a new name gets Amiri back (owner " + r.H.OwnerOf("u-amiri") + ")");
-        Check(File.ReadAllText(file) == "steam-7|\tu-amiri\n", "and the file still has one line for them (" + File.ReadAllText(file).Trim() + ")");
+        Check(File.ReadAllText(file) == H + "steam-7|\tu-amiri\n", "and the file still has one line for them (" + File.ReadAllText(file).Trim() + ")");
         Session d = r.Client("Cleo", "steam-9");
         r.Until(() => d.Welcomed, 10); r.Step(2);
         Check(!r.H.Party.Any(s => r.H.OwnerOf(s.UnitId) == d.LocalId), "another account using the old name gets nothing by it");
@@ -244,7 +246,7 @@ static class PartyMemoryTest
         r.Host();
         c = r.Client("Somebody Else", "steam-7");
         r.Until(() => c.Welcomed, 10); r.Step(3);
-        Check(r.H.OwnerOf("u-linzi") == c.LocalId && File.ReadAllText(file) == "steam-7|\tu-linzi\n",
+        Check(r.H.OwnerOf("u-linzi") == c.LocalId && File.ReadAllText(file) == H + "steam-7|\tu-linzi\n",
             "an old steam-7|Cleo line gives Linzi to steam-7 under another name, and the file is rewritten by the key (" + File.ReadAllText(file).Trim() + ")");
         r.StopAll();
     }

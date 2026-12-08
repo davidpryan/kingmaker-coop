@@ -250,6 +250,7 @@ namespace KingmakerCoop
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LoadmemTick();   // #424
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
+            try { SavecompatTick(session); } catch (Exception ex) { Once("savecompat-tick", "Co-op: the check of a loaded save's mod version failed: " + ex.Message); }   // thread "savecompat", before PlayersTick sends a loaded save on
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { PlayreportTick(); } catch (Exception ex) { Once("playreport-tick", "Co-op: playtest report watcher failed: " + ex.Message); } Framecost.Lap(FcPlayreport, ref _fc);   // thread "playreport"
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
