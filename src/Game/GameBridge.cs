@@ -2873,6 +2873,7 @@ namespace KingmakerCoop
         {
             { string time = BotTime(w, session); if (time != null) return time; }
             { string botrest = BotrestAction(w, session); if (botrest != null) return botrest; }   // part "botrest": rest-state, camp-role, fatigue-set
+            { string botspeed = BotMoveSpeed(w); if (botspeed != null) return botspeed; }   // part "botspeed": move-speed
             { string rng = RngBotAction(w, session); if (rng != null) return rng; }
             { string soak = BotSoak(w, session); if (soak != null) return soak; }   // thread "soak" (some work outside a game)
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
