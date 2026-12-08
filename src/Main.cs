@@ -1200,6 +1200,7 @@ namespace KingmakerCoop
             catch (Exception ex) { UmmLog(modEntry, "Diagnostics failed: " + ex.Message); }
             Framecost.End(Framecost.Bridge, fc); Framecost.AllocEnd(Framecost.Bridge);
             _bridge.FramecostFrameEnd(_session);
+            try { _session.FlushSends(); } catch (Exception) { }   // audit P2: this frame's sends leave now, not next frame
             if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
             {
                 // Mods/KingmakerCoop/savefolder.txt names a folder for this copy's saves (relative to the game's folder,

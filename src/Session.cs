@@ -6209,6 +6209,15 @@ namespace KingmakerCoop
             return false;
         }
 
+        /// <summary>Audit P2: end of frame (Main.OnUpdate): what was sent this frame leaves now on a transport that would
+        /// otherwise hold it until the next frame's Poll (Steam). Never throws.</summary>
+        public void FlushSends()
+        {
+            var f = Blackbox.Inner(_net) as IFlushSends;   // the recorder notes messages at Send, so going past it is fine
+            if (f == null) return;
+            try { f.FlushPriority(); } catch (Exception) { }
+        }
+
         void NetSend(int conn, byte[] data)
         {
             if (FitsOnWire(data, "priority")) { Framecost.Sent(data); _net.Send(conn, data); }
