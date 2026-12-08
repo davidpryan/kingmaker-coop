@@ -28,7 +28,10 @@ for f in hooks/hooks-*.txt; do [ -f "$f" ] && HOOKLIST="$f"; done
 # Run A on 0.9.4: scenario files copied to the test copies by hand were missing or old. Every tests/scenarios/*.txt is
 # built into the DLL (resource KingmakerCoop.scenarios.<name>.txt) and the bot runs the built-in one (src/TestBot.cs).
 for f in tests/scenarios/*.txt; do ARGS+=("-resource:$f,KingmakerCoop.scenarios.$(basename "$f")"); done
-mcs "${ARGS[@]}" src/Net/*.cs src/*.cs src/Game/*.cs
+# The command line is long: on Windows it passes the limit, so the arguments go through a response file (paths made
+# relative to the repository so the line stays short).
+printf '"%s"\n' "${ARGS[@]}" src/Net/*.cs src/*.cs src/Game/*.cs | sed "s|$(pwd)/||g" > "$OUT/mcs.rsp"
+mcs -noconfig @"$OUT/mcs.rsp"
 echo "Built $OUT/KingmakerCoop.dll"
 # Issue #5/#93: the build fails if GameBridge, Main or Hooks name a feature-only game type at class level (a game
 # build without that type would then stop the whole mod at load). COOP_SKIP_CORETYPES=1 skips the check.

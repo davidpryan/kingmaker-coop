@@ -15,3 +15,9 @@ D:), make the copies as in `docs/test-tables.md` (shared autotest folder, `savef
 `powershell -File tools\overnight\overnight.ps1 -DryRun` and `-NoGame` once, then `register-task.ps1`.
 
 Not yet run on the PC. The file `local/overnight/latest.md` is what a morning report reads.
+
+First PC use (2026-12-08) found and fixed: quotes dropped on the way to Git Bash under Windows PowerShell 5.1 (the command now goes
+through a .sh file), `python3` is the Store stub there (config key `python`), and the compiler command line was too long for
+Windows (`tools/build-mcs.sh` now uses a response file). The script waits up to `waitBusyMinutes` for a running game before
+giving up with SKIPPED, and with `keepSave` each copy's `saveDir` is reset to that one save plus `fixturesDir` (the rest is moved to
+`local\old-saves\`, not deleted). Junctions and standing-DLL restores stay in the PC's own wrapper.
