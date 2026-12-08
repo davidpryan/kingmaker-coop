@@ -250,6 +250,7 @@ namespace KingmakerCoop
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LoadmemTick();   // #424
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
+            if (_mercBook.Count > 0 && session != null && session.Mode == SessionMode.Host) { int freed = _mercBook.ReleaseAbsent(id => session.Players.Any(pl => pl.Id == id)); if (freed > 0) Log("Mercenary: " + freed + " booked hire(s) released, the player left before the character was made"); }   // mercenary rule: a hire only booked is not kept for a player who left
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { PlayreportTick(); } catch (Exception ex) { Once("playreport-tick", "Co-op: playtest report watcher failed: " + ex.Message); } Framecost.Lap(FcPlayreport, ref _fc);   // thread "playreport"
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
