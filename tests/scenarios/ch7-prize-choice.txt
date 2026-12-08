@@ -1,0 +1,66 @@
+# Scenario: ch7-prize-choice (risks-late ch7-epilogue.md item 29, gap-ch5-7.md C3: the Lantern King's final offer)
+#   After the last fight the Lantern King offers a prize (LK_FinalDungeon_FinalDialog, 48 cues, 15 answers). The choice
+#   is irreversible and sets the ending: every branch completes 05_DoomCounter_long, unlocks Chapter7_Finale and plays
+#   the cutscene LK_AndGameScene; one answer raises NyrissaRomanceCounter (RomanceIncrease 10); flags NyrissaInAlliance
+#   and NyrissaAbsorbedBriar gate the Nyrissa counter-offer; one cue unlocks the achievement SoShallYouReap (blueprint
+#   dump 2026-12-08). Only the host's click may count: every joined copy clicks another answer at the same time, and the
+#   flags, quests, romance and cue must be the host's on every copy afterwards.
+# fixture: ch6-cursed-king chapter 6
+# features: dlgdecide, dlgcross, dlgspeaker, onesided
+# Needs: the fixture "ch6-cursed-king" (the CursedKing quest started; the game's chapter 6 is the web notes' chapter 7)
+#   in the HOST test copy's save folder; without it SKIPPED. Any table size: C* is every joined copy. The conversation is
+#   opened out of its place with "dialog-open"; which answer is which prize is not known, so the host takes 0 and the
+#   joined copies 1. IT CHANGES THE STORY STATE (an achievement may unlock on the host's Steam account: test copies run
+#   with Steam achievements of the test account only): "always" loads the backup. Not part of "all".
+#   Never run in the game (written 2026-12-08, chapter 7 thread).
+# Passing: every step PASS or SKIP; the same cue on every copy after each crossed click; "dlgcross-quiet" reports no
+#   refusal other than "the host had already answered this line"; Chapter7_Finale, Nyrissa*, the quests and the
+#   romance counters the same on every copy at the end; every copy in step.
+H backup-save prizechoice
+wait 15
+H pick mine 0|any
+H assign {mine} C
+wait 2
+H choice-print Chapter7_Finale|NyrissaInAlliance|NyrissaAbsorbedBriar|NyrissaRomance|PlayerKilledNyrissa
+C* choice-print Chapter7_Finale|NyrissaInAlliance|NyrissaAbsorbedBriar|NyrissaRomance|PlayerKilledNyrissa
+expect-same flags
+expect-same quests
+H dialog-open LK_FinalDungeon_FinalDialog prizechoice
+wait 5
+H dialog-state
+C* dialog-state
+expect-same cue
+C* dlgcross-mark
+C* answer 1 if-open
+H answer 0 if-open
+wait 5
+H dialog-state
+C* dialog-state
+expect-same cue
+C* dlgcross-quiet
+C* answer 1 if-open
+H answer 0 if-open
+wait 5
+H dialog-state
+C* dialog-state
+expect-same cue
+C* dlgcross-quiet
+retry 180 H answer 0 until-closed
+wait 10
+expect-instep 90
+H choice-print Chapter7_Finale|NyrissaInAlliance|NyrissaAbsorbedBriar|NyrissaRomance|PlayerKilledNyrissa
+C* choice-print Chapter7_Finale|NyrissaInAlliance|NyrissaAbsorbedBriar|NyrissaRomance|PlayerKilledNyrissa
+expect-same flags
+expect-same quests
+expect-same align
+H get-flag Chapter7_Finale
+C* get-flag Chapter7_Finale
+expect-same =
+H decisions dlgcheck
+C* decisions dlgcheck
+always H end-dialog
+always H close-trade
+always C* close-trade
+always H assign {mine} {mine.owner}
+always retry 120 H backup-load prizechoice
+always wait 45

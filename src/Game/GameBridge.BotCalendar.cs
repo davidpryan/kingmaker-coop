@@ -14,7 +14,8 @@ namespace KingmakerCoop
     // Quest.State, Blueprint.name), so a mistake would be a compile error on the first Mac build and nothing else.
     //   calendar-print         any copy: "ok: calendar day=<n>;troll=<fired>/<rungs>;...;over=<ladders>" (no spaces, for
     //                          "expect-same calendar") and, in the log, the next rung and how far away it is
-    //   calendar-jump <ladder> [<rung>|over] [before <days>]
+    //   calendar-jump <ladder> [<rung>|over] [before <days>] [from <day> result <n>]  ("from/result": rivers only, the war ladder
+    //                          of a war begun that kingdom day after that RushlightFinalResult, Calendar.RiverWar)
     //                          host: sets the kingdom day to just before a rung of a story ladder (default: the first rung, one
     //                          day before) WITHOUT running the days in between (the kingdom day's setter is plain, GameBridge.Kingdom
     //                          writes it the same way); then `H kingdom-day 1..7` passes the rung by the game's own day step.

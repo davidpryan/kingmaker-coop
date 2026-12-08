@@ -14,7 +14,7 @@ static class DlgspeakerTest
     public static int Run()
     {
         failed = 0;
-        try { Speaker(); Chain(); Answers(); Suggestions(); Handing(); Away(); StandIn(); View(); Lines(); }
+        try { Speaker(); Chain(); Answers(); Suggestions(); Handing(); Away(); StandIn(); Back(); Newcomer(); View(); Lines(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "DLGSPEAKER PASSED" : "DLGSPEAKER " + failed + " FAILED");
         return failed;
@@ -139,6 +139,60 @@ static class DlgspeakerTest
         Check(d.Tick(300, false, false, H) && d.Speaker == H && d.LastWhy == DialogSpeaker.WhyGone, "gone: Bo dropped: the host answers at once");
         d.End();
         Check(!d.Tick(400, false, true, H), "closed: nothing to take over");
+    }
+
+    // n-edge D4: Ann is away > 10 s, the host takes over, Ann is back 2 s later before anyone picked: hers again.
+    static void Back()
+    {
+        var d = new DialogSpeaker();
+        d.Begin("dlg", Ann, H);
+        d.Tick(100, true, true, H);
+        Check(d.Tick(100 + DialogSpeaker.AwaySeconds + 0.5, true, true, H) && d.Speaker == H && d.TakenFrom == Ann, "back: the host took over from Ann");
+        Check(!d.GiveBack(false) && d.Speaker == H, "back: Ann still away: the host keeps it");
+        Check(d.Ask(H, true) == DialogSpeaker.Verdict.Run && d.TakenFrom == Ann, "back: a 'continue' meanwhile is no choice: Ann may still get it back");
+        Check(d.GiveBack(true) && d.Speaker == Ann && d.LastWhy == DialogSpeaker.WhyBack && d.GiveBacks == 1 && d.TakenFrom == -1, "back: Ann present again before anyone picked: she answers again");
+        Check(!d.GiveBack(true), "back: given back once");
+        Check(d.Ask(Ann, false) == DialogSpeaker.Verdict.Run && d.Ask(H, false) == DialogSpeaker.Verdict.Suggest, "back: Ann's answer runs, the host's is a suggestion again");
+        Check(DialogSpeaker.SpeakerLine(Ann, "Ann", DialogSpeaker.WhyBack, Ann).Contains("you pick") && DialogSpeaker.SpeakerLine(Ann, "Ann", DialogSpeaker.WhyBack, Bo).Contains("Ann picks the answers in this conversation now"), "back: the lines say who picks now");
+
+        d.Begin("dlg2", Bo, H);
+        d.Tick(200, true, true, H);
+        d.Tick(200 + DialogSpeaker.AwaySeconds + 0.5, true, true, H);
+        Check(d.Ask(H, false) == DialogSpeaker.Verdict.Run && d.TakenFrom == -1, "back: the host picked a real answer after the take-over");
+        Check(!d.GiveBack(true) && d.Speaker == H, "back: then Bo coming back does not take the conversation from the host");
+
+        d.Begin("dlg3", Bo, H);
+        Check(d.Tick(300, false, false, H) && d.TakenFrom == Bo, "back: Bo dropped: the host took over");
+        Check(d.HandTo(H, Cy, true, H) == null && d.TakenFrom == -1 && !d.GiveBack(true) && d.Speaker == Cy, "back: a hand-over meanwhile stands");
+        d.Tick(400, false, false, H);   // Cy dropped too
+        d.End();
+        Check(d.TakenFrom == -1 && !d.GiveBack(true), "back: nothing to give back after the conversation ended");
+    }
+
+    // n-edge B7: with "seats", the speaker reconnects under the same id inside one Hello: never seen gone, so told again.
+    static void Newcomer()
+    {
+        var d = new DialogSpeaker();
+        var players = new List<int> { Ann, Bo, Cy };
+        d.Arrived(3, players);
+        d.Begin("dlg", Bo, H);
+        Check(!d.RetellDue(p => true), "newcomer: nobody arrived: nothing to tell again");
+        players.Remove(Bo); players.Add(Bo);   // Bo's old copy dropped and his new one let in under the same id
+        d.Arrived(4, players);
+        Check(!d.Tick(100, true, false, H) && d.Speaker == Bo, "newcomer: Bo never looked gone: still the speaker");
+        Check(!d.RetellDue(p => p != Bo), "newcomer: Bo still loading: not yet");
+        Check(d.RetellDue(p => true) && d.Retells == 1, "newcomer: Bo present: everyone is told again who answers (Bo's fresh copy learns it is him)");
+        Check(!d.RetellDue(p => true), "newcomer: told once");
+        d.Arrived(4, players);
+        Check(!d.RetellDue(p => true), "newcomer: the same count again is no arrival");
+        d.End();
+        d.Arrived(5, players);
+        d.Begin("dlg2", Ann, H);
+        Check(!d.RetellDue(p => true), "newcomer: an arrival with no conversation open is told by the next Begin, not again");
+        var fresh = new DialogSpeaker();
+        fresh.Begin("dlg", Ann, H);
+        fresh.Arrived(7, players);
+        Check(!fresh.RetellDue(p => true), "newcomer: the first count seen is no arrival");
     }
 
     // D7 (docs/risks/n-player-edge-cases.md): the take-over goes to the first present player, not always to the host.
