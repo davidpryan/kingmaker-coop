@@ -2263,6 +2263,7 @@ namespace KingmakerCoop
                 case MsgType.Pause:
                     // A player's own pause: from now on it is theirs, and the end of a loading pause leaves it alone.
                     if (m.Paused && _loadPauseOwned) { _loadPauseOwned = false; LoadPauseSay("Co-op: " + player.Name + " paused during the loading pause; the game stays paused until someone unpauses it"); }
+                    if (m.Paused && _dropPauseOwned) { _dropPauseOwned = false; _dropOverruled = true; LoadPauseSay("Co-op: " + player.Name + " paused while waiting for " + Rejoinhold.Names(DropPauseWaitingFor) + "; the game stays paused until someone unpauses it"); }   // review L 668
                     NotePauseBy(player.Id, m.Paused);   // thread "whopaused" (#35): before ApplyPause, which changes the game
 #if COOP_MUT
                     if (!Mut.On("pause_while_out_lost"))   // twin: a pause while the host saves is never applied on the host (#109)
@@ -6081,6 +6082,9 @@ namespace KingmakerCoop
         /// <summary>Host: the longest pause for players who dropped in a fight, and whether to pause out of combat too.</summary>
         public double DropPauseSeconds = Rejoinhold.HostPauseSeconds;
         public bool DropPauseOutOfCombat = false;
+        /// <summary>Host (review M7): in a fight, a player silent this long (plus 2 round trips, at most 12 s) starts the
+        /// drop wait without being dropped: over Steam a silent drop is seen only after HostLostSeconds/PlayerLostSeconds.</summary>
+        public double DropSilenceSeconds = Rejoinhold.SilenceSeconds;
         /// <summary>Joined copy: a hold is under way (paused, orders held, reconnecting).</summary>
         public bool RejoinHolding { get { return _holdActive; } }
         public int RejoinHoldsTaken { get; private set; }
@@ -6100,6 +6104,8 @@ namespace KingmakerCoop
         readonly Dictionary<string, double> _dropWait = new Dictionary<string, double>();     // host: identity -> until when the pause waits for it
         readonly Dictionary<string, string> _dropNames = new Dictionary<string, string>();    // host: identity -> name, for the lines
         bool _dropPauseOwned, _dropOverruled, _dropLastPaused, _dropWasOut;
+        readonly HashSet<int> _dropSilent = new HashSet<int>();   // host: connections whose silence already started a drop wait (M7)
+        double DropSilence { get { return LagAllowance(DropSilenceSeconds, 2, 12); } }
         int _markHolds, _markResumed, _markLoads, _markPauses;
 
         /// <summary>Joined copy: the connection was lost; hold instead of playing alone.</summary>
@@ -6207,8 +6213,32 @@ namespace KingmakerCoop
         void DropPauseNote(string identity, string name)
         {
             if (!FeatureSwitches.On(FeatureSwitches.RejoinHold) || DropPauseSeconds <= 0 || string.IsNullOrEmpty(identity)) return;
+            if (!_dropWait.ContainsKey(identity)) _dropOverruled = false;   // review L 668: an unpause during an earlier player's wait does not cover a new drop
             _dropWait[identity] = _now + DropPauseSeconds;
             _dropNames[identity] = name ?? "a player";
+        }
+
+        /// <summary>Host (review M7): a player silent for DropSilence in a fight starts the drop wait without being dropped;
+        /// a word from them again ends it (DropIdentityBack counts the connection again).</summary>
+        void DropSilenceCheck(int conn, PlayerInfo p, double silent, bool loading)
+        {
+            if (_dropSilent.Contains(conn))
+            {
+                if (silent < DropSilence) { _dropSilent.Remove(conn); _game.Log("Co-op: rejoin hold: word from " + p.Name + " again"); }
+                return;
+            }
+            if (loading || silent < DropSilence || _joining.Contains(p.Id) || _awaitingReady.Contains(p.Id)) return;
+            if (!FeatureSwitches.On(FeatureSwitches.RejoinHold) || DropPauseSeconds <= 0) return;
+            bool combat = false;
+            if (InCombat != null) { try { combat = InCombat(); } catch (Exception) { combat = false; } }
+            if (!combat && !DropPauseOutOfCombat) return;
+            string identity;
+            if (!_playerKeys.TryGetValue(p.Id, out identity)) return;
+            string kept = MemoryKey(identity);
+            if (_sharedIdentities.Contains(kept)) return;   // two copies share the key-less name: DropIdentityBack cannot tell them apart
+            _dropSilent.Add(conn);
+            _game.Log("Co-op: rejoin hold: no word from " + p.Name + " for " + (int)silent + " s in a fight; waiting for them without dropping them");
+            DropPauseNote(kept, p.Name);
         }
 
         /// <summary>Host: the player with this identity is connected again, in the game and not loading or joining.</summary>
@@ -6219,6 +6249,7 @@ namespace KingmakerCoop
             {
                 string key;
                 if (!_playerKeys.TryGetValue(kv.Value.Id, out key) || MemoryKey(key) != identity) continue;
+                if (_dropSilent.Contains(kv.Key)) continue;   // M7: the silent connection itself is not back
                 bool l;
                 _connLoading.TryGetValue(kv.Key, out l);
                 if (l || _joining.Contains(kv.Value.Id) || _awaitingReady.Contains(kv.Value.Id)) { loading = true; continue; }
@@ -6288,7 +6319,7 @@ namespace KingmakerCoop
         void ReleaseDropPause()
         {
             if (Mode == SessionMode.Host && _dropPauseOwned && _game.InGame && _game.Paused) _game.Paused = false;
-            _dropPauseOwned = false; _dropOverruled = false; _dropWait.Clear(); _dropNames.Clear(); _dropWasOut = false;
+            _dropPauseOwned = false; _dropOverruled = false; _dropWait.Clear(); _dropNames.Clear(); _dropWasOut = false; _dropSilent.Clear();
         }
 
         // One-way link (PC run 2026-12-07, Old Sycamore): the host's messages kept arriving while nothing this copy sent
@@ -6883,6 +6914,7 @@ namespace KingmakerCoop
             double lastHeard;
             bool everHeard = _heardFrom.TryGetValue(conn, out lastHeard);
             _heardFrom.Remove(conn);
+            _dropSilent.Remove(conn);   // switch "rejoinhold" (M7)
             _helloAt.Remove(gone.Id);
             Players.RemoveAll(p => p.Id == gone.Id);
             _recHost.Drop(gone.Id);   // step S4
@@ -6977,8 +7009,13 @@ namespace KingmakerCoop
 #if COOP_MUT
                 if (Mut.On("rejoin_named_ignored")) named = false;   // twin: a reconnect that names its old player id is not trusted (#107)
 #endif
-                if (!named && _heardFrom.TryGetValue(kv.Key, out heard) && _now - heard < StaleCopySeconds) { kept = true; continue; }   // alive: another copy with the same name
-                DropPlayer(kv.Key, named ? "reconnected: their copy lost this connection" : "came back on a new connection");
+                bool wasHeard = _heardFrom.TryGetValue(kv.Key, out heard);
+                if (!named && wasHeard && _now - heard < StaleCopySeconds) { kept = true; continue; }   // alive: another copy with the same name
+                // Review M7: the old connection had gone silent (the host had not noticed the drop yet): the player was
+                // away from the fight, so the drop wait runs until they are in again. A wait the silence already started
+                // is kept as it is.
+                bool silentDrop = named && (!wasHeard || _now - Math.Max(heard, _backInGameAt) >= DropSilence) && !_dropSilent.Contains(kv.Key);
+                DropPlayer(kv.Key, named ? "reconnected: their copy lost this connection" : "came back on a new connection", silentDrop);
                 _net.Disconnect(kv.Key);
             }
             return kept;
@@ -7527,6 +7564,7 @@ namespace KingmakerCoop
                     _connLoading.TryGetValue(kv.Key, out loading);
                     // While the host itself is loading, the others usually are too (an area change, a save handed out).
                     double limit = loading || !inGame || _awaitingReady.Contains(kv.Value.Id) ? Loads.Scale(PlayerLostLoadingSeconds) : PlayerLostSeconds;   // #397
+                    DropSilenceCheck(kv.Key, kv.Value, _now - Math.Max(heard, _backInGameAt), loading || !inGame);   // switch "rejoinhold" (M7)
                     if (_now - Math.Max(heard, _backInGameAt) <= limit) continue;
                     _leaveSilent.Add(kv.Key);
                 }
@@ -7535,7 +7573,7 @@ namespace KingmakerCoop
                 {
                     double heard;
                     if (!_connToPlayer.ContainsKey(conn) || !_heardFrom.TryGetValue(conn, out heard)) continue;   // went with an earlier drop
-                    DropPlayer(conn, "no word from them for " + (int)(_now - heard) + " s", true);
+                    DropPlayer(conn, "no word from them for " + (int)(_now - heard) + " s", !_dropSilent.Contains(conn));   // M7: a wait the silence started is not started again
                     _net.Disconnect(conn);
                 }
                 _leaveSilent.Clear();
