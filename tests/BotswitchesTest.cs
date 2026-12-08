@@ -38,6 +38,8 @@ static class BotswitchesTest
             Check(Do(s, "notices 2 LEFT the session").StartsWith("ok: 2 found"), "notices 2 <text>: both players' leave lines are counted (" + Do(s, "notices 2 left the session") + ")");
             Check(Do(s, "menu-hold on").StartsWith("skip") && !s.BotHoldLoad && Do(s, "menu-hold").StartsWith("fail"), "menu-hold is for a joined copy and takes on|off");
             Check(Do(s, "load-pause").StartsWith("ok: ''") && Do(s, "load-pause after 240 s").StartsWith("fail"), "load-pause: no line yet; a text not in it fails");
+            Check(Do(s, "refused-mark").StartsWith("ok") && Do(s, "refused-new none").StartsWith("ok") && Do(s, "refused-new").StartsWith("fail") && Do(s, "refused-new x").StartsWith("fail"),
+                "refused-mark / refused-new: none since the mark; at least one wanted fails; the count is a number");
             Check(Do(s, "unknown-thing") == null, "any other action is left to the others");
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
