@@ -53,7 +53,7 @@ namespace KingmakerCoop
                 case "kingdom-days": case "kingdom-roll": case "kingdom-stat": case "kingdom-unrest":
                 case "kingdom-quit": case "kingdom-artisan-gift": case "kingdom-auto":
                     break;
-                default: return null;
+                default: return BotKingdomFullAction(w, session);   // GameBridge.BotKingdomFull.cs: kingdom-full, kingdom-capital, kingdom-buff
             }
             string no = BotKingdomHostCheck(session, w[0]);
             if (no != null) return no;
@@ -113,7 +113,7 @@ namespace KingmakerCoop
             string bad = Kingdomrisk.Days(w, out days);
             if (bad != null) return bad;
             if (!KingdomTimelineManager.CanAdvanceTime())
-                return "skip: the game passes no kingdom day now (KingdomTimelineManager.CanAdvanceTime: the party is at no world-map place, or no region is claimed)";
+                return "skip: the game passes no kingdom day now (KingdomTimelineManager.CanAdvanceTime: the party's world-map place is not a claimed region's settlement; `H kingdom-capital` puts it there)";
             KingdomState k = KingdomState.Instance;
             int day0 = k.CurrentDay, passed = 0;
             string before = BotKingdomStatsToken(k);

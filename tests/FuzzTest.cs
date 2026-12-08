@@ -11,6 +11,7 @@
 //   settle     after converging, no more resyncs, catch-ups, repairs, save requests or handoffs
 //   quiet      in the last quiet window only keep-alive traffic (no orders, saves, repairs, resyncs)
 //   refusal    every refusal the host sends reaches the asker while its link stands
+//   owners     when quiet, every player agrees with the host who controls and whose each party member is
 // Crowd runs (round 20, COOP_FUZZ_CROWD=1; some fixed seeds in the suite) add 20-150 non-party units per area, spawn
 // waves made by each copy with its own ids and paired by blueprint, deaths, faction changes, summons, a player reloading
 // or reconnecting mid-wave and a player joining mid-scene, with four more oracles:
@@ -22,7 +23,8 @@
 // short reproduction, printed as readable steps. Default: a fixed set of seeds; COOP_FUZZ_RUNS=N, COOP_FUZZ_SEED=s
 // (first seed), COOP_FUZZ_PLAYERS=1|2|3|4, COOP_FUZZ_KEEP=i,j (replay those steps), COOP_FUZZ_MUTANT=<name>,
 // COOP_FUZZ_STRICT=1 (known bugs fail), COOP_FUZZ_CROWD=1 (crowd runs), COOP_FUZZ_TRACE=1 (print a failure's run) for long
-// runs, replays and the self-check. See docs/fuzz.md.
+// runs, replays and the self-check; COOP_FUZZ_LONG=1 (150-400 steps with bursts at one instant, leave and Rejoin) and
+// COOP_FUZZ_SNAPDELTA=1 (snapshot deltas on) for soak runs (tools/fuzz-soak.sh). See docs/fuzz.md.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -44,6 +46,11 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
     public int CatchUpsApplied; public string LastSavePath; public double LoadStartedAt = -1;
 
     public FuzzGame(FuzzWorld w, int who, string n) : base(n) { W = w; Who = who; Digest = new Dictionary<string, string>(); foreach (string u in FuzzWorld.Units) Digest["party." + u + ".sum"] = "0"; }
+
+    /// <summary>Every character of FuzzWorld.Units is a party member (soak, 2026-12-08): FakeGame's party has three, so
+    /// with three or four players the characters given to P3 and P4 were no party members, their copies did not take
+    /// the host's grant, and those players could not order their own character.</summary>
+    public new List<PartySlot> GetParty() { return FuzzWorld.Units.Select(u => new PartySlot { UnitId = u, Name = u.Substring(2) }).ToList(); }
 
     bool Saving { get { return _saveEnds >= 0 && W.Clock < _saveEnds; } }
     bool Loading { get { return _loadEnds >= 0 && W.Clock < _loadEnds; } }
@@ -382,6 +389,8 @@ sealed class FuzzStep
             case "faction": return t + "host: " + (int)B + " unit(s) of the crowd change faction";
             case "summon": return t + who + " summons a unit for " + (int)B + " s (each copy makes its own)";
             case "join": return t + who + " joins the session now (it had loaded the scene's start)";
+            case "leave": return t + who + " leaves the session on purpose";
+            case "rejoin": return t + who + " presses Rejoin";
             default: return t + who + " " + Kind + " " + A;
         }
     }
@@ -426,6 +435,7 @@ sealed class FuzzWorld
     int _snapUnitsMax; double _snapFrom = -1;
     readonly bool[] _late;
     readonly bool[] _missed;   // crowds: player i missed a wave or summon (loading, elsewhere, not joined) or a host-only wave came
+    readonly bool[] _left;   // long runs: player i left on purpose and has not pressed Rejoin yet
     readonly bool[] _everWelcomed;   // a link cut before a player's first Welcome ends its join for good (Session: "the host closed the connection before letting this player in"); such cuts are skipped
     readonly FuzzEnd[] _end;
     readonly Random _rng;
@@ -452,7 +462,7 @@ sealed class FuzzWorld
     public FuzzWorld(int seed, int players, string mutant, bool crowd = false)
     {
         Seed = seed; Players = players; Mutant = mutant; _rng = new Random(seed); Crowded = crowd;
-        _lags = new LagTransport[players]; _snapBytes = new long[players + 1]; _quietSnapBytes = new long[players + 1]; _late = new bool[players + 1]; _missed = new bool[players + 1]; _everWelcomed = new bool[players + 1];
+        _lags = new LagTransport[players]; _snapBytes = new long[players + 1]; _quietSnapBytes = new long[players + 1]; _late = new bool[players + 1]; _missed = new bool[players + 1]; _everWelcomed = new bool[players + 1]; _left = new bool[players + 1];
         _end = new FuzzEnd[players + 1]; _cutAt = new double[players + 1]; _refusalsDelivered = new int[players + 1]; _refusedAt = new List<double>[players + 1]; _welcomedAt = new double[players + 1];
         for (int i = 0; i <= players; i++) { _cutAt[i] = -1; _refusedAt[i] = new List<double>(); _welcomedAt[i] = -1000; }
         for (int i = 0; i <= players; i++)
@@ -588,6 +598,13 @@ sealed class FuzzWorld
         var r2 = new Random(seed ^ 0x361);
         var steps = new List<FuzzStep>();
         int n = 15 + r.Next(30);
+        // long sessions (COOP_FUZZ_LONG=1, soak runs): 150 to 400 steps and, from a stream of their own so the steps
+        // above stay as they were, bursts at one instant (every copy orders at once, everybody's link goes, all pause,
+        // an order for a character as the host gives it away, a player asking for the save as the host travels) and
+        // players leaving on purpose and pressing Rejoin later
+        bool longRun = Long;
+        var r3 = new Random(seed ^ 0x10e6);
+        if (longRun) n = 150 + r.Next(251);
         double t = 3;
         string[] areas = { "Oleg", "Woods", "Fort" };
         string[] kinds = { "order", "order", "order", "order", "order", "assign", "assign", "pause", "save", "load", "resync", "area", "story", "check", "cut", "hostcut", "lag", "snapunreliable" };
@@ -613,8 +630,65 @@ sealed class FuzzWorld
             steps.Add(s);
             // #361: now and then the host's game makes its own save, drawn apart so the other steps of a seed stay as they were
             if (r2.Next(10) == 0) steps.Add(new FuzzStep { At = s.At, Kind = "gamesave", Who = 0 });
+            if (longRun && r3.Next(6) == 0) steps.AddRange(Burst(r3, s.At, players));
         }
-        return steps;
+        return longRun ? steps.OrderBy(x => x.At).ToList() : steps;
+    }
+
+    /// <summary>COOP_FUZZ_LONG=1: long sessions with bursts (see PlanBase).</summary>
+    public static bool Long { get { return Environment.GetEnvironmentVariable("COOP_FUZZ_LONG") == "1"; } }
+
+    /// <summary>Long runs: several things at one instant (all at `at`, after the step drawn there).</summary>
+    static List<FuzzStep> Burst(Random r, double at, int players)
+    {
+        var b = new List<FuzzStep>();
+        Func<int> anyPlayer = () => 1 + r.Next(players);
+        switch (r.Next(7))
+        {
+            case 0:   // every copy orders at once (one character for all, or each their own pick)
+            {
+                string same = r.Next(2) == 0 ? Units[r.Next(Units.Length)] : null;
+                for (int i = 0; i <= players; i++) b.Add(new FuzzStep { At = at, Kind = "order", Who = i, A = same ?? Units[r.Next(Units.Length)] });
+                break;
+            }
+            case 1:   // everybody's link goes at once (a router reboot on the host's side), or the host closes them all
+            {
+                string k = r.Next(2) == 0 ? "cut" : "hostcut";
+                for (int i = 1; i <= players; i++) b.Add(new FuzzStep { At = at, Kind = k, Who = i });
+                break;
+            }
+            case 2:   // every copy presses pause (or unpause) in the same frame
+            {
+                int on = r.Next(2);
+                for (int i = 0; i <= players; i++) b.Add(new FuzzStep { At = at, Kind = "pause", Who = i, B = r.Next(4) == 0 ? 1 - on : on });
+                break;
+            }
+            case 3:   // the host gives a character away while its owner and another player order it
+            {
+                string u = Units[r.Next(Units.Length)];
+                b.Add(new FuzzStep { At = at, Kind = "order", Who = anyPlayer(), A = u });
+                b.Add(new FuzzStep { At = at, Kind = "assign", Who = 0, A = u, B = r.Next(players + 1) });
+                b.Add(new FuzzStep { At = at, Kind = "order", Who = anyPlayer(), A = u });
+                break;
+            }
+            case 4:   // the host travels or loads while players ask for its save
+                b.Add(new FuzzStep { At = at, Kind = r.Next(2) == 0 ? "area" : "load", Who = 0, A = Areas[r.Next(Areas.Length)] });
+                for (int i = 1; i <= players; i++) if (r.Next(2) == 0) b.Add(new FuzzStep { At = at, Kind = "resync", Who = i });
+                break;
+            case 5:   // a player leaves on purpose and presses Rejoin 1 to 40 s later
+            {
+                int who = anyPlayer();
+                b.Add(new FuzzStep { At = at, Kind = "leave", Who = who });
+                b.Add(new FuzzStep { At = Math.Round(at + 1 + r.NextDouble() * 39, 2), Kind = "rejoin", Who = who });
+                break;
+            }
+            default:  // the host saves while every player gives an order and one loses its link
+                b.Add(new FuzzStep { At = at, Kind = "save", Who = 0 });
+                for (int i = 1; i <= players; i++) b.Add(new FuzzStep { At = at, Kind = "order", Who = i, A = Units[r.Next(Units.Length)] });
+                b.Add(new FuzzStep { At = at, Kind = "cut", Who = anyPlayer() });
+                break;
+        }
+        return b;
     }
 
     void Do(FuzzStep s)
@@ -622,6 +696,7 @@ sealed class FuzzWorld
         Note(s.Who, "STEP " + s);
         Session me = s.Who < S.Count ? S[s.Who] : null; FuzzGame g = s.Who < Games.Count ? Games[s.Who] : null;
         if (me == null) return;
+        if (s.Who > 0 && _left[s.Who] && s.Kind != "rejoin") return;   // a player who left does nothing until it presses Rejoin
         switch (s.Kind)
         {
             case "order":
@@ -674,6 +749,15 @@ sealed class FuzzWorld
                 }
                 break;
             }
+            case "leave":
+                if (!me.Welcomed || _late[s.Who]) break;
+                me.Leave("fuzz"); _left[s.Who] = true; _cutAt[s.Who] = Clock; Count("players leaving on purpose", 1);
+                break;
+            case "rejoin":
+                if (!_left[s.Who]) break;
+                _left[s.Who] = false; me.Rejoin(); Count("rejoins pressed", 1);
+                if (!me.Rejoining && !me.Welcomed) { JoinPlayer(s.Who); Count("rejoins by Join (Rejoin unavailable)", 1); }
+                break;
             case "join":
                 if (!_late[s.Who] || S[s.Who].Welcomed) break;
                 _late[s.Who] = false; _missed[s.Who] = true; ((FakeGame)Games[s.Who]).InGame = true; JoinPlayer(s.Who); Count("players joining mid-scene", 1);
@@ -745,6 +829,8 @@ sealed class FuzzWorld
             Do(s);
             if (Violations.Count > 0) break;
         }
+        // a player who left on purpose and whose Rejoin was not in the schedule (or was shrunk away) presses it now
+        for (int i = 1; i <= Players; i++) if (_left[i]) Do(new FuzzStep { At = Clock, Kind = "rejoin", Who = i });
         // heal: perfect links (50 ms, no jitter, no loss, snapshots reliable again), nobody acts
         Heal();
         // crowds: the scene goes on running (a unit only one copy has is counted only while the game runs: #194's rule,
@@ -892,6 +978,14 @@ sealed class FuzzWorld
             if (!S[i].Welcomed) { Bad(oracle, "P" + i + " is not in the session (" + S[i].Status + ")"); continue; }
             if (Games[i].AreaId != Games[0].AreaId) Bad(oracle, "P" + i + " is in " + Games[i].AreaId + ", the host in " + Games[0].AreaId);
             if (Games[i].Paused != Games[0].Paused) Bad(oracle, "P" + i + " paused=" + Games[i].Paused + ", host paused=" + Games[0].Paused);
+            // owners (soak, 2026-12-08): every copy agrees who controls and whose each party member is, so no character
+            // is driven by two players and none by nobody (N-player: each joined copy holds the host's table)
+            if (S[i].Welcomed)
+                foreach (string u in Units)
+                {
+                    int ho = S[0].OwnerOf(u), po = S[i].OwnerOf(u), hh = S[0].HomeOf(u), ph = S[i].HomeOf(u);
+                    if (ho != po || hh != ph) { Bad("owners", "P" + i + " (id " + S[i].LocalId + ") has " + u + " controlled by " + po + ", whose " + ph + "; the host says " + ho + ", whose " + hh); break; }
+                }
             var diff = Session.DigestDifferences(host, Games[i].GetDigest());
             if (diff.Count > 0) Bad(oracle, "P" + i + " differs from the host: " + string.Join("; ", diff.Take(4).ToArray()) + " (last state check: " + S[i].LastStateCheck + ")");
         }
@@ -968,7 +1062,7 @@ static class FuzzTest
                 Console.WriteLine("      [fuzz] shrunk from " + plan.Count + " to " + small.Count + " step(s) (" + (v2.Count > 0 ? v2[0] : "no longer fails") + "):");
                 foreach (FuzzStep s in small) Console.WriteLine("      [fuzz]   " + s);
                 if (Environment.GetEnvironmentVariable("COOP_FUZZ_TRACE") == "1") foreach (string line in again.Trace) Console.WriteLine("      [fuzz trace] " + line);
-                Console.WriteLine("      [fuzz] replay: COOP_FUZZ_SEED=" + seed + " COOP_FUZZ_RUNS=1 COOP_FUZZ_PLAYERS=" + p + (crowd ? " COOP_FUZZ_CROWD=1" : "") + (mutant != null ? " COOP_FUZZ_MUTANT=" + mutant : "") + (Environment.GetEnvironmentVariable("COOP_FUZZ_STRICT") == "1" ? " COOP_FUZZ_STRICT=1" : "")
+                Console.WriteLine("      [fuzz] replay: COOP_FUZZ_SEED=" + seed + " COOP_FUZZ_RUNS=1 COOP_FUZZ_PLAYERS=" + p + (crowd ? " COOP_FUZZ_CROWD=1" : "") + (FuzzWorld.Long ? " COOP_FUZZ_LONG=1" : "") + (Environment.GetEnvironmentVariable("COOP_FUZZ_SNAPDELTA") == "1" ? " COOP_FUZZ_SNAPDELTA=1" : "") + (mutant != null ? " COOP_FUZZ_MUTANT=" + mutant : "") + (Environment.GetEnvironmentVariable("COOP_FUZZ_STRICT") == "1" ? " COOP_FUZZ_STRICT=1" : "")
                     + (string.IsNullOrEmpty(keep) ? " COOP_FUZZ_KEEP=" + string.Join(",", small.Select(x => full.IndexOf(x).ToString()).ToArray()) : ""));
             }
             if (onFail != null) onFail(seed, oracle, small);
@@ -982,7 +1076,9 @@ static class FuzzTest
     public static int Run()
     {
         // 2026-12-06: every opt-in is on by default now; this suite measures whole snapshots, so it pins snapdelta off (SnapdeltaTest covers the delta path)
-        FeatureSwitches.Set(FeatureSwitches.SnapDelta, false);
+        // COOP_FUZZ_SNAPDELTA=1 (soak runs) keeps it on, as the game has it, to fuzz the delta path's convergence
+        bool delta = Environment.GetEnvironmentVariable("COOP_FUZZ_SNAPDELTA") == "1";
+        FeatureSwitches.Set(FeatureSwitches.SnapDelta, delta);
         try { return RunPinned(); } finally { FeatureSwitches.Set(FeatureSwitches.SnapDelta, true); }
     }
     static int RunPinned()
