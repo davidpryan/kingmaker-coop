@@ -332,7 +332,7 @@ namespace KingmakerCoop
             _portraitRows.Clear();
             ulong print = 14695981039346656037UL;
             int n = 0;
-            foreach (UnitEntityData u in Game.Instance.Player.AllCharacters)
+            foreach (UnitEntityData u in RealAll(Game.Instance.Player))
             {
                 string id = CustomPortraitId(u);
                 if (id == null || !PortraitRules.IsSafeId(id)) continue;
@@ -458,7 +458,7 @@ namespace KingmakerCoop
         {
             float now = Time.realtimeSinceStartup;
             int n = Math.Min(PortraitInt(v, "n"), 8);
-            var used = new HashSet<string>(Game.Instance.Player.AllCharacters.Select(u => CustomPortraitId(u)).Where(PortraitRules.IsSafeId));
+            var used = new HashSet<string>(RealAll(Game.Instance.Player).Select(u => CustomPortraitId(u)).Where(PortraitRules.IsSafeId));
             for (int i = 0; i < n; i++)
             {
                 string ni = i.ToString(CultureInfo.InvariantCulture);
@@ -541,7 +541,7 @@ namespace KingmakerCoop
             _portraitHash.Drain();
             if (w.Length > 1 && w[1] == "check") { _portraitsCheckAt = -1000f; _portraitsHaveAt = -1000f; foreach (PortraitWant want in _portraitWants.Values) want.AskedAt = -1000f; }
             var lines = new List<string>();
-            foreach (UnitEntityData u in Game.Instance.Player.AllCharacters)
+            foreach (UnitEntityData u in RealAll(Game.Instance.Player))
             {
                 string id = CustomPortraitId(u);
                 if (id == null) { lines.Add(u.CharacterName + "=game portrait"); continue; }
