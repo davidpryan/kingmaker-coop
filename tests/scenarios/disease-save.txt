@@ -3,7 +3,7 @@
 # features: roundsavehost
 # Needs: as poison-stack (the poison and disease buff names are guesses there too). Self-sufficient: roundsavehost on at
 #   both copies and off at the end. NOT RUN IN THE GAME. Whether a disease uses the component BuffPoisonStatDamage is a
-#   guess; "rolls-stats" on the joined copy shows "poison skipped" 1 or more when one did (0 after PoisonBuff (ba1ae42c58e228c4da28328ea6b4ae34; "Poison" fits 76 blueprints) means
+#   guess; "rolls-stats" on the joined copy shows "poison skipped" 1 or more when one did (0 after GiantCentipedePoisonBuff (2a31331cf5478d6498278f5352f7407c, one of 59 buffs with a BuffPoisonStatDamage component in the dump; PoisonBuff ba1ae42c... has none, so it left nothing to test) means
 #   the poison does not use it either: say so in the progress entry).
 # Passing: every step PASS: the buff lists and the ability damage (abil) are the same on both copies after each wait.
 H feature roundsavehost on
@@ -11,7 +11,7 @@ C feature roundsavehost on
 H pick mine 0
 H assign {mine} C
 wait 2
-H buff-add {mine} ba1ae42c58e228c4da28328ea6b4ae34 times 2
+H buff-add {mine} 2a31331cf5478d6498278f5352f7407c times 2
 wait 14
 H buffs {mine} poison
 C buffs {mine} poison

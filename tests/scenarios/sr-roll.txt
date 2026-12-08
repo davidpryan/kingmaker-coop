@@ -2,7 +2,7 @@
 #   through is the host's, so the spell's buff is on the target on both copies or on neither, every time.
 # features: srhost
 # Needs: any save where the party stands in an area in the normal mode, out of combat, the party member 0 owned by the
-#   host. Self-sufficient: srhost on at both copies and off again at the end. The enemy is CR3_DryadStandard (spell
+#   host. Self-sufficient: srhost on at both copies and off again at the end. The enemy is a unit that carries the feature SpellResistance11plusCR (205205053a2915d4782cf48dc0cc3c09, an AddSpellResistance feature; "spawn-fact" picks the lowest-CR such unit), else CR3_DryadStandard (spell
 #   resistance 16; guid 20660a3d7ef5ec54a9c1f08b0b58d753 from the blueprint dump) and the spell is HoldPerson
 #   (c7104f7526c4c524f91474614054547e), added to the caster as an own ability on both copies. NOT RUN IN THE GAME: if
 #   "spawn" or "ability-use" answers fail, use `find-unit-bp` / `ability-add` output for another SR creature or a
@@ -20,7 +20,7 @@ C ability-add {caster} c7104f7526c4c524f91474614054547e
 H protect all
 H unpause
 wait 2
-H spawn 20660a3d7ef5ec54a9c1f08b0b58d753 near {caster} dist 8 enemy
+H spawn-fact 205205053a2915d4782cf48dc0cc3c09 else 20660a3d7ef5ec54a9c1f08b0b58d753 near {caster} dist 8 enemy
 wait 3
 retry 20 C spawn-check
 retry 20 H spawn-check
