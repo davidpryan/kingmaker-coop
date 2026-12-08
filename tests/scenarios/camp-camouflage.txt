@@ -9,10 +9,8 @@
 #   abilities. The members and members' Stealth are the same on both copies at once; the roll belongs to the host's
 #   RestController.Status, which a joined copy does not roll, so its "status none" before and after is expected (the
 #   comparison is for what the host's game made of the camp, not a claim that the client rolls).
-# Passing: every step PASS or SKIP. No "expect-same camo" any more (first PC run: host 'builders Valerie:stealth-15', client
-#   'builders none'): the camp role (builder) is set on the host only and the client does not roll or hold a camp, so the
-#   client's "builders none" and "status none" are EXPECTED and only the host's line is asserted (its "ok:"); the client's
-#   line is printed for the eye. A real sync of the roles to the client, if wanted, is another thread's change. After the camp the client has loaded the host's save, so read both lines by eye: a host
+# Passing: every step PASS or SKIP. "expect-same camo" before the camp is PASS for the builders and special lists only if the
+#   words after "camo" agree; after the camp the client has loaded the host's save, so read both lines by eye: a host
 #   "status yes" with a client "status none" is the known shape, a different builder list or Stealth value is a finding.
 #   NOTHING HERE HAS RUN IN THE GAME (written 2026-12-08 against the fake game and the game's IL); the game member names
 #   are from the IL and unproven until a first run.
@@ -25,6 +23,7 @@ wait 2
 H camp-role builder {member}
 H camp-camo
 C camp-camo
+expect-same camo 4
 H camp-start
 retry 60 H camp-go 8 spells
 wait 3
