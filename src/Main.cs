@@ -309,6 +309,13 @@ namespace KingmakerCoop
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
+        static void InstallPartyselHooks(HarmonyInstance harmony)
+        {
+            // Risk S9 (switch "partysel"), checked in 2.1.7b: public override void ShowPartySelection.RunAction().
+            // False skips the story's party screen on a joined copy; the host only notes it.
+            Hook(harmony, "story party screen (a joined copy would pick its own party)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowPartySelection), "RunAction", new Type[0], "PartyselPrefix");
+        }
+
         static void InstallScenesetsHooks(HarmonyInstance harmony)
         {
             // Thread "scenesets" (src/Scenesets.cs), checked in the 2.1.7b IL: public bool BlueprintAreaPart.AdditionalDynamicEntry.Check()
@@ -897,6 +904,7 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
@@ -3074,6 +3082,12 @@ namespace KingmakerCoop
         static void PoolsyncRegisterPostfix(Kingmaker.AreaLogic.SummonPool.SummonPool __instance, UnitEntityData unit)
         {
             try { GameBridge.PoolsyncRegistered(__instance, unit); } catch (Exception) { }
+        }
+
+        // Risk S9: ShowPartySelection.RunAction. False skips a joined copy's story party screen; any failure lets it open.
+        static bool PartyselPrefix()
+        {
+            try { return Main.Bridge == null || Main.Bridge.PartyselAllow(); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: story party screen hook failed (the screen opens here): " + ex.Message); return true; }
         }
 
         // Game data scan row 11: ItemTrigger.HandleItemsAdded/Removed. False skips a joined copy's own firing; any failure lets it run.

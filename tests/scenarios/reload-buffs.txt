@@ -1,0 +1,65 @@
+# Scenario: reload-buffs (old bugs triage, docs/risks/old-bugs-triage.md B1-B4: effects the game itself loses or applies again on a
+#   save and a load: Magic Fang "fades if you save", Unbreakable Heart "lost on load", modifiers applied several times after an
+#   autosave load (2.0.2/2.0.4), point auras gone after a restart (2.1.5c)) - the host gives one of its characters Magic Fang and
+#   Unbreakable Heart and casts Obscuring Mist at its feet; buff counts and the area list are compared on both copies before, after
+#   the host reloads its own save (backup-load: the game's own load on the host, then the joined copy takes the host's save) and
+#   after a second handoff (a second load on the joined copy: a buff applied again would show as 2).
+# shortcuts: buff-add / buffs (Botdice), ability-add / ability-use (Botcombat), combat-print areas, backup-save / backup-load, handoff.
+# features: buffends, buffstacks, combatcheck
+#   Guids from blueprint-names.tsv (2.1.7b): MagicFangBuff e7646b1dfdd22ce4ab340f295938ab8e, UnbreakableHeartBuff
+#   6603b27034f694e44a407a9cdf77c67e, ObscuringMist (ability) 15ba44b3fcf48ce418dc72fadac6408a.
+# Changes nothing for good: the buffs are ended, the ability taken back; "H backup-load reloadbuffs" goes back to the start.
+# Needs: any save out of combat in the normal mode, a party of two or more, both bots running.
+# Passing: every step PASS: "has 1 buff(s)" on both copies at each compare (0 or 2 on one copy is the finding: name the step),
+#   the area list the same. A buff missing on BOTH copies after the host's reload is the game's own bug, not the mod's: read
+#   the host line before calling it. Never run in the game (written 2026-12-08).
+H pick who 0|any owned H
+H ability-add {who} 15ba44b3fcf48ce418dc72fadac6408a
+C ability-add {who} 15ba44b3fcf48ce418dc72fadac6408a
+H protect all
+H unpause
+H buff-add {who} e7646b1dfdd22ce4ab340f295938ab8e
+H buff-add {who} 6603b27034f694e44a407a9cdf77c67e
+H ability-use {who} 15ba44b3fcf48ce418dc72fadac6408a at self
+wait 4
+H buffs {who} MagicFang
+retry 20 C buffs {who} MagicFang
+expect-same has 1
+H buffs {who} UnbreakableHeart
+C buffs {who} UnbreakableHeart
+expect-same has 1
+H combat-print areas
+C combat-print areas
+expect-same areas
+H backup-save reloadbuffs
+wait 10
+H backup-load reloadbuffs
+wait 20
+retry 120 C buffs {who} MagicFang
+H buffs {who} MagicFang
+C buffs {who} MagicFang
+expect-same has 1
+H buffs {who} UnbreakableHeart
+C buffs {who} UnbreakableHeart
+expect-same has 1
+H combat-print areas
+C combat-print areas
+expect-same areas
+H handoff
+retry 120 C buffs {who} MagicFang
+wait 10
+H buffs {who} MagicFang
+C buffs {who} MagicFang
+expect-same has 1
+H buffs {who} UnbreakableHeart
+C buffs {who} UnbreakableHeart
+expect-same has 1
+H combat-print areas
+C combat-print areas
+expect-same areas
+expect-instep 30
+always H buff-end {who} MagicFang 0
+always H buff-end {who} UnbreakableHeart 0
+always H ability-add {who} 15ba44b3fcf48ce418dc72fadac6408a off
+always C ability-add {who} 15ba44b3fcf48ce418dc72fadac6408a off
+always H cleanup
