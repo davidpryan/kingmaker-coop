@@ -13,3 +13,7 @@
   `GAMELIBS_MANAGED`, `GAMELIBS_HARMONY` (and optionally `GAMELIBS_UMM`), and set the repository variable
   `GAMELIBS_RUNNER` to `true`. Never enable it for pull requests from forks (a self-hosted runner runs their code).
 - Locally: `COOP_TEST_SHARD=2/7 tools/test-quiet.sh` runs one shard. A partial run is not the run before a commit.
+- **stale-base** (pull requests only): `tools/stale-base-check.sh` fails when a PR's files lack 8 or more lines that main
+  gained in its last 150 commits before the PR's merge base, i.e. the PR would silently undo recent merged work (a stale
+  copy of a file, or main merged in the wrong direction). Fix: merge main into the branch and keep main's lines. It is a
+  separate check, not part of `tests`; add it to the required checks to block such PRs. `WINDOW` and `MIN` tune it.

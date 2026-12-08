@@ -53,6 +53,22 @@ jobs:
       - name: All shards passed?
         run: |
           [ "${{ needs.shard.result }}" = "success" ] || { echo "shards: ${{ needs.shard.result }}"; exit 1; }
+  stale-base:
+    # Flags a PR whose files carry main's older text (built on an old base, or main merged in the wrong direction):
+    # it would silently undo recently merged changes. See tools/stale-base-check.sh. Not part of "tests"; require it too if wanted.
+    name: stale-base
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Does this PR undo recent changes of main?
+        run: |
+          git fetch -q origin main
+          git merge-base origin/main HEAD >/dev/null || { echo "no common history"; exit 0; }
+          tools/stale-base-check.sh origin/main
   game-build:
     name: game build + coretypes
     if: vars.GAMELIBS_RUNNER == 'true'
