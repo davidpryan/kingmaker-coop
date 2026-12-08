@@ -5,10 +5,13 @@
 #   for the same character. No window is drawn and nothing changes.
 # features: levelcheck
 # Needs: any save, a party member given to player 2, both bots running, the joined copy welcomed.
+# PC run 2026-12-08: ownership carries over between runs, so the scenario gives {mine} to the host and {theirs} to
+#   player 2 instead of assuming who owns whom, and gives both back at the end.
 # Passing: every step PASS. The joined copy's respec of the host's character is REFUSED ("belongs to ..."), of its own character
 #   OPENS. (Before this check a respec was let through for every character: the gap found by the first version.)
 H pick mine 0|any
 H pick theirs 1|any
+H assign {mine} H
 H assign {theirs} C
 wait 2
 retry 30 C respec-check {mine} refused
@@ -17,4 +20,5 @@ H level-print {theirs}
 C level-print {theirs}
 expect-same level 3
 expect-instep 30
+always H assign {mine} {mine.owner}
 always H assign {theirs} {theirs.owner}

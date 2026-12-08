@@ -1,0 +1,19 @@
+# Scenario: random-pick-name (risk walkthrough-middle item 7: the raven, Horagnamon) - a conversation or script picks a random
+#   party member who "blurts a name". Each copy must show the host's pick, never its own.
+# features: scriptrolls
+# Needs: any save with two or more party members, both bots running. mid-pick-name runs the game's RandomPartyUnit evaluator
+#   ten times in one frame, like script-pick; the joined copy waits for the host's picks (retry on script-ready is the
+#   same idea: the answers are compared after a short wait).
+# Passing: every step PASS: "names" are the same list on both copies; the client's log has no "rolled its own" line.
+H feature scriptrolls on
+C feature scriptrolls on
+H pause
+wait 1
+H mid-pick-name 10
+wait 3
+C mid-pick-name 10
+expect-same names
+H script-rolls
+C script-rolls
+always H feature scriptrolls off
+always C feature scriptrolls off

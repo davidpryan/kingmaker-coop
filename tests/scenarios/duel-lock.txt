@@ -1,0 +1,32 @@
+# Scenario: duel-lock (risk walkthrough-middle item 7: Vordakai's Tomb named duels) - two units fight only each other
+#   while a third party member is ordered to join. The game's own duel rule is not found by name in the member lists,
+#   so this models the shape of it: a friendly and a hostile unit under AI next to each other, and player 2 orders a
+#   party member to attack the hostile one. Both copies must resolve the fight the same way.
+# features: orderhost, refusals, summonids
+# Needs: any save in an area in the normal mode, no fight, both bots running. Not proof of the real duel lock.
+# Passing: every step PASS. The state check stays in step through the fight (expect-same fp after both are down or
+#   still fighting), the host's answer to the client's order is the same on both copies' logs.
+H pick mine 0|any
+H assign {mine} C
+H pick hosts 2|any owned H
+H protect all
+H spawn enemy near {mine} dist 10 enemy
+wait 2
+H spawn enemy near {mine} dist 11 friend
+wait 4
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+C attack {mine}
+wait 12
+H mid-state all
+C mid-state all
+expect-same fp
+expect-instep 40
+H refusals-new
+C refusals-new
+always H kill-enemy {hosts} if-any
+always H clear-enemies 30
+always H assign {mine} {mine.owner}
+always H cleanup

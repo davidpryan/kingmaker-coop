@@ -366,6 +366,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Guessed: a scene zone's `MapObjectEntityData.UniqueId` is the same on both copies (it comes from the scene, as for
   the other map objects the mod already pairs by id).
 
+## Learned from the game's code on 2026-12-08: zone on/off state and dialog history (reflection; compiled against, not run)
+
+- Observed (reflection over 2.1.7b Assembly-CSharp): `ScriptZone.ScriptZoneData : MapObjectEntityData` has a public
+  field `bool IsActive` and a `View` (`ScriptZone`); `ScriptZone.IsActive` has a public setter. `Player.Dialog` is a
+  `Kingmaker.DialogSystem.State.DialogState` (saved as `m_Dialog`) with public fields `HashSet<BlueprintCueBase>
+  ShownCues`, `HashSet<BlueprintAnswer> SelectedAnswers`, `HashSet<BlueprintDialog> ShownDialogs`,
+  `HashSet<BlueprintAnswersList> ShownAnswerLists`, `Dictionary<BlueprintAnswer, CheckResult> AnswerChecks`.
+- Confirmed by the compiler (cloud build against the 2.1.7b libraries, 2026-12-08): all of the above as used by switches
+  `zonecheck` and `dialoghist` (`src/Zonecheck.cs`, `src/Dialoghist.cs`); `coretypes: ok`.
+- Guessed: `ScriptZoneActivate`/`ScriptZoneDeactivate` go through the `IsActive` setter; the dialog lists only grow
+  between save loads and a check result is written once (the cache in `Dialoghist.Cache` relies on the counts).
+- Observed in the game (Windows PC, 2026-12-08, one pair, starting mansion): a plain conversation played to its end by
+  host and joined player left the same history on both copies (`cues 35`, `answers 11`, `dialogs 5`, equal hashes); a
+  zone switched off on the host only showed in the joined copy's `info.zones.off` note and went when switched back.
+  Still unknown for barks and for cues skipped by a fast answer.
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
@@ -517,3 +533,6 @@ Read with Mono.Cecil from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
   `UnitPartSummonedMonster.PostLoad`, `ContextActionUnsummon`, `SummonedUnitsController.DestroyUnitIfCasterUnconsciousOrMissing`.
   So a killed summon that is not visible on a copy (or whose buff does not carry the component) may stay in that copy's lists: UNKNOWN for
   normal play; scenario `summon-death` (PR 607) shows it on the two copies.
+- [run] 2026-12-08, Windows run G (`summon-death`): the game keeps a dead summon in `ControllableCharacters` and `AllCharacters` on both copies (`summon-lists`: `ctl8-all8 ... dead`
+  before the scenario's own summon, `ctl9-all9` after it and after it died; host and joined copy equal at every step). So a summon IS in `ControllableCharacters` (alive or dead),
+  as the IL reading above suggested, and the host/joined difference of run F (the host kept it, the joined copy dropped it) did not show again. Unknown: what made run F differ.
