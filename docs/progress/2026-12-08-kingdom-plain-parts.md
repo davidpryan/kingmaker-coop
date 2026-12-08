@@ -26,3 +26,12 @@ wait for threaded save": `Game.Instance.Player.CrossSceneState` with Game.State.
 was gone (a load or the menu) while a save was finishing. The host's log named no save then, so Game.SaveGame's
 existing hook (Ownsave) now logs one line per save started: type, name, game mode and area. Whole suite again:
 195 suites, 7811 ok.
+
+Then, from the PR 749 logs (seen by the "catch up after time skips" thread): "story.kingdom cannot be corrected in
+place; loading the host's save instead" 13 times in a row on joined copies. A key refused in place stayed refused
+until a fully clean state check, and with the host passing kingdom days a clean check rarely came, so every later
+kingdom difference went straight to a save. Likewise the two tries and the 30 s give-up were only reset by a clean
+check, so corrections that took, day after day, still ran out. Session now: asking for the host's save clears the
+refusals (the save settles that difference; tries are kept, so a stubborn key still goes to the save); a correction
+that took gives the key its tries back and, when everything took, restarts the 30 s give-up. Two new Loopback checks
+(each failed before its fix). Whole suite: 195 suites, 7813 ok.

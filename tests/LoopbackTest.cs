@@ -831,6 +831,24 @@ static class LoopbackTest {
             Check(sc.StoryFixes.FellBackOf("story.flag") >= 1, "storyfix counters: a refused correction counts as a fallback (" + sc.StoryFixes.Line() + ")");
             rc.Refuse.Clear(); Fast(20, sh, sc);
 
+            // PR 749 game run: a key refused once went straight to a save at every later difference until a fully clean
+            // check (13 saves in kingdom-long). The save settles the refused difference; a new one is tried in place again.
+            asked = sc.StoryRepairsAsked; rloads = rc.Loads;
+            rc.Refuse.Add("story.flag");
+            rc.OnLoad = () => { copy(); rc.Refuse.Clear(); rh.StoryFlag = "moved on while loading"; };   // the host's next day, no clean check between
+            rh.StoryFlag = "refused again"; Fast(60, sh, sc);
+            Check(rc.Loads == rloads + 1 && sc.StoryRepairsAsked - asked == 2 && rc.StoryFlag == "moved on while loading",
+                "repair: after the save that settled a refused key, the next difference of that key is corrected in place, not with another save (" + (sc.StoryRepairsAsked - asked) + " asks, " + (rc.Loads - rloads) + " loads)");
+            rc.OnLoad = copy; Fast(20, sh, sc);
+            // and corrections that take, one after another with no clean check between (a kingdom day after day), never
+            // run out of tries
+            asked = sc.StoryRepairsAsked; rloads = rc.Loads;
+            for (int i = 0; i < 12; i++) { rh.StoryFlag = "day " + i; rh.GameHours += 1; Fast(4, sh, sc); }
+            Fast(12, sh, sc);
+            Check(rc.Loads == rloads && sc.StoryRepairsAsked - asked >= 3 && rc.StoryFlag == "day 11",
+                "repair: corrections that take do not use up the tries (" + (sc.StoryRepairsAsked - asked) + " asks, " + (rc.Loads - rloads) + " loads)");
+            Fast(20, sh, sc);
+
             // a stuck client is never held up by a repair in progress
             rh.CanSave = false; File.WriteAllBytes(Path.Combine(rh.SaveFolder, "older.zks"), new byte[] { 4, 4, 4 });
             asked = sc.StoryRepairsAsked; rloads = rc.Loads; int savesNow = rh.SavesStarted;
