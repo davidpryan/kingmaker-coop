@@ -1,0 +1,28 @@
+# Scenario: crowd-allies (risk walkthrough-middle item 5: Hour of Rage mass battle) - friendly AI units fight hostile AI
+#   units in waves near the party, with nobody giving an order. crowd-40 and crowd-100 only counted hostile crowds.
+# features: summonids, enternow, spawnpace, msgbudget
+# Needs: any save in an area in the normal mode, no fight, both bots running. "friend" is the party's own faction. The
+#   units are the game's test enemy as both sides; protect all keeps the party up. Heavy: watch the frame cost lines.
+# Passing: every step PASS. Both copies count the same living units after the fight has run (expect-same fp) and
+#   the host's hostile count matches, no one-sided unit, crowd-report within budget.
+H pick mine 0|any
+H assign {mine} C
+H protect all
+H crowd-mark
+C crowd-mark
+H unpause
+H crowd-spawn 20 near {mine} dist 12 gap 2.5 friend
+wait 3
+H crowd-waves 3 10 every 15 near {mine} dist 16 gap 2.5 enemy
+wait 40
+H mid-state
+C mid-state
+expect-same n
+expect-same fp
+H crowd-report
+C crowd-report
+expect-instep 60
+always H crowd-stop
+always H clear-enemies 60
+always H assign {mine} {mine.owner}
+always H cleanup

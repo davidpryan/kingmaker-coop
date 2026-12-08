@@ -59,7 +59,7 @@ namespace KingmakerCoop
             if (!InGame) { AreaMissingFxClear(); return; }
             if (session.Mode == SessionMode.Host)
             {
-                Dictionary<string, string> msg = _areaSender.HostTick(now, AreaInfosHere(), AreaId, session.PlayerCount);
+                Dictionary<string, string> msg = _areaSender.HostTick(now, AreaInfosHere(), AreaId, session.PlayerCount, session.Arrivals);
                 if (msg != null) session.SendGame("area.list", msg);
                 return;
             }

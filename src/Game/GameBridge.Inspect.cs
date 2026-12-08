@@ -74,7 +74,7 @@ namespace KingmakerCoop
             if (mgr == null) return;
             if (session.Mode == SessionMode.Host)
             {
-                Dictionary<string, string> msg = InspectRule.HostTick(now, InspectTable(mgr), session.PlayerCount);
+                Dictionary<string, string> msg = InspectRule.HostTick(now, InspectTable(mgr), session.PlayerCount, session.Arrivals);
                 if (msg != null) session.SendGame("inspect.known", msg);
                 return;
             }

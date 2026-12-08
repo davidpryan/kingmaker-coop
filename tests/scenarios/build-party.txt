@@ -1,0 +1,32 @@
+# Scenario: build-party - BUILDS a save with the early companions in the party; tests nothing. For a test copy that
+#   only has a fresh save with the main character, so the dialog, fight and party scenarios SKIP for want of a party.
+#   Each "recruit" is the game's own Recruit action (AddToParty), the one a conversation's recruit runs; a companion the
+#   game has not made yet is made first the way Owlcat's own "recruit companion" cheat does. No click.
+# What it leaves: the host's "Coop sync" save (the session writes one after each recruit, "a save for the others
+#   follows"; the host loads the newest "Coop_sync" in its save folder), AND a fixture save "Coop fixture party"
+#   (`# fixture: party` loads it). Both hold the party printed by the last line.
+# Companions (blueprint list, 2026-12-08: Valerie_Companion, Amiri_Companion, Linzi_Companion, Harrim_Companion,
+#   Ekun_Companion); which of them can be recruited this early is a [guess]: a name the game cannot make answers "skip:"
+#   or "fail:" and the next line goes on. A party holds six: after the main character five fit; a sixth would go to the
+#   reserve and open the party screen, so there are only five lines, and "party-screen close" ends the run clean.
+# Needs: a HOST copy in a co-op session (the bot's host action), out of combat, in an area in the normal mode, a TEST
+#   copy only. Not part of "all". It CHANGES THE PARTY for good (no "always" undo: an undo would write a newer Coop
+#   sync save WITHOUT the companions); to go back, load the earlier save.
+# Passing: every step PASS or SKIP; the last "party-print" lists the main character and the companions that fitted;
+#   "fixture-list" names "party".
+H companions
+H recruit Valerie any
+wait 10
+H recruit Amiri any
+wait 10
+H recruit Linzi any
+wait 10
+H recruit Harrim any
+wait 10
+H recruit Ekun|Ekundayo any
+wait 20
+H party-screen close
+H party-print
+retry 30 H fixture-save party
+wait 25
+H fixture-list

@@ -28,7 +28,7 @@ namespace KingmakerCoop
         /// <summary>An item that has not fit into a frame's budget for this long is sent as a skip, so no copy waits for it.</summary>
         public const double MaxDelaySeconds = 1.0;
 
-        public const string Script = "script", DlgCheck = "dlgcheck", Pit = "pit", Confuse = "confuse", Trigger = "trigger";
+        public const string Script = "script", DlgCheck = "dlgcheck", Pit = "pit", Confuse = "confuse", Trigger = "trigger", D20Chance = "d20mod";
 
         /// <summary>The one log format: "Co-op: host decision &lt;domain&gt; &lt;subject&gt;#&lt;occ&gt;: &lt;what&gt;".</summary>
         public static string Line(string domain, string subject, long occ, string what)
