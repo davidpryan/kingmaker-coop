@@ -50,6 +50,17 @@ namespace KingmakerCoop
         /// </summary>
         public static Verdict Host(bool answerKnown, bool conversationOpen, bool cueIsCurrent, bool systemAnswer, bool offered, bool quietCrossing, out string reason)
         {
+            return Host(answerKnown, conversationOpen, cueIsCurrent, systemAnswer, offered, quietCrossing, false, out reason);
+        }
+
+        /// <summary>
+        /// The same, knowing whether the asking player is only a suggester (thread "dlgspeaker" on and another player
+        /// picks the answers in this conversation). A suggester's real answer for a line the host has left crossed the
+        /// speaker's pick: it was only ever a suggestion, so it is dropped with a log line on the host and no refusal
+        /// (D9). Before, it was refused with <see cref="AlreadyAnsweredReason"/>, which named the wrong player.
+        /// </summary>
+        public static Verdict Host(bool answerKnown, bool conversationOpen, bool cueIsCurrent, bool systemAnswer, bool offered, bool quietCrossing, bool fromSuggester, out string reason)
+        {
             reason = null;
 #if COOP_MUT
             if (Mut.On("dlg_not_offered_runs") && answerKnown && conversationOpen && cueIsCurrent) return Verdict.Run;
@@ -63,6 +74,11 @@ namespace KingmakerCoop
             }
             // "Go on" for a line that is no longer the host's (or a conversation that has ended there): already done.
             if (answerKnown && systemAnswer && (!conversationOpen || !cueIsCurrent)) return Verdict.Quiet;
+            // A suggestion that crossed the speaker's pick: the line moved on, nothing to suggest any more (D9).
+#if COOP_MUT
+            if (!Mut.On("dlgcross_crossed_suggestion_refused"))
+#endif
+            if (fromSuggester && answerKnown && conversationOpen && !cueIsCurrent) return Verdict.Quiet;
             if (!conversationOpen) reason = OverReason;
             else if (!cueIsCurrent) reason = AlreadyAnsweredReason;
             else reason = NotOfferedReason;   // the same line, but this answer is not among the host's (or is unknown there)
