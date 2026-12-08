@@ -23,6 +23,7 @@ namespace KingmakerCoop
     // path), the postfix removes it with Buff.Remove()/ForceEnd() itself. Any failure: once-log, today's behaviour.
     public partial class GameBridge
     {
+        public int DsSeen, DsNoSubject, DsSent, DsOwn, DsBlocked;   // rolls-stats (src/Game/GameBridge.Botrolls.cs)
         bool _dsOpen, _dsAllow, _dsClient; int _dsFrame; string _dsSubject; long _dsOcc;
         object _dsRule; bool _dsOwnRead; bool _dsForceBroken;   // the joined copy's rule whose Success is the host's (object: coretypes)
 
@@ -48,10 +49,11 @@ namespace KingmakerCoop
         {
             _dsOpen = false; _dsAllow = true; _dsClient = false; _dsSubject = null; _dsRule = null; _dsHost = null;
             if (!DispelhostOn || rule == null || Session == null) return;
+            DsSeen++;
             if (Session.Mode == SessionMode.Host) { _dsOpen = Session.PlayerCount > 1; return; }
             if (Session.Mode != SessionMode.Client || !Main.HostDecidesOutcomes || Session.DecideStore == null) return;
             string subject = DispelSubject(rule);
-            if (subject == null) return;
+            if (subject == null) { DsNoSubject++; return; }
             DecisionAnswer a = Session.DecideStore.Ask(Dispelres.Domain, subject, false, 0, Time.realtimeSinceStartup);
             _dsSubject = subject; _dsOcc = a.Occ; _dsOpen = true; _dsClient = true; _dsFrame = Time.frameCount;
             bool? host = a.Verdict == DecisionVerdict.Use ? Dispelres.Parse(a.Value) : null;
@@ -70,12 +72,12 @@ namespace KingmakerCoop
             if (Session.Mode == SessionMode.Host)
             {
                 string subject = DispelSubject(rule);
-                if (subject != null && Session.DecideHost != null) Session.DecideHost.Decide(Dispelres.Domain, subject, Dispelres.Value(rule.Success), Time.realtimeSinceStartup);
+                if (subject != null && Session.DecideHost != null) { Session.DecideHost.Decide(Dispelres.Domain, subject, Dispelres.Value(rule.Success), Time.realtimeSinceStartup); DsSent++; }
                 return;
             }
             if (!client || _dsSubject == null) return;
             if (_dsHost != null) { DispelFollowHost(rule); return; }
-            if (_dsHost == null) { Session.DecideStore.Own(Dispelres.Domain, _dsSubject, _dsOcc, Dispelres.Value(rule.Success)); Once("dispel-own", "Co-op: a dispel resolved here before the host's result came; nothing was removed here, the host's buff list decides (first time this session)"); }
+            if (_dsHost == null) { DsOwn++; Session.DecideStore.Own(Dispelres.Domain, _dsSubject, _dsOcc, Dispelres.Value(rule.Success)); Once("dispel-own", "Co-op: a dispel resolved here before the host's result came; nothing was removed here, the host's buff list decides (first time this session)"); }
         }
 
         /// <summary>Joined copy, after a rule the host answered: remove what the host removed if the game's own path did not; log a difference once.</summary>
@@ -115,7 +117,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Prefix on Buff.Remove and AreaEffectEntityData.ForceEnd: false = skipped (a joined copy inside a dispel the host has not confirmed).</summary>
-        public bool DispelRemovalAllowed() { return !(_dsOpen && _dsClient && !_dsAllow && _dsFrame == Time.frameCount); }   // the frame check: a rule that threw leaves the scope open
+        public bool DispelRemovalAllowed() { bool ok = !(_dsOpen && _dsClient && !_dsAllow && _dsFrame == Time.frameCount); if (!ok) DsBlocked++; return ok; }   // the frame check: a rule that threw leaves the scope open
     }
 }
 #endif
