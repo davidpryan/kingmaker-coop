@@ -1,0 +1,21 @@
+# Scenario: npc-brawl (risk walkthrough-middle item 17: a neutral faction fights another near the party) - two groups
+#   of AI units hostile to each other, no player order at all, near the party. Hit points and positions must stay in step.
+# features: summonids, spawnpace
+# Needs: any save in an area in the normal mode, no fight, both bots running. Four friendly and four hostile test units.
+# Passing: every step PASS. After 20 s of brawl both copies have the same unit count and fingerprint (mid-state n, fp).
+H pick mine 0|any
+H assign {mine} C
+H protect all
+H crowd-spawn 4 near {mine} dist 14 gap 2 friend
+H crowd-spawn 4 near {mine} dist 16 gap 2 enemy
+wait 4
+retry 20 C crowd-count at-least 8
+wait 20
+H mid-state
+C mid-state
+expect-same n
+expect-same fp
+expect-instep 40
+always H clear-enemies 60
+always H assign {mine} {mine.owner}
+always H cleanup
