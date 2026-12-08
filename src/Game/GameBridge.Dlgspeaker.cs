@@ -84,8 +84,9 @@ namespace KingmakerCoop
         bool DlgspeakerHostMayRun(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, Dictionary<string, string> v)
         {
             if (_dlgspeakerRunning || !DlgspeakerOn || Session.Mode != SessionMode.Host || !_dlgspeaker.Open) return true;
-            if (Dialogs.Dialog == null || Dialogs.Dialog.AssetGuid != _dlgspeaker.Dialog) return true;   // another conversation (HeadlessDialog, a new one)
-            if (_dlgspeaker.Ask(Session.HostId, IsSystemAnswer(answer)) == DialogSpeaker.Verdict.Run) return true;
+            bool system = IsSystemAnswer(answer);   // D11: an answer not of the conversation on screen (HeadlessDialog's) runs
+            if (!DialogScope.Judged(Dialogs.Dialog != null ? Dialogs.Dialog.AssetGuid : "", _dlgspeaker.Dialog, system, !system && Dialogs.Answers.Contains(answer))) return true;
+            if (_dlgspeaker.Ask(Session.HostId, system) == DialogSpeaker.Verdict.Run) return true;
             DlgspeakerSuggest(Session.HostId, answer, v);
             return false;
         }
