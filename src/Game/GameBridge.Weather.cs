@@ -50,7 +50,7 @@ namespace KingmakerCoop
             Player.WeatherData data = Game.Instance.Player.Weather;
             if (session.Mode == SessionMode.Host)
             {
-                Dictionary<string, string> msg = _weather.HostTick(now, (int)data.CurrentWeather, data.NextWeatherChange.Ticks, session.PlayerCount);
+                Dictionary<string, string> msg = _weather.HostTick(now, (int)data.CurrentWeather, data.NextWeatherChange.Ticks, session.PlayerCount, session.Arrivals);
                 if (msg != null && session.PlayerCount > 1) session.SendGame("weather", msg);
                 return;
             }

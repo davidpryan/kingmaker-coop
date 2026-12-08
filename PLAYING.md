@@ -146,6 +146,20 @@ sent at once.
 - When a player comes back, they get their characters back. Not after the host stopped hosting or restarted the
   game: then the host hands the characters out again.
 
+## Backups, and going back to one
+
+The host's game keeps its own backup saves, named **Coop auto backup ...** in the game's load list (switch "autobackup",
+on by default; built, not yet run in the game). One is made at the first quiet moment (no fight, conversation, cutscene or
+load) after a new chapter begins, after the party enters a boss area, two days before a kingdom day on which a story
+deadline ends the game, and every 10 minutes otherwise. The newest 3 of the 10-minute ones and 6 of the others are kept;
+the backup that was newest when a conversation or cutscene began is kept as well (the game does not save inside one), so
+a story choice can be taken back. Boss areas are a guessed list; more can be added, one name part per line, in
+`autobackup-areas.txt` in the mod's folder.
+
+If a session goes wrong, the host presses **Restore last backup for everyone** in the mod window (and confirms). The host's
+game loads the newest backup and the usual save handoff then gives that state to every connected player, who each load
+it. Progress since the backup is gone for everyone.
+
 ## Taking turns at hosting
 
 Two of you can take turns: one evening one hosts, next time the other. Built (issue #396), not yet seen in
