@@ -157,7 +157,7 @@ namespace KingmakerCoop
             if (string.IsNullOrEmpty(hostPrint) || string.IsNullOrEmpty(herePrint)) return "no kingdom fingerprint";
             if (hostPrint == "none" || herePrint == "none") return hostPrint == herePrint ? null : "the kingdom exists on only one copy";
             List<string> differ = Differing(hostPrint, herePrint);
-            var unsafeParts = differ.Where(p => Array.IndexOf(PlainParts, p) < 0 && p != FinishedPart && !Kingdomdeep.IsCopiedPrintPart(p)).ToList();   // kbuffs/kdecks/ktimeline: copied by the game part, which refuses what it cannot copy
+            var unsafeParts = differ.Where(p => Array.IndexOf(PlainParts, p) < 0 && p != FinishedPart && !Kingdomdeep.IsCopiedPrintPart(p)).ToList();   // kbuffs/kdecks/ktimeline/kday/kecon/kstats/kunrestlog: copied by the game part, which refuses what it cannot copy
             if (unsafeParts.Count > 0) return "differs in " + string.Join(", ", unsafeParts.ToArray()) + " (only the host's save carries those)";
             if (differ.Contains(FinishedPart))
             {
@@ -4250,6 +4250,9 @@ namespace KingmakerCoop
                     _askedStory = storyKeys.Where(host.ContainsKey).ToDictionary(k => k, k => host[k]);
                     StoryFixes.FellBack(storyKeys);
                     _repairVerify.Clear();   // #483: the host's save decides now, not the correction in place
+                    // PR 749 game run: the save settles the differences refused in place; a later difference of the same
+                    // key is tried in place again (before, a refusal held until a fully clean check: 13 saves in a row)
+                    _repairRefused.Clear(); _repairFirstAt = -1;   // tries are kept: a key that stays different after its corrections still goes to the save
                     _game.Log("Story state differs from the host's; asking for its save (" + _fruitlessReloads + " of " + MaxFruitlessReloads + " before giving up)");
                     RecoverReport("a save was asked for: story state differs (" + string.Join(", ", storyKeys.ToArray()) + ")", host, mine);
                     NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync }));
@@ -4464,9 +4467,10 @@ namespace KingmakerCoop
             foreach (string k in applied)
             {
                 string hv, mv;
-                if (now != null && _repairHostDigest != null && _repairHostDigest.TryGetValue(k, out hv) && now.TryGetValue(k, out mv) && (mv == hv || CloseEnough(k, hv, mv))) { inStep.Add(k); _repairVerify.Remove(k); }
+                if (now != null && _repairHostDigest != null && _repairHostDigest.TryGetValue(k, out hv) && now.TryGetValue(k, out mv) && (mv == hv || CloseEnough(k, hv, mv))) { inStep.Add(k); _repairVerify.Remove(k); _repairTries.Remove(k); }   // a correction that took: the key is not stubborn (PR 749: a kingdom corrected every day spent its tries without a clean check)
                 else { notYet.Add(k); _repairVerify.Add(k); }
             }
+            if (inStep.Count > 0 && notYet.Count == 0 && _repairVerify.Count == 0) _repairFirstAt = -1;   // all took: the 30 s give-up starts again with the next difference
             StoryFixes.Done(inStep);
             _game.Log("Co-op: story corrected in place from the host's detail: " + (inStep.Count == 0 ? "nothing" : string.Join(", ", inStep.ToArray()))
                 + (notYet.Count == 0 ? "" : "; applied but not yet in step: " + string.Join(", ", notYet.Select(k => k + " (host=" + Val(_repairHostDigest, k) + " here=" + Val(now, k) + ")").ToArray()) + ", looked at again at the next check")
