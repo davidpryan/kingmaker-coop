@@ -1,0 +1,27 @@
+# Scenario: backup-rolling (switch "autobackup", host) - the host makes its own backup saves, named "Coop auto backup ...", at a
+#   quiet moment, keeps a bounded number and never disturbs the players: nobody loads anything for a backup.
+# features: autobackup
+# Needs: any save in an area, out of combat; both copies joined and in step. Not part of "all" (it writes saves into the host's list).
+# Not run in the game (written 2026-12-08 against the fake game). The first run only needs to show that "H backup-now" writes a
+#   save the game lists under that name and that the file name in "backup-list" is the one in the game's load list.
+# Passing: every step PASS. "backup-list" counts one more backup after each "backup-now"; after five rolling ones at most three
+#   are listed (the newest 3 are kept: Autobackup.KeepRolling); the client's log has no "loading the host's save" line for them.
+H feature autobackup on
+H backup-list
+H backup-now rolling
+retry 30 H backup-list 1
+wait 50
+H backup-now rolling
+retry 30 H backup-list 2
+wait 50
+H backup-now rolling
+retry 30 H backup-list 3
+wait 50
+H backup-now rolling
+wait 20
+retry 30 H backup-list max 3
+wait 40
+H backup-now rolling
+wait 20
+retry 30 H backup-list max 3
+expect-instep 60
