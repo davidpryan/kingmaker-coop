@@ -5,15 +5,14 @@
 #   for the same character. No window is drawn and nothing changes.
 # features: levelcheck
 # Needs: any save, a party member given to player 2, both bots running, the joined copy welcomed.
-# Passing: every step PASS. The result lines are the finding: for the host's own character on the joined copy the line says
-#   "respec window OPENS" (the gap: ownership is not checked for a respec) while the level-up check says "refused"; for player 2's
-#   own character both agree. If the first says "is REFUSED" the gap is closed.
+# Passing: every step PASS. The joined copy's respec of the host's character is REFUSED ("belongs to ..."), of its own character
+#   OPENS. (Before this check a respec was let through for every character: the gap found by the first version.)
 H pick mine 0|any
 H pick theirs 1|any
 H assign {theirs} C
 wait 2
-retry 30 C respec-check {mine}
-C respec-check {theirs}
+retry 30 C respec-check {mine} refused
+C respec-check {theirs} open
 H level-print {theirs}
 C level-print {theirs}
 expect-same level 3

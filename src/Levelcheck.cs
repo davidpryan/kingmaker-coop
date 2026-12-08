@@ -35,6 +35,18 @@ namespace KingmakerCoop
             public int XpNeeded = -1;
         }
 
+        /// <summary>
+        /// Why a respec (the retrain option's whole-character rebuild, CharBuildMode.Respec) of this character is refused on this copy, or null.
+        /// Only the owner rule: a respec is a level-up with no level change, so its experience, level and fight checks do not apply, but
+        /// a character belongs to one player and only that player rebuilds it.
+        /// </summary>
+        public static string RespecWhy(Facts f)
+        {
+            if (f == null) return null;
+            if (f.Owner != f.LocalId) return LocalRefusals.LevelUpOwnerWhy(f.Owner, f.LocalId, f.OwnerName);
+            return null;
+        }
+
         /// <summary>Why the host would refuse a level-up of this character now, or null when it would not (as far as known).</summary>
         public static string Why(Facts f)
         {
