@@ -517,6 +517,7 @@ namespace KingmakerCoop
             ObjcheckDigestKeys(d);   // info.objects.out/state, info.loot: broken objects, object states, containers, report only (weak-spot item 8)
             RuleswatchDigestKeys(d);   // info.rules: the difficulty options, report only (weak-spot item 9)
             DialoghistDigestKeys(d);   // info.dialog.*: cues seen, answers chosen, report only (blueprint scan S5)
+            BuildcheckDigestKeys(d);   // info.party.<who>.build.*/temphp/nonlethal/cond/carry/weary, info.camp: report only (weak spots 6, 7, 14)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -3012,6 +3013,7 @@ namespace KingmakerCoop
             { string ruleswatch = RuleswatchBotAction(w, session); if (ruleswatch != null) return ruleswatch; }   // weak-spot item 9
             { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
             { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
+            { string buildcheck = BuildcheckBotAction(w, session); if (buildcheck != null) return buildcheck; }   // weak spots 6, 7, 14: build-print
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
             { string bottiming = BotTimingAction(w, session); if (bottiming != null) return bottiming; }   // risk rows "timing": kill-pool
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
