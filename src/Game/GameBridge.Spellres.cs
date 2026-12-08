@@ -17,6 +17,7 @@ namespace KingmakerCoop
     // Joined copy: asks in the prefix (never waits), and in the postfix forces its rule to the host's result.
     public partial class GameBridge
     {
+        public int SrSeen, SrNoSubject, SrNoRoll, SrSent, SrForced, SrOwn, SrAgreed;
         string _srSubject; long _srOcc; bool _srUse, _srHostOvercame; bool _srOpen;
         static MethodInfo _srImmuneSetter;
 
@@ -37,6 +38,7 @@ namespace KingmakerCoop
         public void SrCheckBefore(RuleSpellResistanceCheck rule)
         {
             _srOpen = false; _srSubject = null; _srUse = false;
+            SrSeen++;
             if (!SrhostOn || rule == null || Session == null || SrIsAreaCheck(rule)) return;
             if (Session.Mode == SessionMode.Host) { _srOpen = Session.PlayerCount > 1; return; }
             if (Session.Mode != SessionMode.Client || !Main.HostDecidesOutcomes || Session.DecideStore == null) return;
@@ -44,7 +46,7 @@ namespace KingmakerCoop
             if (subject == null) return;
             DecisionAnswer a = Session.DecideStore.Ask(Spellres.Domain, subject, false, 0, Time.realtimeSinceStartup);
             _srSubject = subject; _srOcc = a.Occ; _srOpen = true;
-            if (a.Verdict == DecisionVerdict.Use)
+            if (a.Verdict == DecisionVerdict.Use && !Spellres.IsNoRoll(a.Value))
             {
                 bool? v = Areadecide.Parse(a.Value);
                 if (v == null) Session.DecideStore.Unforced(Spellres.Domain, subject, a.Occ, "not a spell resistance result");
@@ -56,17 +58,22 @@ namespace KingmakerCoop
         {
             if (!_srOpen || rule == null || Session == null) return;
             _srOpen = false;
-            if (!(rule.HasSpellResistance || rule.TargetIsImmune)) { if (Session.Mode == SessionMode.Client && _srSubject != null) Session.DecideStore.Pass(Spellres.Domain, _srSubject); return; }   // no roll: counted, nothing sent
+            bool roll = rule.HasSpellResistance || rule.TargetIsImmune;
+            if (!roll) SrNoRoll++;
             if (Session.Mode == SessionMode.Host)
             {
+                // Every check is sent, a check with no roll as NoRoll: the joined copy's prefix has already used an
+                // occurrence for it (src/Spellres.cs NoRoll).
                 string subject = SrSubject(rule);
                 if (subject == null || Session.DecideHost == null) return;
-                Session.DecideHost.Decide(Spellres.Domain, subject, Areadecide.Value(!rule.IsSpellResisted), Time.realtimeSinceStartup);
+                Session.DecideHost.Decide(Spellres.Domain, subject, roll ? Areadecide.Value(!rule.IsSpellResisted) : Spellres.NoRoll, Time.realtimeSinceStartup);
+                if (roll) SrSent++;
                 return;
             }
+            if (!roll) return;   // no roll here: the occurrence was used by Ask in the prefix, nothing more to count
             if (_srSubject == null || Session.Mode != SessionMode.Client) return;
             bool ownResisted = rule.IsSpellResisted;
-            if (!_srUse) { Session.DecideStore.Own(Spellres.Domain, _srSubject, _srOcc, Areadecide.Value(!ownResisted)); return; }
+            if (!_srUse) { SrOwn++; Session.DecideStore.Own(Spellres.Domain, _srSubject, _srOcc, Areadecide.Value(!ownResisted)); return; }
             switch (Spellres.Reconcile(_srHostOvercame, ownResisted))
             {
                 case Spellres.Fix.ForceOvercome: rule.IgnoreSpellResistance = true; break;
@@ -74,8 +81,9 @@ namespace KingmakerCoop
                     if (_srImmuneSetter == null) _srImmuneSetter = typeof(RuleSpellResistanceCheck).GetProperty("TargetIsImmune").GetSetMethod(true);
                     _srImmuneSetter.Invoke(rule, new object[] { true });
                     break;
-                default: return;
+                default: SrAgreed++; return;
             }
+            SrForced++;
             Once("sr-force", Decisions.Line(Spellres.Domain, _srSubject, _srOcc, "this copy's spell resistance roll differed; the host's result is used (first time this session)"));
         }
     }

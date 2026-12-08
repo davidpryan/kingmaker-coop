@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using KingmakerCoop;
+using KingmakerCoop.Net;
 
 /// <summary>Switch "syncpanel": the per-player rows under the sync light (words, colours, host/joined views, a dropped player). TCP port 12991.</summary>
 static class SyncpanelTest {
@@ -11,7 +12,7 @@ static class SyncpanelTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        try { Rule(); Flow(12991); }
+        try { Rule(); Flow(12991); Rejoin(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.SyncPanel, true); }
         Console.WriteLine(failed == 0 ? "SYNCPANEL PASSED" : "SYNCPANEL: " + failed + " FAILED");
@@ -52,6 +53,62 @@ static class SyncpanelTest {
         Check(t.Gone(one.Take(1), 10 + Syncpanel.Tracker.KeepSeconds - 1).Count == 1, "still listed just before the time is up");
         Check(t.Gone(one.Take(1), 10 + Syncpanel.Tracker.KeepSeconds + 1).Count == 0, "forgotten after the time");
         Check(t.Gone(one, 300).Count == 0 && t.Gone(one.Take(1), 301).Count == 1, "a player who comes back is listed afresh when dropped again");
+        var k = new Syncpanel.Tracker();
+        Check(k.Gone(new[] { new Syncpanel.Seen(2, "id:bo", "Bo"), new Syncpanel.Seen(3, "id:cy", "Cy") }, 0).Count == 0, "by identity: nobody gone");
+        Check(k.Gone(new[] { new Syncpanel.Seen(3, "id:cy", "Cy") }, 1).Count == 1, "by identity: Bo dropped: listed");
+        var back = k.Gone(new[] { new Syncpanel.Seen(5, "id:bo", "Bo"), new Syncpanel.Seen(3, "id:cy", "Cy") }, 2);
+        Check(back.Count == 0, "by identity: Bo back under a new id replaces his disconnected row (" + back.Count + ")");
+        var again = k.Gone(new[] { new Syncpanel.Seen(3, "id:cy", "Cy") }, 3);
+        Check(again.Count == 1 && again[0].Key == 5, "by identity: dropped again, listed under his last id");
+        k.Clear();
+        Check(k.Gone(new Syncpanel.Seen[0], 4).Count == 0, "cleared: nobody remembered");
+    }
+
+    /// <summary>Review M11/L5: host and three joined players over PartyHub; Ann drops and rejoins under a new id.</summary>
+    static void Rejoin()
+    {
+        FeatureSwitches.Set(FeatureSwitches.SyncPanel, true);
+        var hub = new PartyHub();
+        var hg = new RecoverFakeGame("sp-rh"); hg.Digest["area"] = "Oleg";
+        var host = new Session(hg) { ReadySaveMinutes = 0 };
+        host.StartHost(hub, "Hosty", "hosting");
+        var all = new List<Session> { host };
+        var ends = new Dictionary<string, PartyHubEnd>();
+        var byName = new Dictionary<string, Session>();
+        foreach (string name in new[] { "Ann", "Bo", "Cy" })
+        {
+            var g = new RecoverFakeGame("sp-" + name); g.Digest["area"] = "Oleg";
+            var s = new Session(g) { PlayerKey = "key-" + name };
+            string n = name;
+            Func<ITransport> connect = () => { ends[n] = hub.Connect(); return ends[n]; };
+            s.Join(connect(), name, "joining", connect, "mem:" + name);
+            all.Add(s); byName[name] = s;
+        }
+        Action<double> step = secs => { for (double e = 0; e < secs; e += 0.05) foreach (Session x in all) x.Update(0.05f); };
+        try
+        {
+            for (double e = 0; e < 10 && !all.Skip(1).All(x => x.Welcomed); e += 0.05) step(0.05);
+            step(2);
+            Check(host.SyncRows().Count == 4 && host.SyncRows().All(r => r.Conn == Syncpanel.Conn.Connected), "rejoin: the host lists itself and three players (" + host.SyncPanelText() + ")");
+            Session ann = byName["Ann"], bo = byName["Bo"];
+            int oldId = ann.LocalId;
+            ends["Ann"].Disconnect(0);
+            step(0.1);
+            Check(host.SyncRows().Count(r => r.Conn == Syncpanel.Conn.Disconnected && r.Name == "Ann") == 1, "rejoin: Ann's drop shows as disconnected (" + host.SyncPanelText() + ")");
+            for (double e = 0; e < 15 && !(ann.Welcomed && ann.LocalId != oldId); e += 0.05) step(0.05);
+            step(2);
+            var hr = host.SyncRows();
+            Check(ann.LocalId != oldId && hr.Count == 4 && hr.Count(r => r.Name == "Ann") == 1 && hr.All(r => r.Conn == Syncpanel.Conn.Connected), "rejoin: back under a new id, Ann shows once, connected (" + host.SyncPanelText() + ")");
+            var br = bo.SyncRows();
+            Check(br.Count == 4 && br.Count(r => r.Name == "Ann") == 1 && br.All(r => r.Conn == Syncpanel.Conn.Connected), "rejoin: Bo's panel shows Ann once too (" + bo.SyncPanelText() + ")");
+            ends["Cy"].Disconnect(0); byName["Cy"].Stop(); all.Remove(byName["Cy"]);
+            step(0.5);
+            Check(host.SyncRows().Count(r => r.Conn == Syncpanel.Conn.Disconnected) == 1, "rejoin: Cy left: disconnected (" + host.SyncPanelText() + ")");
+            host.Stop();   // no panel poll while stopped (the light hidden): the next session must still start clean
+            host.StartHost(new PartyHub(), "Hosty", "hosting");
+            Check(host.SyncRows().Count == 1, "a new session: nobody from the last one shows as disconnected (" + host.SyncPanelText() + ")");
+        }
+        finally { foreach (Session x in all) x.Stop(); }
     }
 
     static void Flow(int port)
@@ -65,6 +122,7 @@ static class SyncpanelTest {
             host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo"); c2.Join("127.0.0.1", port, "Dax");
             Until(() => c.Welcomed && c2.Welcomed, 30, host, c, c2);
             Until(() => host.SyncRows().Count(r => r.Sync == Syncpanel.Sync.InStep) == 3 && host.SyncRows().All(r => r.IsLocal || r.PingMs >= 0), 30, host, c, c2);
+            Until(() => { var q = c.SyncRows(); return q.Count == 3 && q[1].IsHost && q[1].PingMs >= 0; }, 30, host, c, c2);   // the joined copy's own ping to the host comes a little later (slow CI)
             var hr = host.SyncRows();
             Check(hr.Count == 3 && hr[0].IsHost && hr[0].IsLocal && hr.Count(r => !r.IsHost) == 2, "the host lists itself and one row per joined player (" + host.SyncPanelText() + ")");
             Check(hr.All(r => r.Conn == Syncpanel.Conn.Connected), "all connected");

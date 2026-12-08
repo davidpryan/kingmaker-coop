@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using KingmakerCoop;
+using KingmakerCoop.Net;
+
+/// <summary>
+/// Switch "attackwait" (src/Attackwait.cs): the hold rule, the store's Ready, and the swings of a joined copy over the
+/// simulated networks (good-wifi, bad-link): without the wait the joined copy rolls before the host's dice arrive and
+/// every host result is late ("host 20=17|hit, here 20=9|hit: dropped", the first Windows run, 2026-12-08); with it each
+/// swing uses the host's dice. Game-free, no ports.
+/// </summary>
+static class AttackwaitTest
+{
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[attackwait] " + what); if (!ok) failed++; }
+
+    public static int Run()
+    {
+        try { Rule(); Delay(); Ready(); Extra(false); Extra(true); Lag(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
+        catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        Console.WriteLine(failed == 0 ? "ATTACKWAIT PASSED" : "ATTACKWAIT: " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Rule()
+    {
+        var w = new AttackWait();
+        var a = new object(); var b = new object();
+        Check(!w.Hold(a, true, 0) && w.Swings == 0, "result already there: the swing acts at once, nothing counted");
+        Check(w.Hold(a, false, 1.0) && w.Hold(a, false, 1.2) && w.Waiting == 1 && w.Swings == 1 && w.Frames == 2, "no result: held frame after frame, one swing counted once");
+        Check(!w.Hold(a, true, 1.4) && w.Released == 1 && w.Waiting == 0 && Math.Abs(w.LongestSeconds - 0.4) < 1e-9, "the result comes: the swing acts, the wait is counted (0.4 s)");
+        Check(w.Hold(b, false, 5.0) && w.Hold(b, false, 6.4) && !w.Hold(b, false, 6.5) && w.TimedOut == 1 && w.Waiting == 0, "no result for 1.5 s: the swing acts anyway (timed out, counted)");
+        Check(w.Hold(b, false, 7.0) && w.Swings == 3, "the same command asked again after its wait starts a new wait");
+        Check(!w.Hold(null, false, 0), "no command: never held");
+        w.Clear(); Check(w.Waiting == 0, "clear");
+        // a swing that stopped asking leaves an entry; many such entries never grow without bound and never hold a live swing for longer than the wait
+        var many = new AttackWait();
+        for (int i = 0; i < 200; i++) many.Hold(new object(), false, i * 0.001);
+        Check(many.Waiting <= 64, "left-over entries are bounded (" + many.Waiting + ")");
+        var late = new AttackWait(); var c = new object();
+        late.Hold(c, false, 10);
+        Check(!late.Hold(c, false, 10 + AttackWait.MaxSeconds * 5) || late.Waiting == 1, "an entry that is far older than the wait starts afresh instead of timing out at once");
+    }
+
+    /// <summary>The delay counter (mod-lag run, 2026-12-08, could not report the wait): every swing that asked, the seconds waited, the means.</summary>
+    static void Delay()
+    {
+        var w = new AttackWait();
+        object a = new object(), b = new object(), c = new object();
+        var m0 = new Dictionary<string, double>(); w.Metrics(m0);
+        Check(m0["atkwait.swings"] == 0 && m0["atkwait.mean_ms"] == 0 && m0["atkwait.meanheld_ms"] == 0, "delay: no swing, every counter 0 and no division by zero");
+        w.Hold(a, true, 0.0);                                         // result already there: no delay
+        w.Hold(b, false, 1.0); w.Hold(b, false, 1.1); w.Hold(b, true, 1.2);   // held 0.2 s, released
+        w.Hold(c, false, 2.0); w.Hold(c, false, 3.4); w.Hold(c, false, 3.6);  // held until the wait ran out (1.6 s)
+        Check(w.Immediate == 1 && w.Asked == 3 && w.Swings == 2 && w.Released == 1 && w.TimedOut == 1, "delay: one swing at once, one released, one timed out (" + w.Report() + ")");
+        Check(Math.Abs(w.HeldSeconds - 1.8) < 1e-9, "delay: the waits add up, timed-out ones included (" + w.HeldSeconds + " s)");
+        var m = new Dictionary<string, double>(); w.Metrics(m);
+        Check(m["atkwait.swings"] == 3 && m["atkwait.held"] == 2 && m["atkwait.timedout"] == 1 && Math.Abs(m["atkwait.wait_s"] - 1.8) < 1e-9, "delay: METRICS counters");
+        Check(m["atkwait.mean_ms"] == 600 && m["atkwait.meanheld_ms"] == 900 && m["atkwait.longest_ms"] == 200, "delay: METRICS levels (mean per swing 600 ms, per held swing 900 ms, longest released 200 ms)");
+        Check(SoakReport.IsLevel("atkwait.mean_ms") && SoakReport.IsLevel("atkwait.longest_ms") && !SoakReport.IsLevel("atkwait.wait_s") && !SoakReport.IsLevel("atkwait.swings"), "delay: the _ms keys are levels, the rest per-minute counters");
+        Check(w.Report().Contains("delay mean 600 ms per swing"), "delay: the bot's attack-state line shows the mean");
+    }
+
+    static void Ready()
+    {
+        var host = new DecisionHost(); var store = new DecisionStore();
+        const string D = Attackroll.Domain, S = "a>t";
+        Check(!store.Ready(D, S), "ready: nothing from the host yet");
+        long occ = host.Decide(D, S, "20=17|hit", 0);
+        var items = new List<DecisionItem> { new DecisionItem { Domain = D, Subject = S, Occ = occ, Value = "20=17|hit", Seq = 0, Epoch = host.Epoch } };
+        store.Arrive(host.Epoch, items);
+        Check(store.Ready(D, S) && store.Ready(D, S), "ready: the host's result is there, and asking again takes nothing");
+        DecisionAnswer ans = store.Ask(D, S, false, 0, 0);
+        Check(ans.Verdict == DecisionVerdict.Use && ans.Value == "20=17|hit" && !store.Ready(D, S), "the roll then uses it, and the next occurrence is not ready");
+        Check(!store.Ready(D, "other>pair"), "another pair is not ready");
+    }
+
+    /// <summary>
+    /// One joined copy, one host, the profile's network between them. Each swing: the joined copy's animation lands at the
+    /// same moment it sends its order; the host swings when the order arrives and sends its dice. With the wait on the
+    /// joined copy acts only when the dice are there (or 1.5 s are over); with it off it acts at once, as before.
+    /// </summary>
+    static void Swings(NetProfile p, bool wait)
+    {
+        string tag = p.Name + (wait ? " wait on: " : " wait off: ");
+        var r = new LifeRig(seed: 11, net: p);
+        r.H.ReadySaveMinutes = 0;
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 30);
+        r.H.Assign("u-amiri", r.C.LocalId);
+        r.Step(2);
+        const int N = 12;
+        var gate = new AttackWait();
+        int used = 0, own = 0, hostSeen = 0, held = 0;
+        double longest = 0;
+        string subject = Attackroll.Subject("u-amiri", "u-kobold");
+        for (int i = 0; i < N; i++)
+        {
+            string key = "swing" + i;
+            int before = r.HG.GameMessages.Count;
+            r.C.SendGame("net.swing", new Dictionary<string, string> { { "k", key } });
+            double landed = r.T;
+            bool acted = false, hostRolled = false;
+            var token = new object();
+            for (int guard = 0; guard < 600 && !(acted && hostRolled); guard++)
+            {
+                r.Step(1.0 / 60);
+                if (!hostRolled && r.HG.GameMessages.Skip(before).Any(m => m.Contains(":net.swing:") && m.Contains(key)))
+                {
+                    r.H.DecideHost.Decide(Attackroll.Domain, subject, "20=" + (10 + i) + "|hit", r.T);
+                    hostRolled = true;
+                    hostSeen++;
+                }
+                if (!acted)
+                {
+                    bool hold = wait && gate.Hold(token, r.C.DecideStore.Ready(Attackroll.Domain, subject), r.T);
+                    if (hold) { held++; continue; }
+                    acted = true;
+                    DecisionAnswer a = r.C.DecideStore.Ask(Attackroll.Domain, subject, false, 0, r.T);
+                    if (a.Verdict == DecisionVerdict.Use) used++; else { own++; r.C.DecideStore.Own(Attackroll.Domain, subject, a.Occ, "20=" + (50 + i) + "|miss"); }
+                    longest = Math.Max(longest, r.T - landed);
+                }
+            }
+            r.Step(0.3);
+        }
+        r.Step(3);
+        if (wait) Check(r.C.DecideStore.DriftThresholdOf(Attackroll.Domain) == AttackWait.DriftRun && r.C.DecideStore.DriftThresholdOf("script") == 0, tag + "a joined copy's store has the drift rule on for the attack domain only");
+        DecisionCounters c = r.C.DecideStore.Counters(Attackroll.Domain);
+        int late = c.LateDiffers + c.LateSame + c.LateUnseen;
+        if (!wait)
+            Check(joined && hostSeen == N && own == N && late == N && used == 0, tag + "the bug: the joined copy rolls its own for all " + N + " swings and every host result comes late (own " + own + ", late " + late + ")");
+        else
+        {
+            Check(joined && hostSeen == N && used + own == N && own == gate.TimedOut && late == own, tag + "every swing uses the host's dice unless its wait ran out, and only those come late (used " + used + ", own " + own + ", late " + late + ", timed out " + gate.TimedOut + ")");
+            Check(gate.TimedOut == 0 ? used == N && late == 0 : own > 0, tag + "no late result when no wait ran out (" + gate.Report() + ")");
+            Check(longest <= AttackWait.MaxSeconds + 0.1, tag + "no swing waited longer than " + AttackWait.MaxSeconds + " s (longest " + longest.ToString("0.00") + " s)");
+            if (p.Name == "good-wifi") Check(gate.TimedOut == 0 && used == N, tag + "on the good link no wait runs out");
+        }
+        r.Stop();
+    }
+
+    /// <summary>
+    /// Review M5: the joined copy made one swing the host never ran (its order was cancelled there), then both make the
+    /// same swings. The host runs each a trip later and its dice arrive a trip after that. Without the attack domain's
+    /// drift rule every later swing waits the full time, rolls its own, and the host's dice are dropped as late; with it,
+    /// after <see cref="AttackWait.DriftRun"/> such swings the waiting swing takes the host's dice and the pair stays in step.
+    /// </summary>
+    static void Extra(bool rule)
+    {
+        string tag = rule ? "one extra swing, drift rule on: " : "one extra swing, drift rule off: ";
+        var host = new DecisionHost(); var store = new DecisionStore();
+        if (rule) store.SetDrift(Attackroll.Domain, AttackWait.DriftRun, true);
+        var gate = new AttackWait();
+        string S = Attackroll.Subject("u-amiri", "u-kobold");
+        const int N = 12; const double Every = 3, Trip = 0.15, Dt = 1.0 / 60;
+        var inflight = new List<KeyValuePair<double, DecisionItem>>();
+        int right = 0, wrong = 0, own = 0; bool lastRight = true;
+        for (int i = 0; i < N; i++)
+        {
+            double start = i * Every; var token = new object(); bool acted = false, hostRan = i == 0;   // swing 0: the host never runs it
+            for (double t = start; t < start + Every - 1e-9; t += Dt)
+            {
+                if (!hostRan && t >= start + Trip) { host.Decide(Attackroll.Domain, S, "h" + i, t); hostRan = true; }
+                long e; List<DecisionItem> got;
+                foreach (var m in host.Flush(t, int.MaxValue)) { Decisions.Decode(m, out e, out got); foreach (var x in got) inflight.Add(new KeyValuePair<double, DecisionItem>(t + Trip, x)); }
+                for (int k = 0; k < inflight.Count; k++) if (inflight[k].Key <= t) { store.Arrive(inflight[k].Value); inflight.RemoveAt(k); k--; }
+                if (acted || gate.Hold(token, store.Ready(Attackroll.Domain, S), t)) continue;
+                acted = true;
+                DecisionAnswer a = store.Ask(Attackroll.Domain, S, false, 0, t);
+                if (a.Verdict != DecisionVerdict.Use) { own++; store.Own(Attackroll.Domain, S, a.Occ, "o" + i); if (i == N - 1) lastRight = false; }
+                else if (a.Value == "h" + i) right++;
+                else { wrong++; if (i == N - 1) lastRight = false; }
+            }
+        }
+        if (!rule) Check(right == 0 && own == N && gate.TimedOut == N, tag + "the bug: every later swing times out and rolls its own (right " + right + ", own " + own + ", timed out " + gate.TimedOut + ")");
+        else Check(wrong == 0 && right == N - AttackWait.DriftRun && own == AttackWait.DriftRun && lastRight && store.Counters(Attackroll.Domain).Rebased == 1,
+            tag + "after " + AttackWait.DriftRun + " swings the waiting swing takes the host's dice, and every later one its own (right " + right + ", wrong " + wrong + ", own " + own + ")");
+    }
+
+    /// <summary>Review M5: the wait grows with the link (Session.LagAllowance), so a slow host is not taken for a missing one.</summary>
+    static void Lag()
+    {
+        var w = new AttackWait { Limit = 3.0 };
+        var a = new object();
+        Check(w.Hold(a, false, 0) && w.Hold(a, false, 2.0) && !w.Hold(a, false, 3.0) && w.TimedOut == 1, "a longer limit (slow link) holds past 1.5 s and lets go at the limit");
+        var r = new LifeRig(seed: 5, net: NetProfile.All.Last());
+        bool joined = r.Until(() => r.C.Welcomed, 30);
+        r.Step(5);
+        double slow = r.C.LagAllowance(AttackWait.MaxSeconds, 2, AttackWait.MaxLimitSeconds);
+        Check(joined && slow > AttackWait.MaxSeconds && slow <= AttackWait.MaxLimitSeconds,
+            "the wait is more than 1.5 s on " + NetProfile.All.Last().Name + " (" + slow.ToString("0.00") + " s), at most " + AttackWait.MaxLimitSeconds + " s");
+        r.Stop();
+    }
+
+    static void Wiring()
+    {
+        string dir = FindRoot();
+        if (dir == null) { Console.WriteLine("info [attackwait] source not found; wiring not checked"); return; }
+        string g = File.ReadAllText(Path.Combine(dir, "src", "Game", "GameBridge.Attackwait.cs"));
+        string m = File.ReadAllText(Path.Combine(dir, "src", "Main.cs"));
+        string a = File.ReadAllText(Path.Combine(dir, "src", "Game", "GameBridge.Attackroll.cs"));
+        Check(m.Contains("\"UnitCommand\"") || m.Contains("typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand), \"Tick\", new Type[0], \"AttackWaitPrefix\""), "wiring: the hook on UnitCommand.Tick names its patch");
+        Check(m.Contains("static bool AttackWaitPrefix") && m.Contains("GameBridge.AttackWaitHolds"), "wiring: the patch calls the bridge and never throws into the game");
+        Check(g.Contains("FeatureSwitches.On(FeatureSwitches.AttackWait)") && g.Contains("FeatureSwitches.On(FeatureSwitches.AttackHost)") && g.Contains("AtkRole != \"client\""), "wiring: the hold needs both switches and a joined copy");
+        Check(g.Contains("DecideStore.Ready(Attackroll.Domain") && !g.Contains("DecideStore.Ask("), "wiring: the hold only peeks (Ready); the attack roll alone takes the result");
+        Check(g.Contains("_atkWait.Limit = b.Session.LagAllowance(AttackWait.MaxSeconds"), "wiring: the wait is scaled with the link each frame");
+        Check(g.Contains("IsActed") && g.Contains("m_IsAnimationActHandled"), "wiring: only a swing whose animation has acted and not yet been handled is held");
+        Check(a.Contains("DecideStore.Ask(Attackroll.Domain, subject, false, 0,"), "wiring: the attack roll itself still never holds");
+        string sc = File.ReadAllText(Path.Combine(dir, "src", "Game", "GameBridge.Scenarios.cs"));
+        Check(sc.Contains("_atkWait.Metrics(m)"), "wiring: the delay counter is in the bot's METRICS");
+    }
+
+    static string FindRoot()
+    {
+        string d = AppDomain.CurrentDomain.BaseDirectory;
+        for (int i = 0; i < 6 && d != null; i++) { if (File.Exists(Path.Combine(d, "src", "Attackwait.cs"))) return d; d = Path.GetDirectoryName(d); }
+        d = Directory.GetCurrentDirectory();
+        for (int i = 0; i < 6 && d != null; i++) { if (File.Exists(Path.Combine(d, "src", "Attackwait.cs"))) return d; d = Path.GetDirectoryName(d); }
+        return null;
+    }
+}

@@ -1,0 +1,79 @@
+# Scenario: quest-party-gate - a quest start that is gated on a companion being in the party (Lost Brother, Unbreakable
+#   Metal with Harrim, Nok-Nok's Great Mother quest) gives the same answer on both copies when the gating companion belongs
+#   to PLAYER 2. The host sends that companion to the reserve and brings them back; each time both copies report the same
+#   party, the same quest states for the companions' quests and the same conversation answers. Builds on
+#   dialog-gated-answer (one conversation, a host-owned companion) and the party words (party-print, dismiss, recruit).
+#   Risk items: walkthrough-early.md / walkthrough-middle.md Addendum 18 and 32 (party-gated quests).
+# features: partyask, dlgdecide, repairparty
+# Needs: a save with a companion besides the main character in the party that player 2 can own (assign "pick" skips
+#   otherwise) and a "plain-talker". Quest words: quest-print takes ONE part of a name or none; it is used with none (every quest, so the companions' ones are in it: names seen
+#   in the names list: Q2_Harrim_Unbreakable_Metal, the Amiri_Q*, Tristian and Valerie errands, RelicOfThePast; Lost Brother and
+#   Nok-Nok quest names are not in it by those words). "recruit {theirs}" takes a name: GUESSED to work with the pick. Starting a gated quest itself is NOT done: that needs the real quest giver in the real place (a save in Chapter
+#   1-3 near them); this scenario checks the gate's inputs (who is in the party, who owns them, which quests are open) and
+#   the conversation answers on both copies. CHANGES THE PARTY: the host is backed up first and goes back to it at the end.
+#   Not part of "all".
+# Not run in the game (written 2026-12-08 against the fake game). GUESSED: that dismissing a member owned by player 2 keeps
+#   their quests' state unchanged on both copies and does not make the joined copy start or fail a quest on its own.
+# Passing: every step PASS or SKIP; "expect-same party 3" and "expect-same quests" agree after each party change; the quests
+#   word is identical before and after (a companion in the reserve must not move a quest); the two "with" counts agree.
+# Real names (blueprint list, 2026-12-08): the Nok-Nok conversations are `NokNok_Companion_Dialogue` and `NokNokTOS_dialgue`; there is no Lost Brother quest name in the list. Not used by name yet: the scenario still compares a plain talker's answers.
+H backup-save questpartygate
+wait 15
+H pick theirs any owned H not-main
+H pick mine 0
+H assign {theirs} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first any plain-talker near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H party-print
+C party-print
+expect-same party 3
+H quest-print
+C quest-print
+expect-same quests
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-same with
+H end-dialog
+wait 3
+H dismiss {theirs}
+wait 8
+expect-instep 30
+H party-print
+C party-print
+expect-same party 3
+H quest-print
+C quest-print
+expect-same quests
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-same with
+H end-dialog
+wait 3
+H recruit {theirs.name}
+retry 120 C party-has {theirs.name}
+H pick theirs {theirs.name} owned H
+wait 8
+expect-instep 30
+H party-print
+C party-print
+expect-same party 3
+H quest-print
+C quest-print
+expect-same quests
+always H end-dialog
+always H recruit-undo
+always H assign {theirs} {theirs.owner}
+always H close-trade
+always H close-trade
+always C close-trade
+always H cleanup
+always H backup-load questpartygate

@@ -127,6 +127,7 @@ namespace KingmakerCoop
         public void AfterGroupScreenShow(bool state)
         {
             _groupScreenOpen = state;
+            if (!state) _partysel.ScreenClosed();   // risk S9 (partysel)
             // #310: a story action opens the screen on every copy; the joined player is told the host's pick counts
             if (Partyask.ShowScreenLine(state, Session != null && Session.Mode == SessionMode.Client && IsWelcomedClient, FeatureSwitches.On(FeatureSwitches.PartyAsk)))
                 LocalRefuseShow(Partyask.ScreenKey, Partyask.ScreenLine);
@@ -149,7 +150,7 @@ namespace KingmakerCoop
         {
             if (ApplyingRemote || !Mirroring || newCompanions == null || !InGame) return true;
             bool ask = FeatureSwitches.On(FeatureSwitches.PartyAsk);
-            if (Session.Mode == SessionMode.Host) { _hostChosePartyAt = Time.realtimeSinceStartup; if (ask) _hostPartyDoneDue = true; return true; }   // #447
+            if (Session.Mode == SessionMode.Host) { _hostChosePartyAt = Time.realtimeSinceStartup; _partysel.HostConfirmed(); if (ask) _hostPartyDoneDue = true; return true; }   // #447; S9: from a story screen?
             if (!IsWelcomedClient) return true;
             if (ask && _requests.IsPending("party"))
             {
@@ -244,7 +245,7 @@ namespace KingmakerCoop
             _hostPartyDoneDue = false; _requestsLive = true;
             _partyTally.Note("done-sent", null);
             var ids = Game.Instance.Player.PartyCharacters.Select(r => r.UniqueId).ToList();
-            Session.SendGame("players.party.done", _requests.MakeDone("party", Partyask.MakeDone(ids)));
+            Session.SendGame("players.party.done", _requests.MakeDone("party", _partysel.MarkDone(Partyask.MakeDone(ids))));   // S9: marked when from a story screen
             Log("Co-op: the host's party sent to every copy (" + why + "): " + ids.Count + " characters");
         }
 
@@ -531,6 +532,7 @@ namespace KingmakerCoop
             }
             if (session.PendingRequestTouches == null) session.PendingRequestTouches = _requests.Touches;   // #430: not compared while asked
             RequestsTick(session);   // #430
+            if (session.Mode == SessionMode.Client) PartyselTick();   // risk S9
             if (!inGame) return;
             if (session.Mode == SessionMode.Host && _hostPartyDoneDue) SendPartyDone("the host's party screen");   // #447
             if (session.Mode == SessionMode.Client && !session.Welcomed) return;
@@ -558,7 +560,7 @@ namespace KingmakerCoop
                     if (Session.Mode == SessionMode.Client) ApplyPartyAnswer(v);
                     break;
                 case "players.party.done":   // #430 step 2, #447: the host's party after any change
-                    if (Session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.PartyAsk) && _requests.TakeDone(v)) { _requestsLive = true; _partyTally.Note("done-applied", null); ApplyHostParty(Value(v, "party"), "the host's party changed"); }
+                    if (Session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.PartyAsk) && _requests.TakeDone(v)) { _requestsLive = true; _partyTally.Note("done-applied", null); ApplyHostParty(Value(v, "party"), "the host's party changed"); PartyselAfterDone(v); }
                     break;
                 case "players.stealth":
                     ApplyStealth(v, fromPlayer);

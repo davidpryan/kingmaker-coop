@@ -18,6 +18,8 @@
 #   host's log has "Co-op: party chosen by <player> not taken: the host has the party screen open itself" and then
 #   "... taken: ...". #425: after the refused pick player 2's copy logs "the host's party is back here" and the
 #   party lines agree without a save from the host (no "asked for a fresh save" line on the host after the first go).
+# 2026-12-08 (risk S9, "partysel"): the joined copy opens its screen with `party-screen open-ui` (the UI call), since a
+#   story's ShowPartySelection (`party-screen open`) no longer opens on a joined copy; see party-selection-gate.
 # features: partyundo
 H backup-save partychange
 H companions
@@ -28,7 +30,7 @@ H party-print
 C party-print
 expect-same party 3
 H party-screen open
-C party-screen open
+C party-screen open-ui
 H party-screen state
 C party-screen state
 C party-screen toggle {newcomer}
@@ -41,7 +43,7 @@ H party-print
 C party-print
 expect-same party 3
 wait 3
-C party-screen open
+C party-screen open-ui
 C party-screen toggle {newcomer}
 C party-screen go
 wait 10

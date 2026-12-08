@@ -107,7 +107,9 @@ class FakeGame : IGame, IBotGame {
     public Dictionary<string, string> Digest = new Dictionary<string, string> { { "gold", "100" }, { "party.Amiri.equip", "0=Greatsword" } };
     public Dictionary<string, string> Flags = new Dictionary<string, string> { { "f-intro", "1" } };
     public List<string> GameMessages = new List<string>();
-    public void OnGameMessage(string topic, Dictionary<string, string> v, int from) { GameMessages.Add(from + ":" + topic + ":" + string.Join(",", v.Select(k => k.Key + "=" + k.Value).ToArray())); }
+    /// <summary>Audit R1: a topic whose handler throws (after being recorded), as a failing game handler would.</summary>
+    public string ThrowOnTopic;
+    public void OnGameMessage(string topic, Dictionary<string, string> v, int from) { if (topic == ThrowOnTopic) { GameMessages.Add(from + ":" + topic + ":threw"); throw new InvalidOperationException("test: handler failed"); } GameMessages.Add(from + ":" + topic + ":" + string.Join(",", v.Select(k => k.Key + "=" + k.Value).ToArray())); }
     public int FlagReads;
     public Dictionary<string, string> GetFlags() { FlagReads++; return new Dictionary<string, string>(Flags); }
     public long FlagsSignature { get { return Flagsig.OfText(Flags); } }
@@ -286,14 +288,14 @@ static class LoopbackTest {
     static int Main() {
         // #244: everything the suite puts on disk lives under one folder per run, removed here even when a suite throws
         int bad = 0;
-        try { bad = Suites.Only == null || Suites.Only.Contains("LoopbackTest") ? MainBody() : OnlyBody(); }
+        try { bad = (Suites.Only == null && Suites.ShardIndex <= 0) || (Suites.Only != null && Suites.Only.Contains("LoopbackTest")) ? MainBody() : OnlyBody(); }
         finally { bad += TestTemp.Finish(); Console.WriteLine("info [#300] waits that gave up on a message in flight: " + Transport.TestSettleGaveUp + (TW.Slow > 1 ? " (COOP_TEST_SLOW " + TW.Slow + ")" : "")); }
         return bad;
     }
     /// <summary>COOP_TEST_ONLY names suites without LoopbackTest: its own checks are skipped and only the named suites run.</summary>
     static int OnlyBody() {
         Transport.TestCounting = true;   // as MainBody: test steps wait for messages on their way (TW.Nap)
-        Console.WriteLine("info [suites] COOP_TEST_ONLY=" + string.Join(",", Suites.Only) + ": LoopbackTest's own checks skipped");
+        Console.WriteLine("info [suites] " + (Suites.Only != null ? "COOP_TEST_ONLY=" + string.Join(",", Suites.Only) : "COOP_TEST_SHARD=" + Suites.ShardIndex + "/" + Suites.ShardCount) + ": LoopbackTest's own checks skipped");
         return Suites.RunAll();
     }
     static int MainBody() {
@@ -895,6 +897,17 @@ static class Suites {
         return set.Count == 0 ? null : set;
     }
 
+    /// <summary>COOP_TEST_SHARD=i/n (CI): split the whole suite over n machines: shard 0 runs only LoopbackTest's own checks (the longest single
+    /// piece), shards 1..n-1 take every (n-1)-th suite. ShardIndex is -1 when unset. Not for the run before a commit.</summary>
+    public static readonly int ShardIndex = ReadShard(0), ShardCount = ReadShard(1);
+    static int ReadShard(int part) {
+        string v = Environment.GetEnvironmentVariable("COOP_TEST_SHARD");
+        if (string.IsNullOrWhiteSpace(v)) return part == 0 ? -1 : 1;
+        string[] p = v.Split('/'); int i, n;
+        if (p.Length != 2 || !int.TryParse(p[0], out i) || !int.TryParse(p[1], out n) || n < 1 || i < 0 || i >= n) throw new ArgumentException("COOP_TEST_SHARD must be i/n with 0 <= i < n, got '" + v + "'");
+        return part == 0 ? i : n;
+    }
+
     public static MethodInfo RunOf(Type t) {
         MethodInfo m = t.GetMethod("Run", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
         return m != null && m.ReturnType == typeof(int) ? m : null;
@@ -911,13 +924,25 @@ static class Suites {
         int bad = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var all = Discover();
+        int idx = -1;
+        var took = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (Type t in all) {
+            idx++;
             if (Only != null && !Only.Contains(t.Name)) continue;
+            if (ShardIndex >= 0 && ShardCount > 1 && (ShardIndex == 0 || idx % (ShardCount - 1) != ShardIndex - 1)) continue;
             if (!seen.Add(t.Name)) { Console.WriteLine("FAIL [suites] " + t.Name + " was found twice"); bad++; continue; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try { bad += (int)RunOf(t).Invoke(null, null); }
             catch (TargetInvocationException ex) { Console.WriteLine("FAIL [suites] " + t.Name + " threw: " + ex.InnerException); bad++; }
+            took[t.Name] = clock.Elapsed.TotalSeconds;
         }
-        if (Only == null) {
+        // audit 2026-12-08 T1: where the wall time goes, so the slow suites can be found (one line, slowest first)
+        if (took.Count > 0)
+            Console.WriteLine("info [suites] slowest: " + string.Join(", ", took.OrderByDescending(kv => kv.Value).Take(12).Select(kv => kv.Key + " " + kv.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s").ToArray())
+                + "; all " + took.Values.Sum().ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "s");
+        if (Only == null && ShardIndex >= 0 && ShardCount > 1) {
+            Console.WriteLine("info [suites] shard " + ShardIndex + "/" + ShardCount + ": " + seen.Count + " of " + all.Count + " suites ran (COOP_TEST_SHARD)");
+        } else if (Only == null) {
             foreach (string f in First) if (!seen.Contains(f)) { Console.WriteLine("FAIL [suites] Suites.First names '" + f + "', which is no suite"); bad++; }
             Console.WriteLine("info [suites] " + seen.Count + " suites ran after LoopbackTest's own checks");
         } else {
@@ -965,7 +990,8 @@ static class RescueTest {
     /// <summary>The host's game dies: its connection closes with no goodbye.</summary>
     static void Crash(Pair r) { r.HostNet.Muted = true; r.Host.Stop(); Until(() => r.C.Mode == SessionMode.Offline, 10, r.C); }
 
-    public static int Run() {
+    public static int Run() { return NoHold.Around(RunWithoutHold); }   // switch "rejoinhold" off: these look at the path after a hold (tests/RejoinholdTest.cs)
+    static int RunWithoutHold() {
         bool was = FeatureSwitches.On(FeatureSwitches.Rescue);
         FeatureSwitches.Set(FeatureSwitches.Rescue, true);
         FeatureInfo info = FeatureSwitches.Find("rescue");
@@ -1111,7 +1137,8 @@ static class LeaveTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.5) { foreach (var x in s) x.Update(0.5f); TW.Nap(6); } }
     static CommandMsg Move(string unit) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = 1 }; }
 
-    public static int Run() {
+    public static int Run() { return NoHold.Around(RunWithoutHold); }   // switch "rejoinhold" off: these look at the path after a hold (tests/RejoinholdTest.cs)
+    static int RunWithoutHold() {
         // messages
         var bye = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Bye, Text = "quit the game" }));
         Check(bye.Type == MsgType.Bye && (byte)MsgType.Bye == 20 && bye.Text == "quit the game", "goodbye message survives encode/decode as type 20");
@@ -1689,7 +1716,7 @@ static class JoinSaveTest
         public Rig(double readyMinutes)
         {
             HG.Digest["area"] = "Oleg";
-            H = new Session(HG) { ReadySaveMinutes = readyMinutes };
+            H = new Session(HG) { ReadySaveMinutes = readyMinutes, MaxPlayers = 8 };   // many newcomers one after another; the cap of three is NplayerTest's
             H.StartHost(Hub, "H", "hosting"); All.Add(H);
         }
         public Session Client(string name, bool atMenu)
@@ -1862,6 +1889,18 @@ static class JoinSaveTest
         foreach (string kv in aGot[0].Substring(aGot[0].IndexOf(Hostask.AckTopic + ":") + Hostask.AckTopic.Length + 1).Split(',')) { int eq = kv.IndexOf('='); if (eq > 0) ackValues[kv.Substring(0, eq)] = kv.Substring(eq + 1); }
         var o = table.OnAnswer(ackValues);
         Check(o.Verdict == Hostask.Verdict.Taken && table.Count == 0 && table.Expire(100).Count == 0, "#430 step 4: the ack ends the pending request, so no 'no answer' line follows (" + o + ")");
+        // audit 2026-12-08 R1: a handler that throws is answered as refused, so the asker is told instead of the request counting as done
+        r.HG.ThrowOnTopic = "exit";
+        var ask2 = table.Ask("exit", "the exit", 0, 20, new Dictionary<string, string> { { "name", "Oleg's gate" } });
+        a.SendGame("exit", ask2);
+        r.Step(2);
+        r.HG.ThrowOnTopic = null;
+        var aGot2 = r.Game[a].GameMessages.Where(x => x.Contains(":" + Hostask.AckTopic + ":")).ToList();
+        var ackValues2 = new Dictionary<string, string>();
+        if (aGot2.Count == 2) foreach (string kv in aGot2[1].Substring(aGot2[1].IndexOf(Hostask.AckTopic + ":") + Hostask.AckTopic.Length + 1).Split(',')) { int eq = kv.IndexOf('='); if (eq > 0) ackValues2[kv.Substring(0, eq)] = kv.Substring(eq + 1); }
+        var o2 = table.OnAnswer(ackValues2);
+        Check(aGot2.Count == 2 && o2.Verdict == Hostask.Verdict.Refused && (o2.Why ?? "") == Session.HandlerFailedWhy && table.Count == 0,
+            "audit R1: a request whose host handler threw is answered as refused with a reason, not as done (" + aGot2.Count + ", " + o2 + ")");
         r.Stop();
     }
 
@@ -2640,7 +2679,7 @@ static class PrecheckTest {
         // a list check, not a count: the switches marked .MustMatch() on their entry, each once, each a known opt-in, and at
         // least the eleven of 2026-12-02 (a new one needs only its mark; a lost mark fails here by name)
         string[] both = FeatureSwitches.BothCopies;
-        var bothKnown = new[] { "spellprepfix", "pronehost", "stealthhost", "confusionhost", "pithost", "mirrorhost", "partyask", "motion", "attackhost", "orderhost", "summonowner", "areahost", "areafollow" };
+        var bothKnown = new[] { "storybox", "spellprepfix", "pronehost", "stealthhost", "confusionhost", "pithost", "mirrorhost", "partyask", "motion", "attackhost", "orderhost", "summonowner", "areahost", "areafollow" };
         Check(both.Distinct(StringComparer.OrdinalIgnoreCase).Count() == both.Length && both.All(n => FeatureSwitches.Find(n) != null && FeatureSwitches.Find(n).OptIn && FeatureSwitches.Find(n).MustMatchOnAll),
             "bothsw: the both-copies switches are known opt-ins, each once, each marked on its own entry (" + string.Join(",", both) + ")");
         Check(bothKnown.All(n => both.Contains(n)), "bothsw: none of the eleven of 2026-12-02 lost its mark (partyask, motion #452, attackhost #369, orderhost and summonowner #436): missing "
@@ -2648,6 +2687,10 @@ static class PrecheckTest {
         // 2026-12-07: opt-ins are on by default, so every both-copies switch is on until someone switches it off
         string allBoth = string.Join(",", both.OrderBy(n => n, StringComparer.Ordinal).ToArray());
         Check(FeatureSwitches.BothCopiesState() == allBoth, "bothsw: all on by default (" + FeatureSwitches.BothCopiesState() + ")");
+        // audit 2026-12-08 A2: the list was dropped without a word past 400 characters; keep it well under the cap that is read
+        string longList = string.Join(",", Enumerable.Range(0, 120).Select(i => "switchname" + i).ToArray());
+        Check(allBoth.Length * 4 < Session.BothSwitchesMaxLength && JoinCheck.Decode(JoinCheck.Encode("mac", longList))[JoinCheck.SwitchesKey] == longList,
+            "bothsw: the both-copies list (" + allBoth.Length + " characters) stays under a quarter of the cap read (" + Session.BothSwitchesMaxLength + "), and the join check keeps a " + longList.Length + "-character list");
         try
         {
             foreach (string n in both) FeatureSwitches.Set(n, false);
@@ -2680,7 +2723,7 @@ static class PrecheckTest {
         string hostOn = "pithost", clientOn = "-";
         var hg = new FakeGame("bsw-h"); var cg = new FakeGame("bsw-c");
         var h = new Session(hg) { AutoSendSaves = false, BothSwitchesState = () => hostOn };
-        var c = new Session(cg) { BothSwitchesState = () => clientOn };
+        var c = new Session(cg) { BothSwitchesState = () => clientOn, ApplyHostSwitches = null };   // the warning alone (audit A1's taking is tested in RunHostSwitches)
         h.StartHost(hub, "H", "hosting");
         c.Join(hub.Connect(), "Cleo", "joining");
         Action<double> step = secs => { for (double t = 0; t < secs; t += 0.25) { h.Update(0.25f); c.Update(0.25f); } };
@@ -2702,6 +2745,48 @@ static class PrecheckTest {
         c.Stop(); step(2);
         Check(h.Players.Count == 1 && !h.Warnings.Any(w => w.StartsWith("Switches that need both copies")), "bothsw: the player leaves: the host's warning goes");
         h.Stop();
+    }
+
+    /// <summary>Audit 2026-12-08 A1: a joined copy takes the host's must-match switches for the session, says so loudly, tells
+    /// the host its new state (so the host's warning goes) and gives them back when the session ends.</summary>
+    static void RunHostSwitches()
+    {
+        var hub = new ManyHost();
+        string hostOn = "mirrorhost,pithost";
+        var own = new HashSet<string> { "pithost", "stealthhost" };
+        var over = new Dictionary<string, bool>();
+        Func<string> clientState = () => { var on = new HashSet<string>(own); foreach (var kv in over) { if (kv.Value) on.Add(kv.Key); else on.Remove(kv.Key); } return on.Count == 0 ? "-" : string.Join(",", on.OrderBy(n => n, StringComparer.Ordinal).ToArray()); };
+        int applies = 0;
+        Func<Dictionary<string, bool?>, List<string>> apply = vals => {
+            applies++; var changed = new List<string>();
+            foreach (var kv in vals) { bool before = clientState().Split(',').Contains(kv.Key); if (kv.Value == null) over.Remove(kv.Key); else over[kv.Key] = kv.Value.Value; if (clientState().Split(',').Contains(kv.Key) != before) changed.Add(kv.Key); }
+            return changed; };
+        var hg = new FakeGame("hsw-h"); var cg = new FakeGame("hsw-c");
+        var h = new Session(hg) { AutoSendSaves = false, BothSwitchesState = () => hostOn };
+        var c = new Session(cg) { BothSwitchesState = clientState, ApplyHostSwitches = apply };
+        h.StartHost(hub, "H", "hosting");
+        c.Join(hub.Connect(), "Cleo", "joining");
+        Action<double> step = secs => { for (double t = 0; t < secs; t += 0.25) { h.Update(0.25f); c.Update(0.25f); } };
+        step(4);
+        Check(c.Welcomed && clientState() == "mirrorhost,pithost" && c.HostSwitchesTaken == "mirrorhost=on,stealthhost=off",
+            "A1: the joined copy takes the host's must-match switches for the session (now " + clientState() + "; taken " + c.HostSwitchesTaken + ")");
+        Check(cg.Logs.Any(l => l.StartsWith("Co-op: WARNING The host's switches are used for this session:") && l.Contains("(mirrorhost) on") && l.Contains("(stealthhost) off") && l.Contains("switches.txt is not changed"))
+            && c.Warnings.Any(w => w.StartsWith("The host's switches are used for this session:")),
+            "A1: and says so loudly, in the log and the mod window");
+        Check(!h.Warnings.Any(w => w.StartsWith("Switches that need both copies differ")) && h.SwitchesDiffering == 0 && !c.Warnings.Any(w => w.StartsWith("Switches that need both copies differ")),
+            "A1: the host hears the new state and its warning goes (host: " + string.Join(" | ", h.Warnings.ToArray()) + ")");
+        hostOn = "pithost"; step(3);
+        Check(clientState() == "pithost" && c.HostSwitchesTaken.Contains("mirrorhost=off"), "A1: the host switches one off during the session: the joined copy follows (" + clientState() + ")");
+        c.Stop(); step(1);
+        Check(over.Count == 0 && clientState() == "pithost,stealthhost" && cg.Logs.Any(l => l.StartsWith("Co-op: this copy's own switches are back")) && c.HostSwitchesTaken == "",
+            "A1: the session ends: this copy's own switches are back (" + clientState() + ")");
+        h.Stop();
+        // the static part: only must-match switches take a host value, the value wins over On, Blocked still wins, and clearing gives the own value back
+        var f = FeatureSwitches.Find("pithost"); bool wasOn = f.On;
+        FeatureSwitches.SetHostValues(new Dictionary<string, bool?> { { "pithost", false }, { FeatureSwitches.Glide, false } });
+        bool hostOff = !FeatureSwitches.On("pithost") && FeatureSwitches.On(FeatureSwitches.Glide) && FeatureSwitches.HostValuesShown() == "pithost=off";
+        FeatureSwitches.ClearHostValues();
+        Check(hostOff && FeatureSwitches.On("pithost") == wasOn && FeatureSwitches.HostValuesShown() == "", "A1: FeatureSwitches: a host value wins over the own one, only for must-match switches, and clears back");
     }
 
     // Issue #217 step 3: each copy's auto-pause options, report only (an option on for one player stops both games).
@@ -2908,6 +2993,7 @@ static class PrecheckTest {
         RunDifficulty(); RunLong();   // issue #150
         RunAutopause();   // issue #217 step 3
         RunBothSwitches();   // #394
+        RunHostSwitches();   // audit A1
 
         // ---- offline: local only, at once
         var lone = new PrecheckExchange(new Session(new FakeGame("pl")), () => Clock) { LocalFacts = () => Facts() };
@@ -3063,7 +3149,7 @@ static class SwitchesTest {
         File.WriteAllText(file, "glide=on\n");
         FeatureSwitches.Load(file);
         Check(FeatureSwitches.On("rng") && !FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default: on, except statehash (a diagnostic, off unless asked for)");
-        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "statehash" }), "statehash (run C) and loadprobe (run D, a measurement mode) are the opt-ins that are off by default");
+        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "seats", "statehash" }), "statehash (run C), loadprobe (run D, a measurement mode) and seats (docs/design/N-PLAYER.md P0, until its rejoin paths are checked) are the opt-ins that are off by default");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 

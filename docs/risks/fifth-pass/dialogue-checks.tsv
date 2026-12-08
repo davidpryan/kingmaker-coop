@@ -1,0 +1,147 @@
+# Wiki dialogue pages that show skill checks (146 of 628 Dialogue_(...) pages read, 2026-12-08, [web]). dialogue, dialog blueprint, guid, checks seen (skill DC; "Hidden" = hidden check). First 6 checks only. Nothing ran in the game.
+A Special Dish 2	Dialogue_DLC2_BlackstonesFord_Report	4f1671e7e37ca8d4a8a9631370eebda0	Diplomacy 20
+Aecora Silverfire	CentaurLeader_DLC2	62f564b985d5a8b409f1be98c23e0406	Diplomacy 28/23/18/16, Lore (Religion) 18
+Aesh the Free Shepherd	Dialogue_Teacher_Needs_Saving	0e736028a24ae394db90776d03949d76	Bluff 30, Diplomacy 19, Intimidate 28
+Agai	VarnholdStockade_AgaiDialog	15c17d335613b0447b881fc03c4be5b2	Diplomacy 30, Intimidate 25
+Agai - Cave	Dialogue_FriendlyAgai	c14b45352e3d8f547a40511656952f5b	Diplomacy 20, Intimidate 17
+Akiros Insmort	Dialogue_Akiros	a0c43bfc3b6a36440891b4cde9cd9448	Hidden Lore (Religion) 25, Diplomacy 18/23, Intimidate 23/18
+Alick Calvert Edgar	Dialogue_GF_Start	e6ea3ef950d751a4fb699171d7cc7a23	Knowledge (World) 22, Diplomacy 18, Bluff 18
+Along the Cold Trail	Dialogue_Ashman_Sister_confrontation	5a91f3d6e8be7f24186aaca89365531c	Bluff 26, Diplomacy 25, Hidden Lore (Religion) 25
+Alov and Erick	Dialogue_PeasantArgument	5f75013bdb99ceb489560bb7669f56bd	Diplomacy 17
+An Ancient Formula	BokkenAngry	621ab0f6fdf14384cae314c9bcf1558c	Bluff 24
+An Ancient Formula - Wererats	TestWererat	904ecf2a638d4bf4bb0c3fc94ba0cac5	Diplomacy 30
+Armag's Tomb Barbarians	Dialogue_BarbariansWaitingOutside	cc5e585912015cb4b9a76b217ed47422	Diplomacy 36
+Atalia - Rushlight	Dialogue_Rushlight_AtaliaGitaren	8dfbe9b46d4c12c4e9b211755107d3aa	Hidden Perception 30
+Aysel	SilverstepLake_Outdoor_FriendlyFisherman	ee97fe70a8a449342b395b6b46dd58ca	Diplomacy 19, Bluff 12
+Barghest	Barghest_dialogue	990627264cf952348b93c3405111e767	Hidden Perception 27, Hidden Lore (Nature) 32, Bluff 31, Diplomacy 29/32, Hidden Knowledge (Arcana) 30
+Barghest 2	afterBattle_dialogue	33fb30033f02b9640ad22dd4a9cdf012	Diplomacy 31, Intimidate 31
+Blakemoor	TheImpatientPiratesofPitax_Blakemoor	785195b04430ccb44bd72b1c3056bc94	Diplomacy 28/35, Bluff 34, Intimidate 40, Knowledge (Arcana) 40
+Blood Calling - Armag's Tent	Dialogue_AmiriDiplomacy	4ca706fd51c32e949bafe01403f267cc	Diplomacy 30/18, Bluff 31, Intimidate 17
+Blood Calling - Old Barbarian	Dialogue_AmiriCampWelcome	94d51960f73fca1478429fa200c2b342	Diplomacy 25, Intimidate 17
+Blutmond	TheImpatientPiratexofPitax_Blutmond	6d5a2653fd2141248822e05fe311bf7a	Hidden Perception 35, Diplomacy 45, Intimidate 45
+Bolga	C31_OldCaveDungeon_BarbarianLeader_Dialog	87df9af5129fbfe48958382756ebeeb8	Intimidate 23, Diplomacy 22, Bluff 21
+Brevis	SilverstepLake_Outdoor_SuspiciosTrader	13347e84ba22d5a42834a8f48dce35e0	Hidden Perception 18
+Captain Martyn	TheImpatientPiratesofPitax_Martyn	43feaf94b9a515747a0c7f1611321b79	Intimidate 45, Bluff 40/45, Diplomacy 40, Knowledge (World) 35, Perception 40
+Centaur Patrol Leader	CentaursvsSettlers_DLC2_intro_dialog	dbfe3da0ee5932343a2d14fb0590e0c7	Knowledge (World) 22, Lore (Religion) 16
+Centaur Patrol Lieutenant	CentaursvsSettlers_DLC2_end_dialog	192cb4fb06f0b71469b4a2f414cf6e0d	Intimidate 25
+City of Hollow Eyes - Cyclops	Dialogue_GreedyCyclops	c1eafa2dd0b943f44920e2a5910a6cf4	Knowledge (World) 30/27, Hidden Perception 26, Hidden Knowledge (Arcana) 30, Diplomacy 30/25
+City of Hollow Eyes - Tomb	Dialogue_TombDoor	cee220ed11ab1384da50d7ddfa68604f	Knowledge (World) 30
+Dallirun Myrnas	Dialogue_Patriot	e6111952d5d172b4fbad919340199a78	Hidden Lore (Religion) 33, Diplomacy 35/33
+Dalton	Dialogue_AttackedTrader5	9bc19cc7c6f7da545b363999366a169a	Diplomacy 15, Intimidate 15
+Darven - Tuskdale	Dialogue_DarvenCapital	43130706cdbd0464086d01ca1547cc40	Diplomacy 26/32
+Death to the Worgs!	Dialogue_KoboldHunters	3f734529c7574c14898c8ded42bc089b	Bluff 22
+Ditael	CursedApprentice	3ad32c7c63e774e4db1d67c550f8abea	Bluff 30, Intimidate 30, Diplomacy 30
+Doomsayer Scares Townsfolk	VSKE_Doomsayer	524543150a8338a479ac50e8066179a9	Diplomacy 25
+Drey - Rushlight	Dialogue_Rushlight_DreyYarnes	821c66fd6b43b0942867465f90e9b795	Hidden Lore (Religion) 30, Diplomacy 28
+Drey Yarnes	Dialogue_Pitax_DreyYarnes	b458e1a8634b3a94abd4242821ac724e	Diplomacy 36
+Druid	Druid_Dialogue	099a242ea8b2fa0498fe195ce7e848d8	Intimidate 22
+Drunk Bully	Dialogue_DrunkBully	c005558b9edc6d9409ebe13bcd603f1b	Intimidate 36, Bluff 32, Stealth 28
+Dryad	Woodmaster_Dryad	057cb4cefc74a844185a06dc82df23d8	Diplomacy 22/28
+Dumra	SecludedLodge_Hostess	6dc0f532026315b489d8a2209c098c89	Diplomacy 23/20, Intimidate 20
+Easier to Ask Forgiveness... 2	Dialogue_Linzi_Q1_Press_Bandits	25d427f28554a5949bdb75916b9addea	Intimidate 20
+Eimar Deschamps	Eimar_Dialogue	fb99067ced0adf9488ed372f6969dbcf	Perception 36, Stealth 32, Diplomacy 28
+Ekundayo	VS_Ekun_Companion	a2f012ffd2889cb4c97380c4a63abde5	Diplomacy 20
+Ekundayo - Feast	Ekun_Party	ef3217b2da2d044429b48b8620b3344d	Diplomacy 22/25/18
+Ekundayo - Ruined Watchtower	Dialogue_GR_Start	1367cd06df7211b40a8b4267050651fc	Diplomacy 15
+Elederian Pearls	BigKamelandsOutdoor_RobbedWoman	fe3741b957590ad4bbf385b9cc4bfc24	Knowledge (World) 18, Diplomacy 28
+Embeth Travelers - Revenge	?	?	Bluff 35, Diplomacy 20/35
+Enneo the Traveling Merchant	EnneoVendor_Capital_Dialog	3662afef719309f40bdcd79ff7d80044	Hidden Knowledge (World) 15
+Ezvanki Keeg	Dialogue_Ezvanki	db415cbfae7b262449cd408a96ec460e	Hidden Lore (Religion) 18
+Fake Stag Lord	BigKamelandsOutdoor_FakeStagLord	8b432cb95ad33334792dab8ed40e688f	Intimidate 22, Diplomacy 28/17
+Faldrox the Huntsman	Dialogue_WrigglingAgents	8b45844fc3765aa4181b4d5cd7b7bc0d	Bluff 40/45
+Farnirras' Prison	Door_LichKulichLair_Dialogue	f048a6610249aa44a914fedf9915e624	Hidden Knowledge (Arcana) 36
+Farnirras the Pensive	LichKulich_dialog	f885c00c2a501e44f93511d953ad3c62	Hidden Knowledge (Arcana) 28
+Fashor	Dialogue_LizardfolkKennels	46751c61182d0e1498733b6ccc8cc697	Diplomacy 20
+Feast of the Nail	PeasantsHellknight	75c0f9a04f5e2e345aa0bcbe646a8a54	Hidden Knowledge (World) 10
+Feather Tokens	Dialogue_DelicateSituation	1f0e45f534e7c9349be1ca80d0c8e09d	Intimidate 25/22, Diplomacy 25/22, Knowledge (World) 22
+Ghost Stone - Goblins	GhostStone_Goblins	cf32d4224bb881940acb1e9f6b4fb79d	Perception 27, Bluff 23, Intimidate 26
+Ghost Stone - Voice	GhostStone_ZzamasDialog	71c18076fd11602438711e8ad8e5576c	Knowledge (Arcana) 10, Wisdom 10
+Goblin King's Return	ktc51_KingRevenge_start_dialogue	d036cc818249303408e0b0c68c96c0fd	Hidden Knowledge (Arcana) 35
+Goblin Prince	BigKamelandsOutdoor_GoblinPrince	00ea6dc35556fbe4da355f523a05c924	Intimidate 22, Bluff 20, Hidden Lore (Religion) 18
+Goblin Trap	GoblinTrap_GoblinsFound	ad5df21c9f187c74b9073fcf5933aea3	Stealth 10, Diplomacy 17
+Goblin Trap Bag	GoblinTrap_BagDialog	dbe1ec6ac66db3f4993062652ca331f6	Athletics 14, Reflex 12
+Hargulka	Dialogue_Hargulka	42fdc4883de15144d81ca57f6cfdd359	Diplomacy 20
+Hilla	DunswardOutdoor_VandalsAtCamp	0031d98ce19eca3499f68e34f294ac97	Bluff 30
+Investigate My Death - Boar	BoarCarcass_Dialog	4fca55ac2b492f54d8736c18023c5414	Hidden Lore (Nature) 23, Lore (Nature) 20, Perception 17
+Investigate My Death - Letter	FinalLetter_Capital_JaethalQ1_Dialog	c40e667fa0f30164c99f966b0c9e6d58	Hidden Lore (Religion) 18
+Investigate My Death - Young Elf	RaiseUndead_ElvenCamp_Dialog	bbed76ba6968a4f4d9a2ec0cbe0a8110	Hidden Knowledge (Arcana) 17
+Invri	Calistrian_dialogue	b21623fee15303649a4a2a7a3c80335d	Diplomacy 24
+Irsei - Rushlight	Dialogue_Rushlight_IrseiCaelysse	d937dacbabef1324b947fd80dff14e75	Diplomacy 36
+Irsei Caelysse	Dialogue_Pitax_IrseiCaelysse	6de25a99747cc4140a367abd9866ab2c	Diplomacy 42
+Jaethal	Jaethal_Companion_Dialog	efdde6143622d2747bd9743ab49cecfc	Hidden Knowledge (World) 10
+Jazon - First Meeting	Dialogue_Jason_Meet	a15c903418e7e524bbbf9b4e7f3cf47a	Diplomacy 20
+Judgment of the Gods 2	Judgement_Dialogue	357269911f164a8408a89aa94375eebb	Diplomacy 24/30/27, Bluff 30/35, Intimidate 30
+Kabron Tedrim	SecludedLodge_NobleMale	86d1eb009f1e7854c859031f137a9468	Perception 20, Bluff 18
+Kaleena	Kaleena_dialogue	0350ae427dd2f8547a7e3fe7f7cede02	Intimidate 23
+Kalikke - Sorrowflow	?	?	Hidden Knowledge (Arcana) 20, Hidden Lore (Religion) 18
+Kamala the Phoenix	Dialogue_Kamala_StartQuest	939e21bd9361e7b4696163afab6cbf62	Lore (Religion) 25
+Karga and Argadd	Dialogue_RockTrollChild	2196739679c3d414f940df7cba99bcda	Intimidate 20
+Karga and Argadd - Menagerie	TrollChildren_c51Dialogue	ada9d47dd5aaa9e44b100cd190ec9f90	Diplomacy 38
+Kharne Vereel	Dialogue_Pitax_KharneVereel	59e65ed0284b8314cb2a463e96f11a93	Intimidate 42
+Kinesias and Myrrhine	Dialogue_Kamala_Trial	153b0110f2f213a49927eca077a558c5	Diplomacy 30/32, Bluff 30/27, Intimidate 20
+Knurly Witch	KnurlyWitch_HATEOT	1e4782f17c2607d4ba20cf0b89419ece	Hidden Lore (Nature) 40, Hidden Perception 46
+Kobold Camp	?	?	Wisdom 15
+Kobold Citizen	VS_KoboldCitizens	f8c0d7c02dde2504d8532e0d23eabaad	Intimidate 18, Diplomacy 18
+Leonta Misho	Dialogue_DLC2_Royalquest_revolutioner	e4c3709b7ff37d9428ff0aa0e5717ad7	Hidden Perception 10/25, Knowledge (Arcana) 15, Knowledge (World) 19, Lore (Nature) 19, Lore (Religion) 19
+Littletown	Tavern_Dialogue	202f8a4843f943b48bad46ff11563864	Diplomacy 32
+Lizardfolk King Vesket	Dialogue_LizardfolkKingVesket	b86a8ca058309b844b85f52092c4088a	Perception 20, Diplomacy 20, Lore (Religion) 20, Intimidate 20
+Lonely Barrow - Graverobbers	LonelyBarrow_GraverobberLeader	a39372fa54ff045469769b7eff1adc8e	Diplomacy 28, Bluff 22, Intimidate 22
+Lonely Barrow - Sarcophagus	LonelyBarrow_EmptySarcophagus	cef6b42bba0e9f74aaeaa91a29ab1123	Athletics 22, Perception 28/22, Knowledge (World) 28
+Luna	Moon_JubilostQ2_dialog	f062bc3578330ef468a28fb4bd25ac93	Persuasion 35
+Maegar - Nightmare	RomanceAfterNightmare_DLC2_dialog	41f9ac597b9ea63498ef6082eb230a8c	Diplomacy 28
+Marcida - Ghost	Dialogue_DLC2_Wizard_Apparition	2fd3cdfda07ce374b969c54d2a5f19a2	Hidden Perception 17, Hidden Knowledge (Arcana) 15, Hidden Lore (Religion) 20
+Marcida Vittari	Dialogue_DLC2_Wizard_Freedom	ad6832300ca5cd04da05e35ccea428e6	Diplomacy 26
+Middle of Nowhere	TheImpatientPiratesofPitax_BlakemoorHideOut_Door	d4c76faeb0e307b419eb0a162c6373cd	Athletics 40, Trickery 35
+Mim - Talon Peak	TalonPeak_Dialogue	51eec1ffec2d7cb4a85b26bcd34bcf78	Lore (Nature) 25/20
+Moon Radishes for Bokken	Dialogue_MoonRadishClearing	9daed7da33c51124aa5bff1cbfb8126b	Trickery 19, Diplomacy 18, Intimidate 17
+Nober	BarbarianHuntingParty_BarbarianLeader_dialog	0bd56518a54661b40848bf558a5d1d0c	Diplomacy 19, Hidden Perception 21
+Ntavi	Ntavi_Party	e707d13cc7e71f944a06808282d87e41	Diplomacy 22, Lore (Religion) 22, Perception 22
+Old Gnome	SilverstepGrotto_FirstWorld_LanternKing	ca4d8b4a394094f4181f3fb515982432	Hidden Knowledge (Arcana) 15
+Old Stump	Dialogue_DLC2_Faithful_VS_Apostates	b2669024e5f3e9a409b78583401335ee	Hidden Perception 15, Hidden Lore (Religion) 20, Diplomacy 12/28
+Olika	SecludedLodge_MerchantsWife	2fed8fa0927b839458b838792d10d167	Knowledge (World) 15
+Overgrown Cavern	Gialogue_BarbarianGuards	735bbee6504f0c24a98200167db91c3e	Diplomacy 20, Intimidate 25
+Pale Yan	DunswardGang_dialog	86a3c5ccbfcf8ce48a7613e1d504de78	Perception 16
+Pariah - Akaia	Dialogue_Amiri_SixBearsCampStart	e593762d630758f419f1d04662d3a560	Diplomacy 25
+Pludok	Pludock_HATEOT_dialog	fec9cddf448ab3e4fb136ac9eb8a4b88	Diplomacy 40
+Primal Treant	Dialogue_KnurlyAgents	f5a3f85669e7a2340b22fb928eb6e440	Bluff 40/35
+Raspberry Gully	Letter_Dialogue	73bc15f28b47a6047ab8b0b3bad6e429	Knowledge (Arcana) 28, Perception 28
+Raven - Varnhold	Dialogue_RavenVarnhold	3cbc87bf7ea343a469bf0cc4d62304f2	Dexterity 18
+Renowned Explorer - Pony	Dialogue_Pony	fc3db02722bbd0c43b1f9fc84d5a1036	Lore (Nature) 15
+Renshala Vascari	Renshala_Dialogue	6c95abce374038e49ab157a2cc905238	Hidden Knowledge (World) 30, Diplomacy 38, Bluff 38
+Reveal My Destiny - Elven Camp	Elves_Jaethal_Q3_dialog	c681b1537dc63dc45ad2566098eba0af	Diplomacy 36
+Rismel	Priest	19226b7b85e4cc34785f07d00b3ec3cd	Hidden Lore (Religion) 20
+Rook	Dialogue_ST_Start	fba7f2d5cfb4a894bb89d61799fc023f	Mobility 17/19
+Ruined Watchtower - Deserted Campsite	Dialogue_DC_Start	485eed0993e5482428b0d9b794514d7e	Knowledge (Arcana) 20, Perception 20
+Ruined Watchtower - Statue of Torag	BookEvent_BigOutdoorToragStatue	11576d4178eb1c243ad9d1ebb5e10934	Perception 20, Knowledge (Arcana) 20
+Stag Lord Fort's Gates	Dialogue_MainGate	0243bf2215c1efe44a4a57bb4b965aac	Bluff 15/21
+Sunny Hillock Nereid	Dialogue_NereidDialog	72b7baf89f7fa3144ac86f26ea7c8eb0	Intimidate 35, Diplomacy 34/29/25
+Swamp Witch's Hut - Cursed Well	Dialogue_CurseWell	2f9842bd0bd8dac4b8442d2eaf51d1f0	Will 20
+Swamp Witch's Hut - Gates	Dialogue_SwampWitchEntrance	b80d2fe4c67fa1045950c46e8b0595bd	Dexterity 15
+Talon Peak	Dialogue_CutZone_dialog	ba0facc44ba1a7b49bac911db21a305d	Stealth 17/19/21
+Tamrath	Dialogue_TraderDialog	a8dd8b34e6ab61948aff6533eb58c800	Athletics 18, Bluff 22, Dexterity 12
+Tartuk - Surrender	SurrenderedRival	99dce6a8deb298f419f4375e297bfad8	Intimidate 23
+The Door to Nowhere	Dialog_ktc51_JubilostQ2	684773be88557ce49a47ce2432117d19	Hidden Intelligence 16
+The First Crown - Resolution	Dialogue_Resolution	e28520fd358afee409211f2b23de1ad2	Will 25
+The Old Beldame	Dialogue_SwampWitch	10dde081c1625d74e951c4b91f9bf085	Perception 26
+The Price of Curiosity - Debates	Debates_JubilostQ1_dialog	154246b2a6f9a3d41842ead1632d8009	Hidden Lore (Religion) 30, Hidden Wisdom 20
+The Price of Curiosity - Rules	Welcome_JubilostQ1_dialog	4254d68816cdacf47865010d44a71102	Perception 20
+The Price of Curiosity - Zottenropples	Gnomes_JubilostQ1_dialog	c6b0b0fe0a3a15a40863fee83fcff40a	Hidden Knowledge (World) 20, Intimidate 30
+The River's Justice	Redemption_Dialogue	20d845a3ed2cfb34096082c71e6ca85b	Diplomacy 35/25
+The Scary Box	SilverstepLake_Outdoor_UndeadCyclopsSarcophagus	57d9e3258468ddb448acab2cc12bbf53	Lore (Religion) 26, Athletics 22, Knowledge (Arcana) 21
+Tig	Dialogue_LizardfolkWisp	b4139c242299f2e4a985f4795a879666	Knowledge (Arcana) 20, Hidden Lore (Religion) 20
+Tigni - Goblin Fort	Dialogue_GreedyMerchantPrisoner	be35951e5cccc094aa3681f4821f6b36	Perception 15, Diplomacy 20
+Tigni Jusmert	BigKamelandsOutdoor_GreedyMerchant	edd3143d0f015054293610f4ff373667	Diplomacy 24, Intimidate 18
+Tiressia	Dialogue_TiressiaMain	d68908eee6df79e46a5596b38c5b20f6	Diplomacy 20, Will 26
+Twins - Disk of the Eclipse	?	?	Hidden Bluff 5
+Unbreakable Metal - Golem	Dialogue_Harrim_Golem_Destruction	63de707e75aa07c4c82746eba7db88ac	Hidden Lore (Religion) 25
+Urkhed	DiseasedRefugees_refugees_leader	e3a997b685a197144b88d980c4cffc31	Lore (Nature) 17, Diplomacy 18/16
+Urtenea	PoisonHalfling_Dialogue	464666ad772edd442b614537f70b8019	Hidden Perception 36
+Varnhold - Fallen Tree	VarnholdStockade_OverWall	7fb505dc52c532d47a11b5751e4bdf57	Mobility 18
+Waine	Dialogue_ScaredTrader	c3fbf36b5f42284429d204ff8ca99939	Diplomacy 15, Intimidate 10
+Whiterose Abbey Lake	Diving_WhiteRose_Dialog	dbf810745c302fd48b1b8cd33fdec9e0	Knowledge (World) 30, Athletics 30
+Willas - Dunsward	GundersonSE_DLC2_dialog	98cc9666116feed44b07d85395076d66	Perception 15, Knowledge (World) 16, Diplomacy 20, Intimidate 16
+Willas - Varnhold	GundersonVarhhold_DLC2_dialog	1964f153b0a1350418ad09d06af4b226	Hidden Intelligence 16, Hidden Knowledge (World) 15
+Willas Gunderson	Gunderson	9a261d72f6205c54dbaa99573cc49d87	Hidden Knowledge (Arcana) 20, Bluff 28
+Witch Hunt - Tsanna	SecludedLodge_Priestess	a2d325b81fbdcc64daf49a74e903c99f	Stealth 20
+Zandu Starling	Varisian_Dialogue	936b92571618cbc4f892e2745a58dc7d	Diplomacy 25, Intimidate 25
+Zorek	Dialogue_Zorek	1ba394e201aefa148958dd86e4738b15	Diplomacy 28/25/30/32, Bluff 38

@@ -1,0 +1,144 @@
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace KingmakerCoop
+{
+    public static partial class HookOwners
+    {
+        /// <summary>The swing hold (src/Game/GameBridge.Attackwait.cs) belongs to the switch "attackwait" (see OwnerPart).</summary>
+        static readonly OwnerPart AttackwaitOwners = new OwnerPart(FeatureSwitches.AttackWait, "src/Attackwait.cs")
+            .Patches("AttackWaitPrefix")
+            .Files("GameBridge.Attackwait.cs");
+    }
+
+    /// <summary>
+    /// Switch "attackwait", game-free part. The problem (first Windows run, 2026-12-08): player 2's copy swings with its
+    /// own character at the moment the animation lands, and the host runs the same swing one trip later, so the host's
+    /// dice (src/Attackroll.cs, decision channel domain "attack") were never there when player 2's copy needed them.
+    /// It rolled its own, the host's result came afterwards ("host 20=17|hit, here 20=9|hit: dropped"), and the state
+    /// check then corrected hit points, experience and kills, which showed as flicker and drift.
+    ///
+    /// The fix: the swing waits. A joined copy does not let an attack command act (the game's UnitCommand.Tick calls
+    /// OnAction, which makes the RuleAttackWithWeapon and with it the RuleAttackRoll) until the host's result for that
+    /// attacker and target is in the decision store, for at most <see cref="MaxSeconds"/> of real time. The attack roll
+    /// then asks the store as before and finds the result at once, replays the host's dice, and every outcome of the
+    /// swing (log line, floating text, damage rolled here, on-hit effects) follows the host's dice. After the wait the
+    /// swing goes on and rolls its own, as before, and the host's late result is compared and dropped (counted).
+    /// The animation keeps playing while the act waits, so the cost is one round trip between the swing landing and its
+    /// result showing, not a delay to the order.
+    /// Only the hold is here; it asks nothing from the store but <see cref="DecisionStore.Ready"/>, which consumes nothing.
+    ///
+    /// Second review pass, M5: a swing this copy made and the host never ran (the order was cancelled there) left this
+    /// copy one ahead for that attacker and target for good: every later swing waited for a result that was the host's
+    /// next swing, timed out, rolled its own, and the host's dice came late and were dropped. The store's drift rule is
+    /// now on for the attack domain (<see cref="DriftRun"/> late results in a row that differ, Session.DecideReset), in
+    /// its waiting form (DecisionStore.SetDrift): the swing waiting now takes the late result, and the pair is back in
+    /// step from then on. And the wait grows with the link (<see cref="Limit"/>, set from Session.LagAllowance), so a
+    /// slow link does not time out swings, which is also what keeps the drift rule from firing there. Left open: a
+    /// slow link whose host results still come after the wait <see cref="DriftRun"/> times in a row, with the next
+    /// swing already waiting, would put the copy one behind (the copy cannot tell that from one ahead).
+    /// The other way round (a swing only the host made, an attack of opportunity) still uses the host's previous dice.
+    /// </summary>
+    public sealed class AttackWait
+    {
+        /// <summary>The longest a swing waits. The host sends a skip after 1.0 s for a result that did not fit its frame (Decisions.MaxDelaySeconds); this leaves room for that skip to arrive.</summary>
+        public const double MaxSeconds = 1.5;
+        /// <summary>The wait grows with the round trip up to this (Session.LagAllowance(MaxSeconds, 2, MaxLimitSeconds)).</summary>
+        public const double MaxLimitSeconds = 4;
+        /// <summary>Late results in a row that differ before the attack domain's drift rule puts a pair back in step.</summary>
+        public const int DriftRun = 3;
+
+        /// <summary>The wait now: <see cref="MaxSeconds"/>, or more on a slow link (set each frame by the game part).</summary>
+        public double Limit = MaxSeconds;
+
+        /// <summary>Swings held at least one frame, swings let go because the host's result came, swings let go after the wait ran out, frames held, the longest wait that ended with the result.</summary>
+        public int Swings, Released, TimedOut, Frames;
+        public double LongestSeconds;
+        /// <summary>
+        /// The delay counter (mod-lag run, 2026-12-08: the extra delay before a joined player's swing resolves could not be
+        /// reported): swings whose host result was already there when they were about to act (no delay), and the real
+        /// seconds all held swings waited in total (released and timed out alike). Every swing that asked is
+        /// <see cref="Immediate"/> + <see cref="Swings"/>.
+        /// </summary>
+        public int Immediate;
+        public double HeldSeconds;
+
+        readonly Dictionary<object, double> _since = new Dictionary<object, double>();
+
+        /// <summary>The swings waiting now.</summary>
+        public int Waiting { get { return _since.Count; } }
+
+        /// <summary>
+        /// Asked each frame a swing is about to act. <paramref name="swing"/> names the command, <paramref name="ready"/>
+        /// whether the host's result is here (DecisionStore.Ready), <paramref name="now"/> real seconds. True: do not act
+        /// this frame. False: act now (the result is here, the wait ran out, or nothing needed waiting).
+        /// </summary>
+        public bool Hold(object swing, bool ready, double now)
+        {
+            if (swing == null) return false;
+            double since;
+            bool known = _since.TryGetValue(swing, out since);
+            if (known && (now < since || now - since > Limit * 4)) { _since.Remove(swing); known = false; }   // a clock that went back, or a swing whose entry was left behind
+            if (ready)
+            {
+                if (known)
+                {
+                    _since.Remove(swing); Released++; HeldSeconds += now - since;
+                    if (now - since > LongestSeconds) LongestSeconds = now - since;
+                }
+                else Immediate++;
+                return false;
+            }
+            if (!known) { Prune(now); _since[swing] = now; since = now; Swings++; }
+            if (now - since >= Limit) { _since.Remove(swing); TimedOut++; HeldSeconds += now - since; return false; }
+            Frames++;
+            return true;
+        }
+
+        /// <summary>A swing that stopped asking (interrupted, target gone) leaves an entry; the old ones go.</summary>
+        void Prune(double now)
+        {
+            if (_since.Count < 16) return;
+            List<object> old = null;
+            foreach (var kv in _since) if (now - kv.Value > Limit * 4 || now < kv.Value) (old ?? (old = new List<object>())).Add(kv.Key);
+            if (old != null) foreach (object o in old) _since.Remove(o);
+            if (_since.Count >= 64) _since.Clear();
+        }
+
+        public void Clear() { _since.Clear(); }
+
+        /// <summary>Every swing that asked (held or not).</summary>
+        public int Asked { get { return Immediate + Swings; } }
+
+        /// <summary>The mean extra delay per swing that asked, in milliseconds (held ones count their wait, the others 0).</summary>
+        public double MeanMs { get { return Asked == 0 ? 0 : HeldSeconds * 1000.0 / Asked; } }
+
+        /// <summary>The mean wait of the held swings only, in milliseconds.</summary>
+        public double MeanHeldMs { get { return Swings == 0 ? 0 : HeldSeconds * 1000.0 / Swings; } }
+
+        /// <summary>
+        /// The bot's METRICS keys (src/TestBot.cs): counters (per minute in a METRICS line) atkwait.swings (every swing that
+        /// asked), .held, .timedout, .wait_s (seconds waited in total); levels (the session's value at the end, as every
+        /// key ending in _ms) atkwait.mean_ms (per swing that asked), .meanheld_ms (per held swing), .longest_ms.
+        /// </summary>
+        public void Metrics(IDictionary<string, double> m)
+        {
+            if (m == null) return;
+            m["atkwait.swings"] = Asked;
+            m["atkwait.held"] = Swings;
+            m["atkwait.timedout"] = TimedOut;
+            m["atkwait.wait_s"] = HeldSeconds;
+            m["atkwait.mean_ms"] = System.Math.Round(MeanMs);
+            m["atkwait.meanheld_ms"] = System.Math.Round(MeanHeldMs);
+            m["atkwait.longest_ms"] = System.Math.Round(LongestSeconds * 1000.0);
+        }
+
+        public string Report()
+        {
+            return "swings asked " + Asked + " held " + Swings + " released " + Released + " timedOut " + TimedOut + " frames " + Frames + " longest "
+                + LongestSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s waiting " + Waiting
+                + " delay mean " + MeanMs.ToString("0", CultureInfo.InvariantCulture) + " ms per swing, " + MeanHeldMs.ToString("0", CultureInfo.InvariantCulture) + " ms per held swing, total "
+                + HeldSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s";
+        }
+    }
+}

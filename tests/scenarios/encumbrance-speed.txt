@@ -4,7 +4,7 @@
 # Shortcuts: "move-speed" (new, src/Game/GameBridge.Botspeed.cs): "ok: speed Name=m/s(stat ft),..., min X"; "give <item> <n>" (host);
 #   "rest-state" (its "load" word is the party inventory's weight).
 # Needs: the early save, both copies joined, out of combat. Adds items to the host's inventory (restore the test copies' save to undo).
-#   WRITTEN, NOT RUN in the game. "give ration 60" is the stand-in of encumbrance.txt; if the load word does not rise, pick a heavy
+#   WRITTEN, NOT RUN in the game. "give 559b0b6f194656c428c403a000ceee78 6" is six FullplateStandard (the real blueprint; no item name contains "ration"); if the load word does not rise, pick another heavy
 #   blueprint with "give list" and edit the line. The speed only changes if the difficulty option "encumbrance" is on (precheck shows it).
 # Passing: every step PASS; "expect-same min" PASSES before and after the give on both copies; the host's min goes down (or stays, if
 #   the option is off) and the joined copy's follows it within the 90 s of expect-instep.
@@ -13,7 +13,7 @@ H move-speed
 C move-speed
 expect-same min
 H rest-state
-H give ration 60
+H give 559b0b6f194656c428c403a000ceee78 6
 expect-instep 90
 H rest-state
 C rest-state

@@ -45,9 +45,11 @@ namespace KingmakerCoop
     //   party-has <names>               this copy: ok when a party member is named like one of the alternatives (for
     //                                   "retry <s> C party-has ..." after a recruit), fail otherwise
     //   party-print                     this copy: "party a,b reserve c" (for "expect-same party 3")
-    //   party-screen open|close|go|toggle <member>|state
+    //   party-screen open|open-ui|close|go|toggle <member>|state
     //                                   this copy's party-select screen: open = the game's own ShowPartySelection action
-    //                                   (what the story runs at Oleg's; a story action runs on every copy, #310);
+    //                                   (what the story runs at Oleg's; a story action runs on every copy, #310; with
+    //                                   "partysel" a joined copy skips it: see partysel-report); open-ui = the same screen
+    //                                   by the UI call that action makes (IGroupChangerHandler.HandleCall), not skipped;
     //                                   toggle = the screen's own SwitchCharacter (in <-> reserve); go = its confirm
     //                                   (GroupManager.Go -> SetGroup, the mod's party hook); close = its Close();
     //                                   "close" when nothing is open answers ok (a scenario's closing step)
@@ -200,7 +202,7 @@ namespace KingmakerCoop
                 case "party-has":
                 {
                     if (w.Length < 2) return "fail: party-has <name|name>";
-                    var names = player.ControllableCharacters.Select(u => u.CharacterName).ToList();
+                    var names = RealControllable(player).Select(u => u.CharacterName).ToList();
                     foreach (string alt in w[1].Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
                     {
                         string hit = names.FirstOrDefault(n => n != null && n.IndexOf(alt, StringComparison.OrdinalIgnoreCase) >= 0);
@@ -258,6 +260,17 @@ namespace KingmakerCoop
                     show.RunAction();
                     return "ok: the game's ShowPartySelection ran here; party screen " + (_groupScreenOpen ? "open" : "NOT open (yet)");
                 }
+                case "open-ui":
+                {
+                    // The screen without the story action (risk S9: "partysel" skips a story's screen on a joined copy):
+                    // the same UI call ShowPartySelection makes, IGroupChangerHandler.HandleCall(go, null, true), with go =
+                    // the action's own finish (BringPartyIntoPlay). The lambda captures locals (no cached delegate field).
+                    if (_groupScreenOpen) return "fail: the party screen is already open here";
+                    Player here = Game.Instance.Player;
+                    Action go = () => BringPartyIntoPlay(here);
+                    Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IGroupChangerHandler>(h => h.HandleCall(go, null, true));
+                    return "ok: the party screen's own call ran here (not the story action); party screen " + (_groupScreenOpen ? "open" : "NOT open (yet)");
+                }
                 case "close":
                 {
                     if (!_groupScreenOpen) return "ok: the party screen was not open here (a scenario's closing step)";
@@ -290,7 +303,7 @@ namespace KingmakerCoop
                     return "ok: " + unit.CharacterName + " switched between party and reserve on this copy's screen (not confirmed yet: 'party-screen go')";
                 }
             }
-            return "fail: party-screen open|close|go|toggle <member>|state";
+            return "fail: party-screen open|open-ui|close|go|toggle <member>|state";
         }
 
         string BotPartyMercenary(string[] w, Session session)

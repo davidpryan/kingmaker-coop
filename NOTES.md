@@ -186,6 +186,11 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   regenerating units only fall unconscious; party members are finally dead only by `ForceKill` or the true-death
   setting; outside combat the game stands unconscious units back up. `GameHelper.KillUnit(unit, killer, byCrit)`
   sets `ForceKill`. `UnitDescriptor.ResurrectAndFullRestore()` and `Resurrect(float, bool)` exist.
+- Observed 2026-12-08 (PC run, book-chain-checks): after the host's save of ArmagsTomb_Level2, four vandals dead on the
+  host stayed alive on the joined copy although its corrections "killed" them every 5 s; units.dead host 4, here 0.
+  IL: the life controller ticks only `AwakeUnits`; a unit in the fog of war, out of combat and without orders is
+  asleep. Fix (switch `sleepdeath`): wake it (`AwakeTimer`) and set it dead at once. Guessed, not yet run: that the
+  game's next awake tick then runs its death as for a paused unit (#450).
 - Level-up without the window: `LevelUpController.StartWithoutAssigningStaticInstance(unit, instantCommit, unitJson,
   onSuccess, mode)`, then the calls the game's own `AddClassLevels` makes. Experience alone never levels anyone.
 
@@ -382,6 +387,25 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   zone switched off on the host only showed in the joined copy's `info.zones.off` note and went when switched back.
   Still unknown for barks and for cues skipped by a fast answer.
 
+## Learned from the game's code on 2026-12-08: when a kingdom day can pass, and what it changes (IL read with Mono.Cecil; compiled against, not run)
+
+- Observed (IL, 2.1.7b): `KingdomTimelineManager.CanAdvanceTime()` needs the party's world-map place
+  (`GlobalMapState.PartyLocation`, i.e. `PartyPosition.Location`) to equal a claimed region's `Settlement.Location`.
+  It is not "any world-map place": the PC's `throne-witnessed` run (12 skips, 2026-12-08) stood in the starting mansion.
+  `KingdomStarter.FoundKingdom` claims `KingdomRoot.BlueprintRegionCapital`; `RegionState(BlueprintRegion)` builds the
+  prebuilt settlement with `Location = SettlementGlobalmapLocations.FirstOrDefault()`. `GlobalMapTeleport.RunAction`
+  off the map sets only `Player.GlobalMap.PartyPosition`.
+- Observed (IL): `UpdateTimelineOneDay` removes kingdom buffs whose `EndsOnDay` came, runs `SettlementState.Update` and
+  `Artisan.Update` for every region, may start claim and upgrade projects, then BP, unrest mitigation, advisors'
+  auto-assign, ignored events failing, `RollRandomEvents` (decks), rank-up events, and trims `FinishedEvents`.
+  `KingdomEventHistoryEntry.SolvedInDays` is written only on resolution; `TriggeredOn` only in `KingdomEvent.Start`.
+- Derived: a joined copy patched in place (`KingdomPatch`, plain values only) kept expired buffs, old decks, a shorter
+  event and timeline history and stale artisans until the host's next save; nothing compared them. Switch
+  `kingdomdeep` puts them in `story.kingdom`: buffs that ran out, decks and timeline history are copied in place (a
+  plain day loads no save); event history, artisans, alignment, advisors on offer and free buildings ("deep") load the
+  host's save for that copy. Guessed: "deep" changes at about the moments an event starts or ends, so few extra loads
+  come of it (an artisan's production end day is left out because a help project moves it daily). To check in the game: `kingdom-long`, `kingdom-table` (save loads per block).
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
@@ -433,6 +457,37 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   Direct-click path, so the scan's row 3 is only about map objects.
 - Compiled against the real 2.1.7b dlls in the cloud on 2026-12-07 (`tools/build-mcs.sh`, coretypes ok, 210 of 210
   hooks match). Which objects in the story are Direct is still unknown (scenario `p2-lever` lists and uses one).
+
+## Learned from the game's code and data on 2026-12-08: chapter codes and start presets (IL and blueprint dump; compiled against, not run)
+
+- `Player.Chapter` is chapter x 10 + part. The game's only writers are nine `SwitchChapter` actions: 12 (`Cue_0038`, to Restov),
+  21 `VSKE_TrollTrouble`, 22 `Dialogue_BrevoyEnvoy_Safari`, 31 `Dialogue_EnvoyVarnholdIntro`, 41 `ktc41_Dialogue_EnvoyStart`,
+  51 `Dialogue_Linzi_Rushlight` (War of the River Kings: Pitax and Irovetti are chapter 5), 61 `ktc61-BloomInvasion-LinziAndAll`
+  (the Cursed King), and the area scripts of `OlegsTradingPost` (11) and `CapitalSquareFW` (71). [data]
+- `Game.LoadNewGame(BlueprintAreaPreset, SaveInfo)` starts a game from any of 535 presets: with no `Game.NewGameUnit` it adds
+  the preset's `PlayerCharacter` or `BlueprintRoot.DefaultPlayerCharacter`, then the companions, then `preset.SetupState()`
+  (flags, objectives started/finished/failed, cues and answers seen, party XP, kingdom founded with `StartDay -= day`,
+  `CurrentDay = day`, stats, regions, history, active events, leaders, map position). It sets neither the chapter nor the
+  clock. `BlueprintAreaPreset.CharGen` is read only by `MainMenu.StartChargen`, so LoadNewGame itself never opens character
+  creation. `Player.StartPreset` (public field, saved) keeps the preset, and its `DlcCampaign` is the campaign (None,
+  Varnhold, Endless). [IL] Used by the bot action `fixture-preset` (docs/fixtures/BUILDING.md); never run in the game yet.
+- Objective names are not unique across quests (`Objective_0001` and others): look objectives up by quest and name. [data]
+
+## Learned from the game's code on 2026-12-08 (area extra scenes, thread "scenesets"; IL read with ikdasm, compiled against, not run)
+
+- Observed (IL, 2.1.7b): an area part's extra scenes are `BlueprintAreaPart.m_ChangeableDynamics` (private
+  `AdditionalDynamicEntry[]`; public fields `Scene`, `AdditionalDataBank`, `Condition`). `AdditionalDynamicEntry.Check()`
+  runs `Condition.Check(null)` in a try (an exception answers false) and is the only place the condition is asked.
+- Observed (IL): `Check` is called by the part's iterators `GetStaticAndActiveDynamicScenes`, `GetActiveDynamicScenes` and
+  `GetActiveSoundBankNames`; those are used by `SceneLoader.LoadAreaCoroutine`, `ReloadAreaMechanicsCoroutine`,
+  `MatchAreaStaticAndDynamicScenesCoroutine` (also from `Game.MatchStaticAndDynamicScenes`, called by the grass setting),
+  `Game.AreaLoadingComplete` (adds the names to `Player.VisitedAreasData`) and the condition `ChangeableDynamicIsLoaded`
+  (which asks again now, not what was loaded). Nothing saves the picked set: every load asks again.
+- Observed (IL): `IsDLCEnabled.CheckCondition` (protected override) answers `BlueprintRoot.Instance.DlcSettings.Get(DLC).Enabled`.
+  `BlueprintArea.GetParts()` lists an area's parts; `SceneReference.SceneName` is the Unity scene name.
+- Compiled against the real 2.1.7b dlls in the cloud on 2026-12-08 (`tools/build-mcs.sh`, coretypes ok). Guess, not seen:
+  `SceneManager.GetSceneByName(SceneName).isLoaded` tells which extra scenes a copy really has (scenes-print relies on it).
+  Still unknown: whether a copy without a DLC can load that DLC's scenes at all (the switch avoids needing to).
 
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
@@ -533,6 +588,54 @@ Read with Mono.Cecil from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
   `UnitPartSummonedMonster.PostLoad`, `ContextActionUnsummon`, `SummonedUnitsController.DestroyUnitIfCasterUnconsciousOrMissing`.
   So a killed summon that is not visible on a copy (or whose buff does not carry the component) may stay in that copy's lists: UNKNOWN for
   normal play; scenario `summon-death` (PR 607) shows it on the two copies.
+
 - [run] 2026-12-08, Windows run G (`summon-death`): the game keeps a dead summon in `ControllableCharacters` and `AllCharacters` on both copies (`summon-lists`: `ctl8-all8 ... dead`
   before the scenario's own summon, `ctl9-all9` after it and after it died; host and joined copy equal at every step). So a summon IS in `ControllableCharacters` (alive or dead),
   as the IL reading above suggested, and the host/joined difference of run F (the host kept it, the joined copy dropped it) did not show again. Unknown: what made run F differ.
+
+## Read from the 2.1.7b IL on 2026-12-08 (area effect rounds; compiled against, not seen in a game run)
+
+Read with a small reflection dumper (method bodies as IL) from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
+- An area effect's rounds: `AreaEffectEntityData`'s execution process (`CreateExecutionProcess`, `<CreateExecutionProcess>d__43.MoveNext`)
+  subtracts `TimeController.GameDeltaTime` from `m_TimeToNextRound` each tick; at `<= 0` it calls `m_Blueprint.HandleRound(m_Context, this)`
+  and sets `m_TimeToNextRound = 6` (not `+= 6`: a frame's overshoot is lost each round). The constructor does not set it, so round 0
+  runs on the area's first tick. So a copy's round count of an area is its own clock's, but the k-th round is the k-th on every copy.
+- `BlueprintAbilityAreaEffect.HandleRound(MechanicsContext, AreaEffectEntityData)` (public) calls each `AbilityAreaEffectLogic` component's
+  `HandleRound`; `AbilityAreaEffectRunAction.OnRound` opens an `AreaEffectContextData(area)` scope and, for each of `UnitsInside`,
+  `context.GetDataScope(unit)` (a `MechanicsContext.Data` with `CurrentTarget` = the unit) and runs `Round.Run()` synchronously. So a
+  `RandomAction` in `Round` runs once per unit inside per round, and `ElementsContext.GetData<MechanicsContext.Data>().CurrentTarget.Unit`
+  names the unit while it runs.
+- `WildGazeAreaEffect` (04f6b9af9fa6fac479e655f2331b1716, blueprint dump): 60 ft cylinder; `Round` = if the target is an enemy of the caster,
+  a `RandomAction` of two weight-1 branches (one a saving throw, one empty). `AreaEffectEntityData` keeps the unit of an area on a unit in
+  the private `m_Target` (TargetWrapper). `new MechanicsContext(caster, owner, blueprint, parent, target)` is public;
+  `AreaEffectsController.SpawnAttachedToTarget(context, blueprint, unit, duration)` calls `Spawn(context, blueprint, unit, duration, true)`.
+- Used by the area round pairing (src/Arearound.cs, switch "scriptrolls"). GUESSED: that `HandleRound` is the only caller of the `Round`
+  lists; that `m_Target` is never replaced after an area is made.
+## Read from the 2.1.7b IL on 2026-12-08 (group rules for 3-4 players, N-PLAYER P2; reflection on the DLL, not run)
+
+Read with System.Reflection (member lists, and call sites found by scanning method bodies for call tokens) from
+`/mnt/project-files/gamelibs/Assembly-CSharp.dll`.
+- `DialogController.SelectAnswer` is called only from the dialogue UI (`AnswerVM.OnChooseAnswer`, `DialogueSystemButton.OnClick`,
+  `TempOptionUI.OnClick`, `DialogSystemButtonVM.OnChooseAnswer`), the book-event character pick (`BookEventChooseCharacter.Confirm`,
+  `BookEventChooseCharacterVM.ConfirmUnit`, `CharacterSelectorVM`) and `Kingmaker.Kingdom.AI.HeadlessDialog.RunDialog` (the kingdom's
+  AI). So the mod's answer hook sees players' clicks and the kingdom AI only; "dlgspeaker" acts only inside the conversation the host
+  announced, which leaves HeadlessDialog alone. `BlueprintAnswer.DisplayText` (string) exists (used for the suggestion line).
+- **No cutscene skip exists for the player.** No member named like skip, stop, fast, speed or escape on `CutscenePlayerData`,
+  `CutsceneController`, the UI or input types does it; `CutscenePlayerData.Stop()` and `Paused` are called by scripts and cheats
+  (`CheatsCutscenes.StopCutscenes`), not by a key or button. The skippable things are the rest camp's phase skip
+  (`RestController.SkipPhase`, `IRestCampUIHandler.HandleSkipPhase`), the kingdom's skip-day and dialogue lines. So design 5.2's
+  unanimous cutscene skip has nothing to hook; not built. GUESSED: none of the DLC areas adds a skip (not read: blueprint data).
+
+## Observed on the Windows PC on 2026-12-08 (camp-camouflage, PR 685; two copies)
+
+- Host `leader.Commands.Run(new UnitInteractWithObject(fire))` on a `RestInteraction` threw `NullReferenceException` in
+  `UnitInteractWithObject.get_TargetObject` (from `Init`), at once and on every later try (PR 716 run, 2026-12-08), with
+  the fire's `MapObjectView.Data` set. Cause (IL): `RestInteraction` is a Direct interaction, and the
+  `UnitInteractWithObject(InteractionComponent)` constructor logs "map object doesn't support Approach interaction" and
+  returns before setting `Interaction` for anything but `InteractionType` 1 (Approach); `get_TargetObject` then reads
+  `null.MapObject`. The same order was in `ApplyCampAsk`, so a joined player's camp request never walked the leader
+  (the 2026-12-02 "paused" reading of it was wrong). The game's own path: `InteractionComponent.Interact(user)` (public)
+  -> `RestInteraction.OnInteract` -> a `UnitApproachCamp` group order. Both now call `Interact`; not yet run.
+- `CampingState` builders differ between copies after the bot's `camp-role` on the host (host "Valerie", client none).
+  Expected: camp jobs are set only in the host's camp screen and reach the others with the save at every camp's end
+  (`AfterRestStop` -> handoff). Not yet seen agreeing after a camp in a run.

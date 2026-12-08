@@ -13,6 +13,8 @@
 # Changes the party: the recruit ends in the reserve (recruit-undo); `H backup-load partyask` goes back fully.
 # Needs: as party-ask: a save out of combat with fewer than six in the party and one of the recruit line's
 #   companions not in it. Without one, recruit answers "skip: ..." and the rest is SKIPped.
+# 2026-12-08 (risk S9, "partysel"): the joined copy opens its screen with `party-screen open-ui` (the UI call), since a
+#   story's ShowPartySelection (`party-screen open`) no longer opens on a joined copy; see party-selection-gate.
 # features: partyask
 H feature partyask on
 C feature partyask on
@@ -27,7 +29,7 @@ expect-same party 3
 wait 3
 H party-ask-mark
 C party-ask-mark
-C party-screen open
+C party-screen open-ui
 C party-screen toggle {newcomer}
 H game-save quick 3
 C later 4.5 party-screen go

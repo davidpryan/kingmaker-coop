@@ -90,7 +90,7 @@ namespace KingmakerCoop
             if (session != null && session.Mode == SessionMode.Client) return "fail: only the host cleans up (its rules decide)";
             if (LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
 
-            List<UnitEntityData> party = game.Player.ControllableCharacters.Where(u => u != null).ToList();
+            List<UnitEntityData> party = RealControllable(game.Player).Where(u => u != null).ToList();
             UnitEntityData killer = game.Player.MainCharacter.Value ?? party.FirstOrDefault();
             var killed = new List<string>();
             int gone = 0;
@@ -163,6 +163,9 @@ namespace KingmakerCoop
         static void BotcleanupKill(UnitEntityData u, UnitEntityData killer)
         {
             GameHelper.KillUnit(u, killer, false);
+            // sleepdeath (PC run 2026-12-08, sleep-death): the life controller ticks only awake units, so ForceKill on a
+            // unit asleep in the fog of war stayed set and the settle waited 15 s for nothing. Wake it for 2 s.
+            if (u.IsSleeping) u.AwakeTimer = Math.Max(u.AwakeTimer, 2f);
             u.Damage = u.Damage + Math.Max(0, u.HPLeft) + 50;
             u.Descriptor.State.LifeState = UnitLifeState.Dead;
             if (u.CombatState != null && u.CombatState.IsInCombat) u.CombatState.LeaveCombat();
