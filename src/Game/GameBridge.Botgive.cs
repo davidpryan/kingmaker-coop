@@ -282,7 +282,8 @@ namespace KingmakerCoop
             if (w.Length == 2 && !_botgiveBackupsWritten.Contains(w[1]))
                 return "skip: no backup '" + BotgiveBackupPrefix + w[1] + "' was written since the game started (its backup-save did not run); 'H backup-load " + w[1] + " older' loads the newest one from before";
             if (session.Mode != SessionMode.Host) return "fail: only the host loads the backup (the others follow with its next co-op save)";
-            if (LoadingProcess.Instance.IsLoadingInProcess || _botgiveBackupWriting != null) return "fail: still loading or saving";
+            // review 2026-12-08: also while a fixture or co-op save is written, so "always H backup-load" cannot start over "fixture-save"
+            if (LoadingProcess.Instance.IsLoadingInProcess || _botgiveBackupWriting != null || _fixtureWriting != null || _saving || Game.Instance.SaveManager.CommitInProgress) return "fail: still loading or saving";
             var dir = new System.IO.DirectoryInfo(SaveFolder);
             string part = (BotgiveBackupPrefix + w[1]).Replace(' ', '_');
             System.IO.FileInfo newest = dir.Exists ? dir.GetFiles("*" + part + "*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault() : null;
