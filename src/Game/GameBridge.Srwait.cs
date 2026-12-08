@@ -52,6 +52,7 @@ namespace KingmakerCoop
         public static bool SrWaitHolds(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext context, Kingmaker.Utility.TargetWrapper target, Kingmaker.UnitLogic.Abilities.Components.Base.AbilityApplyEffect applyEffect)
         {
             if (_srWaitReplaying || context == null || target == null || applyEffect == null) return false;
+            if (CastwaitHolds(context, target, applyEffect)) return true;   // switch "castwait": the cast's verdict first (one prefix: Harmony here runs every prefix)
             GameBridge b = Main.Bridge;
             if (!SrWaitRole(b)) return false;
             UnitEntityData caster = context.MaybeCaster, unit = target.Unit;
