@@ -19,6 +19,11 @@ retry 300 H fixture-check area TaldorTower
 wait 10
 H fixture-state
 H fixture-check area TaldorTower objective 02_GoToTaldorTower started companion Amiri
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+wait 3
+# a conversation (an area opens one on arrival) would hold the save
 retry 30 H fixture-save wildcards-taldor
 wait 25
 H fixture-list
