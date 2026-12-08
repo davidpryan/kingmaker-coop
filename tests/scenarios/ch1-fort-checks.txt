@@ -1,0 +1,45 @@
+# Scenario: ch1-fort-checks (risk walkthrough-early addendum to item 2) - Stag Lord's Fort skill checks (front gate Bluff 21, west
+#   wall Athletics 20 or Mobility 20, boxes Athletics 19, and the patch-dependent DC drift between game versions): the host
+#   rolls, the joined copy shows the same DC and the same outcome, and a failed Athletics that alerts the fort alerts it on both.
+# fixture: ch1-stag-fort chapter 1
+# features: dlgdecide, scriptrolls
+# Needs: a save named "Coop fixture ch1-stag-fort" in the HOST test copy's save folder: outside Stag Lord's Fort at the front
+#   gate speaker or a check object (`H fixture-save ch1-stag-fort`). Both copies joined. Without it the scenario is SKIPPED.
+#   IT CHANGES THE STORY STATE (a roll, perhaps an alarm and a fight): "always" lines clean up and load the fixture again.
+# Not part of "all". Never run in the game (written 2026-12-07). The game's version guard (2.1.7b DCs) was not read here: "H
+#   find-dialog check any" prints each check's type and DC as this copy's game reads them; the same line on the joined copy
+#   must give the same DC (the expect-same line below). A differing DC means the two copies run different game data.
+# Passing: every step PASS; both copies print the same checks and DCs; same cue after each answer; both in step.
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H find-dialog check any
+C find-dialog check any
+expect-same looked 8
+H need talker {hosts}
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer seek check if-open
+wait 3
+H answer check if-open
+wait 5
+H dialog-state
+C dialog-state
+expect-same cue
+expect-instep 30
+H end-dialog
+wait 4
+H clear-enemies 60
+wait 5
+expect-instep 60
+always H end-dialog
+always H close-trade
+always C close-trade
+always H assign {mine} {mine.owner}
+always H cleanup
+always H fixture-load ch1-stag-fort
+always wait 45

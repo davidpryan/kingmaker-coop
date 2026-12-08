@@ -177,7 +177,7 @@ namespace KingmakerCoop
                 }
                 PartsSay("asked", "Co-op: " + Session.PlayerName(fromPlayer) + " is on area part '" + Value(v, "part") + "', the host on '" + _partLit + "'; "
                     + (enter != "" ? "sending enter point '" + name + "'" : "no enter point known for it (they will load the host's save)"), 10f);
-                Session.SendGame("parts.enter", new Dictionary<string, string> { { "area", AreaId }, { "enter", enter }, { "name", name }, { "part", _partLit ?? "" }, { "asked", "1" } });
+                Session.SendGameTo(fromPlayer, "parts.enter", new Dictionary<string, string> { { "area", AreaId }, { "enter", enter }, { "name", name }, { "part", _partLit ?? "" }, { "asked", "1" } });   // only the asker: the others are in step
                 return true;
             }
             if (topic == "parts.enter")

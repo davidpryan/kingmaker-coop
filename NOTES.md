@@ -393,6 +393,13 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Observed (Mono 6.8, offline): a missing type in a class-level field or an mcs lambda cache field makes the whole
   class fail to load; guessed that Unity 2018.4's Mono behaves the same.
 
+## Known game quirks that look like a desync (from the community bug lists; not seen here, 2026-12-07)
+
+- GUESSED, from the wiki's bug list (risk "E, known game bugs that matter on save and load"): Magic Fang and Combat
+  Expertise effects are not restored right after a save is loaded, so a buff list or an attack bonus that differs between
+  a copy that loaded and a copy that did not may be the game's own doing, not the mod's. When `buffs` or `combat-check`
+  differ for those two only, count it as a known false alarm first and look for a mod cause second. No run has shown it.
+
 ## Learned from the game's code on 2026-12-07 (cutscene internals; IL read with Mono.Cecil, compiled against, not run)
 
 - A cutscene is gates and tracks: `CutscenePlayerData.TrackData.Tick` runs one command at a time; the private
@@ -526,3 +533,6 @@ Read with Mono.Cecil from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
   `UnitPartSummonedMonster.PostLoad`, `ContextActionUnsummon`, `SummonedUnitsController.DestroyUnitIfCasterUnconsciousOrMissing`.
   So a killed summon that is not visible on a copy (or whose buff does not carry the component) may stay in that copy's lists: UNKNOWN for
   normal play; scenario `summon-death` (PR 607) shows it on the two copies.
+- [run] 2026-12-08, Windows run G (`summon-death`): the game keeps a dead summon in `ControllableCharacters` and `AllCharacters` on both copies (`summon-lists`: `ctl8-all8 ... dead`
+  before the scenario's own summon, `ctl9-all9` after it and after it died; host and joined copy equal at every step). So a summon IS in `ControllableCharacters` (alive or dead),
+  as the IL reading above suggested, and the host/joined difference of run F (the host kept it, the joined copy dropped it) did not show again. Unknown: what made run F differ.

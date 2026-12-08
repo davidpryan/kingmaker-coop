@@ -71,6 +71,7 @@ static class PartybotTest {
         foreach (string f in Directory.GetFiles(dir, "*.txt").OrderBy(x => x, StringComparer.Ordinal))
         {
             string name = Path.GetFileNameWithoutExtension(f);
+            if (name.StartsWith("build-")) continue;   // fixture builders change the party on purpose and keep it (an undo would write a newer sync save without it)
             string[] lines = File.ReadAllLines(f).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#")).ToArray();
             var recruits = lines.Where(l => l.StartsWith("H recruit ")).ToList();
             bool screen = lines.Any(l => l.StartsWith("H party-screen open") || l.StartsWith("C party-screen open"));
