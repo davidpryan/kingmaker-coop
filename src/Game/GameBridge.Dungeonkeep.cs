@@ -82,7 +82,10 @@ namespace KingmakerCoop
             if (LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
             var area = game.CurrentlyLoadedArea as Kingmaker.Dungeon.Blueprints.BlueprintDungeonArea;
             string stats = "follows refused " + _dungeonFollowsRefused + ", own stages followed into " + _dungeonOwnStages;
-            if (area == null) return "skip: not in a Beneath the Stolen Lands stage (" + (game.CurrentlyLoadedArea != null ? game.CurrentlyLoadedArea.name : "no area") + "); needs the DLC and a dungeon save";
+            // build-dungeon-stage: "dungeon-deeper" also runs in the dungeon's hub (DungeonStartHub, DungeonStartHub_Roguelike),
+            // whose "Deeper" exit runs the same action, so a fixture can be taken into its first stage.
+            bool inHub = area == null && game.CurrentlyLoadedArea != null && game.CurrentlyLoadedArea.name.StartsWith("DungeonStartHub", StringComparison.Ordinal);
+            if (area == null && !(inHub && w[0] == "dungeon-deeper")) return "skip: not in a Beneath the Stolen Lands stage (" + (game.CurrentlyLoadedArea != null ? game.CurrentlyLoadedArea.name : "no area") + "); needs the DLC and a dungeon save";
             var state = game.Player.DungeonState;
             if (state == null) return "fail: no dungeon state";
             if (w[0] == "dungeon-deeper")
@@ -91,8 +94,8 @@ namespace KingmakerCoop
                 int left = _scriptTravelLeft, stageBefore = state.Stage;
                 var action = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon>();
                 action.RunAction();   // the scripttravel prefix decides on a joined copy, as for a conversation's
-                string what = _scriptTravelLeft > left ? "left to the host (this copy stays in " + area.name + ")" : "this copy goes deeper by itself (stage " + stageBefore + " -> " + state.Stage + ")";
-                return "ok: go deeper from " + area.name + ": " + what;
+                string what = _scriptTravelLeft > left ? "left to the host (this copy stays in " + game.CurrentlyLoadedArea.name + ")" : "this copy goes deeper by itself (stage " + stageBefore + " -> " + state.Stage + ")";
+                return "ok: go deeper from " + game.CurrentlyLoadedArea.name + ": " + what;
             }
             bool made = state.StageArea == area;
             int? seed = made ? (int?)state.Seed : null;   // Seed makes a new one when none was made: read it only for a made stage

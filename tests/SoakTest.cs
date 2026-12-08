@@ -18,7 +18,17 @@ static class SoakTest
     {
         failed = 0;
         // Names other suites taught the log scrubber (one is "a") would turn the reason lines checked below into aliases.
-        LogScrub.Reset();
+        // A Reset alone was not enough (CI, PR 775, shard 3/7: "client: Pc40bf6cc conversation is open"): a session an
+        // earlier suite left running can teach the name again while this suite runs. Nothing here checks the scrubber
+        // (BlackboxTest does), so it is off for this suite and put back afterwards, as FieldtripTest does.
+        bool savedScrub = LogScrub.Enabled;
+        LogScrub.Reset(); LogScrub.Enabled = false;
+        try { return RunScrubOff(); }
+        finally { LogScrub.Reset(); LogScrub.Enabled = savedScrub; }
+    }
+
+    static int RunScrubOff()
+    {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         RandomAndMenu();
         Plans();
