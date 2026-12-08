@@ -273,6 +273,9 @@ namespace KingmakerCoop
         readonly Dictionary<int, double> _awaitingSinceFor = new Dictionary<int, double>();   // host: player id -> when the save they are loading was sent (#397, per player)
         bool _settleDone = true;   // false from an arrival until the settle time has passed once (DeriveClientPhase)
         int _storyDiffStreak, _fruitlessReloads;
+        /// <summary>The story values (key -> the host's value) the last automatic save ask was for: when this copy has
+        /// them all afterwards, that reload worked, even if the host's story moved on meanwhile (soak 2026-12-08).</summary>
+        Dictionary<string, string> _askedStory;
         double _resyncAnswerDue;
         const double ResyncAnswerSeconds = 90;
 
@@ -666,10 +669,10 @@ namespace KingmakerCoop
             _nextPlayerId = 1; _seatOf.Clear(); _seatsGiven.Clear(); _seatKeyOf.Clear();
             _lastPartyKey = "";
             if (_incomingSave != null || (SaveNotice ?? "").StartsWith("Receiving the host's save")) SaveNotice = Rejoinnote.TransferCut;   // a percentage must not outlive the transfer
-            DropIncomingSave();
+            DropIncomingSave(); _loadWaitTarget = null;
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
-            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
+            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
@@ -1200,6 +1203,7 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Offline || _net == null) return;
             try { HeldWhileSavingTick(); } catch (Exception ex) { _game.Log("Co-op: replaying orders held during a save failed: " + ex.Message); _heldWhileSaving.Clear(); }
             try { ClientHeldTick(); } catch (Exception ex) { _game.Log("Co-op: handing on the host's messages held during this copy's save failed: " + ex.Message); _clientHeld.Clear(); }   // #381
+            try { LoadWaitTick(); } catch (Exception ex) { _game.Log("Co-op: loading the host's save after this copy's own save failed: " + ex.Message); _loadWaitTarget = null; }
 
 #if COOP_MUT
             if (Mut.On("snap_other_area") && _latestSnapshot != null) _latestSnapshot.Area = _game.AreaId;   // twin: another area's snapshot is applied here
@@ -2709,8 +2713,9 @@ namespace KingmakerCoop
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteEcho(m.Values); NoteAlive(_hostPeer, m.Values, HostId); NoteHostActivity(m.Values); break; }
-                    // soak 2026-12-08: a refusal held while this copy saves is noted when it is handed on, not also on arrival
-                    if (m.Text == RefusedTopic) { if (!_welcomed || ClientHoldsNow(m) || !NoteRefusal(m.Values)) break; }
+                    // soak 2026-12-08: a refusal is noted when it arrives, also while this copy saves (the hold may be dropped by a
+                    // load, and the player must still be told); handed on after the save it goes to the game layer, not noted again
+                    if (m.Text == RefusedTopic) { if (!_welcomed || (!_clientReplaying && !NoteRefusal(m.Values))) break; }
                     if (m.Text == WearerTopic) { if (_welcomed) OnWearerRefused(m.Values); break; }   // #382
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (m.Text == AutoPauseTopic) { if (_welcomed) OnAutoPauseNote(AutoPauseNotes.By(m.Values), AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2
@@ -2741,7 +2746,7 @@ namespace KingmakerCoop
                     _incomingAuto = m.AutoLoad;
                     _soloSaw = "a host save began (auto-load " + (m.AutoLoad ? "asked" : "not asked") + ", switch " + (AutoLoadSaves ? "on" : "off") + ")";
                     if (_soloLoadTarget != null && !_soloSaving) { _soloLoadTarget = null; _game.Log("Co-op: a newer save from the host came while the solo backup waited; the older one is not loaded"); }
-                    DropIncomingSave();   // a newer save replaces one still arriving
+                    DropIncomingSave(); _loadWaitTarget = null;   // a newer save replaces one still arriving (or one waiting for this copy's own save)
                     if (m.Size <= 0 || m.Size > Protocol.MaxSaveBytes) { SaveNotice = "Host offered a save of an invalid size; ignored."; break; }
                     if (FeatureSwitches.On(FeatureSwitches.DiskRoom))   // #398: no room: say so before writing a part of it
                     {
@@ -2859,8 +2864,9 @@ namespace KingmakerCoop
         }
         SaveWorker.Job _storePrep;
         StoreJob _storeJob;
-        /// <summary>Joined copy: the host's save is arriving, or is being stored on the worker.</summary>
-        public bool ReceivingSave { get { return _incomingSave != null || _storePrep != null; } }
+        /// <summary>Joined copy: the host's save is arriving, or is being stored on the worker, or is stored and waits for
+        /// this copy's own save to be written before it is loaded (LoadWaitTick).</summary>
+        public bool ReceivingSave { get { return _incomingSave != null || _storePrep != null || _loadWaitTarget != null; } }
         /// <summary>Joined copy: saves stored on the worker.</summary>
         public int StoresDone { get; private set; }
 
@@ -2950,9 +2956,41 @@ namespace KingmakerCoop
             StoreFinish();
         }
 
-        /// <summary>Start the game on the host's stored save (when automatic loading is on), or say where it is to be loaded by hand.</summary>
-        void LoadHostSaveNow(string target)
+        /// <summary>Client (soak 2026-12-08, fuzz seed 12002008): a host's save that arrived while this copy was writing a
+        /// save of its own (the backup made when the host was lost, a quicksave) waits for that save, up to
+        /// LoadWaitForOwnSaveSeconds, instead of being handed to a game that loads nothing while it saves; that refusal
+        /// used to count as "could not be loaded here" and stop the automatic asks, leaving the player out of step.</summary>
+        string _loadWaitTarget; double _loadWaitUntil;
+        public const double LoadWaitForOwnSaveSeconds = 30;
+        /// <summary>Client: host's saves whose load waited for this copy's own save (tests, the log).</summary>
+        public int LoadsWaitedForOwnSave { get; private set; }
+
+        void LoadWaitTick()
         {
+            if (_loadWaitTarget == null) return;
+            if (Mode != SessionMode.Client || !_welcomed) { _loadWaitTarget = null; return; }
+            bool saving = false;
+            try { saving = _game.SaveInProgress; } catch (Exception) { }
+            if (saving && _now < _loadWaitUntil) return;
+            string target = _loadWaitTarget; _loadWaitTarget = null;
+            _game.Log("Co-op: " + (saving ? "this copy's own save is still running after " + LoadWaitForOwnSaveSeconds + " s; " : "this copy's own save is done; ") + "loading the host's save now");
+            LoadHostSaveNow(target, false);
+        }
+
+        /// <summary>Start the game on the host's stored save (when automatic loading is on), or say where it is to be loaded by hand.</summary>
+        void LoadHostSaveNow(string target, bool mayWait = true)
+        {
+            bool ownSave = false;
+            if (mayWait && _incomingAuto && AutoLoadSaves) { try { ownSave = _game.SaveInProgress; } catch (Exception) { } }
+#if COOP_MUT
+            if (Mut.On("load_no_wait_own_save")) ownSave = false;   // twin: the host's save is handed to a copy that is still saving
+#endif
+            if (ownSave)
+            {
+                _loadWaitTarget = target; _loadWaitUntil = _now + LoadWaitForOwnSaveSeconds; LoadsWaitedForOwnSave++;
+                _game.Log("Co-op: the host's save waits until this copy's own save is written");
+                return;
+            }
             if (_incomingAuto && AutoLoadSaves) LoadMem.Begin(ReadMem(true), TransferWall(), LoadMemHostSave);   // #424: before the game starts on it
             if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
             {
@@ -3874,7 +3912,17 @@ namespace KingmakerCoop
             // piece, so a difference there is settled by loading the host's save - but only when it is real, has
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
-            if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
+            // soak 2026-12-08 (fuzz seed 12001552, 4 players): a reload that brought every story value it was asked for
+            // was not fruitless, even when the host's story moved on while this copy loaded (a busy host, other players'
+            // orders during the load). Only reloads that leave the asked difference in place count towards the cap;
+            // before, three such reloads in a row with no clean check between them stopped automatic reloads for good.
+            if (storyDiffers && _askedStory != null && _fruitlessReloads > 0 && _fruitlessReloads <= MaxFruitlessReloads
+#if COOP_MUT
+                && !Mut.On("digest_progress_fruitless")   // twin: a reload that brought what was asked still counts as fruitless
+#endif
+                && _askedStory.All(kv => { string now; return mine.TryGetValue(kv.Key, out now) && now == kv.Value; }))
+            { _fruitlessReloads = 0; _askedStory = null; }
+            if (!storyDiffers) { _fruitlessReloads = 0; _askedStory = null; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
 #if COOP_MUT
             if (Mut.On("digest_story_no_streak") && storyDiffers) _storyDiffStreak = 2;   // twin: one story difference asks for a save at once
 #endif
@@ -3903,6 +3951,7 @@ namespace KingmakerCoop
                 {
                     _fruitlessReloads++;
                     StoryResyncs++;
+                    _askedStory = storyKeys.Where(host.ContainsKey).ToDictionary(k => k, k => host[k]);
                     StoryFixes.FellBack(storyKeys);
                     _repairVerify.Clear();   // #483: the host's save decides now, not the correction in place
                     _game.Log("Story state differs from the host's; asking for its save (" + _fruitlessReloads + " of " + MaxFruitlessReloads + " before giving up)");

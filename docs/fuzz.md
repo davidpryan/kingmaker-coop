@@ -133,7 +133,7 @@ mono process each, no ports) until the budget is spent, rotating through modes, 
 `local/fuzz-soak/<time>/summary.txt`: runs and failures per mode, failures per oracle, and every seed's replay line
 (the full printout of each failing chunk is beside it as `fail-<mode>-<seed>.txt`). Modes: `p<N>` plain with N
 players, `crowd<N>`, `long<N>` (`COOP_FUZZ_LONG=1`), `delta<N>` (`COOP_FUZZ_SNAPDELTA=1`), `longdelta<N>`,
-`longcrowd<N>`. `COOP_SOAK_SEED` sets the first seed (shard k starts at seed + k x 10,000,000), `COOP_SOAK_CHUNK`
+`longcrowd<N>`, `crowddelta<N>`. `COOP_SOAK_SEED` sets the first seed (shard k starts at seed + k x 10,000,000), `COOP_SOAK_CHUNK`
 the seeds per process (default 200; 40 keeps the modes turning over). The soak copies test.exe first, so a rebuild
 while it runs changes nothing. Example: `COOP_SOAK_CHUNK=40 tools/fuzz-soak.sh 120 4 long4,longdelta4,crowd4,p4`.
 
