@@ -153,6 +153,16 @@ static class SavepathsTest {
         Check(l.Report() == "skip: nothing here", "a skip stays a skip");
         l.Arm(0, new[] { "x" }); l.Frame(0); l.Answer("fail: no");
         Check(l.Report().StartsWith("fail: the later action answered: fail: no"), "a failure stays a failure");
+        // "when" (soak 2026-12-08): the action runs on the first frame its condition holds, or is skipped after the limit
+        var wl = new BotLater();
+        Check(wl.ArmWhen("nonsense", 10, new[] { "x" }) != null && wl.ArmWhen("host-busy", 0, new[] { "x" }) != null && wl.ArmWhen("host-busy", 10, new string[0]) != null, "when: an unknown condition, no time limit or no action is refused");
+        Check(wl.ArmWhen("player-busy", 10, new[] { "refuse-players", "test" }) == null && wl.WaitsFor == "player-busy" && wl.Pending, "when: armed, waiting for its condition");
+        Check(wl.Frame(3, false) == null && wl.Frame(3, false) == null && wl.Pending, "when: not while the condition does not hold, even past a plain delay's time");
+        string[] ww = wl.Frame(0.02, true);
+        Check(ww != null && ww[0] == "refuse-players" && !wl.Pending && wl.WaitsFor == null, "when: runs on the first frame the condition holds, once");
+        wl.ArmWhen("host-busy", 5, new[] { "game-save", "quick" });
+        Check(wl.Frame(4, false) == null && wl.Frame(2, false) == null && !wl.Pending && wl.Report().StartsWith("skip: host-busy did not happen within 5 s"), "when: past the limit the action is dropped and later-report skips (" + wl.Report() + ")");
+        Check(wl.Arm(1, new[] { "x" }) == null && wl.Frame(0.5, true) == null && wl.Frame(0.6, false) != null, "a plain later still waits for its time, whatever the condition says");
     }
 
     static void Rescue() {

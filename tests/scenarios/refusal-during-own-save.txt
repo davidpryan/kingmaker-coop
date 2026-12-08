@@ -1,0 +1,28 @@
+# Scenario: refusal-during-own-save - a refusal from the host reaches player 2's copy while it writes a save of its
+#   own (fuzz seeds 1000023 and 12001910, PRs 736 and 738). The refusal is held with the host's other messages and
+#   handed on after the save; it must be counted exactly once (before PR 736 twice; with PR 736 alone a refusal held
+#   and then dropped by a load was never counted).
+# features: ownsavehold
+# Shortcuts: none (player 2's save is the game's own quicksave, Game.MakeQuickSave, what F5 calls).
+# Needs: any save in the normal mode, outside combat (the Oleg's Trading Post save does). Lasting state: one more
+#   quicksave in player 2's test save folder.
+# How it runs: the host arms "refuse-players" (a test refusal through Session.Refuse, the host's real refusal path) to
+#   go out on the first frame it sees a player loading or saving ("H when player-busy"); player 2 then starts its
+#   quicksave. Player 2's keep-alive says it is out of the game as its save starts, so the refusal lands in the save.
+# Passing: every step PASS: the host's refusal was sent, player 2's quicksave ran ("tagged"), "C ownsave-report
+#   refusals=1" (counted exactly once) and held-replayed 1 or more (the refusal was held during the save and handed
+#   on). "held-replayed 0" skips the rest: the refusal came after player 2's save this time (or the host never saw
+#   player 2 busy), so the case was not hit; run it again.
+wait 2
+expect-instep 30
+C ownsave-mark
+H when player-busy 60 refuse-players refusal during your own save
+C game-save quick
+wait 10
+retry 60 H later-report
+retry 120 C game-save-report tagged
+wait 2
+C ownsave-report
+expect-min held-replayed 1 C or-skip
+C ownsave-report refusals=1
+expect-instep 60
