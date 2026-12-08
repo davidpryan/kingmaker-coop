@@ -3118,6 +3118,7 @@ namespace KingmakerCoop
             { string botthrone = BotThroneAction(w); if (botthrone != null) return botthrone; }   // botthrone: throne-state
             { string botambush = BotAmbushAction(w); if (botambush != null) return botambush; }   // botambush: ambush-state
             { string botsiding = BotSidingAction(w); if (botsiding != null) return botsiding; }   // botsiding: siding-state
+            { string botloadsave = BotLoadsaveAction(w, session); if (botloadsave != null) return botloadsave; }   // botloadsave: save-kinds, load-save, loaded-save
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
             { string botmerc = BotMercAction(w, session); if (botmerc != null) return botmerc; }   // #312: merc-turn, merc-fill, merc-state   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
