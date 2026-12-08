@@ -12,7 +12,9 @@ static class ScenesetsTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[scenesets] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Common(); Messages(); FourCopies(); Bounded(); }
+        try { Common(); Messages(); FourCopies(); Bounded();
+            // Second review pass (2026-12-08): a joined copy with it off loads DLC scenes the host left out, the units-on-one-copy bug.
+            Check(Array.IndexOf(FeatureSwitches.BothCopies, FeatureSwitches.SceneSets) >= 0, "scenesets must be the same on every copy (MustMatch)"); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "SCENESETS PASSED" : "SCENESETS: " + failed + " FAILED");
         return failed;

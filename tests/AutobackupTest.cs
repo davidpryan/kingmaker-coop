@@ -289,6 +289,10 @@ static class AutobackupTest {
         hg.StoryBusy = false;
         Check(host.BackupNow("nonsense").StartsWith("fail"), "an unknown kind is refused");
         host.BackupNow("rolling"); Fast(4, host, a, b);
+        // Second review pass (2026-12-08): with automatic saves off the others would never get it, so restore refuses.
+        host.AutoSendSaves = false;
+        Check(host.RestoreLastBackup().StartsWith("fail: 'send my save automatically' is off") && hg.Loads == 0, "restore with automatic saves off: refused, the host's game not touched");
+        host.AutoSendSaves = true;
         hg.LoadWorks = false;
         Check(host.RestoreLastBackup().StartsWith("fail: the game would not load") && !host.BackupBusy, "a load the game refuses is reported and leaves nothing waiting");
         a.Stop(); b.Stop(); host.Stop();

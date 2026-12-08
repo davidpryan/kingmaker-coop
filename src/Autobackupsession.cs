@@ -170,6 +170,9 @@ namespace KingmakerCoop
             if (_abRestoreName != null) return "fail: a restore is already under way";
             if (_abSaving != null) return "fail: a backup is being written; try again in a few seconds";
             if (ReceivingSave || _game.SaveInProgress) return "fail: a save is being written or stored; try again in a few seconds";
+            // Second review pass (2026-12-08): with automatic saves off, RequestHandoff does nothing, so the host would roll
+            // back alone while the window says everyone is being sent it.
+            if (!AutoSendSaves && _connToPlayer.Count > 0) return "fail: 'send my save automatically' is off, so the other players would not get the restored state; turn it on first";
             CoopSaveRules.Entry e = NewestBackup();
             if (e == null) return "fail: no backup found in " + _game.SaveFolder;
             string what = Autobackup.Describe(e, DateTime.Now);
@@ -196,7 +199,10 @@ namespace KingmakerCoop
             _abRestoreName = null; RestoresDone++;
             if (_connToPlayer.Count == 0) { BackupNotice = "Restored '" + name + "'. Nobody else is connected."; _game.Log("Co-op: " + BackupNotice); return; }
             RequestHandoff("restored the backup '" + name + "'");
-            BackupNotice = "Restored '" + name + "'; every player is being sent that state (" + _connToPlayer.Count + " connected).";
+            if (_handoff == Handoff.Idle)
+                BackupNotice = "Restored '" + name + "', but no save could be started for the other players now (automatic saves off or a turn end under way); use Sync to Host or send a save by hand.";
+            else
+                BackupNotice = "Restored '" + name + "'; every player is being sent that state (" + _connToPlayer.Count + " connected).";
             _game.Log("Co-op: " + BackupNotice);
         }
     }

@@ -92,9 +92,14 @@ namespace KingmakerCoop
             manager.UpdateSaveListIfNeeded(false);
             string folder = AutoBackupFolder();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Second review pass (2026-12-08): the game keeps every campaign's saves in one folder, so only this campaign's
+            // backups count (SaveInfo.GameId against Player.GameId, both read in the 2.1.7b assembly). Otherwise restore can
+            // load another campaign's newest backup for everyone, and tidying deletes another campaign's backups.
+            string campaign = CampaignIdOrNull();
             foreach (SaveInfo save in manager)
             {
                 if (save == null || string.IsNullOrEmpty(save.FolderName)) continue;
+                if (!string.IsNullOrEmpty(campaign) && !string.Equals(save.GameId, campaign, StringComparison.Ordinal)) continue;
                 string full;
                 try { full = Path.GetFullPath(save.FolderName); } catch (Exception) { continue; }
                 if (!seen.Add(full)) continue;
