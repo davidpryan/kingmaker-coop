@@ -1,0 +1,18 @@
+# Scenario: build-prologue-hall - BUILDS the fixture "prologue-hall" (prologue-hallway-trap); tests nothing. Moves the party into the prologue's Jamandi's Mansion area.
+#   Writes the save "Coop fixture prologue-hall" in the HOST test copy's save folder; ask for it with "# fixture: prologue-hall chapter 1".
+#   STATE ONLY: the fixture is the party standing where the event starts, with the quest objectives the event needs; no script,
+#   fight, conversation or cutscene ran. The trap corridor's traps are placed in the area's scenes, not in the blueprint dump: whether an armed trap lies within 40 m of the arrival point is not known (the scenario skips when none does). Names (enter points, objectives) are from the game's blueprint list (2026-12-08); the
+#   early test save is in chapter code 11. Compare with a real save before calling a difference a co-op bug. A TEST copy only;
+#   run it alone; the fixture is never committed. `H goto-area` answering skip: or fail: means a wrong name: `H goto-area list <part>`.
+H backup-save beforebuild
+wait 15
+H goto-area JamandisMansion_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+retry 30 H fixture-save prologue-hall
+wait 25
+H fixture-list
+H fixture-state
+always retry 120 H backup-load beforebuild
+always wait 45
