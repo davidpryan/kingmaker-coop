@@ -16,6 +16,11 @@ retry 300 H fixture-check area Gunderson_RoadDunsward
 wait 10
 H fixture-state
 H fixture-check dlc Varnhold area Gunderson_RoadDunsward companion MaegarVarn kingdom no
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+wait 3
+# a conversation (an area opens one on arrival) would hold the save
 retry 30 H fixture-save varnhold-lot-road
 wait 25
 H fixture-list

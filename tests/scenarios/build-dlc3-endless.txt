@@ -17,6 +17,11 @@ retry 300 H fixture-check area DungeonStartHub_Roguelike
 wait 10
 H fixture-state
 H fixture-check dlc Endless area DungeonStartHub_Roguelike kingdom no
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+wait 3
+# a conversation (an area opens one on arrival) would hold the save
 retry 30 H esc-close
 retry 30 H fixture-save dlc3-endless
 wait 25
