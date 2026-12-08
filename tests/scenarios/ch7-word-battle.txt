@@ -1,0 +1,79 @@
+# Scenario: ch7-word-battle (risks-late ch7-epilogue.md item 28, gap-ch5-7.md C2: the Lantern King's Battle of Words)
+#   LKBattle_FinalDungeon_dialog (48 cues, 46 answers) holds four skill checks (SaveWill DC 38, SkillKnowledgeArcana 45,
+#   SkillLoreReligion 45, CheckBluff 45), ten answers gated by KingdomStatCheck >= 10, an AttachBuff of
+#   VulnerabilityCurseBuff and of LanternKingBuff, two PartyMembersDetach with no exception (the whole party leaves the
+#   party list for a scene), the cutscenes PartyKill, TristianAttach, LanternKingDissolve and Flower_SecondWaveApproach, the
+#   flags Phase and AdHock_WrongGnomeSupport and the objective 05b_SolveGnomesRiddle (blueprint dump 2026-12-08). The
+#   risks: a check rolled by a joined copy, a speaker picked on one copy, answers offered from a kingdom that differs, the
+#   detach leaving characters owned by joined players out of one copy's party, and a buff added on one copy only.
+# fixture: ch6-cursed-king chapter 6
+# features: dlgdecide, dlgcross, dlgactor, kingdom, onesided, partyask
+# Needs: the fixture "ch6-cursed-king" in the HOST test copy's save folder; without it SKIPPED. Any table size. Opened out
+#   of its place with "dialog-open"; "answer check" prefers an answer that leads to a skill check. The cutscenes this
+#   conversation starts may need their actors (not placed by a goto): a cutscene that does not start makes later
+#   answers "skip". IT CHANGES THE STORY STATE: "always" loads the backup. Not part of "all". Never run in the game
+#   (written 2026-12-08, chapter 7 thread).
+# Passing: every step PASS or SKIP; the kingdom's stats the same before the first answer (else the offered answers
+#   differ); the same cue on every copy after each click; "C* dlgactor" passes (no speaker drawn on a joined copy);
+#   "C* decisions dlgcheck" shows the host's check results used, none rolled here; at the end the flags (Phase,
+#   AdHock_WrongGnomeSupport), quests, roster and the main character's buffs (Vulnerability, LanternKingBuff) the same on
+#   every copy, and each copy still owns the member it was given.
+H backup-save wordbattle
+wait 15
+H pick mine 0|any
+H assign {mine} C
+wait 2
+H kingdom-state
+C* kingdom-state
+expect-same points
+H choice-print Phase|AdHock_WrongGnomeSupport|Gnome
+C* choice-print Phase|AdHock_WrongGnomeSupport|Gnome
+expect-same flags
+expect-same roster
+H dialog-open LKBattle_FinalDungeon_dialog wordbattle
+wait 5
+H dialog-state
+C* dialog-state
+expect-same cue
+C* dlgcross-mark
+C* answer 1 if-open
+H answer check if-open
+wait 5
+H dialog-state
+C* dialog-state
+expect-same cue
+C* dlgcross-quiet
+H answer check if-open
+wait 5
+H dialog-state
+C* dialog-state
+expect-same cue
+H answer check if-open
+wait 5
+H dialog-state
+C* dialog-state
+expect-same cue
+C* dlgactor
+H decisions dlgcheck
+C* decisions dlgcheck
+retry 240 H answer check until-closed
+wait 10
+expect-instep 120
+H choice-print Phase|AdHock_WrongGnomeSupport|Gnome
+C* choice-print Phase|AdHock_WrongGnomeSupport|Gnome
+expect-same flags
+expect-same quests
+expect-same roster
+H buff-list 0 Vulnerability
+C* buff-list 0 Vulnerability
+expect-same buffs 2
+H buff-list 0 LanternKingBuff
+C* buff-list 0 LanternKingBuff
+expect-same buffs 2
+H owner-is {mine} C
+always H end-dialog
+always H close-trade
+always C* close-trade
+always H assign {mine} {mine.owner}
+always retry 120 H backup-load wordbattle
+always wait 45
