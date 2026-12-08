@@ -1210,10 +1210,11 @@ namespace KingmakerCoop
                     string gameFolder = System.IO.Path.GetFullPath(System.IO.Path.Combine(modEntry.Path, "..", ".."));
                     string folder = Pairtag.ResolveSaveFolder(gameFolder, System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : "", pair);
                     if (pair != "") _bridge.Log("Test pair \"" + pair + "\": own save folder and port (pair.txt)");
-                    if (pair != "")
+                    if (folder.Length > 0)
                     {
+                        // (pair copies and plain savefolder copies alike)
                         // The game unpacks the loaded save's areas into one folder under LocalLow that every copy on this
-                        // PC shares, and empties it on each load: two copies loading at once fail. A pair copy gets its own.
+                        // PC shares, and empties it on each load: two copies loading at once fail. A copy with its own save folder (pair or savefolder) gets its own.
                         var stash = typeof(Kingmaker.Game).Assembly.GetType("Kingmaker.EntitySystem.Persistence.AreaDataStash");
                         var areas = stash == null ? null : stash.GetField("s_Folder", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
                         if (areas == null) _bridge.Log("Areas folder: still shared (AreaDataStash.s_Folder not found)");
