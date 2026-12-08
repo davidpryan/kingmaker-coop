@@ -312,21 +312,35 @@ namespace KingmakerCoop
             }
 #endif
             VholdExpire();
+            if (_atkWait.Waiting > 0 && AtkRole != "client") _atkWait.Clear();
         }
 
         // Bot actions:
         //   attack-log [reset|expect-agree [min]]   the attack results of this copy against the host's combat-log lines
         //                                           (joined copy), paired per attacker/target; expect-agree fails unless
         //                                           at least min (default 5) are paired and none differs
-        //   attack-state                            the switches and the counters of both parts
+        //   attack-state                            the switches and the counters of all parts
+        //   attack-wait expect [maxLate]            joined copy: at least one swing was held and at most maxLate (0) host results came after an own roll
         string AttackrollBotAction(string[] w, Session session)
         {
-            if (w.Length == 0 || (w[0] != "attack-log" && w[0] != "attack-state")) return null;
+            if (w.Length == 0 || (w[0] != "attack-log" && w[0] != "attack-state" && w[0] != "attack-wait")) return null;
             bool client = session != null && session.Mode == SessionMode.Client;
             if (w[0] == "attack-state")
                 return "ok: attackhost " + (FeatureSwitches.On(FeatureSwitches.AttackHost) ? "on" : "off") + ", visiblehold " + (FeatureSwitches.On(FeatureSwitches.VisibleHold) ? "on" : "off")
                     + "; " + (client ? _atk.Report() + "; " + session.DecisionsReport(Attackroll.Domain) : session != null ? session.DecisionsReport(Attackroll.Domain) : "no session")
-                    + "; hold " + _vhold.Report();
+                    + "; hold " + _vhold.Report() + "; wait " + (FeatureSwitches.On(FeatureSwitches.AttackWait) ? "on " : "off ") + _atkWait.Report();
+            if (w[0] == "attack-wait")
+            {
+                // attack-wait expect [maxLate]: on a joined copy, host results that came after this copy rolled its own are at most maxLate (default 0)
+                if (!client) return "fail: attack-wait is for a joined copy";
+                int maxLate = 0;
+                if (w.Length > 2) int.TryParse(w[2], out maxLate);
+                DecisionCounters dc = session.DecideStore.Counters(Attackroll.Domain);
+                int late = dc.LateDiffers + dc.LateSame + dc.LateUnseen;
+                bool ok = _atkWait.Swings > 0 && late <= maxLate;
+                return (ok ? "ok: " : "fail: ") + (_atkWait.Swings == 0 ? "no swing was held (is the lag on? needs attackwait on)" : late + " host results came after this copy rolled its own (allowed " + maxLate + ")")
+                    + "; wait " + _atkWait.Report() + "; used " + dc.Used + " own " + dc.Own + " lateDiffers " + dc.LateDiffers + " lateSame " + dc.LateSame + " lateUnseen " + dc.LateUnseen;
+            }
             if (w.Length > 1 && w[1] == "reset") { _atkCompare.Reset(); return "ok: attack comparison reset"; }
             if (w.Length > 1 && w[1] == "expect-agree")
             {
