@@ -636,7 +636,7 @@ namespace KingmakerCoop
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
             TurnReset();   // #396 (TurnNotice stays: it is the line after the session)
-            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _sharedIdentities.Clear(); _rejoinedFrom.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
+            _heardFrom.Clear(); _connLoading.Clear(); _connWasInGame.Clear(); _playerKeys.Clear(); _departed.Clear(); _sharedIdentities.Clear(); _rejoinedFrom.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
             ResetJoinAsks();   // #49
             _bothTheirs.Clear(); _bothSent = null; _bothCheckAt = 0;   // #394
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
@@ -2588,7 +2588,7 @@ namespace KingmakerCoop
                     if (m.Text == HoldTopic) { RelayHold(conn, player.Id, HoldSlow.Held(m.Values)); break; }   // #380: the sender's id, not the one it wrote   // #217 step 2: the sender's id, not the one it wrote
                     if (m.Text == SnapAckTopic) { int seq; string v; if (m.Values.TryGetValue("s", out v) && int.TryParse(v, out seq)) SnapHost.Ack(conn, seq, _now); break; }   // #26
                     if (m.Text == SnapKeyTopic) { SnapHost.AskedKey(conn); break; }   // #26
-                    if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; bool wasLoading; _connLoading.TryGetValue(conn, out wasLoading); _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; if (wasLoading && !_connLoading[conn]) SnapHost.ForceKey(conn); NoteAlive(PeerOf(conn), m.Values, player.Id); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
+                    if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; bool wasLoading; _connLoading.TryGetValue(conn, out wasLoading); _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_connLoading[conn]) _connWasInGame.Add(conn); if (wasLoading && !_connLoading[conn]) SnapHost.ForceKey(conn); NoteAlive(PeerOf(conn), m.Values, player.Id); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (m.Text == Records.AckTopic) { _recHost.Ack(player.Id, Records.Int(m.Values, Records.SeqField, -1)); break; }   // step S4
                     if (m.Text == Records.KeyTopic) { _recHost.ForceKey(player.Id); break; }
                     if (VerbGate(player, m.Text, m.Values)) break;   // step S3: a request about a character the asker does not control
@@ -6310,17 +6310,37 @@ namespace KingmakerCoop
             var names = new List<string>();
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.OrderBy(x => x.Value.Id))
             {
-                bool loading;
-                if (_connLoading.TryGetValue(kv.Key, out loading) && loading) names.Add(kv.Value.Name);
+                if (PausesForLoad(kv.Key, kv.Value.Id)) names.Add(kv.Value.Name);
             }
             return names;
+        }
+
+        /// <summary>Host (C6): this player's keep-alive says "not in a game", and they were sent a save or have been in the
+        /// game on this connection; a newcomer sitting at the main menu with no save sent yet is not loading.</summary>
+        bool PausesForLoad(int conn, int playerId)
+        {
+            bool loading;
+            _connLoading.TryGetValue(conn, out loading);
+            return Loadpause.CountsAsLoading(loading, _awaitingReady.Contains(playerId), _connWasInGame.Contains(conn));
+        }
+
+        /// <summary>Host (C6): joined players whose last keep-alive said they are in a game.</summary>
+        int JoinedInGame()
+        {
+            int n = 0;
+            foreach (int conn in _connToPlayer.Keys) { bool loading; if (_connLoading.TryGetValue(conn, out loading) && !loading) n++; }
+            return n;
         }
 
         static readonly List<string> NobodyLoading = new List<string>();
 
         bool AnyoneLoading()
         {
-            foreach (KeyValuePair<int, bool> kv in _connLoading) if (kv.Value) return true;
+            foreach (KeyValuePair<int, bool> kv in _connLoading)
+            {
+                PlayerInfo p;
+                if (kv.Value && _connToPlayer.TryGetValue(kv.Key, out p) && PausesForLoad(kv.Key, p.Id)) return true;
+            }
             return false;
         }
 
@@ -6365,7 +6385,7 @@ namespace KingmakerCoop
                 _loadPauseOwned = false;
                 LoadPauseSay("Co-op: unpaused by a player while " + names + (loading.Count > 1 ? " are" : " is") + " loading; not pausing again until they are back");
             }
-            double maxLoadPause = Loads.Scale(MaxLoadPauseSeconds);   // #397
+            double maxLoadPause = Loadpause.MaxSeconds(MaxLoadPauseSeconds, Loads.Scale(MaxLoadPauseSeconds), JoinedInGame());   // #397, C6
             if (!_loadPauseOverruled && _now - _loadEpisodeStart > maxLoadPause)
             {
                 _loadPauseOverruled = true;
@@ -6489,6 +6509,7 @@ namespace KingmakerCoop
         string _byeReason = "";
         readonly Dictionary<int, double> _heardFrom = new Dictionary<int, double>();            // host: connection -> last message
         readonly Dictionary<int, bool> _connLoading = new Dictionary<int, bool>();              // host: connection -> said it is loading
+        readonly HashSet<int> _connWasInGame = new HashSet<int>();                               // host (C6): connections whose keep-alive once said "in a game"
         readonly Dictionary<int, string> _playerKeys = new Dictionary<int, string>();           // host: player id -> identity
         readonly Dictionary<string, List<string>> _departed = new Dictionary<string, List<string>>(); // host: identity -> characters they had
         /// <summary>Host (#107): players let in while an older connection with the same identity still counted as alive -> when.</summary>
@@ -7475,7 +7496,7 @@ namespace KingmakerCoop
             if (!_connToPlayer.TryGetValue(conn, out gone)) return;
             _connToPlayer.Remove(conn);
             _closedConns.Add(conn);
-            _connLoading.Remove(conn);
+            _connLoading.Remove(conn); _connWasInGame.Remove(conn);
             _snapSentAt.Remove(conn); _snapHeld.Remove(conn);   // #258
             SnapHost.Drop(conn);   // #26
             _peers.Remove(conn);
