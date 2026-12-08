@@ -2640,7 +2640,7 @@ namespace KingmakerCoop
         {
             try
             {
-                if (!__instance.SaveEachRound) return true;   // nothing is rolled then
+                if (!__instance.SaveEachRound) { GameBridge.RoundsaveRule.Asked++; return true; }   // nothing is rolled then
                 var owner = __instance.Owner;
                 return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.StatusCondition, true, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
             }
