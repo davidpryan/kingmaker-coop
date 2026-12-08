@@ -5,7 +5,7 @@
 # features: scriptrolls, scriptunits, encounterfollow
 # mode: GlobalMap, Default
 # Needs: a save where the party stands on the world map (see map-encounter; "map-ready" gets it from the early save),
-#   and a game whose data has custom encounters named like "Trader". "H map-encounter Trader custom" enters one: if the
+#   and a game whose data has custom encounters named like "Trader". "H map-encounter SE_TraderForest" enters one (the names SE_TraderForest, SE_TraderHills, SE_TraderPlains are randomized combats, so no "custom"; "Trader" alone fits six): if the
 #   name part fits several, the answer lists them and the scenario FAILs: say which with `H map-encounter <name> custom`.
 #   NOTHING HERE HAS RUN IN THE GAME: the scenario is written from the IL and the dumps (docs/research/re-script-rolls.md).
 # Passing: every step PASS. After the host enters, the joined copy follows (plain area change: custom encounters are not
@@ -24,7 +24,7 @@ retry 300 H map-ready
 retry 120 C expect-with-host
 expect-instep 120
 wait 2
-H map-encounter Trader custom
+H map-encounter SE_TraderForest
 wait 6
 retry 120 C expect-with-host
 H script-rolls
