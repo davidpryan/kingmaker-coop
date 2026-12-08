@@ -801,6 +801,9 @@ namespace KingmakerCoop
 
             foreach (UnitEntityData unit in Game.Instance.State.Units)
             {
+              // audit 2026-12-08 R4: one unit that throws (a missing blueprint) is left out of this snapshot, not every unit after it
+              try
+              {
                 if (!unit.IsInGame) continue;
                 Vector3 p = unit.Position;
                 var snap = new UnitSnapshot
@@ -829,6 +832,8 @@ namespace KingmakerCoop
                     }
                 }
                 result.Add(snap);
+              }
+              catch (Exception ex) { string uid = null; try { uid = unit.UniqueId; } catch (Exception) { } Once("snap-unit-" + (uid ?? "?"), "Co-op: unit " + (uid ?? "?") + " left out of the snapshot (it could not be read): " + ex.Message); }
             }
             FeedbackAddVelocities(result);
             MotionAddIntents(result, party);   // thread "motion" (#452): host-run units' move intent, switch on
@@ -861,6 +866,9 @@ namespace KingmakerCoop
 
             foreach (UnitSnapshot s in units)
             {
+              // audit 2026-12-08 R4: one unit that throws is skipped (its pending checks kept), not every unit after it and the rest of the frame
+              try
+              {
                 UnitEntityData unit;
                 if (!_aliasToLocal.TryGetValue(s.UnitId, out unit) && !local.TryGetValue(s.UnitId, out unit)) continue;
                 if (!unit.IsInGame) continue;
@@ -974,6 +982,13 @@ namespace KingmakerCoop
                 MatchAttackFactions(unit, s, stillPending);
 
                 if (SyncBuffs && s.HasBuffs) MatchBuffs(unit, s, stillPending);
+              }
+              catch (Exception ex)
+              {
+                  string prefix = s.UnitId + "|";
+                  foreach (string k in _pendingBuffChanges) if (k.StartsWith(prefix, StringComparison.Ordinal)) stillPending.Add(k);
+                  Once("apply-unit-" + s.UnitId, "Co-op: the host's correction for unit " + s.UnitId + " could not be applied: " + ex.Message);
+              }
             }
 
             _pendingBuffChanges = stillPending;
