@@ -1,0 +1,52 @@
+# Scenario: ch1-stag-lord-choice (risk walkthrough-early item 11, addendum to item 11) - the end-of-chapter choice after the Stag
+#   Lord (a four-way decision, and the envoy choice with Dovan and the cartloads): both players click different options, the host's
+#   answer wins on both copies, and the story flags that follow agree.
+# fixture: ch1-stag-lord-end chapter 1
+# features: dlgdecide, dlgcross, storybox
+# Needs: a save named "Coop fixture ch1-stag-lord-end" in the HOST test copy's save folder: the choice conversation open or one
+#   click away (`H fixture-save ch1-stag-lord-end` before the conversation starts). Both copies joined. Without it the scenario
+#   is SKIPPED. Not part of "all". IT CHANGES THE STORY STATE (a choice that rewrites later options): the "always" lines load
+#   the fixture again. Never run in the game (written 2026-12-07; the conversation's name is not known, so the host starts
+#   it with "talk" on whoever is nearest - "H find-dialog any" lists others).
+# Passing: every step PASS; after the crossed clicks both copies show the same cue, "dlgcross-quiet" reports no refusal other than
+#   "the host had already answered this line"; the host's answer is the one taken; flags equal ("expect-instep" covers the story
+#   key); both in step.
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H need talker {hosts}
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-mark
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-quiet
+H dlgcross-quiet
+expect-instep 30
+C answer 1 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 4
+expect-instep 60
+always H end-dialog
+always H close-trade
+always C close-trade
+always H assign {mine} {mine.owner}
+always H fixture-load ch1-stag-lord-end
+always wait 45
