@@ -1,0 +1,18 @@
+# Scenario: check-dungeon-stage - loads the fixture "dungeon-stage" (made by build-dungeon-stage) on every copy and checks that it is the point it claims:
+#   Beneath the Stolen Lands, the party inside a dungeon stage, the same stage on every copy.
+# fixture: dungeon-stage
+# Needs: the save "Coop fixture dungeon-stage" in the HOST test copy's save folder (run build-dungeon-stage first); without it SKIPPED.
+#   The DLC on every copy. Two to four copies (C* runs on each joined copy). It changes nothing (only reads). Not part of "all".
+# Passing: every step PASS: a stage fingerprint on every copy, the host's stage made here, and stage, seed and fingerprint the same everywhere.
+retry 120 H fixture-check dlc Endless kingdom no
+retry 180 C* expect-with-host
+expect-instep 120
+retry 60 H dungeon-fingerprint
+retry 60 C* dungeon-fingerprint
+expect-min stage 1 H
+expect-same stage 1
+expect-same seed 1
+expect-same fp 1
+H dungeon-state
+C* dungeon-state
+expect-same delve 1

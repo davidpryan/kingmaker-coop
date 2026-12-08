@@ -7,6 +7,8 @@
 # Needs: as sr-roll (same enemy and spell: SpellResistance11plusCR feature 205205053a2915d4782cf48dc0cc3c09, else
 #   CR3_DryadStandard 20660a3d7ef5ec54a9c1f08b0b58d753; RayOfEnfeeblement 450af0402422b0b4980d9c2175869612), but the
 #   caster is party member 1 owned by player 2 (C), who gives the order. NOT RUN IN THE GAME.
+# The enemy gets 2000 hit points ("hp 2000"): the first PC run (PR 761) had the party kill it on the first cast, so
+#   every later step skipped with "no living enemy within 60 m".
 # Passing: every step PASS. "C rolls-stats expect-sr-own 0" fails when a check on player 2's copy still rolled its own;
 #   its line shows "srwait ... held N (result came R, timed out T)": held should be 1 or more (the casts reached a
 #   target with spell resistance before the host's result), timed out 0 on a normal link. "expect-instep" compares the
@@ -21,7 +23,7 @@ C* ability-add {caster} 450af0402422b0b4980d9c2175869612
 H protect all
 H unpause
 wait 2
-H spawn-fact 205205053a2915d4782cf48dc0cc3c09 else 20660a3d7ef5ec54a9c1f08b0b58d753 near {caster} dist 8 enemy
+H spawn-fact 205205053a2915d4782cf48dc0cc3c09 else 20660a3d7ef5ec54a9c1f08b0b58d753 near {caster} dist 8 enemy hp 2000
 wait 3
 retry 20 C spawn-check
 retry 20 H spawn-check
