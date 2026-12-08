@@ -27,17 +27,19 @@ static class NedgeTest
         public readonly Session H;
         public readonly PartyHub Hub;
         public readonly List<P> Players = new List<P>();
-        public Rig(string tag, PartyHub hub = null, double readyMinutes = 0)
+        readonly Func<string, RecoverFakeGame> _make;
+        public Rig(string tag, PartyHub hub = null, double readyMinutes = 0, Func<string, RecoverFakeGame> make = null)
         {
             Hub = hub ?? new PartyHub();
-            HG = new RecoverFakeGame("ne-" + tag + "-host");
+            _make = make ?? (n => new RecoverFakeGame(n));
+            HG = _make("ne-" + tag + "-host");
             HG.Digest["area"] = "Oleg";
             H = new Session(HG) { ReadySaveMinutes = readyMinutes };
             H.StartHost(Hub, "Host", "hosting");
         }
         public P Join(string name, bool atMenu = false)
         {
-            var p = new P { Name = name, G = new RecoverFakeGame("ne-" + name) };
+            var p = new P { Name = name, G = _make("ne-" + name) };
             p.G.Digest["area"] = "Oleg";
             if (atMenu) { p.G.InGame = false; p.G.OnLoad = () => p.G.InGame = true; }
             p.S = new Session(p.G) { PlayerKey = "key-" + name };
@@ -68,6 +70,7 @@ static class NedgeTest
         Run("B2 owed save", FallbackKeepsOwedSave);
         Run("C4 newcomer and a loader", NewcomerNotHeldByOtherLoader);
         Run("C3 travel and a loader", TravelWhileOneLoads);
+        Run("F7 travel lines per player", TravelLinesReachLateJoiner);
         Run("A7 same item", TwoTakeTheLastItem);
         Run("E2 two buyers", TwoBuyersAtOnce);
         Run("B1 resync while saving", ResyncWhileJoinSaveIsWritten);
@@ -275,6 +278,49 @@ static class NedgeTest
             Check(a.G.Loads == la, "C3: the travel save still waits for Dee's load (Ann loads " + (a.G.Loads - la) + ")");
             Check(a.S.TravelNotice.Contains("loading") && b.S.TravelNotice.Contains("loading"), "C3: Ann and Bo are told why they stay behind (Ann '" + a.S.TravelNotice + "', Bo '" + b.S.TravelNotice + "')");
             r.Frozen.Clear();
+        }
+        finally { r.Stop(); }
+    }
+
+    /// <summary>A fake game that can follow the host by an arrival point ("enter-Camp" moves it to Camp).</summary>
+    sealed class TravelGame : RecoverFakeGame, ITravelGame
+    {
+        public int Follows;
+        public TravelGame(string n) : base(n) { }
+        public string ArrivalSavePath { get { return null; } }
+        public string ArrivalPoint { get { return "enter-" + AreaId; } }
+        public bool FollowHost(string point, out string why)
+        {
+            why = "";
+            Follows++;
+            AreaId = point.Substring("enter-".Length); Digest["area"] = AreaId;
+            return true;
+        }
+    }
+
+    // F7 (design N-PLAYER): the host travels into a fight (no save possible). Ann and Bo are told to stay, then to
+    // follow. Dee joins after the follow point went out: she is elsewhere too and gets the same lines (before: the two
+    // lines went once, to those elsewhere at that moment, so Dee waited for the save with no word). Ann and Bo are not
+    // asked again.
+    static void TravelLinesReachLateJoiner()
+    {
+        var r = new Rig("f7", make: n => new TravelGame(n));
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo");
+            r.Until(() => a.S.Welcomed && b.S.Welcomed, 10); r.Step(25);
+            r.HG.CanSave = false;
+            r.HG.AreaId = "Camp"; r.HG.Digest["area"] = "Camp";
+            r.Step(r.H.TravelWaitSeconds + 4);
+            var ag = (TravelGame)a.G; var bg = (TravelGame)b.G;
+            Check(ag.Follows == 1 && bg.Follows == 1 && a.G.AreaId == "Camp" && b.G.AreaId == "Camp" && r.H.TravelFollowsAsked == 1,
+                "F7: Ann and Bo follow the host into Camp (follows " + ag.Follows + "/" + bg.Follows + ", asked " + r.H.TravelFollowsAsked + ")");
+            P d = r.Join("Dee");
+            var dg = (TravelGame)d.G;
+            r.Until(() => d.S.Welcomed, 10); r.Step(6);
+            Check(dg.Follows == 1 && d.G.AreaId == "Camp", "F7: Dee, who joined after the follow point went out, follows too (follows " + dg.Follows + ", area " + d.G.AreaId + ", host line '" + r.H.TravelNotice + "')");
+            Check(ag.Follows == 1 && bg.Follows == 1, "F7: Ann and Bo are not asked to follow a second time");
+            r.HG.CanSave = true;
         }
         finally { r.Stop(); }
     }
