@@ -1,0 +1,96 @@
+# Scenario: ch6-house-keys (risks-late/ch6.md item 12: three keys to the door to Nyrissa; the Knurly Witch gives a key,
+#   teleports away, and comes back for a fight; the Wriggling Man offers a deal). The web guide's chapter 6 is the game's
+#   chapter 7.
+#   How the game does it (blueprint dump, 2026-12-08, local research, not run): keys KWDoorKey, KnurlyWitchKey,
+#   WrigglingManKey (BlueprintItemKey), and MirrorShard. KnurlyWitch_HATEOT sets KnurlyWitchState 1 when it starts, gives
+#   KWDoorKey (Cue_0030), sets CellarVisited 2 and unlocks the door HouseAtTheEdgeOfTimeBasementDoor_KW_Door (Cue_0029),
+#   teleports her away; Cue_0071 gives KnurlyWitchKey and potions; cues 0069/0072 turn her hostile and start the fight.
+#   WrigglingMan_HATEOT_dialog sets WrigglingManState 1 and can start his fight. The witch's ambush is a script zone
+#   (KW_Cellar02, in the scene). The risk: keys, flags and the dialog's own fight start must come from the host only, so
+#   every copy holds the same keys (a key twice, or none, on one copy) and the same door and fight state.
+# fixture: ch7-house chapter 7
+# features: dlgdecide, dlgcross, repair, zonehost
+# Shortcut: dialog-open starts the two conversations out of their story place, in the House's main area, not in the
+#   Basement and the second floor where they belong; "give" stands in for a key looted from a body. A difference seen only
+#   after this shortcut must be checked against the conversations in their own place before it is called a co-op bug.
+# Needs: the save "Coop fixture ch7-house" in the HOST test copy's save folder (build-ch7-house); without it SKIPPED. Every
+#   copy joined (every "C" line runs on each joined copy). IT CHANGES THE STORY STATE: backup first, the "always" lines
+#   load it back. Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP. The same cue on every copy at each step; "expect-same flags" (KnurlyWitchState,
+#   WrigglingManState, CellarVisited, GotAllKeys, KeyToRooms, ShykaWillHelp) and "expect-same quests" (the Addendum_ objectives)
+#   after each conversation; the joined copies' answers are refused; every copy in step after the keys are given (no bot
+#   word lists keys; the belongings copy is compared by the state check, so a key held on one copy only, or twice, shows
+#   as "out of step").
+H backup-save housekeys
+wait 15
+H choice-print KnurlyWitch|WrigglingMan|CellarVisited|GotAllKeys|KeyToRooms|ShykaWillHelp|Addendum
+C choice-print KnurlyWitch|WrigglingMan|CellarVisited|GotAllKeys|KeyToRooms|ShykaWillHelp|Addendum
+expect-same flags
+expect-same quests
+# The Knurly Witch: the host takes the first answer each time; the joined copies try another one first.
+H dialog-open KnurlyWitch_HATEOT housekeys
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-mark
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 8
+H unpause
+wait 4
+H choice-print KnurlyWitch|WrigglingMan|CellarVisited|GotAllKeys|KeyToRooms|ShykaWillHelp|Addendum
+C choice-print KnurlyWitch|WrigglingMan|CellarVisited|GotAllKeys|KeyToRooms|ShykaWillHelp|Addendum
+expect-same flags
+expect-same quests
+expect-instep 90
+# The Wriggling Man.
+H dialog-open WrigglingMan_HATEOT_dialog housekeys
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 8
+H choice-print KnurlyWitch|WrigglingMan|CellarVisited|GotAllKeys|KeyToRooms|ShykaWillHelp|Addendum
+C choice-print KnurlyWitch|WrigglingMan|CellarVisited|GotAllKeys|KeyToRooms|ShykaWillHelp|Addendum
+expect-same flags
+expect-same quests
+# The three keys and the shard in the host's party: every copy gets them once (belongings copy), nothing twice.
+H give KWDoorKey
+H give KnurlyWitchKey
+H give WrigglingManKey
+H give MirrorShard
+wait 15
+expect-instep 90
+H choice-print KnurlyWitch|WrigglingMan|CellarVisited|GotAllKeys|KeyToRooms|ShykaWillHelp|Addendum
+C choice-print KnurlyWitch|WrigglingMan|CellarVisited|GotAllKeys|KeyToRooms|ShykaWillHelp|Addendum
+expect-same flags
+H decisions dlgcheck
+C decisions dlgcheck
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cleanup
+always H backup-load housekeys
+always wait 45

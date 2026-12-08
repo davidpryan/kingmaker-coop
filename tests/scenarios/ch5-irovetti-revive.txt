@@ -1,0 +1,78 @@
+# Scenario: ch5-irovetti-revive - chapter 5 risk list item 30 and gap-ch5-7 A1/A3 (risks-late): Irovetti's first "defeat" is
+#   not his death. The story brings him to the edge, Engelidis appears and heals him, the fight restarts, and only the
+#   second defeat ends it (flag IrovettiRevivedOnce, read by the area IrovettiPalace). Every copy must treat the first defeat
+#   as a hit-point change, not a death: no body, no loot, no experience, the same hit points as the host; Engelidis
+#   arrives under the host's id; the flag agrees; the boss loot (Briar, keys) appears once, after the real kill.
+#   Played with the bot's own steps, as irovetti-forms does: the unit is spawned by its blueprint name (Irovetti, Engelidis,
+#   the names irovetti-forms uses), brought to 1 hit point by the game's own damage rule (mid-hp), the flag set as the
+#   story sets it, then healed to full by the game's own heal rule (mid-heal full, RuleHealDamage: what Engelidis's Heal
+#   ends in) before Engelidis is spawned. NOT tested: the story script itself and Engelidis casting; those need the real
+#   palace (fixture ch5-pitax, then the palace).
+# fixture: irovetti-synth chapter 6
+# features: healthtrig, summonids, npccheck, killhost, scriptunits
+# Needs: the fixture "Coop fixture irovetti-synth" (build it with `scenarios: build-irovetti`); without it SKIPPED. Every copy's
+#   bot running (tables of 2 to 4 copies: C* is every joined copy), party out of combat. "fixture-set flag" changes the story:
+#   the scenario takes a backup save first and the "always" lines load the fixture again. A blueprint name the game does not
+#   know makes the spawn answer "skip: ..." and the part is SKIPPED.
+#   WRITTEN, NOT RUN in the game (2026-12-08).
+# Passing: every step PASS or SKIP. At 1 hit point Irovetti is living on every copy (mid-state n and fp the same: hit points,
+#   side, position), no body and no loot window ("loot-body" skips: nothing to loot); "flags IrovettiRevivedOnce=1" on every
+#   copy; after the heal the same full hit points everywhere (mid-state fp); after Engelidis comes, "ids-expect-same 2" and the same mid-state; after both kills crowd-count living 0 on every
+#   copy, the bodies' loot (lootwin-bags) is the host's on every joined copy, and every copy is in step.
+H backup-save beforerevive
+wait 15
+H pick mine 0
+H protect all
+H unpause
+wait 2
+H spawn Irovetti near {mine} dist 14 enemy hp 30
+wait 3
+H unpause
+retry 20 C* spawn-check
+retry 20 H spawn-check
+C* ids-expect-same 1
+H mid-hp 29
+wait 3
+H mid-state all
+C* mid-state all
+expect-same n
+expect-same fp
+C* loot-body {mine}
+H fixture-set flag IrovettiRevivedOnce 1
+wait 5
+H flags-print IrovettiRevived
+C* flags-print IrovettiRevived
+expect-same flags
+H mid-heal full
+wait 4
+H mid-state all
+C* mid-state all
+expect-same n
+expect-same fp
+expect-instep 30
+H spawn Engelidis near {mine} dist 14 enemy hp 30
+wait 3
+H unpause
+retry 20 C* spawn-check
+retry 20 H spawn-check
+C* ids-expect-same 2
+wait 3
+H mid-state all
+C* mid-state all
+expect-same n
+expect-same fp
+expect-instep 30
+H kill-enemy {mine} if-any
+wait 4
+H kill-enemy {mine} if-any
+wait 4
+H crowd-count
+C* crowd-count
+expect-same living
+expect-instep 30
+C* lootwin-bags
+expect-instep 30
+always H cleanup fight
+always H cleanup
+always H fixture-load irovetti-synth
+always wait 45

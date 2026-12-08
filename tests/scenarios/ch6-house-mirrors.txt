@@ -1,0 +1,125 @@
+# Scenario: ch6-house-mirrors (risks-late/ch6.md item 11: "What the Mirrors Memorize", three mirrors used in order across
+#   floors and world states, a wrong one restarts the sequence; item 13: the third mirror's shard). The web guide's
+#   chapter 6 is the game's chapter 7.
+#   How the game does it (blueprint dump, 2026-12-08, local research, not run): the story flag MirrorOrder (0, 1, 2) and
+#   the quest WhatTheMirrorsMemorize (objective 01_FindThreeMirrors). FirstMirror_HATEOT_dialog runs when MirrorOrder is 0
+#   and sets 1; SecondMirror_HATEOT_dialog needs 1 and sets 2; ThirdMirror_HATEOT_dialog needs 2 and plays the cutscene
+#   3rdMirror (the shard is then in container Mirror03_broken in the Basement, unless WrigglingManState is 2). A mirror
+#   used in the wrong order runs the dialog's ReplaceActions: MirrorOrder back to 0. NullMirror_HATEOT_dialog sets 0 when
+#   it starts. Each mirror click runs on whichever copy's player clicked it: the risk is a joined copy's own reset or step
+#   (its own click, its own ReplaceActions) racing the host's, leaving the copies on different steps of the chain.
+# fixture: ch7-house chapter 7
+# features: dlgdecide, dlgcross, repair, clickhost
+# Shortcut: dialog-open starts each mirror's conversation out of its story place (no walk to the mirror, which may stand on
+#   another floor or only in the other world state). A difference seen only after this shortcut must be checked against
+#   the mirrors used in the game before it is called a co-op bug.
+# Needs: the save "Coop fixture ch7-house" in the HOST test copy's save folder (build-ch7-house); without it SKIPPED. Every
+#   copy joined (every "C" line runs on each joined copy). IT CHANGES THE STORY STATE: backup first, the "always" lines
+#   load it back. Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP. After each mirror: the same cue on every copy while it is open, then "expect-same flags"
+#   (MirrorOrder and the Addendum_Mirror objectives) on every copy. Expected on the host: 1 after the first mirror; 0 after
+#   the third used too early; 1, 2 after first and second; the third's cutscene then plays on every copy (cutscene-last).
+#   A joined copy's answer is refused (dlgcross) and changes nothing.
+H backup-save housemirrors
+wait 15
+H fixture-set objective 01_FindThreeMirrors give
+wait 6
+H choice-print MirrorOrder|Mirror|WrigglingManState
+C choice-print MirrorOrder|Mirror|WrigglingManState
+expect-same flags
+expect-same quests
+# Mirror 1 (right order).
+H dialog-open FirstMirror_HATEOT_dialog housemirrors
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-mark
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 6
+H get-flag MirrorOrder
+C get-flag MirrorOrder
+H choice-print MirrorOrder|Mirror|WrigglingManState
+C choice-print MirrorOrder|Mirror|WrigglingManState
+expect-same flags
+expect-same quests
+# Mirror 3 too early: the order goes back to 0 on every copy.
+H dialog-open ThirdMirror_HATEOT_dialog housemirrors
+wait 4
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 6
+H get-flag MirrorOrder
+C get-flag MirrorOrder
+H choice-print MirrorOrder|Mirror|WrigglingManState
+C choice-print MirrorOrder|Mirror|WrigglingManState
+expect-same flags
+# The whole chain: first, second, third.
+H dialog-open FirstMirror_HATEOT_dialog housemirrors
+wait 4
+H answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 6
+H dialog-open SecondMirror_HATEOT_dialog housemirrors
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 6
+H get-flag MirrorOrder
+C get-flag MirrorOrder
+H choice-print MirrorOrder|Mirror|WrigglingManState
+C choice-print MirrorOrder|Mirror|WrigglingManState
+expect-same flags
+expect-same quests
+H dialog-open ThirdMirror_HATEOT_dialog housemirrors
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H end-dialog
+retry 60 H cutscene-state none
+retry 60 C cutscene-state none
+H cutscene-last
+C cutscene-last
+wait 6
+expect-instep 90
+H choice-print MirrorOrder|Mirror|WrigglingManState
+C choice-print MirrorOrder|Mirror|WrigglingManState
+expect-same flags
+expect-same quests
+# The null mirror resets the order when it starts.
+H dialog-open NullMirror_HATEOT_dialog housemirrors
+wait 4
+H end-dialog
+wait 6
+H choice-print MirrorOrder|Mirror|WrigglingManState
+C choice-print MirrorOrder|Mirror|WrigglingManState
+expect-same flags
+expect-instep 60
+H decisions dlgcheck
+C decisions dlgcheck
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cutscene-stop all
+always H backup-load housemirrors
+always wait 45

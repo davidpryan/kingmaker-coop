@@ -96,7 +96,7 @@ namespace KingmakerCoop
             if (!MercOn || ApplyingRemote || !Mirroring) return null;
             if (Session.Mode == SessionMode.Host)
             {
-                int who = Mercask.Chooser(_mercLastChooser, Session.HostId, MercPresent);
+                int who = Mercask.Chooser(_mercLastChooser, DlgspeakerOn && _dlgspeaker.Open ? _dlgspeaker.Speaker : -1, Session.HostId, MercPresent);   // D6: the conversation's speaker
                 if (who == Session.HostId) return null;
                 bool free = MercFree(successCallback);
                 _mercBook.Book(who, Time.realtimeSinceStartup, free, successCallback, xp, importable);

@@ -11,7 +11,7 @@ static class CalendarTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[calendar] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Table(); Jump(); Verdicts(); Quests(); Chapter(); Files(); }
+        try { Table(); Jump(); RiverWar(); Verdicts(); Quests(); Chapter(); Files(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CALENDAR PASSED" : "CALENDAR: " + failed + " FAILED");
         return failed;
@@ -30,6 +30,14 @@ static class CalendarTest {
         Check(rv != null && rv.Over.Day == 1249 && rv.Rungs.Length == 3 && Calendar.Passed(rv, 1084) == 0 && Calendar.Passed(rv, 1085) == 1 && Calendar.Passed(rv, 1189) == 2 && Calendar.IsOver(rv, 1249) && !Calendar.IsOver(rv, 1248), "War of the River Kings: war begins 1085, warning 1189, game over 1249 (the wiki's default-timeline days; the real limit moves with the Rushlight result)");
         Check(Calendar.Find("war of") == rv && Calendar.Find("river") == rv, "the war ladder is found by a part of its title");
         Check(Calendar.Word(1249).EndsWith(",rivers") && !Calendar.Word(1248).EndsWith("rivers") && Calendar.Compare(1248, 1249) == Calendar.Verdict.JoinedAhead && Calendar.Compare(1249, 1248) == Calendar.Verdict.JoinedBehind, "the war's game over shows in the word and in the verdict on the day it is reached");
+        var vh = Calendar.Find("varnhold");
+        Check(vh != null && vh.Rungs.Length == 6 && vh.Over.Day == 690 && vh.Rungs.Select(r => r.Day).SequenceEqual(new[] { 630, 660, 669, 676, 683, 690 }), "Varnhold: the five Magical Energy warnings and Call of Abaddon from the game's Kingdom Event Timeline (630, 660, 669, 676, 683, 690)");
+        Check(Calendar.Compare(661, 669) == Calendar.Verdict.JoinedAhead && Calendar.Compare(669, 661) == Calendar.Verdict.JoinedBehind && Calendar.Compare(661, 668) == Calendar.Verdict.Same,
+            "a joined copy past the three-weeks warning (669) while the host is on 661 is ahead (with only the first and last warning it compared Same)");
+        var wl = Calendar.Find("warlord");
+        Check(wl != null && wl.Over.Day == 940 && wl.Rungs.Select(r => r.Day).SequenceEqual(new[] { 880, 910, 919, 926, 933, 940 }), "Twice-Born Warlord: the five Barbarians warnings and the game over from the Kingdom Event Timeline (880, 910, 919, 926, 933, 940)");
+        Check(Calendar.Compare(905, 910) == Calendar.Verdict.JoinedAhead && Calendar.Compare(912, 918) == Calendar.Verdict.Same,
+            "a joined copy past the one-month warning (910) while the host is on 905 is ahead (with only 880 and 933 it compared Same)");
         Calendar.Ladder lj; int dj;
         Check(Calendar.ParseJump(new[] { "calendar-jump", "rivers", "over", "before", "2" }, out lj, out dj) == null && dj == 1247, "calendar-jump rivers over before 2: day 1247");
     }
@@ -44,6 +52,33 @@ static class CalendarTest {
         Check(Calendar.ParseJump(new[] { "calendar-jump" }, out l, out day).StartsWith("fail:") && Calendar.ParseJump(new[] { "calendar-jump", "x" }, out l, out day).StartsWith("fail:")
             && Calendar.ParseJump(new[] { "calendar-jump", "troll", "before" }, out l, out day).StartsWith("fail:") && Calendar.ParseJump(new[] { "calendar-jump", "troll", "before", "999" }, out l, out day).StartsWith("fail:"), "no ladder, an unknown one, a missing or too big 'before' are refused");
         Check(Calendar.JumpDay(Calendar.Find("troll"), 0, 500) == 1, "never below day 1");
+    }
+
+    // Chapter 5: the war's end moves with the Rushlight result (ktc51-Linzi_WarStart cues 0032/0033/0036, blueprint dump).
+    static void RiverWar() {
+        Check(Calendar.RiverWarDays(3) == 240 && Calendar.RiverWarDays(2) == 210 && Calendar.RiverWarDays(1) == 150 && Calendar.RiverWarDays(4) == 150 && Calendar.RiverWarDays(0) == 150,
+            "Rushlight result 3: 240 days, 2: 210, any other (the cue with no condition): 150");
+        Check(Calendar.RiverWarCore(3) == 2 && Calendar.RiverWarCore(2) == 4 && Calendar.RiverWarCore(4) == 8, "PitaxWarCoreValue 2, 4 or 8 by the same result");
+        var w = Calendar.RiverWar(1000, 3);
+        Check(w.Key == "rivers" && w.Rungs.Length == 6 && w.Over.Day == 1240 && w.Rungs[0].Day == 1180 && w.Rungs[1].Day == 1210 && w.Rungs[4].Day == 1233,
+            "a war begun on day 1000 after result 3: warnings 1180 (2 months), 1210 (1 month) ... 1233 (1 week), the end on 1240");
+        Check(w.Rungs.Select(r => r.Day).SequenceEqual(w.Rungs.Select(r => r.Day).OrderBy(d => d)) && w.Rungs.Count(r => r.GameOver) == 1 && w.Over == w.Rungs[5],
+            "the rungs rise and only the last is the game over");
+        Check(Calendar.RiverWar(1000, 1).Over.Day == 1150 && Calendar.RiverWar(1000, 1).Rungs[0].Day == 1090 && Calendar.RiverWar(1000, 2).Over.Day == 1210,
+            "result 1 ends on 1150 (first warning 1090); result 2 on 1210");
+        Calendar.Ladder l; int day;
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "rivers", "from", "1000", "result", "2", "over", "before", "2" }, out l, out day) == null && day == 1208 && l.Over.Day == 1210,
+            "calendar-jump rivers from 1000 result 2 over before 2: day 1208");
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "rivers", "0", "from", "1000", "result", "4" }, out l, out day) == null && day == 1089,
+            "rung 0 (the 2-months warning) of a result-4 war from day 1000: one day before day 1090");
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "rivers", "5", "from", "1000", "result", "3" }, out l, out day) == null && day == 1239,
+            "rung 5 exists on the relative ladder (6 rungs), not on the wiki's (3 rungs)");
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "rivers", "5" }, out l, out day).StartsWith("fail:"), "rung 5 is not on the wiki's 3-rung ladder");
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "rivers", "from", "1000" }, out l, out day).StartsWith("fail:") && Calendar.ParseJump(new[] { "calendar-jump", "rivers", "result", "2" }, out l, out day).StartsWith("fail:"),
+            "'from' without 'result' (or the other way round) is refused");
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "troll", "from", "1000", "result", "2" }, out l, out day).StartsWith("fail:") && Calendar.ParseJump(new[] { "calendar-jump", "rivers", "from", "x", "result", "2" }, out l, out day).StartsWith("fail:"),
+            "'from'/'result' on another ladder, or not a number, are refused");
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "rivers", "over" }, out l, out day) == null && day == 1248, "without 'from' the wiki's ladder still answers (1249 - 1)");
     }
 
     static void Verdicts() {

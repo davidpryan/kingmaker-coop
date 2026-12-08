@@ -1,0 +1,65 @@
+# Scenario: shrewish-gulch (risk walkthrough-middle Addendum 15, "Shrewish Gulch companion-death check", was uncovered) - a
+#   book event in which ONE failed skill check kills the character who took it. Found in the game data dump (2026-12-08,
+#   not run): the world-map location Location_GMBE_ExplorersGrave, shown as "Shrewish Gulch" (region Glenebon), opens the
+#   book event ExplorersGraveDeathwormNest. Its pages BookPage_0112, _0114 and _0116 are the Fail side of Athletics or
+#   Lore (Nature), Mobility and Stealth checks (Check_0069/0072/0086, Check_0068/0078/0087, Check_0067/0079/0088; DC 30,
+#   34 or 38, which tier applies is not read). Their cues (Cue_0124, Cue_0136, Cue_0140) run on show "kill if not
+#   Jaethal": a Kill of the DialogActingUnit (RemoveExp) or, for Jaethal, 100d6+500 damage. So the address is the
+#   source's "Shrewish Gulch", not a mix-up with Shallow Gulch. A sibling with the same shape is GMBE_BarbariansSearch
+#   (location "Pike Stretch", Glenebon; Cue_0040 kills the acting unit on stop).
+#   Co-op risk: the check's result is the host's (dlgdecide) and the acting character comes from the host's answer, but
+#   the Kill is a dialog GameAction that every copy runs itself when it shows the cue (killhost hooks only the spell
+#   ContextActionKillTarget). The copies must therefore agree on the cue AND the acting unit, or a different companion
+#   dies on one copy (repaired later, or a story-key difference). This compares both, then the fate of every companion.
+# fixture: ch3-varnhold chapter 3
+# features: dlgdecide, dlgcross, dlgactor, killhost, repair
+# Needs: the fixture "ch3-varnhold" (build-ch3-varnhold), every joined copy of the table (2 to 4; C1 chooses the
+#   character, the others watch), a party of three or more (the main character is never sent: its death ends the game).
+#   "book-start book ExplorersGraveDeathwormNest" opens the event out of its place; a "skip:" there (its conditions
+#   refuse) skips the rest. The check may pass: then nobody dies and the compares still count. IT CHANGES THE STORY
+#   STATE FOR GOOD: test copies only; the "always" lines go back with `H book-undo`. Not part of "all". Written
+#   2026-12-08, never run in the game.
+# Passing: every step PASS or SKIP; same cue and acting member on every copy after each page; the same "fate" for every
+#   companion unit and the same party at the end; "C* dlgactor" ok.
+H pick mine Valerie|Harrim|Amiri|Tristian|any owned H not-main
+H assign {mine} C1
+wait 2
+H npc-fate _Companion
+C* npc-fate _Companion
+expect-same fate
+H backup-save beforegulch
+wait 15
+H book-start book ExplorersGraveDeathwormNest beforegulch
+wait 5
+H book-state
+C* book-state
+expect-same type
+expect-same cue
+retry 60 H book-to-choose
+wait 3
+C1 book-answer choose {mine}
+wait 5
+H book-state
+C* book-state
+expect-same acting
+expect-same cue
+retry 120 H book-through {mine}
+wait 8
+expect-instep 90
+H book-state
+C* book-state
+expect-same type
+expect-same chapter
+expect-same day
+H npc-fate _Companion
+C* npc-fate _Companion
+expect-same fate
+H party-print
+C* party-print
+expect-same party 3
+H dlgactor
+C* dlgactor
+always H book-undo
+always wait 40
+always expect-instep 90
+always H assign {mine} {mine.owner}
