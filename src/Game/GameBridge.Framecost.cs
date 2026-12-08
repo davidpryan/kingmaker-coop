@@ -125,6 +125,9 @@ namespace KingmakerCoop
             {
                 string ticks = TickSample.Line(4);   // design stage 4: the costliest notice ticks of the window
                 Log("Co-op: " + Framecost.WindowLine(now - _fcWindowStart) + (ticks != "" ? "; " + ticks : "") + (ended ? " (session ended)" : ""));
+                string snaps = "";
+                try { snaps = session != null ? session.SnapshotWindowLine() : ""; } catch (Exception) { }
+                if (snaps != "") Log("Co-op: " + snaps);   // audit P6: per player, keyframes vs deltas, which fields change
                 TickSample.Reset();
                 _fcWindowStart = now;
             }
