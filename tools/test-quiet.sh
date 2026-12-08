@@ -63,5 +63,8 @@ fail=$(grep -c '^FAIL' "$log")
 grep -nE '^FAIL|error CS|^Unhandled|^info \[suites\]' "$log" | head -n 60
 echo "test-quiet: $ok ok, $fail failed, exit $code, $(( $(date +%s) - start )) s${COOP_TEST_ONLY:+ (only $COOP_TEST_ONLY: run the whole suite before a commit)}"
 # The generated maps (docs/generated/) are not committed; make them fresh so the next lookup is right.
-if command -v python3 >/dev/null 2>&1; then python3 tools/gen-docs.py >/dev/null || true; fi
+# COOP_PYTHON names the interpreter (on Windows python3 is a Store stub that fails); else the first of python3, python that runs.
+py="${COOP_PYTHON:-}"
+if [ -z "$py" ]; then for c in python3 python; do if "$c" -c '' >/dev/null 2>&1; then py="$c"; break; fi; done; fi
+if [ -n "$py" ]; then "$py" tools/gen-docs.py >/dev/null || true; fi
 exit $code

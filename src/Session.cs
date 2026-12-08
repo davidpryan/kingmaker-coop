@@ -1552,6 +1552,7 @@ namespace KingmakerCoop
                 _sendSentAt[id] = now;
                 if (_savePartsSending != null) _savePartsHave[id] = _savePartsSending;   // #25: what this player has now
                 double took = now - _sendStartedAt;
+                if (_sendBytes >= Savepack.MinRateBytes && took >= 0.05) _linkKBps[id] = _sendBytes / 1024.0 / took;   // savepack: the link's speed for the next decision
                 _game.Log("Co-op: save sent to player " + id + ": " + Kb(_sendBytes) + " KB in " + Secs(took) + " s (" + TransferRate(_sendBytes, took) + ")");
             }
         }
@@ -1577,7 +1578,7 @@ namespace KingmakerCoop
         bool SaveLeftForAll(ISendLanes lanes)
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if ((_saveFor == null || _saveFor.Contains(kv.Value.Id)) && !SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;   // n-edge C8: only the save's recipients
+                if (IsSaveRecipient(kv.Value.Id) && !SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;   // n-edge C8: only the save's recipients
             return true;
         }
 
@@ -1706,6 +1707,7 @@ namespace KingmakerCoop
             StoreDrop();   // design stage 5: a save still being stored is let go before the kept copy is removed
             _partsSentTo.Clear(); _partsBaseOf.Clear(); _partsSentHist.Clear(); _partsResend.Clear(); _partsLastPath = null; _partsHaveSent = false;
             PartsSends = PartsFallbacks = PartsMisses = PartsRebuilt = PartsRebuildMisses = 0; PartsBytesSent = PartsBytesSaved = 0;
+            PackSends = PacksUnpacked = 0; LastReceivedPacked = false; _packCan.Clear(); _packRefused.Clear(); _linkKBps.Clear(); _packSecondsPerMB = 0;   // savepack
             LastPartsNote = ""; LastReceivedAsParts = false;
             DeletePartsBase();
         }
@@ -1765,6 +1767,7 @@ namespace KingmakerCoop
             public PartsKnown Basis; public string Why;            // Choose: the earlier save all recipients keep, or why none
             public byte[] Bytes; public Exception ReadError;       // Compute: the file as read, or why it could not be
             public PartsKnown Known; public byte[] Payload; public SaveDelta.PartsStats Stats;
+            public ISaveCodec Pack; public Savepack.PackStats PackStats; public bool Packed; public string PackWhy;   // savepack
             public bool Applied;
         }
 
@@ -1812,7 +1815,26 @@ namespace KingmakerCoop
                 if (j.Payload == null) j.Why = "the parts could not be built";
                 else if (!SaveDelta.Worth(j.Payload.Length, size)) { j.Why = "the changed parts are " + Kb(j.Payload.Length) + " KB of " + Kb(size) + " KB"; j.Payload = null; }
             }
+            if (j.Pack != null) PackCompute(j);
             return j;
+        }
+
+        /// <summary>Host, any thread (savepack): the packed payload, against the base the parts used (or none), when it is
+        /// smaller than what would go otherwise and worth sending.</summary>
+        static void PackCompute(PartsJob j)
+        {
+            try
+            {
+                bool useBase = j.Payload != null && j.Basis != null;   // parts were worth it: pack against the same kept save
+                Savepack.PackStats ps;
+                byte[] packed = Savepack.Build(j.Bytes, j.Known.Sha, useBase ? j.Basis.Sha : null, useBase ? j.Basis.Dir : null, j.Pack, out ps);
+                j.PackStats = ps;
+                long otherwise = j.Payload != null ? j.Payload.Length : j.Size;
+                if (packed == null) { j.PackWhy = "the save could not be packed"; return; }
+                if (!SaveDelta.Worth(packed.Length, otherwise)) { j.PackWhy = "packed it is " + Kb(packed.Length) + " KB of " + Kb(otherwise) + " KB"; return; }
+                j.Payload = packed; j.Packed = true;
+            }
+            catch (Exception ex) { j.PackWhy = "packing failed (" + ex.GetType().Name + ")"; }
         }
 
         /// <summary>Host, main thread: what Compute made of the save becomes the stream to send, the counters and the log line.</summary>
@@ -1832,6 +1854,8 @@ namespace KingmakerCoop
             foreach (int id in to) { _partsSentTo[id] = j.Known; PartsSentNote(id, j.Known); }
             if (j.Payload == null) return PartsWhole(new MemoryStream(j.Bytes, false), j.Size, to, j.Why, out line);
             long size = j.Size; byte[] payload = j.Payload; SaveDelta.PartsStats st = j.Stats;
+            if (j.Packed) return PackApply(j, to, out sendSize, out line);
+            if (j.PackWhy != null) _game.Log("Co-op: save pack: not packed (" + j.PackWhy + ")");
             PartsSends++;
             PartsBytesSent += (long)payload.Length * to.Count;
             PartsBytesSaved += (size - payload.Length) * to.Count;
@@ -1839,6 +1863,63 @@ namespace KingmakerCoop
             LastPartsNote = "parts: " + Kb(payload.Length) + " KB of " + Kb(size) + " KB, " + st.Copies + " entries (" + Kb(st.CopiedBytes) + " KB) from the kept copy";
             line = "Co-op: save parts: sending only the changed parts: " + Kb(payload.Length) + " KB instead of " + Kb(size) + " KB; " + st.Copies + " unchanged entries (" + Kb(st.CopiedBytes) + " KB) come from the copy each player keeps";
             return new MemoryStream(payload, false);
+        }
+
+        /// <summary>Host (savepack): the packed payload goes; it counts as parts when it copies from a kept save, else as whole.</summary>
+        Stream PackApply(PartsJob j, List<int> to, out long sendSize, out string line)
+        {
+            byte[] payload = j.Payload; long size = j.Size;
+            bool asParts = j.PackStats.Copies > 0;
+            if (size > 0 && j.PackStats.Ms > 0) _packSecondsPerMB = j.PackStats.Ms / 1000.0 / (size / 1048576.0);
+            if (asParts) PartsSends++; else PartsFallbacks++;
+            PackSends++;
+            PartsBytesSent += (long)payload.Length * to.Count;
+            PartsBytesSaved += (size - payload.Length) * to.Count;
+            sendSize = payload.Length;
+            string what = Savepack.Text(j.PackStats);
+            LastPartsNote = (asParts ? "parts: packed, " : "whole: packed (" + (j.Why ?? "") + "), ") + what;
+            line = "Co-op: save pack: sending " + Kb(payload.Length) + " KB instead of " + Kb(size) + " KB (" + what + ")" + (asParts ? "" : "; no earlier save used: " + (j.Why ?? "parts not worth it"));
+            return new MemoryStream(payload, false);
+        }
+
+        // ---------------------------------------------------------------- savepack: who can unpack (host)
+        /// <summary>Host: players whose Hello said they can unpack, and those whose unpacking failed this session.</summary>
+        readonly HashSet<int> _packCan = new HashSet<int>(), _packRefused = new HashSet<int>();
+        /// <summary>Host: each player's link speed on the last save sent (KB/s), and this copy's last packing time per MB.</summary>
+        readonly Dictionary<int, double> _linkKBps = new Dictionary<int, double>();
+        double _packSecondsPerMB;
+        /// <summary>Tests: pack whatever the link's speed.</summary>
+        public bool PackAlways;
+        /// <summary>Host: saves sent packed (whole or parts).</summary>
+        public int PackSends { get; private set; }
+        public const string PackFactKey = "pack";
+
+        /// <summary>Joined copy: ";pack=&lt;codec&gt;" for the Hello when this copy can unpack (switch on, codec found), else "".</summary>
+        string PackFact()
+        {
+            ISaveCodec c = Savepack.Codec;
+            return c != null && FeatureSwitches.On(FeatureSwitches.SavePack) && FeatureSwitches.On(FeatureSwitches.SaveParts) ? ";" + PackFactKey + "=" + c.Name : "";
+        }
+
+        void PackNoteHello(int id, Message hello)
+        {
+            _packRefused.Remove(id);
+            string v;
+            ISaveCodec c = Savepack.Codec;
+            if (c != null && JoinCheck.Decode(hello.JoinFacts).TryGetValue(PackFactKey, out v) && v == c.Name) _packCan.Add(id); else _packCan.Remove(id);
+        }
+
+        /// <summary>Host, main thread: pack this save when the switch is on here and every recipient can unpack.</summary>
+        void PackChoose(PartsJob j)
+        {
+            if (Savepack.Codec == null || !FeatureSwitches.On(FeatureSwitches.SavePack)) return;
+            List<int> cannots = j.To.Where(id => !_packCan.Contains(id) || _packRefused.Contains(id)).ToList();
+            if (cannots.Count > 0) { int cannot = cannots[0]; _game.Log("Co-op: save pack: not packed (player " + cannot + (_packRefused.Contains(cannot) ? " could not unpack an earlier one" : "'s copy did not say it can unpack") + ")"); return; }
+            double slowest = j.To.Select(id => { double r; return _linkKBps.TryGetValue(id, out r) ? r : 0; }).DefaultIfEmpty(0).Min();
+            if (j.To.Any(id => !_linkKBps.ContainsKey(id))) slowest = 0;   // one not measured yet: pack (the first save after a join)
+            string why;
+            if (!PackAlways && !Savepack.Pays(j.Size, slowest, _packSecondsPerMB, out why)) { _game.Log("Co-op: save pack: not packed, it does not pay (" + why + ")"); return; }
+            j.Pack = Savepack.Codec;
         }
 
         Stream PartsWhole(Stream send, long size, List<int> to, string why, out string line)
@@ -1892,6 +1973,7 @@ namespace KingmakerCoop
             if (why.Length > 200) why = why.Substring(0, 200);
             PartsMisses++;
             _partsBaseOf.Remove(player.Id);
+            if (v != null && v.ContainsKey("packed")) { _packRefused.Add(player.Id); _game.Log("Co-op: save pack: player " + player.Id + " could not unpack; saves go to them unpacked for the rest of the session"); }
             _game.Log("Co-op: save parts: player " + player.Id + " could not rebuild the save from its parts (" + why + "); it gets the whole save");
             _partsResend.Add(player.Id);
             PartsResendTick();
@@ -1913,11 +1995,13 @@ namespace KingmakerCoop
         byte[] RebuildFromParts(string partsFile, out string why, out byte[] fullSha)
         {
             fullSha = null;
-            byte[] baseSha;
-            string basePath = PartsBaseFor(partsFile, out baseSha);   // U2: one of the saves kept here
-            if (basePath == null || !File.Exists(basePath)) { why = "no copy of the last save is kept here"; return null; }
-            byte[] payload, kept;
-            try { payload = File.ReadAllBytes(partsFile); kept = File.ReadAllBytes(basePath); }
+            byte[] baseSha = null;
+            bool noBase = Savepack.NeedsNoBase(Savepack.HeadOfFile(partsFile));   // savepack: the first save after a join needs no kept copy
+            string basePath = noBase ? null : PartsBaseFor(partsFile, out baseSha);   // U2: one of the saves kept here
+            if (noBase) baseSha = null;
+            if (!noBase && (basePath == null || !File.Exists(basePath))) { why = "no copy of the last save is kept here"; return null; }
+            byte[] payload, kept = null;
+            try { payload = File.ReadAllBytes(partsFile); if (!noBase) kept = File.ReadAllBytes(basePath); }
             catch (Exception ex) { why = "could not read the parts or the kept copy (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"; return null; }
             return SaveDelta.Rebuild(payload, kept, baseSha, Protocol.MaxSaveBytes, out why, out fullSha);   // the kept copy's hash is the one remembered when it was stored
         }
@@ -1925,6 +2009,7 @@ namespace KingmakerCoop
         /// <summary>Joined copy: the parts could not be used. Nothing is stored or loaded; the host is asked for the whole save.</summary>
         void PartsMissed(string partsFile, string why)
         {
+            bool packed = Savepack.IsPacked(Savepack.HeadOfFile(partsFile));
             try { if (File.Exists(partsFile)) File.Delete(partsFile); } catch (Exception) { }
             DeletePartsBase();
             _partsHaveSent = false;
@@ -1932,7 +2017,9 @@ namespace KingmakerCoop
             SaveNotice = "The host's save came as changed parts that could not be used here; the whole save is on its way.";
             _game.Log("Co-op: save parts: the host's save came as changed parts but could not be rebuilt here (" + why + "); asking the host for the whole save");
             DecideStore.CancelLoad();   // #433: this save is not loaded; the whole one comes with its own epoch
-            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = PartsMissTopic, Values = new Dictionary<string, string> { { "why", why } } }));
+            var mv = new Dictionary<string, string> { { "why", why } };
+            if (packed) mv["packed"] = "1";   // savepack: the host stops packing for this copy
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = PartsMissTopic, Values = mv }));
         }
 
         /// <summary>Joined copy: keep a copy of the save just stored and tell the host its hash (switch on), or drop it.</summary>
@@ -1980,9 +2067,9 @@ namespace KingmakerCoop
             var ci = System.Globalization.CultureInfo.InvariantCulture;
             if (Mode == SessionMode.Host)
                 return "host: " + PartsSends.ToString(ci) + " sent as parts, " + PartsFallbacks.ToString(ci) + " whole (fallbacks), " + PartsMisses.ToString(ci) + " rebuild misses; "
-                    + Kb(PartsBytesSent) + " KB sent, " + Kb(PartsBytesSaved) + " KB saved" + (LastPartsNote != "" ? "; last " + LastPartsNote : "");
-            return "joined: " + PartsRebuilt.ToString(ci) + " rebuilt from parts, " + PartsRebuildMisses.ToString(ci) + " misses; last save " + (LastReceivedAsParts ? "came as parts" : "came whole")
-                + "; kept copy " + (HasPartsBase ? "yes" : "no");
+                    + PackSends.ToString(ci) + " packed; " + Kb(PartsBytesSent) + " KB sent, " + Kb(PartsBytesSaved) + " KB saved" + (LastPartsNote != "" ? "; last " + LastPartsNote : "");
+            return "joined: " + PartsRebuilt.ToString(ci) + " rebuilt from parts, " + PacksUnpacked.ToString(ci) + " unpacked, " + PartsRebuildMisses.ToString(ci) + " misses; last save " + (LastReceivedAsParts ? "came as parts" : "came whole")
+                + (LastReceivedPacked ? " (packed)" : "") + "; kept copy " + (HasPartsBase ? "yes" : "no");
         }
 
         // ---------------------------------------------------------------- the save is streamed, not buffered (#154)
@@ -2051,7 +2138,7 @@ namespace KingmakerCoop
         bool AnySaveRecipient()
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if (_saveFor == null || _saveFor.Contains(kv.Value.Id)) return true;
+                if (IsSaveRecipient(kv.Value.Id)) return true;
             return false;
         }
 
@@ -2275,7 +2362,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0, JoinFacts = JoinCheck.Encode(LocalOs, BothSwitchesNow(), LocalBuild) }));
+                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0, JoinFacts = JoinCheck.Encode(LocalOs, BothSwitchesNow(), LocalBuild) + PackFact() }));
                     }
                     break;
 
@@ -2451,9 +2538,11 @@ namespace KingmakerCoop
                 else if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers) ReplaceDoubleCopyWhenFull(conn);
                 if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
                 {
-                    string full = "The session is full (" + MaxPlayers + " players besides the host; co-op is made for " + (MaxPlayers + 1) + " in all)";
+                    string full = "The session is full (" + MaxPlayers + " players besides the host; co-op is made for " + (MaxPlayers + 1) + " in all): press Join again once someone has left";
                     NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = full }));
                     RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + full);
+                    // Weak-spot sweep (playtester UX 7): the other refusals reach the host's window; this one was a log line only.
+                    Notices.Add("join", Clean(m.Text) + " tried to join, but the session is full (" + (MaxPlayers + 1) + " players in all)", _now);
                     return;
                 }
                 _strangers.Remove(conn);
@@ -2464,6 +2553,7 @@ namespace KingmakerCoop
                 Players.Add(player);
                 Arrivals++;
                 _playerKeys[player.Id] = identity;
+                PackNoteHello(player.Id, m);   // savepack: can this copy unpack?
                 if (m.RejoinOf > 0 && m.RejoinOf != player.Id) _rejoinedFrom[player.Id] = m.RejoinOf;   // a drop wait kept by id (DropWaitKey)
                 NoteSharedIdentity(player, identity);   // #390
                 _letInIdentities.Add(identity);   // #49: comes back without asking again this session
@@ -2912,11 +3002,13 @@ namespace KingmakerCoop
                         {
                             string why;
                             byte[] fullSha;
+                            byte[] headIn = Savepack.HeadOfFile(temp);
+                            bool packedIn = Savepack.IsPacked(headIn), noBaseIn = Savepack.NeedsNoBase(headIn);
                             byte[] full = RebuildFromParts(temp, out why, out fullSha);
                             if (full == null) { PartsMissed(temp, why); break; }
                             File.WriteAllBytes(temp, full);
                             rebuiltBytes = full; rebuiltSha = fullSha;   // verified against the host's hash: KeepPartsBase need not read and hash it again
-                            rebuiltLine = RebuiltLine(full.Length, stored);
+                            rebuiltLine = RebuiltLine(full.Length, stored, packedIn, noBaseIn);
                         }
                         SaveStored(stored, temp, target, rebuiltLine, () => KeepPartsBase(target, rebuiltBytes, rebuiltSha));
                     }
@@ -2925,17 +3017,24 @@ namespace KingmakerCoop
             }
         }
 
-        string RebuiltLine(long full, long stored)
+        string RebuiltLine(long full, long stored, bool packed = false, bool noBase = false)
         {
+            LastReceivedPacked = packed;
+            if (packed) PacksUnpacked++;
+            if (packed && noBase) { LastReceivedAsParts = false; return "Co-op: save pack: the host's save (" + Kb(full) + " KB) unpacked from " + Kb(stored) + " KB; its SHA-256 is the host's"; }
             PartsRebuilt++; LastReceivedAsParts = true;
-            return "Co-op: save parts: the host's save (" + Kb(full) + " KB) rebuilt from " + Kb(stored) + " KB of changed parts and the copy kept here; its SHA-256 is the host's";
+            return "Co-op: save parts: the host's save (" + Kb(full) + " KB) rebuilt from " + Kb(stored) + " KB of " + (packed ? "packed " : "") + "changed parts and the copy kept here; its SHA-256 is the host's";
         }
+
+        /// <summary>Joined copy (savepack): the last save stored came packed; saves unpacked this session.</summary>
+        public bool LastReceivedPacked { get; private set; }
+        public int PacksUnpacked { get; private set; }
 
         /// <summary>Client: the host's save is whole in <paramref name="temp"/>: it becomes the received save, the host is
         /// told, and it is loaded. <paramref name="keep"/> keeps the copy for the next save's parts (or says it was kept).</summary>
         void SaveStored(long stored, string temp, string target, string rebuiltLine, Action keep)
         {
-            if (rebuiltLine == null) LastReceivedAsParts = false;
+            if (rebuiltLine == null) { LastReceivedAsParts = false; LastReceivedPacked = false; }
             if (File.Exists(target)) File.Delete(target);
             File.Move(temp, target);
             if (_turnOffer != null && !_incomingAuto) KeepTurnSave(target);   // #396: the hand-over save, not loaded
@@ -2965,7 +3064,7 @@ namespace KingmakerCoop
 
         sealed class StoreJob
         {
-            public long Stored; public string File, Target; public bool Parts, Keep;
+            public long Stored; public string File, Target; public bool Parts, Keep, Packed, NoBase;   // savepack: packed, and needing no kept save
             public string BasePath; public byte[] BaseSha; public long Max;
             public string Folder; public List<byte[]> Had;            // U2: the kept saves before this one
             public byte[] Full, FullSha; public string Why;           // parts: the rebuilt save, or why not
@@ -2982,16 +3081,19 @@ namespace KingmakerCoop
         bool StoreLater(long stored, string temp, string target, bool asParts)
         {
             byte[] baseSha = null;
-            string basePath = asParts ? PartsBaseFor(temp, out baseSha) : PartsBasePath;   // U2: the kept save the parts were made against
-            bool keep = basePath != null && FeatureSwitches.On(FeatureSwitches.SaveParts);
+            byte[] head = asParts ? Savepack.HeadOfFile(temp) : null;
+            bool packed = Savepack.IsPacked(head), noBase = Savepack.NeedsNoBase(head);   // savepack
+            string basePath = asParts ? (noBase ? null : PartsBaseFor(temp, out baseSha)) : PartsBasePath;   // U2: the kept save the parts were made against
+            bool keep = PartsBasePath != null && FeatureSwitches.On(FeatureSwitches.SaveParts);
             if (!FeatureSwitches.On(FeatureSwitches.SaveWorkerSwitch) || !(asParts || keep)) return false;
             long big = stored;
             if (asParts) { try { big = basePath != null && File.Exists(basePath) ? new FileInfo(basePath).Length : 0; } catch (Exception) { big = 0; } }
+            if (packed) big = Math.Max(big, Savepack.FullLength(head));   // savepack: the save it unpacks to
             if (big < SaveWorkerMinBytes) return false;   // small: a few milliseconds in the frame, as before
             string work = temp + ".store";
             if (File.Exists(work)) File.Delete(work);
             File.Move(temp, work);
-            var sj = new StoreJob { Stored = stored, File = work, Target = target, Parts = asParts, Keep = keep, BasePath = basePath, BaseSha = baseSha, Max = Protocol.MaxSaveBytes, Folder = SaveBaseFolder, Had = new List<byte[]>(_partsBaseShas) };
+            var sj = new StoreJob { Stored = stored, File = work, Target = target, Parts = asParts, Keep = keep, Packed = packed, NoBase = noBase, BasePath = basePath, BaseSha = baseSha, Max = Protocol.MaxSaveBytes, Folder = SaveBaseFolder, Had = new List<byte[]>(_partsBaseShas) };
             _storeJob = sj;
             _storePrep = _saveWorker.Start("store", () => StoreCompute(sj));
             SaveNotice = "Storing the host's save...";
@@ -3004,9 +3106,9 @@ namespace KingmakerCoop
             byte[] bytes = null;
             if (j.Parts)
             {
-                if (j.BasePath == null || !File.Exists(j.BasePath)) { j.Why = "no copy of the last save is kept here"; return j; }
-                byte[] payload, kept;
-                try { payload = File.ReadAllBytes(j.File); kept = File.ReadAllBytes(j.BasePath); }
+                if (!j.NoBase && (j.BasePath == null || !File.Exists(j.BasePath))) { j.Why = "no copy of the last save is kept here"; return j; }
+                byte[] payload, kept = null;
+                try { payload = File.ReadAllBytes(j.File); if (!j.NoBase) kept = File.ReadAllBytes(j.BasePath); }
                 catch (Exception ex) { j.Why = "could not read the parts or the kept copy (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"; return j; }
                 string why; byte[] fullSha;
                 byte[] full = SaveDelta.Rebuild(payload, kept, j.BaseSha, j.Max, out why, out fullSha);
@@ -3038,7 +3140,7 @@ namespace KingmakerCoop
             {
                 if (job.Error != null) { try { if (File.Exists(j.File)) File.Delete(j.File); } catch (Exception) { } SaveStoreFailed(job.Error); return; }
                 if (j.Parts && j.Full == null) { PartsMissed(j.File, j.Why); return; }
-                string rebuiltLine = j.Parts ? RebuiltLine(j.Full.Length, j.Stored) : null;
+                string rebuiltLine = j.Parts ? RebuiltLine(j.Full.Length, j.Stored, j.Packed, j.NoBase) : null;
                 if (rebuiltLine != null) rebuiltLine += " (stored in " + ((long)job.Ms).ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms off the main thread)";
                 SaveStored(j.Stored, j.File, j.Target, rebuiltLine, () => KeptAnnounce(j.Keep, j.KeptShas, j.KeepError));
             }
@@ -3312,14 +3414,18 @@ namespace KingmakerCoop
 
         /// <summary>Host: players who cannot play on until a save reaches them (an urgent ask), besides those in _joining.</summary>
         readonly HashSet<int> _needSave = new HashSet<int>();
-        /// <summary>Host (#37): the players the save being sent goes to; null = every joined player.</summary>
+        /// <summary>Host (#37): the players the save being sent goes to, fixed when it starts (n-edge B8: never "whoever is
+        /// connected now", so a player who joins mid-transfer gets none of it); null only before the first save.</summary>
         HashSet<int> _saveFor;
+
+        /// <summary>Host (n-edge B8): this player is one the save being sent (or last sent) was started for.</summary>
+        bool IsSaveRecipient(int id) { return _saveFor != null && _saveFor.Contains(id); }
 
         void ToSaveRecipients(byte[] piece, bool bulk)
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
             {
-                if (_saveFor != null && !_saveFor.Contains(kv.Value.Id)) continue;
+                if (!IsSaveRecipient(kv.Value.Id)) continue;
                 if (bulk) SendBulkTo(kv.Key, piece); else NetSend(kv.Key, piece);
             }
         }
@@ -3424,6 +3530,7 @@ namespace KingmakerCoop
                     if (size >= SaveWorkerMinBytes && size <= SaveDelta.MaxDeltaFileBytes && FeatureSwitches.On(FeatureSwitches.SaveWorkerSwitch))
                     {
                         PartsJob pj = PartsChoose(source, size, newest.FullName, to);
+                        PackChoose(pj);   // savepack: only here, off the main thread
                         _savePrepParts = pj;
                         _savePrep = _saveWorker.Start("save parts", () => PartsCompute(pj));
                         later = true; send = null; sendSize = 0;
@@ -3447,9 +3554,10 @@ namespace KingmakerCoop
                 foreach (int id in to) { _sendWatch.Add(id); _sendSentAt.Remove(id); _sendStartFor[id] = _sendStartedAt; }
                 _lastHandoffAt = _now;
                 foreach (int id in to) _awaitingSinceFor[id] = _now;   // per player: a later save to others does not restart this player's clock
-                _saveFor = to.Count < _connToPlayer.Count ? new HashSet<int>(to) : null;
+                bool everyone = to.Count >= _connToPlayer.Count;
+                _saveFor = new HashSet<int>(to);   // n-edge B8: the set, even for everyone; a later newcomer is not in it
                 // Everyone: nobody is still waiting for their first save. Some (#37): the others keep playing and are not waited for.
-                if (_saveFor == null) { _awaitingReady.Clear(); _joining.Clear(); _saveDelivered.Clear(); _needSave.Clear(); }
+                if (everyone) { _awaitingReady.Clear(); _joining.Clear(); _saveDelivered.Clear(); _needSave.Clear(); }
                 foreach (int id in to) { _awaitingReady.Add(id); _joining.Remove(id); _saveDelivered.Remove(id); _needSave.Remove(id); }
                 SaveNotice = "Sending '" + newest.Name + "' (" + (size / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + to.Count + " player(s).";
             }
@@ -5210,7 +5318,7 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Client) return BulkQueued();
             long most = 0;
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if (_saveFor == null || _saveFor.Contains(kv.Value.Id)) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
+                if (IsSaveRecipient(kv.Value.Id)) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
             return most;
         }
 
@@ -6181,7 +6289,7 @@ namespace KingmakerCoop
             // A save handed out to them and not yet through, as DerivePlayerPhase judges it (SendingSave): pieces still
             // queued here, or (#332) bulk bytes not yet sent on by the network library; it is only asked during a handoff.
             bool saving = _awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id)
-                && ((_saveQueue.Count > 0 && (_saveFor == null || _saveFor.Contains(player.Id))) || BulkUnsent(lanes, conn) > 0);
+                && ((_saveQueue.Count > 0 && IsSaveRecipient(player.Id)) || BulkUnsent(lanes, conn) > 0);
 #if COOP_MUT
             if (!Mut.On("snap_hold_save"))   // twin: snapshots compete with a save on its way
 #endif
@@ -7592,7 +7700,7 @@ namespace KingmakerCoop
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
             _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id);
             _savePartsHave.Remove(gone.Id);   // #25
-            _partsSentTo.Remove(gone.Id); _partsBaseOf.Remove(gone.Id); _partsSentHist.Remove(gone.Id);   // #25 step 2: a player back after this gets the whole save
+            _partsSentTo.Remove(gone.Id); _partsBaseOf.Remove(gone.Id); _partsSentHist.Remove(gone.Id); _packCan.Remove(gone.Id); _packRefused.Remove(gone.Id); _linkKBps.Remove(gone.Id);   // #25 step 2: a player back after this gets the whole save
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);
@@ -11549,6 +11657,9 @@ namespace KingmakerCoop
         public const string SaveParts = "savedelta";
         /// <summary>Design stage 5 (docs/design/efficiency.md, E): the save's byte work runs on a background thread, not in one frame.</summary>
         public const string SaveWorkerSwitch = "saveworker";
+        /// <summary>Thread "savepack" (src/Savepack.cs): a save of 2 MB or more goes with its entries uncompressed and the
+        /// whole bzip2-packed; the joined copy deflates them again with the game's zip library. Needs savedelta and saveworker.</summary>
+        public const string SavePack = "savepack";
         /// <summary>#430 step 3: a joined copy does not open the level-up window for a level-up the host would refuse.</summary>
         public const string LevelCheck = "levelcheck";
         /// <summary>#430 step 4: a joined copy tracks the requests it sends the host and says when one is not answered.</summary>
@@ -11767,6 +11878,8 @@ namespace KingmakerCoop
         /// <summary>The joined player's "Sync to Host" button: confirm, then catch-up or the host's save, with a cooldown. Off: the old "Out of step?" button.</summary>
         public const string SyncButton = "syncbutton";
         public const string Playreport = "playreport";
+        /// <summary>Weak-spot sweep 2026-12-08 (src/Precheckauto.cs): "Check before playing" runs by itself after a player joins.</summary>
+        public const string PrecheckAuto = "precheckauto";
         /// <summary>The on-screen list under the sync light: one row per player with connection, sync state and ping (src/Syncpanel.cs).</summary>
         public const string SyncPanel = "syncpanel";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
@@ -11896,6 +12009,7 @@ namespace KingmakerCoop
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(SyncButton, "Sync to Host button", "client", "the joined player's window button 'Sync to Host' asks twice (a second press within 8 s confirms), then catches up from the host's state and loads the host's save only if that is not enough, and waits 30 s before it can be used again; off: the old 'Out of step?' button, one press, no wait; never run in the game yet"),
             F(Playreport, "Automatic playtest reports", "both", "when the state check finds the copies out of step, a player's connection is lost, the game throws a burst of errors, or a copy's game ended without closing in its last run, the host collects every copy's logs and a state summary into one folder (logs/reports, or the folder in report-folder.txt; at most 8 MB a copy, sent in the background); the 'Report a problem' button works either way; off: only the button"),
+            F(PrecheckAuto, "Check before playing by itself after a join", "host", "the host runs 'Check before playing' with every copy once a newly joined player has been in step for 15 s (and again after a rejoin), so differences only that check sees (game language, difficulty options, turn-based and auto-pause settings, other game content, low disk space) are shown in both windows without anyone pressing the button; a difference stays in the window's warnings; off: only the button"),
             F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to joined players'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
             F(ShowGameOver, "Game over shown to joined players", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
             F(InspectHost, "Monster knowledge from the host", "both", "knowledge checks on enemies (what the inspect tooltip and the enemy info show) are rolled by the host's game alone; your copy rolls none of its own (no extra Knowledge line in your combat log) and shows what the host's party knows, a moment after the host; needs it on on the host too (until the host's first list comes, your copy rolls its own); off: each copy rolls its own, and the host's save replaces yours at every hand-off"),
@@ -11971,6 +12085,7 @@ namespace KingmakerCoop
             O(RepairLevels, "Missed level-ups replayed in place", "client", "when the state check finds a character's level lower on your copy than on the host's, and the host still has the choices of those level-ups from this session, your copy replays them as the level-up window does (at most 4 levels; never lowers a level); off: the host's whole save is loaded for it; never run in the game yet"),
             O(RepairRoster, "Recruits corrected in place", "client", "when the host has recruited a companion your copy has not, and your copy has that same companion waiting on its lost list, your copy recruits it with the game's own Recruit action (no story actions run, no party screen); a companion your copy does not have, or one that left on the host, still needs the host's save; off: the host's whole save is loaded for it; never run in the game yet"),
             O(SaveParts, "Send only the changed parts of a save", "both", "a joined copy keeps a copy of the host's last save it loaded, and the host then sends only the parts of the next save that changed (areas not visited since stay out); your copy rebuilds the whole save from them and uses it only when it is byte for byte the host's (SHA-256), else the host sends it whole; the first save after joining or reconnecting always comes whole; switch it on on both copies; off: every save is sent whole; never run in the game yet"),
+            O(SavePack, "Pack saves smaller for sending", "both", "with \"Send only the changed parts of a save\" and \"Save work off the main thread\" on, a save of 2 MB or more is sent with its parts uncompressed and the whole packed with bzip2 (about half the bytes or less, the first save after joining too), and your copy compresses each part again with the game's own zip library and uses the result only when it is byte for byte the host's save (SHA-256), else the host sends it as before; the host packs only for players whose copy said it can unpack (switch on and the game's zip library found); off: saves go as before; never run in the game yet"),
             O(SaveWorkerSwitch, "Save work off the main thread", "both", "with \"Send only the changed parts of a save\" on, the host reads the save, hashes it and builds its changed parts on a background thread instead of in the one frame the save is ready, and your copy rebuilds the host's save from its parts and keeps its copy of it there too, instead of in the frame the save arrives (for a large save each of those frames could take seconds); the save goes out, and is loaded, when that is done, the same bytes as before; saves under 2 MB stay in the frame; off: all of it in those frames, as before; never run in the game yet"),
             O(ClickFeel, "Your own moves: glide, not jump", "client", "after you order your own characters to move (they start at once on your copy either way), your copy corrects them only where the host disagrees, and gently: while the host still walks the character a round trip behind, no correction pulls it back; a difference on a character that stands glides instead of jumping; a move the host refused stops on your copy too; attacks, spells, items and interactions are unchanged; off: own characters jump to the host's position beyond the allowance and a refused move walks on; never run in the game yet"),
             D(LoadProbe, "Heap probe per load", "both", "a forced collection when a load starts and 8 s after it ends, and the heap's difference per load is logged (and in the soak's samples as heap.load_delta_mb); a load that keeps memory shows a positive step each time; costs a hitch of up to a second per load; off by default (a measurement mode for soaks)"),
@@ -13043,6 +13158,9 @@ namespace KingmakerCoop
 
         public bool Running { get; private set; }
         public bool BotRun { get; private set; }
+        /// <summary>Weak-spot sweep 2026-12-08: this run was started by itself after a player joined (src/Precheckauto.cs),
+        /// or answers such a run of another copy.</summary>
+        public bool Auto { get; private set; }
         /// <summary>The newest finished result: "" before the first.</summary>
         public string Summary { get; private set; } = "";
         public List<PrecheckLine> Lines { get; private set; } = new List<PrecheckLine>();
@@ -13083,12 +13201,15 @@ namespace KingmakerCoop
         }
 
         /// <summary>Starts a run (the button, or the bot). False when one is already running.</summary>
-        public bool Start(bool botRun) { return Begin(botRun, -1); }
+        public bool Start(bool botRun) { return Begin(botRun, -1, false); }
 
-        bool Begin(bool botRun, int asker)
+        /// <summary>Starts a run nobody pressed for (src/Precheckauto.cs). False when one is already running.</summary>
+        public bool StartAuto() { return Begin(false, -1, true); }
+
+        bool Begin(bool botRun, int asker, bool auto)
         {
             if (Running) return false;
-            Running = true; BotRun = botRun;
+            Running = true; BotRun = botRun; Auto = auto;
             _startedAt = Now; _theirs.Clear(); _pongMs.Clear(); _done.Clear(); _asked.Clear(); _owe.Clear();
             if (asker >= 0) _owe.Add(asker);
             _mine = Collect();
@@ -13135,6 +13256,7 @@ namespace KingmakerCoop
             v["phase"] = _session.Phase.ToString();
             v["lag"] = PrecheckRules.Get(_mine, "lag") != "" ? "1" : "";
             v["bot"] = BotRun ? "1" : "";
+            v[PrecheckautoRules.AutoKey] = Auto ? "1" : "";
             v["ask"] = ask;
             return v;
         }
@@ -13160,7 +13282,7 @@ namespace KingmakerCoop
             if (topic == InfoTopic)
             {
                 bool ask = PrecheckRules.Get(v, "ask") == "1";
-                if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from);
+                if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from, PrecheckRules.Get(v, PrecheckautoRules.AutoKey) == "1");
                 else if (ask && Running && _owe.Add(from)) SendTo(from, InfoTopic, Facts("0"));   // both pressed at once: still answer
                 if (Running) _theirs[from] = v;
                 if (from == Session.HostId && _session != null && _session.Mode == SessionMode.Client) _hostBp = PrecheckRules.Get(v, "bp");   // #330 item 8
