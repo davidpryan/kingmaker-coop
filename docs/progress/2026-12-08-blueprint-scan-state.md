@@ -1,0 +1,6 @@
+## 2026-12-08 — blueprint scan for timers and copy-local state
+
+Swept the bp-dump files (areas, flags, DLC-named, curse subset, DLC settings, type list) for logic each copy decides alone from a clock, a counter or its own install. Write-up with 12 ranked items and eight further scenario sketches: `docs/risks/blueprint-scan-state.md`.
+Top findings: area scene sets (`AdditionalDynamicEntry`, 251) are chosen per copy at load and 7 depend on DLC ownership, 6 on companions in the party, 2 on party size (nothing in `src/` follows them; the DLC list is exchanged and warned about only); `TimeSkip` run by one copy can leave the joined clock hours AHEAD, which the forward-only follow rule never corrects (`clock-ahead` is host-only today); script-zone on/off after a day/night trigger is not in the state check; 25 area-load triggers read dialog history that the state check does not carry; town camps (`OverrideCampingAction`, 19) and `ShowPartySelection` (3) are untested.
+No game or mod code changed. Added scenario `tests/scenarios/dlc-scene-capital.txt` (existing bot words only, never run in the game). Next dumps wanted: buffs, kingdom events/projects/buffs, quest objectives, camping encounters, and the cues/answers whose conditions hold time, DLC or party checks (list at the end of the write-up).
+Ran: the whole suite (see the commit message).

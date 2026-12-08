@@ -47,6 +47,7 @@ namespace KingmakerCoop
             if (File.Exists(Path.Combine(Path.Combine(modPath, "autotest"), "enable.txt"))) return "the test bot is enabled (autotest/enable.txt)";
             string folder = Path.Combine(modPath, "savefolder.txt");
             if (File.Exists(folder) && File.ReadAllText(folder).Trim().Length > 0) return "it has its own save folder (savefolder.txt)";
+            if (File.Exists(Path.Combine(modPath, Pairtag.PairFile))) return "it belongs to a test pair (pair.txt)";
             return "";
         }
 
