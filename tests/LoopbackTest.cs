@@ -30,7 +30,12 @@ class FakeGame : IGame, IBotGame {
     public List<CommandMsg> Executed = new List<CommandMsg>(); public List<UnitSnapshot> Applied; public List<string> Logs = new List<string>();
     public string SaveFolder { get; set; }
     public FakeGame(string n) { Name = n; InGame = true; AreaId = "Oleg"; SaveFolder = Path.Combine(TestTemp.New("game"), n); Directory.CreateDirectory(SaveFolder); GameVersion = "2.1.7"; OtherMods = new List<string> { "TurnBased 1.0.9" }; PartyLevelSum = 12; GameHours = 100; }
-    public List<PartySlot> GetParty() { return new List<PartySlot> { new PartySlot { UnitId = "u-main", Name = "Baron" }, new PartySlot { UnitId = "u-amiri", Name = "Amiri" }, new PartySlot { UnitId = "u-linzi", Name = "Linzi" } }; }
+    /// <summary>The fake's party: the game's full party of six, so a host and up to four joined players (five
+    /// copies) can each control a character (2026-12-08; it was three, which left a fourth player with nobody). A
+    /// suite can set PartySize lower for an older check that counts on a smaller party.</summary>
+    public static readonly string[][] FullParty = { new[] { "u-main", "Baron" }, new[] { "u-amiri", "Amiri" }, new[] { "u-linzi", "Linzi" }, new[] { "u-valerie", "Valerie" }, new[] { "u-harrim", "Harrim" }, new[] { "u-jaethal", "Jaethal" } };
+    public int PartySize = 6;
+    public List<PartySlot> GetParty() { return FullParty.Take(Math.Max(0, Math.Min(PartySize, FullParty.Length))).Select(p => new PartySlot { UnitId = p[0], Name = p[1] }).ToList(); }
     public int ThrowOnExecute;   // #47: the next N orders throw inside the 'game'
     public void Execute(CommandMsg c) { if (ThrowOnExecute > 0) { ThrowOnExecute--; throw new InvalidOperationException("fake game failure"); } Executed.Add(c); }
     public Func<List<UnitSnapshot>> SnapshotOverride;   // CrowdTest: a crowded area (null: the usual three units)
@@ -321,7 +326,7 @@ static class LoopbackTest {
         Check(hg.Background && ag.Background, "game keeps running in the background during a session");
         Check(a.Warnings.Count == 0 && b.Warnings.Count == 1 && b.Warnings[0].Contains("2.1.7-development") && b.Warnings[0].Contains("BagOfTricks"), "a player with a different game version and mods is warned" + (b.Warnings.Count > 0 ? "" : " (none)"));
         Check(host.Warnings.Count == 1 && host.Warnings[0].Contains("Bob"), "host sees the same warning");
-        Check(a.Players.Count == 3 && b.Party.Count == 3, "lobby reaches clients");
+        Check(a.Players.Count == 3 && b.Party.Count == FakeGame.FullParty.Length, "lobby reaches clients");
         Check(a.OwnerOf("u-amiri") == Session.HostId, "host owns everything by default");
 
         // default: a client may not order a host-owned character
@@ -560,6 +565,14 @@ static class LoopbackTest {
         ag.OnLoad = () => copyHost(ag);
         loads = ag.Loads; a.RequestResync(); Fast(40, host, a, b);
         Check(ag.Loads == loads + 1 && a.LastStateCheck.StartsWith("State check: in step"), "the manual button still works, and being in step again re-arms the automatic one");
+        // soak 2026-12-08 (fuzz seed 12001552): reloads that each bring what was asked for are not fruitless, even when
+        // the host's story moves on during every one of them; the cap is for a difference loading does not cure
+        loads = ag.Loads; int moved = 0;
+        ag.OnLoad = () => { copyHost(ag); if (moved < 4) { moved++; hg.StoryFlag = "moved on " + moved; } };
+        hg.StoryFlag = "busy host"; Fast(400, host, a, b);
+        Check(ag.Loads - loads >= 5 && !a.SaveNotice.StartsWith("Still out of step") && ag.StoryFlag == "moved on 4" && a.LastStateCheck.StartsWith("State check: in step"),
+            "a host whose story moves on during each of four reloads: the player keeps reloading and ends in step (" + (ag.Loads - loads) + " loads, " + a.SaveNotice + ")");
+        ag.OnLoad = () => copyHost(ag);
         saves = hg.SavesStarted; a.RequestResync(); a.RequestResync(); Fast(6, host, a, b);
         Check(hg.SavesStarted <= saves + 1, "manual requests are rate-limited");
         Fast(40, host, a, b);
@@ -3331,7 +3344,7 @@ static class SaveOwnersTest {
         try {
             host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Alice"); Fast(3, host, a);
             host.Assign("u-amiri", a.LocalId); Fast(2, host, a);
-            Check(a.OwnerOf("u-amiri") == a.LocalId && a.Party.Count == 3, "the player owns Amiri before the save");
+            Check(a.OwnerOf("u-amiri") == a.LocalId && a.Party.Count == FakeGame.FullParty.Length, "the player owns Amiri before the save");
             hg.SaveInProgress = true; hg.InGame = false;
             bool lost = false, refused = false;
             for (int i = 0; i < 16; i++) {
@@ -3341,7 +3354,7 @@ static class SaveOwnersTest {
             }
             Check(!lost, "while the host saves, Amiri stays the player's on their own copy");
             Check(!refused, "while the host saves, the player's own orders are not cancelled on their copy");
-            Check(a.HostArea == "Oleg" && a.Party.Count == 3, "while the host saves, the host's area and party stay known (area '" + a.HostArea + "', party " + a.Party.Count + ")");
+            Check(a.HostArea == "Oleg" && a.Party.Count == FakeGame.FullParty.Length, "while the host saves, the host's area and party stay known (area '" + a.HostArea + "', party " + a.Party.Count + ")");
             hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a);
             Check(a.OwnerOf("u-amiri") == a.LocalId, "after the save, Amiri is still the player's");
             hg.InGame = false; Fast(2, host, a);   // main menu or a loading screen: no save in progress

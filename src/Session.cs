@@ -272,6 +272,9 @@ namespace KingmakerCoop
         double _arrivedAt = -1000, _lastHandoffAt = -1000, _awaitingSince;
         bool _settleDone = true;   // false from an arrival until the settle time has passed once (DeriveClientPhase)
         int _storyDiffStreak, _fruitlessReloads;
+        /// <summary>The story values (key -> the host's value) the last automatic save ask was for: when this copy has
+        /// them all afterwards, that reload worked, even if the host's story moved on meanwhile (soak 2026-12-08).</summary>
+        Dictionary<string, string> _askedStory;
         double _resyncAnswerDue;
         const double ResyncAnswerSeconds = 90;
 
@@ -653,7 +656,7 @@ namespace KingmakerCoop
             DropIncomingSave();
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
-            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
+            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
@@ -3773,7 +3776,17 @@ namespace KingmakerCoop
             // piece, so a difference there is settled by loading the host's save - but only when it is real, has
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
-            if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
+            // soak 2026-12-08 (fuzz seed 12001552, 4 players): a reload that brought every story value it was asked for
+            // was not fruitless, even when the host's story moved on while this copy loaded (a busy host, other players'
+            // orders during the load). Only reloads that leave the asked difference in place count towards the cap;
+            // before, three such reloads in a row with no clean check between them stopped automatic reloads for good.
+            if (storyDiffers && _askedStory != null && _fruitlessReloads > 0 && _fruitlessReloads <= MaxFruitlessReloads
+#if COOP_MUT
+                && !Mut.On("digest_progress_fruitless")   // twin: a reload that brought what was asked still counts as fruitless
+#endif
+                && _askedStory.All(kv => { string now; return mine.TryGetValue(kv.Key, out now) && now == kv.Value; }))
+            { _fruitlessReloads = 0; _askedStory = null; }
+            if (!storyDiffers) { _fruitlessReloads = 0; _askedStory = null; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
 #if COOP_MUT
             if (Mut.On("digest_story_no_streak") && storyDiffers) _storyDiffStreak = 2;   // twin: one story difference asks for a save at once
 #endif
@@ -3802,6 +3815,7 @@ namespace KingmakerCoop
                 {
                     _fruitlessReloads++;
                     StoryResyncs++;
+                    _askedStory = storyKeys.Where(host.ContainsKey).ToDictionary(k => k, k => host[k]);
                     StoryFixes.FellBack(storyKeys);
                     _repairVerify.Clear();   // #483: the host's save decides now, not the correction in place
                     _game.Log("Story state differs from the host's; asking for its save (" + _fruitlessReloads + " of " + MaxFruitlessReloads + " before giving up)");
