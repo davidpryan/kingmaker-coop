@@ -2518,6 +2518,17 @@ namespace KingmakerCoop
         float _lastExitAsk = -100f;
         AreaTransition _pendingExit;
         readonly Firstclaim _exitClaim = new Firstclaim(8);   // n-edge A6/E6: host, the exit a joined player chose a moment ago
+        readonly Exitbusy _exitBusy = new Exitbusy();          // n-edge E7: host, an exit held once while someone levels up or trades
+
+        /// <summary>n-edge E7: every player in the session with their activity code (the host's own from LocalActivity).</summary>
+        List<KeyValuePair<int, KeyValuePair<string, string>>> ExitOthers()
+        {
+            var l = new List<KeyValuePair<int, KeyValuePair<string, string>>>();
+            foreach (PlayerInfo p in Session.Players)
+                l.Add(new KeyValuePair<int, KeyValuePair<string, string>>(p.Id, new KeyValuePair<string, string>(p.Name,
+                    p.Id == Session.HostId ? Session.LocalActivity : Session.PlayerActivity(p.Id))));
+            return l;
+        }
 
         /// <summary>Client: an order to use an exit. Sends one request to the host (per click) and cancels it here.</summary>
         bool RelayExit(UnitCommand cmd)
@@ -2582,6 +2593,13 @@ namespace KingmakerCoop
                 string claimed = "the party is already heading to " + (_exitClaim.Name == "" ? "another exit" : "'" + _exitClaim.Name + "'") + " (chosen by " + _exitClaim.Who + " a moment ago)";
                 Log("Co-op: exit '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " refused: " + claimed);
                 Session.Refuse(fromPlayer, "exit not taken: " + claimed, new Dictionary<string, string> { { "kind", "exit" } });
+                return;
+            }
+            string heldFor = _exitBusy.Refuse(fromPlayer, ExitOthers(), Time.realtimeSinceStartup);   // n-edge E7: someone's level-up or deal would be lost
+            if (heldFor != null)
+            {
+                Log("Co-op: exit '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " held once: " + heldFor);
+                Session.Refuse(fromPlayer, "exit not taken yet: " + heldFor, new Dictionary<string, string> { { "kind", "exit" } });
                 return;
             }
             string result = ConfirmExitNote(StartExit(best));
