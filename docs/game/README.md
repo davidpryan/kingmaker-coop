@@ -133,6 +133,9 @@ Where to go next:
   AutoSaveMode.None)` for field trips (`GameBridge.Fieldtrip.cs`, `GameBridge.BotMap.cs`).
 - Beneath the Stolen Lands dungeon: layout from `DungeonRandom` seeded by `PlayerDungeonState.m_Seed`, so mostly
   deterministic. [IL]
+  Traps, their DCs, secret doors, shrines and chests come from unseeded `UnityEngine.Random` in
+  `DungeonStageInitializer.Initialize`, run on a stage's first load (`StageArea` not the loaded area) on whichever copy
+  loads it; a joined copy must get the stage in the host's save (`dungeonkeep`, `docs/research/dungeon-random.md`). [IL]
 
 ## Rest and camp
 
