@@ -143,8 +143,7 @@ with the needed objectives set. The event itself (the defence wave, the choice d
 conversation) is NOT started, because `fixture-save` refuses during a conversation, fight or cutscene; the scenario starts it.
 The prologue areas are loaded from a later save, so their story flags are the later save's.
 
-**Still not built:** `ch1-thornford`. The Akiros conversation (`Dialogue_Akiros`, cutscene `AkirosScene`) is referenced by no area
-or dump file, so the area it runs in is unknown (the encounter lives in a scene). Needs the scene data or one real save.
+**`ch1-thornford`** (recipe `build-ch1-thornford`): the scene tour (2026-12-08) puts Akiros Ismort in the area ThornRiverCamp (spawner `Spawners/AkirosIsmort`, scene `ThornRiverCamp_Mechanics`), so the recipe goes there with `goto-area ThornRiverCamp_Enter` after clearing the flag `OldCyclopsTombVisited`. Not yet run in the game.
 
 ## Late chapters and DLC campaigns (recipes added 2026-12-08)
 
