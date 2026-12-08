@@ -317,6 +317,7 @@ namespace KingmakerCoop
             if (tsOn) TickSample.End(TsClog, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { BotsavesTick(session, dt); } catch (Exception ex) { Once("botsaves-tick", "Co-op: test bot: the game-save and burst steps failed: " + ex.Message); }   // #354 F: nothing unless the bot asked
             if (tsOn) TickSample.End(TsBotsaves, _ts);
+            try { NewgameTick(); } catch (Exception ex) { Once("newgame-tick", "Co-op: test bot: the new game's co-op save failed: " + ex.Message); }   // nothing unless "new-game" ran
             Framecost.Lap(FcNotices, ref _fc);   // #156: the notice lines have their own slot
             bool inGame = InGame;
             try { TablesTick(); } catch (Exception ex) { Once("tables-tick", "Co-op: trimming the mod's own tables failed: " + ex.Message); }   // #156
@@ -2847,6 +2848,7 @@ namespace KingmakerCoop
         {
             var dir = new DirectoryInfo(SaveFolder);
             FileInfo newest = dir.Exists ? dir.GetFiles("*Coop_sync*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault() : null;
+            if (newest == null && AtMainMenu) return "no co-op save found in " + SaveFolder + "; starting a new game instead: " + NewgameStart();   // src/Newgame.cs
             if (newest == null) return "no co-op save found in " + SaveFolder;
             return LoadSave(newest.FullName) ? "loading " + newest.Name : "could not load " + newest.Name;
         }
@@ -3087,6 +3089,7 @@ namespace KingmakerCoop
             { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }
             { string botfill = BotfillAction(w, session); if (botfill != null) return botfill; }   // thread "botfill" (#142)
             { string reward = RewardBotAction(w, session); if (reward != null) return reward; }   // thread "reward" (switch "rewardhost")
+            { string botnewgame = BotNewgameAction(w); if (botnewgame != null) return botnewgame; }   // new game from the main menu (src/Newgame.cs)
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }
