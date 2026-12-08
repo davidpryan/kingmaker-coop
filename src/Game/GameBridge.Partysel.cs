@@ -64,8 +64,8 @@ namespace KingmakerCoop
         string BotPartyselAction(string[] w)
         {
             if (w.Length == 0) return null;
-            if (w[0] == "partysel-mark") { _partyselMark = _partysel.Mark(); return "ok: " + _partysel.Report(null, _partyselMark, Time.realtimeSinceStartup, _groupScreenOpen).Substring(4); }
-            if (w[0] == "partysel-report") return _partysel.Report(w.Skip(1).ToList(), _partyselMark, Time.realtimeSinceStartup, _groupScreenOpen);
+            if (w[0] == "partysel-mark") { _partyselMark = _partysel.Mark(); return "ok: " + _partysel.Report(null, _partyselMark, Time.realtimeSinceStartup, GroupScreenOpen).Substring(4); }
+            if (w[0] == "partysel-report") return _partysel.Report(w.Skip(1).ToList(), _partyselMark, Time.realtimeSinceStartup, GroupScreenOpen);
             return null;
         }
 #else

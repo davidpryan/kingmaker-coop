@@ -1,0 +1,32 @@
+# Scenario: guard-detect - a level's guard that acts when it spots the party (scene scan row 4, switch "guardhost",
+#   src/Guardhost.cs). 14 guards in 4 areas: the Irovetti tent guards and the gate guards in RushlightFestivalCamp
+#   (a conversation), AxiomiteLair's boss and Lostlarn Keep's secret iron golem (a fight), Tsanna in
+#   ShrineOfLamashtuFW (a summon pool and a fight). Spotting was each copy's own; now only the host's guards spot, and
+#   the joined copy follows: the conversation through the host, the fight with the host's units, a summon through the
+#   host's save.
+# features: guardhost, hostlists
+# Needs: a save from which goto-area can load one of the areas below (a gated entrance may refuse: the rest is then
+#   skipped), both copies' test bots running. guard-near answers "skip:" when the area has no guard.
+# Passing: every step PASS: far from the guard nothing is detected; put next to it, the host's guard detects (at least
+#   1), the joined copy's guards skipped their own ticks (skipped-here at least 1) and both copies end in step
+#   (expect-instep: positions, HP, combat, conversation). Never run in the game (written 2026-12-08).
+H goto-area RushlightFestivalCamp|AxiomiteLair|ShrineOfLamashtuFW|LostlarnKeep_Level1 first try
+wait 5
+retry 120 C expect-with-host
+H protect all
+H guard-near 30
+wait 4
+retry 60 C expect-with-host
+H guard-state
+C guard-state
+H guard-near 2
+wait 8
+H guard-state
+expect-min host-detections 1 H
+C guard-state
+expect-min skipped-here 1 C
+H dialog-state
+C dialog-state
+expect-instep 60
+always H end-dialog
+always H protect all off

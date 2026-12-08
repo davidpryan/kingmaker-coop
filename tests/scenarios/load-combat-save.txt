@@ -2,25 +2,45 @@
 #   Thread "saveload" (loading existing saves into co-op; COVERAGE, save compatibility).
 # features: autobackup
 # Shortcuts: save-kinds, load-save, loaded-save (src/Game/GameBridge.Botloadsave.cs; the rule is src/Saveload.cs). The game's own quicksave file is what the player's F5 made.
-# Needs: a quicksave the player made in combat (press F5 in a fight; the host's newest quicksave is the one loaded) and both copies joined and in step in the normal mode, out of combat. The host test copy has a quicksave (press F5 once, or run save-game-quick first). "H save-kinds" lists what the host's
+# Needs: both copies joined and in step in the normal mode, out of combat, in an area where enemies can be spawned (the early save does). The scenario makes its own combat save (see the 2026-12-08 note below). "H save-kinds" lists what the host's
 #   save folder holds; the load step SKIPs when there is no such save. Not part of "all": it loads a save on both copies;
 #   the first steps write "Coop backup loadexisting" and the last one goes back to it.
 # Not run in the game (written 2026-12-08). The first run only needs to show that the host loads the picked save and not a
 #   co-op save, that the joined copy follows with the host's next co-op save, and that both copies agree afterwards.
-# Passing: every step PASS. "loaded-save quick" says the save in play is of that kind and not the mod's own (a FAIL naming "the
+# Passing: every step PASS. "loaded-save manual" says the save in play is of that kind and not the mod's own (a FAIL naming "the
 #   mod's own" means a co-op save replaced the load: read the host's log for "Co-op:" lines around it); afterwards the
 #   host's and joined copy's flags and quests are the same (expect-same), expect-instep holds within 120 s, the joined copy's
 #   log has "the host's save loaded in", player 2's order is run by the host, the mod's own backup of the new state is made
 #   and "backup-restore" takes both copies back to it.
+# Fixed 2026-12-08 (thread "missing test saves"): nobody can make a combat save by hand (the game refuses to save in combat, docs/game/README.md), so the scenario makes it:
+#   it spawns two enemies, waits for the fight, writes a plain manual save in it with "own-save combatplain in-combat" (calls the game's SaveGame past the
+#   combat refusal; GUESSED to work, the first run shows it: a FAIL "the game could not save" is the finding), ends the fight, then loads that save as below.
+#   The save is a manual one now (not a quicksave), so the load and the check say "manual".
 H save-kinds
 H backup-save loadexisting
 wait 15
+H pick mine 0
+H assign {mine} C
+H protect all
+H unpause
+H spawn enemy near {mine} dist 6
+H spawn enemy near {mine} dist 8
+wait 3
+H unpause
+retry 20 H spawn-check
+retry 60 H own-save combatplain in-combat
+wait 10
+H pick killer 2|1|any owned H
+H kill-enemy {killer} if-any
+H kill-enemy {killer} if-any
+wait 6
+expect-instep 30
 H quest-print
 C quest-print
 H choice-print flags
-H load-save quick
+H load-save manual
 wait 45
-retry 60 H loaded-save quick
+retry 60 H loaded-save manual
 retry 120 C expect-with-host
 expect-instep 120
 retry 60 C log-seen the host's save loaded in
@@ -48,5 +68,6 @@ wait 20
 retry 120 C expect-with-host
 expect-instep 120
 always H assign {mine} {mine.owner}
+always H cleanup
 always H backup-load loadexisting
 always wait 60

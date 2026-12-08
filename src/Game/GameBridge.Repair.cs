@@ -260,7 +260,7 @@ namespace KingmakerCoop
             if (game.Player.IsInCombat) return "a fight is going on";
             GameModeType mode = game.CurrentMode;
             if (mode != GameModeType.Default && mode != GameModeType.Pause && !(mapToo && mode == GameModeType.GlobalMap)) return "this copy is busy (" + mode + ")";
-            if (_groupScreenOpen) return "the party screen is open here";
+            if (GroupScreenOpen) return "the party screen is open here";
             if (_requests.IsPending("party")) return "a party pick made here still waits for the host";
             return null;
         }
