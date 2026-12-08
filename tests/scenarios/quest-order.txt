@@ -1,0 +1,51 @@
+# Scenario: quest-order (docs/risks walkthrough-middle items 12 and 33) - two quests open on a fixture: finish them in
+#   one order on the host and compare every story flag, quest state and the story key on both copies; then, from the
+#   same backup, in the other order. A flag set on one copy only by a script that "ran here too" gives two stories,
+#   and a repair from the host's save at the wrong moment erases a choice.
+# features: repair, journalrefresh, scriptrolls
+# Needs: a save outside combat with two open quests that share an outcome (chapter 3 saves: Hour of Rage and the
+#   Sepulchre; the Sisters' fates for item 33). The flags are ElderSisterDead and MiddleSisterDead (names from the game's blueprint list, 2026-12-08;
+#   other Sister and fate flags: MiddleSisterFate, EldestSisterFate, AllSistersAreDead). "set-flag" sets a flag on this copy only (the way to test that the host's reach
+#   the others), so each flag is set on the host first and the client is checked, never the other way round.
+#   Changes the story state: go back with `H backup-load questorder` (it runs at the end).
+#   NEVER RUN IN THE GAME: written from journal-refresh.txt and quest-deadline.txt; steps may need adjusting.
+# Passing: every step PASS. After each order the client's get-flag lines say the same value as the host's within 30 s
+#   (the state check repairs a flag the host set), "expect-instep" passes, and the second order's flags equal the
+#   first order's where the story says they must (compare the printed lines by eye: a flag that differs is order
+#   dependent in the game, not a co-op bug, unless it differs between the copies).
+H backup-save questorder
+wait 15
+H feature repair on
+C feature repair on
+H set-flag ElderSisterDead 1
+wait 10
+retry 30 C get-flag ElderSisterDead
+expect-instep 60
+H set-flag MiddleSisterDead 1
+wait 10
+retry 30 C get-flag MiddleSisterDead
+H get-flag ElderSisterDead
+C get-flag ElderSisterDead
+H get-flag MiddleSisterDead
+C get-flag MiddleSisterDead
+expect-instep 60
+H journalrefresh-stats
+C journalrefresh-stats
+H backup-load questorder
+wait 30
+expect-instep 90
+H set-flag MiddleSisterDead 1
+wait 10
+retry 30 C get-flag MiddleSisterDead
+expect-instep 60
+H set-flag ElderSisterDead 1
+wait 10
+retry 30 C get-flag ElderSisterDead
+H get-flag ElderSisterDead
+C get-flag ElderSisterDead
+H get-flag MiddleSisterDead
+C get-flag MiddleSisterDead
+expect-instep 60
+always H backup-load questorder
+always H feature repair off
+always C feature repair off

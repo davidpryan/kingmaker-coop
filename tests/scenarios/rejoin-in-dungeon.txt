@@ -1,0 +1,38 @@
+# Scenario: rejoin-in-dungeon (docs/risks walkthrough-middle item 11) - player 2 drops and rejoins inside an area with
+#   no exit (a dungeon whose way back is shut: Armag's Tomb, Vordakai's tomb): the rejoin must land on the host's spot,
+#   not at an exit marker, and the copy must not be sent back to the area it first saw.
+# features: pauseload, enternow, scripttravel
+# Needs: any save; "goto-area list" takes the party to the first area matching the name parts (change the parts to a
+#   no-exit area of the save under test: the chapter 3 and 4 dungeons; the early save has none, so the parts below name
+#   the bandit camp and the scenario shows only that the rejoin lands where the host stands). A no-exit area is
+#   needed for the real risk: without one this scenario is the ordinary rejoin of join-handoff-rejoin in another
+#   area. The save may have no exit marker for the client either way. Changes the area: "goto-area home" at the end.
+#   NEVER RUN IN THE GAME: written from join-handoff-rejoin.txt and rejoin-fight.txt; steps may need adjusting.
+# Passing: every step PASS. After the rejoin the client's travel-stats and unit-look say the client stands in the
+#   host's area near the host's spot ("expect-same at 2" on member 0 within the corrections), its orders are accepted,
+#   and the state check is in step.
+H pick mine 0
+H assign {mine} C
+wait 2
+H goto-area list ArmagsTomb_Level1_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H unit-look {mine}
+C unit-look {mine}
+expect-same at 2
+C rejoin 5
+wait 10
+expect-instep 90
+H travel-stats
+C travel-stats
+H unit-look {mine}
+C unit-look {mine}
+expect-same at 2
+C move {mine} 2 0
+wait 5
+expect-instep 30
+always H goto-area home
+wait 20
+always H trip-spot
+always H assign {mine} {mine.owner}

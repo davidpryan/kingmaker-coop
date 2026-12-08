@@ -136,6 +136,8 @@ Neither has been tried: it has only run on macOS.
 
 ## Play
 
+First time together? Read the one-page checklist for both players: [docs/FIRST-SESSION.md](docs/FIRST-SESSION.md).
+
 1. The host loads their save, opens the mod window, presses **Host through Steam** and sends friends the join code
    (or invites them).
 2. Friends type the code and press **Join by code** (or accept the invite). The host's save arrives and loads by itself.
