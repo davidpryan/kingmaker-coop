@@ -59,9 +59,9 @@ namespace KingmakerCoop
     //                            rolled; CampCoroutine raises HandleCampPhaseFinished) the game waits for that button and
     //                            stays in phase Camp for ever without it (PC run 2026-12-08: 300 s). Once per camp;
     //                            "ok" when the camp is past phase Camp. Default time CampingState.GetMinimumRestTime(true)
-    //   camp-end                 host: end a camp (RestController.Stop()); "ok" when none is open (safe as an always line).
-    //                            In phase Camp it left the game in Rest mode with the camp window open (PC 2026-12-08):
-    //                            finish the camp with camp-continue instead
+    //   camp-end                 host: end a camp as the camp window's close does (BotCloseCamp: IRestCampUIHandler.
+    //                            HandleCloseRestCamp, then Game.StopMode(Rest) if still on); "ok" when none is open (safe
+    //                            as an always line). RestController.Stop() alone left Rest mode and the window on (PC 2026-12-08)
     //   camp-jobs [over]         any copy: who has which camp job, guard watch, spell slots left, UseSpells, phase;
     //                            "jobs <print>" and "slots <n>" for expect-same. "over": fail while a camp is open;
     //                            on the host it also presses camp-continue once, 8 s after camp-go, if still in phase Camp
@@ -475,9 +475,26 @@ namespace KingmakerCoop
             Game game = Game.Instance;
             if (!game.IsModeActive(GameModeType.Rest)) return "ok: no camp open";
             string was = game.RestController.CurrentPhase.ToString();
-            game.RestController.Stop();
-            return "ok: asked the game to end the camp (phase was " + was + ")";
+            return "ok: " + BotCloseCamp() + " (phase was " + was + ")";
         }
+
+        /// <summary>
+        /// Ends the host's camp as the camp window's close does (IL, RestCampController.HandleCloseRestCamp: hides the
+        /// window and Game.StopMode(Rest); the mode's end runs RestController.Stop as its controller). Calling
+        /// RestController.Stop() alone (as camp-end and camp-stop did) left the Rest mode and the camp window on (PC runs
+        /// 2026-12-08), so the host could not save, the joined copy stayed paused with the window and the next scenario
+        /// could not start. The mode is stopped directly if the window was not there to do it.
+        /// </summary>
+        string BotCloseCamp()
+        {
+            Game game = Game.Instance;
+            Kingmaker.PubSubSystem.EventBus.RaiseEvent(new Action<Kingmaker.PubSubSystem.IRestCampUIHandler>(BotCloseCampWindow));
+            if (!game.IsModeActive(GameModeType.Rest)) return "closed the camp window (Rest mode off)";
+            game.StopMode(GameModeType.Rest);
+            return game.IsModeActive(GameModeType.Rest) ? "asked the game to end the camp, but Rest mode is still on" : "stopped the Rest mode (no camp window closed it)";
+        }
+
+        static void BotCloseCampWindow(Kingmaker.PubSubSystem.IRestCampUIHandler h) { h.HandleCloseRestCamp(); }
 
         string BotmapCampChance(string[] w)
         {

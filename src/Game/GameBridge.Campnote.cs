@@ -204,8 +204,8 @@ namespace KingmakerCoop
 
         /// <summary>Bot: "camp-note [expect &lt;text&gt;]" (what this copy knows of the host's camp, its newest line and the
         /// newest answer; with expect: that report contains the text), "camp-here" (joined copy: asks the host to camp
-        /// next to the party's leader, as the camp marker does), "camp-stop" (host: ends its camp with the game's own
-        /// RestController.Stop(); for scenarios only).</summary>
+        /// next to the party's leader, as the camp marker does), "camp-stop" (host: ends its camp as the camp window's
+        /// close does, BotCloseCamp in GameBridge.BotMap.cs; for scenarios only).</summary>
         string CampnoteBotAction(string[] w, Session session)
         {
             if (w.Length == 0 || (w[0] != "camp-note" && w[0] != "camp-here" && w[0] != "camp-stop")) return null;
@@ -237,8 +237,7 @@ namespace KingmakerCoop
             RestController rest = Game.Instance.RestController;
             if (rest == null) return "fail: no rest controller";
             string was = rest.CurrentPhase.ToString();
-            rest.Stop();
-            return "ok: asked the game to end the camp (phase was " + was + ")";
+            return "ok: " + BotCloseCamp() + " (phase was " + was + ")";   // not rest.Stop(): see BotCloseCamp
 #else
             return "fail: not in the stand-in game";
 #endif
