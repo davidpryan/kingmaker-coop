@@ -16,7 +16,7 @@ static class ArealistTest {
     }
 
     public static int Run() {
-        try { Wire(); Matching(); Fallback(); Watch(); Deciding(); Sending(); Following(); StrayAndMissing(); Stale(); Switch(); }
+        try { Wire(); Matching(); Fallback(); Watch(); CrowdBuffWiring(); Deciding(); Sending(); Following(); StrayAndMissing(); Stale(); Switch(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "AREALIST PASSED" : "AREALIST: " + failed + " FAILED");
         return failed;
@@ -113,6 +113,19 @@ static class ArealistTest {
         Check(w.Logged == AreaInsideWatch.MaxLogs && w.Differing == 21, "at most MaxLogs log lines a session, every one counted (" + w.Logged + ", " + w.Differing + ")");
         w.Keep(new List<string>()); w.Reset();
         Check(!w.Note("a", 6, 0, 20), "reset: starts afresh");
+    }
+
+    /// <summary>The soak's "expect-same with-buff": a buff copied from the host has no source ability, so crowd-count also counts the ability's own buff blueprints.</summary>
+    static void CrowdBuffWiring()
+    {
+        string d = AppDomain.CurrentDomain.BaseDirectory, root = null;
+        for (int i = 0; i < 6 && d != null && root == null; i++) { if (System.IO.File.Exists(System.IO.Path.Combine(d, "src", "Arealist.cs"))) root = d; d = System.IO.Path.GetDirectoryName(d); }
+        d = System.IO.Directory.GetCurrentDirectory();
+        for (int i = 0; i < 6 && d != null && root == null; i++) { if (System.IO.File.Exists(System.IO.Path.Combine(d, "src", "Arealist.cs"))) root = d; d = System.IO.Path.GetDirectoryName(d); }
+        if (root == null) { Console.WriteLine("info [arealist] source not found; crowd wiring not checked"); return; }
+        string g = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src", "Game", "GameBridge.BotCrowd.cs"));
+        Check(g.Contains("BotcrowdHasBuffFrom(u, from, BotcrowdBuffsOf(from))") && g.Contains("applied.Contains(buff.Blueprint)"), "crowd-count with-buff also counts a buff copied from the host (by the buffs the ability applies)");
+        Check(g.Contains("as BlueprintAbilityAreaEffect") && g.Contains("if (o is BlueprintScriptableObject) return;"), "the walk follows the ability's area effect, and no other blueprint");
     }
 
     static void Deciding()

@@ -39,9 +39,13 @@ host by the corrections does not carry it, so the joined copy can show 0 even wh
 `atkwait.mean_ms/.meanheld_ms/.longest_ms` (levels), and `attack-state` shows `delay mean N ms per swing, M ms per held
 swing, total T s`.
 
+**with-buff check** (bot word `crowd-count from <ability>`): also counts a buff whose blueprint is one the ability
+applies (read from its blueprint: components, actions, and the area effect it spawns), so a buff a joined copy got
+from the host's corrections (no source ability in its context) counts too. The line now names the buffs it looks for.
+
 **Scenario** `area-moving-target`: six test enemies spawned 12 m away, the host's character casts Stinking Cloud at one
 while they run; `C* area-list expect-host`, `expect-same with-buff 1`, `area-notes` (moved count), `attack-state`.
 
 Tests: `ArealistTest` (Fallback: the PC's case, distance limit, caster, on-unit areas, the first pass kept, stray
 beside a paired area, the move plan), `AttackwaitTest` (Delay). Built against the 2.1.7b libraries in the cloud
-(`tools/build-mcs.sh`: `coretypes: ok`). Whole suite: 7196 ok, 0 failed (`tools/test-quiet.sh`). Never run in the game.
+(`tools/build-mcs.sh`: `coretypes: ok`). Whole suite: 7198 ok, 0 failed (`tools/test-quiet.sh`). Never run in the game.
