@@ -82,7 +82,7 @@ namespace KingmakerCoop
         readonly Dictionary<string, KeyValuePair<string, float>> _stashPending = new Dictionary<string, KeyValuePair<string, float>>(); // client: container -> (req or "", until)
         readonly Dictionary<string, Dictionary<string, string>> _stashLatest = new Dictionary<string, Dictionary<string, string>>(); // client: container -> host's contents not yet applied
         readonly HashSet<ItemsCollection> _stashDirty = new HashSet<ItemsCollection>();                  // host: changed through Transfer
-        readonly Dictionary<string, KeyValuePair<string, float>> _stashTakeHint = new Dictionary<string, KeyValuePair<string, float>>(); // host: item -> (container, until)
+        readonly Dictionary<string, KeyValuePair<string, float>> _stashTakeHint = new Dictionary<string, KeyValuePair<string, float>>(); // host: Takehints.Key(player, item) -> (container, until)
         float _stashSendTimer;
         readonly Dictionary<string, float> _stashSaidAt = new Dictionary<string, float>();
 
@@ -140,11 +140,11 @@ namespace KingmakerCoop
 
         static bool StashNeedsArea(string id) { return id != "stash"; }
 
-        /// <summary>Called from TakeLoot (host): the container a client said it took this item from comes first.</summary>
-        List<ItemsCollection> StashOrderSources(string itemGuid, List<ItemsCollection> sources)
+        /// <summary>Called from TakeLoot (host): the container this player said they took this item from comes first (n-edge E9: that player's note only).</summary>
+        List<ItemsCollection> StashOrderSources(int fromPlayer, string itemGuid, List<ItemsCollection> sources)
         {
             KeyValuePair<string, float> hint;
-            if (!_stashTakeHint.TryGetValue(itemGuid, out hint) || hint.Value < Time.realtimeSinceStartup) return sources;
+            if (!_stashTakeHint.TryGetValue(Takehints.Key(fromPlayer, itemGuid), out hint) || hint.Value < Time.realtimeSinceStartup) return sources;
             ItemsCollection first = StashFind(hint.Key);
             if (first == null || first == Game.Instance.Player.Inventory) return sources;
             var ordered = new List<ItemsCollection> { first };
@@ -455,7 +455,7 @@ namespace KingmakerCoop
                 case "stash.from":
                     if (Session.Mode == SessionMode.Host && InGame && (!StashNeedsArea(Value(v, "from")) || Value(v, "area") == AreaId) && Value(v, "item") != "")
                     {
-                        _stashTakeHint[Value(v, "item")] = new KeyValuePair<string, float>(Value(v, "from"), Time.realtimeSinceStartup + 6f);
+                        _stashTakeHint[Takehints.Key(fromPlayer, Value(v, "item"))] = new KeyValuePair<string, float>(Value(v, "from"), Time.realtimeSinceStartup + 6f);
                         LootwinNoteFrom(v, fromPlayer);   // lootwin: and how many, so the host takes them from that container only
                     }
                     return true;

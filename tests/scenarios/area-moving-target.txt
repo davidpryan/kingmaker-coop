@@ -30,7 +30,12 @@ H unpause
 retry 30 C* crowd-count at-least 6
 retry 10 H crowd-count at-least 6
 H ability-use {fire} 68a9e6d7256f1354289a39003a46d826 at enemy
-wait 8
+# #745: the cloud starts the fight and the host's auto-pause stops every copy; no area ticks in a pause, so a joined
+# copy's cloud that was not paired yet stays empty until the game runs again. Unpause before counting, but not for
+# long: at caster level 1 the cloud lasts one round.
+wait 3
+H unpause
+wait 2
 H area-list
 retry 20 C* area-list expect-host
 H area-notes

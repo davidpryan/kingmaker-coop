@@ -384,6 +384,9 @@ namespace KingmakerCoop
             Hook(harmony, "random conversation cues (each copy will pick its own)", typeof(Kingmaker.DialogSystem.CueSelection), "Select", new Type[0], "DialogcuePrefix", false, "DialogcuePostfix");
             Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
+            // Switch "srwait" (src/Srwait.cs): private static AbilityExecutionProcess.DoApplyEffect(AbilityExecutionContext context, TargetWrapper target, AbilityApplyEffect applyEffect), 2.1.7b IL.
+            Hook(harmony, "spell effects wait for the host's spell resistance result (a joined player's own spell would roll its own first)", typeof(Kingmaker.Controllers.AbilityExecutionProcess), "DoApplyEffect",
+                new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext), typeof(Kingmaker.Utility.TargetWrapper), typeof(Kingmaker.UnitLogic.Abilities.Components.Base.AbilityApplyEffect) }, "SrWaitPrefix");
         }
 
         /// <summary>
@@ -453,6 +456,18 @@ namespace KingmakerCoop
         static void InstallD20chanceHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "d20 replacement chance of buffs such as the Lantern King's curse (each copy will draw its own)", typeof(Kingmaker.Designers.Mechanics.Facts.ModifyD20), "OnEventAboutToTrigger", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleRollD20) }, "D20ChancePrefix", false, "D20ChancePostfix");
+        }
+
+        /// <summary>
+        /// Beneath the Stolen Lands, switch "packdeath" (src/Packdeath.cs), checked in 2.1.7b: public virtual void
+        /// UnitPartEndlessDungeon.HandleUnitBecameFinallyDead(UnitEntityData unit) on an internal class (found by name; a
+        /// game without it is a failed hook like any other). The prefix skips it on a joined copy for the part's own unit;
+        /// the host's postfix asks for a save when it spawned loot, a rest icon or a portal, or added a vendor slot.
+        /// </summary>
+        static void InstallPackdeathHooks(HarmonyInstance harmony)
+        {
+            Type part = typeof(Kingmaker.Game).Assembly.GetType("Kingmaker.Dungeon.Units.UnitPartEndlessDungeon");
+            Hook(harmony, "dungeon pack deaths (each copy would spawn its own loot, rest icon and portal)", part, "HandleUnitBecameFinallyDead", new[] { typeof(UnitEntityData) }, "PackdeathPrefix", false, "PackdeathPostfix");
         }
 
         static void InstallPitHooks(HarmonyInstance harmony)
@@ -897,6 +912,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallPackdeathHooks", () => InstallPackdeathHooks(harmony));
             Safely("InstallD20chanceHooks", () => InstallD20chanceHooks(harmony));
             Safely("InstallCloudskipHooks", () => InstallCloudskipHooks(harmony));   // issue #351
             Safely("InstallDlcimportHooks", () => InstallDlcimportHooks(harmony));   // issue #374
@@ -983,11 +999,16 @@ namespace KingmakerCoop
                 _bridge.Log("Unloading for a reload");
                 Application.quitting -= OnQuitting;
                 try { _bridge.PlayreportMarkerEnd(); GameBridge.PlayreportUntap(); } catch (Exception) { }   // thread "playreport": a reload is a clean end
-                _session.Stop();
-                RecoverUnload();
-                if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
+                // Audit R7: each step on its own, so a failing Stop can never leave this build's hooks in for the next one.
+                try { _session.Stop(); } catch (Exception ex) { UmmLog(modEntry, "Unload: stopping the session failed: " + ex); }
+                try { RecoverUnload(); } catch (Exception ex) { UmmLog(modEntry, "Unload: recover step failed: " + ex); }
             }
             catch (Exception ex) { UmmLog(modEntry, "Unload failed: " + ex); }
+            finally
+            {
+                try { if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id); }
+                catch (Exception ex) { UmmLog(modEntry, "Unload: removing the hooks failed: " + ex); }
+            }
             GameBridge.LogfileClosing(true);   // #153: the buffered log is written out and the file released
             _enabled = false;
             return true;
@@ -1151,11 +1172,39 @@ namespace KingmakerCoop
             return _steam == SteamState.Waiting ? "the game has not started Steam yet" : "Steam is not available (" + _steamProblem + ")";
         }
 
+        /// <summary>Audit R3: errors that can repeat every frame or every order: the stack once per kind, then at most
+        /// one short line per kind every 10 s with the count left out.</summary>
+        static readonly FailLog _failLog = new FailLog(10);
+        static void FailLine(string what, Exception ex)
+        {
+            string line = _failLog.Line(what, ex, UnityEngine.Time.realtimeSinceStartup);
+            if (line != null && _bridge != null) _bridge.Log(line);
+        }
+
         static void SteamFailed(string why)
         {
             _steam = SteamState.Unavailable;
             _steamProblem = why;
             if (_bridge != null) _bridge.Log("Steam: not available (" + why + "); direct connection only");
+        }
+
+        static float _steamInviteFailLoggedAt = -1000f;
+
+        /// <summary>Audit R6: an error while taking a Steam invite turns Steam off only when Steam itself is missing (no
+        /// library, no entry point, a type that does not load). Anything else (a session step, a lobby that went away)
+        /// is logged, at most once every 30 s with its stack, and Steam stays usable for the next invite.</summary>
+        static void SteamInviteFailed(UnityModManager.ModEntry modEntry, Exception ex)
+        {
+            if (ex is DllNotFoundException || ex is EntryPointNotFoundException || ex is TypeLoadException)
+            {
+                SteamFailed(ex.GetType().Name); UmmLog(modEntry, "Steam invite handling failed: " + ex);
+                return;
+            }
+            float now = UnityEngine.Time.realtimeSinceStartup;
+            if (now - _steamInviteFailLoggedAt < 30f) return;
+            _steamInviteFailLoggedAt = now;
+            UmmLog(modEntry, "Steam invite handling failed (Steam stays on): " + ex);
+            if (_bridge != null) _bridge.Log("Steam: an invite could not be taken (" + ex.GetType().Name + ": " + ex.Message + "); Steam stays on, try the invite again");
         }
 
         static bool OnToggle(UnityModManager.ModEntry modEntry, bool value)
@@ -1185,18 +1234,19 @@ namespace KingmakerCoop
             {
                 // Accepting a Steam invite or pressing "Join Game" lands here, also when it started the game.
                 try { SteamGlue.JoinIfInvited(_session, _name); }
-                catch (Exception ex) { SteamFailed(ex.GetType().Name); UmmLog(modEntry, "Steam invite handling failed: " + ex); }
+                catch (Exception ex) { SteamInviteFailed(modEntry, ex); }
             }
 
             Framecost.AllocBegin();   // #156: heap growth and collections while each top slot runs
             long fc = Framecost.Begin();   // thread "framecost": the two top slots of the mod's frame
             try { _session.Update(dt); }
-            catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
+            catch (Exception ex) { FailLine("Update failed", ex); }
             Framecost.End(Framecost.Session, fc); Framecost.AllocEnd(Framecost.Session); Framecost.AllocBegin(); fc = Framecost.Begin();
             try { _bridge.Tick(dt, _session); }
-            catch (Exception ex) { UmmLog(modEntry, "Diagnostics failed: " + ex.Message); }
+            catch (Exception ex) { FailLine("Diagnostics failed", ex); }   // audit R3: into the mod's own log too (the file "Save my logs" collects)
             Framecost.End(Framecost.Bridge, fc); Framecost.AllocEnd(Framecost.Bridge);
             _bridge.FramecostFrameEnd(_session);
+            try { _session.FlushSends(); } catch (Exception) { }   // audit P2: this frame's sends leave now, not next frame
             if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
             {
                 // Mods/KingmakerCoop/savefolder.txt names a folder for this copy's saves (relative to the game's folder,
@@ -1254,7 +1304,7 @@ namespace KingmakerCoop
             try { return _bridge.OnLocalRun(_session, commands, cmd); }
             catch (Exception ex)
             {
-                _bridge.Log("Order hook failed: " + ex);
+                FailLine("Order hook failed", ex);
                 return true;
             }
         }
@@ -1684,16 +1734,19 @@ namespace KingmakerCoop
                 {
                     GUILayout.BeginHorizontal();
                     GUILayout.Label(talk != "" ? talk : "Conversation: " + _session.PlayerName(speaker) + " picks the answers", GUILayout.Width(460));
-                    if ((speaker == _session.LocalId || _session.Mode == SessionMode.Host) && _session.Players.Count > 1)
-                    {
-                        int next = NextPlayer(speaker);
-                        if (GUILayout.Button("Hand it to " + _session.PlayerName(next), GUILayout.Width(200)))
-                        {
-                            string why = bridge.DlgspeakerHandTo(next);
-                            if (why != null) bridge.Log("Co-op: conversation not handed on: " + why);
-                        }
-                    }
                     GUILayout.EndHorizontal();
+                    var targets = Handpick.Targets(_session.Players.Select(p => p.Id).ToList(), speaker, _session.LocalId, Session.HostId, bridge.DlgspeakerCanTake);   // D10: one button per player
+                    if (targets.Count > 0)
+                    {
+                        GUILayout.BeginHorizontal();
+                        foreach (int to in targets)
+                            if (GUILayout.Button(Handpick.Label(to, _session.LocalId, _session.PlayerName(to)), GUILayout.Width(160)))
+                            {
+                                string why = bridge.DlgspeakerHandTo(to);
+                                if (why != null) bridge.Log("Co-op: conversation not handed on: " + why);
+                            }
+                        GUILayout.EndHorizontal();
+                    }
                 }
             }
             if (_session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.Standin))
@@ -3151,10 +3204,10 @@ namespace KingmakerCoop
 
         static void StoryBoxActionPostfix() { GameBridge bridge = Main.Bridge; if (bridge != null) bridge.StoryBoxEnd(); }
 
-        static bool StoryBoxShowPrefix(string messageText, ref Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> onClose)
+        static bool StoryBoxShowPrefix(string messageText, Kingmaker.UI.DialogMessageBoxBase.BoxType boxType, ref Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> onClose)
         {
             GameBridge bridge = Main.Bridge;
-            try { return bridge == null || bridge.StoryBoxShow(messageText, ref onClose); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); return true; }
+            try { return bridge == null || bridge.StoryBoxShow(messageText, (int)boxType, ref onClose); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); return true; }
         }
 
         // Thread "confuse" (#218 step 2). Real parameter name: TickOnUnit(UnitEntityData unit).
@@ -3320,6 +3373,13 @@ namespace KingmakerCoop
             try { if (Main.Bridge != null) Main.Bridge.SrCheckBefore(__instance); } catch (Exception) { }
         }
 
+        // Part "srwait": false skips the game's DoApplyEffect now (the effect waits for the host's spell resistance result
+        // and GameBridge.SrWaitTick runs it again); never throws into the game.
+        static bool SrWaitPrefix(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext context, Kingmaker.Utility.TargetWrapper target, Kingmaker.UnitLogic.Abilities.Components.Base.AbilityApplyEffect applyEffect)
+        {
+            try { return !GameBridge.SrWaitHolds(context, target, applyEffect); } catch (Exception) { return true; }
+        }
+
         static void SrCheckPostfix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
         {
             try { if (Main.Bridge != null) Main.Bridge.SrCheckAfter(__instance); } catch (Exception) { }
@@ -3412,6 +3472,19 @@ namespace KingmakerCoop
         static void D20ChancePostfix(Kingmaker.Designers.Mechanics.Facts.ModifyD20 __instance, Kingmaker.RuleSystem.Rules.RuleRollD20 evt, GameBridge.D20State __state)
         {
             try { if (Main.Bridge != null) Main.Bridge.D20After(__instance, evt, __state); } catch (Exception) { }
+        }
+
+        // Switch "packdeath" (src/Packdeath.cs). Real parameter name: HandleUnitBecameFinallyDead(UnitEntityData unit); the
+        // declaring class is internal, so __instance is its public base UnitPart.
+        static bool PackdeathPrefix(Kingmaker.UnitLogic.UnitPart __instance, UnitEntityData unit, out int __state)
+        {
+            __state = -1;
+            try { return GameBridge.PackdeathBegin(__instance, unit, out __state); } catch (Exception) { return true; }
+        }
+
+        static void PackdeathPostfix(Kingmaker.UnitLogic.UnitPart __instance, UnitEntityData unit, int __state)
+        {
+            try { GameBridge.PackdeathEnd(__instance, unit, __state); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).

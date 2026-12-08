@@ -24,9 +24,15 @@ namespace KingmakerCoop
         string DlgcrossHostReason(bool answerKnown, bool systemAnswer, bool conversationOpen, bool cueIsCurrent, string answerName, int fromPlayer)
         {
             string reason;
-            DialogCross.Verdict verdict = DialogCross.Host(answerKnown, conversationOpen, cueIsCurrent, systemAnswer, false, FeatureSwitches.On(FeatureSwitches.DlgCross), out reason);
+            bool suggester = DlgspeakerIsSuggester(fromPlayer);   // thread "dlgspeaker": this player's real answers are suggestions (D9)
+            DialogCross.Verdict verdict = DialogCross.Host(answerKnown, conversationOpen, cueIsCurrent, systemAnswer, false, FeatureSwitches.On(FeatureSwitches.DlgCross), suggester, out reason);
             if (verdict != DialogCross.Verdict.Quiet) return reason ?? DialogCross.MovedOnReason;
             _dlgcrossQuiet++;
+            if (suggester && !systemAnswer)
+            {
+                Log("Co-op: " + Session.PlayerName(fromPlayer) + "'s suggestion '" + answerName + "' arrived after " + Session.PlayerName(_dlgspeaker.Speaker) + " already picked; dropped, nothing said (" + _dlgcrossQuiet + " crossed so far)");
+                return null;
+            }
             FeedbackSay("dlgcross-quiet", "Co-op: '" + answerName + "' asked for by " + Session.PlayerName(fromPlayer) + " for a line the host has already left; nothing to do, nothing said (" + _dlgcrossQuiet + " so far)");
             return null;
         }

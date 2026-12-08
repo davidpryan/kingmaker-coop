@@ -5,14 +5,25 @@ using System.Threading;
 using KingmakerCoop;
 using KingmakerCoop.Net;
 
-/// <summary>Switch "syncpanel": the per-player rows under the sync light (words, colours, host/joined views, a dropped player). TCP port 12991.</summary>
+/// <summary>Switch "syncpanel": the per-player rows under the sync light (words, colours, host/joined views, a dropped player). TCP port 12998.</summary>
 static class SyncpanelTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[syncpanel] " + what); if (!ok) failed++; }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    /// <summary>Steps the sessions' fake clocks until done() is true. Each step waits for the messages on their way
+    /// (TW.Nap, #300), so a busy machine cannot run the fake clock out before a ping's reply arrived; and the wait ends
+    /// only when both the simulated seconds and some real time have passed (CI shard 1/7 failed the ping check with
+    /// 30 simulated seconds done in under half a second of real time). At most ten times the simulated seconds.</summary>
+    static void Until(Func<bool> done, double seconds, params Session[] s) {
+        var real = System.Diagnostics.Stopwatch.StartNew();
+        for (double t = 0; !done(); t += 0.25) {
+            if (t >= seconds && (real.Elapsed.TotalSeconds >= TW.Ms(15000) / 1000.0 || t >= seconds * 10)) return;
+            foreach (var x in s) x.Update(0.25f);
+            TW.Nap(3);
+        }
+    }
 
     public static int Run() {
-        try { Rule(); Flow(12991); Rejoin(); }
+        try { Rule(); Flow(12998); Rejoin(); }   // 12998: a port of its own (12991 is also Decisions' and Loadlimit's, whose hang test can leave a host listening)
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.SyncPanel, true); }
         Console.WriteLine(failed == 0 ? "SYNCPANEL PASSED" : "SYNCPANEL: " + failed + " FAILED");

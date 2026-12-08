@@ -1,0 +1,49 @@
+# Scenario: ch7-curse-deadline (risks-late ch7-epilogue.md item 15, gap-ch5-7.md B1: "a mere fifteen days")
+#   The web notes could not say what happens when the curse's days run out. The blueprint dump (2026-12-08) does: quest
+#   CursedKing holds 05_DoomCounter_long (AutoFailDays 20) and 06_DoomCounter_short (AutoFailDays 15), both on the game
+#   clock (StartOnKingdomTime false), each with an ObjectiveStatusTrigger that runs GameOver(QuestFailed) when it fails:
+#   a hard game over. The clock is the host's: a joined copy must not fail the objective on its own clock ("questclock"),
+#   must not end its game by its own GameOver ("hostgameover"), and must end it when the host's does ("showgameover",
+#   reason QuestFailed, issue #532). Run C (2026-12-07) hit 05_DoomCounter_long by accident through "objective-start any";
+#   this scenario does it on purpose, on every joined copy of a table.
+# fixture: ch6-cursed-king chapter 6
+# features: questclock, hostgameover, showgameover
+# Needs: the fixture "ch6-cursed-king" in the HOST test copy's save folder; without it SKIPPED. Any table size: C* is
+#   every joined copy. "objective-deadline" takes the first started objective with a deadline by quest and objective
+#   name: read its line; if it names another quest than CursedKing, the result is about that objective (note it).
+#   IT ENDS THE GAME ON EVERY COPY (a quest failed): "always" loads the backup; run it LAST in a run. Not part of "all".
+#   Never run in the game (written 2026-12-08, chapter 7 thread).
+# Passing: every step PASS or SKIP. Part 1: each joined copy gives the objective 10 s on its own clock only and still
+#   has failed nothing ("C* quest-clock expect-fails 0") and its game goes on. Part 2: the host's objective fails, the
+#   host shows its game-over screen ("gameover-quest"), and every joined copy is in mode GameOver too, by the host's
+#   reason ("C* game-over-shown"), with no deadline failed by itself.
+H backup-save cursedeadline
+wait 15
+H feature questclock on
+C* feature questclock on
+H unpause
+H objective-start 06_DoomCounter_short
+wait 5
+expect-instep 90
+H quest-clock
+C* quest-clock
+H objective-deadline 3600
+C* objective-deadline 10
+wait 30
+C* quest-clock expect-fails 0
+C* mode-check
+expect-instep 60
+C* expect-host-activity none-or-away
+H objective-deadline 15
+wait 30
+H quest-clock
+H activity
+H mode-check GameOver
+retry 30 C* expect-host-activity gameover-quest
+retry 30 C* mode-check GameOver
+C* game-over-shown
+C* quest-clock expect-fails 0
+always H feature questclock off
+always C* feature questclock off
+always retry 120 H backup-load cursedeadline
+always wait 60

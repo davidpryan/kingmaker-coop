@@ -1,0 +1,135 @@
+# Scenario: ch6-house-companions (risks-late/ch6.md items 3, 4, 5 and 10: the party is stripped on entry to the House, each
+#   companion is found again in a trial whose outcome (rejoins, or dies) is decided by flags from earlier companion quests;
+#   Anoriel offers hired replacements). The web guide's chapter 6 is the game's chapter 7.
+#   How the game does it (blueprint dump, 2026-12-08, local research, not run): entering (PortalToFW_BE Answer_0008)
+#   unrecruits all eleven companions and sets LostInPortal_<Name>. Each comes back through <Name>TOS_dialog, which
+#   recruits them and sets TOF_Cleared_<Name>, or (quest flags not met) sets CompanionDiedInTOF and plays their death.
+#   AmiriTOS_dialog: back only with AmiriQuestComplete and Amiri_NilakAlive (the fixture's preset has both 0: she dies);
+#   JubilostTOS_dialog: Cue_0001 with JubilostQuestComplete, else Cue_0002; HarrimTOS_dialog: always back; EkunTOS_dialog
+#   sets TOF_Cleared_Ekun. Anoriel_HATEOT_dialog recruits up to four pregenerated mercenaries. The risk: a roster change
+#   made by a conversation's recruit on the host must reach every copy once (thread "repair" with story.roster/party),
+#   a death decided from flags must be the host's, and nothing may be recruited twice when a joined copy runs it too.
+# fixture: ch7-house chapter 7
+# features: dlgdecide, dlgcross, repair, repairparty, repairroster
+# Shortcut: dialog-open starts each trial's last conversation out of its story place (the trial's cutscene and fight are
+#   not played). A difference seen only after this shortcut must be checked against the trials played through before it
+#   is called a co-op bug.
+# Needs: the save "Coop fixture ch7-house" in the HOST test copy's save folder (build-ch7-house); without it SKIPPED. Every
+#   copy joined (every "C" line runs on each joined copy). IT CHANGES THE STORY STATE (the roster): backup first, the
+#   "always" lines load it back. Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP. After each conversation: the same cue on every copy while it is open; then
+#   "expect-same party 3" (party-print), "expect-same roster" and "expect-same flags" (TOF_Cleared_, LostInPortal_,
+#   CompanionDiedInTOF, AnorielInDaHouse) on every copy; every copy in step. Read in the host's log which companions
+#   joined: Harrim back, Amiri not (preset flags), Jubilost as his quest flag says.
+H backup-save housecompanions
+wait 15
+H party-print
+C party-print
+expect-same party 3
+H companions
+C companions
+H choice-print TOF_Cleared|LostInPortal|CompanionDiedInTOF|AnorielInDaHouse
+C choice-print TOF_Cleared|LostInPortal|CompanionDiedInTOF|AnorielInDaHouse
+expect-same flags
+expect-same roster
+# Harrim: comes back whatever his quest.
+H dialog-open HarrimTOS_dialog housecompanions
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-mark
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 10
+expect-instep 90
+H party-print
+C party-print
+expect-same party 3
+H choice-print TOF_Cleared|LostInPortal|CompanionDiedInTOF|AnorielInDaHouse
+C choice-print TOF_Cleared|LostInPortal|CompanionDiedInTOF|AnorielInDaHouse
+expect-same flags
+expect-same roster
+# Amiri: with the preset's flags she does not come back (CompanionDiedInTOF).
+H dialog-open AmiriTOS_dialog housecompanions
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H end-dialog
+retry 60 H cutscene-state none
+retry 60 C cutscene-state none
+wait 10
+expect-instep 90
+H npc-fate Amiri
+C npc-fate Amiri
+expect-same fate
+H party-print
+C party-print
+expect-same party 3
+H choice-print TOF_Cleared|LostInPortal|CompanionDiedInTOF|AnorielInDaHouse
+C choice-print TOF_Cleared|LostInPortal|CompanionDiedInTOF|AnorielInDaHouse
+expect-same flags
+expect-same roster
+# Jubilost: the branch is picked by his quest flag on the host.
+H dialog-open JubilostTOS_dialog housecompanions
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 10
+expect-instep 90
+H party-print
+C party-print
+expect-same party 3
+H choice-print TOF_Cleared|LostInPortal|CompanionDiedInTOF|AnorielInDaHouse
+C choice-print TOF_Cleared|LostInPortal|CompanionDiedInTOF|AnorielInDaHouse
+expect-same flags
+expect-same roster
+# Anoriel's hired replacements: up to four new units recruited by a conversation.
+H dialog-open Anoriel_HATEOT_dialog housecompanions
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 10
+expect-instep 120
+H party-print
+C party-print
+expect-same party 3
+H choice-print TOF_Cleared|LostInPortal|CompanionDiedInTOF|AnorielInDaHouse
+C choice-print TOF_Cleared|LostInPortal|CompanionDiedInTOF|AnorielInDaHouse
+expect-same flags
+expect-same roster
+H decisions dlgcheck
+C decisions dlgcheck
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cutscene-stop all
+always H backup-load housecompanions
+always wait 45

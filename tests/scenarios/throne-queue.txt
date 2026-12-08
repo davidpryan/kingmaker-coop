@@ -1,0 +1,94 @@
+# Scenario: throne-queue (docs/risks/walkthrough-middle.md items 9 and 24, Addendum 9; COVERAGE "throne-queue") - chapter 4
+#   throne room with several events waiting at once. On the chapter 4 fixture the host passes kingdom days until events
+#   queue for the throne room, starts the Coronation (KTC41-Coronation) and a second event in the same screen visit (two
+#   story events opened back to back, item 9's "two triggers that both fire"), works both, and leaves one more event
+#   waiting. Every joined copy (C*, so the same file runs on a table of 2, 3 or 4 copies) tries to skip a day, re-choose
+#   an advisor and start an event while the host is in the screen (item 24: the throne room interrupts kingdom work);
+#   each try must be refused, no joined copy may load a save while the host is in the screen, and after the host leaves
+#   every joined copy must show the host's throne-room list (`throne-state`), flags, quests, kingdom stats and the whole
+#   kingdom (`kingdom-full`). The ruler's attributes are printed and compared before and after (the crown's +6 Int, Wis,
+#   Cha, Addendum 9; whether this synthetic fixture gives the crown is unknown, so only "the same on every copy" counts).
+# features: kingdomhold, hostwindows, kingdom, kingdomdeep, storybox
+# fixture: ch4-synth chapter 4
+# Needs: the save "Coop fixture ch4-synth" in the HOST test copy's save folder (build-ch4.txt); without it SKIPPED. All copies
+#   joined (2 to 4). The fixture is STATE ONLY (no Betrayer's Flight or Twice-Born Warlord completed, no crown): the real
+#   Coronation needs both quests done (Addendum 9), so "kingdom-event start KTC41-Coronation" may answer skip:/fail: and
+#   the scenario then checks only the other queued events; a SKIP there is the fixture's limit, not a sync bug. Event
+#   names are the blueprint list's (coronation-stats.txt). IT CHANGES THE STORY STATE FOR GOOD: test copies only; the
+#   "always" lines go back with `H backup-load thronequeue`. Not part of "all". WRITTEN, NOT RUN in the game (2026-12-08).
+# Passing: every step PASS or SKIP; one answer per joined copy on each C* line; "kingdom-loads at-most 0" on every joined
+#   copy while the host is in the screen and at most 1 after; "refusals-shown 1" on every joined copy; every expect-same
+#   agrees on every joined copy after expect-instep.
+H backup-save thronequeue
+wait 15
+H pick ruler 0
+H stat-look {ruler}
+C* stat-look {ruler}
+expect-same str 11
+H throne-state
+C* throne-state
+expect-same day
+expect-same raven
+expect-same throneevents
+expect-same flags
+H kingdom-event list
+C* kingdom-loads mark
+C* refusals-mark
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-days 14
+wait 3
+H throne-state
+H kingdom-event start KTC41-Coronation
+H kingdom-event start any
+wait 2
+C1 kingdom-poke day
+C* kingdom-poke advisor
+C* kingdom-poke start
+C* kingdom-try claim
+C* refusals-shown 1
+H kingdom-assign KTC41-Coronation
+H kingdom-assign
+wait 2
+H kingdom-day 2
+wait 3
+H kingdom-resolve KTC41-Coronation
+wait 3
+H kingdom-resolve
+wait 3
+C* kingdom-loads at-most 0
+H kingdom-days 7
+wait 3
+H throne-state
+C* kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 120
+C* kingdom-loads at-most 1
+H throne-state
+C* throne-state
+expect-same day
+expect-same raven
+expect-same throneevents
+expect-same pending
+expect-same planned
+expect-same flags
+H quest-print
+C* quest-print
+expect-same quests
+H kingdom-stats
+C* kingdom-stats
+expect-same events
+expect-same eventnames
+expect-same finished
+expect-same stats
+expect-same unrest
+H kingdom-full
+C* kingdom-full
+expect-same kfull
+H stat-look {ruler}
+C* stat-look {ruler}
+expect-same str 11
+always H backup-load thronequeue
+always wait 45

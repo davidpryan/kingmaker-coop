@@ -306,6 +306,17 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   Guessed: that "all down" is `IsDead` on every `Player.Party` unit; that the host's game-over screen reaches the copy
   through `Session.HostActivity` in a real wipe (scenario `party-wipe` never ran); what the game does on the host
   between the wipe and its screen. Seen: only the earlier all-down revive throw (see the revive comment).
+- Read, not run (2026-12-08, chapter 7 thread; blueprint dump and the 2.1.7b assembly): the game's last conversation,
+  the Interchapter book `Epilogues`, ends with `GameOver(Won)` in its FinishActions (`GameOverReasonType`: PartyIsDefeated 0,
+  EssentialUnitIsDead 2, KingdomIsDestroyed 3, Won 4, QuestFailed 5). Won used to become the activity code
+  `gameover-other`, which "showgameover" does not copy, so a joined copy whose own book closed before the host's (its
+  GameOver refused by "hostgameover") would never end; it is now `gameover-won` and copied. The Cursed King's
+  "fifteen days" are `CursedKing/06_DoomCounter_short` (AutoFailDays 15) and `05_DoomCounter_long` (20), game clock,
+  each failing into `GameOver(QuestFailed)`: a hard game over. The curse itself is one aura buff
+  (`LanternKingCurseBuffStack1..4`, AddAreaEffect) that hands out the party and enemy effect buffs. The Battle of Words
+  (`LKBattle_FinalDungeon_dialog`) detaches the whole party (`PartyMembersDetach`, no exception) for a scene. Unknown:
+  what the game's end screen offers after Won (main menu, credits or load), and whether a joined copy's book closes
+  with the host's. Scenarios `epilogue-end`, `ch7-*` (never run in the game).
 - Unknown: whether real summons hang on a paused joined copy the way the bot's spawn did; whether `onesided` and
   `mapcheck` give false alarms in real play; whether weather written on the joined copy eases cleanly.
 
@@ -405,6 +416,21 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   plain day loads no save); event history, artisans, alignment, advisors on offer and free buildings ("deep") load the
   host's save for that copy. Guessed: "deep" changes at about the moments an event starts or ends, so few extra loads
   come of it (an artisan's production end day is left out because a help project moves it daily). To check in the game: `kingdom-long`, `kingdom-table` (save loads per block).
+
+## Learned from the game's code on 2026-12-08: where a spell reaches its target, and spell resistance (IL read with ikdasm; compiled against, not run)
+
+- Every ability effect on a target ends in private static `AbilityExecutionProcess.DoApplyEffect(AbilityExecutionContext
+  context, TargetWrapper target, AbilityApplyEffect applyEffect)` (from `ApplyEffect`, `ApplyEffectImmediate`,
+  `ScheduleEffect` and the approaching effects in `ProcessRoutine`). It makes `RuleSpellResistanceCheck` only for a target
+  unit that is not the caster and an ability without `StickyTouch`, and returns before `applyEffect.Apply` when resisted.
+- `RuleSpellResistanceCheck.OnTrigger` draws a d20 whenever the target is neither immune nor `IgnoreSpellResistance`,
+  also when it has no spell resistance (the draw then decides nothing). `IsSpellResisted`: false with the initiator's
+  `PrimalMagicEssence` or `IgnoreSpellResistance`; true when `TargetIsImmune`; else, when `HasResistanceRoll` (spell
+  resistance above 0 and the ability allows it), `SpellResistance > SpellPenetration + Roll`. Immunity and the value both
+  come from `UnitPartSpellResistance`; a unit without that part is never resisted.
+- Guessed, not seen: a joined player's own spell reaches this check one round trip before the host's (as its swings do,
+  2026-12-08 Windows run), so "srhost" alone left those checks to the joined copy. "srwait" holds the call until the
+  host's result is there.
 
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
@@ -611,6 +637,17 @@ Read with a small reflection dumper (method bodies as IL) from `/mnt/project-fil
   `AreaEffectsController.SpawnAttachedToTarget(context, blueprint, unit, duration)` calls `Spawn(context, blueprint, unit, duration, true)`.
 - Used by the area round pairing (src/Arearound.cs, switch "scriptrolls"). GUESSED: that `HandleRound` is the only caller of the `Round`
   lists; that `m_Target` is never replaced after an area is made.
+- Who is inside (read with monodis for #745): the execution process calls the private `UpdateUnits()` on every tick before the round
+  check. `UpdateUnits` asks every unit of `State.Units` (`State.AwakeUnits` when the blueprint has `IgnoreSleepingUnits`) through
+  `UpdateSingleUnit` -> `ShouldUnitBeInside` (in the game; awake if `IgnoreSleepingUnits`; alive or `AffectDead`; unless the shape is 3,
+  `Shape.Contains(position, corpulence)` and no line-of-sight obstacle from the view's point; not untargetable) and, for a unit not yet
+  inside, `TryOvercomeSpellResistance`. The bounds query in it (`Area.InteractiveObjectGrid.GetInBounds`) is for map objects, not units:
+  the older guess that only units in the shape's bounds are asked was wrong.
+- `AreaEffectsController` is registered for the game modes Default, Dialog and Rest only (`GameModesFactory.Register`, array
+  1, 3, 8), not Pause: while the game is paused no area ticks, so nobody enters or leaves and no round runs. A joined copy's new area,
+  held empty by "areafollow" until it is paired with the host's, stays empty through a pause that came before the pairing (the soak's
+  `info.areas ... in6` on the host, `in0` on every joined copy, after the host's auto-pause at the fight's start; #745). Not seen
+  directly in a run: the soak logs show the pause, the empty cloud and the host's buffs copied (+4), and no area note after the unpause.
 ## Read from the 2.1.7b IL on 2026-12-08 (group rules for 3-4 players, N-PLAYER P2; reflection on the DLL, not run)
 
 Read with System.Reflection (member lists, and call sites found by scanning method bodies for call tokens) from

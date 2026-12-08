@@ -91,16 +91,14 @@ namespace KingmakerCoop
         const float LootwinScanInterval = 0.5f;   // host: bags listed this often
         const float LootwinAskAfter = 4f;         // client: ask for the area's bags this long after arriving
         const float LootwinAskAgain = 20f;        // client: and once more if no answer came
-        const float LootwinHintSeconds = 6f;      // host: a "took from this container" note is used this long
         const int LootwinPerMessage = 1000;       // host: item entries per "lootwin.bags" message
-
-        class LootwinHint { public string Id; public int Left; public float Until; public int Player; }
 
         static string _lootwinSpawnId;            // client: the next DroppedLoot view made gets this id
         static UnitEntityData _lootwinDropUnit;   // host: DropLootToGround is running for this unit
+        static int _lootwinDropFrame = -1;        // audit R13: the frame it was set in (a drop that threw leaves no postfix)
         static readonly Dictionary<string, string> _lootwinBagUnit = new Dictionary<string, string>();   // host: bag id -> host id of the unit it came from
 
-        readonly Dictionary<string, List<LootwinHint>> _lootwinHints = new Dictionary<string, List<LootwinHint>>();   // host: item guid -> containers a client took it from
+        readonly Takehints _lootwinHints = new Takehints();   // host: (player, item) -> containers that player took it from (n-edge E9; rule in src/Takehints.cs)
         readonly Dictionary<string, string> _lootwinHostBags = new Dictionary<string, string>();                      // host: bags of this area at the last scan: id -> container tag
         readonly HashSet<string> _lootwinGoneTags = new HashSet<string>();      // host: container tags of bags that vanished (takes from them are refused)
         string _lootwinHostArea = "";
@@ -195,40 +193,36 @@ namespace KingmakerCoop
             }
         }
 
-        /// <summary>Stash part, host: a client's "stash.from" (it took n of this item from that container).</summary>
+        /// <summary>Stash part, host: a client's "stash.from" (it took n of this item, or n coins, from that container).</summary>
         void LootwinNoteFrom(Dictionary<string, string> v, int fromPlayer)
         {
-            string guid = Value(v, "item"), id = Value(v, "from");
-            int n = LootwinInt(Value(v, "n"), 0);
-            if (guid == "" || id == "" || n <= 0 || n > 10000) return;   // no count (an older sender): the old way
-            List<LootwinHint> list;
-            if (!_lootwinHints.TryGetValue(guid, out list)) _lootwinHints[guid] = list = new List<LootwinHint>();
-            list.Add(new LootwinHint { Id = id, Left = n, Until = Time.realtimeSinceStartup + LootwinHintSeconds, Player = fromPlayer });
+            // no count (an older sender): not noted, the old way applies
+            _lootwinHints.Note(fromPlayer, Value(v, "item"), Value(v, "from"), LootwinInt(Value(v, "n"), 0), Time.realtimeSinceStartup);
+        }
+
+        /// <summary>A container the named-container rule can take from or refuse for (known here, or a bag that vanished).</summary>
+        bool LootwinKnownFrom(string id)
+        {
+            ItemsCollection c = StashFind(id);
+            return c != null ? c != Game.Instance.Player.Inventory : _lootwinGoneTags.Contains(id);
         }
 
         /// <summary>
-        /// Called first in TakeLoot (host): items the client said it took from a named container are taken from that
+        /// Called first in TakeLoot (host): items this player said they took from a named container are taken from that
         /// container only; what that container no longer holds is refused (not taken from another pile). Returns how
         /// many of <paramref name="count"/> were covered by such notes; <paramref name="taken"/> grows by what was moved.
+        /// Only the player's own notes are used (n-edge E9).
         /// </summary>
-        int LootwinTakeNamed(string itemGuid, int count, ref int taken)
+        int LootwinTakeNamed(int fromPlayer, string itemGuid, int count, ref int taken)
         {
             LootwinRefusedInTake = 0;
             if (Session == null || Session.Mode != SessionMode.Host) return 0;
-            List<LootwinHint> list;
-            if (!_lootwinHints.TryGetValue(itemGuid, out list)) return 0;
-            float now = Time.realtimeSinceStartup;
-            list.RemoveAll(h => h.Until < now || h.Left <= 0);
             int covered = 0;
             Player player = Game.Instance.Player;
-            foreach (LootwinHint hint in list)
+            foreach (Takehints.Claim claim in _lootwinHints.Take(fromPlayer, new[] { itemGuid }, count, Time.realtimeSinceStartup, LootwinKnownFrom))
             {
-                if (covered >= count) break;
-                ItemsCollection c = StashFind(hint.Id);
-                bool gone = c == null && _lootwinGoneTags.Contains(hint.Id);
-                if (c == null && !gone) continue;   // a container the host does not know: those items are looked for the old way
-                if (c == player.Inventory) continue;
-                int want = Math.Min(hint.Left, count - covered), got = 0;
+                ItemsCollection c = StashFind(claim.From);
+                int want = claim.Want, got = 0;
                 if (c != null)
                     foreach (ItemEntity item in c.Items.ToList())
                     {
@@ -237,19 +231,52 @@ namespace KingmakerCoop
                         int move = Math.Min(item.Count, want - got);
                         if (c.Transfer(item, move, player.Inventory) != null) got += move;
                     }
-                covered += want; taken += got; hint.Left -= want;
+                covered += want; taken += got;
                 LootwinStrictTakes++;
                 if (got >= want) continue;
                 int refused = want - got;
                 LootwinRefusedTakes++; LootwinRefusedItems += refused; LootwinRefusedInTake += refused;
                 if (c != null) _stashDirty.Add(c);   // its contents go out again on the next stash tick
                 string what = refused + " x " + LootwinItemName(itemGuid);
-                LootwinSay("refused-" + hint.Player + "-" + hint.Id, "refused " + Session.PlayerName(hint.Player) + "'s take of " + what + " from " + StashName(hint.Id) + " (" + hint.Id + "): "
-                    + (gone ? "that bag is gone on the host" : "the host's copy holds only " + got + " there now") + "; nothing is taken from other containers for it");
-                Session.Refuse(hint.Player, what + (gone ? " came from a bag that is gone" : " were no longer in that container") + " on the host (someone took them first); the item goes back");
+                LootwinSay("refused-" + fromPlayer + "-" + claim.From, "refused " + Session.PlayerName(fromPlayer) + "'s take of " + what + " from " + StashName(claim.From) + " (" + claim.From + "): "
+                    + (c == null ? "that bag is gone on the host" : "the host's copy holds only " + got + " there now") + "; nothing is taken from other containers for it");
+                Session.Refuse(fromPlayer, what + (c == null ? " came from a bag that is gone" : " were no longer in that container") + " on the host (someone took them first); the item goes back");
             }
-            list.RemoveAll(h => h.Left <= 0);
-            if (list.Count == 0) _lootwinHints.Remove(itemGuid);
+            return covered;
+        }
+
+        /// <summary>
+        /// Called first in TakeGold (host, n-edge E8): coins this player said they took from a named container are taken
+        /// from that container only (any of the <paramref name="coins"/> blueprints; one coin is one gold, as TakeGold
+        /// counts). What that container no longer holds is not taken from another pile: TakeGold finds less, and the
+        /// session tells the player (n-edge A7's line). Returns how much of <paramref name="amount"/> the notes covered;
+        /// <paramref name="taken"/> grows by what was removed.
+        /// </summary>
+        long LootwinTakeNamedGold(int fromPlayer, ICollection<string> coins, long amount, ref long taken)
+        {
+            if (Session == null || Session.Mode != SessionMode.Host || coins.Count == 0) return 0;
+            long covered = 0;
+            foreach (Takehints.Claim claim in _lootwinHints.Take(fromPlayer, coins, amount, Time.realtimeSinceStartup, LootwinKnownFrom))
+            {
+                ItemsCollection c = StashFind(claim.From);
+                int got = 0;
+                if (c != null)
+                    foreach (ItemEntity item in c.Items.ToList())
+                    {
+                        if (got >= claim.Want) break;
+                        if (item == null || item.Blueprint == null || !coins.Contains(item.Blueprint.AssetGuid)) continue;
+                        int move = Math.Min(item.Count, claim.Want - got);
+                        c.Remove(item.Blueprint, move);
+                        got += move;
+                    }
+                covered += claim.Want; taken += got;
+                LootwinStrictTakes++;
+                if (c != null && got > 0) _stashDirty.Add(c);   // ItemsCollection.Remove does not pass the Transfer hook: send its contents
+                if (got >= claim.Want) continue;
+                LootwinRefusedTakes++;
+                LootwinSay("refused-gold-" + fromPlayer + "-" + claim.From, "refused " + Session.PlayerName(fromPlayer) + "'s take of " + (claim.Want - got) + " gold from " + StashName(claim.From) + " (" + claim.From + "): "
+                    + (c == null ? "that bag is gone on the host" : "the host's copy holds only " + got + " there now") + "; nothing is taken from other containers for it");
+            }
             return covered;
         }
 
@@ -259,7 +286,7 @@ namespace KingmakerCoop
         public bool LootwinBeforeDropLoot(UnitEntityData unit)
         {
             if (Session == null || Session.Mode == SessionMode.Offline) return true;
-            if (Session.Mode == SessionMode.Host) { _lootwinDropUnit = unit; return true; }
+            if (Session.Mode == SessionMode.Host) { _lootwinDropUnit = unit; _lootwinDropFrame = Time.frameCount; return true; }
             if (!IsWelcomedClient || !InGame || !FeatureSwitches.On(FeatureSwitches.LootLists)) return true;   // switches: off = this copy makes its own bag, as before
             LootwinDropsBlocked++;
             LootwinSay("drop-blocked", "a loot bag for " + (unit != null ? unit.CharacterName : "a unit") + " was not made on this copy; the host's bag is copied here under the host's id");
@@ -274,6 +301,7 @@ namespace KingmakerCoop
             var bag = view as DroppedLoot;
             if (bag == null) return;
             if (_lootwinSpawnId != null) { view.UniqueId = _lootwinSpawnId; _lootwinSpawnId = null; return; }
+            if (_lootwinDropUnit != null && _lootwinDropFrame != Time.frameCount) _lootwinDropUnit = null;   // audit R13: left by a drop that threw
             if (_lootwinDropUnit != null && Session != null && Session.Mode == SessionMode.Host && !string.IsNullOrEmpty(view.UniqueId))
             {
                 if (_lootwinBagUnit.Count > 2000) _lootwinBagUnit.Clear();
@@ -383,12 +411,7 @@ namespace KingmakerCoop
             }
             foreach (var kv in now) if (!_lootwinHostBags.ContainsKey(kv.Key)) _lootwinHostBags[kv.Key] = LootwinTagOf(kv.Value);
             foreach (string gone in _lootwinHostBags.Keys.Where(k => !now.ContainsKey(k)).ToList()) _lootwinHostBags.Remove(gone);
-            float t = Time.realtimeSinceStartup;
-            foreach (string guid in _lootwinHints.Keys.ToList())
-            {
-                _lootwinHints[guid].RemoveAll(h => h.Until < t || h.Left <= 0);
-                if (_lootwinHints[guid].Count == 0) _lootwinHints.Remove(guid);
-            }
+            _lootwinHints.Drop(Time.realtimeSinceStartup);
         }
 
         void LootwinSendAll(Dictionary<string, string> ask, int fromPlayer)
@@ -791,7 +814,8 @@ namespace KingmakerCoop
         }
         #endregion
 #else
-        int LootwinTakeNamed(string itemGuid, int count, ref int taken) { return 0; }
+        int LootwinTakeNamed(int fromPlayer, string itemGuid, int count, ref int taken) { return 0; }
+        long LootwinTakeNamedGold(int fromPlayer, ICollection<string> coins, long amount, ref long taken) { return 0; }
 #endif
     }
 }
