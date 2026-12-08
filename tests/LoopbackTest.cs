@@ -2787,9 +2787,11 @@ static class PrecheckTest {
             "bothsw: the both-copies switches are known opt-ins, each once, each marked on its own entry (" + string.Join(",", both) + ")");
         Check(bothKnown.All(n => both.Contains(n)), "bothsw: none of the eleven of 2026-12-02 lost its mark (partyask, motion #452, attackhost #369, orderhost and summonowner #436): missing "
             + string.Join(",", bothKnown.Where(n => !both.Contains(n)).ToArray()));
-        // 2026-12-07: opt-ins are on by default, so every both-copies switch is on until someone switches it off
+        // 2026-12-07: opt-ins are on by default, so every both-copies switch is on until someone switches it off, except
+        // the ones declared off by default (D(): boxspeaker waits for its scenario)
         string allBoth = string.Join(",", both.OrderBy(n => n, StringComparer.Ordinal).ToArray());
-        Check(FeatureSwitches.BothCopiesState() == allBoth, "bothsw: all on by default (" + FeatureSwitches.BothCopiesState() + ")");
+        string onByDefault = string.Join(",", both.Where(n => FeatureSwitches.Find(n).Default).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        Check(FeatureSwitches.BothCopiesState() == onByDefault, "bothsw: all on by default but the D() ones (" + FeatureSwitches.BothCopiesState() + ")");
         // audit 2026-12-08 A2: the list was dropped without a word past 400 characters; keep it well under the cap that is read
         string longList = string.Join(",", Enumerable.Range(0, 120).Select(i => "switchname" + i).ToArray());
         Check(allBoth.Length * 4 < Session.BothSwitchesMaxLength && JoinCheck.Decode(JoinCheck.Encode("mac", longList))[JoinCheck.SwitchesKey] == longList,
@@ -2801,7 +2803,7 @@ static class PrecheckTest {
             FeatureSwitches.Set(FeatureSwitches.PitHost, true); FeatureSwitches.Set(FeatureSwitches.ConfusionHost, true);
             Check(FeatureSwitches.BothCopiesState() == "confusionhost,pithost", "bothsw: the ones on, sorted (" + FeatureSwitches.BothCopiesState() + ")");
         }
-        finally { foreach (string n in both) FeatureSwitches.Set(n, true); }
+        finally { foreach (string n in both) FeatureSwitches.Set(n, FeatureSwitches.Find(n).Default); }
         Check(FeatureSwitches.BothCopiesDiffer("", "pithost") == null && FeatureSwitches.BothCopiesDiffer("pithost", "") == null && FeatureSwitches.BothCopiesDiffer("-", "-").Count == 0,
             "bothsw: an older build that sends nothing is not compared; none on both sides is the same");
         var d = FeatureSwitches.BothCopiesDiffer("mirrorhost,pithost", "pithost,stealthhost");

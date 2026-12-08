@@ -66,7 +66,7 @@ namespace KingmakerCoop
                 string ended = _dlgspeaker.Dialog;
                 _dlgspeaker.End(Time.realtimeSinceStartup);
                 // fourth review pass: say the conversation is over, so a copy without it open (told again on arrival) forgets the speaker
-                if (Session != null && Session.Mode == SessionMode.Host) Session.SendGame(DialogSpeaker.SpeakerTopic, DialogSpeakerView.EndMessage(ended));
+                if (Session != null && Session.Mode == SessionMode.Host) Session.SendGame("dialog.speaker", DialogSpeakerView.EndMessage(ended));
             }
             if (Session != null && Session.Mode == SessionMode.Client) _dlgspeakerView.Closed(dialog);
             else _dlgspeakerView.End();
