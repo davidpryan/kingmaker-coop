@@ -117,6 +117,7 @@ namespace KingmakerCoop
 
         /// <summary>The topics of the core list (most of them were declared at once on 2026-12-08 from a sweep of every handler).</summary>
         static readonly TopicPart Core = new TopicPart("src/Topicdrift.cs").Add(
+            T("alignsync", TopicKind.State).Resent(20),
             T("area.list", TopicKind.State).Resent(1).Checked("info.areas"),
             T("botspawn", TopicKind.Diag),
             T("botspawn.state", TopicKind.Diag),
