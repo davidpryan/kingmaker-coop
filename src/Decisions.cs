@@ -574,6 +574,19 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// True when <see cref="Ask"/> for this subject would answer at once without a wait: the host's result for this
+        /// copy's next occurrence is here (usable, or a skip), or this copy has no table and rolls its own anyway. Takes
+        /// nothing and counts nothing: a call site that may hold the event (src/Attackwait.cs) asks this each frame and
+        /// only asks for the result itself when it lets the event go on.
+        /// </summary>
+        public bool Ready(string domain, string subject)
+        {
+            if (Unsynced) return true;
+            Subj s; Res r;
+            return _s.TryGetValue(Decisions.TableKey(domain, subject), out s) && s.Early.TryGetValue(s.Next, out r) && Usable(r);
+        }
+
+        /// <summary>
         /// This copy ran an event of a subject without asking (its feature switch is off): the occurrence is counted, and a
         /// host result for it is dropped unused (counted as expired). No log line, no own roll kept.
         /// </summary>

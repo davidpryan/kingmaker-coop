@@ -490,6 +490,7 @@ namespace KingmakerCoop
         {
             Hook(harmony, "attack rolls (each copy will roll its own attacks)", typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AttackRollPrefix", false, "AttackRollPostfix");
             Hook(harmony, "attack dice (each copy will roll its own attacks)", typeof(RulebookEvent.Dice), "D", new[] { typeof(int), typeof(DiceType) }, "AttackDicePrefix", false, "AttackDicePostfix");
+            Hook(harmony, "swings wait for the host's dice (player 2's swing would roll its own before the host's result is there)", typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand), "Tick", new Type[0], "AttackWaitPrefix");
             Hook(harmony, "deaths held until the host agrees (a death rolled here shows at once)", typeof(Kingmaker.Controllers.Units.UnitLifeController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "VholdLifePrefix");
             Hook(harmony, "buffs held until the host agrees (a buff rolled here shows at once)", typeof(Kingmaker.UnitLogic.Buffs.BuffCollection), "TriggerRuleApplyBuff",
                 new[] { typeof(Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff), typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext), typeof(TimeSpan?) }, "VholdBuffPrefix");
@@ -2687,6 +2688,12 @@ namespace KingmakerCoop
         static void AttackDicePostfix(DiceType dice, int __result, int __state)
         {
             try { GameBridge.AttackDiceNote((int)dice, __state, __result); } catch (Exception) { }
+        }
+
+        // "attackwait": a swing whose animation has acted waits for the host's dice (UnitCommand.Tick, public, no parameters).
+        static bool AttackWaitPrefix(Kingmaker.UnitLogic.Commands.Base.UnitCommand __instance)
+        {
+            try { return !GameBridge.AttackWaitHolds(__instance); } catch (Exception) { return true; }
         }
 
         // "visiblehold": skip the life tick of a unit whose death rolled here is held.
