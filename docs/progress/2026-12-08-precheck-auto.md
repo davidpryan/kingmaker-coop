@@ -18,4 +18,4 @@ different custom difficulty played on with nothing said.
 
 Tests: `PrecheckautoTest` (27 checks: rules, a host and two players over PartyHub with one language different, a
 pressed check, a rejoin, switch off, a bot run). Real build against the 2.1.7b libraries in the cloud
-(`tools/build-mcs.sh`: `coretypes: ok`). Whole suite: see the commit. Never run in the game.
+(`tools/build-mcs.sh`: `coretypes: ok`). Whole suite (`tools/test-quiet.sh`, merged with main at 2f48d10): 8078 ok, 0 failed. Never run in the game.
