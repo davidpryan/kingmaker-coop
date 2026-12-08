@@ -167,7 +167,20 @@ namespace KingmakerCoop
             if (buff == null) return "skip: the game's data has no invulnerability cheat buff (BlueprintRoot.Cheats.Iddqd is empty)";
             bool off = w.Length > 2 && w[2] == "off";
             List<UnitEntityData> members;
-            if (w[1] == "all") members = RealControllable(game.Player).Where(u => u != null).ToList();
+            var deadSkipped = new List<string>();
+            if (w[1] == "all")
+            {
+                // Run G (Windows): "put on 1 of 8; protected 7" - the eighth was a dead summon still in ControllableCharacters
+                // (summon-lists: in-ctl,in-all,dead), which cannot carry a buff. A dead unit is named and left out, not counted as a failure.
+                members = new List<UnitEntityData>();
+                foreach (UnitEntityData u in RealControllable(game.Player))
+                {
+                    if (u == null) continue;
+                    bool dead = false;
+                    try { dead = u.Descriptor.State.IsDead; } catch (Exception) { }
+                    if (dead && !off) deadSkipped.Add(u.CharacterName + " (" + u.UniqueId + ")"); else members.Add(u);
+                }
+            }
             else
             {
                 UnitEntityData one = BotUnit(w[1]);
@@ -188,9 +201,12 @@ namespace KingmakerCoop
             }
             // Checked afterwards, not assumed: who carries the buff now.
             var with = members.Where(m => { try { return m.Descriptor.Buffs.GetBuff(buff) != null; } catch (Exception) { return false; } }).Select(m => m.CharacterName).ToList();
+            var without = members.Where(m => !with.Contains(m.CharacterName)).Select(m => m.CharacterName + " (" + m.UniqueId + (m.Descriptor.State.IsDead ? ", dead" : "") + ")").ToList();
             bool asWanted = problems.Count == 0 && (off ? with.Count == 0 : with.Count == members.Count);
             return (asWanted ? "ok: " : "fail: ") + buff.name + (off ? " taken from " : " put on ") + changed + " of " + members.Count + " party member(s); protected " + with.Count
-                + (with.Count > 0 ? " (" + string.Join(", ", with.ToArray()) + ")" : "") + (problems.Count > 0 ? "; problems: " + string.Join("; ", problems.ToArray()) : "");
+                + (with.Count > 0 ? " (" + string.Join(", ", with.ToArray()) + ")" : "") + (problems.Count > 0 ? "; problems: " + string.Join("; ", problems.ToArray()) : "")
+                + (!off && without.Count > 0 ? "; NOT protected: " + string.Join(", ", without.ToArray()) : "")
+                + (deadSkipped.Count > 0 ? "; left out, dead but still in the controllable list: " + string.Join(", ", deadSkipped.ToArray()) : "");
         }
 
         string FieldtripNeed(string[] w)

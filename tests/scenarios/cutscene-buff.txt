@@ -1,0 +1,30 @@
+# Scenario: cutscene-buff (COVERAGE rows "25 Timed buffs" and "Addendum 25 Cutscene counts as real time for buffs") - a timed buff
+#   and a cutscene together: the host's bot gives a party member a 20-round buff, plays a cutscene on the host, and the
+#   joined copy's end of the buff must still be the host's afterwards, whether or not the cutscene ran on the joined copy.
+#   Joins buffends (the host's end overrides a shortened one on the joined copy) with cutscene (a scene the host plays).
+# features: buffends, refusals
+# Needs: the early save or any save outside combat in an area in the normal mode; both copies joined. If the area has no
+#   playable cutscene, play-cutscene answers "skip:" and the buff steps still run. Never run in the game: written without a
+#   Mac build; the numbers (90 s, 60 s) are copied from buffends and are the first thing to check.
+# Passing: every step PASS. The buff lasts 120 s on the host; C has at least 90 s of it when it arrives; while the host's cutscene
+#   plays C's end is shortened on purpose to 20 s and, after the cutscene, goes back to the host's (at least 60 s left), as in
+#   buffends. A buff that C lets run out during the cutscene (the cutscene's time counted twice or not at all) fails the
+#   "buff-left ... 60" step. Report which of the two copies ran the cutscene.
+H pick victim any not-main
+H buff {victim} EntangleBuff 20
+wait 5
+retry 20 C buff-left {victim} Entangle 90
+H list-cutscenes
+H play-cutscene pick
+wait 2
+C buff-end {victim} Entangle 20
+retry 90 H cutscene-state none
+wait 3
+retry 40 C buff-left {victim} Entangle 60
+H buff-left {victim} Entangle 60
+expect-instep 30
+always H buff-end {victim} Entangle 1
+always C buff-end {victim} Entangle 1
+always H cutscene-stop all
+always C cutscene-stop all
+always H cleanup
