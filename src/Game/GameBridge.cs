@@ -2884,6 +2884,7 @@ namespace KingmakerCoop
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
+            { string d20 = D20ChanceBotAction(w, session); if (d20 != null) return d20; }   // blueprint scan 2026-12-08
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
             { string dlcimport = DlcimportBotAction(w, session); if (dlcimport != null) return dlcimport; }   // issue #374
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
