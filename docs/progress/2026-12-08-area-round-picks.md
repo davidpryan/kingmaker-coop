@@ -52,3 +52,5 @@ Fourth PC run (bad-link, 49 passed, 1 failed): every pick both copies listed mat
 round 0 of either gaze. Round 0 runs on the area's first tick, before "areafollow" pairs the new area with the host's,
 and an unpaired area keeps everybody outside, so nobody was inside on the joined copy. Expected behaviour; the scenario
 now compares rounds 1..6.
+
+Fifth PC run (head c49d2d6, bad-link on both copies, mansion save): `gaze-random-pick` 50 passed, 0 failed. [run]
