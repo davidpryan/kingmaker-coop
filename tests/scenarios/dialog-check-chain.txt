@@ -1,0 +1,62 @@
+# Scenario: dialog-check-chain - a conversation where several answers in a row lead to skill checks, with the host and
+#   the joined player answering in turn. A chain (each success lowers the next DC, "Zorek's trial") needs every result
+#   of the chain to be the host's, in order. Risk items: walkthrough-middle.md 15 (check-chain), 7 (names, dialogue part).
+# features: dlgdecide, dlgcross
+# Needs: like dialog-check-decide (a "check-talker" is spawned; backup first; NOT part of "all"). A chain only forms if
+#   the conversation offers a second check after the first; if it ends sooner the later answers skip ("if-open").
+#   Passing is then only "no crossing", not "a chain was seen": read the cue lines.
+# Not run in the game (written 2026-12-07 against the fake game).
+# Passing: every step PASS; after EACH answer (host's or client's) both copies show the same cue (expect-same cue), the
+#   client's refusals stay 0 ("C refusals-new 0" is not used here: a crossed click is dlgcross's job, see dialog-crossed),
+#   and the client METRICS dialog.outofstep stays 0. "C decisions dlgcheck" shows used = the number of checks, own 0.
+H backup-save dlgchain
+wait 15
+H feature dlgdecide on
+C feature dlgdecide on
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first any check-talker near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
+H people
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer check if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C answer check if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer check if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C answer check if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+expect-instep 20
+H decisions dlgcheck
+C decisions dlgcheck
+always H assign {mine} {mine.owner}
+always H feature dlgdecide off
+always C feature dlgdecide off
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cleanup
+always H backup-load dlgchain

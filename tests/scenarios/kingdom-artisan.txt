@@ -1,0 +1,60 @@
+# Scenario: kingdom-artisan - artisans are a random item factory on a day timer (second pass C and entry 6). An
+#   artisan brings an item every 63-112 days (the first after 22-45), its tier drawn by chance, and items arrive at a
+#   kingdom-day boundary, not in a loot window. The host builds (the kingdom AI builds shops), passes 90 kingdom days in
+#   steps and reads the party's inventory on both copies: the item must be on both, once, with the same state. Stat
+#   differences between copies would also change the tier (a game bug makes the check use stat values), so the stats
+#   are compared too.
+#   `kingdom-artisan-gift` forces one gift at once (shop unlocked, gift asked from its first deck and collected through
+#   the game's own Artisan.CollectGift), so an item arrives at least once; the 120 days then give the timer a chance. Item arrival is only seen as a
+#   change of "itemstate-stats" (items changed) between the first and the last print; an unchanged inventory is a SKIP-level result
+#   (no artisan finished), not a failure.
+# features: kingdomhold, hostwindows, kingdom, itemstate
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup` (as kingdom-day.txt does; a kingdom that already exists makes kingdom-found
+#   answer, and the scenario goes on with it). IT CHANGES THE STORY STATE FOR GOOD: test copies only, after a backup
+#   save; the "always" lines go back with `H backup-load kingdomartisan`. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the kingdom setup's limit, not a sync bug.
+#   New bot words (src/Game/GameBridge.BotKingdomRisk.cs): kingdom-stats (a one-word report, for expect-same stats /
+#   unrest / bp / day / seats / events / finished), kingdom-days <n>, kingdom-roll, kingdom-stat, kingdom-unrest.
+# Passing: every step PASS or SKIP; the client's "itemstate-expect-same" (its item list equals the host's) and the kingdom stats are the same on both
+#   copies after the speed-up and expect-instep; the client's kingdom-loads at most 1.
+H backup-save kingdomartisan
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-build
+wait 3
+H itemstate-stats
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-artisans
+H kingdom-artisan-gift
+wait 3
+H kingdom-days 60
+wait 5
+H kingdom-days 60
+wait 5
+H kingdom-stats
+H itemstate-stats
+always H kingdom-leave if-open
+wait 30
+expect-instep 120
+C kingdom-loads at-most 1
+H itemstate-stats
+retry 20 C itemstate-expect-same
+H kingdom-artisans
+C kingdom-artisans
+expect-same artisans
+H kingdom-stats
+C kingdom-stats
+expect-same stats
+expect-same bp
+expect-same day
+always H backup-load kingdomartisan
+always wait 60
