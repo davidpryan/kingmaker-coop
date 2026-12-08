@@ -32,10 +32,17 @@ static class NoticelogTest
         n.Add("pause", "Paused by Bo", 13);
         r = n.Recent(13);
         Check(r.Count == 2 && r[0].Count == 2 && Noticelog.Show(r[0], 13).EndsWith("(x2)"), "the same line again is counted, not repeated (" + Noticelog.Show(r[0], 13) + ")");
-        for (int i = 0; i < 10; i++) n.Add("leave", "line " + i, 20 + i);
-        Check(n.Count == Noticelog.Keep && n.Recent(30)[0].Text == "line 9", "only the last " + Noticelog.Keep + " are kept");
+        string[] names = { "Ann", "Bo", "Cy", "Dee", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jo" };
+        for (int i = 0; i < 10; i++) n.Add("leave", names[i] + " left", 20 + i);
+        Check(n.Count == Noticelog.Keep && n.Recent(30)[0].Text == "Jo left", "only the last " + Noticelog.Keep + " are kept");
         Check(n.Recent(30 + Noticelog.ShowSeconds).Count == 0, "old lines are not shown");
         Check(Noticelog.Show(new Noticelog.Line { Text = "x", At = 0 }, 45) == "45 s ago: x" && Noticelog.Show(new Noticelog.Line { Text = "x", At = 0 }, 1) == "now: x", "the time is shown as an age");
+        var c = new Noticelog();
+        c.Add("leave", "Ann left the session", 1);
+        for (int i = 0; i < 30; i++) c.Add("leave", "No word from the host for " + i + " s; waiting up to 30 s", 2 + i * 0.05);
+        c.Add("leave", "Bo left the session", 4);
+        var cl = c.Recent(4).Select(x => x.Text).ToList();
+        Check(cl.Count == 3 && cl[1] == "No word from the host for 29 s; waiting up to 30 s" && cl[2] == "Ann left the session", "a counting line updates in place and pushes no other line out (" + string.Join(" | ", cl.ToArray()) + ")");
         n.Add("leave", new string('a', 500), 40);
         Check(n.Recent(40)[0].Text.Length == 300, "a long line is cut");
     }

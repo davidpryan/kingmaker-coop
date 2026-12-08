@@ -35,10 +35,16 @@ namespace KingmakerCoop
             {
                 Line last = _lines[_lines.Count - 1];
                 if (last.Text == text && now - last.At < ShowSeconds) { last.Count++; last.At = now; return; }
+                // A line that counts (seconds of silence, of a hold, attempts) is set every frame with new numbers: it
+                // updates the newest line of its kind in place instead of pushing the others out.
+                if (last.Kind == (kind ?? "") && Shape(last.Text) == Shape(text) && now - last.At < ShowSeconds) { last.Text = text; last.At = now; return; }
             }
             _lines.Add(new Line { Kind = kind ?? "", Text = text, At = now });
             while (_lines.Count > Keep) _lines.RemoveAt(0);
         }
+
+        /// <summary>The text with every run of digits as "#": "No word for 12 s" and "No word for 13 s" have one shape.</summary>
+        static string Shape(string text) { return System.Text.RegularExpressions.Regex.Replace(text ?? "", "[0-9]+", "#"); }
 
         /// <summary>The lines younger than ShowSeconds, newest first.</summary>
         public List<Line> Recent(double now)
