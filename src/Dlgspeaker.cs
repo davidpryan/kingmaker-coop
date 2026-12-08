@@ -23,7 +23,10 @@ namespace KingmakerCoop
     {
         /// <summary>Host to everyone: who answers now. Fields s (player id), n (name), why.</summary>
         public const string SpeakerTopic = "dialog.speaker";
-        /// <summary>Host to everyone: a suggestion. Fields by (player id), n (name), answer (guid), text (answer name), cue.</summary>
+        /// <summary>
+        /// Host to everyone: a suggestion. Fields by (player id), n (name), answer (guid), text (answer name), cue, and for
+        /// a book-event character pick unit (host id) and un (the character's name).
+        /// </summary>
         public const string SuggestTopic = "dialog.suggested";
         /// <summary>A player to the host: hand the conversation to player "to".</summary>
         public const string HandTopic = "dialog.hand";
@@ -46,13 +49,26 @@ namespace KingmakerCoop
             Suggest,
         }
 
+        /// <summary>What <see cref="Note"/> did with a suggestion (D14: a repeat and a full line are told apart).</summary>
+        public enum NoteResult
+        {
+            /// <summary>New at this line: show it to everyone.</summary>
+            Shown,
+            /// <summary>The same player suggested the same answer (with the same character) at this line: not shown again.</summary>
+            Repeat,
+            /// <summary>The line already holds <see cref="MaxSuggestions"/> other players' suggestions: not kept, not shown.</summary>
+            Full,
+        }
+
+        struct Pick { public string Answer, Unit; }
+
         int _speaker = -1;
         string _dialog = "";
         string _cue = "";
         double _awaySince = -1;
         int _lastSpeaker = -1;
         double _lastEndAt = -1000;
-        readonly Dictionary<int, string> _suggested = new Dictionary<int, string>();   // this line: player -> answer
+        readonly Dictionary<int, Pick> _suggested = new Dictionary<int, Pick>();   // this line: player -> answer (+ character)
 
         /// <summary>The player who answers now, or -1 while no conversation is open.</summary>
         public int Speaker { get { return _speaker; } }
@@ -64,6 +80,8 @@ namespace KingmakerCoop
         public int Runs { get; private set; }
         public int Suggestions { get; private set; }
         public int Repeats { get; private set; }
+        /// <summary>Suggestions not kept because the line was full (<see cref="MaxSuggestions"/>).</summary>
+        public int Overflows { get; private set; }
         public int Handovers { get; private set; }
         public int Takeovers { get; private set; }
 
@@ -117,6 +135,20 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Host: an answer at line "cue" is being run (the speaker's, a system answer, or one the rule does not cover).
+        /// The suggestions made for that line are spent: forgotten now, not when the next suggestion arrives (D8). A
+        /// line the conversation comes back to starts with none.
+        /// </summary>
+        public void Answered(string cue)
+        {
+#if COOP_MUT
+            if (Mut.On("dlgspeaker_answer_keeps_suggestions")) return;
+#endif
+            _cue = cue ?? "";
+            _suggested.Clear();
+        }
+
+        /// <summary>
         /// Host: may this player's answer run? Never Suggest outside a conversation the rule knows of, for a system
         /// answer ("continue", "exit"), or for the speaker.
         /// </summary>
@@ -132,21 +164,39 @@ namespace KingmakerCoop
         }
 
         /// <summary>
-        /// Host: note a suggestion at the current line. False when the same player already suggested the same answer at
-        /// this line (a double click: not shown again).
+        /// Host: note a suggestion at line "cue". unit: the character it is for (a book event's character pick:
+        /// SelectAnswer(answer, unit)), "" none. The same answer with another character is a new suggestion (D13).
+        /// Repeat when the same player already suggested the same answer with the same character at this line (a
+        /// double click); Full when <see cref="MaxSuggestions"/> other players already suggested at this line.
         /// </summary>
-        public bool Note(int player, string cue, string answer)
+        public NoteResult Note(int player, string cue, string answer, string unit = "")
         {
             Line(cue);
-            string before;
-            if (_suggested.TryGetValue(player, out before) && before == (answer ?? "")) { Repeats++; return false; }
-            if (!_suggested.ContainsKey(player) && _suggested.Count >= MaxSuggestions) return false;
-            _suggested[player] = answer ?? "";
-            return true;
+            answer = answer ?? ""; unit = unit ?? "";
+#if COOP_MUT
+            if (Mut.On("dlgspeaker_unit_ignored")) unit = "";
+#endif
+            Pick before;
+            if (_suggested.TryGetValue(player, out before) && before.Answer == answer && before.Unit == unit) { Repeats++; return NoteResult.Repeat; }
+            if (!_suggested.ContainsKey(player) && _suggested.Count >= MaxSuggestions) { Overflows++; return NoteResult.Full; }
+            _suggested[player] = new Pick { Answer = answer, Unit = unit };
+            return NoteResult.Shown;
         }
 
         /// <summary>The suggestions at the current line, player -> answer (a copy).</summary>
-        public Dictionary<int, string> Suggested() { return new Dictionary<int, string>(_suggested); }
+        public Dictionary<int, string> Suggested()
+        {
+            var copy = new Dictionary<int, string>();
+            foreach (var kv in _suggested) copy[kv.Key] = kv.Value.Answer;
+            return copy;
+        }
+
+        /// <summary>The character this player's suggestion at the current line is for ("" none or no suggestion).</summary>
+        public string SuggestedUnit(int player)
+        {
+            Pick p;
+            return _suggested.TryGetValue(player, out p) ? p.Unit : "";
+        }
 
         /// <summary>
         /// Host: player "from" hands the conversation to player "to". Null when done; else why not. Only the speaker or
@@ -199,9 +249,12 @@ namespace KingmakerCoop
             return new Dictionary<string, string> { { "s", speaker.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "n", name ?? "" }, { "why", why ?? "" }, { "dialog", dialog ?? "" } };
         }
 
-        public static Dictionary<string, string> SuggestMessage(int by, string name, string answer, string text, string cue)
+        public static Dictionary<string, string> SuggestMessage(int by, string name, string answer, string text, string cue, string unit = "", string unitName = "")
         {
-            return new Dictionary<string, string> { { "by", by.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "n", name ?? "" }, { "answer", answer ?? "" }, { "text", text ?? "" }, { "cue", cue ?? "" } };
+            var v = new Dictionary<string, string> { { "by", by.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "n", name ?? "" }, { "answer", answer ?? "" }, { "text", text ?? "" }, { "cue", cue ?? "" } };
+            if (!string.IsNullOrEmpty(unit)) v["unit"] = unit;
+            if (!string.IsNullOrEmpty(unitName)) v["un"] = unitName;
+            return v;
         }
 
         /// <summary>A player id field (-1 when missing or not a number).</summary>
@@ -220,10 +273,10 @@ namespace KingmakerCoop
             return "Co-op: " + (string.IsNullOrEmpty(name) ? "another player" : name) + " picks the answers in this conversation" + (why == WhyStarted ? "" : " now") + "; your clicks are suggestions";
         }
 
-        /// <summary>The line on screen for a suggestion.</summary>
-        public static string SuggestLine(string name, string text, bool mine)
+        /// <summary>The line on screen for a suggestion. unitName: the character it is for (a book event's pick), "" none.</summary>
+        public static string SuggestLine(string name, string text, bool mine, string unitName = "")
         {
-            string said = string.IsNullOrEmpty(text) ? "an answer" : "'" + text + "'";
+            string said = (string.IsNullOrEmpty(text) ? "an answer" : "'" + text + "'") + (string.IsNullOrEmpty(unitName) ? "" : " with " + unitName);
             return mine ? "Co-op: you suggested " + said + "; the player who answers decides" : "Co-op: " + (string.IsNullOrEmpty(name) ? "a player" : name) + " suggests " + said;
         }
 
@@ -231,7 +284,7 @@ namespace KingmakerCoop
         public string Summary()
         {
             return "speaker " + (Open ? _speaker.ToString(System.Globalization.CultureInfo.InvariantCulture) + " (" + LastWhy + ")" : "none")
-                + ", runs " + Runs + ", suggestions " + Suggestions + " (" + _suggested.Count + " at this line, repeats " + Repeats + ")"
+                + ", runs " + Runs + ", suggestions " + Suggestions + " (" + _suggested.Count + " at this line, repeats " + Repeats + (Overflows > 0 ? ", over the cap " + Overflows : "") + ")"
                 + ", hand-overs " + Handovers + ", take-overs " + Takeovers;
         }
     }
@@ -249,6 +302,8 @@ namespace KingmakerCoop
         public string Dialog { get; private set; } = "";
         /// <summary>The newest suggestion line ("" none).</summary>
         public string LastSuggestion { get; private set; } = "";
+        /// <summary>The line (cue guid) the newest suggestion was made at ("" unknown).</summary>
+        public string LastSuggestionCue { get; private set; } = "";
         public int SuggestionsHeard { get; private set; }
 
         /// <summary>From dialog.speaker. True when it changed.</summary>
@@ -262,9 +317,23 @@ namespace KingmakerCoop
             return changed;
         }
 
-        public void OnSuggested(string line) { LastSuggestion = line ?? ""; SuggestionsHeard++; }
+        /// <summary>A suggestion heard (dialog.suggested) at line "cue".</summary>
+        public void OnSuggested(string line, string cue = "") { LastSuggestion = line ?? ""; LastSuggestionCue = cue ?? ""; SuggestionsHeard++; }
 
-        public void End() { Speaker = -1; SpeakerName = ""; Why = ""; Dialog = ""; LastSuggestion = ""; }
+        /// <summary>
+        /// The host ran an answer at line "cue" (dialog.answer, on arrival): the suggestion shown for that line is spent
+        /// and leaves the window (D8). A suggestion for another line stays (one heard for the next line already); one
+        /// whose line is unknown (an older host) goes.
+        /// </summary>
+        public void Answered(string cue)
+        {
+#if COOP_MUT
+            if (Mut.On("dlgspeaker_view_keeps_suggestion")) return;
+#endif
+            if (LastSuggestionCue == "" || LastSuggestionCue == (cue ?? "")) { LastSuggestion = ""; LastSuggestionCue = ""; }
+        }
+
+        public void End() { Speaker = -1; SpeakerName = ""; Why = ""; Dialog = ""; LastSuggestion = ""; LastSuggestionCue = ""; }
 
         /// <summary>
         /// A conversation closed on this copy. The host's speaker message for the next one can come before this copy
