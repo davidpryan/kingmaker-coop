@@ -1,0 +1,19 @@
+# Scenario: build-ch1-end - BUILDS the fixture "ch1-end" (ch1-end-chapter-switch); tests nothing. Marks Defeat the Stag Lord done and puts the party back at Oleg's Trading Post.
+#   Writes the save "Coop fixture ch1-end" in the HOST test copy's save folder; ask for it with "# fixture: ch1-end chapter 1".
+#   STATE ONLY: the fixture is the party standing where the event starts, with the quest objectives the event needs; no script,
+#   fight, conversation or cutscene ran. Which conversation ends chapter 1 is not known from the area scripts; the scenario's own H talk starts the nearest. Names (enter points, objectives) are from the game's blueprint list (2026-12-08); the
+#   early test save is in chapter code 11. Compare with a real save before calling a difference a co-op bug. A TEST copy only;
+#   run it alone; the fixture is never committed. `H goto-area` answering skip: or fail: means a wrong name: `H goto-area list <part>`.
+H backup-save beforebuild
+wait 15
+H fixture-set objective 12_DefeatStagLord complete
+H goto-area OlegsTradingPost_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+retry 30 H fixture-save ch1-end
+wait 25
+H fixture-list
+H fixture-state
+always H backup-load beforebuild
+always wait 45

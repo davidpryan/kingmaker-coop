@@ -1,0 +1,18 @@
+# Scenario: build-prologue-end - BUILDS the fixture "prologue-end" (prologue-split-travel); tests nothing. Moves the party into Jamandi's throne room, where the prologue ends.
+#   Writes the save "Coop fixture prologue-end" in the HOST test copy's save folder; ask for it with "# fixture: prologue-end chapter 1".
+#   STATE ONLY: the fixture is the party standing where the event starts, with the quest objectives the event needs; no script,
+#   fight, conversation or cutscene ran. The conversation that ends the prologue is the story's; the scenario starts it with H talk or book-start. Names (enter points, objectives) are from the game's blueprint list (2026-12-08); the
+#   early test save is in chapter code 11. Compare with a real save before calling a difference a co-op bug. A TEST copy only;
+#   run it alone; the fixture is never committed. `H goto-area` answering skip: or fail: means a wrong name: `H goto-area list <part>`.
+H backup-save beforebuild
+wait 15
+H goto-area JamandisMansionThroneroom_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+retry 30 H fixture-save prologue-end
+wait 25
+H fixture-list
+H fixture-state
+always H backup-load beforebuild
+always wait 45
