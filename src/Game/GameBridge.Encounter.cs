@@ -153,7 +153,7 @@ namespace KingmakerCoop
             }
 
             /// <summary>Bot: an encounter by guid, exact name or the only name containing the word; "" = the first randomized combat by name.</summary>
-            internal static BlueprintRandomEncounter Find(string word, out string why)
+            internal static BlueprintRandomEncounter Find(string word, bool custom, out string why)
             {
                 why = null;
                 if (word.Length == 32 && word.All(Uri.IsHexDigit))
@@ -165,7 +165,9 @@ namespace KingmakerCoop
                 var fits = new List<BlueprintRandomEncounter>();
                 foreach (BlueprintRandomEncounter bp in ResourcesLibrary.GetBlueprints<BlueprintRandomEncounter>())
                 {
-                    if (bp == null || bp.name == null || !bp.IsRandomizedCombat || bp.CombatSettings == null || !bp.CombatSettings.DefaultEnterPoint) continue;
+                    if (bp == null || bp.name == null) continue;
+                    if (custom) { if (!bp.IsCustom || word == "") continue; }   // a custom encounter's area is its own arena (RE_Trader...): no spawner data
+                    else if (!bp.IsRandomizedCombat || bp.CombatSettings == null || !bp.CombatSettings.DefaultEnterPoint) continue;
                     if (string.Equals(bp.name, word, StringComparison.OrdinalIgnoreCase)) return bp;
                     if (word == "" ? !bp.CampingEncounter : bp.name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) fits.Add(bp);
                 }
@@ -188,6 +190,16 @@ namespace KingmakerCoop
                 data.SpawnersGroups = RandomEncounterUnitSelector.Select(bp, cr);
                 foreach (SpawnersGroupData g in data.SpawnersGroups) foreach (RandomSpawnerData s in g.Spawners) if (s.Unit) units++;
                 if (units == 0) return "skip: the game picked no unit for " + bp.name + " at challenge rating " + cr + " (its range is " + settings.MinCR + " to " + settings.MaxCR + "); try cr <n>";
+                GlobalMapRules.State.StartEncounter(data);
+                GlobalMapRules.Instance.EnterEncounter();
+                return null;
+            }
+
+            /// <summary>Bot, host: enter a custom encounter (its area runs its own scripts, e.g. RE_Trader*) as EnterEncounter does.</summary>
+            internal static string ForceCustom(BlueprintRandomEncounter bp)
+            {
+                var data = new RandomEncounterData(bp, null);
+                data.AvoidanceCheckResult = RandomEncounterAvoidanceCheckResult.Fail;
                 GlobalMapRules.State.StartEncounter(data);
                 GlobalMapRules.Instance.EnterEncounter();
                 return null;
@@ -304,20 +316,27 @@ namespace KingmakerCoop
                 if (_encRebuilt == 0) return "fail: no encounter was rebuilt here: " + seen;
                 return with && enemies > 0 ? "ok: " + seen : "fail: " + seen;
             }
-            // map-encounter [<name part|guid>] [cr <n>]
+            // map-encounter [<name part|guid>] [cr <n>] [custom]
             if (session.Mode != SessionMode.Host) return "fail: only the host starts an encounter";
             if (!EncounterLib.OnWorldMap()) return "skip: the host is not on the world map (" + Game.Instance.CurrentMode + ")";
             if (EncounterLib.Current() != null) return "fail: an encounter is in progress already";
-            string word = ""; int cr = -1;
+            string word = ""; int cr = -1; bool custom = false;
             for (int i = 1; i < w.Length; i++)
             {
                 if (w[i] == "cr" && i + 1 < w.Length) { if (!int.TryParse(w[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out cr) || cr < 0 || cr > Encounterwire.MaxCR) return "fail: cr must be 0 to " + Encounterwire.MaxCR; }
+                else if (w[i] == "custom") custom = true;
                 else if (word == "") word = w[i];
                 else return "fail: map-encounter [<encounter name part|guid>] [cr <n>]";
             }
             string why;
-            BlueprintRandomEncounter bp = EncounterLib.Find(word, out why);
+            BlueprintRandomEncounter bp = EncounterLib.Find(word, custom, out why);
             if (bp == null) return why;
+            if (custom)
+            {
+                try { EncounterLib.ForceCustom(bp); }
+                catch (Exception ex) { return "fail: the game could not start the custom encounter " + bp.name + ": " + ex.Message; }
+                return "ok: entering the custom encounter " + bp.name + " (its area's own scripts roll); " + stats;
+            }
             int units;
             try { why = EncounterLib.Force(bp, cr, out units); }
             catch (Exception ex) { return "fail: the game could not start the encounter " + bp.name + ": " + ex.Message; }
