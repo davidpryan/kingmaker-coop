@@ -73,8 +73,8 @@ namespace KingmakerCoop
                     return _requests.Count == n ? "ok: " + n + " request(s) wait for the host" : "fail: " + _requests.Count + " request(s) wait for the host, wanted " + n;
                 }
                 case "give-ring": return BotswitchesGiveRing(session);
-                case "wear-same": return BotswitchesWear(w, true);
-                case "unwear-same": return BotswitchesWear(w, false);
+                case "wear-same": return BotswitchesWear(w, true, session);
+                case "unwear-same": return BotswitchesWear(w, false, session);
                 case "ring-wearers":
                 {
                     int n;
@@ -212,7 +212,7 @@ namespace KingmakerCoop
             return "ok: one " + ring.name + " is in the party inventory (the joined copy gets it with the belongings copy)";
         }
 
-        string BotswitchesWear(string[] w, bool put)
+        string BotswitchesWear(string[] w, bool put, Session session)
         {
             if (w.Length != 2) return "fail: " + w[0] + " <unit>";
             if (!InGame) return "fail: not in a game";
@@ -232,7 +232,7 @@ namespace KingmakerCoop
                 return "ok: " + unit.CharacterName + " wears no " + ring.name;
             }
             ItemEntity loose = Game.Instance.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint == ring && i.HoldingSlot == null);
-            if (loose == null) return "skip: no loose " + ring.name + " in the party inventory on this copy (give-ring first, and wait for the belongings copy)";
+            if (loose == null) return (session != null && session.Mode == SessionMode.Client ? "fail: no loose " + ring.name + " in the party inventory on this joined copy (the host gave it: the belongings copy did not bring it)" : "skip: no loose " + ring.name + " in the party inventory on this copy (give-ring first)");
             foreach (ItemSlot slot in unit.Body.AllSlots)
             {
                 if (slot.MaybeItem != null) continue;

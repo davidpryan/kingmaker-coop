@@ -342,7 +342,7 @@ static class WiringChecks
         return b.ToString();
     }
 
-    static readonly Regex SendCall = new Regex(@"\b(SendGame|SendGameTo|SendBulk|SendGameBulk|SendRequest)\s*\(", RegexOptions.Compiled);
+    static readonly Regex SendCall = new Regex(@"\b(SendGame|SendGameTo|SendBulk|SendBulkTo|SendGameBulk|SendRequest)\s*\(", RegexOptions.Compiled);
 
     public sealed class Sent { public string Topic, Expr, Where; }
 
@@ -357,7 +357,7 @@ static class WiringChecks
                 int open = m.Index + m.Length - 1, close = HookSourceScan.Matching(f.Clean, open);
                 if (close < 0) continue;
                 List<string> args = HookSourceScan.SplitArgs(f.Text, open, close);
-                int at = m.Groups[1].Value == "SendGameTo" ? 1 : 0;
+                int at = m.Groups[1].Value == "SendGameTo" || m.Groups[1].Value == "SendBulkTo" ? 1 : 0;   // (player, topic, ...)
                 if (args.Count <= at) continue;
                 string expr = args[at];
                 string v = Eval(expr, consts);
