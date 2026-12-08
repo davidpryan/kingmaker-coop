@@ -177,6 +177,8 @@ namespace KingmakerCoop
         /// A short fingerprint of this build: the first 8 hex digits of the SHA-256 of the loaded KingmakerCoop.dll
         /// (its file; the copy in the mod folder when the mod manager loaded it from memory). "" when neither is readable.
         /// </summary>
+        public string BuildFingerprint() { return PrecheckBuildHash(); }
+
         string PrecheckBuildHash()
         {
             if (_precheckBuild != null) return _precheckBuild;

@@ -236,6 +236,12 @@ namespace KingmakerCoop.Net
             return "the host runs co-op mod " + hostVersion + ", you run " + ShownVersion(joinerVersion) + ": install the same version on both computers, then join again. (The host can let other versions in: \"Let a player with another version of this mod join\" in the host's mod window. Things will then go out of step in places.)";
         }
 
+        /// <summary>Same mod version, another build of the dll (build = first 8 hex digits of its SHA-256).</summary>
+        public static string BuildRefusalText(string version, string hostBuild, string joinerBuild)
+        {
+            return "the host runs co-op mod " + version + " build " + hostBuild + ", you run the same version but build " + joinerBuild + ": install the very same download as the host (the same zip file) on both computers, then join again. (The host can let other builds in: \"Let a player with another version of this mod join\" in the host's mod window. Things will then go out of step in places.)";
+        }
+
         /// <summary>
         /// The joiner's network protocol is not the host's: the two builds cannot talk at all, whatever the host
         /// allows. Versions may be "" (an older build sends none); the protocol numbers are always known.
