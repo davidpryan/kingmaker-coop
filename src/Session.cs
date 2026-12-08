@@ -2347,6 +2347,13 @@ namespace KingmakerCoop
                 string identity = IdentityOf(conn, m);
                 if (MustAskHost(identity)) { AskHost(conn, m, identity); return; }   // #49: a public lobby: the host decides first
                 bool keptLiveCopy = DropStaleCopyOf(identity, conn, m.RejoinOf);
+                // Fuzz soak, 3-4 players: a player whose link was cut as they left (the goodbye lost) and who pressed
+                // Rejoin within StaleCopySeconds found their own old connection still counted, and was refused as full
+                // for good. When the only way in is a seat this same person holds, the older connection gives it up.
+                // The same for a seat held twice by someone else (an old connection of theirs not yet seen as gone): a
+                // newcomer is not refused for good while one person counts twice.
+                if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers && ReplaceOwnCopyWhenFull(identity, conn)) keptLiveCopy = false;
+                else if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers) ReplaceDoubleCopyWhenFull(conn);
                 if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
                 {
                     string full = "The session is full (" + MaxPlayers + " players besides the host; co-op is made for " + (MaxPlayers + 1) + " in all)";
@@ -7457,6 +7464,34 @@ namespace KingmakerCoop
                 LeaveNotice = heir.Name + "'s old connection was closed (" + how + "); they are in on the new one.";
             _game.Log("Co-op: " + was + " is the same player as " + gone.Name + " on a new connection (the old one never spoke again: " + how + ")"
                 + (was != heir.Name ? "; listed as " + heir.Name + " again" : ""));
+        }
+
+        /// <summary>Host, the session full: the connection of this identity heard from longest ago is dropped so its new
+        /// connection can come in. False when there is none.</summary>
+        bool ReplaceOwnCopyWhenFull(string identity, int newConn)
+        {
+            int oldest = -1; double oldestHeard = double.MaxValue;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+            {
+                string other; double heard;
+                if (kv.Key == newConn || !_playerKeys.TryGetValue(kv.Value.Id, out other) || other != identity) continue;
+                if (!_heardFrom.TryGetValue(kv.Key, out heard)) heard = double.MinValue;
+                if (heard < oldestHeard) { oldestHeard = heard; oldest = kv.Key; }
+            }
+            if (oldest < 0) return false;
+            DropPlayer(oldest, "came back on a new connection while the session was full");
+            _net.Disconnect(oldest);
+            return true;
+        }
+
+        /// <summary>Host, the session full: when one identity holds two or more connections, the one of them heard from
+        /// longest ago is dropped. False when nobody counts twice.</summary>
+        bool ReplaceDoubleCopyWhenFull(int newConn)
+        {
+            foreach (IGrouping<string, KeyValuePair<int, PlayerInfo>> g in _connToPlayer.Where(kv => kv.Key != newConn)
+                .GroupBy(kv => { string k; return _playerKeys.TryGetValue(kv.Value.Id, out k) ? k : ""; }))
+                if (g.Key != "" && g.Count() > 1) return ReplaceOwnCopyWhenFull(g.Key, newConn);
+            return false;
         }
 
         /// <summary>Host: the same player on a new connection while the old one has gone quiet: the old one is dropped first.</summary>
