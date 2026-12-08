@@ -112,6 +112,8 @@ namespace KingmakerCoop
                 Dictionary<string, string> v = Campwire.Encode(AreaId, list);
                 v["via"] = via;
                 v["make"] = makeable ? "1" : "0";
+                string pools = PoolsyncValue(list);   // game data scan row 4: the pools each unit joined (switch "poolsync" on the joined copy)
+                if (pools.Length > 0) v[Poolsync.Key] = pools;
                 Session.SendGame("script.units", v);   // ScriptMatch.Topic
                 _scriptAnnounced += list.Count;
             }
@@ -134,6 +136,7 @@ namespace KingmakerCoop
                 return;
             }
             string via = Value(v, "via");
+            PoolsyncHostSaid(area, units, Value(v, Poolsync.Key));   // game data scan row 4
             _scriptMatch.HostSaid(area, units, via, Value(v, "make") != "0", Time.realtimeSinceStartup);
             ScriptunitsTick();
         }
@@ -145,6 +148,7 @@ namespace KingmakerCoop
             if (Session == null || Session.Mode != SessionMode.Client) return;
             bool ready = InGame;
             string dropped;
+            _scriptMatch.Closest = FeatureSwitches.On(FeatureSwitches.PairClosest);   // game data scan row 4 (src/Pairing.cs)
             List<ScriptStep> steps = _scriptMatch.Step(ready, ready ? AreaId : null,
                 id => _aliasToLocal.ContainsKey(id) || Game.Instance.State.Units.Any(x => x.UniqueId == id), Time.realtimeSinceStartup, out dropped,
                 FeatureSwitches.On(FeatureSwitches.SpawnPace) ? _spawnpace.MaxPerFrame : int.MaxValue);   // a few per frame, as spawnpace does for bot and camp units
@@ -169,6 +173,7 @@ namespace KingmakerCoop
                     UnitEntityData unit = MakeHostUnit(s.HostId, bp, new Vector3(s.X, s.Y, s.Z), "asis", out why);
                     if (unit == null) { _scriptMatch.MakeFailed(); Log("Co-op: units from scripts: " + why); continue; }
                     _scriptMatch.MadeForHost(s.HostId, s.Blueprint, s.X, s.Y, s.Z, Time.realtimeSinceStartup);
+                    PoolsyncJoin(s.HostId, unit);   // game data scan row 4: the host's summon pools
                     Log("Co-op: made the host's " + bp.name + " from " + s.Via + " here under the host's id " + s.HostId + " (this copy's script made none); position, side and combat follow from the host");
                 }
                 else if (s.Kind == ScriptMatch.Hide)
