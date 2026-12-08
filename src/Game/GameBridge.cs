@@ -2887,6 +2887,7 @@ namespace KingmakerCoop
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
+            { string d20 = D20ChanceBotAction(w, session); if (d20 != null) return d20; }   // blueprint scan 2026-12-08
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
             { string dlcimport = DlcimportBotAction(w, session); if (dlcimport != null) return dlcimport; }   // issue #374
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
@@ -4190,6 +4191,17 @@ namespace KingmakerCoop
             return false;
         }
 
+        /// <summary>Hook, prefix on RestController.StartScripted(bool immediate): the story's FakePartyRest runs on every
+        /// copy and enters Rest mode without Start, so a joined copy would roll its own camp checks (hunting, cooking,
+        /// building, ambush). A non-immediate scripted rest is skipped on a joined copy; the host's camp.start/camp.end
+        /// and save carry the result. An immediate rest has no camp and is left alone. [IL] research/camp-rolls.md</summary>
+        public bool OnRestScripted(bool immediate)
+        {
+            if (immediate || ApplyingRemote || !IsWelcomedClient) return true;
+            Log("Scripted camp skipped here: the host camps for everyone");
+            return false;
+        }
+
         /// <summary>Hook, postfix on RestController.Start(CampPlaceView campPlace) (host).</summary>
         public void AfterRestStart(CampPlaceView campPlace)
         {
@@ -4334,6 +4346,7 @@ namespace KingmakerCoop
                 _wasRestMode = rest;
             }
             else if (Session == null || Session.Mode != SessionMode.Host) { _campOpen = false; _wasRestMode = false; }   // not left over for the next hosting
+            try { TriggerholdTick(); } catch (Exception ex) { Once("triggerhold-tick", "Co-op: holding area scripts failed: " + ex.Message); }   // random-encounter thread
             if (Session == null || Session.Mode != SessionMode.Client) HostCamping = false;
             if (_hostEndedAt.Count == 0 || Session == null || Session.Mode != SessionMode.Client) return;
             float now = Time.realtimeSinceStartup;
