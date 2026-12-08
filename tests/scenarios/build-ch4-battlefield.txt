@@ -26,6 +26,11 @@ H fixture-set flag Envoy 1
 H goto-area BrevoyBorderlandsOutdoor_Enter
 wait 5
 retry 120 C expect-with-host
+wait 8
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+# an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 expect-instep 90
 H fixture-state
 H fixture-check chapter 4 area BrevoyBorderlands kingdom yes quest BlindedByRage started objective ReachTheBattlefield started dlc none

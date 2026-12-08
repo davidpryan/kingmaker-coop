@@ -27,6 +27,11 @@ H fixture-set flag IrovettiPalaceUnlock 1
 H goto-area PitaxTown_Enter
 wait 5
 retry 120 C expect-with-host
+wait 8
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+# an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 expect-instep 90
 H fixture-state
 H fixture-check chapter 5 area PitaxTown kingdom yes quest WarStart_Quest started objective Objective_VisitPitax started flag IrovettiPalaceUnlock 1 dlc none

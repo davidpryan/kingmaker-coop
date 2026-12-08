@@ -16,6 +16,11 @@ retry 300 H fixture-check area DungeonStartHub_Roguelike
 wait 10
 H fixture-check dlc Endless area DungeonStartHub_Roguelike kingdom no
 retry 120 C expect-with-host
+wait 8
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+# an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 H dungeon-deeper
 wait 20
 retry 300 H dungeon-fingerprint
