@@ -2969,6 +2969,7 @@ namespace KingmakerCoop
             { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
 #if !COOP_STUBS
             { string bpdump = BpdumpAction(w); if (bpdump != null) return bpdump; }   // part "bpdump": blueprint contents to text (docs/bpdump.md)
+            { string scenedump = ScenedumpAction(w); if (scenedump != null) return scenedump; }   // part "scenedump": level scene contents to text (docs/scenedump.md)
 #endif
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
@@ -3424,6 +3425,12 @@ namespace KingmakerCoop
                     }
                     pick = TestBot.SeekPick(dists);   // run A: none leads there -> skip, not answer 0
                     if (pick < 0) return "skip: no answer here leads to a " + w[2] + " (" + answers.Count + " offered in '" + d.Dialog.name + "')";
+                }
+                if (w.Length > 1 && w[1].StartsWith("Answer", StringComparison.Ordinal))
+                {
+                    // "answer <blueprint name>": the answer named in the blueprint dump (e.g. the one that pays); skip when not offered here.
+                    pick = answers.FindIndex(a => a != null && a.name == w[1]);
+                    if (pick < 0) return "skip: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "')";
                 }
 #endif
                 var chosen = answers.Count == 0 ? BlueprintRoot.Instance.Dialog.ContinueAnswer : answers[Math.Min(pick, answers.Count - 1)];
