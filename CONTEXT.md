@@ -95,7 +95,7 @@ The real build, coretypes and hook inventory need the game's dlls, so they run o
 - Game and Steam types only in `src/Game/` and `src/Main.cs`; a new game-free file needs no list, a new game-typed
   file goes into `EXCLUDED` in `tools/test-files.sh`.
 - No field, auto-property or uncaptured lambda of GameBridge/Main/Hooks may name a feature-only game type (coretypes).
-- Never hand-merge `hooks/hooks-*.txt` or `tools/hook-inventory/inventory.txt`: regenerate. `docs/generated/*` is not committed.
+- Never hand-merge `hooks/hooks-*.txt`: regenerate. `tools/hook-inventory/inventory.txt` is not committed (gitignored). `docs/generated/*` is not committed.
 - Harmony here runs every other prefix and all postfixes even when one prefix returns false.
 - Nothing private in the public repo: no names, Steam names, home paths, save names, game files. Private state goes in
   `local/` (ignored).
