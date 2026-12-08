@@ -1,0 +1,78 @@
+# Scenario: ch5-bard-defection - chapter 5 risk list items 21 and 28 (risks-late/ch5.md): in the Littletown battle bards leave
+#   Trebricent's side mid-fight, some walking away and some joining the party, and Gaetane's wardens abandon him after a
+#   dialogue. On the host the enemy group shrinks mid-fight by script; every joined copy must show the same units, sides,
+#   hit points and the end of the fight, whatever its own copy of the script did.
+#   Played with the bot's own steps on spawned units (mid-side, src/Game/GameBridge.Botmid.cs: UnitDescriptor.SwitchFactions,
+#   what a script's side change calls): one enemy turns neutral mid-fight (a bard who stops fighting), a second joins the
+#   party's side (a bard who turns on Trebricent), and a third leaves the fight as the HideUnit script action does
+#   (mid-vanish: a warden walking away). Each change is made on the host only; every joined copy must take it from the host.
+# features: npccheck, summonids, spawnpace
+# Needs: any save in an area in the normal mode, no fight, every copy's bot running; works on tables of 2 to 4 copies (C* is
+#   every joined copy). The early save is enough; the chapter-5 fixtures (ch5-pitax) give the real place but are not needed.
+#   Units are the game's test enemy (BlueprintRoot.Cheats.Enemy) at 20 hit points so the party ends the fight quickly.
+#   WRITTEN, NOT RUN in the game (2026-12-08).
+# Passing: every step PASS. After each change (neutral, party side, gone), mid-state "n" and "fp" (id, hit points,
+#   position, side, buffs of every non-party unit) are the same on the host and every joined copy; crowd-count shows the same
+#   living hostiles everywhere; after the kills crowd-count is the same (living 0) and every copy is in step.
+H pick mine 0|any
+H assign {mine} C
+H protect all
+H cleanup fight
+wait 2
+H crowd-spawn 3 near {mine} dist 12 gap 2 enemy hp 20
+wait 3
+retry 20 C* crowd-count at-least 3
+H spawn enemy near {mine} dist 10 enemy hp 20
+wait 3
+H unpause
+retry 20 C* spawn-check
+retry 20 H spawn-check
+C* ids-expect-same 4
+wait 5
+H crowd-count
+C* crowd-count
+expect-same living
+H mid-side neutral
+wait 4
+H mid-state all
+C* mid-state all
+expect-same n
+expect-same fp
+H spawn enemy near {mine} dist 10 enemy hp 20
+wait 3
+H unpause
+retry 20 C* spawn-check
+retry 20 H spawn-check
+C* ids-expect-same 5
+H mid-side player
+wait 4
+H mid-state all
+C* mid-state all
+expect-same n
+expect-same fp
+H spawn enemy near {mine} dist 10 enemy hp 20
+wait 3
+H unpause
+retry 20 C* spawn-check
+retry 20 H spawn-check
+H mid-vanish
+wait 4
+H mid-state all
+C* mid-state all
+expect-same n
+expect-same fp
+H crowd-count
+C* crowd-count
+expect-same living
+expect-instep 40
+H kill-enemy {mine} if-any
+wait 4
+H clear-enemies 60
+wait 4
+H crowd-count
+C* crowd-count
+expect-same living
+expect-instep 40
+always H clear-enemies 60
+always H assign {mine} {mine.owner}
+always H cleanup
