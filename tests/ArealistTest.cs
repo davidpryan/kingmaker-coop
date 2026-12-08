@@ -111,6 +111,11 @@ static class ArealistTest {
         w.Note("c", 3, 0, 0); w.Note("c", 3, 3, 2); Check(!w.Note("c", 3, 0, 4), "a difference that went away starts its clock again");
         for (int i = 0; i < 20; i++) { w.Note("x" + i, 1, 0, 0); w.Note("x" + i, 1, 0, 5); }
         Check(w.Logged == AreaInsideWatch.MaxLogs && w.Differing == 21, "at most MaxLogs log lines a session, every one counted (" + w.Logged + ", " + w.Differing + ")");
+        var q = new AreaInsideWatch();
+        Check(!q.Note("p", 6, 0, 0, true) && !q.Note("p", 6, 0, 30, true), "#745: a difference while the game is paused here is never told (no area ticks in a pause)");
+        Check(!q.Note("p", 6, 0, 31) && !q.Note("p", 6, 0, 33.9) && q.Note("p", 6, 0, 34), "the 3 s start when the game runs again");
+        q.Note("r", 2, 0, 0); q.Note("r", 2, 0, 2, true);
+        Check(!q.Note("r", 2, 0, 3.5) && !q.Note("r", 2, 0, 5.5) && q.Note("r", 2, 0, 6.5), "a pause starts the clock again");
         w.Keep(new List<string>()); w.Reset();
         Check(!w.Note("a", 6, 0, 20), "reset: starts afresh");
     }

@@ -130,4 +130,147 @@ namespace KingmakerCoop
             return gone;
         }
     }
+    /// <summary>
+    /// Finding U5 (docs/risks/n-player-edge-cases.md, sweep F), switch "boxspeaker" (needs "storybox" and "dlgspeaker"):
+    /// a story box that opens while a conversation runs belongs to the conversation's speaker, as its answers do
+    /// (decision D1). Game-free; the game part is src/Game/GameBridge.Storybox.cs.
+    /// - Host: when the box opens and the speaker is a joined player who is present, the host's own box is not shown;
+    ///   it is held for that player (Hold). The speaker's copy shows its box, and its click comes as "box.ask" (key,
+    ///   button). The host checks it (Ask): a box with that key is still held, and the asker is its owner. Then the host
+    ///   runs its own callback with that button and sends "box.answer" as for its own click, so every copy, the
+    ///   speaker's too, runs the host's branch.
+    /// - The host takes the box back and shows it itself (Reclaim) when the owner leaves the session, is no longer the
+    ///   speaker of a conversation still open (handed on, or taken over by the host), is away (Esc menu, kingdom
+    ///   screens, loading, another area) for DialogSpeaker.AwaySeconds, or has not answered in OwnerKeep seconds (the
+    ///   other copies drop a waiting box after StoryBoxes.PendingKeep).
+    /// - The kingdom's "spend time" box is always the host's (it runs a kingdom day), and so is a box with no
+    ///   conversation open, or whose speaker is the host or not present.
+    /// - Joined copy: only the speaker's copy shows its box; the click does not run its branch there, it asks the host,
+    ///   and the copy waits for "box.answer" like every other copy.
+    /// </summary>
+    public sealed class StoryBoxOwners
+    {
+        /// <summary>The speaker's copy to the host: its click on a box the host holds for it. Fields key, button.</summary>
+        public const string AskTopic = "box.ask";
+        /// <summary>The owner has this long to answer; then the host shows the box and answers it.</summary>
+        public const double OwnerKeep = 45;
+
+        /// <summary>Who answers a box that opens now on the host: the conversation's speaker when that is a joined player who is present, else the host.</summary>
+        public static int OwnerFor(string key, bool conversationOpen, int speaker, int hostId, bool speakerPresent)
+        {
+#if COOP_MUT
+            if (Mut.On("boxspeaker_always_host")) return hostId;
+#endif
+            if (key == StoryBoxes.KingdomKey || !conversationOpen || speaker < 0 || speaker == hostId || !speakerPresent) return hostId;
+            return speaker;
+        }
+
+        /// <summary>Joined copy: does this copy show the box itself (it is the open conversation's speaker, as the host last said)?</summary>
+        public static bool SpeakerShows(string key, int viewSpeaker, int me, int hostId)
+        {
+            return key != StoryBoxes.KingdomKey && viewSpeaker >= 0 && viewSpeaker != hostId && viewSpeaker == me;
+        }
+
+        /// <summary>A button the host accepts from a box.ask (the game's BoxButton names).</summary>
+        public static bool ValidButton(string button) { return button == "Yes" || button == "No" || button == "Close"; }
+
+        public static Dictionary<string, string> AskMessage(string key, string button) { return StoryBoxes.Answer(key, button); }
+
+        public const string WhyNoBox = "the story question is no longer open (the host answered it or took it over)";
+        public const string WhyNotOwner = "only the player who picks this conversation's answers confirms its story question";
+        public const string WhyButton = "that is not a button of a story question";
+
+        public static string HoldLine(string owner, string text) { return "Co-op: " + (string.IsNullOrEmpty(owner) ? "the speaker" : owner) + " answers the story question " + StoryBoxes.Short(text) + " (they picked the answer); your copy follows their answer"; }
+        public static string AskLine(string text) { return "Co-op: you answer " + StoryBoxes.Short(text) + " for everyone; the host runs your answer and every copy follows it"; }
+        public static string ReclaimLine(string owner, string text, string why) { return "Co-op: " + (string.IsNullOrEmpty(owner) ? "the speaker" : owner) + " did not answer " + StoryBoxes.Short(text) + " (" + why + "); the host answers it"; }
+
+        public const string ReclaimGone = "left the session", ReclaimHanded = "the conversation is someone else's now", ReclaimAway = "away", ReclaimLate = "no answer in time", ReclaimEnd = "the session ended";
+
+        sealed class Held { public int Id, Owner; public string Key; public double At, AwaySince = -1; }
+        readonly List<Held> _held = new List<Held>();
+        int _nextId;
+
+        public int Count { get { return _held.Count; } }
+        public int Asks { get; private set; }
+        public int Refused { get; private set; }
+
+        /// <summary>Host: a box with this key is held for its owner. Returns its id.</summary>
+        public int Hold(string key, int owner, double now)
+        {
+            var h = new Held { Id = ++_nextId, Key = key ?? "", Owner = owner, At = now };
+            _held.Add(h);
+            return h.Id;
+        }
+
+        /// <summary>The owner of a held box, or -1.</summary>
+        public int OwnerOf(int id) { foreach (Held h in _held) if (h.Id == id) return h.Owner; return -1; }
+
+        /// <summary>
+        /// Host: player "from" answered the box with this key. Returns the held box it answers (the oldest with that
+        /// key owned by that player; it is no longer held), or 0 and why not.
+        /// </summary>
+        public int Ask(int from, string key, string button, out string why)
+        {
+            why = null;
+            if (!ValidButton(button)) { Refused++; why = WhyButton; return 0; }
+            bool anyWithKey = false;
+            for (int i = 0; i < _held.Count; i++)
+            {
+                if (_held[i].Key != (key ?? "")) continue;
+                anyWithKey = true;
+#if COOP_MUT
+                if (Mut.On("boxspeaker_anyone_answers")) { int m = _held[i].Id; _held.RemoveAt(i); Asks++; return m; }
+#endif
+                if (_held[i].Owner != from) continue;
+                int id = _held[i].Id;
+                _held.RemoveAt(i);
+                Asks++;
+                return id;
+            }
+            Refused++;
+            why = anyWithKey ? WhyNotOwner : WhyNoBox;
+            return 0;
+        }
+
+        /// <summary>
+        /// Host, once a second: the boxes the host takes back (it shows and answers them itself), with why. connected:
+        /// the player is in the session; present: not away; speaker: the open conversation's speaker, -1 when none is open
+        /// (a box outlives its conversation: its owner keeps it).
+        /// </summary>
+        public List<KeyValuePair<int, string>> Reclaim(double now, Func<int, bool> connected, Func<int, bool> present, int speaker)
+        {
+            var back = new List<KeyValuePair<int, string>>();
+            for (int i = 0; i < _held.Count; i++)
+            {
+                Held h = _held[i];
+                string why = null;
+                if (connected != null && !connected(h.Owner)) why = ReclaimGone;
+                else if (speaker >= 0 && speaker != h.Owner) why = ReclaimHanded;
+                else if (present != null && !present(h.Owner))
+                {
+                    if (h.AwaySince < 0 || now < h.AwaySince) h.AwaySince = now;
+                    else if (now - h.AwaySince >= DialogSpeaker.AwaySeconds) why = ReclaimAway;
+                }
+                else h.AwaySince = -1;
+                bool late = now - h.At >= OwnerKeep;
+#if COOP_MUT
+                if (Mut.On("boxspeaker_never_late")) late = false;
+#endif
+                if (why == null && late) why = ReclaimLate;
+                if (why == null) continue;
+                back.Add(new KeyValuePair<int, string>(h.Id, why));
+                _held.RemoveAt(i); i--;
+            }
+            return back;
+        }
+
+        /// <summary>A load or the end of the session: every held box goes back to the host. Returns their ids.</summary>
+        public List<int> Clear()
+        {
+            var ids = new List<int>();
+            foreach (Held h in _held) ids.Add(h.Id);
+            _held.Clear();
+            return ids;
+        }
+    }
 }

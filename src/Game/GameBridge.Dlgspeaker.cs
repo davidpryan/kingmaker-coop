@@ -64,6 +64,9 @@ namespace KingmakerCoop
             else _dlgspeakerView.End();
         }
 
+        /// <summary>The mod window's filter for the hand-on buttons (Handpick): on the host, whether the player could take the conversation now; a joined copy does not know, so everyone counts.</summary>
+        public bool DlgspeakerCanTake(int player) { return Session == null || Session.Mode != SessionMode.Host || DlgspeakerPresent(player); }
+
         /// <summary>
         /// Host: can this player answer now? The host always; a joined player who is connected, not loading, in the
         /// host's area and not in the Esc menu or the kingdom screens (Standin.Away).
@@ -79,15 +82,35 @@ namespace KingmakerCoop
 
         /// <summary>
         /// Host, from OnDialogAnswer for its own click: false when the click is the host's suggestion (the speaker is
-        /// someone else) and must not run. An answer run for a joined speaker's dialog.ask passes.
+        /// someone else) and must not run. An answer run for a joined speaker's dialog.ask passes. Every answer that
+        /// passes here runs at its line: that line's suggestions are spent (D8).
         /// </summary>
         bool DlgspeakerHostMayRun(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, Dictionary<string, string> v)
         {
+            if (!DlgspeakerHostDecides(answer, v)) return false;
+            if (_dlgspeaker.Open && Dialogs.Dialog != null && Dialogs.Dialog.AssetGuid == _dlgspeaker.Dialog) { _dlgspeaker.Answered(Value(v, "cue")); _dlgspeakerView.Answered(Value(v, "cue")); }
+            return true;
+        }
+
+        bool DlgspeakerHostDecides(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, Dictionary<string, string> v)
+        {
             if (_dlgspeakerRunning || !DlgspeakerOn || Session.Mode != SessionMode.Host || !_dlgspeaker.Open) return true;
-            if (Dialogs.Dialog == null || Dialogs.Dialog.AssetGuid != _dlgspeaker.Dialog) return true;   // another conversation (HeadlessDialog, a new one)
-            if (_dlgspeaker.Ask(Session.HostId, IsSystemAnswer(answer)) == DialogSpeaker.Verdict.Run) return true;
+            bool system = IsSystemAnswer(answer);   // D11: an answer not of the conversation on screen (HeadlessDialog's) runs
+            if (!DialogScope.Judged(Dialogs.Dialog != null ? Dialogs.Dialog.AssetGuid : "", _dlgspeaker.Dialog, system, !system && Dialogs.Answers.Contains(answer))) return true;
+            if (_dlgspeaker.Ask(Session.HostId, system) == DialogSpeaker.Verdict.Run) return true;
             DlgspeakerSuggest(Session.HostId, answer, v);
             return false;
+        }
+
+        /// <summary>
+        /// Host: true when this player's real answers in the open conversation are only suggestions (the rule is on and
+        /// another player picks). Used by "dlgcross" to drop a suggestion that crossed the speaker's pick quietly (D9).
+        /// </summary>
+        bool DlgspeakerIsSuggester(int player)
+        {
+            if (!DlgspeakerOn || Session.Mode != SessionMode.Host || !_dlgspeaker.Open) return false;
+            if (Dialogs.Dialog == null || Dialogs.Dialog.AssetGuid != _dlgspeaker.Dialog) return false;
+            return player != _dlgspeaker.Speaker;
         }
 
         /// <summary>
@@ -112,13 +135,16 @@ namespace KingmakerCoop
 
         void DlgspeakerSuggest(int by, Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, Dictionary<string, string> v)
         {
-            string cue = Value(v, "cue"), text = DlgspeakerAnswerText(answer);
-            if (!_dlgspeaker.Note(by, cue, answer.AssetGuid)) { Log("Conversation: " + Session.PlayerName(by) + " suggested '" + answer.name + "' again; not shown again"); return; }
-            string name = Session.PlayerName(by);
-            Log("Conversation: " + name + " suggests '" + answer.name + "' (" + text + "); " + Session.PlayerName(_dlgspeaker.Speaker) + " picks the answers");
-            Session.SendGame("dialog.suggested", DialogSpeaker.SuggestMessage(by, name, answer.AssetGuid, text, cue));
-            string line = DialogSpeaker.SuggestLine(name, text, by == Session.LocalId);
-            _dlgspeakerView.OnSuggested(line);
+            string cue = Value(v, "cue"), text = DlgspeakerAnswerText(answer), unit = Value(v, "unit");
+            var noted = _dlgspeaker.Note(by, cue, answer.AssetGuid, unit);   // D13: by answer and character
+            if (noted == DialogSpeaker.NoteResult.Repeat) { Log("Conversation: " + Session.PlayerName(by) + " suggested '" + answer.name + "' again; not shown again"); return; }
+            if (noted == DialogSpeaker.NoteResult.Full) { Log("Conversation: " + Session.PlayerName(by) + "'s suggestion '" + answer.name + "' not shown: " + DialogSpeaker.MaxSuggestions + " players already suggested at this line"); return; }   // D14
+            string name = Session.PlayerName(by), unitName = "";
+            if (unit != "") { var u = FindUnit(unit); if (u != null) unitName = u.CharacterName; }   // a book event's character pick
+            Log("Conversation: " + name + " suggests '" + answer.name + "' (" + text + ")" + (unitName != "" ? " with " + unitName : "") + "; " + Session.PlayerName(_dlgspeaker.Speaker) + " picks the answers");
+            Session.SendGame("dialog.suggested", DialogSpeaker.SuggestMessage(by, name, answer.AssetGuid, text, cue, unit, unitName));
+            string line = DialogSpeaker.SuggestLine(name, text, by == Session.LocalId, unitName);
+            _dlgspeakerView.OnSuggested(line, cue);
             FeedbackShow(line, ScreenLines.Notice, "dlgspeaker-suggest");
         }
 
@@ -132,7 +158,10 @@ namespace KingmakerCoop
             return text != "" ? text : answer.name;
         }
 
-        /// <summary>dialog.speaker, dialog.suggested (client) and dialog.hand (host). True when the topic was one of them.</summary>
+        /// <summary>
+        /// dialog.speaker, dialog.suggested (client) and dialog.hand (host). True when the topic was one of them.
+        /// dialog.answer is only looked at (a joined copy's suggestion line for that line goes) and returns false.
+        /// </summary>
         bool DlgspeakerMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
             if (topic == "dialog.speaker")   // DialogSpeaker.SpeakerTopic
@@ -148,11 +177,16 @@ namespace KingmakerCoop
             {
                 if (Session.Mode != SessionMode.Client) return true;
                 int by = DialogSpeaker.Id(v, "by");
-                string line = DialogSpeaker.SuggestLine(Value(v, "n"), Value(v, "text"), by == Session.LocalId);
-                _dlgspeakerView.OnSuggested(line);
+                string line = DialogSpeaker.SuggestLine(Value(v, "n"), Value(v, "text"), by == Session.LocalId, Value(v, "un"));
+                _dlgspeakerView.OnSuggested(line, Value(v, "cue"));
                 Log(line);
                 FeedbackShow(line, ScreenLines.Notice, "dlgspeaker-suggest");
                 return true;
+            }
+            if (topic == "dialog.answer")   // not ours: only noted on arrival, then played as a step
+            {
+                if (Session.Mode == SessionMode.Client) _dlgspeakerView.Answered(Value(v, "cue"));   // D8: that line's suggestion is spent
+                return false;
             }
             if (topic == "dialog.hand")   // DialogSpeaker.HandTopic
             {
@@ -176,15 +210,21 @@ namespace KingmakerCoop
             return null;
         }
 
-        /// <summary>Host, every frame: a speaker away or gone for 10 s hands the conversation to the host.</summary>
+        /// <summary>Host, every frame: a speaker away or gone for 10 s hands the conversation to the first present player, host first.</summary>
         void DlgspeakerTick()
         {
             if (!_dlgspeaker.Open || Session == null || Session.Mode != SessionMode.Host) return;
             if (!DlgspeakerOn || Dialogs.Dialog == null) { DlgspeakerEnd(""); return; }
             int s = _dlgspeaker.Speaker;
             bool connected = s == Session.HostId || Session.Players.Any(p => p.Id == s);
-            bool away = connected && !DlgspeakerPresent(s);   // the menu, loading, another area; not the game in the background
-            if (_dlgspeaker.Tick(Time.realtimeSinceStartup, connected, away, Session.HostId)) DlgspeakerTell(_dlgspeaker.Speaker);
+            bool away = connected && !DlgspeakerCanAnswer(s);   // the menu, loading, another area; not the game in the background
+            if (_dlgspeaker.Tick(Time.realtimeSinceStartup, connected, away, Session.HostId, DlgspeakerCanAnswer, Session.Players.Select(p => p.Id))) DlgspeakerTell(_dlgspeaker.Speaker);
+        }
+
+        /// <summary>Host: DlgspeakerPresent, and for the host itself not in the Esc menu or the kingdom screens (D7).</summary>
+        bool DlgspeakerCanAnswer(int player)
+        {
+            return DlgspeakerPresent(player) && (player != Session.HostId || !Standin.Away(Session.LocalActivity));
         }
 
         // ------------------------------------------------------------ mod window and bot
