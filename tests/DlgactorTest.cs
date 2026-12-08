@@ -17,6 +17,7 @@ static class DlgactorTest
 
         Check(Dlgactor.HostRecords(true, true, 2, true), "the host records a Random answer's draw inside its own answer");
         Check(!Dlgactor.HostRecords(true, false, 2, true), "not a draw outside an answer (the answer list's display calls SelectUnit too)");
+        Check(Dlgactor.KeepDrawn(null, "u1") == "u1" && Dlgactor.KeepDrawn("u1", "u2") == "u1", "review L 681: a second draw in the same answer keeps the first");
         Check(!Dlgactor.HostRecords(false, true, 2, true) && !Dlgactor.HostRecords(true, true, 4, true) && !Dlgactor.HostRecords(true, true, 2, false), "not on a joined copy, not a Manual answer, not with the switch off");
 
         var marker = new Dictionary<string, string> { { "answer", "g1" } };

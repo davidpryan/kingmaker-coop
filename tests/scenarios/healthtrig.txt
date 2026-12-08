@@ -1,5 +1,17 @@
 # Scenario: healthtrig (#386, switch "healthtrig", joined copy) - a health trigger that ran on the host runs on the joined copy too.
 # features: healthtrig
+# Real triggers: Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game. The game's health triggers
+#   are components of the BlueprintArea (not of the unit blueprint): UnitHealthTrigger {Unit: BlueprintUnit, Percentage} or
+#   EvaluatedUnitHealthTrigger {Unit: evaluator, Percentage}. Early areas that have one: NettlesCrossing (DavicNettle
+#   83883309c18a3c34693b8847e2610d36, 10 %), OldSycamoreDungeon_FirstLevel (MiteQueen 7132cbdd..., KoboldKing a00d3e01..., 10 %;
+#   and an Evaluated one on the spawner "Spawner [TartukTartuccio]", 80 %), StagLordFort (Dovan 50763f48..., 11 %; StagLord
+#   ef69e3a2..., 2 %), TechnicLeagueSE01 and TechnicLeagueEncampment (spawner "Kalannah", 50 % / 1 %), OlegsTradingPost
+#   (spawner "OTP_Bokken_Monster", 11 %). Later: BrevoyBorderlandsOutdoor (Armag_BrevoyBorderlands 20 %), VordakaiTombLevel2
+#   (VordakaiBossUnit 50 % and 1 %, CephalLorentus 80 % and 55 %), LonelyBarrow (LoneWarrior 95/80/65/50/35 %). "healthtrig-hit
+#   half" only crosses a threshold at or above about 50 %: Tartuk's 80 % (OldSycamoreDungeon_FirstLevel_Enter) and the
+#   Lonely Barrow ones fit; the 10-20 % ones need "healthtrig-hit <n>" with n close to the unit's hit points. The trigger
+#   belongs to its area, so a real boss spawned in another area has no trigger listening: the scenario stays in the area
+#   the save is in and does not spawn.
 # Needs: a save in an area that has a unit with a health trigger (UnitHealthTrigger or EvaluatedUnitHealthTrigger: a boss
 #   with phases, a scripted fight); without one "healthtrig-hit" answers "skip:" and the rest is skipped. Both copies
 #   joined and the host not in a fight it would lose by hurting the unit.

@@ -3,6 +3,7 @@
 #   greeting, "show me your goods" and goodbye), the host starts it, the client sees the same cue and answers, the
 #   host ends it; then the crossed clicks of #148 (dialog-crossed) in a second round with the same unit.
 # features: dlgcross, summonids
+# Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game: the real BlueprintUnit names Merchant (6f996514...), GoblinTrader (d71b05bd...), KoboldTrader (9de10878...), Bokken (e57cc34e...) and Capital_Oleg (ddb81793...) come first; no unit named Hassuf, Zarcie or Verdel is in the list, so those are dropped. "any" stays as the last fallback; whether each one passes the vendor filter and stays on the host is still not known.
 # Needs: any save where the party stands in an area in the normal mode, outside combat; both copies' test bots
 #   running; "Quiet crossed conversation clicks" on (default) on both copies.
 #   WHICH UNIT: blueprint names cannot be read outside a running game, so the spawn-first line names several
@@ -43,7 +44,7 @@ H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
-H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near {mine} dist 5 neutral
+H spawn-first Merchant|GoblinTrader|KoboldTrader|Bokken|Capital_Oleg|any vendor-plain-talker except Book near {mine} dist 5 neutral
 wait 4
 C ids-expect-same 1
 H need talker {hosts}

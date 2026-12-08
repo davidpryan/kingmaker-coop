@@ -9,11 +9,15 @@
 #   noted here and counted once.
 # Passing: every step PASS or SKIP; a FAIL in "expect-instep" after the conversation (gold or experience on the two
 #   copies differ) is the evidence the guess is wrong, and is what to bring to NOTES.md.
+# Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game.
+# The conversation is Dialogue_Linzi_Q1_Book_Peddler (Linzi's first quest, the book peddler; one answer path takes 10 gold from the party with
+# ItemRemove Money=true), started by name without a speaker. The paying answer is Answer_0014 (c2b2fb9622ee95444a840c55a04c43b3, in
+# AnswersList_0004, shown only with 10 gold or more; it leads to Cue_0016, which removes the money). "answer Answer_0014"
+# picks it by name and skips where it is not offered; the "answer 0" between moves past an opening cue. Party needs 10 gold.
 H need trip
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
-H need talker {hosts}
 H feature rewardhost on
 C feature rewardhost on
 H reward-stats reset
@@ -22,14 +26,16 @@ wait 2
 H people
 # dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
 H feature dlgspeaker off
-H talk {hosts} now
+H start-dialog Dialogue_Linzi_Q1_Book_Peddler
 wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-H answer seek check
+H answer Answer_0014 if-open
 wait 3
-H answer check
+H answer 0 if-open
+wait 3
+H answer Answer_0014 if-open
 wait 4
 H dialog-state
 C dialog-state

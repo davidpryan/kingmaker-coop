@@ -40,7 +40,11 @@ static class ZonesyncTest {
             while (root != null && !System.IO.File.Exists(System.IO.Path.Combine(root, "AGENTS.md"))) root = System.IO.Path.GetDirectoryName(root);
             string part = root == null ? "" : System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Game/GameBridge.Zonesync.cs"));
             string main = root == null ? "" : System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Main.cs"));
-            int send = part.IndexOf("Held = ZoneConditionsHold(zone, unit)", StringComparison.Ordinal), decide = part.IndexOf("Session.DecideHost.Decide(Zonesync.Domain", StringComparison.Ordinal);
+            int send = part.IndexOf("Held = ZoneConditionsHold(zone, unit, enter)", StringComparison.Ordinal), decide = part.IndexOf("Session.DecideHost.Decide(Zonesync.Domain", StringComparison.Ordinal);
+            // Second review pass (2026-12-08): the check runs in the AddUnit/RemoveUnit prefix, before the game changes
+            // m_Inside, so it puts the unit in (or out) for the check, as the game's own later check would see it.
+            Check(part.Contains("changed = enter ? inside.Add(unit) : inside.Remove(unit);") && part.Contains("if (changed) { if (enter) inside.Remove(unit); else inside.Add(unit); }"),
+                "the host's condition check sees the zone's units as the game's own check would (unit in on enter, out on exit), and puts them back");
             Check(send > 0 && decide > send && part.Contains("ZoneVerdictSet(_zones[e.ZoneId], U(e.UnitId), e.Enter, e.Held)")
                 && main.Contains("\"OnUnitEnter\"") && main.Contains("\"OnUnitExit\"") && HookOwners.Patches.ContainsKey("ZoneEnterActionsPrefix") && HookOwners.Patches["ZoneExitActionsPrefix"] == FeatureSwitches.ZoneHost,
                 "the host works the verdict out before sending, the joined copy hands the host's to the game, and the actions hooks are installed and owned by zonehost");
