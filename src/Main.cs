@@ -345,6 +345,7 @@ namespace KingmakerCoop
             Hook(harmony, "dispel magic (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleDispelMagic), "OnTrigger", new[] { typeof(RulebookEventContext) }, "DispelPrefix", false, "DispelPostfix");
             Hook(harmony, "dispel magic buff removal (each copy will roll its own)", typeof(Kingmaker.UnitLogic.Buffs.Buff), "Remove", new Type[0], "DispelBuffRemovePrefix");
             Hook(harmony, "dispel magic area end (each copy will roll its own)", typeof(AreaEffectEntityData), "ForceEnd", new Type[0], "DispelAreaEndPrefix");
+            Hook(harmony, "random conversation cues (each copy will pick its own)", typeof(Kingmaker.DialogSystem.CueSelection), "Select", new Type[0], "DialogcuePrefix", false, "DialogcuePostfix");
             Hook(harmony, "single-target spell resistance (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SrCheckPrefix", false, "SrCheckPostfix");
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
         }
@@ -2942,6 +2943,16 @@ namespace KingmakerCoop
         static bool DispelAreaEndPrefix()
         {
             try { return Main.Bridge == null || Main.Bridge.DispelRemovalAllowed(); } catch (Exception) { return true; }
+        }
+
+        static bool DialogcuePrefix(Kingmaker.DialogSystem.CueSelection __instance, ref Kingmaker.DialogSystem.Blueprints.BlueprintCueBase __result)
+        {
+            try { return Main.Bridge == null || Main.Bridge.DialogcueBefore(__instance, ref __result); } catch (Exception) { return true; }
+        }
+
+        static void DialogcuePostfix(Kingmaker.DialogSystem.CueSelection __instance, Kingmaker.DialogSystem.Blueprints.BlueprintCueBase __result)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.DialogcueAfter(__instance, __result); } catch (Exception) { }
         }
 
         static void SrCheckPrefix(Kingmaker.RuleSystem.Rules.RuleSpellResistanceCheck __instance)
