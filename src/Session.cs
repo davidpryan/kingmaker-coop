@@ -6901,6 +6901,7 @@ namespace KingmakerCoop
         public const double FrameNoteSeconds = 10;
         BlackboxRecorder _trackRecorder;
         string _trackKey;
+        bool _trackInGame, _trackSaving, _trackStory, _trackPaused; string _trackArea;   // audit P12: the last values read
         int _trackFrames, _trackCapped;
         double _trackSum, _trackMax, _trackSince;
 
@@ -6909,14 +6910,20 @@ namespace KingmakerCoop
             BlackboxRecorder rec = Blackbox.GameTrackOn ? Blackbox.Of(_net) : null;
             if (rec == null || !rec.Active) { _trackRecorder = null; return; }
             if (!ReferenceEquals(rec, _trackRecorder)) { _trackRecorder = rec; _trackKey = null; _trackFrames = _trackCapped = 0; _trackSum = _trackMax = _trackSince = 0; }
-            var g = new GameState { SessionTime = _now };
-            try { g.InGame = _game.InGame; } catch (Exception) { g.InGame = false; }
-            try { if (g.InGame) g.Area = _game.AreaId ?? ""; } catch (Exception) { }   // the getter can throw at the menu
-            try { g.Saving = _game.SaveInProgress; } catch (Exception) { }
-            try { g.Story = _game.StoryBusy; } catch (Exception) { }
-            try { g.Paused = _game.Paused; } catch (Exception) { }
-            string key = g.Key;
-            if (key != _trackKey) { _trackKey = key; Blackbox.Note(_net, GameTrack.Topic, g.ToValues()); }
+            // audit P12: read the five values into locals; the state and its key are made only when one changed
+            bool inGame = false, saving = false, story = false, paused = false; string area = "";
+            try { inGame = _game.InGame; } catch (Exception) { inGame = false; }
+            try { if (inGame) area = _game.AreaId ?? ""; } catch (Exception) { }   // the getter can throw at the menu
+            try { saving = _game.SaveInProgress; } catch (Exception) { }
+            try { story = _game.StoryBusy; } catch (Exception) { }
+            try { paused = _game.Paused; } catch (Exception) { }
+            if (_trackKey == null || inGame != _trackInGame || saving != _trackSaving || story != _trackStory || paused != _trackPaused || area != _trackArea)
+            {
+                _trackInGame = inGame; _trackSaving = saving; _trackStory = story; _trackPaused = paused; _trackArea = area;
+                var g = new GameState { SessionTime = _now, InGame = inGame, Area = area, Saving = saving, Story = story, Paused = paused };
+                string key = g.Key;
+                if (key != _trackKey) { _trackKey = key; Blackbox.Note(_net, GameTrack.Topic, g.ToValues()); }
+            }
 
             _trackFrames++; _trackSum += dt; _trackSince += dt;
             if (dt > _trackMax) _trackMax = dt;
