@@ -1512,9 +1512,19 @@ namespace KingmakerCoop
             GUILayout.EndHorizontal();
         }
 
+        /// <summary>Design N-PLAYER F6: the earlier notice lines a newer one replaced (only when there are any).</summary>
+        static void RecentNoticesGUI()
+        {
+            List<Noticelog.Line> recent = _session.Notices.Recent(_session.Now);
+            if (recent.Count < 2) return;
+            GUILayout.Label("Recent:");
+            foreach (Noticelog.Line l in recent) GUILayout.Label("  " + Noticelog.Show(l, _session.Now));
+        }
+
         static void LeaveGUI()
         {
             if (!string.IsNullOrEmpty(_session.LeaveNotice)) GUILayout.Label(_session.LeaveNotice);
+            RecentNoticesGUI();   // design N-PLAYER F6
             if (!string.IsNullOrEmpty(_session.RescueNotice)) GUILayout.Label(_session.RescueNotice);   // #24
             if (!string.IsNullOrEmpty(_session.SoloBackupNotice)) GUILayout.Label(_session.SoloBackupNotice);   // follow-up to #24
             if (!string.IsNullOrEmpty(_session.TurnNotice)) GUILayout.Label(_session.TurnNotice);   // #396

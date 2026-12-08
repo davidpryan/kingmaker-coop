@@ -3187,7 +3187,8 @@ namespace KingmakerCoop
         /// <summary>#394: this copy's both-copies switches that are on (FeatureSwitches.BothCopiesState; tests give each session its own).</summary>
         public Func<string> BothSwitchesState = FeatureSwitches.BothCopiesState;
         /// <summary>#394: the newest line about a difference ("" when none now), and a counter the game layer shows each new one by.</summary>
-        public string SwitchNotice { get; private set; } = "";
+        public string SwitchNotice { get { return _switchNotice; } private set { _switchNotice = value ?? ""; Notices.Add("switches", value, _now); } }
+        string _switchNotice = "";
         public int SwitchNoticeSerial { get; private set; }
         /// <summary>#394: players (host) or the host (client) whose both-copies switches differ from this copy's now.</summary>
         public int SwitchesDiffering { get { string mine = BothSwitchesNow(); return _bothTheirs.Values.Count(t => { var d = FeatureSwitches.BothCopiesDiffer(mine, t); return d != null && d.Count > 0; }); } }
@@ -3339,7 +3340,8 @@ namespace KingmakerCoop
         // auto-pause, focus loss) is not in the Pause message; the game's own auto-pause is told separately (#217, below).
 
         /// <summary>"Paused by Host" / "Unpaused by P2" ("" until a pause change by someone else arrived).</summary>
-        public string PauseByNotice { get; private set; } = "";
+        public string PauseByNotice { get { return _pauseByNotice; } private set { _pauseByNotice = value ?? ""; Notices.Add("pause", value, _now); } }
+        string _pauseByNotice = "";
         /// <summary>Counts each new PauseByNotice (the game layer shows each once).</summary>
         public int PauseBySerial { get; private set; }
         double _pauseByAt = -1000, _loadNoteAt = -1000;
@@ -5303,7 +5305,8 @@ namespace KingmakerCoop
         /// <summary>Client: how long a point to follow by stays good while this copy cannot change area (loading, a conversation).</summary>
         public double FollowKeepSeconds = 60;
         /// <summary>The newest line about a travel save that cannot be made yet ("" when there is nothing to say), on the host and on clients.</summary>
-        public string TravelNotice { get; private set; } = "";
+        public string TravelNotice { get { return _travelNotice; } private set { _travelNotice = value ?? ""; Notices.Add("travel", value, _now); } }
+        string _travelNotice = "";
         /// <summary>Counts each new TravelNotice (the game layer shows each once on screen).</summary>
         public int TravelSerial { get; private set; }
         /// <summary>Host: saves made on arrival that were sent. Host: times players were told to follow. Client: area changes made to follow the host.</summary>
@@ -5932,7 +5935,13 @@ namespace KingmakerCoop
         /// <summary>Who this player is across reconnects (the Steam id, or "" without Steam). Sent in Hello; set before joining.</summary>
         public string PlayerKey = "";
         /// <summary>The latest news about people leaving, losing the connection and coming back. Shown in the mod window.</summary>
-        public string LeaveNotice { get; private set; }
+        public string LeaveNotice { get { return _leaveNotice; } private set { _leaveNotice = value; Notices.Add("leave", value, _now); } }
+        string _leaveNotice;
+        /// <summary>Design N-PLAYER F6: the last few notice lines of every kind (leave, pause, travel, switches), so a
+        /// newer line does not hide an older one nobody read yet. The mod window shows them.</summary>
+        public readonly Noticelog Notices = new Noticelog();
+        /// <summary>Session seconds now, for Notices.Recent.</summary>
+        public double Now { get { return _now; } }
         /// <summary>Client: automatic reconnecting is under way.</summary>
         public bool Rejoining { get; private set; }
         public int RejoinAttempts { get; private set; }
