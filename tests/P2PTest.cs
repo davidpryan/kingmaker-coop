@@ -1054,6 +1054,7 @@ static class LanesTest
         SteamChecks();
         SteamOutboxCap();
         SteamFlush();   // audit P2
+        SteamReassembly();   // audit P4
         SteamNeverEmpty();   // #68 candidate 2
         SteamBulkUnsent();   // #332
         LoadPause(12125);
@@ -1190,11 +1191,6 @@ static class LanesTest
         Check(Session.TransferRate(2 * 1024 * 1024, 2) == "1024 KB/s" && Session.TransferRate(5, 0) == "at once" && Session.Secs(1.26) == "1.3" && Session.Secs(-1) == "0.0", "#259: rate and seconds are written the same on every machine");
     }
 
-    /// <summary>
-    /// #258: the Steam transport's priority queue has a cap. While Steam refuses everything, queued snapshots beyond the
-    /// newest are thrown away once it holds more than OutboxTrimBytes (other messages stay, in order); still more than
-    /// OutboxCloseBytes and the connection is closed. Each with a log line (a Note event). Steam's own queue counts too.
-    /// </summary>
     /// <summary>Audit P2: FlushPriority hands priority packets sent after Poll to Steam at once, in order behind the
     /// ones Steam refused earlier, and leaves bulk pieces to Poll.</summary>
     static void SteamFlush()
@@ -1241,6 +1237,49 @@ static class LanesTest
         waiting.Dispose(); ct.Dispose();
     }
 
+    /// <summary>Audit P4: the joined side keeps one reassembly stream per lane between messages; each message still
+    /// arrives whole and on its own (no bytes of the one before), also after one that grew the stream past the keep size.</summary>
+    static void SteamReassembly()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new FakeSteam(hub, 321); var cs = new FakeSteam(hub, 322);
+        var ht = P2PTransport.Host(hs, "TestMod"); ht.Poll();
+        var ct = P2PTransport.Join(cs, ht.LobbyId, "TestMod");
+        hs.Accept(322);
+        int conn = -1; NetEvent e;
+        for (int i = 0; i < 20 && conn < 0; i++) { ct.Poll(); ht.Poll(); while (ht.TryDequeue(out e)) if (e.Kind == NetEventKind.Connected) conn = e.ConnId; }
+        for (int i = 0; i < 5; i++) { ct.Poll(); ht.Poll(); }
+        while (ct.TryDequeue(out e)) { }
+        Check(conn > 0, "Steam reassembly: a joiner is connected");
+        Func<byte, int, byte, byte[]> body = (type, size, fill) => { var b = new byte[size]; for (int i = 1; i < size; i++) b[i] = (byte)(fill + i); b[0] = type; return b; };
+        var sent = new List<byte[]>
+        {
+            body((byte)MsgType.SaveChunk, Protocol.SaveChunkBytes + 5, 1),                       // a whole save piece in bulk pieces
+            body((byte)MsgType.SaveChunk, 40 * 1024, 7),                                          // a shorter one after it
+            body((byte)MsgType.SaveChunk, P2PTransport.ReceiveKeepBytes + 100 * 1024, 9),       // grows the stream past the keep size
+            body((byte)MsgType.SaveChunk, 50 * 1024, 3),
+        };
+        foreach (byte[] b in sent) ht.SendBulk(conn, b);
+        var bigPriority = body((byte)MsgType.Game, P2PTransport.PieceBytes * 2 + 17, 5);
+        var smallPriority = body((byte)MsgType.Game, 300, 11);
+        ht.Send(conn, bigPriority); ht.Send(conn, smallPriority);
+        var got = new List<byte[]>();
+        for (int i = 0; i < 400 && got.Count < 6; i++) { ht.Poll(); ct.Poll(); while (ct.TryDequeue(out e)) if (e.Kind == NetEventKind.Data) got.Add(e.Data); }
+        var bulkGot = got.Where(g => g[0] == (byte)MsgType.SaveChunk).ToList();
+        var prioGot = got.Where(g => g[0] == (byte)MsgType.Game).ToList();
+        bool bulkSame = bulkGot.Count == sent.Count && Enumerable.Range(0, sent.Count).All(i => bulkGot[i].SequenceEqual(sent[i]));
+        bool prioSame = prioGot.Count == 2 && prioGot[0].SequenceEqual(bigPriority) && prioGot[1].SequenceEqual(smallPriority);
+        Check(bulkSame, "Steam reassembly: four bulk messages of different sizes arrive whole, in order, each exactly as sent (" + string.Join(",", bulkGot.Select(g => g.Length.ToString()).ToArray()) + ")");
+        Check(prioSame, "Steam reassembly: a split priority message and the one after it arrive exactly as sent (" + string.Join(",", prioGot.Select(g => g.Length.ToString()).ToArray()) + ")");
+        Check(got.Count == 6 && !ReferenceEquals(bulkGot[0], bulkGot.Count > 1 ? bulkGot[1] : null), "Steam reassembly: every message is its own array");
+        ht.Dispose(); ct.Dispose();
+    }
+
+    /// <summary>
+    /// #258: the Steam transport's priority queue has a cap. While Steam refuses everything, queued snapshots beyond the
+    /// newest are thrown away once it holds more than OutboxTrimBytes (other messages stay, in order); still more than
+    /// OutboxCloseBytes and the connection is closed. Each with a log line (a Note event). Steam's own queue counts too.
+    /// </summary>
     static void SteamOutboxCap()
     {
         var hub = new FakeSteamHub();
