@@ -74,9 +74,11 @@ namespace KingmakerCoop
         }
 
         /// <summary>
-        /// Only the parts behind the fingerprint's "deep" value (cheap enough for every state check). Not in it even then:
-        /// an artisan's production end day, which Artisan.Update moves on every day of a help project (IL), so it would
-        /// load a save a day; "full" (the bot's kingdom-full) adds it.
+        /// Only the parts behind the fingerprint's "deep" value (cheap enough for every state check). An artisan counts
+        /// there only by its unlocks (building, tiers, masterpiece): its production fields (start and end day, items made,
+        /// turns without a masterpiece) change on the host's daily tick (Artisan.Update, ScheduleProoduction; a help
+        /// project moves the end day every day), so they would send a save every production cycle. "full" (the bot's
+        /// kingdom-full) adds them.
         /// </summary>
         static Dictionary<string, IList<string>> KingdomDeepParts(KingdomState k, bool full)
         {
@@ -108,8 +110,9 @@ namespace KingmakerCoop
                         string tiers = "";
                         if (a.TiersUnlocked != null) foreach (bool t in a.TiersUnlocked) tiers += t ? "1" : "0";
                         artisans.Add(KdName(a.Blueprint) + "@" + KdRegion(r) + ":" + (a.BuildingUnlocked ? "b" : "-") + ":t" + tiers
-                            + ":" + (a.MasterpieceUnlocked ? "m" : "-") + (a.MasterpieceProduced ? "M" : "-") + a.TurnsWithoutMasterpiece.ToString(inv)
-                            + ":p" + a.ProductionStartedOn.ToString(inv) + (full ? "-" + a.ProductionEndsOn.ToString(inv) : "") + ":n" + (a.CurrentProduction == null ? 0 : a.CurrentProduction.Count).ToString(inv));
+                            + ":" + (a.MasterpieceUnlocked ? "m" : "-") + (a.MasterpieceProduced ? "M" : "-")
+                            + (full ? a.TurnsWithoutMasterpiece.ToString(inv) + ":p" + a.ProductionStartedOn.ToString(inv) + "-" + a.ProductionEndsOn.ToString(inv)
+                                + ":n" + (a.CurrentProduction == null ? 0 : a.CurrentProduction.Count).ToString(inv) : ""));
                     }
                 if (r.Settlement != null && r.Settlement.FreeBuildings != null)
                     foreach (BlueprintSettlementBuilding b in r.Settlement.FreeBuildings) free.Add(KdRegion(r) + ":" + KdName(b));

@@ -19,7 +19,7 @@ static class KingdomdeepTest
         d["buffs"] = new List<string> { "KingdomBuffFeast@Capital:52", "KingdomBuffPlague@Region2:47" };
         d["decks"] = new List<string> { "E1", "E2", "E3" };
         d["history"] = new List<string> { "ClaimRegion@R1:3:5:Solution", "Bandits@R1:20:4:Solution" };
-        d["artisans"] = new List<string> { "Smith@R1:b:t100:0-0:p30-45:n1" };
+        d["artisans"] = new List<string> { "Smith@R1:b:t100:--" };
         return d;
     }
 
@@ -57,8 +57,8 @@ static class KingdomdeepTest
         Check(Part(host, "kbuffs") != Part(a, "kbuffs") && Part(host, "deep") == Part(a, "deep"), "a buff that ran out changes kbuffs (copied in place), not deep");
         var deck = Sample(); deck["decks"] = new List<string> { "E2", "E3" };
         Check(Part(deck, "kdecks") != Part(a, "kdecks") && Part(deck, "deep") == Part(a, "deep"), "a card drawn changes kdecks only");
-        var art = Sample(); art["artisans"] = new List<string> { "Smith@R1:b:t110:0-0:p45:n1" };
-        Check(Part(art, "deep") != Part(a, "deep"), "an artisan's new production changes deep (the host's save)");
+        var art = Sample(); art["artisans"] = new List<string> { "Smith@R1:b:t110:--" };
+        Check(Part(art, "deep") != Part(a, "deep"), "an artisan's new tier changes deep (the host's save)");
         var hist = Sample(); hist["history"] = new List<string> { "ClaimRegion@R1:3:5:Solution" };
         Check(Part(hist, "deep") != Part(a, "deep"), "the event history changes deep");
 

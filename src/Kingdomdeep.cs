@@ -21,7 +21,7 @@ namespace KingmakerCoop
     /// state a kingdom day changes on the host besides those: kingdom buffs that run out (the day's own
     /// RemoveFact when EndsOnDay is reached, read in UpdateTimelineOneDay's IL), the event decks (RollRandomEvents),
     /// the timeline's history (StoreTimelineHistory), the event history (story conditions read it: HasEventTriggered,
-    /// KingdomProjectIsDone, BlueprintAreaPreset), artisans (their tiers, production days and gifts, Artisan.Update),
+    /// KingdomProjectIsDone, BlueprintAreaPreset), artisans (their unlocks; their production days, Artisan.Update, only in the bot report),
     /// the kingdom's alignment, the advisors on offer and free buildings. So after a patched day a joined copy kept
     /// an expired buff, an old deck and a shorter history until the host's next save, and nothing showed it.
     ///

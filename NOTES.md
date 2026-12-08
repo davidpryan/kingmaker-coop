@@ -399,7 +399,7 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `kingdomdeep` puts them in `story.kingdom`: buffs that ran out, decks and timeline history are copied in place (a
   plain day loads no save); event history, artisans, alignment, advisors on offer and free buildings ("deep") load the
   host's save for that copy. Guessed: "deep" changes at about the moments an event starts or ends, so few extra loads
-  come of it (an artisan's production end day is left out because a help project moves it daily). To check in the game: `kingdom-long`, `kingdom-table` (save loads per block).
+  come of it (artisans count only by their unlocks: their production fields change on the daily tick). To check in the game: `kingdom-long`, `kingdom-table` (save loads per block).
 
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 

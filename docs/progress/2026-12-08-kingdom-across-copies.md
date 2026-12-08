@@ -20,7 +20,7 @@ removed here as the day removes them (never added), the decks are replaced from 
 timeline history is only extended; anything else refuses before changing anything. The rest (event history,
 artisans, alignment, advisors on offer, free buildings: part `deep`) changes when an event resolves or a story action
 runs; a difference there asks the host's save for that copy only, under the host's per-player cooldown (10 s) and the
-`kingdom.patch` guard. An artisan's production end day is left out (a help project moves it daily). Counts:
+`kingdom.patch` guard. Artisans count there only by their unlocks; their production fields (start and end day, items, turns without a masterpiece) change on the host's daily tick and are left out. Counts:
 `kingdom-patch` (copies, refusals, deep copies), `kingdom-full` (copied), METRICS `saves.loaded` and
 `storyfix.story.kingdom.*`. Rule `src/Kingdomdeep.cs`, game part `src/Game/GameBridge.Kingdomdeep.cs` (one reflection
 lookup, `KingdomState.m_TimelineHistory`, owned by the switch).
