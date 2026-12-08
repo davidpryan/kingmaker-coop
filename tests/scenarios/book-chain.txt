@@ -1,0 +1,44 @@
+# Scenario: book-chain (risk walkthrough-middle items 8, 31: the Abandoned Keep desk event, Vordakai L1 switch event) - a
+#   book event that chains several skill checks and may end in a fight. Player 2 picks the character each time; the
+#   result of each check must be the host's, and a link cut half-way must not leave the copies in different steps.
+# features: dlgdecide, dlgcross, clock
+# Needs: as book-event (early save, backup first, "book-start ... pick" takes any book event with a choose-character
+#   answer). The CHAIN is whatever the picked event has: the steps below walk through every page that asks for a
+#   character and cut the link once in the middle. With only one page the cut happens at the end ("skip:" lines are fine).
+#   CHANGES THE STORY STATE: the "always" lines load the backup again.
+# Passing: every step PASS: same cue and acting member on both copies after each page; chapter, day, weary the same at the end.
+H pick mine Linzi|Tartuccio|any owned H
+H assign {mine} C
+H backup-save beforechain
+wait 15
+H book-start book pick beforechain
+wait 5
+H book-state
+C book-state
+expect-same cue
+retry 60 H book-to-choose
+C book-answer choose {mine}
+wait 4
+H book-state
+C book-state
+expect-same acting
+C soak-drop
+wait 6
+H book-state
+C book-state
+expect-same cue
+retry 60 H book-to-choose
+C book-answer choose {mine}
+wait 4
+retry 120 H book-through {mine}
+wait 5
+H book-state
+C book-state
+expect-same chapter
+expect-same day
+expect-same weary
+expect-instep 60
+always H book-undo
+always wait 40
+always expect-instep 90
+always H assign {mine} {mine.owner}

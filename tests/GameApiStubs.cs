@@ -48,7 +48,7 @@ namespace Harmony12 {
 }
 namespace Kingmaker {
     using Kingmaker.EntitySystem.Entities; using Kingmaker.GameModes;
-    public class MainMenu : UnityEngine.MonoBehaviour { public void LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo s) { } }
+    public class MainMenu : UnityEngine.MonoBehaviour { public void LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo s) { } public void FastStartNewGame() { } }
     public static class GameVersion { public static string GetVersion() { return ""; } }
     public class Game { public Kingmaker.Items.VendorLogic Vendor; public Kingmaker.Controllers.Dialog.DialogController DialogController; public static Game Instance; public Player Player; public Blueprints.Area.BlueprintArea CurrentlyLoadedArea; public bool IsPaused { get; set; } public bool IsModeActive(GameModeType gameModeType) { return false; } public GameModeType CurrentMode; public GameState State; public TimeController TimeController; public Kingmaker.EntitySystem.Persistence.SaveManager SaveManager;
         public void SaveGame(Kingmaker.EntitySystem.Persistence.SaveInfo s, Action done) { } public void LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo s) { } }

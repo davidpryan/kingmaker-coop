@@ -1,0 +1,20 @@
+# Scenario: romance-cutoff (coverage audit, partly covered risk: walkthrough-late #26 romance cutoffs) - story flags this row reads, set on the host only, reach the joined copy.
+#   Flag names are the game's own (from the blueprint name list). Story flags are copied live from the host (observed 2026-11: shown within 4 s).
+#   The cutoffs themselves (KanerahRomanceLowerCutOff / UpperCutOff) are read with get-flag before the change; the exact values matter (Tristian needs exactly 59, then 60).
+# Needs: any save, both copies joined, normal mode. WRITTEN, NOT RUN in the game. Changes flags on the host only; the always lines set them
+#   back to 0 on the host. Do not use on a save you want to keep, or load the test copy's backup afterwards.
+# Passing: every step PASS. After the host sets each flag, the joined copy's get-flag shows the same value within 30 s
+#   (expect-same on the word after "="). "no story flag named" on a copy means that copy's game lacks the flag: say so in the result.
+H get-flag KanerahRomanceCounterValue
+H set-flag KanerahRomanceCounterValue 59
+wait 6
+C get-flag KanerahRomanceCounterValue
+expect-same = 1
+H get-flag KalikkeRomanceCounterValue
+H set-flag KalikkeRomanceCounterValue 59
+wait 6
+C get-flag KalikkeRomanceCounterValue
+expect-same = 1
+expect-instep 30
+always H set-flag KanerahRomanceCounterValue 0
+always H set-flag KalikkeRomanceCounterValue 0
