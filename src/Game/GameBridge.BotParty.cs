@@ -200,7 +200,7 @@ namespace KingmakerCoop
                 case "party-has":
                 {
                     if (w.Length < 2) return "fail: party-has <name|name>";
-                    var names = player.ControllableCharacters.Select(u => u.CharacterName).ToList();
+                    var names = RealControllable(player).Select(u => u.CharacterName).ToList();
                     foreach (string alt in w[1].Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
                     {
                         string hit = names.FirstOrDefault(n => n != null && n.IndexOf(alt, StringComparison.OrdinalIgnoreCase) >= 0);
