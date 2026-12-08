@@ -247,6 +247,22 @@ namespace KingmakerCoop
             return ClientBotName + " " + CopyTag(_modFolder);
         }
 
+        /// <summary>
+        /// Tables over TCP: the player key this copy joins with. Every copy on one machine is signed into the same Steam
+        /// account, so they all send the same key, and the host remembers characters and seats by the key alone (#390):
+        /// two copies cut together and back in the other order swapped characters and player ids (edge-case sweep B6).
+        /// With more than two copies each adds "#" and its CopyTag; an older tag is replaced, never stacked. Two copies,
+        /// or no key: unchanged. Steam lobbies are not touched (Steam vouches for the key there).
+        /// </summary>
+        public static string TableKey(string key, int tableSize, string folder)
+        {
+            key = key ?? "";
+            int hash = key.IndexOf('#');
+            string bare = hash >= 0 ? key.Substring(0, hash) : key;
+            if (bare.Length == 0) return key;
+            return tableSize > 2 ? bare + "#" + CopyTag(folder) : bare;
+        }
+
         /// <summary>Four hex digits from a folder path (FNV-1a), the same on every run and machine.</summary>
         public static string CopyTag(string folder)
         {
@@ -282,7 +298,7 @@ namespace KingmakerCoop
         /// <summary>Client: join the host, by TCP or (Steam mode) through the lobby in steam-lobby.txt. False when nothing was started.</summary>
         bool ClientJoinNow()
         {
-            if (_steamKind == null) { _session.Join("127.0.0.1", Port, _joinName); return true; }
+            if (_steamKind == null) { _session.PlayerKey = TableKey(_session.PlayerKey, _tableSize, _modFolder); _session.Join("127.0.0.1", Port, _joinName); return true; }
             if (_steamKind.StartsWith("bad:", StringComparison.Ordinal)) { if (!_steamSaidWaiting) { _steamSaidWaiting = true; Say("autotest/" + SteamModeFile + " says '" + _steamKind.Substring(4) + "': write friends or public"); } return false; }
             string problem = SteamProblem();
             ulong host;

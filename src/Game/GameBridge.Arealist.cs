@@ -39,6 +39,7 @@ namespace KingmakerCoop
     {
         readonly AreaSender _areaSender = new AreaSender();
         readonly AreaFollow _areaFollow = new AreaFollow();
+        readonly AreaInsideWatch _areaWatch = new AreaInsideWatch();
         readonly Dictionary<string, object> _areaMissingFx = new Dictionary<string, object>(StringComparer.Ordinal);   // GameObject (null: nothing to show); object for the stub build
         float _areaFollowAt = -100f;
 
@@ -48,7 +49,7 @@ namespace KingmakerCoop
         {
             if (session == null || session.Mode == SessionMode.Offline || !AreaFollowOn)
             {
-                if (_areaFollow.Known || _areaSender.Sent > 0) { _areaFollow.Reset(); _areaSender.Reset(); }
+                if (_areaFollow.Known || _areaSender.Sent > 0) { _areaFollow.Reset(); _areaSender.Reset(); _areaWatch.Reset(); }
                 AreaMissingFxClear();
                 return;
             }
@@ -74,6 +75,15 @@ namespace KingmakerCoop
                 area.ForceEnd();
                 Log("Co-op: area effect " + AreaName(area) + " exists only on this copy (the host has no such area); ended here");
             }
+            foreach (AreaMove mv in plan.Move)
+            {
+                AreaEffectEntityData area;
+                if (!byId.TryGetValue(mv.Id, out area) || area.IsEnded) continue;
+                if (AreaMoveTo(area, mv) && mv.From > 1.0)
+                    Once("arealist-moved", "Co-op: area effect " + AreaName(area) + " stood " + mv.From.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                        + " m from the host's; moved onto the host's point (first time this session; counted in area-notes)");
+            }
+            ArealistWatch(plan, byId, here, now);
             foreach (AreaInfo h in plan.NewlyMissing)
                 Log("Co-op: the host has area effect " + AreaBlueprintName(h.Blueprint) + (h.OnUnit ? " (on a unit)" : "") + " that this copy does not; its look is shown here, without its effects");
             AreaMissingFxUpdate(plan.Missing);
@@ -125,6 +135,69 @@ namespace KingmakerCoop
         }
 
         static string AreaName(AreaEffectEntityData area) { return area.Blueprint != null ? area.Blueprint.name : "?"; }
+
+        /// <summary>
+        /// Joined copy: a paired area whose units inside differ from the host's (units known here) for 3 s is logged once
+        /// with the reason per unit: not known here, not eligible (out of the game, dead, asleep), the area's own spell
+        /// resistance answer here ("sr overcome/resisted/none": none = not settled, e.g. held for the host's result), and
+        /// the distance from the host's area. Reads only; changes nothing.
+        /// </summary>
+        void ArealistWatch(AreaPlan plan, Dictionary<string, AreaEffectEntityData> byId, List<AreaInfo> here, float now)
+        {
+            var live = new HashSet<string>(StringComparer.Ordinal);
+            foreach (AreaInfo a in here)
+            {
+                live.Add(a.Id);
+                AreaInfo h = _areaFollow.PairedWith(a.Id);
+                if (h == null || h.Cut) continue;
+                var hostKnown = new List<UnitEntityData>();
+                int unknown = 0;
+                foreach (string id in h.Inside) { UnitEntityData u = FindUnit(id); if (u != null && u.IsInGame) hostKnown.Add(u); else unknown++; }
+                if (!_areaWatch.Note(a.Id, hostKnown.Count, a.Inside.Count, now)) continue;
+                AreaEffectEntityData area = byId[a.Id];
+                var bp = area.Blueprint;
+                var why = new List<string>();
+                foreach (UnitEntityData u in hostKnown.Take(8))
+                {
+                    if (a.Inside.Contains(HostId(u))) continue;
+                    bool eligible = u.IsInGame && (!u.Descriptor.State.IsDead || (bp != null && bp.AffectDead)) && (bp == null || !bp.IgnoreSleepingUnits || !u.IsSleeping);
+                    bool sr; string srText = _areaSr.TryGet(area.UniqueId, u.UniqueId, out sr) ? (sr ? "overcome" : "resisted") : "none";
+                    why.Add(u.CharacterName + "(" + HostId(u) + ") eligible=" + (eligible ? "yes" : "no") + " sr=" + srText
+                        + " " + (u.Position - area.Position).magnitude.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "m");
+                }
+                double off = Arealist.Distance(a, h);
+                Log("Co-op: area effect " + AreaName(area) + " has " + a.Inside.Count + " inside here, the host " + h.Inside.Count
+                    + " (" + hostKnown.Count + " known here, " + unknown + " not) for 3 s; paired " + off.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m from the host's"
+                    + "; spell resistance " + (AreahostOn ? "areahost on: " + (Session != null ? Session.DecisionsReport(Areadecide.Domain) : "") : "areahost off")
+                    + "; " + _areaFollow.Report() + "; missing inside here: " + (why.Count == 0 ? "none (more inside here than on the host)" : string.Join(", ", why.ToArray())));
+            }
+            _areaWatch.Keep(live);
+        }
+
+        static System.Reflection.FieldInfo _areaPositionField;
+        static bool _areaPositionLooked;
+
+        /// <summary>
+        /// Moves an area on the ground onto the host's point (x, z; this copy's height kept). 2.1.7b IL: Position reads
+        /// View.transform.position, or the private m_Position when there is no view; CreateViewForData puts the view at
+        /// m_Position, and the area's shape is a component of the view's object, so moving the transform moves the shape
+        /// that ShouldUnitBeInside and UpdateUnits' bounds read. m_Position is set too so a save written now keeps it.
+        /// GUESSED: that nothing else caches the old point (the Fx is a child of the view and moves with it).
+        /// </summary>
+        bool AreaMoveTo(AreaEffectEntityData area, AreaMove mv)
+        {
+            Vector3 p = area.Position;
+            var to = new Vector3((float)mv.X, p.y, (float)mv.Z);
+            if (!_areaPositionLooked)
+            {
+                _areaPositionLooked = true;
+                _areaPositionField = typeof(AreaEffectEntityData).GetField("m_Position", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (_areaPositionField == null) Once("arealist-noposfield", "Co-op: an area effect's saved point (m_Position) is not in this game version; only its view is moved");
+            }
+            if (_areaPositionField != null) _areaPositionField.SetValue(area, to);
+            if (area.View != null) area.View.transform.position = to;
+            return true;
+        }
 
         static string AreaBlueprintName(string guid)
         {
@@ -215,7 +288,7 @@ namespace KingmakerCoop
             if (w[0] == "area-notes")
             {
                 string notes = "switch " + (AreaFollowOn ? "on" : "off") + (session != null && session.Mode == SessionMode.Host ? "; sent " + _areaSender.Sent + " list(s)" : "")
-                    + (client ? "; " + _areaFollow.Report() + "; looks shown " + _areaMissingFx.Values.Count(g => g is GameObject) : "");
+                    + (client ? "; " + _areaFollow.Report() + ", inside differing 3 s " + _areaWatch.Differing + "; looks shown " + _areaMissingFx.Values.Count(g => g is GameObject) : "");
                 for (int i = 1; i + 1 < w.Length; i += 2)
                 {
                     int want;
