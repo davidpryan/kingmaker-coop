@@ -1,0 +1,39 @@
+# Scenario: prologue-hallway-trap (risk walkthrough-early item 2) - the prologue hallway's trap corridor (Perception DC 5 to
+#   find, Trickery DC 10 to disarm; a trap that goes off hits whoever stands there): the host's party walks to a trap, the trap
+#   goes off once on the host, and both copies show the same trap state and the same hit points, with player 2's character
+#   standing in the corridor and giving its own orders.
+# fixture: prologue-hall chapter 1
+# features: traps
+# Needs: a save named "Coop fixture prologue-hall" in the HOST test copy's save folder: the prologue, saved in the hallway
+#   with the trap corridor ahead (any armed trap within 40 m of the party will do: "H need trap {mine}" says skip otherwise).
+#   Both copies joined, nobody in a fight. Make it with `H fixture-save prologue-hall`. Without it the scenario is SKIPPED.
+#   IT CHANGES THE STORY STATE (a trap goes off, a character is hurt): the "always" lines load the fixture again.
+# Not part of "all". Never run in the game (written 2026-12-07 against the fake game). Jaethal is immune to traps in this
+#   corridor, so "pick mine" prefers anyone else.
+# Passing: every step PASS; "trap-stats" and the hit points of the character are the same on both copies after the trap
+#   went off; both copies in step.
+H pick mine 1|any owned H
+H assign {mine} C
+wait 2
+H need trap {mine}
+H trap-stats
+C trap-show {mine}
+wait 3
+H find-traps
+C find-traps
+H trap-stats
+C trap-stats
+H trap-fire {mine}
+wait 5
+H trap-stats
+C trap-stats
+H life {mine}
+C life {mine}
+expect-same life
+expect-instep 40
+C move {mine} 2 0
+wait 3
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H fixture-load prologue-hall
+always wait 45

@@ -552,6 +552,24 @@ namespace KingmakerCoop
                 if (inTb && cc != null) sb.Append(", order " + string.Join(",", cc.SortedUnits.Where(u => u != null).Select(u => u.CharacterName + ":" + u.CombatState.Initiative).ToArray()));
                 return sb.ToString();
             }
+            if (w[0] == "tb-init")
+            {
+                // The initiative of every unit in the fight as this copy has it: "Name=initiative/random/flags", flags from the surprise
+                // round field (g = the fight has a surprise round, s = surprising, d = surprised, a = acts in it, - = none). Read for
+                // "expect-same init" on both copies (names with a space split the list: raise the count).
+                if (!InTurnBasedCombat() || TbController == null) return "fail: no turn-based fight";
+                var units = TbUnits != null ? TbUnits.GetValue(TbController) as System.Collections.IList : null;
+                if (units == null || TbInfoUnit == null) return "fail: the unit list is not readable";
+                var named = new List<string>();
+                foreach (object info in units)
+                {
+                    var unit = TbInfoUnit.GetValue(info) as UnitEntityData;
+                    if (unit == null) continue;
+                    named.Add(unit.CharacterName.Replace(' ', '_') + "=" + unit.CombatState.Initiative.ToString(CultureInfo.InvariantCulture) + "/" +
+                        unit.CombatState.InitiativeRandom.ToString(CultureInfo.InvariantCulture) + "/" + TbmoreSurpriseField(info).TrimStart('|'));
+                }
+                return "ok: round " + TbController.RoundNumber + ", init " + string.Join(",", named.ToArray());
+            }
             if (w[0] == "tb-end")
             {
                 var cc = TbController;
