@@ -18,8 +18,18 @@ namespace KingmakerCoop
             string line = (session.Mode == SessionMode.Host ? "host" : "joined") + ": sr sent " + SrSent + " forced " + SrForced + " own " + SrOwn + " agreed " + SrAgreed
                 + "; sr seen " + SrSeen + " (no roll " + SrNoRoll + ")" + "; dispel seen " + DsSeen + " (no subject " + DsNoSubject + ") sent " + DsSent + " own " + DsOwn + " blocked " + DsBlocked
                 + "; dcue sent " + DcSent + " used " + DcUsed + " own " + DcOwn
+                + "; " + SrWaitReport()
                 + "; " + TriggerholdStats()
                 + "; poison skipped " + RoundsaveRule.SkippedPoison;
+            // "rolls-stats expect-sr-own N" (joined copy, switch "srwait"): at most N spell resistance checks rolled their own
+            // (the host's result was late even though the effect waited for it).
+            if (w.Length > 2 && w[1] == "expect-sr-own")
+            {
+                int max;
+                if (!int.TryParse(w[2], out max)) return "fail: expect-sr-own needs a number";
+                if (session.Mode == SessionMode.Host) return "ok: " + line;
+                return SrOwn <= max ? "ok: " + line : "fail: " + SrOwn + " spell resistance check(s) rolled their own (at most " + max + "): " + line;
+            }
             if (w.Length > 1 && w[1] == "expect-sent")
             {
                 if (session.Mode == SessionMode.Host) return SrSent + DsSent + DcSent > 0 ? "ok: " + line : "fail: nothing was rolled by the rules (set-up did not reach them): " + line;
