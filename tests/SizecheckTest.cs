@@ -46,6 +46,28 @@ static class SizecheckTest
         host.SendGame("size.fits", new Dictionary<string, string> { { "blob", fits } });
         fast(3);
         Check(cg.GameMessages.Any(m => m.Contains(":size.fits:")) && host.TooLargeRefused == 1, "a message just under the limit is still sent");
+
+        // Audit R11: a game message with more values than the decoder takes is refused by the sender, named, and the
+        // connection stays up (the receiver would have dropped it).
+        var many = new Dictionary<string, string>();
+        for (int i = 0; i <= Protocol.MaxGameValues; i++) many["k" + i] = "";
+        int refusedBefore = c.TooLargeRefused;
+        c.SendGame("size.many", many);
+        var justUnder = new Dictionary<string, string>();
+        for (int i = 0; i < Protocol.MaxGameValues; i++) justUnder["k" + i] = "";
+        c.SendGame("size.under", justUnder);
+        fast(3);
+        Check(c.TooLargeRefused == refusedBefore + 1 && cg.Logs.Any(l => l.StartsWith("Co-op: game message 'size.many' has too many values to send (5001, limit 5000")),
+            "a game message over the decoder's value cap is refused and named (" + (c.TooLargeRefused - refusedBefore) + ")");
+        Check(c.Welcomed && host.PlayerCount == 2 && !hg.GameMessages.Any(m => m.Contains(":size.many:")) && hg.GameMessages.Any(m => m.Contains(":size.under:")),
+            "the connection stays up and a message at the cap still arrives");
+        int cnt, lim;
+        var flags = new Message { Type = MsgType.Flags };
+        for (int i = 0; i <= Protocol.MaxFlagValues; i++) flags.Values["f" + i] = "";
+        Check(Protocol.TooManyValues(Protocol.Encode(flags), out cnt, out lim) && cnt == Protocol.MaxFlagValues + 1 && lim == Protocol.MaxFlagValues,
+            "a Flags message over its cap is seen from its head (" + cnt + "/" + lim + ")");
+        flags.Values.Remove("f0");
+        Check(!Protocol.TooManyValues(Protocol.Encode(flags), out cnt, out lim), "a Flags message at its cap is not");
         host.Stop(); c.Stop();
         Console.WriteLine(failed == 0 ? "SIZECHECK ALL PASSED" : "SIZECHECK " + failed + " FAILED");
         return failed;

@@ -23,7 +23,9 @@ namespace KingmakerCoop
             return ReasonFor(hostActivity);
         }
 
-        /// <summary>The game's reason for a host activity code, or null (not a game-over code, or the "other" end screen).</summary>
+        /// <summary>The game's reason for a host activity code, or null (not a game-over code, or the "other" end screen).
+        /// "Won" (the story's end after the epilogue) is copied: without it a joined copy whose own Epilogues conversation
+        /// ended before the host's had its GameOver action refused ("hostgameover") and then never ended at all.</summary>
         public static string ReasonFor(string code)
         {
             code = code ?? "";
@@ -31,6 +33,10 @@ namespace KingmakerCoop
             if (code == Activity.GameOverMain) return "EssentialUnitIsDead";
             if (code == Activity.GameOverKingdom) return "KingdomIsDestroyed";
             if (code == Activity.GameOverQuest) return "QuestFailed";
+#if COOP_MUT
+            if (Mut.On("showgameover_won_unmapped")) return null;
+#endif
+            if (code == Activity.GameOverWon) return "Won";   // the epilogue's end (chapter 7 thread, 2026-12-08)
             return null;
         }
 
@@ -55,8 +61,9 @@ namespace KingmakerCoop
 
         public static string Line(string reason, string describedHost)
         {
-            return "Co-op: " + (string.IsNullOrEmpty(describedHost) ? "the host's game is over" : "the host is " + describedHost)
-                + "; your game ends with the host's (" + reason + "). Wait for the host to load a save (yours follows).";
+            string head = "Co-op: " + (string.IsNullOrEmpty(describedHost) ? "the host's game is over" : "the host is " + describedHost);
+            if (reason == "Won") return head + "; your game ends with the host's (Won): the story is finished.";
+            return head + "; your game ends with the host's (" + reason + "). Wait for the host to load a save (yours follows).";
         }
     }
 }
