@@ -4,13 +4,27 @@
 # features: turns, tbhost
 # Needs: a save in an area, out of combat; both copies joined. Turn-based mode is switched on by the scenario on both
 #   copies (tb-set) and put back at the end (as tb-join does).
+# PC run 2026-12-08: "order" was empty on both copies (no fight started: tb-state prints the order only in turn-based
+#   combat) and the host's "kill-enemy {mine}" named the character it had given to player 2. Now a host-owned {hosts}
+#   attacks the spawned enemy (as roundsave does) and is the one that kills it.
 # Passing: every step PASS; `expect-same order 3` after the spawn and again after the wait (the first three names of
 #   the initiative order), and `expect-same setting 1`.
 H tb-set on
 C tb-set on
-H pick mine 0
+H pick mine 0|any
+H pick hosts 2|1|any owned H not-main
 H assign {mine} C
-H spawn enemy near {mine} dist 12
+H protect all
+H unpause
+wait 2
+H spawn enemy near {hosts} dist 10
+wait 3
+H unpause
+wait 1
+retry 20 H spawn-check
+retry 20 C spawn-check
+H attack {hosts}
+H unpause
 wait 6
 H tb-state
 C tb-state
@@ -20,7 +34,7 @@ H tb-state
 C tb-state
 expect-same order 3
 expect-same setting 1
-H kill-enemy {mine} if-any
+H kill-enemy {hosts} if-any
 wait 3
 always H tb-set restore
 always C tb-set restore

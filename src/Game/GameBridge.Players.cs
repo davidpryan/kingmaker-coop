@@ -208,7 +208,7 @@ namespace KingmakerCoop
             {
                 _partyTally.Note("host-refused", why);
                 Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " not taken: " + why + "; the host's party is sent back to them");
-                Session.SendGame("players.party.answer", Partyask.MakeAnswerFor(v, why, player.PartyCharacters.Select(r => r.UniqueId), fromPlayer));   // #425: with the host's party
+                Session.SendGameTo(fromPlayer, "players.party.answer", Partyask.MakeAnswerFor(v, why, player.PartyCharacters.Select(r => r.UniqueId), fromPlayer));   // #425: with the host's party
                 return;
             }
             ApplyingRemote = true;
@@ -223,7 +223,7 @@ namespace KingmakerCoop
             Session.MarkStoryChanged();
             _partyTally.Note("host-took", null);
             Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " taken: " + string.Join(", ", player.Party.Select(u => u.CharacterName).ToArray()));
-            Session.SendGame("players.party.answer", Partyask.MakeAnswerFor(v, null, null, fromPlayer));
+            Session.SendGameTo(fromPlayer, "players.party.answer", Partyask.MakeAnswerFor(v, null, null, fromPlayer));
             if (FeatureSwitches.On(FeatureSwitches.PartyAsk)) SendPartyDone("taken from " + Session.PlayerName(fromPlayer));   // #447: every other copy too
         }
 
@@ -486,7 +486,7 @@ namespace KingmakerCoop
             if (why == null) return false;
             Log("Co-op: exit asked for by " + Session.PlayerName(fromPlayer) + " refused: " + why);
             Session.Refuse(fromPlayer, "exit not taken: " + why + "; click the exit again when it is over");
-            Session.SendGame("exit.answer", new Dictionary<string, string> { { "result", "fail: " + why + "; click the exit again when it is over" }, { "loot", "0" } });
+            Session.SendGameTo(fromPlayer, "exit.answer", new Dictionary<string, string> { { "result", "fail: " + why + "; click the exit again when it is over" }, { "loot", "0" } });
             return true;
         }
 
@@ -534,7 +534,7 @@ namespace KingmakerCoop
                 // #446: never dropped without a word; the joined copy waits for this answer
                 _partyTally.Note("host-refused", "the host is not in a game");
                 Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " not taken: the host is not in a game");
-                Session.SendGame("players.party.answer", Partyask.MakeAnswerFor(v, "the host is not in a game (loading or in the menu); try again", null, fromPlayer));
+                Session.SendGameTo(fromPlayer, "players.party.answer", Partyask.MakeAnswerFor(v, "the host is not in a game (loading or in the menu); try again", null, fromPlayer));
                 return true;
             }
             if (!InGame) return true;

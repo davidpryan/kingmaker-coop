@@ -25,21 +25,21 @@ namespace KingmakerCoop
         // ---- host
         string _sentIds, _sentArea;
         double _sentAt = double.NegativeInfinity;
-        int _sentPlayers;
+        int _sentPlayers, _sentArrivals;
         /// <summary>Host: messages built so far.</summary>
         public int Sent { get; private set; }
 
         /// <summary>Host: the message to send now (keys "ids", "area", "n"), or null. Nothing while alone.</summary>
-        public Dictionary<string, string> HostTick(double now, IEnumerable<string> ids, string area, int players)
+        public Dictionary<string, string> HostTick(double now, IEnumerable<string> ids, string area, int players, int arrivals = 0)
         {
 #if COOP_MUT
             if (!Mut.On("unitlist_sends_alone"))
 #endif
-            if (players < 2) { _sentPlayers = players; return null; }
+            if (players < 2) { _sentPlayers = players; _sentArrivals = arrivals; return null; }
             string enc = Encode(ids);
             area = area ?? "";
-            bool due = enc != _sentIds || area != _sentArea || players > _sentPlayers || now - _sentAt >= Every || now < _sentAt;
-            _sentPlayers = players;
+            bool due = enc != _sentIds || area != _sentArea || players > _sentPlayers || arrivals != _sentArrivals || now - _sentAt >= Every || now < _sentAt;
+            _sentPlayers = players; _sentArrivals = arrivals;
             if (!due) return null;
             _sentIds = enc; _sentArea = area; _sentAt = now; Sent++;
             return new Dictionary<string, string> { { "ids", enc }, { "area", area }, { "n", Count(enc).ToString(CultureInfo.InvariantCulture) } };
@@ -75,7 +75,7 @@ namespace KingmakerCoop
 
         public void Reset()
         {
-            _sentIds = null; _sentArea = null; _sentAt = double.NegativeInfinity; _sentPlayers = 0; Sent = 0;
+            _sentIds = null; _sentArea = null; _sentAt = double.NegativeInfinity; _sentPlayers = 0; _sentArrivals = 0; Sent = 0;
             Known = false; Area = ""; Ids = new HashSet<string>(StringComparer.Ordinal); Received = 0; ReceivedAt = double.NegativeInfinity;
         }
 

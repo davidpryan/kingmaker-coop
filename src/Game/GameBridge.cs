@@ -2544,7 +2544,7 @@ namespace KingmakerCoop
             // lying in the area). That choice is the host's; tell the others why nothing happens yet.
             bool lootLeft = false;
             try { lootLeft = !best.SuppressLoot && Kingmaker.Utility.MassLootHelper.CanLootZone(); } catch (Exception) { }
-            Session.SendGame("exit.answer", new Dictionary<string, string> { { "result", result }, { "loot", lootLeft ? "1" : "0" } });
+            Session.SendGameTo(fromPlayer, "exit.answer", new Dictionary<string, string> { { "result", result }, { "loot", lootLeft ? "1" : "0" } });
         }
 #endif
 

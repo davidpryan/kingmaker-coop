@@ -1748,6 +1748,8 @@ namespace KingmakerCoop
             Hook(harmony, "clickhost: a click on a map object", typeof(Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler), "TryInteract", new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) }, "ClickhostClickPrefix", false, "ClickhostClickPostfix");
             Hook(harmony, "clickhost: a click on a map object's overtip", typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", new Type[0], "ClickhostClickPrefix", false, "ClickhostClickPostfix");
             Hook(harmony, "clickhost: a console overtip's use", typeof(Kingmaker.UI._ConsoleUI.Overtips.EntityOvertipVM), "Interact", new[] { typeof(InteractionComponent) }, "ClickhostClickPrefix", true, "ClickhostClickPostfix");
+            // Walk-up objects (2026-12-08): the arrival of a UnitInteractWithObject order (OnAction calls Interact(Executor)).
+            Hook(harmony, "clickhost: the use at the end of a walk-up order", typeof(Kingmaker.UnitLogic.Commands.UnitInteractWithObject), "OnAction", new Type[0], "ClickhostArrivalPrefix", false, "ClickhostArrivalPostfix");
             Hook(harmony, "clickhost: GenericInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
             Hook(harmony, "clickhost: GenericInteractionTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
             Hook(harmony, "clickhost: DeviceInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DeviceInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
@@ -1771,6 +1773,13 @@ namespace KingmakerCoop
         {
             if (!_enabled || _session == null || !GameBridge.ShowSyncLight) return new Session.SyncLightInfo();
             try { return _session.SyncLight; } catch (Exception) { return new Session.SyncLightInfo(); }
+        }
+
+        /// <summary>Switch "syncpanel": the rows under the corner light now (empty: nothing).</summary>
+        internal static List<Syncpanel.Row> SyncPanelNow()
+        {
+            if (!_enabled || _session == null || !GameBridge.ShowSyncLight) return new List<Syncpanel.Row>();
+            try { return _session.SyncRows(); } catch (Exception) { return new List<Syncpanel.Row>(); }
         }
 
         static string _readyMinutesText, _recoverNote = "";
@@ -1828,6 +1837,9 @@ namespace KingmakerCoop
     class SyncLightView : MonoBehaviour
     {
         Session.SyncLightInfo _light;
+        List<Syncpanel.Row> _rows = new List<Syncpanel.Row>();
+        string[] _rowText = new string[0];
+        string _advice = "";
         float _next;
         string _text = "";
         Vector2 _size;
@@ -1838,6 +1850,41 @@ namespace KingmakerCoop
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 0.25f;
             _light = Main.SyncLightNow();
+            _rows = Main.SyncPanelNow();
+            _rowText = new string[_rows.Count];
+            for (int i = 0; i < _rows.Count; i++) _rowText[i] = Syncpanel.Line(_rows[i]);
+            _advice = _rows.Count == 0 ? "" : Syncpanel.Advice(_rows, _rows[0].IsHost);
+        }
+
+        static Color LevelColour(int level) { return level == 1 ? new Color(0.25f, 0.85f, 0.3f) : level == 2 ? new Color(1f, 0.8f, 0.15f) : level == 3 ? new Color(1f, 0.25f, 0.2f) : new Color(0.6f, 0.6f, 0.6f); }
+
+        /// <summary>Switch "syncpanel": one small row per player under the light, a dot coloured by the row's worst state.</summary>
+        void DrawRows(float top)
+        {
+            if (_rows.Count == 0) return;
+            float y = top;
+            Color before = GUI.color;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                Vector2 size = _style.CalcSize(new GUIContent(_rowText[i]));
+                var box = new Rect(6f, y, size.x + 26f, Mathf.Max(16f, size.y + 2f));
+                GUI.color = new Color(0f, 0f, 0f, 0.5f);
+                GUI.DrawTexture(box, Texture2D.whiteTexture);
+                GUI.color = LevelColour(Syncpanel.Level(_rows[i]));
+                GUI.DrawTexture(new Rect(box.x + 6f, box.y + (box.height - 7f) / 2f, 7f, 7f), Texture2D.whiteTexture);
+                GUI.color = before;
+                GUI.Label(new Rect(box.x + 19f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _rowText[i], _style);
+                y += box.height + 1f;
+            }
+            if (_advice != "")
+            {
+                Vector2 size = _style.CalcSize(new GUIContent(_advice));
+                var box = new Rect(6f, y, size.x + 12f, Mathf.Max(16f, size.y + 2f));
+                GUI.color = new Color(0f, 0f, 0f, 0.5f);
+                GUI.DrawTexture(box, Texture2D.whiteTexture);
+                GUI.color = before;
+                GUI.Label(new Rect(box.x + 6f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _advice, _style);
+            }
         }
 
         void OnGUI()
@@ -1858,6 +1905,7 @@ namespace KingmakerCoop
             GUI.DrawTexture(new Rect(box.x + 6f, box.y + (box.height - 9f) / 2f, 9f, 9f), Texture2D.whiteTexture);
             GUI.color = before;
             GUI.Label(new Rect(box.x + 21f, box.y + (box.height - _size.y) / 2f, _size.x + 4f, _size.y), _text, _style);
+            DrawRows(box.y + box.height + 2f);
         }
     }
 #endif
@@ -2487,6 +2535,16 @@ namespace KingmakerCoop
         static void ClickhostClickPostfix()
         {
             try { if (Main.Bridge != null) Main.Bridge.ClickhostLeave(); } catch (Exception ex) { Main.Bridge.Log("Click hook (end) failed: " + ex); }
+        }
+
+        static void ClickhostArrivalPrefix(Kingmaker.UnitLogic.Commands.UnitInteractWithObject __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostArrivalEnter(__instance.Executor); } catch (Exception) { }
+        }
+
+        static void ClickhostArrivalPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostArrivalLeave(); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Walk-up hook (end) failed: " + ex.Message); }
         }
 
         static bool ClickhostTriggerPrefix(InteractionComponent interaction)
