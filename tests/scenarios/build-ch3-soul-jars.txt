@@ -1,0 +1,28 @@
+# Scenario: build-ch3-soul-jars - BUILDS the fixture "ch3-soul-jars" (soul-jar-choice (PR 680)); tests nothing. Founds a kingdom, sets chapter 3, moves the party to Vordakai's tomb level 2, saves.
+#   Writes the save "Coop fixture ch3-soul-jars" in the HOST test copy's save folder; ask for it with "# fixture: ch3-soul-jars chapter 3".
+#   STATE ONLY (docs/fixtures/BUILDING.md): the soul-jar book event is not opened (the area's scripts decide); SoulJarsReleased and SoulJarsSold stay unset; the tomb objectives 03_FindMissingInhabitantsOfVarnahold and 04_ExploreVordakaiLair are completed. Names come from the game's blueprint list (2026-12-08); the early test save is
+#   in chapter code 11. Compare with a real save before calling a difference a co-op bug. A TEST copy only; run it alone;
+#   the fixture is never committed. An "H goto-area" that answers skip: or fail: means a wrong name: `H goto-area list <part>`.
+H backup-save beforebuild
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+H fixture-set chapter 3
+H fixture-set day 330
+wait 10
+H fixture-set kingdom-sync-day
+H fixture-set objective 03_FindMissingInhabitantsOfVarnahold complete
+H fixture-set objective 04_ExploreVordakaiLair complete
+H goto-area VordakaiTombLevel2_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+retry 30 H fixture-save ch3-soul-jars
+wait 25
+H fixture-list
+H fixture-state
+always H backup-load beforebuild
+always wait 45

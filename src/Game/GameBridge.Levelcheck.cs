@@ -74,7 +74,7 @@ namespace KingmakerCoop
                 }
             }
             // Only this character and the party: the host's units.inCombat counts every fighting unit in the area.
-            var partyIds = new HashSet<string>(Game.Instance.Player.ControllableCharacters.Select(u => HostId(u)));
+            var partyIds = new HashSet<string>(RealControllable(Game.Instance.Player).Select(u => HostId(u)));
             Levelcheck.HostCombat(AuditHostUnits(), id, partyIds, out f.HostUnitInCombat, out f.HostPartyInCombat);
             int xp;
             if (FeatureSwitches.On(FeatureSwitches.PartyXp) && Partyxp.HostSends(_partyxpHeardAt, Time.realtimeSinceStartup) && _hostXp.TryGetValue(id, out xp)) f.HostXp = xp;
@@ -106,7 +106,7 @@ namespace KingmakerCoop
         /// <summary>The state summary's name for a party member (as AuditPartyKeys writes it), or null when not in the party.</summary>
         static string LevelcheckWho(UnitEntityData unit)
         {
-            List<UnitEntityData> party = Game.Instance.Player.ControllableCharacters.ToList();
+            List<UnitEntityData> party = RealControllable(Game.Instance.Player);
             if (!party.Contains(unit)) return null;
             string who = AuditBlueprintName(unit);
             if (party.Count(u => AuditBlueprintName(u) == who) > 1) who += "~" + (unit.UniqueId.Length > 8 ? unit.UniqueId.Substring(0, 8) : unit.UniqueId);
