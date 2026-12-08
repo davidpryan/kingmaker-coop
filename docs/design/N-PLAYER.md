@@ -141,8 +141,8 @@ with two characters already. Proposal: the stand-in is the host by default, and 
 another seat as stand-in in the window ("while I'm away, seat 3 plays my characters"). Implementation is one field
 per seat in the entity table's authority rule; ownership never changes. **D3: default taken, the host (section 11).**
 Built in P2 as switch `standin` (`src/Standin.cs`, `Session.StandinTick`): a grant with reason `standin` after 5 s away
-(Esc menu, a window, the kingdom screens; not the game in the background, which test copies on one machine always
-are), taken back when the owner is present; for a gone owner the host's `left` grant moves to the stand-in and back.
+(Esc menu or the kingdom screens; not a player's own inventory, sheet or level-up window, and not the game in the
+background, which test copies on one machine always are), taken back when the owner is present; for a gone owner the host's `left` grant moves to the stand-in and back.
 Tested game-free with three joined players (`tests/StandinTest.cs`); not run in the game.
 
 ## 3. Host approval and state-check fan-out

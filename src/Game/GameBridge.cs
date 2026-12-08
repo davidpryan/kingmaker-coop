@@ -238,6 +238,7 @@ namespace KingmakerCoop
             LoadmemTick();   // #424
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
+            try { PlayreportTick(); } catch (Exception ex) { Once("playreport-tick", "Co-op: playtest report watcher failed: " + ex.Message); } Framecost.Lap(FcPlayreport, ref _fc);   // thread "playreport"
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
             Framecost.Lap(FcOther, ref _fc);
             bool tsOn = TickSample.FrameStart(Framecost.Enabled);   // design stage 4: one frame in 16 times each notice tick below
@@ -1822,7 +1823,7 @@ namespace KingmakerCoop
         public void OnDialogStop()
         {
             _announcedDialog = null;
-            DlgspeakerEnd();   // thread "dlgspeaker"
+            DlgspeakerEnd(Dialogs.Dialog != null ? Dialogs.Dialog.AssetGuid : "");   // thread "dlgspeaker"
             _dlgcrossGate.Forget();   // thread "dlgcross" (#148): the next conversation's first click is always sent
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
             Session.SendGame("dialog.end", new Dictionary<string, string>());
@@ -1881,6 +1882,7 @@ namespace KingmakerCoop
             }
             if (MercMessage(topic, v, fromPlayer)) return;   // #312 (GameBridge.Mercask.cs)
             if (PrecheckMessage(topic, v, fromPlayer)) return;
+            if (PlayreportMessage(topic, v, fromPlayer)) return;   // thread "playreport"
             if (RngMessage(topic, v, fromPlayer)) return;
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (TogglesMessage(topic, v, fromPlayer)) return;
@@ -2894,6 +2896,7 @@ namespace KingmakerCoop
             { string soak = BotSoak(w, session); if (soak != null) return soak; }   // thread "soak" (some work outside a game)
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
             { string precheck = BotPrecheck(w, session); if (precheck != null) return precheck; }
+            { string playreport = BotPlayreport(w); if (playreport != null) return playreport; }   // thread "playreport"
             { string guard = GuardBotAction(w, session); if (guard != null) return guard; }
             { string hookcheck = HookcheckBotAction(w); if (hookcheck != null) return hookcheck; }
             { string foreign = BotForeign(w); if (foreign != null) return foreign; }   // issue #44

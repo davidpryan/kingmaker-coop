@@ -33,7 +33,8 @@ static class StandinTest
         Check(Standin.Who(2, false, -1, false, H) == H, "rule: nobody named: the host (D3 default)");
         Check(Standin.Who(2, false, 2, true, H) == H, "rule: naming yourself counts as nobody");
         Check(Standin.Who(2, false, H, true, H) == H, "rule: naming the host is the host");
-        Check(Standin.Away(Activity.Esc) && Standin.Away(Activity.Window) && Standin.Away("inventory") && Standin.Away(Activity.Kingdom), "away: the Esc menu, a window, the kingdom screens");
+        Check(Standin.Away(Activity.Esc) && Standin.Away(Activity.Kingdom) && Standin.Away("saveload") && Standin.Away("settings"), "away: the Esc menu (and its save/load and settings windows), the kingdom screens");
+        Check(!Standin.Away(Activity.Window) && !Standin.Away("inventory") && !Standin.Away("levelup") && !Standin.Away("spellbook") && !Standin.Away("vendor"), "away: not the windows a player manages their own characters in");
         Check(!Standin.Away(Activity.Away), "away: not the game in the background (test copies on one machine always are; a player looking elsewhere is still there)");
         Check(!Standin.Away("") && !Standin.Away(Activity.GameOver), "away: not nothing, not the game-over screen");
         Check(Standin.Line("Ann", "Bo", false, false).Contains("Bo plays") && Standin.Line("Ann", "", false, true).Contains("the host plays") && Standin.Line("Ann", "Bo", true, false).Contains("Ann is back"), "lines name who plays");
@@ -146,29 +147,31 @@ static class StandinTest
             ann.S.LocalActivity = Activity.Away;
             r.Step(8);
             Check(r.Host.OwnerOf("u-amiri") == ann.S.LocalId, "background: Ann alt-tabbed for 8 s keeps Amiri");
+            ann.S.LocalActivity = "inventory";
+            r.Step(8);
+            Check(r.Host.OwnerOf("u-amiri") == ann.S.LocalId, "own window: Ann 8 s in her inventory keeps Amiri (her gear changes stay hers)");
             ann.S.LocalActivity = "";
 
             // Bo is away too: nobody named is present, so the host's own rule (owneraway) covers Ann; no grant to Bo.
-            bo.S.LocalActivity = Activity.Window;
+            bo.S.LocalActivity = Activity.Esc;
             ann.S.LocalActivity = Activity.Esc;
             r.Step(7);
             Check(r.Host.OwnerOf("u-amiri") == ann.S.LocalId && r.Host.GrantReasonOf("u-amiri") == null, "both away: no stand-in grant; the host plays Amiri by the away rule (" + r.Host.EntityRow("u-amiri") + ")");
             bo.S.LocalActivity = "";
             r.Step(1.5);
             Check(r.Host.OwnerOf("u-amiri") == bo.S.LocalId, "Bo back while Ann is still away: Bo takes Amiri");
-            bo.S.LocalActivity = Activity.Window;
-            r.Step(1.5);
-            Check(r.Host.OwnerOf("u-amiri") == ann.S.LocalId && r.Host.GrantReasonOf("u-amiri") == null, "Bo away again: the grant is taken back (the host's away rule again)");
+            bo.S.LocalActivity = Activity.Esc;
+            r.Step(2);
+            Check(r.Host.OwnerOf("u-amiri") == bo.S.LocalId, "Bo opens the menu for 2 s: Amiri stays with him (the same 5 s grace, no flapping)");
+            r.Step(4.5);
+            Check(r.Host.OwnerOf("u-amiri") == ann.S.LocalId && r.Host.GrantReasonOf("u-amiri") == null, "Bo in the menu past 5 s: the grant is taken back (the host's away rule again)");
             bo.S.LocalActivity = ""; ann.S.LocalActivity = "";
             r.Step(1.5);
 
             // Ann drops: the host takes Amiri ("left"), then Bo, who is present; Ann comes back and has her again.
-            // a drop that lasts (main's switch rejoinhold, #668, would bring Ann back at once from a short one)
-            double holdWas = ann.S.RejoinHoldSeconds;
-            ann.S.RejoinHoldSeconds = 0;
+            ann.S.RejoinFirstSeconds = 20;   // stays gone long enough to see the stand-in take over (rejoinhold, #668, rejoins in 2 s)
             ann.End.Disconnect(0);
-            r.Step(1.5);
-            ann.S.RejoinHoldSeconds = holdWas;
+            r.Until(() => r.Host.GrantReasonOf("u-amiri") == Standin.LeftReason && r.Host.OwnerOf("u-amiri") == bo.S.LocalId, 15);
             Check(r.Host.OwnerOf("u-amiri") == bo.S.LocalId && r.Host.GrantReasonOf("u-amiri") == Standin.LeftReason, "gone: Bo plays Amiri while Ann is gone (" + r.Host.EntityRow("u-amiri") + ")");
             bool back = r.Until(() => ann.S.Welcomed && r.Host.Players.Count == 4 && r.Host.OwnerOf("u-amiri") == ann.S.LocalId, 90);
             r.Step(2);

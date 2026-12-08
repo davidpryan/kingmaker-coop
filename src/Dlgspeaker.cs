@@ -13,8 +13,9 @@ namespace KingmakerCoop
     /// - Only the speaker's answers run. Another player's real answer is a suggestion: the host shows "X suggests: ..."
     ///   on every copy and runs nothing. "Continue" and "exit" (system answers) run for anyone: they carry no choice.
     /// - The speaker, or the host, can hand the conversation to another connected player.
-    /// - A speaker who is away (Esc menu, a full-screen window, the game in the background) or gone for
-    ///   <see cref="AwaySeconds"/> hands it to the host by itself, so the party is never stuck.
+    /// - A speaker who is away (Esc menu, kingdom screens, loading, another area) or gone for <see cref="AwaySeconds"/>
+    ///   hands it to the host by itself, so the party is never stuck; a speaker who is not present at the start is
+    ///   not chosen, and a conversation a script starts right after another keeps its speaker (<see cref="ChainSeconds"/>).
     /// Keyed by player id, which the switch "seats" makes stable per person (design section 2.2).
     /// Off (switch off): today's rule, whoever clicks first (thread "dlgcross").
     /// </summary>
@@ -32,7 +33,10 @@ namespace KingmakerCoop
         /// <summary>At most this many suggestions are kept per line (one per player).</summary>
         public const int MaxSuggestions = 8;
 
-        public const string WhyStarted = "started it", WhyHanded = "was handed it", WhyAway = "took over: the speaker was away", WhyGone = "took over: the speaker left";
+        /// <summary>A conversation with no party initiator that begins this soon after the last one ended keeps its speaker (a script chain).</summary>
+        public const double ChainSeconds = 2;
+
+        public const string WhyStarted = "started it", WhyChained = "answers on: the next conversation followed by itself", WhyHanded = "was handed it", WhyAway = "took over: the speaker was away", WhyGone = "took over: the speaker left";
 
         public enum Verdict
         {
@@ -46,6 +50,8 @@ namespace KingmakerCoop
         string _dialog = "";
         string _cue = "";
         double _awaySince = -1;
+        int _lastSpeaker = -1;
+        double _lastEndAt = -1000;
         readonly Dictionary<int, string> _suggested = new Dictionary<int, string>();   // this line: player -> answer
 
         /// <summary>The player who answers now, or -1 while no conversation is open.</summary>
@@ -73,21 +79,31 @@ namespace KingmakerCoop
             return initiatorController >= 0 ? initiatorController : hostId;
         }
 
-        /// <summary>Host: a conversation began (AfterDialogBegan). Returns the speaker.</summary>
-        public int Begin(string dialog, int initiatorController, int hostId)
+        /// <summary>
+        /// Host: a conversation began (AfterDialogBegan). Returns the speaker. now: the clock End was given; a conversation
+        /// with no party initiator within ChainSeconds of the last one's end keeps that one's speaker (a story script
+        /// chaining conversations), when keep says that player is still present.
+        /// </summary>
+        public int Begin(string dialog, int initiatorController, int hostId, double now = -1000, Func<int, bool> present = null)
         {
             _dialog = dialog ?? "";
             _speaker = SpeakerFor(initiatorController, hostId);
+            bool chained = initiatorController < 0 && _lastSpeaker >= 0 && _lastSpeaker != hostId && now >= _lastEndAt && now - _lastEndAt <= ChainSeconds && (present == null || present(_lastSpeaker));
+#if COOP_MUT
+            if (Mut.On("dlgspeaker_chain_lost")) chained = false;
+#endif
+            if (chained) _speaker = _lastSpeaker;
             _cue = "";
             _awaySince = -1;
             _suggested.Clear();
-            LastWhy = WhyStarted;
+            LastWhy = chained ? WhyChained : WhyStarted;
             return _speaker;
         }
 
-        /// <summary>The conversation ended, or the session did.</summary>
-        public void End()
+        /// <summary>The conversation ended at "now" (remembered for a chained one; -1000: the session ended).</summary>
+        public void End(double now = -1000)
         {
+            _lastSpeaker = now > -1000 ? _speaker : -1; _lastEndAt = now;
             _speaker = -1; _dialog = ""; _cue = ""; _awaySince = -1; _suggested.Clear(); LastWhy = "";
         }
 
@@ -178,9 +194,9 @@ namespace KingmakerCoop
         // ------------------------------------------------------------ lines and messages
 
         /// <summary>The message telling everyone who answers.</summary>
-        public static Dictionary<string, string> SpeakerMessage(int speaker, string name, string why)
+        public static Dictionary<string, string> SpeakerMessage(int speaker, string name, string why, string dialog = "")
         {
-            return new Dictionary<string, string> { { "s", speaker.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "n", name ?? "" }, { "why", why ?? "" } };
+            return new Dictionary<string, string> { { "s", speaker.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "n", name ?? "" }, { "why", why ?? "" }, { "dialog", dialog ?? "" } };
         }
 
         public static Dictionary<string, string> SuggestMessage(int by, string name, string answer, string text, string cue)
@@ -229,6 +245,8 @@ namespace KingmakerCoop
         public int Speaker { get; private set; } = -1;
         public string SpeakerName { get; private set; } = "";
         public string Why { get; private set; } = "";
+        /// <summary>The conversation the speaker is for (blueprint guid; "" when the host did not say).</summary>
+        public string Dialog { get; private set; } = "";
         /// <summary>The newest suggestion line ("" none).</summary>
         public string LastSuggestion { get; private set; } = "";
         public int SuggestionsHeard { get; private set; }
@@ -237,16 +255,29 @@ namespace KingmakerCoop
         public bool OnSpeaker(Dictionary<string, string> v)
         {
             int s = DialogSpeaker.Id(v, "s");
-            string n, why;
-            v.TryGetValue("n", out n); v.TryGetValue("why", out why);
+            string n, why, dialog;
+            v.TryGetValue("n", out n); v.TryGetValue("why", out why); v.TryGetValue("dialog", out dialog);
             bool changed = s != Speaker;
-            Speaker = s; SpeakerName = n ?? ""; Why = why ?? "";
+            Speaker = s; SpeakerName = n ?? ""; Why = why ?? ""; Dialog = dialog ?? "";
             return changed;
         }
 
         public void OnSuggested(string line) { LastSuggestion = line ?? ""; SuggestionsHeard++; }
 
-        public void End() { Speaker = -1; SpeakerName = ""; Why = ""; LastSuggestion = ""; }
+        public void End() { Speaker = -1; SpeakerName = ""; Why = ""; Dialog = ""; LastSuggestion = ""; }
+
+        /// <summary>
+        /// A conversation closed on this copy. The host's speaker message for the next one can come before this copy
+        /// closes the previous one (its steps are played 0.4 s late): only a speaker for the closed conversation (or one
+        /// the host named no conversation for) is forgotten.
+        /// </summary>
+        public void Closed(string dialog)
+        {
+#if COOP_MUT
+            if (Mut.On("dlgspeaker_view_forgets_next")) { End(); return; }
+#endif
+            if (Dialog == "" || Dialog == (dialog ?? "")) End();
+        }
 
         /// <summary>The mod window's line ("" with no conversation).</summary>
         public string WindowLine(int me)

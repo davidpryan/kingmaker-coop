@@ -326,6 +326,10 @@ namespace KingmakerCoop
         public Action<int, string> BotMessage;
         /// <summary>Client: called after every comparison with the host's summary, with the report text.</summary>
         public Action<string> StateChecked;
+        /// <summary>Thread "playreport": a difference report was written (reason; the player it is for, -1 for this copy's own).</summary>
+        public event Action<string, int> DiffReported;
+        /// <summary>Thread "playreport", host: a player left the session (id, name, how; lost: without saying goodbye).</summary>
+        public event Action<int, string, string, bool> PlayerDropped;
         public string LastStateCheck { get; private set; }
         /// <summary>Client: state checks made, and how many found a difference (for the test bot's metrics).</summary>
         public int StateChecksDone { get; private set; }
@@ -854,7 +858,7 @@ namespace KingmakerCoop
                 bool away = connected && _standins.AwayLongEnough(owner, Standin.Away(PlayerActivity(owner)), _now);
                 if (!connected) _standins.Back(owner);
                 int named = _standins.NamedFor(owner);
-                bool namedPresent = named >= 0 && Players.Any(p => p.Id == named) && !Standin.Away(PlayerActivity(named));
+                bool namedPresent = named >= 0 && Players.Any(p => p.Id == named) && !_standins.AwayLongEnough(named, Standin.Away(PlayerActivity(named)), _now);   // the same 5 s grace: no flapping when the stand-in opens the menu briefly
                 int who = Standin.Who(owner, connected && !away, named, namedPresent, HostId);
                 StandinApply(owner, connected, who);
             }
@@ -2150,7 +2154,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0, JoinFacts = JoinCheck.Encode(LocalOs, BothSwitchesNow()) }));
+                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0, JoinFacts = JoinCheck.Encode(LocalOs, BothSwitchesNow(), LocalBuild) }));
                     }
                     break;
 
@@ -2274,6 +2278,15 @@ namespace KingmakerCoop
                     if (Warnings.Count < 20) Warnings.Add("Refused " + Clean(m.Text) + ": " + modRefusal);
                     TellJoinChanges(Clean(m.Text), m, mustChange);
                     RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + modRefusal);
+                    return;
+                }
+                string buildRefusal = BuildRefusal(m);
+                if (buildRefusal != null)
+                {
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = RefusalWithChanges(buildRefusal, mustChange) }));
+                    if (Warnings.Count < 20) Warnings.Add("Refused " + Clean(m.Text) + ": " + buildRefusal);
+                    TellJoinChanges(Clean(m.Text), m, mustChange);
+                    RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + buildRefusal);
                     return;
                 }
                 string identity = IdentityOf(conn, m);
@@ -3252,9 +3265,24 @@ namespace KingmakerCoop
             return Protocol.ModVersionRefusalText(mine, theirs);   // the same words a Steam joiner reads from the lobby (issue #121)
         }
 
+        /// <summary>
+        /// Host: same mod version but another build of the dll (a playtest build against an older zip), or null. Both
+        /// builds must report a fingerprint; an older build that sends none is not refused for it.
+        /// </summary>
+        string BuildRefusal(Message hello)
+        {
+            string mine = (LocalBuild ?? "").Trim(), theirs = JoinerFacts(hello).Build ?? "";
+            if (mine == "" || theirs == "" || theirs == mine || AllowOtherModVersions) return null;
+            return Protocol.BuildRefusalText((_game.ModVersion ?? "").Trim(), mine, theirs);
+        }
+
         // ---------------------------------------------------------------- #471: everything player 2 must change, at join
         /// <summary>This computer's system ("mac", "windows", "linux" or ""), set by the game layer; told to the host in the Hello.</summary>
         public string LocalOs = "";
+        /// <summary>This copy's build fingerprint (first 8 hex digits of the mod dll's SHA-256), set by the game layer; "" when unknown. Told to the host at join: same version but another build is refused.</summary>
+        public string LocalBuild { get { try { return LocalBuildSource != null ? (LocalBuildSource() ?? "") : ""; } catch (Exception) { return ""; } } }
+        /// <summary>Where LocalBuild comes from (the game layer reads the dll lazily, after the mod folder is known); tests set it.</summary>
+        public Func<string> LocalBuildSource;
 
         /// <summary>Host: what a joiner must change to play with this copy (JoinCheck.MustChange), from its Hello.</summary>
         List<string> JoinChanges(Message hello)
@@ -3265,7 +3293,7 @@ namespace KingmakerCoop
 
         JoinFacts HostJoinFacts()
         {
-            return new JoinFacts { Game = _game.GameVersion ?? "", Mod = (_game.ModVersion ?? "").Trim(), Os = LocalOs ?? "", Dlcs = _game.Dlcs ?? new List<string>(), Switches = BothSwitchesNow() };
+            return new JoinFacts { Game = _game.GameVersion ?? "", Mod = (_game.ModVersion ?? "").Trim(), Os = LocalOs ?? "", Build = LocalBuild ?? "", Dlcs = _game.Dlcs ?? new List<string>(), Switches = BothSwitchesNow() };
         }
 
         static JoinFacts JoinerFacts(Message hello)
@@ -3274,7 +3302,9 @@ namespace KingmakerCoop
             string os, sw;
             f.TryGetValue(JoinCheck.OsKey, out os);
             f.TryGetValue(JoinCheck.SwitchesKey, out sw);
-            return new JoinFacts { Game = hello.GameVersion ?? "", Mod = ModVersionOf(hello), Os = os ?? "", Dlcs = hello.HasFingerprint ? hello.Dlcs : null, Switches = string.IsNullOrEmpty(sw) ? null : sw };
+            string bd;
+            f.TryGetValue(JoinCheck.BuildKey, out bd);
+            return new JoinFacts { Game = hello.GameVersion ?? "", Mod = ModVersionOf(hello), Os = os ?? "", Build = bd ?? "", Dlcs = hello.HasFingerprint ? hello.Dlcs : null, Switches = string.IsNullOrEmpty(sw) ? null : sw };
         }
 
         /// <summary>The refusal, and when there is more to change than its own reason, the whole list.</summary>
@@ -4351,6 +4381,8 @@ namespace KingmakerCoop
 
         /// <summary>Host: the area this player last reported (Hello, then each keep-alive), or null if none yet.</summary>
         public string PlayerArea(int playerId) { string area; return _playerArea.TryGetValue(playerId, out area) ? area : null; }
+        /// <summary>Host: false only when the player reported an area and it is not the host's (as the order check reads it).</summary>
+        public bool PlayerInHostArea(int playerId) { string area; return !_game.InGame || !_playerArea.TryGetValue(playerId, out area) || area == (_game.AreaId ?? ""); }
 
         void NotePlayerArea(int playerId, Dictionary<string, string> v)
         {
@@ -7058,6 +7090,8 @@ namespace KingmakerCoop
             Loads.ForgetPeer(gone.Id);   // a slow player who left no longer stretches the others' waits
             _awaitingSinceFor.Remove(gone.Id);
             Players.RemoveAll(p => p.Id == gone.Id);
+            Action<int, string, string, bool> dropped = PlayerDropped;   // thread "playreport"
+            if (dropped != null) try { dropped(gone.Id, gone.Name, how, lost); } catch (Exception ex) { _game.Log("Co-op: report after a player left failed: " + ex.Message); }
             _recHost.Drop(gone.Id);   // step S4
             List<string> units = _entities.UnitsOwnedBy(gone.Id);
             foreach (string key in units)
@@ -8713,7 +8747,7 @@ namespace KingmakerCoop
             if (mine == null) mine = _game.InGame ? SafeDigest() : _lastMyDigest;
             if (Mode == SessionMode.Host)
             {
-                WriteReport(rg, "the host (" + _localName + ")", reason, mine, null, "host", "-", "");
+                WriteReport(rg, "the host (" + _localName + ")", reason, mine, null, "host", "-", "", -1);
                 return;
             }
             if (host == null) host = _lastHostDigest;
@@ -8738,10 +8772,10 @@ namespace KingmakerCoop
             string reason, diffs;
             v.TryGetValue("reason", out reason); v.TryGetValue("diffs", out diffs);
             WriteReport(rg, "the host (" + _localName + ") for " + player.Name, player.Name + " reported: " + (reason ?? ""), _game.InGame ? SafeDigest() : null, theirs, "host, now", player.Name + ", as sent",
-                string.IsNullOrEmpty(diffs) ? "" : "What " + player.Name + "'s copy found different at its last check:" + Environment.NewLine + "  " + diffs.Replace("\n", Environment.NewLine + "  ") + Environment.NewLine);
+                string.IsNullOrEmpty(diffs) ? "" : "What " + player.Name + "'s copy found different at its last check:" + Environment.NewLine + "  " + diffs.Replace("\n", Environment.NewLine + "  ") + Environment.NewLine, player.Id);
         }
 
-        void WriteReport(IRecoverGame rg, string by, string reason, Dictionary<string, string> host, Dictionary<string, string> other, string hostLabel, string otherLabel, string extra)
+        void WriteReport(IRecoverGame rg, string by, string reason, Dictionary<string, string> host, Dictionary<string, string> other, string hostLabel, string otherLabel, string extra, int player = -1)
         {
             try
             {
@@ -8752,6 +8786,8 @@ namespace KingmakerCoop
                 DiffReportsWritten++;
                 LastDiffReport = path;
                 _game.Log("Co-op: difference report written (" + reason + "): " + path);
+                Action<string, int> told = DiffReported;   // thread "playreport"
+                if (told != null) try { told(reason, player); } catch (Exception ex) { _game.Log("Co-op: report after a difference failed: " + ex.Message); }
             }
             catch (Exception ex) { _game.Log("Co-op: could not write a difference report: " + ex.Message); }
         }
@@ -11161,6 +11197,7 @@ namespace KingmakerCoop
         public const string PartyWipe = "partywipe";
         /// <summary>The joined player's "Sync to Host" button: confirm, then catch-up or the host's save, with a cooldown. Off: the old "Out of step?" button.</summary>
         public const string SyncButton = "syncbutton";
+        public const string Playreport = "playreport";
         /// <summary>The on-screen list under the sync light: one row per player with connection, sync state and ping (src/Syncpanel.cs).</summary>
         public const string SyncPanel = "syncpanel";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
@@ -11258,7 +11295,7 @@ namespace KingmakerCoop
             F(AutoBackup, "Back up the host's game before risky moments", "host", "the host's game makes its own saves named 'Coop auto backup ...' (not 'Coop sync', so the sync tidy-up leaves them) when the chapter changes, the party enters a boss area, the kingdom day is two days before a game-over day, and every ten minutes, at the first quiet moment; the newest backup is kept when a conversation or cutscene begins; the newest 3 rolling and 6 other backups are kept; the mod window's 'Restore last backup for everyone' loads the newest on the host and hands it to every connected player through the save handoff; off: no automatic backups, no restore button"),
             F(EnterNow, "Host's summons appear while paused", "client", "a unit the host's game made (a summon) is added to your area at once when your game is paused; off: the game adds it when unpaused, and until then it cannot be seen or targeted"),
             F(DlgSpeaker, "The player who starts a conversation answers", "host", "in a conversation, only the player who controls the character that started it (the host for book events and story conversations with no party member) picks the answers; another player's click on an answer is shown to everyone as 'X suggests ...' and runs nothing; 'continue' and 'exit' work for anyone; the mod window can hand the conversation to another player, and a speaker who is away or gone for 10 s hands it to the host; off: whoever clicks first answers, as before; never run in the game yet"),
-            F(Standin, "A player of your choice plays your characters while you are away", "host", "a joined player can name another joined player in the mod window; while the first is away for 5 s (Esc menu, a full-screen window, the game in the background) or gone, the named player controls their characters, and control comes back the moment they are present again; with nobody named, or the named player away or gone too, the host plays them as before; needs 'Every copy knows whose characters are whose' (entitytable); off: the host always plays an away player's characters; never run in the game yet"),
+            F(Standin, "A player of your choice plays your characters while you are away", "host", "a joined player can name another joined player in the mod window; while the first is in the Esc menu or the kingdom screens for 5 s, or gone (not their own inventory, character sheet or other windows, and not the game in the background), the named player controls their characters, and control comes back the moment they are present again; with nobody named, or the named player away or gone too, the host plays them as before; needs 'Every copy knows whose characters are whose' (entitytable); off: the host always plays an away player's characters; never run in the game yet"),
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
             F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
             F(TravelFollow, "Follow the host when it cannot save", "client", "when the host arrived in another area and its game has refused to save for 8 s, your copy changes area by itself and is corrected live until the host's save comes; off: you stay in the old area until the save comes"),
@@ -11276,8 +11313,9 @@ namespace KingmakerCoop
             F(BuffParams, "Buff caster level and DC from the host", "both", "a buff your copy takes from the host's list (a spell's sleep, stun or entangle, a party member's own spell) gets the host's caster level, DC and spell level, so its round saves and bonuses are the host's; needs it on the host too; off: such a buff has caster level 1 and DC 11 on your copy"),
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(SyncButton, "Sync to Host button", "client", "the joined player's window button 'Sync to Host' asks twice (a second press within 8 s confirms), then catches up from the host's state and loads the host's save only if that is not enough, and waits 30 s before it can be used again; off: the old 'Out of step?' button, one press, no wait; never run in the game yet"),
-            F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to joined players'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
-            F(ShowGameOver, "Game over shown to joined players", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
+            F(Playreport, "Automatic playtest reports", "both", "when the state check finds the copies out of step, a player's connection is lost, the game throws a burst of errors, or a copy's game ended without closing in its last run, the host collects every copy's logs and a state summary into one folder (logs/reports, or the folder in report-folder.txt; at most 8 MB a copy, sent in the background); the 'Report a problem' button works either way; off: only the button"),
+            F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to player 2'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
+            F(ShowGameOver, "Game over shown to player 2", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
             F(InspectHost, "Monster knowledge from the host", "both", "knowledge checks on enemies (what the inspect tooltip and the enemy info show) are rolled by the host's game alone; your copy rolls none of its own (no extra Knowledge line in your combat log) and shows what the host's party knows, a moment after the host; needs it on on the host too (until the host's first list comes, your copy rolls its own); off: each copy rolls its own, and the host's save replaces yours at every hand-off"),
             F(KillHost, "Deaths by save-or-die from the host", "client", "a save-or-die spell (Phantasmal Killer and the like) kills a unit on your copy only when it died on the host: your copy's own failed save no longer kills it, the host's death reaches you with its corrections a moment later; off: your copy kills by its own save, and a unit the host's save spared dies on your screen and is stood up again seconds later"),
             F(PartyUndo, "Host's party back after a refused pick", "client", "when you confirm the party screen and the host does not take your pick (its own party screen is open, it is busy, another area), the host's party is put back on your copy at once and a line says why; off: your pick stays on your copy until the state check loads the host's whole save, as before"),

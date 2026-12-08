@@ -14,6 +14,8 @@ namespace KingmakerCoop
         public string Game = "";
         public string Mod = "";
         public string Os = "";
+        /// <summary>Short fingerprint of the mod's dll ("" when not known, e.g. an older build). Two copies with one version but another build differ here.</summary>
+        public string Build = "";
         /// <summary>Null: not known (an older build sent no list).</summary>
         public List<string> Dlcs;
         /// <summary>Null or "": not known (an older build).</summary>
@@ -29,14 +31,14 @@ namespace KingmakerCoop
     /// </summary>
     public static class JoinCheck
     {
-        public const string OsKey = "os", SwitchesKey = "sw";
+        public const string OsKey = "os", SwitchesKey = "sw", BuildKey = "bd";
         /// <summary>Most items listed; the rest are counted.</summary>
         public const int MaxItems = 8;
 
         /// <summary>The Hello's extra text: "os=windows;sw=castfix,pithost". Values never hold ';' or '='.</summary>
-        public static string Encode(string os, string switches)
+        public static string Encode(string os, string switches, string build = "")
         {
-            return OsKey + "=" + Clean(os) + ";" + SwitchesKey + "=" + Clean(switches);
+            return OsKey + "=" + Clean(os) + ";" + SwitchesKey + "=" + Clean(switches) + (string.IsNullOrEmpty(build) ? "" : ";" + BuildKey + "=" + Clean(build));
         }
 
         static string Clean(string s) { return (s ?? "").Replace(";", "").Replace("=", "").Replace("\n", "").Trim(); }
@@ -102,6 +104,10 @@ namespace KingmakerCoop
             string hostMod = (host.Mod ?? "").Trim(), theirMod = (joiner.Mod ?? "").Trim();
             if (!otherModsAllowed && hostMod != "" && theirMod != hostMod)
                 items.Add("the co-op mod: " + name + " runs " + (theirMod == "" ? "an unknown version" : theirMod) + ", the host " + hostMod + ": " + InstallerFor(joiner.Os, hostMod) + ", restart the game");
+
+            string hostBuild = (host.Build ?? "").Trim(), theirBuild = (joiner.Build ?? "").Trim();
+            if (!otherModsAllowed && hostMod != "" && theirMod == hostMod && hostBuild != "" && theirBuild != "" && hostBuild != theirBuild)
+                items.Add("the co-op mod build: " + name + " has build " + theirBuild + ", the host " + hostBuild + " (both say " + hostMod + "): " + InstallerFor(joiner.Os, hostMod) + " from the same download as the host, restart the game");
 
             if (host.Dlcs != null && joiner.Dlcs != null)
             {

@@ -6,12 +6,13 @@ Step P2 of `docs/design/N-PLAYER.md`, built game-free with thin game parts; **no
   conversation picks the answers (the host for book events and conversations with no party initiator). Another
   player's real answer is not run; the host sends `dialog.suggested` and every copy shows "X suggests '...'" on screen
   and in the mod window. Continue/exit work for anyone. The speaker or the host can hand it on (mod window button,
-  `dialog.hand`); a speaker in the Esc menu or a window, or gone, for 10 s hands it to the host. Rule:
+  `dialog.hand`); a speaker in the Esc menu, loading, in another area or gone for 10 s hands it to the host, and is
+  not chosen when not present at the start; a script-chained conversation keeps its speaker (2 s). Rule:
   `src/Dlgspeaker.cs`; game part `src/Game/GameBridge.Dlgspeaker.cs` (four hook lines in `GameBridge.cs`). IL read:
   `DialogController.SelectAnswer` is called by the dialogue UI, book-event picks and the kingdom's `HeadlessDialog`
   only (NOTES.md). The 14 scenarios where player 2 answers the host's conversation switch `dlgspeaker` off.
 - **`standin`** (D3, default on, host side, needs `entitytable`): a joined player names another joined player in the
-  mod window; while they are in the Esc menu, a window or the kingdom screens for 5 s, or gone, the host grants that
+  mod window; while they are in the Esc menu or the kingdom screens for 5 s (not their own inventory or other windows), or gone, the host grants that
   player control (entity-table grant `standin`, or the `left` grant moved); it comes back when they are present. The
   game in the background does not count (test copies on one machine always are). Rule `src/Standin.cs`, host tick in
   `Session.StandinTick`.

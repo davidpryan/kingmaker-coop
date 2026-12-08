@@ -10,7 +10,7 @@ namespace KingmakerCoop
     /// name another player). Game-free; the host applies it to the entity table in Session.StandinTick.
     ///
     /// A joined player names a stand-in: another joined player who plays their characters while they are away (the
-    /// Esc menu, a full-screen window, the game in the background, for <see cref="AfterSeconds"/>) or gone (dropped or
+    /// Esc menu or the kingdom screens, for <see cref="AfterSeconds"/>; see <see cref="Away"/>) or gone (dropped or
     /// left). The owner stays the owner: the host grants control (src/Entities.cs, grants) and takes it back the
     /// moment the owner is present again. With no stand-in named, or the named one away or gone too, today's rule
     /// holds: the host plays them (switch "owneraway" for an away player, the "left" grant for a gone one).
@@ -44,16 +44,18 @@ namespace KingmakerCoop
         }
 
         /// <summary>
-        /// Away for the group rules (stand-in, conversation speaker): the Esc menu, a full-screen window, the kingdom
-        /// screens. Not the game in the background (Activity.Away): copies on one test machine are always in the
-        /// background, and a player who looks at another program is still at the table.
+        /// Away for the group rules (stand-in, conversation speaker): the Esc menu (and the save/load and settings windows
+        /// it opens) and the kingdom screens. Not the windows a player manages their own characters in (inventory,
+        /// character sheet, spellbook, level-up, vendor...: control must stay theirs there, or their changes would be
+        /// refused as another player's), and not the game in the background (copies on one test machine always are).
         /// </summary>
         public static bool Away(string code)
         {
+            code = Activity.Clean(code);
 #if COOP_MUT
             if (Mut.On("standin_background_away")) return Orderorigin.IsAwayCode(code);
 #endif
-            return Orderorigin.IsAwayCode(code) && Activity.Clean(code) != Activity.Away;
+            return code == Activity.Esc || code == Activity.Kingdom || code == "saveload" || code == "settings";
         }
 
         public static Dictionary<string, string> Ask(int to)
