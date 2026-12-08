@@ -1,0 +1,31 @@
+# Scenario: build-ch2-curse - BUILDS the fixture "ch2-curse" that choice-curse-branch asks for (# fixture: ch2-curse chapter 2); tests nothing. From the
+#   early save it founds a kingdom, sets the state below with the fixture-set shortcuts (src/Fixtureedit.cs), and writes
+#   the save "Coop fixture ch2-curse" in the HOST test copy's save folder.
+# synthetic: chapter 2, game day 120, the Troll Trouble start flag set (the Ancient Curse calendar's first event).
+#   Flag, objective and enter-point names were read from the game's blueprint list (2026-12-08) and exist; which of them
+#   the real story sets at this point, the chapter and the days are [guess]. State only: no script, cutscene or dialog ran
+#   (docs/fixtures/BUILDING.md). An objective line that answers "fail:" (several objectives share a part, or none) leaves
+#   that part out: use `H fixture-find objective <part>` and put the exact name in. Keep the save only when the lines said ok.
+#   Compare with a real save before calling a difference a co-op bug.
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone. The fixture is never committed.
+# Passing: every step PASS; fixture-state shows the chapter above; the last line lists the fixture "ch2-curse".
+H backup-save beforebuild
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+H kingdom-advisors
+wait 5
+H fixture-set chapter 2
+H fixture-set day 120
+H fixture-set kingdom-sync-day
+H fixture-set flag KTC21-1_TrollTroubleStart
+wait 10
+retry 30 H fixture-save ch2-curse
+wait 25
+H fixture-list
+H fixture-state
+always H backup-load beforebuild
+always wait 45
