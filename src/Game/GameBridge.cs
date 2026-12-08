@@ -165,6 +165,7 @@ namespace KingmakerCoop
             if (ApplyingRemote || session.Mode == SessionMode.Offline || cmd == null || !InGame) return true;
 #if !COOP_STUBS
             if (session.HostDecidesOutcomes && RelayExit(cmd)) return false;
+            if (session.Mode == SessionMode.Host && HostExitHeld(cmd)) return false;   // n-edge E7, fourth review pass O1: the host's own exit too
 #endif
 
             // Leave cutscenes, dialogue, the global map and so on alone.
@@ -250,6 +251,7 @@ namespace KingmakerCoop
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LoadmemTick();   // #424
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
+            if (_mercBook.Count > 0 && session != null && session.Mode == SessionMode.Host) { int freed = _mercBook.ReleaseAbsent(id => session.Players.Any(pl => pl.Id == id)); if (freed > 0) Log("Mercenary: " + freed + " booked hire(s) released, the player left before the character was made"); }   // mercenary rule: a hire only booked is not kept for a player who left
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { PlayreportTick(); } catch (Exception ex) { Once("playreport-tick", "Co-op: playtest report watcher failed: " + ex.Message); } Framecost.Lap(FcPlayreport, ref _fc);   // thread "playreport"
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
@@ -505,6 +507,7 @@ namespace KingmakerCoop
             d["story.kingdom"] = KingdomPrint();
             MapkeyDigest(d);   // story.map (#214)
             RestdriftDigest(d);   // story.encounters, story.camp, story.compstories, info.vendors (thread "restdrift")
+            PackdeathDigest(d);   // story.dungeon (fourth review pass O2): stage, delve, boon, vendor slots after pack deaths
             var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
@@ -2555,6 +2558,29 @@ namespace KingmakerCoop
         readonly Firstclaim _exitClaim = new Firstclaim(8);   // n-edge A6/E6: host, the exit a joined player chose a moment ago
         readonly Exitbusy _exitBusy = new Exitbusy();          // n-edge E7: host, an exit held once while someone levels up or trades
 
+        float _hostExitHeldAt = -100f, _hostExitPassedAt = -100f;
+
+        /// <summary>
+        /// n-edge E7 for the host's own exit (fourth review pass O1): E7 held only a joined player's exit request, so the
+        /// host clicking an exit still closed another player's level-up or vendor window. Held once with the same rule
+        /// (click again within 20 s to leave anyway). One click makes one order per party member: the others of a held
+        /// click are cancelled too, and those of a passed click (or of an exit the host carries out for a joined player)
+        /// go through.
+        /// </summary>
+        bool HostExitHeld(UnitCommand cmd)
+        {
+            if (!(cmd is UnitAreaTransition) || Session.PlayerCount < 2) return false;
+            float now = Time.realtimeSinceStartup;
+            if (now - _hostExitHeldAt < 1f) return true;
+            if (now - _hostExitPassedAt < 1f) return false;
+            string held = _exitBusy.Refuse(Session.HostId, ExitOthers(), now);
+            if (held == null) { _hostExitPassedAt = now; return false; }
+            _hostExitHeldAt = now;
+            Log("Co-op: the host's exit held once: " + held);
+            LocalRefuseShow("exit-held", "Co-op: exit not taken yet: " + held, LocalRefusals.DefaultSeconds, false);
+            return true;
+        }
+
         /// <summary>n-edge E7: every player in the session with their activity code (the host's own from LocalActivity).</summary>
         List<KeyValuePair<int, KeyValuePair<string, string>>> ExitOthers()
         {
@@ -2572,7 +2598,13 @@ namespace KingmakerCoop
             if (transition == null) return false;
             AreaTransition exit = transition.AreaTransition;
             // A click makes one order per party member; ask once.
-            if (exit != null && Time.realtimeSinceStartup - _lastExitAsk > 2f)
+            if (exit != null && Time.realtimeSinceStartup - _lastExitAsk > 2f) AskExit(exit);
+            return true;
+        }
+
+        /// <summary>Client: ask the host to lead the party through this exit (a click on it, or the bot's "click-exit").</summary>
+        void AskExit(AreaTransition exit)
+        {
             {
                 _lastExitAsk = Time.realtimeSinceStartup;
                 var invariant = System.Globalization.CultureInfo.InvariantCulture;
@@ -2587,7 +2619,6 @@ namespace KingmakerCoop
                 Log("Exit to '" + v["name"] + "' clicked here; asking the host to lead the party there");
                 SendRequest("exit", "exit", "the exit to '" + v["name"] + "'", 20, v);   // #430 step 4: tracked
             }
-            return true;
         }
 
         void ApplyExitRequest(Dictionary<string, string> v, int fromPlayer)
@@ -2637,6 +2668,7 @@ namespace KingmakerCoop
                 Session.Refuse(fromPlayer, "exit not taken yet: " + heldFor, new Dictionary<string, string> { { "kind", "exit" } });
                 return;
             }
+            _hostExitPassedAt = Time.realtimeSinceStartup;   // the party's orders for this exit are not held again as the host's own
             string result = ConfirmExitNote(StartExit(best));
             if (result == null || !result.StartsWith("fail")) _exitClaim.Took(claimKey, Value(v, "name"), fromPlayer, Session.PlayerName(fromPlayer), Time.realtimeSinceStartup);
             FeedbackAnswerFailed(fromPlayer, "exit", result);
@@ -3415,6 +3447,28 @@ namespace KingmakerCoop
                 int before = item.Count;
                 bool used = item.TryUseFromInventory(who, new Kingmaker.Utility.TargetWrapper(who));
                 return "ok: " + who.CharacterName + " used " + item.Blueprint.name + " (" + before + " before, returned " + used + ")" + (session.Mode == SessionMode.Client ? "; sent to the host" : "");
+            }
+            if (w[0] == "click-exit")
+            {
+                // Joined copy: what a click on an area exit does here (the request to the host, RelayExit), on the
+                // nearest usable exit, or the nearest whose name or destination contains the word. The host's answer
+                // (taken, or refused with a line) shows as on a real click: "refusals-new" counts the refusals.
+                if (session.Mode != SessionMode.Client) return "skip: the host's own click is the game's; click-exit is for a joined copy";
+                string part = w.Length > 1 ? string.Join(" ", w, 1, w.Length - 1) : "";
+                UnitEntityData main = game.Player.MainCharacter.Value;
+                if (main == null) return "fail: no main character";
+                AreaTransition best = null; float bestDistance = float.MaxValue;
+                foreach (AreaTransition exit in UnityEngine.Object.FindObjectsOfType<AreaTransition>())
+                {
+                    if (exit == null || !exit.isActiveAndEnabled || exit.MapObject == null || !exit.MapObject.IsInGame) continue;
+                    string name = exit.name + " " + (exit.AreaEnterPoint != null ? exit.AreaEnterPoint.name : "");
+                    if (part != "" && name.IndexOf(part, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    float d = Vector3.Distance(exit.transform.position, main.Position);
+                    if (d < bestDistance) { best = exit; bestDistance = d; }
+                }
+                if (best == null) return "fail: no usable exit" + (part != "" ? " named like '" + part + "'" : "") + " in this area";
+                AskExit(best);
+                return "ok: asked the host for the exit '" + best.name + "' to " + (best.AreaEnterPoint != null ? best.AreaEnterPoint.name : "?") + " (" + (int)bestDistance + " m away)";
             }
             if (w[0] == "leave-zone")
             {

@@ -61,7 +61,13 @@ namespace KingmakerCoop
         /// <summary>From OnDialogStop (every copy; dialog: the conversation closing here) and when the rule is off.</summary>
         void DlgspeakerEnd(string dialog)
         {
-            if (_dlgspeaker.Open) _dlgspeaker.End(Time.realtimeSinceStartup);
+            if (_dlgspeaker.Open)
+            {
+                string ended = _dlgspeaker.Dialog;
+                _dlgspeaker.End(Time.realtimeSinceStartup);
+                // fourth review pass: say the conversation is over, so a copy without it open (told again on arrival) forgets the speaker
+                if (Session != null && Session.Mode == SessionMode.Host) Session.SendGame("dialog.speaker", DialogSpeakerView.EndMessage(ended));
+            }
             if (Session != null && Session.Mode == SessionMode.Client) _dlgspeakerView.Closed(dialog);
             else _dlgspeakerView.End();
         }
@@ -169,6 +175,11 @@ namespace KingmakerCoop
             if (topic == "dialog.speaker")   // DialogSpeaker.SpeakerTopic
             {
                 if (Session.Mode != SessionMode.Client) return true;
+                if (DialogSpeakerView.IsEnd(v))
+                {
+                    if (_dlgspeakerView.OnSpeaker(v)) Log("Conversation over on the host; no speaker any more");
+                    return true;
+                }
                 bool changed = _dlgspeakerView.OnSpeaker(v);
                 Log("Conversation: " + _dlgspeakerView.SpeakerName + " picks the answers (" + _dlgspeakerView.Why + ")");
                 if (changed || (_dlgspeakerView.Why != DialogSpeaker.WhyStarted && Value(v, "again") != "1"))

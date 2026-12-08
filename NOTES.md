@@ -782,3 +782,15 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
 - Observed in IL: `Player.TurnOff()` is called only by SaveRoutine; `Player.TurnOn()` by SaveRoutine and LoadRoutine.
 - Unknown: what threw in the PC's save (its GameLogFull.txt is shared by every copy and was overwritten). The guard
   (switch "savekeep") now names the save's first error in the mod's log and puts the party state back.
+
+## Observed on the Windows PC on 2026-12-08 (clock-behind; two copies), cause read from the game's code (monodis)
+
+- The bot's `H buff <member> EntangleBuff 100` buff was there 5 s later on both copies (`buff-left ... 550` passed) and
+  gone from both by the steps after the clock test ("has no buff named like 'Entangle'"). Cause (IL and the blueprint
+  dump): `EntangleBuff` (f7f63307...) has `AddFactContextActions.NewRound` = `ContextActionBreakFree` (UseCMB and
+  UseCMD false) -> `ContextActionRemoveSelf` on success. `UnitHelper.TryBreakFree` with neither flag takes the DC from
+  `MechanicsContext.Params.DC`; the bot adds the buff with no caster and no params, so `Params` falls back to
+  `AbilityParams.Empty` (DC 0) and the Mobility/Athletics check passes: the buff frees itself at its first round tick.
+  A buff the bot adds for its duration must have no such tick: `BlessBuff` (87b8c627..., AddStatBonus and a save bonus,
+  nothing per round) is used in clock-behind, buffends and cutscene-buff now (not yet run). fizzle still uses
+  EntangleBuff for the Entangled condition: only casts in its first 6 s are concentration checks.

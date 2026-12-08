@@ -1,0 +1,3 @@
+## 2026-12-08 — a mercenary hire only booked is released when the player leaves
+
+The host's `HireBook` (`src/Mercask.cs`) kept a hire booked for a joined player until it expired, so nobody could make the character after the player left. Rule (owner, same as the dualowner rule of PR 784): a hire already completed is a unit and stays that player's, played by the host until they are back (the usual `DropPlayer` hand-over); a hire only booked is released. `HireBook.ReleaseAbsent` does it, called from the host's `Tick` when a booked player is no longer in `Session.Players`. Test: MercaskTest (3-4 players). Not run in the game.
