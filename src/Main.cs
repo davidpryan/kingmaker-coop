@@ -308,6 +308,14 @@ namespace KingmakerCoop
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
+        static void InstallDlgactorHooks(HarmonyInstance harmony)
+        {
+            // Risk walkthrough-middle 7 (switch "dlgactor"), checked in 2.1.7b: public UnitEntityData CharacterSelection.SelectUnit(
+            // BlueprintAnswer answer, UnitEntityData manualSelection, bool forceManual). The host notes a Random answer's draw; a
+            // joined copy playing the host's answer returns the host's unit.
+            Hook(harmony, "random speakers of conversation answers (each copy would pick its own)", typeof(Kingmaker.DialogSystem.CharacterSelection), "SelectUnit", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData), typeof(bool) }, "DlgactorSelectPrefix", false, "DlgactorSelectPostfix");
+        }
+
         static void InstallZonesyncHooks(HarmonyInstance harmony)
         {
             // Switch "zonehost" (src/Zonesync.cs), checked in the 2.1.7b IL: private void ScriptZone.AddUnit(UnitEntityData unit)
@@ -832,6 +840,7 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
@@ -2891,6 +2900,17 @@ namespace KingmakerCoop
         static bool ItemtrigRemovedPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
         {
             try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
+        }
+
+        // Switch "dlgactor". Real parameter names: answer, manualSelection, forceManual. False returns the host's unit; any failure lets the game draw.
+        static bool DlgactorSelectPrefix(Kingmaker.DialogSystem.CharacterSelection __instance, Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, ref UnitEntityData __result)
+        {
+            try { return GameBridge.DlgactorBefore(__instance, answer, ref __result); } catch (Exception) { return true; }
+        }
+
+        static void DlgactorSelectPostfix(Kingmaker.DialogSystem.CharacterSelection __instance, UnitEntityData __result)
+        {
+            try { GameBridge.DlgactorAfter(__instance, __result); } catch (Exception) { }
         }
 
         // Switch "zonehost". Real parameter name on both: unit. False skips a joined copy's own enter or exit.

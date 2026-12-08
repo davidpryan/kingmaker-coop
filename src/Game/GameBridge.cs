@@ -1802,6 +1802,7 @@ namespace KingmakerCoop
             }
             MercNoteAnswer();   // #312: who chose this answer (a joined player through dialog.ask, else the host)
             v["answered"] = "1";   // a "dialog.answered" follows once the game has run it (see AfterDialogAnswer)
+            DlgactorAnswerBegins();   // switch "dlgactor": a Random speaker drawn in this answer goes with its marker
             Session.SendGame("dialog.answer", v);
             return true;
         }
@@ -2055,9 +2056,10 @@ namespace KingmakerCoop
                 TakeHostChecks();   // checks this answer leads to
                 _dialogAnswerPlayedAt = _dialogClock;   // #235: an end that follows waits for this answer to close the conversation itself
                 ApplyingRemote = true;
+                DlgactorPlayBegins(DlgactorFromMarkers(_dialogSteps.Where(x => x.Kind == "dialog.answered").Select(x => x.Values), Value(step.Values, "answer")));   // switch "dlgactor"
                 try { dialogs.SelectAnswer(answer, step.Values.ContainsKey("unit") ? FindUnit(step.Values["unit"]) : null); }
                 catch (Exception ex) { Log("Could not choose '" + answer.name + "' here: " + ex.Message); }
-                finally { ApplyingRemote = false; }
+                finally { ApplyingRemote = false; DlgactorPlayEnds(); }
                 return;
             }
 
@@ -3089,7 +3091,8 @@ namespace KingmakerCoop
             { string botfill = BotfillAction(w, session); if (botfill != null) return botfill; }   // thread "botfill" (#142)
             { string reward = RewardBotAction(w, session); if (reward != null) return reward; }   // thread "reward" (switch "rewardhost")
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
-            { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
+            { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }
+            { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
