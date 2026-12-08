@@ -970,7 +970,7 @@ namespace KingmakerCoop
                             if (unit.IsInCombat) unit.LeaveCombat();
                         }
                         _snapDeaths++;
-                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here" + (now ? (asleep && !Game.Instance.IsPaused ? "; set dead at once: it is asleep here" : "; set dead at once: the game is paused") : asleep ? "; woken: it was asleep here" : "") + ")");
+                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here" + (now ? (asleep && !Game.Instance.IsPaused ? "; woken and set dead at once: it is asleep here" : "; set dead at once: the game is paused") : asleep ? "; woken: it was asleep here" : "") + ")");
                     }
                     else stillPending.Add(key);
                     continue;
@@ -3571,6 +3571,8 @@ namespace KingmakerCoop
                     // the killer). The life controller then raises Damage to at least HP+Con, sets LifeState Dead,
                     // gives experience, sets IsFinallyDead and raises the death events on its next tick.
                     GameHelper.KillUnit(enemy, unit, false);
+                    // A sleeping unit is not ticked by the life controller, so ForceKill would wait for it to wake (sleepdeath).
+                    if (wasAsleep) enemy.AwakeTimer = Math.Max(enemy.AwakeTimer, 2f);
                     if (w.Skip(2).Contains("hard"))
                     {
                         // For units the life controller leaves standing (seen: a kobold leader with a conversation):
