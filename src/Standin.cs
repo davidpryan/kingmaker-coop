@@ -14,7 +14,8 @@ namespace KingmakerCoop
     /// left). The owner stays the owner: the host grants control (src/Entities.cs, grants) and takes it back the
     /// moment the owner is present again. With no stand-in named, or the named one away or gone too, today's rule
     /// holds: the host plays them (switch "owneraway" for an away player, the "left" grant for a gone one).
-    /// Keyed by player id, which the switch "seats" makes stable per person.
+    /// Keyed by player id, which the switch "seats" makes stable per person; the host also keeps each stand-in's identity
+    /// and moves the choice to their new id when they come back with another (risk B4, "seats" off).
     /// </summary>
     public static class Standin
     {
@@ -58,6 +59,19 @@ namespace KingmakerCoop
             return code == Activity.Esc || code == Activity.Kingdom || code == "saveload" || code == "settings";
         }
 
+        /// <summary>
+        /// Risk B3: the name a player chose, without the " 2", " 3"... the host adds when two players share it
+        /// (Session.OnHello). Which of the two gets the number depends on who joins first, so a stand-in is found again
+        /// only when exactly one present player has this base name.
+        /// </summary>
+        public static string BaseName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name ?? "";
+            int i = name.Length;
+            while (i > 0 && char.IsDigit(name[i - 1])) i--;
+            return i < name.Length && i > 1 && name[i - 1] == ' ' ? name.Substring(0, i - 1) : name;
+        }
+
         public static Dictionary<string, string> Ask(int to)
         {
             return new Dictionary<string, string> { { "to", to.ToString(CultureInfo.InvariantCulture) } };
@@ -76,6 +90,7 @@ namespace KingmakerCoop
     {
         readonly Dictionary<int, int> _named = new Dictionary<int, int>();
         readonly Dictionary<int, double> _awaySince = new Dictionary<int, double>();
+        readonly Dictionary<int, string> _namedKey = new Dictionary<int, string>();   // owner -> the stand-in's identity (null: not known or shared)
 
         public int Count { get { return _named.Count; } }
 
@@ -90,13 +105,36 @@ namespace KingmakerCoop
         /// Owner names "to" (-1: none, the host). Null when taken; else why not. A player cannot name themselves or the
         /// host by id (the host is the default, -1), and only a player in the session.
         /// </summary>
-        public string Name(int owner, int to, int hostId, Func<int, bool> inSession)
+        /// toKey: the stand-in's identity (the host's memory key), so <see cref="Rejoined"/> finds them on a new id; null
+        /// when there is none that tells them apart (a key-less name two players share).
+        public string Name(int owner, int to, int hostId, Func<int, bool> inSession, string toKey = null)
         {
-            if (to < 0 || to == hostId) { _named.Remove(owner); return null; }
+            if (to < 0 || to == hostId) { _named.Remove(owner); _namedKey.Remove(owner); return null; }
             if (to == owner) return "you cannot stand in for yourself";
             if (inSession != null && !inSession(to)) return "that player is not in the session";
             _named[owner] = to;
+            if (string.IsNullOrEmpty(toKey)) _namedKey.Remove(owner); else _namedKey[owner] = toKey;
             return null;
+        }
+
+        /// <summary>
+        /// Risk B4: the person with this identity is in again as player "id" (a new id when "seats" is off). Every choice of
+        /// them as a stand-in now names that id. key null or empty (no identity that tells them apart): nothing moves.
+        /// Returns how many choices moved.
+        /// </summary>
+        public int Rejoined(string key, int id)
+        {
+            if (string.IsNullOrEmpty(key)) return 0;
+            int moved = 0;
+            foreach (int owner in _namedKey.Where(kv => kv.Value == key).Select(kv => kv.Key).ToList())
+            {
+#if COOP_MUT
+                if (Mut.On("standin_rejoin_kept")) break;
+#endif
+                if (owner == id) { _named.Remove(owner); _namedKey.Remove(owner); continue; }   // never their own stand-in
+                if (NamedFor(owner) != id) { _named[owner] = id; moved++; }
+            }
+            return moved;
         }
 
         /// <summary>Owner is present again or gone for good: forget when they went away.</summary>
@@ -105,12 +143,12 @@ namespace KingmakerCoop
         /// <summary>Forget everything about a player (the session ended, or nobody knows them any more).</summary>
         public void Forget(int player)
         {
-            _named.Remove(player);
+            _named.Remove(player); _namedKey.Remove(player);
             _awaySince.Remove(player);
-            foreach (int k in _named.Where(kv => kv.Value == player).Select(kv => kv.Key).ToList()) _named.Remove(k);
+            foreach (int k in _named.Where(kv => kv.Value == player).Select(kv => kv.Key).ToList()) { _named.Remove(k); _namedKey.Remove(k); }
         }
 
-        public void Clear() { _named.Clear(); _awaySince.Clear(); }
+        public void Clear() { _named.Clear(); _namedKey.Clear(); _awaySince.Clear(); }
 
         /// <summary>
         /// Is the owner away long enough for the stand-in rule? away: the owner's activity code is an away code now.
