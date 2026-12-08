@@ -2908,6 +2908,7 @@ namespace KingmakerCoop
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
+            { string botchecks = BotChecksAction(w, session); if (botchecks != null) return botchecks; }   // autocheck-kill, spot-hidden, spot-count, sees (src/Game/GameBridge.BotChecks.cs)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
             { string origins = OrderoriginBotAction(w); if (origins != null) return origins; }   // design #436 "orderorigin"
