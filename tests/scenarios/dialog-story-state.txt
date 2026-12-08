@@ -33,6 +33,8 @@ H flags-print romance|influence|cutoff|counter
 C flags-print romance|influence|cutoff|counter
 expect-same flags
 H people
+# dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
+H feature dlgspeaker off
 H talk {hosts} now
 wait 4
 H dialog-state
@@ -66,3 +68,4 @@ always H close-trade
 always C close-trade
 always H cleanup
 always H backup-load dlgstory
+always H feature dlgspeaker on

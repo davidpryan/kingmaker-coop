@@ -624,6 +624,7 @@ namespace KingmakerCoop
             Players.Clear();
             Party.Clear();
             _entities.ClearOwners(); _entities.ClearGrants();
+            _standins.Clear(); _standinTickAt = -1000; StandinNotice = "";   // thread "standin" (the client's own choice is kept for the next session)
             _hostTable.ClearOwners(); _hostTable.ClearParents(); _hostTable.ClearGrants(); _hostTableVersion = -1; _entitySentVersion = -1; _entitySentAt = -1000;
             _recHost.Clear(); _recReplica.Clear(); _recTableVersion = -1; _recSentAt = -1000;   // step S4
             _connToPlayer.Clear();
@@ -782,6 +783,116 @@ namespace KingmakerCoop
             SendGame(EntityTableTopic, _entities.Encode());
             _entitySentVersion = _entities.Version; _entitySentAt = _now;
             EntityTablesSent++;
+        }
+
+        // ---------------------------------------------------------------- stand-ins (thread "standin", src/Standin.cs)
+        // A joined player names another joined player who plays their characters while they are away or gone (design
+        // N-PLAYER section 2.3, D3). The host grants control in the entity table and takes it back when the owner is
+        // present; the party list (OwnerId = who controls) carries it to every copy. Needs "entitytable".
+
+        readonly StandinBook _standins = new StandinBook();
+        double _standinTickAt = -1000;
+        int _standinWanted = -1;   // client: the stand-in this player named (-1: the host), sent again in each session once that player is in it
+        bool _standinSent;
+        /// <summary>Host: grants made and taken back by the stand-in rule.</summary>
+        public int StandinGrants { get; private set; }
+        public int StandinReturns { get; private set; }
+        /// <summary>Every copy: the newest stand-in line ("" none), for the mod window.</summary>
+        public string StandinNotice { get; private set; } = "";
+        /// <summary>Client: the stand-in this player named (-1: the host).</summary>
+        public int StandinWanted { get { return _standinWanted; } }
+        /// <summary>Host: the stand-ins named, "owner->stand-in" (bot, logs).</summary>
+        public string StandinSummary() { return _standins.Summary(); }
+        /// <summary>Host: the stand-in a player named, -1 for none.</summary>
+        public int StandinOf(int owner) { return _standins.NamedFor(owner); }
+
+        bool StandinOn { get { return FeatureSwitches.On(FeatureSwitches.Standin) && FeatureSwitches.On(FeatureSwitches.Entitytable); } }
+
+        /// <summary>
+        /// This player names their stand-in (-1: the host). Client: sent to the host (again after each Welcome). Host: for
+        /// the test bot, "player" names for another player. Returns null when taken or sent, else why not.
+        /// </summary>
+        public string NameStandin(int to, int player = -1)
+        {
+            if (Mode == SessionMode.Client)
+            {
+                if (to == LocalId) return "you cannot stand in for yourself";
+                _standinWanted = to;
+                _standinSent = _welcomed;
+                if (_welcomed) SendGame(Standin.Topic, Standin.Ask(to));
+                return null;
+            }
+            if (Mode != SessionMode.Host) return "not in a session";
+            return OnStandinAsk(player, to);
+        }
+
+        string OnStandinAsk(int owner, int to)
+        {
+            if (!StandinOn) return "the stand-in switch (standin, needs entitytable) is off on the host";
+            string why = _standins.Name(owner, to, HostId, id => Players.Any(p => p.Id == id));
+            _game.Log("Co-op: " + PlayerName(owner) + " named " + (to < 0 || to == HostId ? "the host" : PlayerName(to)) + " to play their characters while they are away" + (why != null ? "; refused: " + why : ""));
+            if (why != null) Refuse(owner, "stand-in not set: " + why);
+            _standinTickAt = -1000;   // apply at once
+            return why;
+        }
+
+        /// <summary>Host: grant or return control of each player's characters by the stand-in rule.</summary>
+        void StandinTick()
+        {
+            if (Mode != SessionMode.Host || _now - _standinTickAt < 0.5) return;
+            _standinTickAt = _now;
+            if (!StandinOn) { StandinReturnAll(); return; }
+            var owners = _entities.Owners().Select(kv => kv.Value).Where(o => o != HostId).Distinct().ToList();
+            foreach (int owner in owners)
+            {
+                bool connected = Players.Any(p => p.Id == owner);
+                bool away = connected && _standins.AwayLongEnough(owner, Standin.Away(PlayerActivity(owner)), _now);
+                if (!connected) _standins.Back(owner);
+                int named = _standins.NamedFor(owner);
+                bool namedPresent = named >= 0 && Players.Any(p => p.Id == named) && !Standin.Away(PlayerActivity(named));
+                int who = Standin.Who(owner, connected && !away, named, namedPresent, HostId);
+                StandinApply(owner, connected, who);
+            }
+        }
+
+        void StandinApply(int owner, bool connected, int who)
+        {
+            int changed = 0;
+            bool back = false;
+            foreach (string u in _entities.UnitsOwnedBy(owner))
+            {
+                string reason = _entities.GrantReason(u);
+                int now = _entities.AuthorityOf(u, HostId, false);
+                if (!connected)
+                {
+                    // gone: DropPlayer granted them to the host ("left"); a present stand-in takes them, and gives them back
+                    // to the host when it goes away itself. The reason stays "left", so a rejoin gives them back as before.
+                    if (reason == Standin.LeftReason && now != who) { _entities.GrantTo(u, who, Standin.LeftReason); changed++; }
+                    continue;
+                }
+                if (who == owner || who == HostId)
+                {
+                    // present, or away with nobody but the host: the host's own rule ("owneraway") covers an away owner
+                    if (reason == Standin.AwayReason) { _entities.Revoke(u); changed++; back = who == owner; StandinReturns++; }
+                    continue;
+                }
+                if (reason == null || reason == Standin.AwayReason) { if (now != who) { _entities.GrantTo(u, who, Standin.AwayReason); changed++; StandinGrants++; } }
+            }
+            if (changed == 0) return;
+            _lobbyDirty = true;
+            string line = Standin.Line(PlayerName(owner), PlayerName(who), back, who == HostId);
+            if (!connected) line = PlayerName(owner) + " is gone; " + (who == HostId ? "the host" : PlayerName(who)) + " plays their characters until they are back.";
+            StandinNotice = line;
+            _game.Log("Co-op: " + line);
+            SendGame(Standin.NoteTopic, new Dictionary<string, string> { { "text", line } });
+        }
+
+        void StandinReturnAll()
+        {
+            foreach (var kv in _entities.Owners())
+                if (_entities.GrantReason(kv.Key) == Standin.AwayReason) { _entities.Revoke(kv.Key); _lobbyDirty = true; StandinReturns++; }
+                else if (_entities.GrantReason(kv.Key) == Standin.LeftReason && _entities.AuthorityOf(kv.Key, HostId, false) != HostId) { _entities.GrantTo(kv.Key, HostId, Standin.LeftReason); _lobbyDirty = true; }
+            _standins.Clear();
         }
 
         // ---------------------------------------------------------------- the record stream (step S4, src/Recordstream.cs)
@@ -1071,6 +1182,7 @@ namespace KingmakerCoop
             try { DecideTick(); } catch (Exception ex) { _game.Log("Co-op: host decisions step failed: " + ex.Message); }   // #433
             try { RecoverTick(); } catch (Exception ex) { _game.Log("Co-op: catch-up or ready-save step failed: " + ex.Message); }
             BothSwitchesTick();   // #394
+            try { StandinTick(); } catch (Exception ex) { _game.Log("Co-op: the stand-in rule failed: " + ex.Message); }   // thread "standin" (before the table goes out)
             try { EntityTableTick(); } catch (Exception ex) { _game.Log("Co-op: sending the entity table failed: " + ex.Message); }   // step S2
             if (_snapLane == null)
             {
@@ -2298,6 +2410,7 @@ namespace KingmakerCoop
                     if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
                     if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }
+                    if (m.Text == Standin.Topic) { OnStandinAsk(player.Id, DialogSpeaker.Id(m.Values, "to")); break; }   // thread "standin"
                     if (m.Text == HoldTopic) { RelayHold(conn, player.Id, HoldSlow.Held(m.Values)); break; }   // #380: the sender's id, not the one it wrote   // #217 step 2: the sender's id, not the one it wrote
                     if (m.Text == SnapAckTopic) { int seq; string v; if (m.Values.TryGetValue("s", out v) && int.TryParse(v, out seq)) SnapHost.Ack(conn, seq, _now); break; }   // #26
                     if (m.Text == SnapKeyTopic) { SnapHost.AskedKey(conn); break; }   // #26
@@ -2359,6 +2472,7 @@ namespace KingmakerCoop
                 case MsgType.Welcome:
                     LocalId = m.PlayerId;
                     _welcomed = true;
+                    _standinSent = false;   // thread "standin": named again once the lobby lists that player
                     SnapClient.Clear();   // #26: a new session's numbers
                     MixedVersions = false; HostModVersion = "";   // the host says so after each Welcome (issue #50)
                     Warnings.Clear();
@@ -2404,6 +2518,7 @@ namespace KingmakerCoop
                     // so keep it. Clearing it made a player's own characters count as the host's for every save (#42).
                     if (m.Party.Count > 0) { Party = m.Party; _entities.ClearOwners(); }
                     foreach (var s in m.Party) _entities.SetOwner(s.UnitId, s.OwnerId);
+                    if (_standinWanted >= 0 && !_standinSent && _standinWanted != LocalId && Players.Any(p => p.Id == _standinWanted)) { _standinSent = true; SendGame(Standin.Topic, Standin.Ask(_standinWanted)); }   // thread "standin"
                     _game.Log("Party: " + string.Join(", ", m.Party.Select(s => s.Name + "=" + PlayerName(s.OwnerId)).ToArray()));
                     break;
 
@@ -2509,6 +2624,7 @@ namespace KingmakerCoop
                     if (m.Text == SaveNotSentTopic) { OnSaveNotSent(m.Values); break; }   // #398
                     if (m.Text == SwitchesTopic) { if (_welcomed) OnBothSwitches(HostId, "the host", m.Values); break; }   // #394
                     if (m.Text == EntityTableTopic) { if (_welcomed) OnEntityTable(m.Values); break; }   // step S2
+                    if (m.Text == Standin.NoteTopic) { string said; if (_welcomed && m.Values.TryGetValue("text", out said)) { StandinNotice = said ?? ""; _game.Log("Co-op: " + StandinNotice); } break; }   // thread "standin"
                     if (m.Text == Records.DeltaTopic) { if (_welcomed) OnRecords(m.Values); break; }   // step S4
                     if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
                     if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
@@ -6704,7 +6820,7 @@ namespace KingmakerCoop
                 _departed[identity] = away;
                 _game.Log("Co-op: " + away.Count + " character(s) " + player.Name + " had before are not in the party now; still remembered for them");
             }
-            List<string> back = units.Where(u => !away.Contains(u) && OwnerOf(u) == HostId).ToList();
+            List<string> back = units.Where(u => !away.Contains(u) && (OwnerOf(u) == HostId || _entities.GrantReason(u) == Standin.LeftReason)).ToList();   // "standin": a stand-in may hold them
             foreach (string u in back) { Own(u, player.Id); _sentEquip.Remove(u); }
             if (back.Count == 0) return;
             _lobbyDirty = true;
@@ -10470,6 +10586,10 @@ namespace KingmakerCoop
         public const string DiskRoom = "diskroom";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
         public const string DlgCross = "dlgcross";
+        /// <summary>Thread "dlgspeaker" (N-PLAYER D1): the player who started a conversation picks its answers; the others suggest.</summary>
+        public const string DlgSpeaker = "dlgspeaker";
+        /// <summary>Thread "standin" (N-PLAYER D3): a player names who plays their characters while they are away.</summary>
+        public const string Standin = "standin";
         /// <summary>Thread "enternow" (#235): a unit made for the host (a summon) enters the area at once on a paused joined copy.</summary>
         public const string EnterNow = "enternow";
         /// <summary>Thread "travelsave" (#187): the host makes the save for the others in the loading screen of an area change.</summary>
@@ -10623,6 +10743,8 @@ namespace KingmakerCoop
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
             F(SoloBackup, "Back up solo play before the host's save", "client", "when the host dropped and you played on alone, your copy makes a co-op save of that solo progress before it loads the host's save on rejoining (which replaces it), and the mod window says where the backup is; off: the host's save replaces your solo progress with no backup"),
             F(EnterNow, "Host's summons appear while paused", "client", "a unit the host's game made (a summon) is added to your area at once when your game is paused; off: the game adds it when unpaused, and until then it cannot be seen or targeted"),
+            F(DlgSpeaker, "The player who starts a conversation answers", "host", "in a conversation, only the player who controls the character that started it (the host for book events and story conversations with no party member) picks the answers; another player's click on an answer is shown to everyone as 'X suggests ...' and runs nothing; 'continue' and 'exit' work for anyone; the mod window can hand the conversation to another player, and a speaker who is away or gone for 10 s hands it to the host; off: whoever clicks first answers, as before; never run in the game yet"),
+            F(Standin, "A player of your choice plays your characters while you are away", "host", "a joined player can name another joined player in the mod window; while the first is away for 5 s (Esc menu, a full-screen window, the game in the background) or gone, the named player controls their characters, and control comes back the moment they are present again; with nobody named, or the named player away or gone too, the host plays them as before; needs 'Every copy knows whose characters are whose' (entitytable); off: the host always plays an away player's characters; never run in the game yet"),
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
             F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
             F(TravelFollow, "Follow the host when it cannot save", "client", "when the host arrived in another area and its game has refused to save for 8 s, your copy changes area by itself and is corrected live until the host's save comes; off: you stay in the old area until the save comes"),

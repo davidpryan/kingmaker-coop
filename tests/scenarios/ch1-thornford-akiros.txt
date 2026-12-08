@@ -21,6 +21,8 @@ C where
 expect-same area
 H need talker {hosts}
 H people
+# dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
+H feature dlgspeaker off
 H talk {hosts} now
 wait 4
 H dialog-state
@@ -55,3 +57,4 @@ always H assign {mine} {mine.owner}
 always H cleanup
 always H fixture-load ch1-thornford
 always wait 45
+always H feature dlgspeaker on
