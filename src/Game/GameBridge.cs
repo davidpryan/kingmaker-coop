@@ -3011,6 +3011,7 @@ namespace KingmakerCoop
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
             { string guardhost = GuardhostBotAction(w, session); if (guardhost != null) return guardhost; }   // scene scan row 4
+            { string spawnpick = SpawnpickBotAction(w, session); if (spawnpick != null) return spawnpick; }   // scene scan row 3
             { string climb = ClimbBotAction(w, session); if (climb != null) return climb; }   // scene scan row 2 ("listteleport")
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
             { string botchecks = BotChecksAction(w, session); if (botchecks != null) return botchecks; }   // autocheck-kill, spot-hidden, spot-count, sees (src/Game/GameBridge.BotChecks.cs)

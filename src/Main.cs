@@ -316,6 +316,13 @@ namespace KingmakerCoop
             Hook(harmony, "level guards (a joined copy's guard would spot the party and start a fight there only)", typeof(Kingmaker.Controllers.Units.UnitGuardController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "GuardhostTickPrefix", false, "GuardhostTickPostfix");
         }
 
+        static void InstallSpawnpickHooks(HarmonyInstance harmony)
+        {
+            // Scene scan row 3 (switch "spawnpicks"), checked in 2.1.7b: public UnitEntityData UnitSpawner.Spawn(). Never
+            // blocks; the prefix and postfix mark the spawner whose SpawnActions run inside.
+            Hook(harmony, "spawner picks (a random pick in a spawner's actions would pair by run order)", typeof(Kingmaker.View.Spawners.UnitSpawner), "Spawn", new Type[0], "SpawnpickSpawnPrefix", false, "SpawnpickSpawnPostfix");
+        }
+
         static void InstallLoottrigHooks(HarmonyInstance harmony)
         {
             // Scene scan High risk (switch "loottrig"), checked in 2.1.7b: public void LootComponent.HandleItemsRemoved(ItemsCollection
@@ -938,6 +945,7 @@ namespace KingmakerCoop
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
             Safely("InstallGuardhostHooks", () => InstallGuardhostHooks(harmony));   // scene scan row 4
+            Safely("InstallSpawnpickHooks", () => InstallSpawnpickHooks(harmony));   // scene scan row 3
             Safely("InstallLoottrigHooks", () => InstallLoottrigHooks(harmony));   // scene scan High risk
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
@@ -3295,6 +3303,17 @@ namespace KingmakerCoop
         static void GuardhostTickPostfix(UnitEntityData unit)
         {
             try { GameBridge.GuardhostAfter(unit); } catch (Exception) { }
+        }
+
+        // Scene scan row 3 "spawnpicks": the spawner whose SpawnActions run inside UnitSpawner.Spawn.
+        static void SpawnpickSpawnPrefix(Kingmaker.View.Spawners.UnitSpawner __instance)
+        {
+            try { GameBridge.SpawnpickBegin(__instance); } catch (Exception) { }
+        }
+
+        static void SpawnpickSpawnPostfix()
+        {
+            try { GameBridge.SpawnpickEnd(); } catch (Exception) { }
         }
 
         // Scene scan High risk "loottrig": a loot container's own item-taken and window-closed lists run on the host only.
