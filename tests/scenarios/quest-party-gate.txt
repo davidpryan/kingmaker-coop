@@ -5,7 +5,7 @@
 #   dialog-gated-answer (one conversation, a host-owned companion) and the party words (party-print, dismiss, recruit).
 #   Risk items: walkthrough-early.md / walkthrough-middle.md Addendum 18 and 32 (party-gated quests).
 # features: partyask, dlgdecide, repairparty
-# Needs: a save with a companion besides the main character in the party that player 2 can own (assign "pick" skips
+# Needs: any save with the main character (the scenario recruits a companion itself, see the 2026-12-08 note below; before that: a save with a companion in the party that player 2 can own, "pick" skips
 #   otherwise) and a "plain-talker". Quest words: quest-print takes ONE part of a name or none; it is used with none (every quest, so the companions' ones are in it: names seen
 #   in the names list: Q2_Harrim_Unbreakable_Metal, the Amiri_Q*, Tristian and Valerie errands, RelicOfThePast; Lost Brother and
 #   Nok-Nok quest names are not in it by those words). "recruit {theirs}" takes a name: GUESSED to work with the pick. Starting a gated quest itself is NOT done: that needs the real quest giver in the real place (a save in Chapter
@@ -19,6 +19,14 @@
 # Real names (blueprint list, 2026-12-08): the Nok-Nok conversations are `NokNok_Companion_Dialogue` and `NokNokTOS_dialgue`; there is no Lost Brother quest name in the list. Not used by name yet: the scenario still compares a plain talker's answers.
 H backup-save questpartygate
 wait 15
+# Fixed 2026-12-08 (thread "missing test saves"): a fresh early save has no companion, so every step below skipped (8 skips). The scenario brings
+#   one in itself with the game's own recruit (as build-party does) and gives them to player 2 as before. recruit-undo and the backup restore at the end take it away.
+H recruit Valerie|Amiri|Harrim|Linzi|any any
+wait 10
+H party-screen close
+H party-print
+retry 60 C party-has Valerie|Amiri|Harrim|Linzi|any
+H pick recruited Valerie|Amiri|Harrim|Linzi|any owned H
 H pick theirs any owned H not-main
 H pick mine 0
 H assign {theirs} C
