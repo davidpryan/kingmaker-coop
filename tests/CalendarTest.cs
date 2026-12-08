@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using KingmakerCoop;
+
+/// <summary>Risk items G and H (src/Calendar.cs, src/Strand.cs): the story's game-over ladders, the jump the bot makes, the
+/// verdict on two copies' days, the quest report and the stranded-quest comparison. No network.</summary>
+static class CalendarTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[calendar] " + what); if (!ok) failed++; }
+
+    public static int Run() {
+        try { Table(); Jump(); Verdicts(); Quests(); Chapter(); Files(); }
+        catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        Console.WriteLine(failed == 0 ? "CALENDAR PASSED" : "CALENDAR: " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Table() {
+        foreach (var l in Calendar.Ladders) {
+            Check(l.Rungs.Select(r => r.Day).SequenceEqual(l.Rungs.Select(r => r.Day).OrderBy(d => d)) && l.Rungs.Select(r => r.Day).Distinct().Count() == l.Rungs.Length, l.Key + ": rung days rise and none repeats");
+            Check(l.Over != null && l.Over.Day == l.Rungs.Max(r => r.Day) || l.Key == "bloom", l.Key + ": the game over is the last rung" + (l.Key == "bloom" ? " (bloom has two: 486, 487)" : ""));
+        }
+        var t = Calendar.Find("troll");
+        Check(t != null && t.Over.Day == 278 && t.Rungs.Length == 6 && Calendar.Passed(t, 217) == 0 && Calendar.Passed(t, 218) == 1 && Calendar.Passed(t, 278) == 6, "Troll Trouble: five warnings from day 218, the attack on day 278");
+        Check(Calendar.IsOver(t, 278) && !Calendar.IsOver(t, 277) && Calendar.Next(t, 271).Day == 278 && Calendar.Next(t, 278) == null, "the game over is reached on its own day; nothing follows it");
+        Check(Calendar.Find("Season") == Calendar.Find("bloom") && Calendar.Find("var") != null && Calendar.Find("nope") == null && Calendar.Find("") == null, "a ladder is found by key or by a part of its title");
+        Check(Calendar.Ladders.All(l => l.Key != "rivers"), "War of the River Kings is not placed (its trigger day is unknown)");
+    }
+
+    static void Jump() {
+        Calendar.Ladder l; int day;
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "troll" }, out l, out day) == null && day == 217, "default: one day before the first rung (217)");
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "troll", "over", "before", "3" }, out l, out day) == null && day == 275, "'over before 3': three days before the game-over rung (275)");
+        Check(Calendar.ParseJump(new[] { "calendar-jump", "bloom", "1", "before", "0" }, out l, out day) == null && day == 480, "rung 1 of bloom, 0 days before: its own day (480)");
+        string bad = Calendar.ParseJump(new[] { "calendar-jump", "troll", "9" }, out l, out day);
+        Check(bad != null && bad.StartsWith("fail:"), "a rung that is not on the ladder is refused (" + bad + ")");
+        Check(Calendar.ParseJump(new[] { "calendar-jump" }, out l, out day).StartsWith("fail:") && Calendar.ParseJump(new[] { "calendar-jump", "x" }, out l, out day).StartsWith("fail:")
+            && Calendar.ParseJump(new[] { "calendar-jump", "troll", "before" }, out l, out day).StartsWith("fail:") && Calendar.ParseJump(new[] { "calendar-jump", "troll", "before", "999" }, out l, out day).StartsWith("fail:"), "no ladder, an unknown one, a missing or too big 'before' are refused");
+        Check(Calendar.JumpDay(Calendar.Find("troll"), 0, 500) == 1, "never below day 1");
+    }
+
+    static void Verdicts() {
+        Check(Calendar.Compare(217, 217) == Calendar.Verdict.Same && Calendar.Compare(250, 250) == Calendar.Verdict.Same, "same day: same");
+        Check(Calendar.Compare(217, 218) == Calendar.Verdict.JoinedAhead, "a joined copy a day ahead has fired the first warning alone: AHEAD (the bug)");
+        Check(Calendar.Compare(218, 217) == Calendar.Verdict.JoinedBehind, "a joined copy behind the host is only waiting for the state check: BEHIND");
+        Check(Calendar.Compare(100, 105) == Calendar.Verdict.Same, "a few days apart between rungs is not a difference for the ladders");
+        Check(Calendar.Compare(277, 278) == Calendar.Verdict.JoinedAhead && Calendar.Word(278).EndsWith("over=troll") && Calendar.Word(277).EndsWith("over=-"), "the game-over day shows in the word on the day it is reached");
+        Check(Calendar.Word(217) == Calendar.Word(217) && Calendar.Word(217) != Calendar.Word(218) && !Calendar.Word(300).Contains(" "), "the word has no spaces and differs across a rung");
+        Check(Calendar.Line(217).Contains("Troll Trouble") && Calendar.Line(217).Contains("1 day(s) away") && Calendar.Line(275).Contains("GAME OVER") && Calendar.Line(5000).Contains("behind"), "the log line names the next rung");
+    }
+
+    static void Quests() {
+        var host = new[] { new KeyValuePair<string, int>("Second Breath", 3), new KeyValuePair<string, int>("A", 1) };
+        string word = Strand.Word(host);
+        Check(word == "quests A=1,Second_Breath=3", "the quest word is sorted and has no spaces (" + word + ")");
+        var back = Strand.Read(word);
+        Check(back.Count == 2 && back["Second_Breath"] == 3 && Strand.Read("quests -").Count == 0 && Strand.Read(null).Count == 0, "the word reads back");
+        Check(Strand.Differences(back, Strand.Read(word)).Count == 0, "equal reports: no difference");
+        var joined = new Dictionary<string, int> { { "Second_Breath", 1 }, { "A", 1 } };
+        var diff = Strand.Differences(back, joined);
+        Check(diff.Count == 1 && diff[0].Contains("REVIVED") && diff[0].Contains("host failed"), "a quest the host failed but the joined copy has started is REVIVED (" + string.Join("|", diff.ToArray()) + ")");
+        var behind = Strand.Differences(new Dictionary<string, int> { { "A", 1 } }, new Dictionary<string, int>());
+        Check(behind.Count == 1 && !behind[0].Contains("REVIVED") && behind[0].Contains("joined none"), "a quest the joined copy lacks is a difference, not a revival");
+        Check(Strand.IsStranded(Strand.Started, 2, 3) && !Strand.IsStranded(Strand.Started, 3, 3) && !Strand.IsStranded(Strand.Failed, 2, 3), "stranded: still started after the chapter moved on");
+    }
+
+    static void Chapter() {
+        int c;
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "3" }, 2, out c) == null && c == 3, "forward is fine");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "2" }, 2, out c) == null, "the same chapter is fine");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "1" }, 2, out c).StartsWith("skip:"), "backwards is skipped, the game never goes back");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "0" }, 2, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set" }, 2, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set", "10" }, 2, out c).StartsWith("fail:"), "0, 10 and a missing number are refused");
+    }
+
+    static void Files() {
+        string root = Directory.GetCurrentDirectory();
+        while (root != null && !Directory.Exists(Path.Combine(root, "tests", "scenarios"))) root = Path.GetDirectoryName(root);
+        if (root == null) { Check(true, "scenario files: not found from here, skipped"); return; }
+        foreach (string name in new[] { "deadline-ladder", "chapter-strand" }) {
+            string f = Path.Combine(root, "tests", "scenarios", name + ".txt");
+            Check(File.Exists(f), name + ".txt exists");
+            if (!File.Exists(f)) continue;
+            string[] lines = File.ReadAllLines(f);
+            Check(lines.Any(x => x.StartsWith("# features:")) && lines.Any(x => x.StartsWith("# Passing:")) && lines.Any(x => x.StartsWith("# Needs:")), name + ": header names features, needs and passing");
+            Check(lines.Any(x => x.StartsWith("H backup-save ")) && lines.Any(x => x.StartsWith("always H backup-load ") || x.StartsWith("always H fixture-load ")), name + ": takes a backup and goes back to it");
+            foreach (string x in lines.Where(y => y.StartsWith("H calendar-jump ") || y.StartsWith("C calendar-jump ")).Take(3)) {
+                Calendar.Ladder l; int d;
+                Check(Calendar.ParseJump(x.Substring(2).Split(' '), out l, out d) == null, name + ": '" + x + "' parses");
+            }
+        }
+    }
+}

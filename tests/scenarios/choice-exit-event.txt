@@ -1,0 +1,45 @@
+# Scenario: choice-exit-event - "Troubles in the Barony" fires when the party leaves Vordakai's Tomb after The Varnhold
+#   Vanishing: it begins Betrayer's Flight and Hour of Rage, fails or begins other quests, and starts dated events (some only
+#   when the Varnhold's Lot / The Wildcards DLC flag is on). The host leaves the area while player 2 lags; afterwards the flags,
+#   quests and kingdom events (and so the DLC flags) agree. Then the same once more with the guest's DLC off (the
+#   joined copy without the DLC must not start or fail a different set).
+#   Risk items: docs/risks/walkthrough-middle.md 35.
+# fixture: ch3-tomb-exit chapter 3
+# features: scripttravel, dlcimporthost
+# Needs: a save named "Coop fixture ch3-tomb-exit" in the HOST test copy's save folder: chapter 3, inside Vordakai's Tomb at the
+#   exit, The Varnhold Vanishing done. How the party leaves is the game's own: "H map-go" / the area's exit; replace the line
+#   marked EXIT by what leaves the area on that save once a game run shows it. IT CHANGES THE STORY STATE: backup first,
+#   "always" loads it back. Not part of "all". The DLC-off half is a second run of the same file on a guest copy without the
+#   DLC (the bot cannot switch a DLC off): compare its "dlc" / "flags" lines with the first run's by eye.
+# Not run in the game (written 2026-12-07 against the fake game).
+# Passing: every step PASS or SKIP; after the exit the sections agree on both copies. The first lines name what DLC flags exist
+#   ("choice-print DLC|Varnhold|Wildcards|Lot"): an empty list on the host is fine (no DLC flag in that save).
+H backup-save choiceexit
+wait 15
+H choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle|Varnhold|Wildcards|DLC
+C choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle|Varnhold|Wildcards|DLC
+expect-same flags
+expect-same quests
+expect-same events
+H dlc-import-state
+C dlc-import-state
+expect-same imported 1
+H map-state
+H map-go
+wait 3
+retry 180 H map-state arrived
+expect-instep 120
+wait 10
+H choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle|Varnhold|Wildcards|DLC
+C choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle|Varnhold|Wildcards|DLC
+expect-same flags
+expect-same quests
+expect-same events
+H kingdom-day 3
+wait 5
+H choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle
+C choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle
+expect-same quests
+expect-same events
+expect-instep 30
+always H backup-load choiceexit
