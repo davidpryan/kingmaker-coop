@@ -32,3 +32,11 @@ Not covered here by choice: DLC ownership mismatch (every player owns the same D
 above (the mod keeps no versioned state in saves; the ledger files are plain lists of paths).
 
 Tests: `Saveload`, `Bot`, `Wiring` suites pass; whole suite 6838 ok, 0 failed (cloud, Mono).
+
+Follow-up (same day):
+- Iron Man: decided to warn, not block and not support. `src/Ironman.cs` and `GameBridge.Ironman.cs` read
+  `Player.UISettings.IronManMode` every 5 s in a session and add one warning to the window and log that co-op needs saves the
+  game refuses in that mode. Changing the game's mode or refusing to host would be a bigger change on a guess; the real effect
+  (does the mod's save fail?) is still unknown and needs one iron-man run.
+- `load-combat-save` (a quicksave made in a fight) and `load-varnhold-save` (a Varnhold's Lot campaign save, loaded by name with
+  `load-save manual campaign Varnhold`) added; older-format saves are marked in `save-kinds` ("older-format"). None run in the game.

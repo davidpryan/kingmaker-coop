@@ -346,6 +346,7 @@ namespace KingmakerCoop
             try { SeenAfterSnapshot(); } catch (Exception) { }
             Framecost.Lap(FcOther, ref _fc);
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); } Framecost.Lap(FcParts, ref _fc);
+            try { IronmanTick(session); } catch (Exception ex) { Once("ironman-tick", "Co-op: iron man check failed: " + ex.Message); }
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); } Framecost.Lap(FcDlcsave, ref _fc);
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); } Framecost.Lap(FcAutonomy, ref _fc);
             Framecost.Lap(FcOther, ref _fc);
