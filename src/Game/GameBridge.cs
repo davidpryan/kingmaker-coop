@@ -3148,6 +3148,7 @@ namespace KingmakerCoop
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
             { string autobackup = BotAutobackupAction(w, session); if (autobackup != null) return autobackup; }   // switch "autobackup": backup-now, backup-restore, backup-list
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
+            { string dungeon = DungeonkeepBotAction(w, session); if (dungeon != null) return dungeon; }   // COVERAGE row R9: dungeon-fingerprint, dungeon-deeper (src/Dungeonkeep.cs)
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botcamo = BotcamoAction(w, session); if (botcamo != null) return botcamo; }   // camp-camo (read-only)
