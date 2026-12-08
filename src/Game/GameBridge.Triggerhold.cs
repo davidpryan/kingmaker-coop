@@ -61,10 +61,10 @@ namespace KingmakerCoop
             CollectPickNames(trigger.Actions, names, 0);
             if (names.Count == 0) return true;
             TrigWithPicks++;
-            string why = !ScriptRollOn ? "scriptrolls is off" : ScriptRole != "client" ? "this copy is not a joined copy (role " + (ScriptRole ?? "none") + ")" : !InGame ? "not in game yet" : _held.Count >= TriggerHoldMax ? "too many held" : "";
+            string why = !ScriptRollOn ? "scriptrolls is off" : ScriptRole != "client" ? "this copy is not a joined copy (role " + (ScriptRole ?? "none") + ")" : _held.Count >= TriggerHoldMax ? "too many held" : "";
             if (why != "") { TrigNotHeld++; _trigWhy = why; Once("trighold-" + why, "Co-op: an area script with " + names.Count + " random pick(s) ran here without waiting: " + why); return true; }
             foreach (HeldTrigger h in _held) if (h.Trigger == trigger) return false;
-            _held.Add(new HeldTrigger { Trigger = trigger, Names = names, Since = Time.realtimeSinceStartup, Area = AreaId });
+            _held.Add(new HeldTrigger { Trigger = trigger, Names = names, Since = Time.realtimeSinceStartup, Area = InGame ? AreaId : "" });
             _holdCount++;
             Log("Co-op: an area script with " + names.Count + " random pick(s) waits here for the host's picks (up to " + TriggerHoldSeconds + " s)");
             return false;
@@ -80,7 +80,10 @@ namespace KingmakerCoop
             for (int i = _held.Count - 1; i >= 0; i--)
             {
                 HeldTrigger h = _held[i];
-                if (!client || !InGame || AreaId != h.Area) { _held.RemoveAt(i); continue; }   // another area or session: the trigger of the old one is gone
+                if (!client) { _held.RemoveAt(i); continue; }   // another session: the trigger of the old one is gone
+                bool loaded = InGame;
+                if (loaded && h.Area == "") h.Area = AreaId;   // held while the area loaded (an area script runs before InGame): the area is known now
+                if (loaded && AreaId != h.Area) { _held.RemoveAt(i); continue; }   // another area: the trigger of the old one is gone
                 bool picked = false;
                 foreach (string s in _holdReady) if (h.Names.Contains(s)) { picked = true; break; }
                 bool late = now - h.Since >= TriggerHoldSeconds;
