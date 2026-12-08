@@ -102,11 +102,11 @@ static class PartyMemoryTest
 
         // a remembered character that is not in the party now is skipped and stays remembered
         r.StopAll(); r.Campaign = "camp-1";
-        File.WriteAllText(file, PartyMemory.Format(new Dictionary<string, List<string>> { { "steam-7|Cleo", new List<string> { "u-amiri", "u-valerie" } } }));
+        File.WriteAllText(file, PartyMemory.Format(new Dictionary<string, List<string>> { { "steam-7|Cleo", new List<string> { "u-amiri", "u-ekundayo" } } }));
         r.Host();
         c = r.Client("Cleo", "steam-7");
         r.Until(() => c.Welcomed, 10); r.Step(3);
-        Check(r.H.OwnerOf("u-amiri") == c.LocalId && r.H.OwnerOf("u-valerie") == Session.HostId && PartyMemory.Parse(File.ReadAllText(file))["steam-7|"].SequenceEqual(new[] { "u-amiri", "u-valerie" }),
+        Check(r.H.OwnerOf("u-amiri") == c.LocalId && r.H.OwnerOf("u-ekundayo") == Session.HostId && PartyMemory.Parse(File.ReadAllText(file))["steam-7|"].SequenceEqual(new[] { "u-amiri", "u-ekundayo" }),
             "a remembered character who is not in the party now is not handed out and stays in the file (" + File.ReadAllText(file).Trim() + ")");
 
         // switched off: neither read nor written

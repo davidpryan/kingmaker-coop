@@ -116,10 +116,31 @@ static class OwnsaveTest {
             hg.InGame = false; Fast(0.5, host, a);   // the host is in a loading screen: it refuses the order
             a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 70 });
             ag.InGame = false; ag.GameSaveRunning = true; Fast(1, host, a);   // the refusal arrives during the player's own save
-            Check(a.ClientHeldCount == 1 && a.RefusalsReceived == refusalsBefore, "a refusal arriving during the player's own save is held, not counted yet (held " + a.ClientHeldCount + ", counted " + (a.RefusalsReceived - refusalsBefore) + ")");
+            Check(a.ClientHeldCount == 1 && a.RefusalsReceived == refusalsBefore + 1, "a refusal arriving during the player's own save is counted at once and held for the game layer (held " + a.ClientHeldCount + ", counted " + (a.RefusalsReceived - refusalsBefore) + ")");
             ag.InGame = true; ag.GameSaveRunning = false; hg.InGame = true; Fast(1, host, a);
             Check(a.RefusalsReceived == refusalsBefore + 1 && a.ClientHeldReplayed == replayedBefore + 1 && a.LastRefusal == "order not done: " + Session.LoadingRefusal,
                 "after the save the refusal is handed on and counted once (" + (a.RefusalsReceived - refusalsBefore) + ", " + a.LastRefusal + ")");
+            // ... and when a load follows the save, the held refusal is dropped with the rest, but it was counted (fuzz seed 12001910)
+            refusalsBefore = a.RefusalsReceived; int droppedBefore = a.ClientHeldDropped;
+            ag.InGame = false; ag.GameSaveRunning = true; Fast(0.5, host, a);
+            host.Refuse(a.LocalId, "a refusal during the save, then a load"); Fast(1, host, a);
+            ag.GameSaveRunning = false; Fast(1, host, a);   // still out of the game: a loading screen after the save
+            ag.InGame = true; Fast(1, host, a);
+            Check(a.ClientHeldDropped == droppedBefore + 1 && a.RefusalsReceived == refusalsBefore + 1,
+                "a refusal held during the player's save and dropped by a load after it was still counted once (" + (a.RefusalsReceived - refusalsBefore) + ", dropped " + (a.ClientHeldDropped - droppedBefore) + ")");
+
+            // soak 2026-12-08 (fuzz seed 12002008, 4 players): the host's save arriving while this copy writes its own save
+            // (the backup made when the host was lost, a quicksave) waits for that save, then loads; it used to be handed
+            // to the game at once, which loads nothing while it saves, and the refusal stopped the automatic asks for good
+            host.AutoSendSaves = true; Fast(12, host, a);
+            int loadsBefore = ag.Loads, waitedBefore = a.LoadsWaitedForOwnSave;
+            a.RequestResync(); Fast(0.5, host, a);
+            ag.InGame = false; ag.GameSaveRunning = true;
+            bool loadedDuring = false;
+            for (int i = 0; i < 40; i++) { Fast(0.25, host, a); loadedDuring |= ag.Loads != loadsBefore; }
+            Check(!loadedDuring && a.LoadsWaitedForOwnSave == waitedBefore + 1, "the host's save arriving during the player's own save is not loaded while that save runs (waited " + (a.LoadsWaitedForOwnSave - waitedBefore) + ", loads " + (ag.Loads - loadsBefore) + ")");
+            ag.GameSaveRunning = false; ag.InGame = true; Fast(2, host, a);
+            Check(ag.Loads == loadsBefore + 1 && a.SaveStoreProblem == null, "once the player's save is written the host's save loads (" + (ag.Loads - loadsBefore) + " load(s), problem: " + (a.SaveStoreProblem ?? "none") + ")");
         } finally { a.Stop(); host.Stop(); }
     }
 }

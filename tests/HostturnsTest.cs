@@ -135,7 +135,7 @@ static class HostturnsTest
         string memFile = Path.Combine(b.Folder, "party-camp-1.txt");
         Dictionary<string, List<string>> mem = File.Exists(memFile) ? PartyMemory.Parse(File.ReadAllText(memFile)) : new Dictionary<string, List<string>>();
         string idA = keyA == "" ? "|Ann" : keyA + "|", idB = keyB == "" ? "|Ben" : keyB + "|";
-        Check(b.S.TurnMemoryStored && mem.ContainsKey(idA) && mem[idA].OrderBy(u => u).SequenceEqual(new[] { "u-linzi", "u-main" }) && mem.ContainsKey(idB) && mem[idB].SequenceEqual(new[] { "u-amiri" }),
+        Check(b.S.TurnMemoryStored && mem.ContainsKey(idA) && mem[idA].OrderBy(u => u).SequenceEqual(FakeGame.FullParty.Select(p => p[0]).Where(u => u != "u-amiri").OrderBy(u => u)) && mem.ContainsKey(idB) && mem[idB].SequenceEqual(new[] { "u-amiri" }),
             "who controls whom went with it, the old host's own characters included" + how + " (" + (File.Exists(memFile) ? File.ReadAllText(memFile).Replace("\n", "; ").Replace("\t", "=") : "no file") + ")");
 
         // the turn: Ben hosts (from the kept save), Ann joins

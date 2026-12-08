@@ -11,7 +11,7 @@
 #              crowd<N>  crowd runs (waves, deaths, summons, late joins) with N players
 #              long<N>   long sessions (COOP_FUZZ_LONG=1: 150-400 steps, bursts of simultaneous actions)
 #              delta<N>  plain runs with snapshot deltas on (the default in the game)
-#              longdelta<N>, longcrowd<N>  combinations
+#              longdelta<N>, longcrowd<N>, crowddelta<N>  combinations
 #   COOP_SOAK_SEED   first seed (default 1000000); each shard walks its own range, chunk by chunk
 #   COOP_SOAK_CHUNK  seeds per mono call (default 200)
 #   COOP_SOAK_OUT    output folder (default local/fuzz-soak/<time>)
@@ -37,6 +37,7 @@ mode_env() {   # prints the env assignments for a mode
   local e="COOP_FUZZ_PLAYERS=$n"
   case "$m" in
     p*) ;;
+    crowddelta*) e="$e COOP_FUZZ_CROWD=1 COOP_FUZZ_SNAPDELTA=1" ;;
     crowd*) e="$e COOP_FUZZ_CROWD=1" ;;
     longcrowd*) e="$e COOP_FUZZ_LONG=1 COOP_FUZZ_CROWD=1" ;;
     longdelta*) e="$e COOP_FUZZ_LONG=1 COOP_FUZZ_SNAPDELTA=1" ;;
