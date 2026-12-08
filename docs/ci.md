@@ -1,0 +1,15 @@
+# Continuous integration
+
+`.github/workflows/tests.yml` runs on every pull request and every push to `main`.
+
+- **Suite**: six hosted Ubuntu jobs (`suite 0/6` ... `suite 5/6`) install Mono and run `tools/test-quiet.sh` with
+  `COOP_TEST_SHARD=i/6`: each runs every sixth suite (shard 0 also runs LoopbackTest's own checks). Suites on separate
+  machines cannot clash on ports. The whole suite takes the time of the slowest shard instead of ~11 minutes.
+- **Required check**: the job named `tests` passes only when all six shards passed. Require that one name in branch
+  protection / the merge queue. The full log of each shard is kept 7 days as an artifact.
+- **Game build + coretypes** (`game-build`): needs the game's dlls, which are never put on GitHub (the repository is
+  public). It is off by default. To turn it on once: register a self-hosted runner labelled `gamelibs` on a machine
+  that has the game (the Windows PC, Git Bash and Mono on `D:`), set the runner's environment variables
+  `GAMELIBS_MANAGED`, `GAMELIBS_HARMONY` (and optionally `GAMELIBS_UMM`), and set the repository variable
+  `GAMELIBS_RUNNER` to `true`. Never enable it for pull requests from forks (a self-hosted runner runs their code).
+- Locally: `COOP_TEST_SHARD=2/6 tools/test-quiet.sh` runs one shard. A partial run is not the run before a commit.
