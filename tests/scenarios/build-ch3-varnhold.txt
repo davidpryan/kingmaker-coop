@@ -10,7 +10,7 @@
 # Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
 H backup-save beforebuild
 wait 15
-H kingdom-found
+retry 60 H kingdom-found
 wait 30
 expect-instep 90
 H kingdom-setup
@@ -30,5 +30,5 @@ H fixture-check chapter 3 area VarnholdVanished kingdom yes quest VarnholdVanish
 retry 30 H fixture-save ch3-varnhold
 wait 25
 H fixture-list
-always H backup-load beforebuild
+always retry 120 H backup-load beforebuild
 always wait 45

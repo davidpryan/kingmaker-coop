@@ -10,7 +10,7 @@
 # Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
 H backup-save beforebuild
 wait 15
-H fixture-preset HouseAtTheEdgeOfTime_Enter_BackupPreset
+retry 60 H fixture-preset HouseAtTheEdgeOfTime_Enter_BackupPreset
 wait 20
 retry 300 H fixture-check area HouseAtTheEdgeOfTime
 wait 10
@@ -21,5 +21,5 @@ H fixture-check chapter 7 area HouseAtTheEdgeOfTime kingdom yes kingdom-day 1500
 retry 30 H fixture-save ch7-house
 wait 25
 H fixture-list
-always H backup-load beforebuild
+always retry 120 H backup-load beforebuild
 always wait 45

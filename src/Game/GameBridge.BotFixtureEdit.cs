@@ -60,6 +60,8 @@ namespace KingmakerCoop
             if (edit == null) return "fail: " + err;
             if (session.Mode != SessionMode.Host) return "fail: only the host edits the state (its game is the one the fixture is made from)";
             if (_botgiveBackupName == null) return "fail: " + w[1] + " changes the story for good; first `H backup-save <name>` in this run and wait for it";
+            string busy = FixtureSaveBusy();
+            if (busy != null) return "fail: " + busy;
             if (LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
             var game = Game.Instance;
             var player = game.Player;
@@ -228,6 +230,16 @@ namespace KingmakerCoop
             }
         }
 
+        /// <summary>Why the state may not change now: a backup, fixture or co-op save is still being written (review 2026-12-08:
+        /// an edit or a new game right after "backup-save" changed the state the backup was still writing). Null when free.</summary>
+        string FixtureSaveBusy()
+        {
+            if (_botgiveBackupWriting != null) return "the backup save '" + BotgiveBackupPrefix + _botgiveBackupWriting + "' is still being written; wait a few seconds";
+            if (_fixtureWriting != null) return "the fixture save '" + Fixture.SaveName(_fixtureWriting) + "' is still being written; wait a few seconds";
+            if (_saving || Game.Instance.SaveManager.CommitInProgress) return "a save is being written; wait a few seconds";
+            return null;
+        }
+
         string BotFixtureCheck(string[] w)
         {
             string err;
@@ -242,7 +254,12 @@ namespace KingmakerCoop
         {
             if (w.Length != 2 || !Fixtureedit.NameOk(w[1])) return "fail: fixture-preset <preset name or a unique part> (list them with fixture-find preset <part>)";
             if (session.Mode != SessionMode.Host) return "fail: only the host starts a game from a preset (its game is the one the fixture is made from)";
+            // A new game replaces this copy's state for good: only on a test copy with its own save folder (savefolder.txt), as
+            // the other shortcuts that replace a game (save-load of another copy's save) require.
+            if (SaveFolderOverride == null) return "fail: only on a test copy (savefolder.txt): fixture-preset replaces the game";
             if (_botgiveBackupName == null) return "fail: fixture-preset replaces the game; first `H backup-save <name>` in this run and wait for it";
+            string busy = FixtureSaveBusy();
+            if (busy != null) return "fail: " + busy;
             if (LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
             string err;
             string name = Fixtureedit.Resolve(FixtureBlueprints.Names("preset"), w[1], out err);

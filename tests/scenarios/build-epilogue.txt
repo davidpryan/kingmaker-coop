@@ -10,9 +10,9 @@
 # Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
 H backup-save beforebuild
 wait 15
-H fixture-preset HouseAtTheEdgeOfTime_Enter_BackupPreset
+retry 60 H fixture-preset HouseAtTheEdgeOfTime_Enter_BackupPreset
 wait 20
-retry 300 H fixture-check area CapitalSquare
+retry 300 H fixture-check area HouseAtTheEdgeOfTime
 wait 10
 H fixture-set chapter 7
 H fixture-set objective 01_DefeatNyrissa give
@@ -29,5 +29,5 @@ H fixture-check chapter 7 area CapitalSquare kingdom yes quest SoundOfAThousandS
 retry 30 H fixture-save epilogue
 wait 25
 H fixture-list
-always H backup-load beforebuild
+always retry 120 H backup-load beforebuild
 always wait 45

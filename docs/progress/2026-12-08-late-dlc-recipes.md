@@ -10,3 +10,9 @@ kingdom, party) on any copy. Objectives are now named `Quest/Objective` when a b
 name silently picked the first quest's). The real chapter codes were read from the dumps: `build-irovetti` moves from chapter
 6 to 5. Every name in the recipes was checked against the blueprint list. Built against the real 2.1.7b dlls
 (`tools/build-mcs.sh`, `coretypes: ok`); none of it has run in the game. Tests: see the PR.
+
+Review fixes (third pass, same day): fixture-set and fixture-preset refuse while a backup, fixture or co-op save is still
+being written, and backup-load refuses while a fixture save is written, so a recipe's "always" line cannot load over its own
+fixture-save; every build-*.txt now retries kingdom-found / fixture-preset (60 s) and the closing backup-load (120 s).
+build-epilogue waited for the epilogue's area right after the preset loaded (it lands in the House first): each preset
+recipe now waits for its preset's own area. fixture-preset runs only on a test copy (savefolder.txt). Whole suite: 7442 ok, 0 failed.

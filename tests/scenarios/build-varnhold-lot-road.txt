@@ -10,7 +10,7 @@
 # Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
 H backup-save beforebuild
 wait 15
-H fixture-preset Gunderson_RoadDunsward_Enter_Preset
+retry 60 H fixture-preset Gunderson_RoadDunsward_Enter_Preset
 wait 20
 retry 300 H fixture-check area Gunderson_RoadDunsward
 wait 10
@@ -19,5 +19,5 @@ H fixture-check dlc Varnhold area Gunderson_RoadDunsward companion MaegarVarn ki
 retry 30 H fixture-save varnhold-lot-road
 wait 25
 H fixture-list
-always H backup-load beforebuild
+always retry 120 H backup-load beforebuild
 always wait 45
