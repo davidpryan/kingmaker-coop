@@ -276,6 +276,9 @@ namespace KingmakerCoop
         /// <summary>The story values (key -> the host's value) the last automatic save ask was for: when this copy has
         /// them all afterwards, that reload worked, even if the host's story moved on meanwhile (soak 2026-12-08).</summary>
         Dictionary<string, string> _askedStory;
+        // Rearm (fourth review pass): every story key automatic reloads stopped for since the last clean check. After a
+        // re-arm, a difference made only of these keys stops again at once instead of costing three more reloads.
+        HashSet<string> _stuckStory;
         double _resyncAnswerDue;
         const double ResyncAnswerSeconds = 90;
 
@@ -674,7 +677,7 @@ namespace KingmakerCoop
             DropIncomingSave(); _loadWaitTarget = null;
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
-            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; Rearms = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
+            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; Rearms = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
@@ -2714,7 +2717,7 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Ready:
-                    if (_awaitingReady.Remove(player.Id)) _game.Log(player.Name + " is back in the game after loading" + ReadyTiming(player.Id));
+                    if (_awaitingReady.Remove(player.Id)) { _game.Log(player.Name + " is back in the game after loading" + ReadyTiming(player.Id)); LoadedArrivals++; }
                     break;
 
                 case MsgType.Bot:
@@ -4200,7 +4203,7 @@ namespace KingmakerCoop
 #endif
                 && _askedStory.All(kv => { string now; return mine.TryGetValue(kv.Key, out now) && now == kv.Value; }))
             { _fruitlessReloads = 0; _askedStory = null; }
-            if (!storyDiffers) { _fruitlessReloads = 0; _askedStory = null; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
+            if (!storyDiffers) { _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
             // Thread "catch up after time skips" (switch "rearm", src/Rearm.cs): a story key that differs now and was not
             // among the stopped asks is a new difference (a time skip, a kingdom day): fresh tries, in place first.
             if (storyDiffers && _fruitlessReloads > MaxFruitlessReloads && _askedStory != null && FeatureSwitches.On(FeatureSwitches.Rearm)
@@ -4209,10 +4212,13 @@ namespace KingmakerCoop
 #endif
                 )
             {
-                List<string> fresh = Rearm.NewKeys(_askedStory.Keys, storyKeys);
+                var stuck = new HashSet<string>(_askedStory.Keys, StringComparer.Ordinal);
+                if (_stuckStory != null) stuck.UnionWith(_stuckStory);
+                List<string> fresh = Rearm.NewKeys(stuck, storyKeys);
                 if (fresh.Count > 0)
                 {
-                    string line = Rearm.Line(fresh, _askedStory.Keys);
+                    string line = Rearm.Line(fresh, stuck);
+                    _stuckStory = stuck;
                     _game.Log(line);
                     SaveNotice = "A new difference from the host's game: trying to catch up again.";
                     Guards.Record("save.ask", "story", "automatic reloads started again for a new difference (" + string.Join(", ", fresh.ToArray()) + ")");
@@ -4223,6 +4229,19 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (Mut.On("digest_story_no_streak") && storyDiffers) _storyDiffStreak = 2;   // twin: one story difference asks for a save at once
 #endif
+            // Fourth review pass: after a re-arm, once only the keys reloads already could not cure still differ, stop
+            // again at once. Before, every new host story change after the first stop cost three more reloads (and with
+            // "readyonce" three fresh host saves) because the count started from zero.
+            if (storyDiffers && _stuckStory != null && _fruitlessReloads <= MaxFruitlessReloads && storyKeys.All(_stuckStory.Contains)
+#if COOP_MUT
+                && !Mut.On("rearm_restarts_count")   // twin: a re-armed copy gets three fresh tries for the old difference too
+#endif
+                )
+            {
+                _fruitlessReloads = MaxFruitlessReloads + 1;
+                _askedStory = storyKeys.Where(host.ContainsKey).ToDictionary(k => k, k => host[k]);
+                _game.Log("Co-op: the new story difference is caught up; only " + string.Join(", ", storyKeys.ToArray()) + " still differ" + (storyKeys.Count == 1 ? "s" : "") + ", which reloads did not cure before; automatic reloads stop again");
+            }
             bool kingdomHeld = KingdomHold(storyDiffers, storyKeys);   // #268
             if (storyDiffers && !kingdomHeld && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && !ReceivingSave && _now >= _resyncAnswerDue && SaveStoreProblem == null
                 && !TryRepair(storyKeys) && Guards.Allow("save.ask"))
@@ -4527,6 +4546,15 @@ namespace KingmakerCoop
         /// <summary>Host: players let in this session, counted up and never down. Senders that send everything again to
         /// a newcomer compare it, not PlayerCount: with 3+ players one can leave and another join between two ticks.</summary>
         public int Arrivals { get; private set; }
+        /// <summary>Host: players back in the game after loading a save this host sent, counted up and never down.</summary>
+        public int LoadedArrivals { get; private set; }
+        /// <summary>
+        /// Host: the count a full resend "on arrival" compares (lesson 8 backstops). Fourth review pass: Arrivals goes up
+        /// at the Hello, before the newcomer has loaded the host's save, so a resend made then reached a copy still in the
+        /// loading screen, which drops it (toggles, weapon sets), and the player waited for the periodic resend. This
+        /// moves again when that player is in the game after the load, and after every later load of a joined copy.
+        /// </summary>
+        public int ResendPoint { get { return Arrivals + LoadedArrivals; } }
         /// <summary>#156: entries in all of this session's own tables (the soak's mod.table_entries).</summary>
         public int TableEntries() { return ModTables.Entries(this); }
 

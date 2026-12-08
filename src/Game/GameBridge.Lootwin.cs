@@ -452,6 +452,7 @@ namespace KingmakerCoop
             for (int i = 0; i < parts.Count; i++)
             {
                 parts[i]["part"] = LootwinNum(i + 1); parts[i]["parts"] = LootwinNum(parts.Count);
+                if (ask.ContainsKey("ask")) parts[i]["ask"] = Value(ask, "ask");   // Lootsweep: the client takes only the answer to its newest ask
                 SendBulkTo(fromPlayer, "lootwin.bags", parts[i]);
             }
             LootwinSay("sent-all-" + fromPlayer, "sent " + Session.PlayerName(fromPlayer) + " the loot bags of this area (" + parts.Count + " message(s))");
@@ -604,8 +605,8 @@ namespace KingmakerCoop
                 _lootwinAsks++;
             }
             _lootwinAskTimer = 0;
-            _lootsweep.Begin(area);
-            Session.SendGame("lootwin.ask", new Dictionary<string, string> { { "area", area } });
+            int askNo = _lootsweep.Begin(area);
+            Session.SendGame("lootwin.ask", new Dictionary<string, string> { { "area", area }, { "ask", LootwinNum(askNo) } });
         }
 
         void LootwinTick(float dt)
@@ -641,7 +642,7 @@ namespace KingmakerCoop
                         int n = LootwinInt(Value(v, "n"), 0);
                         var listed = new List<string>();
                         for (int k = 0; k < n && k < 5000; k++) { listed.Add(Value(v, LootwinNum(k) + ".id")); LootwinOnBag(v, LootwinNum(k) + ".", Value(v, "area"), true); }
-                        if (_lootsweep.Part(Value(v, "area"), LootwinInt(Value(v, "part"), 0), LootwinInt(Value(v, "parts"), 0), listed))
+                        if (_lootsweep.Part(Value(v, "area"), LootwinInt(Value(v, "part"), 0), LootwinInt(Value(v, "parts"), 0), listed, Value(v, "ask")))
                             foreach (string ghost in _lootsweep.Extra(LootwinIdsHere()))
                             {
                                 LootwinGhostsRemoved++;
