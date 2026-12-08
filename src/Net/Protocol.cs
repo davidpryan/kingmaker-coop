@@ -254,6 +254,10 @@ namespace KingmakerCoop.Net
         }
         public const int DefaultPort = 7777;
         public const int MaxMessageBytes = 1 << 20;
+        /// <summary>The most values Decode reads in a Game or Digest message (audit R11: the sender checks it too).</summary>
+        public const int MaxGameValues = 5000;
+        /// <summary>The most values Decode reads in a Flags message.</summary>
+        public const int MaxFlagValues = 20000;
         public const int SaveChunkBytes = 256 * 1024;
         public const long MaxSaveBytes = 512L * 1024 * 1024;
 
@@ -541,26 +545,26 @@ namespace KingmakerCoop.Net
                     case MsgType.Game:
                     {
                         m.Text = r.ReadString();
-                        int n = ReadCount(r, 5000);
+                        int n = ReadCount(r, MaxGameValues);
                         for (int i = 0; i < n; i++) { string key = r.ReadString(); m.Values[key] = r.ReadString(); }
                         break;
                     }
                     case MsgType.Flags:
                     {
-                        int n = ReadCount(r, 20000);
+                        int n = ReadCount(r, MaxFlagValues);
                         for (int i = 0; i < n; i++) { string key = r.ReadString(); m.Values[key] = r.ReadString(); }
                         break;
                     }
                     case MsgType.Digest:
                     {
                         m.Urgent = r.ReadBoolean();
-                        int n = ReadCount(r, 5000);
+                        int n = ReadCount(r, MaxGameValues);
                         for (int i = 0; i < n; i++) { string key = r.ReadString(); m.Values[key] = r.ReadString(); }
                         if (r.BaseStream.Position < r.BaseStream.Length)
                         {
                             m.HasClock = true;
                             m.HostTime = r.ReadDouble(); m.HostGameHours = r.ReadDouble();
-                            int ages = ReadCount(r, 5000);
+                            int ages = ReadCount(r, MaxGameValues);
                             for (int i = 0; i < ages; i++) { string key = r.ReadString(); m.Ages[key] = r.ReadUInt16() / 10f; }
                         }
                         break;
@@ -792,6 +796,46 @@ namespace KingmakerCoop.Net
             if (kept == null || kept.Length != len) return false;
             for (int i = 0; i < len; i++) if (kept[i] != data[o + i]) return false;
             return true;
+        }
+
+        /// <summary>
+        /// Audit R11: true when an encoded Game, Flags or Digest message holds more values than Decode accepts (the
+        /// receiver would drop the connection). Reads only the head of the message; any other type, or a message
+        /// too short to hold that many values, is false at once. count and limit say what was found.
+        /// </summary>
+        public static bool TooManyValues(byte[] data, out int count, out int limit)
+        {
+            count = 0; limit = 0;
+            if (data == null || data.Length < 1) return false;
+            var type = (MsgType)data[0];
+            limit = type == MsgType.Flags ? MaxFlagValues : MaxGameValues;
+            if (type != MsgType.Game && type != MsgType.Flags && type != MsgType.Digest) return false;
+            if (data.Length < 2L * limit) return false;   // each value takes at least two bytes (two empty strings)
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (var r = new BinaryReader(ms, Encoding.UTF8))
+                {
+                    r.ReadByte();
+                    if (type == MsgType.Game) r.ReadString();
+                    else if (type == MsgType.Digest) r.ReadBoolean();
+                    count = r.ReadInt32();
+                }
+            }
+            catch (Exception) { return false; }
+            return count > limit;
+        }
+
+        /// <summary>The topic (Text) of an encoded Game message without decoding its values; "" when it cannot be read.</summary>
+        public static string GameTopic(byte[] data)
+        {
+            if (data == null || data.Length < 2 || data[0] != (byte)MsgType.Game) return "";
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (var r = new BinaryReader(ms, Encoding.UTF8)) { r.ReadByte(); return r.ReadString(); }
+            }
+            catch (Exception) { return ""; }
         }
 
         static int ReadCount(BinaryReader r, int max)

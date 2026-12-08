@@ -112,7 +112,19 @@ namespace KingmakerCoop
             }
         }
 
-        public string AreaId { get { return Game.Instance.CurrentlyLoadedArea.name; } }
+        // Audit P7: the area's name is a native call that makes a new string each time, and AreaId is read many times a
+        // frame (more with more players). Kept per area object; typed object so no game type sits in a field.
+        object _areaObj; string _areaName;
+        public string AreaId
+        {
+            get
+            {
+                var a = Game.Instance.CurrentlyLoadedArea;
+                if (a == null) return a.name;   // throws as before: callers expect that outside an area
+                if (!ReferenceEquals(a, _areaObj)) { _areaName = a.name; _areaObj = a; }
+                return _areaName;
+            }
+        }
 
         public string SaveFolder
         {
@@ -230,6 +242,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Called every frame: writes the environment once, area changes, and a summary line every five seconds when anything happened.</summary>
+        readonly FailLog _gapFails = new FailLog(10);   // audit R3: the gap watchers can fail every frame
         public void Tick(float dt, Session session)
         {
             _fc = Framecost.Begin();   // thread "framecost": each part's time is one lap (src/Game/GameBridge.Framecost.cs)
@@ -340,7 +353,7 @@ namespace KingmakerCoop
             }
             Framecost.Lap(FcOther, ref _fc);
 #if !COOP_STUBS
-            try { GapsTick(); } catch (Exception ex) { Log("Gap watchers failed: " + ex.Message); } Framecost.Lap(FcGaps, ref _fc);
+            try { GapsTick(); } catch (Exception ex) { string l = _gapFails.Line("Gap watchers failed", ex, Time.realtimeSinceStartup); if (l != null) Log(l); } Framecost.Lap(FcGaps, ref _fc);
             try { SrWaitTick(); } catch (Exception ex) { Once("srwait-tick", "Co-op: spell effects waiting for the host failed: " + ex.Message); }   // switch "srwait"
             try { PlayersTick(session); } catch (Exception ex) { PlayersSay("tick-failed", "player-action watchers failed: " + ex.Message); } Framecost.Lap(FcPlayers, ref _fc);
             try { LocalTick(dt); } catch (Exception ex) { LocalNote("local-tick", "Co-op: map-object and item watchers failed: " + ex.Message, 10f); } Framecost.Lap(FcLocal, ref _fc);
