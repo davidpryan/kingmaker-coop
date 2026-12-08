@@ -2048,11 +2048,29 @@ namespace KingmakerCoop
             }
             bool paused = _game.Paused;
             if (paused == _lastPaused) return;
+            SendOwnPause(paused);
+        }
+
+        /// <summary>This copy's own pause change: sent to everyone (host) or to the host (client, which then waits for its echo).</summary>
+        void SendOwnPause(bool paused)
+        {
             _lastPaused = paused;
             _autoPauseSent = false;   // #217 step 2: the next auto-pause of this copy is told again
             var data = Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = LocalId });
             if (Mode == SessionMode.Host) ToPlayers(data);
             else { NetSend(_hostConn, data); _pauseEchoes++; _pauseSentAt = _now; }
+        }
+
+        // Client: the player pressed pause (or unpause) after this copy's last SyncPause, and a Pause message is taken
+        // in the next frame before SyncPause has read that press. Applying the message first would overwrite the press,
+        // which is then never sent: the player's last pause is lost on every copy (seen as the echo of the player's own
+        // unpause, or another player's pause change, arriving in the frame the player pauses). The press came first on
+        // this copy, so it is sent first; the message then counts as one that crossed it (see _pauseEchoes), and the
+        // host's order of events decides as for any crossing. Not on the frame of arrival from loading (SyncPause takes
+        // the host's pause then), nor for an unpause of the mod's pause with the host's window (#251, never sent).
+        bool OwnPauseUnsent()
+        {
+            return Mode == SessionMode.Client && _welcomed && _game.InGame && _wasInGame && !_menuPauseOwned && _game.Paused != _lastPaused;
         }
 
         // Client: pause changes sent to the host whose echo has not come back yet. Over a slow network the host's own
@@ -2558,6 +2576,10 @@ namespace KingmakerCoop
 
                 case MsgType.Pause:
                     if (!_welcomed) break;
+#if COOP_MUT
+                    if (!Mut.On("pause_unsent_overwritten"))   // twin: a pause pressed just before a Pause message arrives is overwritten and never sent
+#endif
+                    if (OwnPauseUnsent()) SendOwnPause(_game.Paused);   // the player's press since the last frame goes first (see OwnPauseUnsent)
 #if COOP_MUT
                     if (Mut.On("pause_echo_ignored")) _pauseEchoes = 0;   // twin: a crossing pause from the host is applied (#35 order of events)
 #endif
