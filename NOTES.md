@@ -406,6 +406,21 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   host's save for that copy. Guessed: "deep" changes at about the moments an event starts or ends, so few extra loads
   come of it (an artisan's production end day is left out because a help project moves it daily). To check in the game: `kingdom-long`, `kingdom-table` (save loads per block).
 
+## Learned from the game's code on 2026-12-08: where a spell reaches its target, and spell resistance (IL read with ikdasm; compiled against, not run)
+
+- Every ability effect on a target ends in private static `AbilityExecutionProcess.DoApplyEffect(AbilityExecutionContext
+  context, TargetWrapper target, AbilityApplyEffect applyEffect)` (from `ApplyEffect`, `ApplyEffectImmediate`,
+  `ScheduleEffect` and the approaching effects in `ProcessRoutine`). It makes `RuleSpellResistanceCheck` only for a target
+  unit that is not the caster and an ability without `StickyTouch`, and returns before `applyEffect.Apply` when resisted.
+- `RuleSpellResistanceCheck.OnTrigger` draws a d20 whenever the target is neither immune nor `IgnoreSpellResistance`,
+  also when it has no spell resistance (the draw then decides nothing). `IsSpellResisted`: false with the initiator's
+  `PrimalMagicEssence` or `IgnoreSpellResistance`; true when `TargetIsImmune`; else, when `HasResistanceRoll` (spell
+  resistance above 0 and the ability allows it), `SpellResistance > SpellPenetration + Roll`. Immunity and the value both
+  come from `UnitPartSpellResistance`; a unit without that part is never resisted.
+- Guessed, not seen: a joined player's own spell reaches this check one round trip before the host's (as its swings do,
+  2026-12-08 Windows run), so "srhost" alone left those checks to the joined copy. "srwait" holds the call until the
+  host's result is there.
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
