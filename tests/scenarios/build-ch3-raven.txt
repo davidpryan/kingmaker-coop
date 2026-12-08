@@ -1,0 +1,21 @@
+# Scenario: build-ch3-raven - BUILDS the fixture "ch3-raven"; tests nothing. Chapter 3 with the raven not yet told a name,
+#   for raven-refuse-name.txt ("# fixture: ch3-raven chapter 3"); check-ch3-raven.txt checks it on every copy.
+# synthetic: the recipe written in raven-refuse-name's header, made a file (2026-12-08): from the early save, chapter 3 at
+#   the game day of the early save and the flag RavenKnowsName cleared (BlueprintUnlockableFlag RavenKnowsName, blueprint
+#   list). No kingdom: the raven's conversations do not need one [guess]. STATE ONLY (docs/fixtures/BUILDING.md): no area
+#   script, cutscene or dialog ran; compare with a real save before calling a difference a co-op bug.
+# Needs: the early test save loaded by every copy; a TEST copy only; run it alone; the fixture is never committed.
+#   Never run in the game.
+# Passing: every step PASS; the fixture-check line says "ok:"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+H fixture-set chapter 3
+H fixture-set unflag RavenKnowsName
+wait 10
+H fixture-state
+H fixture-check chapter 3 flag RavenKnowsName unset dlc none
+retry 30 H fixture-save ch3-raven
+wait 25
+H fixture-list
+always retry 120 H backup-load beforebuild
+always wait 45
