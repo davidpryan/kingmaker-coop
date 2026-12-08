@@ -1,0 +1,35 @@
+# Scenario: build-ch6-cursed-king - BUILDS the fixture "ch6-cursed-king"; tests nothing. Chapter 6 (The Cursed King) begun: the curse is on and the party must leave the capital.
+#   Writes the save "Coop fixture ch6-cursed-king" in the HOST test copy's save folder; scenarios ask for it with "# fixture: ch6-cursed-king chapter 6"
+#   (tests/scenarios/check-ch6-cursed-king.txt checks it on every copy).
+# synthetic: from the early save: kingdom founded by the shortcut, chapter 6, game day 1260, then the lines below.
+# Source: chapter code 61 from ktc61-BloomInvasion-LinziAndAll; 01_LeaveCapital is the first objective of CursedKing (given by a cue); NyrissaAlreadyAppeared and StoneCapital are flags of CapitalSquare_Default_Preset. Day 1260: after AAC6 (1247) [guess].
+#   STATE ONLY (docs/fixtures/BUILDING.md): no area script, cutscene or dialog ran for the edits. Compare with a real save before
+#   calling a difference a co-op bug. Used by: R11 (no level-up while cursed, 6-hour portals), curse timer 20/15 days (NyrissaAttackCounter), chapter 6 rows (risks-late ch6.md).
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
+#   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+H fixture-set chapter 6
+H fixture-set day 1260
+wait 10
+H fixture-set kingdom-sync-day
+H fixture-set flag NyrissaAlreadyAppeared 1
+H fixture-set flag StoneCapital 1
+H fixture-set objective 01_LeaveCapital give
+H goto-area CapitalSquare_EntranceFromGlobalMap
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H fixture-state
+H fixture-check chapter 6 area CapitalSquare kingdom yes quest CursedKing started objective 01_LeaveCapital started dlc none
+retry 30 H fixture-save ch6-cursed-king
+wait 25
+H fixture-list
+always H backup-load beforebuild
+always wait 45

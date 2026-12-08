@@ -1,0 +1,36 @@
+# Scenario: build-ch7-first-world - BUILDS the fixture "ch7-first-world"; tests nothing. Chapter 7 (Against All Odds): the portal crossed, the party on the First World capital square.
+#   Writes the save "Coop fixture ch7-first-world" in the HOST test copy's save folder; scenarios ask for it with "# fixture: ch7-first-world chapter 7"
+#   (tests/scenarios/check-ch7-first-world.txt checks it on every copy).
+# synthetic: from the early save: kingdom founded by the shortcut, chapter 7, game day 1500, then the lines below.
+# Source: CapitalSquareFW's area script runs SwitchChapter 71 and starts c7_before; AcceptedTruEndingAtTheEdge 0 is a flag of CapitalSquareFW_Enter_Preset. Day 1500 is the wiki's "Your Companions Await in the Castle" [web]. The area script does not run for a goto (state only), so the c7_before dialog has not opened.
+#   STATE ONLY (docs/fixtures/BUILDING.md): no area script, cutscene or dialog ran for the edits. Compare with a real save before
+#   calling a difference a co-op bug. Used by: R14 and the Against All Odds point of no return, day 1500+ deadlines (odds ladder 1540-1600).
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
+#   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+H fixture-set chapter 7
+H fixture-set day 1500
+wait 10
+H fixture-set kingdom-sync-day
+H fixture-set objective 01_GoToPortal give
+H fixture-set objective 01_GoToPortal complete
+H fixture-set objective 03_GoToFW give
+H fixture-set flag AcceptedTruEndingAtTheEdge 0
+H goto-area CapitalSquareFW_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H fixture-state
+H fixture-check chapter 7 area CapitalSquareFW kingdom yes quest AgainstAllOdds started objective 03_GoToFW started dlc none
+retry 30 H fixture-save ch7-first-world
+wait 25
+H fixture-list
+always H backup-load beforebuild
+always wait 45

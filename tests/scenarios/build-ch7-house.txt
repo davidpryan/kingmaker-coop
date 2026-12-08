@@ -1,0 +1,25 @@
+# Scenario: build-ch7-house - BUILDS the fixture "ch7-house"; tests nothing. The Sound of a Thousand Screams: the House at the Edge of Time, from the game's own snapshot of a full playthrough.
+#   Writes the save "Coop fixture ch7-house" in the HOST test copy's save folder; scenarios ask for it with "# fixture: ch7-house chapter 7"
+#   (tests/scenarios/check-ch7-house.txt checks it on every copy).
+# synthetic: a NEW GAME from the game's own start preset HouseAtTheEdgeOfTime_Enter_BackupPreset (fixture-preset), then the lines below.
+# Source: HouseAtTheEdgeOfTime_Enter_BackupPreset is a developers' preset that holds a whole playthrough (kingdom day 1517, 1,392,574 party XP, Valerie, Ekundayo, Regongar, Octavia in the party, hundreds of flags, objectives, cues and answers, 12 regions, 40 kingdom events); Game.LoadNewGame applies it with SetupState [IL]. It sets neither the chapter nor the clock: chapter 71 is set here; the game clock stays where a new game starts.
+#   STATE ONLY (docs/fixtures/BUILDING.md): no area script, cutscene or dialog ran for the edits. Compare with a real save before
+#   calling a difference a co-op bug. Used by: R14 (companion tests in the House), chapter 7 rows (risks-late ch7-epilogue.md); the truest late state the game ships.
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
+#   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+H fixture-preset HouseAtTheEdgeOfTime_Enter_BackupPreset
+wait 20
+retry 300 H fixture-check area HouseAtTheEdgeOfTime
+wait 10
+H fixture-set chapter 7
+H fixture-set objective 01_DefeatNyrissa give
+H fixture-state
+H fixture-check chapter 7 area HouseAtTheEdgeOfTime kingdom yes kingdom-day 1500+ quest SoundOfAThousandScreams started party 4+
+retry 30 H fixture-save ch7-house
+wait 25
+H fixture-list
+always H backup-load beforebuild
+always wait 45

@@ -1,0 +1,36 @@
+# Scenario: build-ch4-armag-tomb - BUILDS the fixture "ch4-armag-tomb"; tests nothing. The Twice-Born Warlord: the party at the entrance of Armag's tomb.
+#   Writes the save "Coop fixture ch4-armag-tomb" in the HOST test copy's save folder; scenarios ask for it with "# fixture: ch4-armag-tomb chapter 4"
+#   (tests/scenarios/check-ch4-armag-tomb.txt checks it on every copy).
+# synthetic: from the early save: kingdom founded by the shortcut, chapter 4, game day 860, then the lines below.
+# Source: Obj01_FindTomb started is what ArmagsTomb_Default_Preset sets; Obj00_VisitCapital is given by Dialogue_JamandiSurtovaThanks. Day 860: before the Twice-Born Warlord ladder (880) [guess].
+#   STATE ONLY (docs/fixtures/BUILDING.md): no area script, cutscene or dialog ran for the edits. Compare with a real save before
+#   calling a difference a co-op bug. Used by: Armag's tomb fights and the Test of Strength (book event without a GUID in the fifth pass), warlord deadline rows.
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
+#   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+H fixture-set chapter 4
+H fixture-set day 860
+wait 10
+H fixture-set kingdom-sync-day
+H fixture-set objective ReachTheBattlefield complete
+H fixture-set objective Obj00_VisitCapital give
+H fixture-set objective Obj00_VisitCapital complete
+H fixture-set objective Obj01_FindTomb give
+H goto-area ArmagsTomb_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H fixture-state
+H fixture-check chapter 4 area ArmagsTomb kingdom yes quest TwiceBornWarlord started objective Obj01_FindTomb started dlc none
+retry 30 H fixture-save ch4-armag-tomb
+wait 25
+H fixture-list
+always H backup-load beforebuild
+always wait 45

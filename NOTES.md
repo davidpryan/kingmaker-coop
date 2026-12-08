@@ -434,6 +434,21 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Compiled against the real 2.1.7b dlls in the cloud on 2026-12-07 (`tools/build-mcs.sh`, coretypes ok, 210 of 210
   hooks match). Which objects in the story are Direct is still unknown (scenario `p2-lever` lists and uses one).
 
+## Learned from the game's code and data on 2026-12-08: chapter codes and start presets (IL and blueprint dump; compiled against, not run)
+
+- `Player.Chapter` is chapter x 10 + part. The game's only writers are nine `SwitchChapter` actions: 12 (`Cue_0038`, to Restov),
+  21 `VSKE_TrollTrouble`, 22 `Dialogue_BrevoyEnvoy_Safari`, 31 `Dialogue_EnvoyVarnholdIntro`, 41 `ktc41_Dialogue_EnvoyStart`,
+  51 `Dialogue_Linzi_Rushlight` (War of the River Kings: Pitax and Irovetti are chapter 5), 61 `ktc61-BloomInvasion-LinziAndAll`
+  (the Cursed King), and the area scripts of `OlegsTradingPost` (11) and `CapitalSquareFW` (71). [data]
+- `Game.LoadNewGame(BlueprintAreaPreset, SaveInfo)` starts a game from any of 535 presets: with no `Game.NewGameUnit` it adds
+  the preset's `PlayerCharacter` or `BlueprintRoot.DefaultPlayerCharacter`, then the companions, then `preset.SetupState()`
+  (flags, objectives started/finished/failed, cues and answers seen, party XP, kingdom founded with `StartDay -= day`,
+  `CurrentDay = day`, stats, regions, history, active events, leaders, map position). It sets neither the chapter nor the
+  clock. `BlueprintAreaPreset.CharGen` is read only by `MainMenu.StartChargen`, so LoadNewGame itself never opens character
+  creation. `Player.StartPreset` (public field, saved) keeps the preset, and its `DlcCampaign` is the campaign (None,
+  Varnhold, Endless). [IL] Used by the bot action `fixture-preset` (docs/fixtures/BUILDING.md); never run in the game yet.
+- Objective names are not unique across quests (`Objective_0001` and others): look objectives up by quest and name. [data]
+
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
   often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was

@@ -1,0 +1,37 @@
+# Scenario: build-ch5-pitax - BUILDS the fixture "ch5-pitax"; tests nothing. War of the River Kings: Irovetti opposed, the party in Pitax town before the palace.
+#   Writes the save "Coop fixture ch5-pitax" in the HOST test copy's save folder; scenarios ask for it with "# fixture: ch5-pitax chapter 5"
+#   (tests/scenarios/check-ch5-pitax.txt checks it on every copy).
+# synthetic: from the early save: kingdom founded by the shortcut, chapter 5, game day 1120, then the lines below.
+# Source: Objective_VisitPitax is given by cues of the war dialogs and completed by the PitaxTown area script (which then gives Objective_Showdown); IrovettiPalaceUnlock is a flag of Pitax_Enter_Preset. Day 1120 [guess].
+#   STATE ONLY (docs/fixtures/BUILDING.md): no area script, cutscene or dialog ran for the edits. Compare with a real save before
+#   calling a difference a co-op bug. Used by: Pitax town and the walk to Irovetti's palace, chapter 5 rows (risks-late ch5.md).
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
+#   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+H fixture-set chapter 5
+H fixture-set day 1120
+wait 10
+H fixture-set kingdom-sync-day
+H fixture-set flag PitaxRegionBlock_Unlock 1
+H fixture-set objective Objective_OpposeIrovetti give
+H fixture-set objective Objective_OpposeIrovetti complete
+H fixture-set objective Objective_VisitPitax give
+H fixture-set flag IrovettiPalaceUnlock 1
+H goto-area PitaxTown_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H fixture-state
+H fixture-check chapter 5 area PitaxTown kingdom yes quest WarStart_Quest started objective Objective_VisitPitax started flag IrovettiPalaceUnlock 1 dlc none
+retry 30 H fixture-save ch5-pitax
+wait 25
+H fixture-list
+always H backup-load beforebuild
+always wait 45
