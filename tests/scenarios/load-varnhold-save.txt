@@ -12,9 +12,23 @@
 #   host's and joined copy's flags and quests are the same (expect-same), expect-instep holds within 120 s, the joined copy's
 #   log has "the host's save loaded in", player 2's order is run by the host, the mod's own backup of the new state is made
 #   and "backup-restore" takes both copies back to it.
+# Fixed 2026-12-08 (thread "missing test saves"): the scenario builds the Varnhold's Lot save itself (the recipe of build-varnhold-lot: a new game from the game's own start preset
+#   VarnholdDLC2_Enter_Preset, then "own-save" writes it as a plain manual save, which is what the player's own save looks like), goes back to the early backup, and then loads that save.
+#   Needs the DLC on every copy; the preset's start is STATE ONLY (docs/fixtures/BUILDING.md), a real Varnhold's Lot save may differ.
 H save-kinds
 H backup-save loadexisting
 wait 15
+retry 60 H fixture-preset VarnholdDLC2_Enter_Preset
+wait 20
+retry 300 H fixture-check area VarnholdDLC2
+wait 10
+retry 60 H own-save varnholdplain
+wait 15
+retry 120 H backup-load loadexisting
+wait 45
+retry 120 C expect-with-host
+expect-instep 120
+H save-kinds
 H quest-print
 C quest-print
 H choice-print flags

@@ -914,6 +914,7 @@ static class WiringTest
         new[] { "GameBridge.Leave.cs", "static string WriteLogBundle(", "LogScrub.Clean)" },   // #393: LogBundle cleans every text copy and about.txt with it (LogBundleTest)
         new[] { "GameBridge.Leave.cs", "void SaveLogsStart(", "LogScrub.AboutNote()" },
         new[] { "Main.cs", "static bool Load(", "LogScrub.SetHome(" },
+        new[] { "Main.cs", "static bool Load(", "LogScrub.SetMachine(" },   // weak-spot sweep item 11
         new[] { "Main.cs", "static void TrySteam(", "LogScrub.Learn(_name" },
     };
 
