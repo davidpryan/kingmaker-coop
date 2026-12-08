@@ -1106,6 +1106,16 @@ static class FuzzTest
                     bad = Campaign(1000 * n, 20, n, null, true);
                     Check(bad == 0, "20 fixed seeds with " + n + " joined players: every oracle holds (" + bad + " failing)");
                 }
+                // soak 2026-12-08 (seats on, a cap of 3-4 joiners): a link cut in the instant the player leaves leaves their old
+                // connection counted; their Rejoin, or another player's reconnect, was refused as "full" for good
+                {
+                    var own = new List<FuzzStep> { new FuzzStep { At = 40, Kind = "cut", Who = 1 }, new FuzzStep { At = 40, Kind = "leave", Who = 1 } };
+                    FuzzWorld w; List<string> v = RunOne(31000087, 4, own, null, out w);
+                    Check(v.Count == 0, "4 players: a player cut as they leave gets back in, not refused as full (" + (v.Count > 0 ? v[0] : "ok") + ")");
+                    var other = new List<FuzzStep> { new FuzzStep { At = 40, Kind = "cut", Who = 3 }, new FuzzStep { At = 40, Kind = "leave", Who = 3 }, new FuzzStep { At = 43, Kind = "hostcut", Who = 1 } };
+                    v = RunOne(31000993, 3, other, null, out w);
+                    Check(v.Count == 0, "3 players: while one counts twice, another player's reconnect is not refused as full (" + (v.Count > 0 ? v[0] : "ok") + ")");
+                }
                 PrintCoverage();
                 // the fuzzer can fail: a planted bug (a relayed order runs twice) is caught and shrunk
                 int caught = 0; int shrunkTo = -1;
