@@ -15,6 +15,9 @@
 #   area fits (revealed locations first, then by name), each try answering "fail: on the way" until the party is
 #   there. If the party arrives in a fight, that try fails and the retry runs out: clear it by hand or pick another save.
 #   Lasting change: the host's save has the new area (and its world-map place); restore the test copies' save to undo.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H camp-area
 retry 120 C expect-with-host
 expect-instep 120
@@ -36,3 +39,5 @@ wait 5
 C camp-note expect Camp is over
 expect-instep 120
 always H assign {member} {member.owner}
+always H backup-load mapreturn
+always wait 45

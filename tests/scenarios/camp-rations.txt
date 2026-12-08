@@ -9,6 +9,9 @@
 # Never run in the game (written 2026-12-07). It does not take rations away (no bot action for that yet): it compares the count
 #   before the camp, after the camp and after the second give (4); the count after the camp must be at most the count before.
 # Passing: every step PASS; "expect-same rations" PASSES at all three points; the host's rations fall in the camp and rise by 4 after the give.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H camp-area
 retry 120 C expect-with-host
 expect-instep 120
@@ -33,3 +36,5 @@ H rest-state
 C rest-state
 expect-same rations
 expect-same load
+always H backup-load mapreturn
+always wait 45

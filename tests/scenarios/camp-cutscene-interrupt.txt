@@ -17,6 +17,9 @@
 #   see no cutscene; the checks right after the play line are the ones that count.
 # Passing: every step PASS; the camp note says the host is camping while the cutscene plays; after "cutscene-stop" and the camp's end
 #   both copies agree on jobs and slots, the cutscene lock is off on both; both in step.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H camp-area
 retry 120 C expect-with-host
 expect-instep 120
@@ -50,4 +53,6 @@ always C cutscene-stop all
 always H camp-end
 always H assign {mine} {mine.owner}
 always H fixture-load ch1-olegs
+always wait 45
+always H backup-load mapreturn
 always wait 45
