@@ -2945,6 +2945,9 @@ namespace KingmakerCoop
             { string botsummon = BotsummonAction(w, session); if (botsummon != null) return botsummon; }   // part "botsummon" (#445): a real summon, ordered by its summoner's player
             { string botchange = BotchangeAction(w, session); if (botchange != null) return botchange; }   // part "botchange": faction, control hold, negative levels, pets, polymorph prints
             { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
+#if !COOP_STUBS
+            { string bpdump = BpdumpAction(w); if (bpdump != null) return bpdump; }   // part "bpdump": blueprint contents to text (docs/bpdump.md)
+#endif
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
