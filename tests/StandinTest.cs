@@ -163,8 +163,12 @@ static class StandinTest
             r.Step(1.5);
 
             // Ann drops: the host takes Amiri ("left"), then Bo, who is present; Ann comes back and has her again.
+            // a drop that lasts (main's switch rejoinhold, #668, would bring Ann back at once from a short one)
+            double holdWas = ann.S.RejoinHoldSeconds;
+            ann.S.RejoinHoldSeconds = 0;
             ann.End.Disconnect(0);
             r.Step(1.5);
+            ann.S.RejoinHoldSeconds = holdWas;
             Check(r.Host.OwnerOf("u-amiri") == bo.S.LocalId && r.Host.GrantReasonOf("u-amiri") == Standin.LeftReason, "gone: Bo plays Amiri while Ann is gone (" + r.Host.EntityRow("u-amiri") + ")");
             bool back = r.Until(() => ann.S.Welcomed && r.Host.Players.Count == 4 && r.Host.OwnerOf("u-amiri") == ann.S.LocalId, 90);
             r.Step(2);
