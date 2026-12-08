@@ -4,6 +4,9 @@
 #   each week; after each step the joined copy must be corrected to the same stats, regions (claimed state decides combat
 #   buffs and random encounters, risk L), events, finished events and event history. The scenario compares the copies,
 #   not which random events fired.
+#   The shortcut kingdom has few or no advisors, so its events go unresolved and its stats fall; over 70 days the PC
+#   run of 2026-12-08 ended in the game's kingdom-fallen game over (stats 0, host mode GameOver). Before each long run
+#   of days the host sets every stat to 80 and unrest to Stable (4) ("keep" lines), so the kingdom lives to the end.
 # features: kingdomhold, hostwindows, kingdom
 # Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
 #   `H kingdom-found` and `H kingdom-setup`. IT CHANGES THE STORY STATE FOR GOOD: test copies only; the "always" lines
@@ -17,6 +20,18 @@ wait 30
 expect-instep 90
 H kingdom-setup
 wait 20
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
+wait 15
 expect-instep 90
 C kingdom-loads mark
 H kingdom-enter

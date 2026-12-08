@@ -1,0 +1,57 @@
+# Scenario: dlc2-centaur-check (Varnhold's Lot, risk items A4 and A5 of risks-late/gap-dlc.md) - the centaurs' second
+#   meeting (CentaursvsSettlers_DLC2_end_dialog) has an Intimidate check, DC 25 (Check_0011); failed, the centaurs turn
+#   hostile and a fight starts (SwitchFaction Mobs, StartCombat, flag Centaur2ndAttacked = 1), passed they leave (= 2).
+#   A joined copy rolling its own check could take the other branch: with "dlgdecide" the host's result is used, paired by
+#   conversation, cue and skill. Every joined copy (two or more) must end on the host's cue, flag and sides.
+# fixture: varnhold-lot-road
+# features: dlgdecide, dlgcross, dlgactor
+# synthetic: the fixture is a new game from Gunderson_RoadDunsward_Enter_Preset; the conversation is opened without its
+#   speaker (dialog-open), so the centaurs may not stand there: then no fight can start and only the cues, the check and the
+#   flag are compared (that still shows a per-copy roll).
+# Needs: "Coop fixture varnhold-lot-road" in the HOST test copy's save folder (build-varnhold-lot-road); without it SKIPPED.
+#   The Varnhold's Lot DLC on every copy; two or more copies. Which answer leads to the Intimidate check is not known: the
+#   host takes 0 each time (as ch6-pludok-fate does). IT CHANGES THE STORY STATE: the always line loads the backup. Not
+#   part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS; the same cue on every copy after each answer; "decisions dlgcheck" on each joined copy shows
+#   own 0; Centaur2ndAttacked and the npc-print sides the same on every copy afterwards; every copy in step.
+H backup-save dlc2centaur
+wait 15
+H get-flag Centaur2ndAttacked
+H dialog-open CentaursvsSettlers_DLC2_end_dialog dlc2centaur
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 6
+H decisions dlgcheck
+C* decisions dlgcheck
+H get-flag Centaur2ndAttacked
+C* get-flag Centaur2ndAttacked
+expect-same =
+H npc-print
+C* npc-print
+expect-same side
+expect-instep 60
+always H end-dialog
+always H close-trade
+always H cleanup
+always H backup-load dlc2centaur
+always wait 45

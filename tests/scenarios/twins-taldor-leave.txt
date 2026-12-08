@@ -1,0 +1,74 @@
+# Scenario: twins-taldor-leave (Wildcards DLC, risk items 13 and C3 of risks-late/dlc-varnhold-wildcards.md and gap-dlc.md:
+#   the companion quest forces a two-character party) - at the quest's entrance Kalikke asks the party to leave
+#   (Kalikke_TT_enter_dialog, Answer_0009: flag KaessyQ1_CompanionsLeave, PartyMembersDetachEvaluated on everyone but the
+#   main character and pet, cutscene KaessyQ1_CompanionsLeave). They come back by the area's DeactivateTrigger
+#   (PartyMembersAttach, then Kanerah recruited and Kalikke waiting when the disk was got). Joined players' characters leave
+#   the party on the host's word: their copies must follow, and when the party is attached again each character must be
+#   its player's again, with no player stranded with nothing to play for good.
+# players: 3
+# fixture: wildcards-taldor
+# features: dualowner, repairparty, partynote, entitytable
+# synthetic: the conversation is opened without its speaker (dialog-open) and which answer is Answer_0009 is not known
+#   from the dump order: the host takes the answer given below (0 at first; read the dialog-state lines and put the right
+#   index in). The return is a travel out of the area (goto-area home), which runs the area's DeactivateTrigger.
+# Needs: "Coop fixture wildcards-taldor" in the HOST test copy's save folder (build-wildcards-taldor); without it SKIPPED.
+#   A table of 3 copies; the Wildcards DLC on every copy. IT CHANGES THE PARTY AND STORY FLAGS: the always lines load the
+#   backup. Not part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS. After the answer the party is the same on every copy (expect-same party), and a player whose
+#   characters all left sees the line that says so (partynote); after the travel the flag KaessyQ1_CompanionsLeave is the
+#   same everywhere, the party is attached again on every copy, and C1's and C2's characters are C1's and C2's again.
+#   READ the party-print lines: if the answer did not send anyone away, the second half shows nothing; fix the answer index.
+H backup-save twinstaldor
+wait 15
+H twins-link
+wait 20
+expect-instep 120
+H pick p1 Amiri|1|any not-main
+H pick p2 Linzi|2|any not-main
+H assign {p1} C1
+H assign {p2} C2
+wait 3
+H owner-is {p1} C1
+H owner-is {p2} C2
+H dialog-open Kalikke_TT_enter_dialog twinstaldor
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+H answer 0 if-open
+wait 6
+H end-dialog
+wait 10
+H get-flag KaessyQ1_CompanionsLeave
+C* get-flag KaessyQ1_CompanionsLeave
+expect-same =
+H party-print
+C* party-print
+expect-same party
+expect-instep 90
+H goto-area home
+retry 120 C expect-with-host
+expect-instep 120
+H get-flag KaessyQ1_CompanionsLeave
+C* get-flag KaessyQ1_CompanionsLeave
+expect-same =
+H party-print
+C* party-print
+expect-same party
+H twins-state
+C* twins-state
+expect-same active
+retry 20 H owner-is {p1} C1
+retry 20 H owner-is {p2} C2
+always H end-dialog
+always H close-trade
+always H assign {p1} {p1.owner}
+always H assign {p2} {p2.owner}
+always H cleanup
+always H backup-load twinstaldor
+always wait 45

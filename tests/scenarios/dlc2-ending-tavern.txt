@@ -1,0 +1,52 @@
+# Scenario: dlc2-ending-tavern (Varnhold's Lot carried into the main campaign, risk items 5, 6, 10 and A19 of
+#   risks-late/dlc-varnhold-wildcards.md and gap-dlc.md) - the DLC's ending is the flag DLC2_Ending (1-4, set in
+#   Dialogue_DLC2_LK_Final) and is read in the main game by CapitalThroneRoom_Actions, CapitalTavern_Indoor, the final
+#   dungeon and the interchapter. With DLC2_Ending 2 and FightFinish_flag set, CapitalTavern_Indoor spawns the DLC's
+#   general ("Spawner [GeneralFromDLC2]", cutscene DLC2GeneralSitting, SwitchFaction CutsceneNeutrals); a 2.0 patch fixed
+#   the general turning up hostile. Each copy runs the tavern's own trigger when it loads the area, from its own flags, so
+#   the host's import (dlc-import: the host's alone) must reach every copy before the tavern loads, and every copy must
+#   then show the same general on the same side.
+# fixture: ch3-capital chapter 3
+# features: dlcimporthost, scripttravel, scenesets, npccheck
+# synthetic: the flags are set with set-flag on the host (as the host's import would), not by importing a DLC save; the
+#   tavern is reached with goto-area.
+# Needs: "Coop fixture ch3-capital" in the HOST test copy's save folder (build-ch3-capital); without it SKIPPED. The
+#   Varnhold's Lot DLC on every copy; two or more copies. IT CHANGES STORY FLAGS: the always lines set them back and load
+#   the backup. Not part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS. After the host sets the flags every copy reads DLC2_Ending 2 and FightFinish_flag 1; after the
+#   travel every copy is with the host, the general's fate (alive, dead or out) is the same everywhere ("none" on every
+#   copy is a finding about the synthetic set-up, not a co-op failure), npc-print "side" (units a script made hostile or
+#   neutral) and scenes-print are the same on every copy.
+H backup-save dlc2tavern
+wait 15
+H dlc-import-state
+C* dlc-import-state
+H set-flag DLC2_Ending 2
+H set-flag FightFinish_flag 1
+wait 6
+retry 30 C* get-flag DLC2_Ending
+H get-flag DLC2_Ending
+C* get-flag DLC2_Ending
+expect-same =
+H get-flag FightFinish_flag
+C* get-flag FightFinish_flag
+expect-same = 1
+H goto-area CapitalTavern_Indoor_Enter
+retry 120 C expect-with-host
+expect-instep 120
+wait 10
+H npc-fate General
+C* npc-fate General
+expect-same fate
+H npc-print
+C* npc-print
+expect-same side
+expect-same out
+H scenes-print
+C* scenes-print
+expect-same scenes
+expect-instep 60
+always H set-flag DLC2_Ending 0
+always H set-flag FightFinish_flag 0
+always H backup-load dlc2tavern
+always wait 45

@@ -37,6 +37,9 @@ namespace KingmakerCoop
         public bool OwnsaveAllowSave(SaveInfo saveInfo)
         {
             if (saveInfo == null) return true;
+            // kingdom-weeks run (2026-12-08): the host fell to the menu inside SaveRoutine (Game.Player null after the
+            // threaded save, IL 0x6c9) and no line said which save had started; one line per save says it now
+            try { Log("Co-op: a save starts: " + saveInfo.Type + " '" + saveInfo.Name + "' (mode " + Kingmaker.Game.Instance.CurrentMode + ", area " + (Kingmaker.Game.Instance.CurrentlyLoadedArea == null ? "-" : Kingmaker.Game.Instance.CurrentlyLoadedArea.name) + ")"); } catch (Exception) { }
             if (!AutosaveSkip.SkipsSave(FeatureSwitches.On(FeatureSwitches.SkipAutosave), OwnsaveJoined, _saving, (int)saveInfo.Type)) return true;
             _ownsaveSkipped++;
             if (!_ownsaveSaidSave)

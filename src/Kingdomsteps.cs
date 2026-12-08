@@ -12,6 +12,18 @@ namespace KingmakerCoop
     /// </summary>
     public static class Kingdomsteps
     {
+        /// <summary>The last word that turns a kingdom shortcut's "skip:" into "ok: not done here (...)".</summary>
+        public const string OrOk = "or-ok";
+
+        /// <summary>A kingdom shortcut's answer under "or-ok": a skip passes (the rest of the scenario runs), all else unchanged.</summary>
+        public static string Soften(string answer)
+        {
+            if (answer == null || !answer.StartsWith("skip", StringComparison.Ordinal)) return answer;
+            int colon = answer.IndexOf(':');
+            string why = colon >= 0 ? answer.Substring(colon + 1).Trim() : "";
+            return "ok: not done here (" + (why == "" ? "nothing to act on" : why) + ")";
+        }
+
         /// <summary>The most kingdom days one "kingdom-day" step passes (each is a game day for the whole party).</summary>
         public const int MaxDays = 7;
 
