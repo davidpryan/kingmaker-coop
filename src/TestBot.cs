@@ -119,6 +119,23 @@ namespace KingmakerCoop
         // scenarios and metrics
         /// <summary>Seconds of quiet between two scenarios of one run.</summary>
         public static float ScenarioSettleSeconds = 5f;
+        /// <summary>Audit 2026-12-08 T8: autotest/slow.txt holds one number (1 to 5) that stretches every fixed wait, retry window
+        /// and expect-instep limit of a run, for a slow table (three or four copies on one machine). Read at each run's start.</summary>
+        public const string SlowFile = "slow.txt";
+        public const float SlowMax = 5f;
+        float _slow = 1f;
+        /// <summary>T8: the time factor in slow.txt's text: its first number, kept between 1 and SlowMax; 1 when none.</summary>
+        public static float ParseSlow(string text)
+        {
+            foreach (string w in (text ?? "").Split(new[] { ' ', '\t', '\r', '\n', ':', '=' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                float f;
+                if (float.TryParse(w, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f) && !float.IsNaN(f) && !float.IsInfinity(f))
+                    return Math.Max(1f, Math.Min(SlowMax, f));
+            }
+            return 1f;
+        }
+        float ReadSlow() { try { string f = Path.Combine(_folder, SlowFile); return File.Exists(f) ? ParseSlow(File.ReadAllText(f)) : 1f; } catch (Exception) { return 1f; } }
         /// <summary>Seconds the host waits for the client's counters at a scenario boundary or the end.</summary>
         public static float MetricsAnswerSeconds = 10f;
         /// <summary>The port the bots host on and join (tests use their own).</summary>
@@ -273,6 +290,7 @@ namespace KingmakerCoop
             }
 
             _runId = id;
+            _slow = ReadSlow();   // audit T8
             bool soak = SoakPlan.IsSoakLine(lines[0]);   // thread "soak"
             if (soak && !SoakSetup(id, lines)) { _runId = null; return; }
             if (!soak) SoakClear();
@@ -310,7 +328,7 @@ namespace KingmakerCoop
             bool again = SoakRestartSession();   // thread "soak": a session started before the soak has no simulated network under it
             Enter("boot");
             if (again && _role == Role.Client) _nextAt = _clock + 6;   // give the host's copy time to see the run and leave too
-            Say("run " + id + " started as " + _role + " (" + _script.Count + " script lines)");
+            Say("run " + id + " started as " + _role + " (" + _script.Count + " script lines" + (_slow > 1f ? "; waits and limits x" + _slow.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " from " + SlowFile : "") + ")");
         }
 
         void Enter(string phase) { _phase = phase; _phaseSince = _clock; _nextAt = _clock; }
@@ -432,7 +450,7 @@ namespace KingmakerCoop
                             return;
                         }
                         bool retryC = _script[_step].StartsWith("retry ");
-                        if (retryC) _retryFor = Number(_script[_step].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), 1, 20);
+                        if (retryC) _retryFor = Number(_script[_step].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), 1, 20) * _slow;   // audit T8
                         if (p[0] == "done" && RetryAgain(retryC, p[2])) { _waitingReply = false; return; }
                         bool ok = p[0] == "done" ? p[2].StartsWith("ok") : p[2] == "ok";
                         if (p[0] == "done") _lastC = string.Join(" ", p.Skip(2).ToArray());
@@ -514,7 +532,7 @@ namespace KingmakerCoop
             bool retry = w[0] == "retry" && w.Length > 3 && (w[2] == "H" || w[2] == "C");
             if (retry)
             {
-                _retryFor = Number(w, 1, 20);
+                _retryFor = Number(w, 1, 20) * _slow;   // audit T8
                 w = w.Skip(2).ToArray();
             }
             if (w[0] == "fresh-counters")
@@ -545,7 +563,7 @@ namespace KingmakerCoop
             }
             if (w[0] == "wait")
             {
-                _nextAt = _clock + Number(w, 1, 3);
+                _nextAt = _clock + Number(w, 1, 3) * _slow;   // audit T8
                 _step++;
             }
             else if (w[0] == "scenario")
@@ -594,7 +612,7 @@ namespace KingmakerCoop
             }
             else if (w[0] == "expect-instep")
             {
-                float limit = Number(w, 1, 20);
+                float limit = Number(w, 1, 20) * _slow;   // audit T8
                 _session.SendDigestNow(); _lastNudge = _clock;
                 _session.SendBot("check|" + _step + "|" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 _waitingReply = true; _replyDeadline = _clock + limit + 10;

@@ -3237,6 +3237,8 @@ namespace KingmakerCoop
             string mine = BothSwitchesNow();
             if (_bothSent == null || mine == _bothSent) return;
             _bothSent = mine;
+            string hostState;   // audit A1: a switch changed here during the session: the host's value is taken again
+            if (Mode == SessionMode.Client && _bothTheirs.TryGetValue(HostId, out hostState)) { TakeHostSwitches(hostState); mine = BothSwitchesNow(); _bothSent = mine; }
             SendGame(SwitchesTopic, new Dictionary<string, string> { { "on", mine } });
             foreach (KeyValuePair<int, string> kv in _bothTheirs.ToList()) BothSwitchesWarn(kv.Key == HostId && Mode == SessionMode.Client ? "the host" : PlayerName(kv.Key), kv.Value);
         }
