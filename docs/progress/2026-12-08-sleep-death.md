@@ -25,4 +25,5 @@ Tests: whole suite (see the PR), `tools/build-mcs.sh` against the 2.1.7b librari
 PC run (main + PR 677 + this PR, same day): `book-chain-checks` 47/0, the units.dead difference gone; the joined copy
 logged "set dead at once: it is asleep here" for the four vandals. `sleep-death` 4/1: the spawned enemy did fall asleep
 (30 m away), but the host's own `cleanup` then waited 15 s on a sleeping enemy whose ForceKill its game never applied.
-The bot's cleanup and `kill-enemy` now wake a sleeping unit they kill too (same `AwakeTimer` step). Not yet rerun.
+The bot's cleanup and `kill-enemy` now wake a sleeping unit they kill too (same `AwakeTimer` step). Rerun on the PC
+(head 3aef59a): `sleep-death` 5/0, the host's cleanup "killed 0", no "deaths not applied".
