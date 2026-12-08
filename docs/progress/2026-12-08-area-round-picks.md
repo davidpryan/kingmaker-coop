@@ -41,3 +41,8 @@ on the host: every roll fell back to the count. The subject spelled the whole ar
 caster, target and unit ids of 36 each) and went past the channel's 200-character limit. Now subjects carry a 17-character
 key of the tag (`Arearound.Key`, 64-bit FNV-1a, the same on every copy): a Wild Gaze pick's subject is 110 characters.
 The fallback log line now says whether the unit was missing or the subject too long. A test pins the game-sized case.
+
+Third PC run (bad-link, 49 passed, 1 failed): the rolls are keyed (host "185 keyed, 0 counted", sent 185; joined used
+149 of 151, 2 own with a log line each, expired 22 for rounds a unit was inside on the host only), but the host's
+`area-picks` listed nothing. Cause: `ScriptForget`, which a host runs every tick, also cleared the area round pick log
+and tags (so the host never pruned either). The area round part now clears them only when there is no session.

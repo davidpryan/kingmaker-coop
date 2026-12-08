@@ -90,7 +90,7 @@ namespace KingmakerCoop
                 if (w[i] == "near" && i + 1 < w.Length) near = w[++i];
                 else if (w[i] == "dist" && i + 1 < w.Length) { if (!float.TryParse(w[++i], NumberStyles.Float, inv, out dist) || dist < 1f || dist > 60f) return "fail: dist must be 1 to 60 (metres)"; }
                 else if (w[i] == "hp" && i + 1 < w.Length) { if (!int.TryParse(w[++i], NumberStyles.Integer, inv, out hp) || hp < 1) return "fail: hp must be 1 or more"; }
-                else if (w[i] == "enemy" || w[i] == "neutral" || w[i] == "asis") side = w[i];
+                else if (w[i] == "enemy" || w[i] == "neutral" || w[i] == "asis" || w[i] == "friend") side = w[i];
                 else return "fail: spawn does not know '" + w[i] + "' (near <member>, dist <m>, enemy|neutral|asis, hp <n>)";
             }
             UnitEntityData member = BotUnit(near);
@@ -136,6 +136,7 @@ namespace KingmakerCoop
             if (made == null) return null;
             SystemMechanicsRoot mechanics = BlueprintRoot.Instance.SystemMechanics;
             BlueprintFaction faction = side == "enemy" ? mechanics.FactionMobs : side == "neutral" ? mechanics.FactionNeutrals : null;
+            if (side == "friend" && game.Player.MainCharacter.Value != null) faction = game.Player.MainCharacter.Value.Descriptor.Faction;   // "friend": the party's own side (allies under AI)
             if (faction != null && made.Descriptor.Faction != faction) made.Descriptor.SwitchFactions(faction, true);
             return made;
         }

@@ -43,7 +43,11 @@ namespace KingmakerCoop
         int _roundFallbackSaid, _roundRunsKeyed, _roundRunsCounted;
         public const float RoundPruneEvery = 5f;
 
-        /// <summary>Session stopped: open rounds, tags and the bot's pick list go (the counts belong to the session).</summary>
+        /// <summary>
+        /// No session: tags and the bot's pick list go (the counts belong to the session). Not from ScriptForget: that runs
+        /// on every tick of a host (it clears what only a joined copy uses), and cleared the host's pick list and tags
+        /// each frame (PC run 3, 2026-12-08: the host's "area-picks" listed nothing after sending 185 picks).
+        /// </summary>
         void ArearoundForget() { _roundScopes.Clear(); _roundTags.Clear(); _roundPicks.Clear(); }
 
         /// <summary>This copy loaded a save: open rounds go; the round counts come with the host's table (DecisionStore.Loaded).</summary>
@@ -59,7 +63,7 @@ namespace KingmakerCoop
         /// <summary>From the bridge's tick: every few seconds, the subjects of areas that ended a while ago go from the table and the store.</summary>
         void ArearoundTick(Session session)
         {
-            if (session == null || session.Mode == SessionMode.Offline) return;
+            if (session == null || session.Mode == SessionMode.Offline) { if (_roundTags.Count > 0 || _roundPicks.Count > 0) ArearoundForget(); return; }
             float now = Time.realtimeSinceStartup;
             if (now - _roundPruneAt < RoundPruneEvery) return;
             _roundPruneAt = now;
