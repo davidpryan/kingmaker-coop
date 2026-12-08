@@ -13,4 +13,4 @@ Weak-spot sweep (thread "Find remaining co-op weak spots"), playtest reports (`s
 - `docs/PLAYTEST.md`: one sentence on the players' own reports.
 
 Tests: `PlayreportTest` (new section "gone": a short drop that heals, the host crashing with two players, the README
-and window line; "skipped": the list in the next README). Whole suite: see the commit. Never run in the game.
+and window line; "skipped": the list in the next README). Whole suite (`tools/test-quiet.sh`, on main of 2026-12-08 19:30): 8242 ok, 1 failed, the failure being main's own (topicdrift: `loot.closed` undeclared, fixed by PR 813). Never run in the game.
