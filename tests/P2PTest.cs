@@ -480,6 +480,19 @@ static class P2PTest
             "ask: another Steam account using the refused name is asked about, not refused (" + v.Status + ")");
         host.RefuseJoin(host.JoinAsks[0].Conn); Pump(host, v);
 
+        // 3b. two strangers ask at once: the host's line names both; answering one keeps the line for the other
+        var a1s = new FakeSteam(hub, 17); var a2s = new FakeSteam(hub, 18);
+        var a1 = new Session(new FakeGame("ask-a1")); var a2 = new Session(new FakeGame("ask-a2"));
+        a1.Join(P2PTransport.Join(a1s, ht.LobbyId, "TestMod"), "Ann", "Joining...");
+        a2.Join(P2PTransport.Join(a2s, ht.LobbyId, "TestMod"), "Bo", "Joining..."); Pump(host, a1, a2);
+        Check(host.JoinAsks.Count == 2 && host.JoinAskNotice.Contains("Ann") && host.JoinAskNotice.Contains("Bo") && host.JoinAskNotice.Contains(" ask to join"),
+            "ask: two strangers asking at once are both named on the host's line (" + host.JoinAskNotice + ")");
+        var annAsk = host.JoinAsks.First(a => a.Name == "Ann");
+        host.RefuseJoin(annAsk.Conn); Pump(host, a1, a2);
+        Check(host.JoinAsks.Count == 1 && host.JoinAskNotice.StartsWith("Bo asks to join"), "ask: refusing one keeps the line for the other still waiting (" + host.JoinAskNotice + ")");
+        host.RefuseJoin(host.JoinAsks[0].Conn); Pump(host, a1, a2);
+        Check(host.JoinAsks.Count == 0 && host.JoinAskNotice == "", "ask: nobody waits, no line");
+
         // 4. someone claiming a known player's key and name is asked, and gets nothing of theirs
         x.Stop(); Pump(host);
         Check(host.Players.Count == 1 && host.OwnerOf("u-amiri") == Session.HostId, "ask: Xan left; the character is the host's again");

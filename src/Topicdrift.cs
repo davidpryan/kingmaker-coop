@@ -174,7 +174,7 @@ namespace KingmakerCoop
             T("local.hostlist", TopicKind.Event).Checked("info.units.onlyHost").Because("names effects only the host's save brings and asks for it at a quiet moment; objects it hid or showed come with local.objects, units it spawned show as one-sided"),
             T("local.ident", TopicKind.State).Checked("items.state"),
             T("local.interact", TopicKind.Request),
-            T("local.objects", TopicKind.State).Because("a diff on the ordered channel, the whole list on each joined copy's ask when it arrives in an area, and the joined copy applies the host's whole list again every 15 s (Backstop in GameBridge.Local.cs)"),
+            T("local.objects", TopicKind.State).Checked("info.objects.state").Because("a diff on the ordered channel, the whole list on each joined copy's ask when it arrives in an area, and the joined copy applies the host's whole list again every 15 s (Backstop in GameBridge.Local.cs)"),
             T("log.mark", TopicKind.Diag),
             T("loot.ask", TopicKind.Request),
             T("loot.closed", TopicKind.Request),

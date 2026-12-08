@@ -87,6 +87,23 @@ namespace KingmakerCoop
                 foreach (KingdomBuff b in k.ActiveBuffs.Enumerable)
                     if (b != null) buffs.Add(KdName(b.Blueprint) + "@" + KdRegion(b.Region) + ":" + b.EndsOnDay.ToString(inv));
             d["buffs"] = buffs;
+            // PR 749 game run: copied in place too (kday, kecon, kstats, kunrestlog), so in the fingerprint
+            d["day"] = new List<string> { "day=" + k.CurrentDay.ToString(inv), "turn=" + k.CurrentTurn.ToString(inv), "start=" + k.StartDay.ToString(inv) };
+            d["econ"] = new List<string>
+            {
+                "bp=" + k.BuildPoints.ToString(inv), "bpturn=" + k.BPPerTurn.ToString(inv), "bptotal=" + k.BPPerTurnTotal.ToString(inv),
+                "bpprev=" + k.BPPrevious.ToString(inv), "consum=" + k.ConsumableEventBonus.ToString(inv), "unrest=" + k.Unrest,
+                "raven=" + k.LastRavenVisitDay.ToString(inv) + "|" + k.BPOnLastRavenVisit.ToString(inv) + "|" + k.UnrestOnLastRavenVisit,
+                "improve=" + (k.ScheduledSettlementImprovement.HasValue ? k.ScheduledSettlementImprovement.Value.ToString() : "-"),
+            };
+            var stats = new List<string>();
+            if (k.Stats != null) foreach (KingdomStats.Stat s in k.Stats) if (s != null) stats.Add(s.Type + ":" + s.Value.ToString(inv) + ":" + s.Rank.ToString(inv));
+            d["stats"] = stats;
+            var unrest = new List<string>();
+            if (k.UnrestChanges != null)
+                foreach (UnrestChangeEntity u in k.UnrestChanges)
+                    if (u != null) unrest.Add(u.OldUnrest + ">" + u.NewUnrest + ":" + u.ReasonType + ":" + ((long)u.Date.TotalMinutes).ToString(inv) + (string.IsNullOrEmpty(u.ReasonString) ? "" : ":" + u.ReasonString));
+            d["unrestlog"] = unrest;
             var history = new List<string>();
             if (k.EventHistory != null) foreach (KingdomEventHistoryEntry e in k.EventHistory) history.Add(KdHistory(e));
             d["history"] = history;
@@ -127,17 +144,6 @@ namespace KingmakerCoop
         {
             var d = KingdomDeepParts(k, true);
             var inv = CultureInfo.InvariantCulture;
-            d["day"] = new List<string> { "day=" + k.CurrentDay.ToString(inv), "turn=" + k.CurrentTurn.ToString(inv), "start=" + k.StartDay.ToString(inv) };
-            d["econ"] = new List<string>
-            {
-                "bp=" + k.BuildPoints.ToString(inv), "bpturn=" + k.BPPerTurn.ToString(inv), "bptotal=" + k.BPPerTurnTotal.ToString(inv),
-                "bpprev=" + k.BPPrevious.ToString(inv), "consum=" + k.ConsumableEventBonus.ToString(inv), "unrest=" + k.Unrest,
-                "raven=" + k.LastRavenVisitDay.ToString(inv) + "|" + k.BPOnLastRavenVisit.ToString(inv) + "|" + k.UnrestOnLastRavenVisit,
-                "improve=" + (k.ScheduledSettlementImprovement.HasValue ? k.ScheduledSettlementImprovement.Value.ToString() : "-"),
-            };
-            var stats = new List<string>();
-            if (k.Stats != null) foreach (KingdomStats.Stat s in k.Stats) if (s != null) stats.Add(s.Type + ":" + s.Value.ToString(inv) + ":" + s.Rank.ToString(inv));
-            d["stats"] = stats;
             var seats = new List<string>();
             foreach (LeaderState l in k.Leaders)
             {
@@ -182,15 +188,10 @@ namespace KingmakerCoop
             var resources = new List<string>();
             if (k.Resources != null) foreach (Kingmaker.Globalmap.Blueprints.BlueprintLocation l in k.Resources) resources.Add(KdName(l));
             d["resources"] = resources;
-            var unrest = new List<string>();
-            if (k.UnrestChanges != null)
-                foreach (UnrestChangeEntity u in k.UnrestChanges)
-                    if (u != null) unrest.Add(u.OldUnrest + ">" + u.NewUnrest + ":" + u.ReasonType + ":" + ((long)u.Date.TotalMinutes).ToString(inv));
-            d["unrestlog"] = unrest;
             return d;
         }
 
-        /// <summary>KingdomPrint's parts from these lists (kbuffs, kdecks, ktimeline, deep); null when the switch is off (left out, as before).</summary>
+        /// <summary>KingdomPrint's parts from these lists (kbuffs, kdecks, ktimeline, kday, kecon, kstats, kunrestlog, deep); null when the switch is off (left out, as before).</summary>
         List<string> KingdomDeepPrint(KingdomState k)
         {
             if (!FeatureSwitches.On(FeatureSwitches.KingdomDeep)) return null;
@@ -222,6 +223,17 @@ namespace KingmakerCoop
             return r;
         }
 
+        /// <summary>The unrest log as "old|new|reason|date ticks|reason text" (enum values as numbers; the text may hold '|').</summary>
+        static List<string> KdUnrestLog(KingdomState k)
+        {
+            var r = new List<string>();
+            var inv = CultureInfo.InvariantCulture;
+            if (k.UnrestChanges != null)
+                foreach (UnrestChangeEntity u in k.UnrestChanges)
+                    if (u != null) r.Add(((int)u.OldUnrest).ToString(inv) + "|" + ((int)u.NewUnrest).ToString(inv) + "|" + ((int)u.ReasonType).ToString(inv) + "|" + u.Date.Ticks.ToString(inv) + "|" + (u.ReasonString ?? ""));
+            return r;
+        }
+
         static void KdPutList(Dictionary<string, string> d, string key, List<string> list)
         {
             if (list == null) return;
@@ -242,7 +254,11 @@ namespace KingmakerCoop
         void KingdomDeepDetail(KingdomState k, Dictionary<string, string> d)
         {
             if (!FeatureSwitches.On(FeatureSwitches.KingdomDeep)) return;
-            try { KdPutList(d, "k.kb", KdBuffIds(k)); KdPutList(d, "k.kd", KdDeckIds(k)); KdPutList(d, "k.kt", KingdomDeepTimeline(k)); }
+            try
+            {
+                KdPutList(d, "k.kb", KdBuffIds(k)); KdPutList(d, "k.kd", KdDeckIds(k)); KdPutList(d, "k.kt", KingdomDeepTimeline(k)); KdPutList(d, "k.ku", KdUnrestLog(k));
+                d["k.improve"] = k.ScheduledSettlementImprovement.HasValue ? ((int)k.ScheduledSettlementImprovement.Value).ToString(CultureInfo.InvariantCulture) : "-";
+            }
             catch (Exception ex) { Once("kingdomdeep.detail", "Co-op: the kingdom's buffs, decks or timeline could not be sent for the in-place copy: " + ex.Message); }
         }
 
@@ -256,7 +272,8 @@ namespace KingmakerCoop
         string KingdomDeepCopy(KingdomState k, Dictionary<string, string> v, ICollection<string> differ, int hostDay, List<string> said)
         {
             bool buffs = differ.Contains(Kingdomdeep.PrintName("buffs")), decks = differ.Contains(Kingdomdeep.PrintName("decks")), timeline = differ.Contains(Kingdomdeep.PrintName("timeline"));
-            if (!buffs && !decks && !timeline) return null;
+            bool unrestLog = differ.Contains(Kingdomdeep.PrintName("unrestlog")), econ = differ.Contains(Kingdomdeep.PrintName("econ"));
+            if (!buffs && !decks && !timeline && !unrestLog && !econ) return null;   // kday, kstats and the rest of kecon: RepairKingdom copies those numbers
             // check everything first
             List<int> buffRemove = null;
             var buffList = new List<KingdomBuff>();
@@ -299,7 +316,50 @@ namespace KingmakerCoop
                 if (timelineList == null) return "the timeline history list is missing here";
                 foreach (string e in addTimeline) if (e.Split(':').Length != 3) return "bad timeline entry from the host";
             }
+            var newUnrest = new List<UnrestChangeEntity>();
+            if (unrestLog)
+            {
+                List<string> host = KdGetList(v, "k.ku");
+                if (host == null) return "the host did not send its unrest log";
+                if (k.UnrestChanges == null) return "the unrest log is missing here";
+                var inv = CultureInfo.InvariantCulture;
+                foreach (string e in host)
+                {
+                    string[] p = e.Split(new[] { '|' }, 5);
+                    int o, n, why; long ticks;
+                    if (p.Length != 5 || !int.TryParse(p[0], System.Globalization.NumberStyles.Integer, inv, out o) || !int.TryParse(p[1], System.Globalization.NumberStyles.Integer, inv, out n)
+                        || !int.TryParse(p[2], System.Globalization.NumberStyles.Integer, inv, out why) || !long.TryParse(p[3], System.Globalization.NumberStyles.Integer, inv, out ticks)
+                        || !Enum.IsDefined(typeof(KingdomStatusType), o) || !Enum.IsDefined(typeof(KingdomStatusType), n) || !Enum.IsDefined(typeof(KingdomStatusChangeReason), why))
+                        return "bad unrest-log entry from the host";
+                    newUnrest.Add(new UnrestChangeEntity { OldUnrest = (KingdomStatusType)o, NewUnrest = (KingdomStatusType)n, ReasonType = (KingdomStatusChangeReason)why, Date = new TimeSpan(ticks), ReasonString = p[4] == "" ? null : p[4] });
+                }
+            }
+            SettlementState.LevelType? improve = null;
+            bool improveSet = false;
+            if (econ)
+            {
+                string imp;
+                if (!v.TryGetValue("k.improve", out imp)) return "the host did not send its scheduled settlement improvement";
+                if (imp != "-")
+                {
+                    int lv;
+                    if (!int.TryParse(imp, System.Globalization.NumberStyles.Integer, CultureInfo.InvariantCulture, out lv) || !Enum.IsDefined(typeof(SettlementState.LevelType), lv))
+                        return "bad scheduled settlement improvement from the host";
+                    improve = (SettlementState.LevelType)lv;
+                }
+                improveSet = k.ScheduledSettlementImprovement != improve;
+            }
             // apply
+            if (unrestLog)
+            {
+                k.UnrestChanges.Clear(); k.UnrestChanges.AddRange(newUnrest);
+                said.Add("unrest log (" + newUnrest.Count + ")");
+            }
+            if (improveSet)
+            {
+                k.ScheduledSettlementImprovement = improve;
+                said.Add("scheduled settlement improvement");
+            }
             if (buffs && buffRemove.Count > 0)
             {
                 foreach (int i in buffRemove) k.ActiveBuffs.RemoveFact(buffList[i]);   // highest first; what the host's day did

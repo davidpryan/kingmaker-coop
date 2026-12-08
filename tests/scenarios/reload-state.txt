@@ -11,6 +11,8 @@
 #   after the load is the finding: it names state the save did not carry (read both combat-print lines).
 H pick who 0|any owned H
 H protect all
+# PC run 2026-12-08: the invulnerability cheat buff refuses the negative-levels buff; {who} goes without it.
+H protect {who} off
 H unpause
 H negl-apply {who} 1
 wait 4

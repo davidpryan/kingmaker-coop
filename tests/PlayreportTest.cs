@@ -54,7 +54,7 @@ static class PlayreportTest
     {
         failed = 0;
         bool was = FeatureSwitches.On(FeatureSwitches.Playreport);
-        try { Rules(); Marker(); Burst(); Copies(); Alone(); HostGone(); Wiring(); }
+        try { Rules(); Marker(); Burst(); Copies(); Alone(); HostGone(); Stall(); Wiring(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.Playreport, was); }
         Console.WriteLine(failed == 0 ? "PLAYREPORT PASSED" : "PLAYREPORT " + failed + " FAILED");
@@ -87,6 +87,9 @@ static class PlayreportTest
         var gone = PlayreportRules.ToRemove(names, 2);
         Check(gone.Count == 2 && gone[0] == "report-20261201-000000-button" && gone[1] == "report-20261202-000000-lost" && !gone.Contains("keep-me"), "the oldest report folders go, other folders never (" + string.Join(",", gone.ToArray()) + ")");
         string readme = PlayreportRules.Readme("report-x", ReportWhy.Lost, "player 2 lost", "the host", new DateTime(2026, 12, 8, 1, 2, 3), 12.5, new[] { "host.zip: done" });
+        string withFacts = PlayreportRules.Readme("report-x", ReportWhy.Stall, "hold", "the host", new DateTime(2026, 12, 8, 1, 2, 3), 1, new[] { "host.zip: done" }, null, null, new[] { "host: mod 0.9.5, build aa", "player 1: mod 0.9.4, build bb" });
+        Check(withFacts.Contains("Versions:\n  host: mod 0.9.5, build aa\n  player 1: mod 0.9.4, build bb") && !readme.Contains("Versions:"), "README lists each copy's mod version and build side by side, and no section when none are known");
+        Check(PlayreportRules.TryParse("stall", out w) && w == ReportWhy.Stall && PlayreportRules.Gap(ReportWhy.Stall) > 0 && PlayreportRules.NewId(new DateTime(2026, 12, 8, 10, 15, 0), ReportWhy.Stall).EndsWith("-stall"), "stall is a report kind with its own gap and id");
         Check(readme.Contains("Why: lost - player 2 lost") && readme.Contains("  host.zip: done") && readme.Contains("2026-12-08 01:02:03"), "README names the why, the copies and the time");
     }
 
@@ -99,6 +102,9 @@ static class PlayreportTest
         Check(PlayreportRules.Unclean(text, start.AddMinutes(30), pid => false), "an old heartbeat and no such process: the game ended without closing");
         Check(!PlayreportRules.Unclean(text, start.AddMinutes(30), pid => pid == 4242), "an old heartbeat but the process runs (a copy in the background): not a crash");
         Check(PlayreportRules.Unclean(text, start.AddMinutes(30), pid => { throw new InvalidOperationException(); }), "a process check that fails counts as not running");
+        string fatalText = PlayreportRules.MarkerText(4242, start, start.AddMinutes(5), "0.9.5", "(fatal) NullReferenceException: x\nsecond line");
+        Check(PlayreportRules.MarkerValue(fatalText, "fatal") == "(fatal) NullReferenceException: x second line" && PlayreportRules.MarkerValue(fatalText, "beat") != "" && PlayreportRules.Unclean(fatalText, start.AddMinutes(30), pid => false)
+            && PlayreportRules.MarkerValue(text, "fatal") == "", "the marker keeps an unhandled exception on one line and stays readable");
         Check(PlayreportRules.Unclean("pid=1\nbeat=garbage", start, null) && PlayreportRules.Unclean("", start, null), "a marker cut off while being written is an unclean end");
     }
 
@@ -421,6 +427,60 @@ static class PlayreportTest
         return root;
     }
 
+    static void Stall()
+    {
+        FeatureSwitches.Set(FeatureSwitches.Playreport, true);
+        Clock = 30000;
+        var hub = new PartyHub();
+        var host = new P { G = new PlayreportFakeGame("pr-stall-host"), Copy = new PlayreportFakeCopy { Size = 1000, Seed = 21 }, Root = NewRoot("stall-host") };
+        host.G.Digest["area"] = "Oleg";
+        host.S = new Session(host.G) { ReadySaveMinutes = 0 };
+        host.S.StartHost(hub, "Host", "hosting");
+        Attach(host);
+        var ann = new P { G = new PlayreportFakeGame("pr-stall-ann"), Copy = new PlayreportFakeCopy { Size = 2000, Seed = 22 }, Root = NewRoot("stall-ann") };
+        ann.G.Digest["area"] = "Oleg";
+        ann.S = new Session(ann.G) { PlayerKey = "key-Ann" };
+        ann.S.LocalBuildSource = () => "ab12cd34"; ann.S.LocalOs = "windows";
+        host.S.LocalBuildSource = () => "ab12cd34"; host.S.LocalOs = "windows";
+        Func<ITransport> connect = () => { ann.End = hub.Connect(); return ann.End; };
+        ann.S.Join(connect(), "Ann", "joining", connect, "mem:Ann");
+        Attach(ann);
+        Action<double> step = seconds =>
+        {
+            for (double e = 0; e < seconds; e += 0.05) { Clock += 0.05; host.S.Update(0.05f); ann.S.Update(0.05f); host.R.Tick(); ann.R.Tick(); }
+        };
+        Func<Func<bool>, double, bool> until = (done, seconds) => { for (double e = 0; e < seconds && !done(); e += 0.25) step(0.25); return done(); };
+        try
+        {
+            Check(until(() => ann.S.Welcomed, 10), "stall: a player joined");
+            step(2);
+            double secs;
+            Check(host.S.StallNow(out secs) == "" && ann.S.StallNow(out secs) == "", "stall: nothing waits, nothing stalls");
+            // A hold that outlives its own limit (the session ends a hold itself, so the state is forced here).
+            var f = typeof(Session).GetField("_holdActive", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var st = typeof(Session).GetField("_holdStart", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            Check(f != null && st != null, "stall: the session's hold fields are found");
+            f.SetValue(ann.S, true); st.SetValue(ann.S, ann.S.Now - (ann.S.RejoinHoldSeconds + 10));
+            Check(ann.S.StallNow(out secs) == "", "stall: a hold a little past its limit is not yet a stall");
+            st.SetValue(ann.S, ann.S.Now - (ann.S.RejoinHoldSeconds + 200));
+            Check(ann.S.StallNow(out secs) == "rejoin hold" && secs > ann.S.RejoinHoldSeconds + 100, "stall: a hold far past its limit is one (" + secs + ")");
+            int before = ann.R.Gathered;
+            ann.R.Tick();
+            Check(ann.R.Note.Contains("stall"), "stall: the player's copy asked the host for a stall report (" + ann.R.Note + ")");
+            f.SetValue(ann.S, false);
+            Check(until(() => host.R.Gathered >= 1 && !host.R.Busy, 30), "stall: the host collected the report (" + host.R.Note + ")");
+            string readme = File.ReadAllText(Path.Combine(host.R.LastFolder, "README.txt"));
+            Check(Path.GetFileName(host.R.LastFolder).EndsWith("-stall") && readme.Contains("Why: stall - asked by player") && readme.Contains("rejoin hold has lasted"), "stall: the folder and README say stall and which wait");
+            Check(readme.Contains("Versions:") && readme.Contains("host (host.zip): mod ") && readme.Contains("build ab12cd34") && readme.Contains("player " + ann.S.LocalId + " (player" + ann.S.LocalId + ".zip): mod ") && readme.Contains("Windows"),
+                "stall: README lists each copy's mod version, build and system (" + readme.Replace("\n", " | ") + ")");
+            Check(readme.Contains("must-match switches: "), "stall: README says how a player's must-match switches stand against the host's");
+            ann.R.Tick();
+            Check(ann.R.Gathered == before, "stall: one report per stall, not one per frame");
+        }
+        catch (Exception ex) { Check(false, "stall: no exception: " + ex); }
+        finally { host.S.Stop(); ann.S.Stop(); }
+    }
+
     static void Wiring()
     {
         string root = Root();
@@ -434,6 +494,8 @@ static class PlayreportTest
             "the part counts exceptions, takes Save my logs' files and writes the bundle on a worker thread within the limit");
         Check(main.Contains("\"Report a problem\"") && main.Contains("PlayreportMarkerStart(") && main.Contains("PlayreportMarkerEnd()") && main.Contains("PlayreportTap()") && main.Contains("PlayreportAbout = LogsAbout"),
             "Main has the button, keeps the crash marker and taps the exceptions");
+        Check(main.Contains("AppDomain.CurrentDomain.UnhandledException += OnUnhandled") && main.Contains("PlayreportFatal(e.ExceptionObject, e.IsTerminating)") && main.Contains("UnhandledException -= OnUnhandled")
+            && part.Contains("_fatalPending") && part.Contains("ReportWhy.Crash, \"unhandled exception: \""), "Main hooks AppDomain.UnhandledException, notes it in the marker and starts a Crash report");
         string scenario = Path.Combine(root, "tests/scenarios/playreport.txt");
         Check(File.Exists(scenario) && File.ReadAllText(scenario).Contains("# features: playreport") && File.ReadAllText(scenario).Contains("report-expect"), "the in-game scenario playreport exists and names the switch");
     }

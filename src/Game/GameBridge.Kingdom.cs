@@ -37,7 +37,8 @@ namespace KingmakerCoop
         //   finishing one runs its start/resolve actions and rewards), regions (RegionState.Claim applies Changes),
         //   buildings (SettlementState.Update sets IsFinished and calls Fact.Activate, which runs the building's
         //   components), advisors (LeaderState facts), kingdom buffs (removing one runs Changes.Unapply), artisans,
-        //   EventHistory (read by story conditions), event decks, timeline history, the unrest-change log.
+        //   EventHistory (read by story conditions). (Switch kingdomdeep: event decks, the timeline history, the unrest-change
+        //   log and the scheduled settlement improvement are copied in GameBridge.Kingdomdeep.cs.)
         // Neither of the last lists is in the fingerprint except where named in KingdomPatch, so no new reloads come of it.
 
         public int KingdomPatches, KingdomPatchRefusals;
