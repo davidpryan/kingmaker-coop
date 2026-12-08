@@ -2959,6 +2959,7 @@ namespace KingmakerCoop
 #endif
 #if !COOP_STUBS
             { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
+            { string botrisk2 = Botrisk2BotAction(w, session); if (botrisk2 != null) return botrisk2; }   // part "botrisk2": buff-on, unit-look, strand
             { string cleanup = BotcleanupAction(w, session); if (cleanup != null) return cleanup; }   // #427: the bot's "cleanup" step
             { string campunits = CampunitsBotAction(w, session); if (campunits != null) return campunits; }   // thread "campunits" (#211)
             { string spawnpace = SpawnpaceBotAction(w); if (spawnpace != null) return spawnpace; }   // #435
