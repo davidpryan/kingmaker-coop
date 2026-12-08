@@ -12,6 +12,9 @@
 #   that both copies show none.
 # Passing: every step PASS or SKIP. "expect-same weary" PASSES before and after the camp; the host's weary shows the member
 #   with hours before the camp and (for a complete rest) none after, or whatever the game decides, the same on both copies.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H camp-area
 retry 120 C expect-with-host
 expect-instep 120
@@ -34,3 +37,5 @@ C rest-state
 expect-same weary
 expect-same day
 always H fatigue-set {member} 0 0
+always H backup-load mapreturn
+always wait 45

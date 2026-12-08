@@ -32,9 +32,10 @@ static class TopicdriftTest {
 
     static void Scan()
     {
-        string src = "Session.SendGame(\"a.b\", v); session.SendGameTo(p.Id, \"c.d\", v); SendRequest(\"e.f\", key, w, 5, v); if (topic != \"g.h\") return false; if (topic == \"i\") x(); public const string RolesTopic = \"camp.roles\"; Log(\"weather\");";
+        string src = "Session.SendGame(\"a.b\", v); session.SendGameTo(p.Id, \"c.d\", v); SendRequest(\"e.f\", key, w, 5, v); if (topic != \"g.h\") return false; if (topic == \"i\") x(); public const string RolesTopic = \"camp.roles\"; Log(\"weather\");"
+            + " SendBulkTo(fromPlayer, \"j.k\", v); SendBulk(\"l.m\", v); SendGameBulk(\"n.o\", v); ItemstateSend(\"arrival\");";
         var got = Topicdrift.TopicsIn(src).ToList();
-        Check(got.SequenceEqual(new[] { "a.b", "c.d", "e.f", "g.h", "i", "camp.roles" }), "the source scan finds the six shapes and not a plain string: " + string.Join(",", got.ToArray()));
+        Check(got.SequenceEqual(new[] { "a.b", "c.d", "e.f", "g.h", "i", "camp.roles", "j.k", "l.m", "n.o" }), "the source scan finds the nine shapes and not a plain string or another method's Send: " + string.Join(",", got.ToArray()));
     }
 
     static string RepoRoot()
@@ -63,8 +64,11 @@ static class TopicdriftTest {
         Check(stale.Count == 0, "every declared topic is still in the source" + (stale.Count > 0 ? "; remove: " + string.Join(", ", stale.ToArray()) : ""));
 
         var badKeys = Topicdrift.All().Where(d => d.CheckKey != null).Where(d => {
-            string k = d.CheckKey; int lt = k.IndexOf('<'); if (lt > 0) k = k.Substring(0, lt);
-            return all.IndexOf("\"" + k, StringComparison.Ordinal) < 0; }).Select(d => d.Topic + " -> " + d.CheckKey).ToList();
+            // Fourth review pass: a whole key must appear as a string ("story.x"), not only its prefix ("story."
+            // is everywhere); a key with a <part> must have its fixed start before the part.
+            string k = d.CheckKey; int lt = k.IndexOf('<');
+            string needle = lt > 0 ? "\"" + k.Substring(0, lt) : "\"" + k + "\"";
+            return all.IndexOf(needle, StringComparison.Ordinal) < 0; }).Select(d => d.Topic + " -> " + d.CheckKey).ToList();
         Check(badKeys.Count == 0, "every Checked key is a state-check key the source builds" + (badKeys.Count > 0 ? ": " + string.Join(", ", badKeys.ToArray()) : ""));
 
         var gaps = Topicdrift.Gaps();

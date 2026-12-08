@@ -82,6 +82,20 @@ namespace KingmakerCoop
             return Of(floor, Longest);
         }
 
+        /// <summary>The limit for a wait on one other copy (<paramref name="who"/>, a player id): scaled by the longer of
+        /// this copy's own loads and that copy's, not by the slowest copy at the table, so one slow loader does not
+        /// lengthen every other player's wait (n-player edge case C5).</summary>
+        public double ScaleFor(double floor, int who)
+        {
+            if (!Enabled()) return floor;
+            double theirs;
+            if (!_peers.TryGetValue(who, out theirs)) theirs = 0;
+#if COOP_MUT
+            if (Mut.On("loadlimit_for_all")) theirs = PeerLongest;
+#endif
+            return Of(floor, Math.Max(OwnLongest, theirs));
+        }
+
         /// <summary>The rule itself: max(floor, min(Ceiling, Factor x longest)).</summary>
         public static double Of(double floor, double longest)
         {

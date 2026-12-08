@@ -22,7 +22,7 @@ wait 20
 H kingdom-advisors
 wait 5
 H fixture-set chapter 3
-H fixture-set kingdom-day 330
+H fixture-set kingdom-age 330
 H fixture-set flag KTC31_EnvoyVarnholdIntro
 H fixture-set objective 03_FindMissingInhabitantsOfVarnahold complete
 H fixture-set objective 04_ExploreVordakaiLair complete

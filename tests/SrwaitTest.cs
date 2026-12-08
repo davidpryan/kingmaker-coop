@@ -185,7 +185,7 @@ static class SrwaitTest
         Check(m.Contains("static bool SrWaitPrefix(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext context, Kingmaker.Utility.TargetWrapper target, Kingmaker.UnitLogic.Abilities.Components.Base.AbilityApplyEffect applyEffect)")
             && m.Contains("!GameBridge.SrWaitHolds(context, target, applyEffect)"), "wiring: the patch takes the game's parameter names and never throws into the game");
         Check(g.Contains("FeatureSwitches.On(FeatureSwitches.SrHost)") && g.Contains("FeatureSwitches.On(FeatureSwitches.SrWait)") && g.Contains("SessionMode.Client"), "wiring: the hold needs both switches and a joined copy");
-        Check(g.Contains("DecideStore.Ready(Spellres.Domain") && !g.Contains("DecideStore.Ask("), "wiring: the hold only peeks (Ready); the rule alone takes the result");
+        Check(g.Contains("store.Ready(Spellres.Domain") && g.Contains("store.ReadySubjects(Dispelres.Domain") && !g.Contains("DecideStore.Ask("), "wiring: the hold only peeks (Ready); the rule alone takes the result");
         Check(g.Contains("UnitPartSpellResistance") && g.Contains("StickyTouch") && g.Contains("unit == caster"), "wiring: held only where the game makes a check with a possible roll");
         Check(g.Contains("context.SourceAbility") && sp.Contains("rule.Ability != null ? rule.Ability.AssetGuid"), "wiring: the hold and the rule name the same subject (the rule's Ability is the context's SourceAbility)");
         Check(g.Contains("_srWaitReplaying = true") && g.Contains("if (_srWaitReplaying"), "wiring: an effect run again is not held again");

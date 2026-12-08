@@ -17,6 +17,9 @@
 #   the steps of the game's RevealReachableLocations cheat for that one location). Lasting change: the host's save keeps
 #   the opened road and the world map as its place; restore the test copies' save to undo. On a world-map save that
 #   already has a road it changes nothing.
+# 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+H backup-save mapreturn
+wait 15
 retry 300 H map-ready road
 retry 120 C expect-with-host
 expect-instep 120
@@ -32,3 +35,5 @@ expect-instep 180
 H map-key
 C map-key
 expect-same key
+always H backup-load mapreturn
+always wait 45

@@ -230,6 +230,11 @@ static class DlgspeakerTest
         Check(v.SuggestionsHeard == 1 && v.WindowLine(Ann).Contains("Bo suggests 'Yes'"), "view: the newest suggestion in the window (" + v.WindowLine(Ann) + ")");
         v.End();
         Check(v.Speaker == -1 && v.WindowLine(Ann) == "", "view: end clears it");
+        // fourth review pass: the host's end message clears a view this copy has no close for (told again on arrival)
+        v.OnSpeaker(DialogSpeaker.SpeakerMessage(Bo, "Bo", DialogSpeaker.WhyStarted, "dlg-7"));
+        Check(!v.OnSpeaker(DialogSpeakerView.EndMessage("dlg-6")) && v.Speaker == Bo, "end: the end of another conversation leaves the next one's speaker");
+        Check(v.OnSpeaker(DialogSpeakerView.EndMessage("dlg-7")) && v.Speaker == -1 && v.WindowLine(Ann) == "", "end: the host's end of this conversation clears the view");
+        Check(!v.OnSpeaker(DialogSpeakerView.EndMessage("dlg-7")) && DialogSpeakerView.IsEnd(DialogSpeakerView.EndMessage("x")) && !DialogSpeakerView.IsEnd(DialogSpeaker.SpeakerMessage(Ann, "Ann", "")), "end: a second end is no change; only s=-1 is an end");
         // D8: the host's dialog.answer for the line spends the suggestion shown for it
         v.OnSpeaker(DialogSpeaker.SpeakerMessage(Ann, "Ann", DialogSpeaker.WhyStarted, "dlg-1"));
         v.OnSuggested(DialogSpeaker.SuggestLine("Cy", "Yes", false), "cue-1");

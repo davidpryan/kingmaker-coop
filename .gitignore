@@ -16,3 +16,4 @@ t2.txt
 docs/generated/
 # Hook inventory table: machine file made by tools/regen.sh / build-mcs.sh with the game dlls; not committed (PRs conflicted in it)
 tools/hook-inventory/inventory.txt
+__pycache__/

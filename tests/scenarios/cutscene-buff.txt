@@ -12,22 +12,23 @@
 # Passing: every step PASS. The buff lasts 120 s on the host; C has at least 90 s of it when it arrives; while the host's cutscene
 #   plays C's end is shortened on purpose to 20 s and, after the cutscene, goes back to the host's (at least 60 s left), as in
 #   buffends. A buff that C lets run out during the cutscene (the cutscene's time counted twice or not at all) fails the
-#   "buff-left ... 60" step. Report which of the two copies ran the cutscene.
+#   "buff-left ... 60" step. Report which of the two copies ran the cutscene. The buff is Bless (BlessBuff), not Entangle,
+#   which frees itself on its first round when the bot adds it (see clock-behind).
 H pick victim any not-main
-H buff {victim} EntangleBuff 20
+H buff {victim} 87b8c6270ea85c743afc734dfe99afee 20
 wait 5
-retry 20 C buff-left {victim} Entangle 90
+retry 20 C buff-left {victim} BlessBuff 90
 H list-cutscenes
 H play-cutscene TartukCutscene
 wait 2
-C buff-end {victim} Entangle 20
+C buff-end {victim} BlessBuff 20
 retry 90 H cutscene-state none
 wait 3
-retry 40 C buff-left {victim} Entangle 60
-H buff-left {victim} Entangle 60
+retry 40 C buff-left {victim} BlessBuff 60
+H buff-left {victim} BlessBuff 60
 expect-instep 30
-always H buff-end {victim} Entangle 1
-always C buff-end {victim} Entangle 1
+always H buff-end {victim} BlessBuff 1
+always C buff-end {victim} BlessBuff 1
 always H cutscene-stop all
 always C cutscene-stop all
 always H cleanup

@@ -14,57 +14,62 @@ H pick mine 0
 H protect all
 H unpause
 wait 2
+C ids-mark
 H spawn C71_Nyrissa near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
 H kill-enemy {mine} if-any
 wait 4
 expect-instep 30
 H cleanup fight
+C ids-mark
 H spawn C71_NyrissaProjection near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
 H kill-enemy {mine} if-any
 wait 4
 expect-instep 30
 H cleanup fight
+C ids-mark
 H spawn AbandonedKeepNyrissa near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
 H kill-enemy {mine} if-any
 wait 4
 expect-instep 30
 H cleanup fight
+C ids-mark
 H spawn CR14_NyrissasWyvernTreantDestructive near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
 H kill-enemy {mine} if-any
 wait 4
 expect-instep 30
 H cleanup fight
+C ids-mark
 H spawn CR14_NyrissasSmilodonQuickling near {mine} dist 12 enemy hp 30
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C ids-expect-same 1
 expect-same state
+C ids-expect-same 1
 H kill-enemy {mine} if-any
 wait 4
 expect-instep 30

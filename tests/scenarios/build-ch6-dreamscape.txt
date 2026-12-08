@@ -20,7 +20,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 6
 wait 10
-H fixture-set kingdom-day 1320
+H fixture-set kingdom-age 1320
 H fixture-set objective 01_HelpCollector give
 H fixture-set objective 01_HelpCollector complete
 H fixture-set objective 02_GoToDream give
