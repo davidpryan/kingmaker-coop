@@ -1805,6 +1805,7 @@ namespace KingmakerCoop
             }
             MercNoteAnswer();   // #312: who chose this answer (a joined player through dialog.ask, else the host)
             v["answered"] = "1";   // a "dialog.answered" follows once the game has run it (see AfterDialogAnswer)
+            DlgactorAnswerBegins();   // switch "dlgactor": a Random speaker drawn in this answer goes with its marker
             Session.SendGame("dialog.answer", v);
             return true;
         }
@@ -2058,9 +2059,10 @@ namespace KingmakerCoop
                 TakeHostChecks();   // checks this answer leads to
                 _dialogAnswerPlayedAt = _dialogClock;   // #235: an end that follows waits for this answer to close the conversation itself
                 ApplyingRemote = true;
+                DlgactorPlayBegins(DlgactorFromMarkers(_dialogSteps.Where(x => x.Kind == "dialog.answered").Select(x => x.Values), Value(step.Values, "answer")));   // switch "dlgactor"
                 try { dialogs.SelectAnswer(answer, step.Values.ContainsKey("unit") ? FindUnit(step.Values["unit"]) : null); }
                 catch (Exception ex) { Log("Could not choose '" + answer.name + "' here: " + ex.Message); }
-                finally { ApplyingRemote = false; }
+                finally { ApplyingRemote = false; DlgactorPlayEnds(); }
                 return;
             }
 
@@ -3106,6 +3108,7 @@ namespace KingmakerCoop
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
             { string autobackup = BotAutobackupAction(w, session); if (autobackup != null) return autobackup; }   // switch "autobackup": backup-now, backup-restore, backup-list
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
+            { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botcamo = BotcamoAction(w, session); if (botcamo != null) return botcamo; }   // camp-camo (read-only)
             { string botartisan = BotartisanAction(w, session); if (botartisan != null) return botartisan; }   // artisan-tier (read-only)
