@@ -1,0 +1,30 @@
+# Scenario: build-dungeon-stage - BUILDS the fixture "dungeon-stage"; tests nothing. Beneath the Stolen Lands, the endless mode: the party in the first stage of the dungeon.
+#   Writes the save "Coop fixture dungeon-stage" in the HOST test copy's save folder; scenarios ask for it with "# fixture: dungeon-stage"
+#   (dungeon-deeper, dungeon-pack-loot, dungeon-shrine; tests/scenarios/check-dungeon-stage.txt checks it on every copy).
+# synthetic: a NEW GAME from the game's own start preset DungeonStartHub_Roguelike_Enter_Preset (as build-dlc3-endless), then the
+#   game's own go-deeper action (ActionGoDeeperIntoDungeon, the one the hub's "Deeper" exit runs) on the host: stage 1 is made
+#   by the host's game on its first load. Needs the DLC on every copy (Steam running: without it the preset is refused).
+#   STATE ONLY (docs/fixtures/BUILDING.md): the party is the game's default character, no character creation, no boon.
+#   Which stage area the seed picks is random; the stage need not have an altar near the party (dungeon-shrine says so).
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed.
+# Passing: every step PASS; "dungeon-fingerprint" answers "ok:" with "made-here yes" on the host; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+retry 60 H fixture-preset DungeonStartHub_Roguelike_Enter_Preset
+wait 20
+retry 300 H fixture-check area DungeonStartHub_Roguelike
+wait 10
+H fixture-check dlc Endless area DungeonStartHub_Roguelike kingdom no
+retry 120 C expect-with-host
+H dungeon-deeper
+wait 20
+retry 300 H dungeon-fingerprint
+expect-min stage 1 H
+retry 300 C expect-with-host
+expect-instep 120
+H dungeon-state
+retry 30 H fixture-save dungeon-stage
+wait 25
+H fixture-list
+always retry 120 H backup-load beforebuild
+always wait 45
