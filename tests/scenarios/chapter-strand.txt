@@ -8,6 +8,8 @@
 #   test copies only; the "always" line goes back to the backup. "objective-start any" is GUESSED until a real build (see
 #   quest-deadline); where it answers SKIP the quest part is skipped and nothing was changed. "chapter-set" and "quest-print"
 #   are in src/Game/GameBridge.BotCalendar.cs (not yet built against the game's dlls). Not part of "all". Never run in the game.
+#   "chapter-set 3" writes Player.Chapter 31 (the game keeps chapter x 10 + part; fixed 2026-12-08: it wrote 3, or was
+#   skipped as "backwards" on every real save).
 # Passing: every step PASS or SKIP. After the chapter change both copies report the same chapter ("expect-same chapter")
 #   and the same "quests" word; "C quest-clock expect-fails 0" passes (no deadline failed on the joined copy by itself).
 H backup-save chapterstrand

@@ -6,29 +6,46 @@
 #   "down dead" is the game's MarkedForDeath: the death effect's outcome. The game's rule that a death effect's victim
 #   cannot be raised is NOT checked here: `H revive` calls the full-restore resurrection directly, so the scenario shows
 #   only whether both copies agree, which is the sync risk.
-# Passing: every step PASS; after each step `H life` and `C life` agree (expect-same life 6): dead after the kill, Conscious
+# PC run 2026-12-08: "life" came back without the word "life" on both copies, and "revive" found the character not
+#   down (no fight had started, and the game stands a party member up at once out of combat). Now a fight is started the
+#   way roundsave does (spawn, spawn-check, attack; no "protect": its invulnerability
+#   buff could keep {fallen} alive), the game is unpaused after each change, and "life ... expect"
+#   waits for Dead and Conscious on the host before the two copies are compared.
+# Passing: every step PASS; after each step `H life` and `C life` agree (expect-same life 8: the state and the dead-for-good and death's door words): dead after the kill, Conscious
 #   after the revive; after the rest both agree again.
 H pick fallen any owned H not-main
+H pick killer 2|1|any owned H
 H precheck
 wait 2
-H spawn enemy near {fallen} dist 15
+H unpause
+wait 2
+H spawn enemy near {fallen} dist 8
+wait 3
+H unpause
+wait 1
+retry 20 H spawn-check
+retry 20 C spawn-check
+H attack {killer}
+H unpause
 wait 3
 H down {fallen} dead
-wait 3
+H unpause
+retry 20 H life {fallen} expect Dead
 H life {fallen}
 C life {fallen}
-expect-same life 6
+expect-same life 8
 H revive {fallen}
-wait 4
+H unpause
+retry 20 H life {fallen} expect Conscious
 H life {fallen}
 C life {fallen}
-expect-same life 6
-H kill-enemy {fallen} if-any
+expect-same life 8
+H kill-enemy {killer} if-any
 wait 3
 H rest
 wait 5
 H life {fallen}
 C life {fallen}
-expect-same life 6
+expect-same life 8
 always H cleanup fight
 always H cleanup
