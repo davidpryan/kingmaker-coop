@@ -59,6 +59,44 @@ namespace KingmakerCoop
         /// <summary>Keys ("host:id" / "here:id") of the units that count now.</summary>
         public List<string> Counted { get; private set; } = new List<string>();
 
+        // ---- soak 2026-12-08 (#744): a unit the host had and has no more. The 4-player soak left a test enemy alive on a
+        // joined copy that the host had killed and removed (host in game 59, here 60); nothing live mended it, and the
+        // last resort (the host's save) is two loads a session, long spent in a night. A here-only unit that was once
+        // matched to one of the host's units is one the host's game ended: the joined copy takes it out of its game too.
+        readonly HashSet<string> _hostHad = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>The most ids remembered as matched to a host unit (an area holds a few hundred units).</summary>
+        public const int MaxRemembered = 5000;
+
+        /// <summary>This copy's ids of units matched to one of the host's units in the picture just read.</summary>
+        public void NoteMatched(IEnumerable<string> localIds)
+        {
+            foreach (string id in localIds ?? Enumerable.Empty<string>())
+            {
+                if (string.IsNullOrEmpty(id)) continue;
+                if (_hostHad.Count >= MaxRemembered && !_hostHad.Contains(id)) _hostHad.Clear();   // bounded: forget all rather than grow
+                _hostHad.Add(id);
+            }
+        }
+
+        /// <summary>
+        /// Here-only units that count now (settled, not excused) and that were matched to a host unit before: the host's
+        /// game no longer has them. Their ids on this copy.
+        /// </summary>
+        public List<string> GoneOnHost()
+        {
+            var ids = new List<string>();
+            foreach (string key in Counted)
+            {
+                if (!key.StartsWith("here:", StringComparison.Ordinal)) continue;
+                string id = key.Substring(5);
+#if COOP_MUT
+                if (Mut.On("onesided_gone_any")) { ids.Add(id); continue; }
+#endif
+                if (_hostHad.Contains(id)) ids.Add(id);
+            }
+            return ids;
+        }
+
         /// <summary>"host:id" or "here:id": the unit's key in Counted and in NotFixedBySave.</summary>
         public static string Key(OnesidedUnit u) { return (u.HostOnly ? "host:" : "here:") + u.Id; }
 
@@ -132,7 +170,7 @@ namespace KingmakerCoop
         /// <summary>No picture of the host's units now (another area, a loading screen, an old snapshot): start afresh.</summary>
         public void Reset()
         {
-            _seen.Clear(); _lastNow = double.NaN; LooksSinceLoad = 0;
+            _seen.Clear(); _lastNow = double.NaN; LooksSinceLoad = 0; _hostHad.Clear();
             Count = Waiting = Excused = 0; Value = "0"; Note = ""; Counted = new List<string>(); NotFixedNow = new List<string>();
         }
 

@@ -1,0 +1,105 @@
+# Scenario: ch6-firstworld-trials (risks-late/ch6.md items 22-24 and 26; the web guide's chapter 6 "Sound of a Thousand Screams"
+#   is the game's chapter 7): the Secrets of Suramgamin trials and the First Crown, the First World side quests before the House.
+#   - item 26, Vidya the Lion asks three random questions: Dialogue_Vidya holds 3 random cue selections of 9 cues each
+#     (blueprint dump, read 2026-12-08). A cue picked by each copy's own dice would show different questions: after each of
+#     the host's answers every copy must show the host's cue. A joined copy's answer is refused (dlgcross).
+#   - item 26, Kamala the Phoenix: Dialogue_Kamala_Trial holds skill checks; they are the host's ("dlgdecide": "decisions
+#     dlgcheck" on a joined copy shows own 0). SuramgaminTestsPassed (incremented once per trial by Dialogue_FinalVerdict,
+#     cue 0023 asks for 5) must read the same on every copy.
+#   - items 22-24, the First Crown: three shards TheFirstCrown_shard1..3 combine in CastleOfKnives (trigger FirstCrownAssembled,
+#     flag LastCrownPart set to 2, 3 or 1 by the shard trigger, read 2026-12-08); ShykaHasTheFirstCrown and GotCrownByBluff are
+#     set by the Castle of Knives dialogs. Here the host is given the shards with "give" (the area's own trigger does not
+#     run outside CastleOfKnives, so LastCrownPart may stay unset): the crown flags must read the same on every copy before
+#     and after, and every copy stays in step with the shards in the party's bag.
+#   Shortcut: dialog-open opens each conversation out of its story place, without its speaker. A difference seen only after
+#   this shortcut must be checked against the conversation the story opens before it is called a co-op bug. Which answer is
+#   which is not known: the host takes answer 0 each time.
+# fixture: ch7-first-world chapter 7
+# features: dlgdecide, dlgcross, dlgactor
+# Needs: the fixture "Coop fixture ch7-first-world" (build it with `scenarios: build-ch7-first-world`); without it the scenario
+#   is SKIPPED. Every copy joined (any number of players: each C line runs on every joined copy). IT CHANGES THE STORY STATE:
+#   the host makes a backup first ("dialog-open" refuses without it) and the "always" lines load it again. A conversation
+#   whose conditions do not hold here may not open: then dialog-state answers no conversation on both copies and the
+#   comparisons still hold. Not part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP; the same cue on every copy after each answer; "decisions dlgcheck" on a joined copy shows
+#   own 0; SuramgaminTestsPassed, LastCrownPart and the crown flags the same on every copy; every copy in step.
+H backup-save fwtrials
+wait 15
+H get-flag SuramgaminTestsPassed
+C get-flag SuramgaminTestsPassed
+expect-same flag 3
+H choice-print Suramgamin|Crown|Shyka
+C choice-print Suramgamin|Crown|Shyka
+expect-same flags
+H dialog-open Dialogue_Vidya fwtrials
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-mark
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 6
+expect-instep 60
+H dialog-open Dialogue_Kamala_Trial fwtrials
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 6
+expect-instep 60
+H decisions dlgcheck
+C decisions dlgcheck
+H get-flag SuramgaminTestsPassed
+C get-flag SuramgaminTestsPassed
+expect-same flag 3
+H give TheFirstCrown_shard1
+H give TheFirstCrown_shard2
+H give TheFirstCrown_shard3
+wait 8
+H get-flag LastCrownPart
+C get-flag LastCrownPart
+expect-same flag 3
+H choice-print Suramgamin|Crown|Shyka
+C choice-print Suramgamin|Crown|Shyka
+expect-same flags
+expect-same quests
+expect-instep 60
+always H end-dialog
+always H close-trade
+always C close-trade
+always H backup-load fwtrials
+always wait 45
