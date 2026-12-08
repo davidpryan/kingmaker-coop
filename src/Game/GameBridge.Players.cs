@@ -427,12 +427,16 @@ namespace KingmakerCoop
         readonly Dictionary<string, int> _sentWeaponSet = new Dictionary<string, int>();
         readonly Dictionary<string, int> _wantedWeaponSet = new Dictionary<string, int>();
         float _weaponSetTimer;
+        /// <summary>Lesson 1 (src/Backstop.cs): the owner's weapon sets go out again every 30 s and when a player came in,
+        /// so a copy that missed a change, or a player who joined after it, does not keep the other set in hand.</summary>
+        readonly Backstop _weaponSetBackstop = new Backstop(30);
 
         void WeaponSetTick(float dt)
         {
             _weaponSetTimer += dt;
             if (_weaponSetTimer < 0.5f) return;
             _weaponSetTimer = 0;
+            if (_weaponSetBackstop.Due(Time.realtimeSinceStartup, Session.Arrivals)) _sentWeaponSet.Clear();
             foreach (UnitEntityData unit in Game.Instance.Player.ControllableCharacters)
             {
                 if (unit == null || unit.Body == null) continue;

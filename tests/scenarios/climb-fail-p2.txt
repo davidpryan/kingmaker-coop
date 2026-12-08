@@ -1,0 +1,40 @@
+# Scenario: climb-fail-p2 - a climb or jump that fails and teleports the party (scene scan row 2, switch
+#   "listteleport", src/Hostlist.cs FollowedTypes). 62 skill-check objects in 19 areas move the party on a pass or a
+#   fail (AbandonedKeepOutdoor MapObjects/JumpRight, OldSycamoreOutdoor, CastleOfKnives ToTowerA, BigNarlmarches
+#   SkillcheckBridge1..3), most with DamageParty too, and many can be tried again. Before, every host run of such a
+#   list made each joined copy load the host's save. Now the joined copy follows the move the way it follows any
+#   teleport of the host's ("parts.enter", or story travel to another area), and the damage comes with the HP
+#   corrections.
+# features: listteleport, hostlists
+# Needs: a save from which goto-area can load one of the areas below (a gated entrance may refuse: the rest is then
+#   skipped), both copies' test bots running. climb-go answers "skip:" when the area has no such object.
+# Passing: every step PASS: player 2's use runs on the host with a forced fail (climb-fake, the game's own m_FakeResult),
+#   the joined copy logs the teleport as followed (teleports-followed at least 1 on C) and asks for no save for it, and
+#   both copies end in step (expect-instep: positions, HP, area part) with the object used up on both. Never run in
+#   the game (written 2026-12-08).
+H pick mine 0
+H assign {mine} C
+H goto-area AbandonedKeepOutdoor|OldSycamoreOutdoor|BigNarlmarches|CastleOfKnives first try
+wait 5
+retry 120 C expect-with-host
+H protect all
+H climb-go 3
+wait 3
+retry 60 C expect-with-host
+H climb-fake fail
+H hostlists
+C hostlists
+C climb-use {mine}
+wait 15
+retry 120 C expect-with-host
+C hostlists
+expect-min teleports-followed 1 C
+expect-instep 60
+H climb-state
+C climb-state
+expect-same used
+H where
+C where
+always H climb-fake off
+always H protect all off
+always H assign {mine} {mine.owner}
