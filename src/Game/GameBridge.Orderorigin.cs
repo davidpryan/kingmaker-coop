@@ -66,7 +66,7 @@ namespace KingmakerCoop
             if (unit == null || session == null || session.Mode == SessionMode.Offline) return false;
             int owner = session.OwnerOf(HostId(unit));
             bool isHost = session.Mode == SessionMode.Host;
-            return Orderorigin.OwnerAwayFor(isHost, owner, session.LocalId, session.LocalActivity, isHost ? session.PlayerActivity(owner) : "");
+            return Orderorigin.OwnerAwayFor(isHost, owner, session.LocalId, session.LocalActivity, session.PlayerActivity(owner));   // U4: a joined copy knows a third owner's from the host's records
         }
 #endif
 

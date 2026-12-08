@@ -1687,16 +1687,19 @@ namespace KingmakerCoop
                 {
                     GUILayout.BeginHorizontal();
                     GUILayout.Label(talk != "" ? talk : "Conversation: " + _session.PlayerName(speaker) + " picks the answers", GUILayout.Width(460));
-                    if ((speaker == _session.LocalId || _session.Mode == SessionMode.Host) && _session.Players.Count > 1)
-                    {
-                        int next = NextPlayer(speaker);
-                        if (GUILayout.Button("Hand it to " + _session.PlayerName(next), GUILayout.Width(200)))
-                        {
-                            string why = bridge.DlgspeakerHandTo(next);
-                            if (why != null) bridge.Log("Co-op: conversation not handed on: " + why);
-                        }
-                    }
                     GUILayout.EndHorizontal();
+                    var targets = Handpick.Targets(_session.Players.Select(p => p.Id).ToList(), speaker, _session.LocalId, Session.HostId, bridge.DlgspeakerCanTake);   // D10: one button per player
+                    if (targets.Count > 0)
+                    {
+                        GUILayout.BeginHorizontal();
+                        foreach (int to in targets)
+                            if (GUILayout.Button(Handpick.Label(to, _session.LocalId, _session.PlayerName(to)), GUILayout.Width(160)))
+                            {
+                                string why = bridge.DlgspeakerHandTo(to);
+                                if (why != null) bridge.Log("Co-op: conversation not handed on: " + why);
+                            }
+                        GUILayout.EndHorizontal();
+                    }
                 }
             }
             if (_session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.Standin))
@@ -3154,10 +3157,10 @@ namespace KingmakerCoop
 
         static void StoryBoxActionPostfix() { GameBridge bridge = Main.Bridge; if (bridge != null) bridge.StoryBoxEnd(); }
 
-        static bool StoryBoxShowPrefix(string messageText, ref Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> onClose)
+        static bool StoryBoxShowPrefix(string messageText, Kingmaker.UI.DialogMessageBoxBase.BoxType boxType, ref Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> onClose)
         {
             GameBridge bridge = Main.Bridge;
-            try { return bridge == null || bridge.StoryBoxShow(messageText, ref onClose); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); return true; }
+            try { return bridge == null || bridge.StoryBoxShow(messageText, (int)boxType, ref onClose); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); return true; }
         }
 
         // Thread "confuse" (#218 step 2). Real parameter name: TickOnUnit(UnitEntityData unit).
