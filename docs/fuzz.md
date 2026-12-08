@@ -133,7 +133,7 @@ mono process each, no ports) until the budget is spent, rotating through modes, 
 `local/fuzz-soak/<time>/summary.txt`: runs and failures per mode, failures per oracle, and every seed's replay line
 (the full printout of each failing chunk is beside it as `fail-<mode>-<seed>.txt`). Modes: `p<N>` plain with N
 players, `crowd<N>`, `long<N>` (`COOP_FUZZ_LONG=1`), `delta<N>` (`COOP_FUZZ_SNAPDELTA=1`), `longdelta<N>`,
-`longcrowd<N>`, `crowddelta<N>`. `COOP_SOAK_SEED` sets the first seed (shard k starts at seed + k x 10,000,000), `COOP_SOAK_CHUNK`
+`longcrowd<N>`, `crowddelta<N>`, and the internet modes below (`net<N>`, ...). `COOP_SOAK_SEED` sets the first seed (shard k starts at seed + k x 10,000,000), `COOP_SOAK_CHUNK`
 the seeds per process (default 200; 40 keeps the modes turning over). The soak copies test.exe first, so a rebuild
 while it runs changes nothing. Example: `COOP_SOAK_CHUNK=40 tools/fuzz-soak.sh 120 4 long4,longdelta4,crowd4,p4`.
 
@@ -162,6 +162,32 @@ before its fix):
 
 The coverage line (`info [fuzz] coverage: ...`) counts what the runs caused (orders run, refusals, loads, catch-ups,
 reconnects, snapshots dropped as out of order, story repairs, holds while saving). A counter at 0 means that defence was never tried.
+
+## Internet runs (COOP_FUZZ_NET, 2026-12-08)
+
+The classic runs sit on 50 ms links that heal to perfect before the oracles. Internet runs keep a real home line under
+every copy for the whole run, the heal and the quiet window included: `COOP_FUZZ_NET=<profile>` (one of
+`NetProfile.All`: `good-wifi`, `bad-link`, `far-flaky`) or `mixed` (host on good-wifi, player i on profile i-1 in
+turn). On top of the classic steps:
+
+- **Shared upload.** The host's `LagTransport` has `SharedUplink` on: one upload for all players (connections take
+  turns, up to one 32 KB slice each, priority before bulk within a connection). A save to one player takes its share
+  from the others' snapshots, as on a real home line; per-connection links gave a 4-player host four times its upload.
+- **Saves of a real size.** Each co-op save carries `COOP_FUZZ_SAVEKB` of padding (default 1024 KB in internet runs;
+  4096 or more reaches the save worker's path, which runs on real time and is waited for each frame as in `LifeRig`).
+- **Stalls.** 1 to 4 steps of `stall` (0.5 to 6 s, the host's line or a player's): everything sent meanwhile arrives at
+  its end, in order. `far-flaky` also stalls by itself (about 2 s every 40 s).
+- **Heal** goes back to each copy's profile, not to a perfect link.
+
+Soak modes: `net<N>` (mixed), `netbad<N>`, `netfar<N>`, `netcrowd<N>`, `netlong<N>`, `netdelta<N>`. The suite runs 10
+fixed seeds with 4 players on `mixed`. `NetprofileTest` adds a scripted 4-player run per profile: three players play
+while a fourth joins late into a 4 MB save, with the longest snapshot gap of the three playing players checked.
+
+First soaks (2026-12-08, before and after switch `resyncaskers`): 3,650 seeds over seven internet modes with 1 MB saves,
+0 failing. The scripted 4-player run found that one player's resync ask sent the save to all four players: on
+bad-link (256 KB/s shared) the 4 MB save took 64 s to everyone, the three in-step players sat through a load, and their
+own moves made during the transfer were undone, so all four asked again (a second minute). Since `resyncaskers` the
+save goes to who asked.
 
 ## The fuzzer fails when the session is broken
 

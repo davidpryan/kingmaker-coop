@@ -489,6 +489,81 @@ namespace KingmakerCoop.Net
         }
     }
     /// <summary>
+    /// What autotest/lag.txt (or a test) asks of a LagTransport: "latency_ms jitter_ms loss_percent [upload_KB_per_s
+    /// [packet_bytes]]" or a profile name (NetProfile.All), then optional words anywhere before a '#':
+    ///   shared            the upload is one pipe for all connections (a host's home line; LagTransport.SharedUplink)
+    ///   stall &lt;every_s&gt; &lt;len_s&gt;   the line stops for about len_s seconds every every_s seconds or so (wifi hiccups)
+    /// Words are internet hardening (2026-12-08); a file without them reads as before.
+    /// </summary>
+    public struct LagSettings
+    {
+        public double LatencyMs, JitterMs, LossPercent, UploadKBps;
+        /// <summary>-1 when the text gives none (the caller picks: the game uses Steam's 1200).</summary>
+        public double PacketBytes;
+        public bool SharedUplink;
+        public double StallEverySeconds, StallSeconds;
+        public string ProfileName;
+
+        public static bool TryParse(string text, out LagSettings s)
+        {
+            s = new LagSettings { PacketBytes = -1 };
+            if (text == null) return false;
+            text = text.Replace("\uFEFF", "");   // a byte-order mark left by some editors
+            string[] parts = text.Split(new[] { ' ', '\t', '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var numbers = new List<double>();
+            bool named = false;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                if (part.StartsWith("#")) break;
+                string word = part.ToLowerInvariant();
+                if (word == "shared") { s.SharedUplink = true; continue; }
+                if (word == "stall")
+                {
+                    double every, len;
+                    if (i + 2 >= parts.Length || !double.TryParse(parts[i + 1], System.Globalization.NumberStyles.Float, inv, out every) || !double.TryParse(parts[i + 2], System.Globalization.NumberStyles.Float, inv, out len)
+                        || every < 1 || len <= 0 || len > 60 || double.IsNaN(every) || double.IsNaN(len) || double.IsInfinity(every)) return false;
+                    s.StallEverySeconds = every; s.StallSeconds = len; i += 2;
+                    continue;
+                }
+                NetProfile p;
+                if (i == 0 && NetProfile.TryGet(part, out p))
+                {
+                    // a profile name instead of numbers ("bad-link"); words may follow it
+                    s.LatencyMs = p.LatencyMs; s.JitterMs = p.JitterMs; s.LossPercent = p.LossPercent; s.UploadKBps = p.UploadKBps; s.PacketBytes = p.PacketBytes;
+                    s.StallEverySeconds = p.StallEverySeconds; s.StallSeconds = p.StallSeconds; s.ProfileName = p.Name;
+                    named = true;
+                    continue;
+                }
+                if (named) continue;   // anything else after a name is ignored, as before
+                double v;
+                if (numbers.Count >= 5) continue;   // past the fifth number: ignored, as before
+                if (!double.TryParse(part, System.Globalization.NumberStyles.Float, inv, out v) || v < 0 || double.IsNaN(v) || double.IsInfinity(v)) return false;
+                numbers.Add(v);
+            }
+            if (named) return true;
+            if (numbers.Count == 0) return false;
+            s.LatencyMs = numbers[0];
+            if (numbers.Count > 1) s.JitterMs = numbers[1];
+            if (numbers.Count > 2) s.LossPercent = numbers[2];
+            if (numbers.Count > 3) s.UploadKBps = numbers[3];
+            if (numbers.Count > 4) s.PacketBytes = Math.Min(numbers[4], 1 << 20);
+            return true;
+        }
+
+        /// <summary>A LagTransport around inner set up as this says; a packet size of -1 becomes defaultPacketBytes.</summary>
+        public LagTransport Wrap(ITransport inner, int defaultPacketBytes, Func<double> clock = null, int seed = 0)
+        {
+            return new LagTransport(inner, LatencyMs / 1000, JitterMs / 1000, LossPercent / 100, clock, seed)
+            {
+                BytesPerSecond = UploadKBps * 1024, PacketBytes = PacketBytes < 0 ? defaultPacketBytes : (int)PacketBytes,
+                SharedUplink = SharedUplink, StallEverySeconds = StallEverySeconds, StallSeconds = StallSeconds,
+            };
+        }
+    }
+
+    /// <summary>
     /// A named simulated network for tests (LagTransport): one-way delay and jitter, loss per packet, upload speed.
     /// autotest/lag.txt may hold a name instead of numbers ("bad-link"), and the network test tier (NetprofileTest)
     /// runs its flows under each one. Loss on a reliable channel (TCP; Steam's k_EP2PSendReliable, which is all the mod
@@ -499,9 +574,12 @@ namespace KingmakerCoop.Net
         public readonly string Name;
         public readonly double LatencyMs, JitterMs, LossPercent, UploadKBps;
         public readonly int PacketBytes;
-        public NetProfile(string name, double latencyMs, double jitterMs, double lossPercent, double uploadKBps, int packetBytes)
+        /// <summary>A stall of about StallSeconds every StallEverySeconds or so (0: none); see LagTransport.Stall.</summary>
+        public readonly double StallEverySeconds, StallSeconds;
+        public NetProfile(string name, double latencyMs, double jitterMs, double lossPercent, double uploadKBps, int packetBytes, double stallEverySeconds = 0, double stallSeconds = 0)
         {
             Name = name; LatencyMs = latencyMs; JitterMs = jitterMs; LossPercent = lossPercent; UploadKBps = uploadKBps; PacketBytes = packetBytes;
+            StallEverySeconds = stallEverySeconds; StallSeconds = stallSeconds;
         }
 
         /// <summary>The standard profiles. Numbers are one way; a round trip is about twice the delay.</summary>
@@ -511,6 +589,9 @@ namespace KingmakerCoop.Net
             new NetProfile("good-wifi", 60, 20, 1, 1024, LagTransport.SteamPacketBytes),
             // a poor link: far away or a congested line, ~400 ms round trip, 5% loss, ~2 Mbit/s up
             new NetProfile("bad-link", 200, 60, 5, 256, LagTransport.SteamPacketBytes),
+            // internet hardening (2026-12-08): a friend on another continent over flaky wifi: ~500 ms round trip, 2% loss,
+            // ~4 Mbit/s up, and the line stops for about 2 s every 40 s or so (a wifi hiccup)
+            new NetProfile("far-flaky", 250, 80, 2, 512, LagTransport.SteamPacketBytes, 40, 2),
         };
 
         /// <summary>A profile by name; case, spaces and underscores are not counted ("Good Wifi" = "good-wifi").</summary>
@@ -524,16 +605,21 @@ namespace KingmakerCoop.Net
         }
 
         /// <summary>A LagTransport around inner set up as this profile.</summary>
-        public LagTransport Wrap(ITransport inner, Func<double> clock = null, int seed = 0)
+        public LagTransport Wrap(ITransport inner, Func<double> clock = null, int seed = 0, bool sharedUplink = false)
         {
-            return new LagTransport(inner, LatencyMs / 1000, JitterMs / 1000, LossPercent / 100, clock, seed) { BytesPerSecond = UploadKBps * 1024, PacketBytes = PacketBytes };
+            return new LagTransport(inner, LatencyMs / 1000, JitterMs / 1000, LossPercent / 100, clock, seed)
+            {
+                BytesPerSecond = UploadKBps * 1024, PacketBytes = PacketBytes, SharedUplink = sharedUplink,
+                StallEverySeconds = StallEverySeconds, StallSeconds = StallSeconds,
+            };
         }
 
         public override string ToString()
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             return Name + " (" + LatencyMs.ToString("0", inv) + " +/- " + JitterMs.ToString("0", inv) + " ms one way, " + LossPercent.ToString("0.#", inv) + "% loss per "
-                + PacketBytes + "-byte packet" + (UploadKBps > 0 ? ", upload " + UploadKBps.ToString("0", inv) + " KB/s" : "") + ")";
+                + PacketBytes + "-byte packet" + (UploadKBps > 0 ? ", upload " + UploadKBps.ToString("0", inv) + " KB/s" : "")
+                + (StallEverySeconds > 0 ? ", a " + StallSeconds.ToString("0.#", inv) + " s stall every " + StallEverySeconds.ToString("0", inv) + " s or so" : "") + ")";
         }
     }
 
@@ -570,6 +656,21 @@ namespace KingmakerCoop.Net
         /// worst packet (lost pieces are sent again side by side), an unreliable one is gone when any packet is lost.
         /// </summary>
         public int PacketBytes;
+        /// <summary>
+        /// Internet hardening (2026-12-08): with BytesPerSecond set, the connections share one upload instead of each having
+        /// its own. A host's home line is one pipe for every player: a save going to a fourth player takes its share of the
+        /// upload from the snapshots of the other three. Connections take turns, one message or one bulk slice each; within
+        /// one connection priority still goes before bulk. Off (the default): one link of BytesPerSecond per connection.
+        /// </summary>
+        public bool SharedUplink;
+        /// <summary>
+        /// Internet hardening (2026-12-08): now and then the line stops for a while (a wifi hiccup, a router busy, a
+        /// neighbour's download), and everything sent in that time arrives together at its end. Every StallEverySeconds on
+        /// average (0 = never) for StallSeconds. Drawn from a random stream of its own, so the loss rolls stay as they were.
+        /// </summary>
+        public double StallEverySeconds, StallSeconds;
+        /// <summary>Stalls so far (Stall and the random ones).</summary>
+        public int Stalls;
         /// <summary>Resent counts lost packets (with PacketBytes 0: lost messages). Delayed counts reliable messages held up by at least one loss.</summary>
         public int Sent, Resent, Dropped, Delayed;
 
@@ -588,8 +689,12 @@ namespace KingmakerCoop.Net
         readonly Dictionary<int, double> _lastDue = new Dictionary<int, double>();   // key: connection (#345: both lanes)
         readonly Dictionary<int, Link> _links = new Dictionary<int, Link>();
         readonly Func<double> _clock;
-        readonly Random _random;
+        readonly Random _random, _stallRandom;
         long _order;
+        double _stallUntil = double.MinValue, _nextStallAt = -1;
+        double _wireFreeAt;                                   // SharedUplink: when the one upload has sent what it started
+        readonly List<int> _turns = new List<int>();          // SharedUplink: connections in the order they take turns
+        int _turn;
 
         public LagTransport(ITransport inner, double latencySeconds, double jitterSeconds, double lossFraction, Func<double> clock = null, int seed = 0)
         {
@@ -598,6 +703,37 @@ namespace KingmakerCoop.Net
             if (clock == null) { var watch = System.Diagnostics.Stopwatch.StartNew(); clock = () => watch.Elapsed.TotalSeconds; }
             _clock = clock;
             _random = seed == 0 ? new Random() : new Random(seed);
+            _stallRandom = seed == 0 ? new Random() : new Random(seed ^ 0x57a11);
+        }
+
+        /// <summary>
+        /// The line stops for this long from now: everything still on its way, and everything sent before the stall ends,
+        /// arrives no earlier than its end (in the order it was sent).
+        /// </summary>
+        public void Stall(double seconds)
+        {
+            if (seconds <= 0) return;
+            double now = _clock(), until = now + seconds;
+            if (until <= _stallUntil) return;
+            Stalls++;
+            _stallUntil = until;
+            // what is in flight and would arrive during the stall arrives at its end instead; order is kept because every
+            // such item gets the same time and the queue is sorted by time, then by when it was scheduled
+            var moved = new List<Pending>();
+            for (int i = _queue.Count - 1; i >= 0; i--)
+                if (_queue[i].Due < until) { moved.Add(_queue[i]); _queue.RemoveAt(i); }
+            moved.Sort((a, b) => a.Order.CompareTo(b.Order));
+            foreach (Pending p in moved) { p.Due = until; Insert(p); }
+            foreach (int c in new List<int>(_lastDue.Keys)) if (_lastDue[c] < until) _lastDue[c] = until;
+        }
+
+        void MaybeStall(double now)
+        {
+            if (StallEverySeconds <= 0 || StallSeconds <= 0) return;
+            if (_nextStallAt < 0) { _nextStallAt = now + StallEverySeconds * (0.5 + _stallRandom.NextDouble()); return; }
+            if (now < _nextStallAt) return;
+            Stall(StallSeconds * (0.5 + _stallRandom.NextDouble()));
+            _nextStallAt = now + StallEverySeconds * (0.5 + _stallRandom.NextDouble());
         }
 
         /// <summary>
@@ -637,34 +773,10 @@ namespace KingmakerCoop.Net
         /// lost, as before #29); -1 when the text gives none.</summary>
         public static bool TryParseSettings(string text, out double latencyMs, out double jitterMs, out double lossPercent, out double uploadKBps, out double packetBytes)
         {
-            latencyMs = jitterMs = lossPercent = uploadKBps = 0; packetBytes = -1;
-            if (text == null) return false;
-            text = text.Replace("﻿", "");   // a byte-order mark left by some editors
-            string[] parts = text.Split(new[] { ' ', '\t', '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
-            NetProfile named;
-            if (parts.Length > 0 && NetProfile.TryGet(parts[0], out named))
-            {
-                // A profile name instead of numbers ("bad-link"); anything after it is ignored (a "# soak: ..." comment).
-                latencyMs = named.LatencyMs; jitterMs = named.JitterMs; lossPercent = named.LossPercent;
-                uploadKBps = named.UploadKBps; packetBytes = named.PacketBytes;
-                return true;
-            }
-            var numbers = new List<double>();
-            foreach (string part in parts)
-            {
-                if (part.StartsWith("#")) break;
-                double v;
-                if (!double.TryParse(part, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) || v < 0 || double.IsNaN(v) || double.IsInfinity(v)) return false;
-                numbers.Add(v);
-                if (numbers.Count == 5) break;
-            }
-            if (numbers.Count == 0) return false;
-            latencyMs = numbers[0];
-            if (numbers.Count > 1) jitterMs = numbers[1];
-            if (numbers.Count > 2) lossPercent = numbers[2];
-            if (numbers.Count > 3) uploadKBps = numbers[3];
-            if (numbers.Count > 4) packetBytes = Math.Min(numbers[4], 1 << 20);
-            return true;
+            LagSettings s;
+            bool ok = LagSettings.TryParse(text, out s);
+            latencyMs = s.LatencyMs; jitterMs = s.JitterMs; lossPercent = s.LossPercent; uploadKBps = s.UploadKBps; packetBytes = s.PacketBytes;
+            return ok;
         }
 
         public string Describe()
@@ -673,7 +785,8 @@ namespace KingmakerCoop.Net
             return (LatencySeconds * 1000).ToString("0", inv) + " ms +/- " + (JitterSeconds * 1000).ToString("0", inv) + " ms one way, " +
                    (LossFraction * 100).ToString("0.#", inv) + "% of packets lost and sent again after " + (RetransmitSeconds * 1000).ToString("0", inv) + " ms" +
                    (PacketBytes > 0 ? " (loss per " + PacketBytes + "-byte packet)" : "") +
-                   (BytesPerSecond > 0 ? ", upload " + (BytesPerSecond / 1024).ToString("0", inv) + " KB/s" : "");
+                   (BytesPerSecond > 0 ? ", upload " + (BytesPerSecond / 1024).ToString("0", inv) + " KB/s" + (SharedUplink ? " shared by all connections" : "") : "") +
+                   (StallEverySeconds > 0 && StallSeconds > 0 ? ", a stall of about " + StallSeconds.ToString("0.#", inv) + " s every " + StallEverySeconds.ToString("0", inv) + " s or so" : "");
         }
 
         public int ConnectionCount { get { return Inner.ConnectionCount; } }
@@ -734,11 +847,54 @@ namespace KingmakerCoop.Net
             double now = _clock();
             if (BytesPerSecond <= 0) { Schedule(connId, payload, bulk, now); return; }
             Link l;
-            if (!_links.TryGetValue(connId, out l)) _links[connId] = l = new Link { FreeAt = now };
-            if (l.Idle && l.FreeAt < now) l.FreeAt = now;
+            if (!_links.TryGetValue(connId, out l)) { _links[connId] = l = new Link { FreeAt = now }; _turns.Add(connId); }
+            if (SharedUplink) { if (AllIdle() && _wireFreeAt < now) _wireFreeAt = now; }
+            else if (l.Idle && l.FreeAt < now) l.FreeAt = now;
             if (bulk) { l.Bulk.Enqueue(payload); l.BulkBytes += payload.Length; }
             else { l.Priority.Enqueue(payload); l.PriorityBytes += payload.Length; }
-            Pump(connId, l, now);
+            if (SharedUplink) PumpShared(now); else Pump(connId, l, now);
+        }
+
+        bool AllIdle() { foreach (Link x in _links.Values) if (!x.Idle) return false; return true; }
+
+        /// <summary>SharedUplink: the one upload sends what it can start by now. Connections take turns; in a turn one
+        /// sends up to one slice of bytes, priority messages first (a message is never split), then bulk (deficit round
+        /// robin: a connection with a few small messages is not held back by another's save more than one slice).</summary>
+        void PumpShared(double now)
+        {
+            int slice = Math.Max(1024, Transport.SliceBytes);
+            while (_wireFreeAt <= now && _turns.Count > 0)
+            {
+                Link l = null; int connId = 0;
+                for (int tried = 0; tried < _turns.Count; tried++)
+                {
+                    _turn = (_turn + 1) % _turns.Count;
+                    connId = _turns[_turn];
+                    if (_links.TryGetValue(connId, out l) && !l.Idle) break;
+                    l = null;
+                }
+                if (l == null) { if (_wireFreeAt < now) _wireFreeAt = now; return; }
+                int budget = slice;
+                while (budget > 0 && l.Priority.Count > 0)
+                {
+                    byte[] p = l.Priority.Dequeue();
+                    l.PriorityBytes -= p.Length;
+                    budget -= p.Length + 4;
+                    _wireFreeAt += (p.Length + 4) / BytesPerSecond;
+                    Schedule(connId, p, false, _wireFreeAt);
+                }
+                if (budget <= 0 || (l.Current == null && l.Bulk.Count == 0)) continue;
+                if (l.Current == null) { l.Current = l.Bulk.Dequeue(); l.Offset = 0; }
+                int n = Math.Min(budget, l.Current.Length - l.Offset);
+                l.Offset += n;
+                l.BulkBytes -= n;
+                _wireFreeAt += (n + 4) / BytesPerSecond;
+                if (l.Offset >= l.Current.Length)
+                {
+                    Schedule(connId, l.Current, true, _wireFreeAt);
+                    l.Current = null;
+                }
+            }
         }
 
         /// <summary>Sends over the simulated link whatever it can start by now: priority first, bulk in slices.</summary>
@@ -787,6 +943,7 @@ namespace KingmakerCoop.Net
             }
             if (worst > 0) { delay += worst * RetransmitSeconds; Delayed++; }
             double due = sentAt + Math.Max(0, delay);
+            if (sentAt < _stallUntil && due < _stallUntil) due = _stallUntil;   // sent while the line is stopped: out at its end
             if (!unreliable)
             {
                 // Reliable means in order: nothing overtakes an earlier reliable message of the same connection that
@@ -796,16 +953,22 @@ namespace KingmakerCoop.Net
                 if (_lastDue.TryGetValue(connId, out last) && last > due) due = last;
                 _lastDue[connId] = due;
             }
-            var item = new Pending { Due = due, Order = _order++, Conn = connId, Data = payload, Bulk = bulk };
+            Insert(new Pending { Due = due, Order = _order++, Conn = connId, Data = payload, Bulk = bulk });
+        }
+
+        void Insert(Pending item)
+        {
             int at = _queue.Count;
-            while (at > 0 && _queue[at - 1].Due > due) at--;
+            while (at > 0 && (_queue[at - 1].Due > item.Due || (_queue[at - 1].Due == item.Due && _queue[at - 1].Order > item.Order))) at--;
             _queue.Insert(at, item);
         }
 
         public void Poll()
         {
             double now = _clock();
-            foreach (KeyValuePair<int, Link> kv in _links) Pump(kv.Key, kv.Value, now);
+            MaybeStall(now);
+            if (SharedUplink && BytesPerSecond > 0) PumpShared(now);
+            else foreach (KeyValuePair<int, Link> kv in _links) Pump(kv.Key, kv.Value, now);
             int n = 0;
             while (n < _queue.Count && _queue[n].Due <= now) n++;
             if (n > 0)
@@ -851,6 +1014,7 @@ namespace KingmakerCoop.Net
             _queue.RemoveAll(p => p.Conn == connId);
             _lastDue.Remove(connId);
             _links.Remove(connId);
+            int i = _turns.IndexOf(connId); if (i >= 0) { _turns.RemoveAt(i); if (_turn >= i && _turn > 0) _turn--; }
             Inner.Disconnect(connId);
         }
 

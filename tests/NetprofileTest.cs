@@ -41,6 +41,8 @@ static class NetprofileTest
         try
         {
             Profiles();
+            Uplink();
+            foreach (NetProfile p in NetProfile.All) { _tag = p.Name + " 4 players: "; FourPlayers(p); }
             foreach (NetProfile p in NetProfile.All)
                 for (int seed = 1; seed <= seeds; seed++)
                 {
@@ -75,6 +77,114 @@ static class NetprofileTest
         LagTransport t = bad.Wrap(new RecordingTransport());
         Check(Math.Abs(t.LatencySeconds - 0.2) < 1e-9 && Math.Abs(t.LossFraction - 0.05) < 1e-9 && t.PacketBytes == LagTransport.SteamPacketBytes && Math.Abs(t.BytesPerSecond - 256 * 1024) < 1e-6,
             "a profile makes the LagTransport it names (" + t.Describe() + ")");
+    }
+
+    /// <summary>
+    /// Internet hardening (2026-12-08): the simulator's shared upload and stalls themselves. A host's line is one pipe:
+    /// a 1 MB save to one player and small messages to two others share it, the small ones are not stuck behind the
+    /// whole save, and a stall holds everything to its end without changing the order.
+    /// </summary>
+    static void Uplink()
+    {
+        _tag = "uplink: ";
+        double clock = 0;
+        var rec = new ConnRecorder();
+        var t = new LagTransport(rec, 0.05, 0, 0, () => clock, 5) { BytesPerSecond = 100 * 1024, SharedUplink = true };
+        t.SendBulk(1, new byte[1024 * 1024]);
+        for (int i = 0; i < 5; i++) { t.Send(2, new byte[] { 2, (byte)i }); t.Send(3, new byte[] { 3, (byte)i }); }
+        double smallDone = -1, bulkDone = -1;
+        for (int k = 0; k < 2000 && bulkDone < 0; k++)
+        {
+            clock += 0.01; t.Poll();
+            if (smallDone < 0 && rec.Sent.Count(x => x.Key != 1) == 10) smallDone = clock;
+            if (rec.Sent.Any(x => x.Key == 1)) bulkDone = clock;
+        }
+        Check(smallDone > 0 && smallDone < 1.0, "small messages to two players get through within a second while a 1 MB save to a third uses the 100 KB/s upload (" + S(smallDone) + ")");
+        Check(bulkDone > 9.5 && bulkDone < 12, "the save takes the upload's time, about 10 s, not three times less (" + S(bulkDone) + ")");
+        var order = rec.Sent.Where(x => x.Key == 2).Select(x => (int)x.Value[1]).ToList();
+        Check(order.SequenceEqual(Enumerable.Range(0, 5)), "each connection's messages arrive in order on the shared upload");
+
+        // per-connection links, as before: the same save does not slow the others at all, and three saves in parallel
+        // finish in the time of one (what the old model gave a host with three players)
+        clock = 0; rec = new ConnRecorder();
+        t = new LagTransport(rec, 0.05, 0, 0, () => clock, 5) { BytesPerSecond = 100 * 1024 };
+        for (int c = 1; c <= 3; c++) t.SendBulk(c, new byte[1024 * 1024]);
+        for (int k = 0; k < 2000 && rec.Sent.Count < 3; k++) { clock += 0.01; t.Poll(); }
+        double separate = clock;
+        clock = 0; rec = new ConnRecorder();
+        t = new LagTransport(rec, 0.05, 0, 0, () => clock, 5) { BytesPerSecond = 100 * 1024, SharedUplink = true };
+        for (int c = 1; c <= 3; c++) t.SendBulk(c, new byte[1024 * 1024]);
+        for (int k = 0; k < 5000 && rec.Sent.Count < 3; k++) { clock += 0.01; t.Poll(); }
+        Check(separate < 12 && clock > 29 && clock < 33, "three 1 MB saves: about 10 s on separate links, about 30 s on one shared upload (" + S(separate) + ", " + S(clock) + ")");
+
+        // a stall: everything sent during it, and what was on its way, arrives at its end in the order sent
+        clock = 0; rec = new ConnRecorder();
+        t = new LagTransport(rec, 0.1, 0, 0, () => clock, 5);
+        t.Send(1, new byte[] { 0 });
+        clock = 0.05; t.Poll(); t.Stall(2);
+        for (int i = 1; i < 4; i++) { clock += 0.2; t.Send(1, new byte[] { (byte)i }); t.Poll(); }
+        Check(rec.Sent.Count == 0, "nothing arrives while the line is stopped");
+        double first = -1;
+        for (int k = 0; k < 400 && rec.Sent.Count < 4; k++) { clock += 0.01; t.Poll(); if (first < 0 && rec.Sent.Count > 0) first = clock; }
+        Check(first >= 2.04 && first < 2.1 && rec.Sent.Select(x => (int)x.Value[0]).SequenceEqual(new[] { 0, 1, 2, 3 }) && t.Stalls == 1,
+            "a 2 s stall: what was on its way and what was sent during it arrive at its end, in order (first at " + S(first) + ")");
+        t.Send(1, new byte[] { 9 }); double sentAt = clock;
+        for (int k = 0; k < 100 && rec.Sent.Count < 5; k++) { clock += 0.01; t.Poll(); }
+        Check(rec.Sent.Count == 5 && clock - sentAt < 0.15, "after the stall the line has its normal delay again");
+
+        // lag.txt words
+        LagSettings ls;
+        Check(LagSettings.TryParse("bad-link shared stall 30 2 # soak: lag-every 20", out ls) && ls.SharedUplink && ls.StallEverySeconds == 30 && ls.StallSeconds == 2 && ls.LatencyMs == 200 && ls.ProfileName == "bad-link",
+            "lag.txt: a profile name followed by 'shared' and 'stall 30 2'");
+        Check(LagSettings.TryParse("150 50 5 1024 shared", out ls) && ls.SharedUplink && ls.UploadKBps == 1024 && ls.PacketBytes == -1 && !LagSettings.TryParse("150 stall 0 2", out ls) && !LagSettings.TryParse("150 stall 20", out ls),
+            "lag.txt: numbers then 'shared'; a stall needs two sensible numbers");
+        NetProfile far;
+        Check(LagSettings.TryParse("far-flaky", out ls) && NetProfile.TryGet("far-flaky", out far) && ls.StallEverySeconds == far.StallEverySeconds && far.StallSeconds > 0 && ls.Wrap(new RecordingTransport(), LagTransport.SteamPacketBytes).StallSeconds == far.StallSeconds,
+            "the far-flaky profile carries its stalls into lag.txt and the transport");
+    }
+
+    /// <summary>
+    /// Internet hardening (2026-12-08): a host and four players, every link on the profile and the host's upload shared
+    /// by all of them. Three players play (orders) while the fourth joins late and is sent a 4 MB save. Every oracle of
+    /// the fuzzer holds, the fourth gets in, and the other three keep getting snapshots: no gap longer than the profile
+    /// allows (its delay and jitter, resends, a stall, and a share of the upload while the save goes out).
+    /// </summary>
+    static void FourPlayers(NetProfile p)
+    {
+        FuzzWorld.NetOverride = p.Name; FuzzWorld.SaveKBOverride = 4096;
+        try
+        {
+            var steps = new List<FuzzStep> { new FuzzStep { At = 15, Kind = "join", Who = 4 } };
+            for (int i = 0; i < 24; i++) steps.Add(new FuzzStep { At = 5 + i * 1.5, Kind = "order", Who = 1 + i % 3, A = FuzzWorld.Units[1 + i % 3] });
+            steps.Add(new FuzzStep { At = 25, Kind = "save", Who = 0 });
+            steps.Add(new FuzzStep { At = 42, Kind = "pause", Who = 2, B = 1 });
+            steps.Add(new FuzzStep { At = 44, Kind = "pause", Who = 3, B = 0 });
+            FuzzWorld w = new FuzzWorld(4242, 4, null);
+            List<string> v;
+            try { v = w.Play(steps); } catch (Exception ex) { v = new List<string> { "exception: " + ex.GetType().Name + ": " + ex.Message }; }
+            if (v.Count > 0 && Environment.GetEnvironmentVariable("COOP_FUZZ_TRACE") == "1") foreach (string line in w.Trace) Console.WriteLine("      [net trace] " + line);
+            Check(v.Count == 0, "host + 4 players, the fourth joining late with a 4 MB save: every fuzz oracle holds (" + (v.Count > 0 ? v[0] : "converged, settled, quiet") + ")");
+            Check(w.WelcomedAt(4) > 15, "the late fourth player is in (welcomed " + S(w.WelcomedAt(4) - 15) + " after asking; host upload: " + w.HostLink.Sent + " sent, " + w.HostLink.Resent + " packets resent, " + w.HostLink.Stalls + " stalls)");
+            // the bound: a snapshot every 0.25 s, plus jitter twice, resends (up to three), a stall, and the save's share
+            double bound = 0.25 + 2 * p.JitterMs / 1000 + 3 * Math.Max(0.2, 2 * p.LatencyMs / 1000) + (p.StallEverySeconds > 0 ? 1.5 * p.StallSeconds : 0) + 1;
+            int inStepLoads = Enumerable.Range(1, 3).Sum(i => w.Games[i].Loads);
+            Check(inStepLoads == 0 && w.Games[4].Loads >= 1, "only the late player loads the host's save; the three in step keep playing (switch resyncaskers; loads " + string.Join("/", Enumerable.Range(1, 4).Select(i => w.Games[i].Loads.ToString()).ToArray()) + ")");
+            if (p.Name == "bad-link")
+            {
+                // the same run as before the switch, for the record: every player loads, the upload carries four saves
+                FeatureSwitches.Set(FeatureSwitches.ResyncAskers, false);
+                try
+                {
+                    FuzzWorld old = new FuzzWorld(4242, 4, null);
+                    List<string> ov; try { ov = old.Play(steps); } catch (Exception ex) { ov = new List<string> { "exception: " + ex.Message }; }
+                    Console.WriteLine("info [net] " + _tag + "with resyncaskers off: loads " + string.Join("/", Enumerable.Range(1, 4).Select(i => old.Games[i].Loads.ToString()).ToArray()) + ", " + old.HostLink.Sent + " messages on the host's upload, " + (ov.Count == 0 ? "oracles hold" : ov[0].Substring(0, Math.Min(120, ov[0].Length))));
+                }
+                finally { FeatureSwitches.Set(FeatureSwitches.ResyncAskers, true); }
+            }
+            double worst = Enumerable.Range(1, 3).Max(i => w.SnapGapMax[i]);
+            Check(worst > 0 && worst <= bound, "the three playing players keep getting snapshots while the save goes out: longest gap " + S(worst) + " (bound " + S(bound) + ")");
+        }
+        finally { FuzzWorld.NetOverride = null; FuzzWorld.SaveKBOverride = null; }
     }
 
     /// <summary>Join, orders, a tracked request, a resync request and a save transfer on one rig.</summary>
@@ -171,4 +281,16 @@ static class NetprofileTest
         }
         finally { h.Stop(); c.Stop(); }
     }
+}
+
+/// <summary>Records what a transport hands on, with the connection (NetprofileTest's uplink checks).</summary>
+class ConnRecorder : ITransport
+{
+    public readonly List<KeyValuePair<int, byte[]>> Sent = new List<KeyValuePair<int, byte[]>>();
+    public int ConnectionCount { get { return 3; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { e = null; return false; }
+    public void Send(int connId, byte[] payload) { Sent.Add(new KeyValuePair<int, byte[]>(connId, payload)); }
+    public void Disconnect(int connId) { }
+    public void Dispose() { }
 }
