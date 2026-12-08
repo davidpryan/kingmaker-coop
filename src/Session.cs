@@ -617,7 +617,7 @@ namespace KingmakerCoop
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
             TurnReset();   // #396 (TurnNotice stays: it is the line after the session)
-            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _sharedIdentities.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
+            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _sharedIdentities.Clear(); _rejoinedFrom.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
             ResetJoinAsks();   // #49
             _bothTheirs.Clear(); _bothSent = null; _bothCheckAt = 0;   // #394
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
@@ -2306,6 +2306,7 @@ namespace KingmakerCoop
                 Players.Add(player);
                 Arrivals++;
                 _playerKeys[player.Id] = identity;
+                if (m.RejoinOf > 0 && m.RejoinOf != player.Id) _rejoinedFrom[player.Id] = m.RejoinOf;   // a drop wait kept by id (DropWaitKey)
                 NoteSharedIdentity(player, identity);   // #390
                 _letInIdentities.Add(identity);   // #49: comes back without asking again this session
                 if (!string.IsNullOrEmpty(m.Area)) _playerArea[player.Id] = m.Area; else _playerArea.Remove(player.Id);   // #36
@@ -6451,20 +6452,50 @@ namespace KingmakerCoop
             string identity;
             if (!_playerKeys.TryGetValue(p.Id, out identity)) return;
             string kept = MemoryKey(identity);
-            if (_sharedIdentities.Contains(kept)) return;   // two copies share the key-less name: DropIdentityBack cannot tell them apart
             _dropSilent.Add(conn);
             _game.Log("Co-op: rejoin hold: no word from " + p.Name + " for " + (int)silent + " s in a fight; waiting for them without dropping them");
-            DropPauseNote(kept, p.Name);
+            DropPauseNote(DropWaitKey(p.Id, kept), p.Name);
         }
 
-        /// <summary>Host: the player with this identity is connected again, in the game and not loading or joining.</summary>
+        /// <summary>
+        /// Host: what a drop wait is kept under. Normally the player's memory key, so a reconnect on a new connection (a new
+        /// player id) is the same player. For a key-less name two players share (#390), the name cannot tell them apart:
+        /// the other one, still in, would end the wait at once. Then the wait is kept under the player id, and only a
+        /// reconnect that names that id (RejoinOf) ends it (second review pass, 2026-12-08, L3 of #668).
+        /// </summary>
+        string DropWaitKey(int playerId, string kept)
+        {
+            return _sharedIdentities.Contains(kept) ? DropWaitIdPrefix + playerId.ToString(System.Globalization.CultureInfo.InvariantCulture) : kept;
+        }
+
+        const string DropWaitIdPrefix = "pid:";
+
+        /// <summary>Host: player id -> the player id it reconnected as the same copy of (Hello's RejoinOf), for drop waits kept by id.</summary>
+        readonly Dictionary<int, int> _rejoinedFrom = new Dictionary<int, int>();
+
+        /// <summary>Whether this player is, or reconnected (perhaps more than once) from, the player id <paramref name="id"/>.</summary>
+        bool SameCopyAs(int playerId, int id)
+        {
+            for (int hops = 0; hops < 16; hops++)
+            {
+                if (playerId == id) return true;
+                if (!_rejoinedFrom.TryGetValue(playerId, out playerId)) return false;
+            }
+            return false;
+        }
+
+        /// <summary>Host: the player with this identity (or, for a wait kept by id, that player's copy) is connected again,
+        /// in the game and not loading or joining.</summary>
         bool DropIdentityBack(string identity, out bool loading)
         {
             loading = false;
+            int waitId = -1;
+            if (identity.StartsWith(DropWaitIdPrefix, StringComparison.Ordinal)) int.TryParse(identity.Substring(DropWaitIdPrefix.Length), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out waitId);
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
             {
                 string key;
-                if (!_playerKeys.TryGetValue(kv.Value.Id, out key) || MemoryKey(key) != identity) continue;
+                if (waitId >= 0) { if (!SameCopyAs(kv.Value.Id, waitId)) continue; }
+                else if (!_playerKeys.TryGetValue(kv.Value.Id, out key) || MemoryKey(key) != identity) continue;
                 if (_dropSilent.Contains(kv.Key)) continue;   // M7: the silent connection itself is not back
                 bool l;
                 _connLoading.TryGetValue(kv.Key, out l);
@@ -7153,7 +7184,7 @@ namespace KingmakerCoop
                 if (_departed.TryGetValue(kept, out before)) units = units.Union(before).ToList();   // #21: those remembered but not in the party now
                 if (_sharedIdentities.Contains(kept)) told = false;
                 else if (_departed.ContainsKey(kept) || _departed.Count < MaxRemembered) _departed[kept] = units;
-                if (lost) DropPauseNote(kept, gone.Name);   // switch "rejoinhold": a fight waits a moment for them
+                if (lost) DropPauseNote(DropWaitKey(gone.Id, kept), gone.Name);   // switch "rejoinhold": a fight waits a moment for them
                 if (BotForgetOnLeave) { BotForgetOnLeave = false; ForgetSessionMemory(); }   // test bot (partymemory): only the file remembers them now
             }
             PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
