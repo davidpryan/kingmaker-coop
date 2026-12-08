@@ -2953,7 +2953,8 @@ namespace KingmakerCoop
             { string botdice = BotdiceAction(w, session); if (botdice != null) return botdice; }   // part "botdice": poison and disease risks (wiki-systems M)
             { string botsaves = BotsavesAction(w, session); if (botsaves != null) return botsaves; }   // #354 F: the game's own saves, the rescue save (#331)
             { string botsummon = BotsummonAction(w, session); if (botsummon != null) return botsummon; }   // part "botsummon" (#445): a real summon, ordered by its summoner's player
-            { string botchange = BotchangeAction(w, session); if (botchange != null) return botchange; }   // part "botchange": faction, control hold, negative levels, pets, polymorph prints
+            { string botchange = BotchangeAction(w, session); if (botchange != null) return botchange; }
+            { string botpet = BotpetAction(w, session); if (botpet != null) return botpet; }   // part "botpet": pet-stats, pet-buff (scenario pet-growth)   // part "botchange": faction, control hold, negative levels, pets, polymorph prints
             { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
 #if !COOP_STUBS
             { string bpdump = BpdumpAction(w); if (bpdump != null) return bpdump; }   // part "bpdump": blueprint contents to text (docs/bpdump.md)
