@@ -5,9 +5,10 @@
 #   there. Then a game-over action made in code is run on player 2's copy: "hostgameover" keeps its game going.
 # features: questclock, hostgameover
 # Needs: any save in the normal mode. Run B on 0.9.4: the test save had no started objective with a deadline, so the
-#   scenario skipped. The host now starts one itself after the backup ("objective-start any": the first objective
-#   blueprint by name with AutoFailDays > 0 that the quest book does not hold, through the game's GiveObjective
-#   action; GUESSED members until the real build) and the joined copy follows by the story repair or the host's
+#   scenario skipped. The host now starts one itself after the backup ("objective-start Obj4_Heal": objective blueprint
+#   Obj4_Heal, 8c3f030f43b127541902e7a760b30ed4, quest Quest_ThreeWishes, AutoFailDays=7; its fail only fails that quest's Finish
+#   objective, no game over, while "any" would take deadline objectives like 15_DoomCounter whose fail can end the game; the argument
+#   is a name part). Started through the game's GiveObjective action; Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game. The GiveObjective members are GUESSED until the real build) and the joined copy follows by the story repair or the host's
 #   save ("expect-instep"). "objective-deadline" still answers SKIP if nothing could be started. IT FAILS A QUEST OBJECTIVE FOR GOOD on the host, with whatever its fail actions do
 #   (in the worst case a game over on the host): test copies only; the script goes back with
 #   `H backup-load questdeadline`. Not part of "all".
@@ -20,7 +21,7 @@ wait 15
 H feature questclock on
 C feature questclock on
 H unpause
-H objective-start any
+H objective-start Obj4_Heal
 expect-instep 90
 C quest-clock
 H objective-deadline 20
