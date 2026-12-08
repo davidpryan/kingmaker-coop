@@ -316,6 +316,13 @@ namespace KingmakerCoop
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
+        static void InstallGuardhostHooks(HarmonyInstance harmony)
+        {
+            // Scene scan row 4 (switch "guardhost"), checked in 2.1.7b: protected override void
+            // UnitGuardController.TickOnUnit(UnitEntityData unit). False skips a joined copy's guard; the host names detections.
+            Hook(harmony, "level guards (a joined copy's guard would spot the party and start a fight there only)", typeof(Kingmaker.Controllers.Units.UnitGuardController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "GuardhostTickPrefix", false, "GuardhostTickPostfix");
+        }
+
         static void InstallSpawnpickHooks(HarmonyInstance harmony)
         {
             // Scene scan row 3 (switch "spawnpicks"), checked in 2.1.7b: public UnitEntityData UnitSpawner.Spawn(). Never
@@ -946,6 +953,7 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallGuardhostHooks", () => InstallGuardhostHooks(harmony));   // scene scan row 4
             Safely("InstallSpawnpickHooks", () => InstallSpawnpickHooks(harmony));   // scene scan row 3
             Safely("InstallLoottrigHooks", () => InstallLoottrigHooks(harmony));   // scene scan High risk
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
@@ -3307,6 +3315,17 @@ namespace KingmakerCoop
         static bool ItemtrigRemovedPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
         {
             try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
+        }
+
+        // Scene scan row 4 "guardhost": level guards spot the party on the host only.
+        static bool GuardhostTickPrefix(UnitEntityData unit)
+        {
+            try { return GameBridge.GuardhostBefore(unit); } catch (Exception) { return true; }
+        }
+
+        static void GuardhostTickPostfix(UnitEntityData unit)
+        {
+            try { GameBridge.GuardhostAfter(unit); } catch (Exception) { }
         }
 
         // Scene scan row 3 "spawnpicks": the spawner whose SpawnActions run inside UnitSpawner.Spawn.
