@@ -200,6 +200,11 @@ namespace KingmakerCoop
                 return;
             }
             if (topic == "vendor.stock") { if (Session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.VendorStock)) OnVendorStock(v); return; }
+            if (topic == "vendor.done")
+            {
+                if (Session.Mode == SessionMode.Client && Value(v, "player") == Session.LocalId.ToString(CultureInfo.InvariantCulture)) Session.ConfirmLocalTrade();
+                return;
+            }
             if (topic == "vendor.refused")
             {
                 if (Session.Mode != SessionMode.Client || Value(v, "player") != Session.LocalId.ToString(CultureInfo.InvariantCulture)) return;
@@ -416,6 +421,10 @@ namespace KingmakerCoop
             if (money > 0) player.GainMoney(money);
             Log("Trade from " + who + " with " + vendorUnit.CharacterName + ": checked and made; bought " + bought + ", sold " + sold + ", gold " + (money >= 0 ? "+" : "") + money);
             RefreshVendorWindow(vendorUnit);   // the host's own window, if it shows this vendor
+            // n-edge E2: tell the trader the deal is made, so its copy stops holding its own figures at the next copy of
+            // the host's belongings (sent after this, on the same ordered lane), even when another player's deal moved
+            // the gold too. A client of an older build ignores the topic.
+            Session.SendGameTo(fromPlayer, "vendor.done", new Dictionary<string, string> { { "player", fromPlayer.ToString(CultureInfo.InvariantCulture) }, { "vendor", HostId(vendorUnit) } });
             SendVendorStock(vendorUnit, "after " + who + "'s deal", true);
         }
 

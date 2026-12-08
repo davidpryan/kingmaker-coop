@@ -69,6 +69,7 @@ static class NedgeTest
         Run("C4 newcomer and a loader", NewcomerNotHeldByOtherLoader);
         Run("C3 travel and a loader", TravelWhileOneLoads);
         Run("A7 same item", TwoTakeTheLastItem);
+        Run("E2 two buyers", TwoBuyersAtOnce);
         Console.WriteLine(failed == 0 ? "NEDGE PASSED" : "NEDGE " + failed + " FAILED");
         return failed;
     }
@@ -259,6 +260,34 @@ static class NedgeTest
             Check(r.HG.Chest["potion"] == 0, "A7: the host's chest gives its one potion once (" + r.HG.Chest["potion"] + ")");
             int refused = (a.S.RefusalsReceived - ra) + (b.S.RefusalsReceived - rb);
             Check(refused == 1, "A7: exactly one of the two is told the potion was already gone (" + refused + ": Ann '" + a.S.LastRefusal + "', Bo '" + b.S.LastRefusal + "')");
+        }
+        finally { r.Stop(); }
+    }
+
+    // E2: Ann (22 gold) and Bo (32 gold) buy in the same second. The host makes both deals (622 -> 568); neither copy's
+    // own figure ever equals the host's. With the host's "vendor.done" each copy takes the host's figures at the next
+    // copy of its belongings instead of holding its own for the whole time limit.
+    static void TwoBuyersAtOnce()
+    {
+        var r = new Rig("e2");
+        try
+        {
+            r.HG.Inv.Gold = 622;
+            P a = r.Join("Ann"), b = r.Join("Bo");
+            a.G.Inv.Gold = b.G.Inv.Gold = 622;
+            r.Until(() => a.S.Welcomed && b.S.Welcomed, 10); r.Step(3);
+            a.S.NoteLocalTrade(new[] { "scroll" }); a.G.Inv.Gold = 600; a.G.Inv.Items["scroll"] = 1;
+            b.S.NoteLocalTrade(new[] { "potion" }); b.G.Inv.Gold = 590; b.G.Inv.Items["potion"] = b.G.Inv.Items["potion"] + 1;
+            r.Step(0.3);
+            r.HG.Inv.Gold = 568; r.HG.Inv.Items["scroll"] = 1; r.HG.Inv.Items["potion"] = r.HG.Inv.Items["potion"] + 1;   // both deals made on the host
+            a.S.ConfirmLocalTrade(); b.S.ConfirmLocalTrade();   // "vendor.done" to each trader (the game part routes it here)
+            r.Step(3);
+            Check(a.G.Inv.Gold == 568 && b.G.Inv.Gold == 568, "E2: both traders show the host's gold within 3 s (Ann " + a.G.Inv.Gold + ", Bo " + b.G.Inv.Gold + ")");
+            Check(a.G.Inv.Items["scroll"] == 1, "E2: Ann keeps her scroll (" + a.G.Inv.Items["scroll"] + ")");
+            // a copy whose host sends no "vendor.done" (an older build) still holds its own figures for a while
+            a.S.NoteLocalTrade(new[] { "scroll" }); a.G.Inv.Gold = 540; a.G.Inv.Items["scroll"] = 2;
+            r.Step(3);
+            Check(a.G.Inv.Gold == 540, "E2: without a confirmation the deal made here is held as before (" + a.G.Inv.Gold + ")");
         }
         finally { r.Stop(); }
     }

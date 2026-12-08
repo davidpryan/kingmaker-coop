@@ -2476,6 +2476,7 @@ namespace KingmakerCoop
 
         float _lastExitAsk = -100f;
         AreaTransition _pendingExit;
+        readonly Firstclaim _exitClaim = new Firstclaim(8);   // n-edge A6/E6: host, the exit a joined player chose a moment ago
 
         /// <summary>Client: an order to use an exit. Sends one request to the host (per click) and cancels it here.</summary>
         bool RelayExit(UnitCommand cmd)
@@ -2534,7 +2535,16 @@ namespace KingmakerCoop
                 if (best != null) IdsUsedPosition("exit", Value(v, "id"), best.name, bestDistance);
             }
             if (best == null) { Log("Exit asked for by " + Session.PlayerName(fromPlayer) + " ('" + Value(v, "name") + "') is not usable here; ignored"); Session.Refuse(fromPlayer, "that exit cannot be used on the host right now"); return; }
+            string claimKey = best.GetInstanceID().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (_exitClaim.Refuses(claimKey, fromPlayer, Time.realtimeSinceStartup))   // n-edge A6/E6: two players, two exits
+            {
+                string claimed = "the party is already heading to " + (_exitClaim.Name == "" ? "another exit" : "'" + _exitClaim.Name + "'") + " (chosen by " + _exitClaim.Who + " a moment ago)";
+                Log("Co-op: exit '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " refused: " + claimed);
+                Session.Refuse(fromPlayer, "exit not taken: " + claimed, new Dictionary<string, string> { { "kind", "exit" } });
+                return;
+            }
             string result = ConfirmExitNote(StartExit(best));
+            if (result == null || !result.StartsWith("fail")) _exitClaim.Took(claimKey, Value(v, "name"), fromPlayer, Session.PlayerName(fromPlayer), Time.realtimeSinceStartup);
             FeedbackAnswerFailed(fromPlayer, "exit", result);
             Log("Exit to '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + ": " + result);
             _pendingExit = best;
@@ -2587,6 +2597,7 @@ namespace KingmakerCoop
             if (location != null) { v["loc"] = GuidOf(location.Blueprint); what += " " + (location.Blueprint != null ? location.Blueprint.name : "?"); }
             if (pos != null) what += " " + MapPositionText(pos, v);
             if (data != null) { v["loc"] = GuidOf(data.Blueprint); what += " " + (data.Blueprint != null ? data.Blueprint.name : "?"); }
+            if (kind == "break") { string want = MapTravelNotes.BreakWant(MaptravelOn && _mapTravel.Heard > 0, _mapTravel.Travelling); if (want != null) { v["want"] = want; what += " (" + want + ")"; } }   // n-edge A3
             AskHostOnMap(v, what);
             return false;
         }
@@ -2683,6 +2694,10 @@ namespace KingmakerCoop
                     return rules.PartyInTravel ? "travelling to the position" : "fail: no path to the position";
                 }
                 case "break":
+                {
+                    string already = MapTravelNotes.BreakAlready(Value(v, "want"), state.TravelData != null && state.TravelData.Walking);   // n-edge A3: no "want" from an older build: the toggle as before
+                    if (already != null) return already;
+                }
                     rules.OnBreak();   // the game's own toggle: stops a walking party, resumes a stopped journey
                     return rules.PartyInTravel ? "travel resumed" : "travel paused";
                 case "stop":
@@ -3271,7 +3286,7 @@ namespace KingmakerCoop
                 AreaTransition exit = _pendingExit;
                 if (exit == null) return "fail: no exit was asked for";
                 AreaTransitionGroupCommand.ExecuteTransition(exit);
-                _pendingExit = null;
+                _pendingExit = null; _exitClaim.Clear();
                 return "ok: leaving through '" + exit.name + "' to " + (exit.AreaEnterPoint != null ? exit.AreaEnterPoint.name : "?");
             }
             if (w[0] == "to-menu")

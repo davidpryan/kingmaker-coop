@@ -640,6 +640,8 @@ namespace KingmakerCoop
             ItemsIdentified += made;
         }
 
+        readonly Recentuse _recentUse = new Recentuse();   // n-edge A4: host, objects used for a joined player a moment ago
+
         void ApplyInteractRequest(Dictionary<string, string> v, int fromPlayer)
         {
             InteractRequests++;
@@ -656,9 +658,18 @@ namespace KingmakerCoop
             }
             if (Clickhost.ModeOf(v) == Clickhost.ModeTriggers) { ClickhostRunTriggers(c, user, Value(v, Clickhost.RestrictedField) == "1", fromPlayer); return; }   // thread "clickhost": the loot window was the asker's
             if (!c.CanInteract()) { Log("Co-op: '" + c.name + "' cannot be used now (asked by player " + fromPlayer + ")"); return; }
+            int usedBy = _recentUse.UsedBy(Value(v, "tag"), fromPlayer, Time.realtimeSinceStartup);   // n-edge A4: two players, one lever
+            if (usedBy >= 0)
+            {
+                string what = c.MapObject != null ? c.MapObject.name : c.name;
+                Log("Co-op: use of '" + c.name + "' by player " + fromPlayer + " not run: " + Session.PlayerName(usedBy) + " used it a moment ago");
+                Session.Refuse(fromPlayer, "'" + what + "' was not used again: " + Session.PlayerName(usedBy) + " used it a moment ago", new Dictionary<string, string> { { "kind", "local.interact" } });
+                return;
+            }
             ApplyingRemote = true;
             try { c.Interact(user); }
             finally { ApplyingRemote = false; }
+            _recentUse.Used(Value(v, "tag"), fromPlayer, Time.realtimeSinceStartup);
             if (v.ContainsKey(Clickhost.ModeField)) ClickhostRanFor(c);   // sent by "clickhost" (the rolling path sends no mode)
             Log("Co-op: " + user.CharacterName + " used '" + c.name + "' for player " + fromPlayer + "; the result goes out with the object states");
         }

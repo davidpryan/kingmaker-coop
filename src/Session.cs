@@ -400,6 +400,12 @@ namespace KingmakerCoop
         // gold and the traded items are not taken from the host, whose last figures may still be from before the deal.
         const double TradeHoldSeconds = 2 * InventoryResendInterval;
         double _tradeHoldUntil;
+        // n-edge E2: client. Deals noted here and not yet confirmed by the host ("vendor.done"), and the number of the
+        // host inventory message that was the newest when the last one was confirmed (-1: none confirmed). Any inventory
+        // message after that was sent after the host made every deal, so it shows them whatever else changed the gold
+        // (another player's deal in the same second, which made the old equality wait run to its time limit).
+        int _tradesUnconfirmed, _hostInventorySeq;
+        int _tradeConfirmedAt = -1;
         readonly HashSet<string> _tradeItems = new HashSet<string>();
         readonly Dictionary<string, string> _sentEquip = new Dictionary<string, string>();        // unit -> joined slots we last sent
         readonly Dictionary<string, List<string>> _wantedEquip = new Dictionary<string, List<string>>(); // unit -> slots its owner reported
@@ -646,7 +652,7 @@ namespace KingmakerCoop
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
-            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
+            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             ResetKingdomScreens();   // #268
@@ -2480,6 +2486,7 @@ namespace KingmakerCoop
                     {
                         if (_hostInventory == null) _game.Log("First inventory from host: " + m.Inventory.Items.Count + " kinds of item, " + m.Inventory.Gold + " gold");
                         _hostInventory = m.Inventory;
+                        _hostInventorySeq++;
                     }
                     break;
 
@@ -2630,7 +2637,7 @@ namespace KingmakerCoop
             if (_turnOffer != null && !_incomingAuto) KeepTurnSave(target);   // #396: the hand-over save, not loaded
             SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
             DiskNotice = "";   // #398
-            _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
+            _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _recvEndedAt = TransferWall();
             _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
             if (rebuiltLine != null) _game.Log(rebuiltLine);
@@ -4799,6 +4806,19 @@ namespace KingmakerCoop
             // game as "gold: host=597 here=622" four seconds after a purchase. So hold gold and the traded items
             // until the host's figures match this copy's again; the time limit lets a refused deal settle to the host.
             _tradeHoldUntil = _now + TradeHold;
+            _tradesUnconfirmed++; _tradeConfirmedAt = -1;
+        }
+
+        /// <summary>
+        /// Client (n-edge E2): the host made one of the deals noted with NoteLocalTrade ("vendor.done"). Once every noted
+        /// deal is confirmed, the next copy of the host's belongings ends the hold, even if its gold differs from this
+        /// copy's because another player traded at the same time. A host without this message leaves the old rule
+        /// (figures equal, or the time limit).
+        /// </summary>
+        public void ConfirmLocalTrade()
+        {
+            if (Mode != SessionMode.Client || _tradeHoldUntil <= 0 || _tradesUnconfirmed <= 0) return;
+            if (--_tradesUnconfirmed == 0) _tradeConfirmedAt = _hostInventorySeq;
         }
 
         /// <summary>
@@ -4811,6 +4831,7 @@ namespace KingmakerCoop
             foreach (string guid in _tradeItems) _lootGrace.Remove(guid);
             _tradeItems.Clear();
             _tradeHoldUntil = 0;
+            _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _goldGraceUntil = 0;
             _prevLocal = null;   // what goes back is the host's, not a pick-up here
             _game.Log("The host refused the deal made here; taking the host's gold and items");
@@ -4931,11 +4952,13 @@ namespace KingmakerCoop
         InventoryState TradeHeld(InventoryState local)
         {
             if (_tradeHoldUntil <= 0) return _hostInventory;
-            bool shown = _hostInventory.Gold == local.Gold && _tradeItems.All(g => Count(_hostInventory, g) == Count(local, g));
+            bool confirmed = _tradeConfirmedAt >= 0 && _hostInventorySeq > _tradeConfirmedAt;   // n-edge E2
+            bool shown = confirmed || (_hostInventory.Gold == local.Gold && _tradeItems.All(g => Count(_hostInventory, g) == Count(local, g)));
             if (shown || _tradeHoldUntil <= _now)
             {
-                _game.Log(shown ? "Host's inventory shows the deal made here" : "Host's inventory still does not show the deal made here after " + TradeHold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s; taking the host's figures");
-                _tradeHoldUntil = 0; _tradeItems.Clear();
+                _game.Log(confirmed ? "Host's inventory after it confirmed the deal made here" : shown ? "Host's inventory shows the deal made here" : "Host's inventory still does not show the deal made here after " + TradeHold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s; taking the host's figures");
+                if (confirmed) { foreach (string g in _tradeItems) _lootGrace.Remove(g); _goldGraceUntil = 0; }   // the host's figures hold every deal: no surplus to keep
+                _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
                 return _hostInventory;
             }
             var held = new InventoryState { Gold = local.Gold, Xp = _hostInventory.Xp, Items = new Dictionary<string, int>(_hostInventory.Items) };

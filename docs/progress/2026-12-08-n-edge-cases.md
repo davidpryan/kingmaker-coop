@@ -25,5 +25,12 @@ refused with a line), E4 (game part: zone and health-trigger events stay in the 
 host's area), E5 (game part: the area's loot list goes only to the asker), A10 and C8 (wording, "Sent" for recipients
 only). E2 stays open: it needs a per-deal ack from the host.
 
-Left for their owners (told them): A1/E3 and D-series to PR 700's thread, B3-B6 to the seats work. Next: E2 (host ack per deal), A3-A6/E6 (requests carry the state the asker saw), C2 (per-recipient save cursors).
+Third batch (same PR, host decides, older builds keep the old behaviour): E2 (`vendor.done` ends a trader's hold at
+the next copy of the host's belongings, `NedgeTest`), A3 (the world-map pause key sends `want=stop/go`; `MaptravelTest`),
+A4, A5, A6/E6 (`src/Firstclaim.cs`: a second player's use of the same object within 2 s, a different party pick within
+10 s or a different exit within 8 s is refused with a line naming the first; `FirstclaimTest`). Whole suite 6834 ok,
+0 failed; build-mcs and coretypes ok. The game parts have not run. Scenario for a table of 3 (needs PR 683):
+`n-two-buyers` (in the project files, not committed until 683 is in).
+
+Left for their owners (told them): A1/E3 and D-series to PR 700's thread, B3-B6 to the seats work. Next: C2 (per-recipient save cursors), B6, D4/D6/D7, A8 (watchers see toggles late), A9/D12 (two camp asks).
 Never run in the game.
