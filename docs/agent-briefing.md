@@ -41,6 +41,7 @@ Issue sections: Summary / Evidence / Impact / Proposed change / How to verify / 
 
 ## Code rules for solvers
 
+- Before a sync fix, read `docs/sync-lessons.md` and go through its checklist; fix the class, not only the instance.
 - New game code goes in `src/Game/GameBridge.<Part>.cs`; `src/Session.cs`, `src/Net/` and `src/TestBot.cs` stay free
   of game and Steam types. Put the rule in a game-free file with tests and keep the game part thin.
 - Use only game members verified against the 2.1.7b libraries (member lists, parameter names, method bodies). Say in
