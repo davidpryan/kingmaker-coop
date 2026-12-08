@@ -24,7 +24,11 @@ scene-tour <file> [area A|B] [skip A|B] [dungeons] [restart] [type ..] [name ..]
 - `scene-tour` (host, run under `retry`) loads every area in turn with `Game.LoadArea` through its first enter point by
   name, without autosave, waits 4 s after arrival, dumps, and goes on. Progress is written to `<file>.tour.tsv`
   (guid, name, status, lines, scenes), so a crash or a stop loses at most one area: run the same step again and it
-  continues. `area A|B` and `skip A|B` narrow the list by blueprint name; `dungeons` adds the 104 Beneath the Stolen
+  continues. Before each load the tour writes the area as `loading`; if the game hangs on that load (the developer
+  areas `Area 52` and `Area512` never finish loading: `LoadGameException`, seen on the PC 2026-12-08) or closes, the
+  bot's run fails after its 300 s loading hold, and the next start notes that area as failed and goes on, so a watcher
+  that restarts the copy is all it takes. Developer test areas (`Scenedump.IsTestArea`: names with `Test`, `Area 52`,
+  `Area512`, `_ToRemove`) are left off unless `area` names them. `area A|B` and `skip A|B` narrow the list by blueprint name; `dungeons` adds the 104 Beneath the Stolen
   Lands levels (left out: they are built from a seed at run time); `restart` deletes both files first.
 - Filter words: `type` (class or base class name, or part of the class name) replaces the default set; `all` keeps every
   MonoBehaviour (large: renderers, sound, effects); `name` is part of the object's path in its scene; `has` is part of the

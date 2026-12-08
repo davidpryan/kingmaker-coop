@@ -178,8 +178,20 @@ namespace KingmakerCoop
             }
             if (LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess) return "fail: on the way: loading " + (_tourTargetName ?? "an area");
 
+            string[] resumeLines = File.Exists(resume) ? File.ReadAllLines(resume) : null;
+            if (_tourTarget == null)
+            {
+                // A load this tour started and that never finished (the game hung or crashed, and was started again):
+                // note it as failed so the tour does not load it again.
+                foreach (KeyValuePair<string, string> h in Scenedump.TourHung(resumeLines))
+                {
+                    File.AppendAllText(resume, Scenedump.TourLine(h.Key, h.Value, "fail: the load never finished (game hung or closed; skipped on restart)", 0, null) + "\n");
+                    Log("Co-op: test bot: scene-tour skips " + h.Value + ": its load never finished last time");
+                }
+                resumeLines = File.Exists(resume) ? File.ReadAllLines(resume) : null;
+            }
             int ok, failed;
-            HashSet<string> done = Scenedump.TourDone(File.Exists(resume) ? File.ReadAllLines(resume) : null, out ok, out failed);
+            HashSet<string> done = Scenedump.TourDone(resumeLines, out ok, out failed);
             List<BlueprintArea> areas = ScenedumpAreas.Selected(filter);
             Game game = Game.Instance;
             BlueprintArea here = game.CurrentlyLoadedArea;
@@ -237,6 +249,7 @@ namespace KingmakerCoop
                 }
                 try { if (game.DialogController != null && game.DialogController.Dialog != null) game.DialogController.StopDialog(); } catch (Exception) { }
                 _tourTarget = area.AssetGuid; _tourTargetName = area.name; _tourStarted = now; _tourArrived = -1f;
+                File.AppendAllText(resume, Scenedump.TourLine(area.AssetGuid, area.name, Scenedump.Loading, 0, null) + "\n");
                 Log("Co-op: test bot: scene-tour loads " + area.name + " by " + enter.name + " (" + (total - left + 1) + " of " + total + ")");
                 game.LoadArea(enter, AutoSaveMode.None);
                 return "fail: on the way: loading " + area.name + " (" + (total - left + 1) + " of " + total + ")";

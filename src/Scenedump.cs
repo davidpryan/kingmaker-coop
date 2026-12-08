@@ -28,6 +28,7 @@ namespace KingmakerCoop
     ///   dungeons   include the Beneath the Stolen Lands levels (BlueprintDungeonArea; left out by default: they are made
     ///              at run time from a seed, so their scenes say little)
     ///   restart    forget the resume file and start again
+    /// Developer test areas (Scenedump.IsTestArea) are left out unless "area" names them.
     /// </summary>
     public class SceneFilter
     {
@@ -122,7 +123,7 @@ namespace KingmakerCoop
         {
             if (dungeon && !Dungeons) return false;
             foreach (string s in Skips) if (Contains(name, s)) return false;
-            if (Areas.Count == 0) return true;
+            if (Areas.Count == 0) return !Scenedump.IsTestArea(name);
             foreach (string a in Areas) if (Contains(name, a)) return true;
             return false;
         }
@@ -210,21 +211,53 @@ namespace KingmakerCoop
 
         static string Clean(string s) { return (s ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' '); }
 
-        /// <summary>The area guids a resume file has finished (ok or failed), and the counts of each.</summary>
+        /// <summary>The status written to the resume file just before an area's load starts. A game that hangs on that
+        /// load (seen on the PC: developer test areas never finish loading) or crashes leaves it as the area's last line,
+        /// so the next start counts the area as failed and goes on instead of loading it again.</summary>
+        public const string Loading = "loading";
+
+        /// <summary>The area guids a resume file has finished (ok, failed, or a load that never finished), and the
+        /// counts of each. The last line of an area wins.</summary>
         public static HashSet<string> TourDone(IEnumerable<string> lines, out int ok, out int failed)
         {
             ok = 0; failed = 0;
-            var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (lines == null) return done;
-            foreach (string line in lines)
-            {
-                if (string.IsNullOrEmpty(line) || line[0] == '#') continue;
-                string[] p = line.Split('\t');
-                if (p.Length < 3 || p[0].Length == 0) continue;
-                if (!done.Add(p[0])) continue;
-                if (p[2] == "ok") ok++; else failed++;
-            }
-            return done;
+            var last = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (lines != null)
+                foreach (string line in lines)
+                {
+                    if (string.IsNullOrEmpty(line) || line[0] == '#') continue;
+                    string[] p = line.Split('\t');
+                    if (p.Length < 3 || p[0].Length == 0) continue;
+                    last[p[0]] = p[2];
+                }
+            foreach (string status in last.Values) if (status == "ok") ok++; else failed++;
+            return new HashSet<string>(last.Keys, StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>The areas a resume file left at "loading" (their load never finished): guid and name.</summary>
+        public static List<KeyValuePair<string, string>> TourHung(IEnumerable<string> lines)
+        {
+            var last = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+            var order = new List<string>();
+            if (lines != null)
+                foreach (string line in lines)
+                {
+                    if (string.IsNullOrEmpty(line) || line[0] == '#') continue;
+                    string[] p = line.Split('\t');
+                    if (p.Length < 3 || p[0].Length == 0) continue;
+                    if (!last.ContainsKey(p[0])) order.Add(p[0]);
+                    last[p[0]] = p;
+                }
+            var hung = new List<KeyValuePair<string, string>>();
+            foreach (string g in order) if (last[g][2] == Loading) hung.Add(new KeyValuePair<string, string>(g, last[g][1]));
+            return hung;
+        }
+
+        /// <summary>Developer test areas, left off the tour unless named with "area" (two of them never finish loading).</summary>
+        public static bool IsTestArea(string name)
+        {
+            if (name == null) return false;
+            return name.IndexOf("Test", StringComparison.Ordinal) >= 0 || name == "Area 52" || name == "Area512" || name.EndsWith("_ToRemove", StringComparison.Ordinal);
         }
 
         /// <summary>The next area of the tour: the first of <paramref name="names"/> (sorted by name, then guid) whose guid is

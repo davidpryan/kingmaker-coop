@@ -61,8 +61,20 @@ static class ScenedumpTest {
     static void Tour()
     {
         int ok, failedN;
+        string err;
         var done = Scenedump.TourDone(new[] { "# header", "aa\tCapitalSquare\tok\t12\tCapitalSquare_Mechanics", "bb\tTuskdale\tfail: no enter point\t0\t", "aa\tCapitalSquare\tok\t12\t", "", "broken" }, out ok, out failedN);
         Check(done.Count == 2 && ok == 1 && failedN == 1 && done.Contains("AA"), "the resume file counts each area once, ok and failed apart, guid case ignored");
+        done = Scenedump.TourDone(new[] { "aa\tCapitalSquare\tok\t12\t", "bb\tTuskdale\tfail: no enter point\t0\t" }, out ok, out failedN);
+        var hungLines = new[] { "aa\tCapitalSquare\tok\t12\t", "bb\tArea 52\tloading\t0\t", "cc\tOleg\tloading\t0\t", "cc\tOleg\tok\t5\t" };
+        var hung = Scenedump.TourHung(hungLines);
+        Check(hung.Count == 1 && hung[0].Key == "bb" && hung[0].Value == "Area 52", "a load left at 'loading' with no later line is hung; one that finished later is not");
+        Scenedump.TourDone(hungLines, out ok, out failedN);
+        Check(ok == 2 && failedN == 1, "the last line of an area wins: a finished load counts ok, a hung one failed");
+        Check(Scenedump.IsTestArea("Area 52") && Scenedump.IsTestArea("CaveTestScene") && Scenedump.IsTestArea("CrapTempCityBuilderArea_ToRemove") && !Scenedump.IsTestArea("TempleOfTheElk") && !Scenedump.IsTestArea("BigOutdoorArea"),
+              "developer test areas are known by name");
+        SceneFilter tf = SceneFilter.Parse(new string[0], 0, true, out err);
+        SceneFilter named = SceneFilter.Parse(new[] { "area", "Area 52" }, 0, true, out err);
+        Check(!tf.AreaWanted("AreaAnimationTest", false) && named.AreaWanted("Area 52", false), "test areas are off the tour unless named");
         var guids = C("cc", "aa", "bb", "dd");
         var names = C("Oleg", "CapitalSquare", "Tuskdale", "Brineheart");
         Check(Scenedump.NextArea(guids, names, done) == 3, "the next area is the first by name that is not done");
