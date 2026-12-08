@@ -21,6 +21,8 @@ H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
 H people
+# dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
+H feature dlgspeaker off
 H start-dialog Dialogue_Start-NEW_Oleg-Tuskgutter Oleg
 wait 6
 H dialog-state
@@ -48,3 +50,4 @@ always H assign {mine} {mine.owner}
 always H end-dialog
 always H close-trade
 always C close-trade
+always H feature dlgspeaker on

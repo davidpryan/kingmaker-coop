@@ -123,6 +123,34 @@ Long runs and replays use environment variables (on the full suite, or on a buil
     COOP_FUZZ_TRACE=1                                              # with a failure: print the shrunk run's steps and every copy's log
     COOP_FUZZ_HEAL=150                                             # heal seconds (default 150; 300 in crowd runs)
 
+    COOP_FUZZ_LONG=1                                               # long sessions: 150-400 steps with bursts (below)
+    COOP_FUZZ_SNAPDELTA=1                                          # snapshot deltas on, as in the game (the suite pins them off)
+
+## Soak runs (tools/fuzz-soak.sh, 2026-12-08)
+
+For spare cloud or PC time: `tools/fuzz-soak.sh [minutes] [shards] [modes]` runs campaigns in parallel shards (one
+mono process each, no ports) until the budget is spent, rotating through modes, and writes
+`local/fuzz-soak/<time>/summary.txt`: runs and failures per mode, failures per oracle, and every seed's replay line
+(the full printout of each failing chunk is beside it as `fail-<mode>-<seed>.txt`). Modes: `p<N>` plain with N
+players, `crowd<N>`, `long<N>` (`COOP_FUZZ_LONG=1`), `delta<N>` (`COOP_FUZZ_SNAPDELTA=1`), `longdelta<N>`,
+`longcrowd<N>`. `COOP_SOAK_SEED` sets the first seed (shard k starts at seed + k x 10,000,000), `COOP_SOAK_CHUNK`
+the seeds per process (default 200; 40 keeps the modes turning over). The soak copies test.exe first, so a rebuild
+while it runs changes nothing. Example: `COOP_SOAK_CHUNK=40 tools/fuzz-soak.sh 120 4 long4,longdelta4,crowd4,p4`.
+
+A long run (`COOP_FUZZ_LONG=1`) has 150 to 400 steps (some 10 to 25 simulated minutes) and, from a random stream of
+its own so the other steps of a seed stay as they were, one burst in six steps: every copy orders at once (one
+character for all, or each their own pick); every player's link goes at once (cut, or closed by the host); every copy
+presses pause in the same frame; the host gives a character away while its owner and another player order it; the
+host travels or loads while players ask for its save; the host saves while every player orders and one loses its
+link; a player leaves on purpose and presses Rejoin 1 to 40 s later (a player still away when the schedule ends
+presses it at the start of the heal). Typical cost with 4 players: about 1 s a run (plain about 0.2 s, crowd about
+2.5 s).
+
+Oracle `owners` (all runs): after the heal and after the quiet window every player's `OwnerOf` and `HomeOf` of each
+party member equal the host's. It found the harness's own gap first: FakeGame's party has three members, so the
+characters given to P3 and P4 were no party members and those players could not order them; `FuzzGame.GetParty` now
+has all five.
+
 A failure prints the seed, the first broken rule, the shrunk steps and the exact replay line, for example (#344,
 before its fix):
 

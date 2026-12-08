@@ -190,6 +190,16 @@ and this mod's logs; no saves). Send that file with the time and a few words on 
 in the zip, player names are replaced by a short code (the same code on every computer) and your home folder's
 name is taken out.
 
+In a session, **Report a problem** does this for everyone at once: every copy makes a small zip of its logs and a
+summary of its game state (at most 8 MB), the joined players' copies send theirs to the host in the background, and
+all of them land in one folder on the host's computer: `Mods/KingmakerCoop/logs/reports/report-<time>-<why>/`, with
+`host.zip`, `player<number>.zip` and a `README.txt` that says which copies arrived. The host's copy also makes such a
+report by itself (feature switch **Automatic playtest reports**, on by default) when the state check finds the copies
+out of step, when a player's connection is lost, when the game throws a burst of errors, or when a copy's game ended
+without closing last time (a crash: that copy asks once it has joined again). Automatic reports are spaced (ten minutes
+apart for the same reason, eight a session at most) and the newest 30 folders are kept. To put the folder elsewhere,
+write the full path of a folder into `Mods/KingmakerCoop/report-folder.txt` (one line) on the host's computer.
+
 When something odd happens, press **Mark this moment in the log** and note the marker's name (such as "Marker
 2-3"). In a session one press writes the same marker into every player's log, so the logs of two computers can
 be lined up later.

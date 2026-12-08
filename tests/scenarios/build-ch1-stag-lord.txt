@@ -13,5 +13,5 @@ retry 30 H fixture-save ch1-stag-lord
 wait 25
 H fixture-list
 H fixture-state
-always H backup-load beforebuild
+always retry 120 H backup-load beforebuild
 always wait 45
