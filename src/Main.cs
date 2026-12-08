@@ -1695,6 +1695,8 @@ namespace KingmakerCoop
             Hook(harmony, "clickhost: a click on a map object", typeof(Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler), "TryInteract", new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) }, "ClickhostClickPrefix", false, "ClickhostClickPostfix");
             Hook(harmony, "clickhost: a click on a map object's overtip", typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", new Type[0], "ClickhostClickPrefix", false, "ClickhostClickPostfix");
             Hook(harmony, "clickhost: a console overtip's use", typeof(Kingmaker.UI._ConsoleUI.Overtips.EntityOvertipVM), "Interact", new[] { typeof(InteractionComponent) }, "ClickhostClickPrefix", true, "ClickhostClickPostfix");
+            // Walk-up objects (2026-12-08): the arrival of a UnitInteractWithObject order (OnAction calls Interact(Executor)).
+            Hook(harmony, "clickhost: the use at the end of a walk-up order", typeof(Kingmaker.UnitLogic.Commands.UnitInteractWithObject), "OnAction", new Type[0], "ClickhostArrivalPrefix", false, "ClickhostArrivalPostfix");
             Hook(harmony, "clickhost: GenericInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
             Hook(harmony, "clickhost: GenericInteractionTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
             Hook(harmony, "clickhost: DeviceInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DeviceInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
@@ -2429,6 +2431,16 @@ namespace KingmakerCoop
         static void ClickhostClickPostfix()
         {
             try { if (Main.Bridge != null) Main.Bridge.ClickhostLeave(); } catch (Exception ex) { Main.Bridge.Log("Click hook (end) failed: " + ex); }
+        }
+
+        static void ClickhostArrivalPrefix(Kingmaker.UnitLogic.Commands.UnitInteractWithObject __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostArrivalEnter(__instance.Executor); } catch (Exception) { }
+        }
+
+        static void ClickhostArrivalPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostArrivalLeave(); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Walk-up hook (end) failed: " + ex.Message); }
         }
 
         static bool ClickhostTriggerPrefix(InteractionComponent interaction)

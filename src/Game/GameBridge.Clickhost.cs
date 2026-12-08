@@ -52,10 +52,40 @@ namespace KingmakerCoop
 
         bool ClickhostFromClick { get { return _clickDepth > 0 && _clickFrame == Time.frameCount; } }
 
+        // Walk-up objects (2026-12-08): inside UnitInteractWithObject.OnAction on this copy (the order's arrival).
+        int _arrivalDepth, _arrivalFrame = -1;
+        UnitEntityData _arrivalUser;
+        bool _clickHoldOnly;                     // the held-back triggers are not sent (the host's own arrival runs them)
+        /// <summary>Joined copy: walk-up chests whose triggers were held for the host's arrival; walk-up uses left to the host's arrival.</summary>
+        public int ClickhostArrivalHeld, ClickhostArrivalLeft;
+
+        bool ClickhostInOrder(UnitEntityData user) { return _arrivalDepth > 0 && _arrivalFrame == Time.frameCount && user != null && ReferenceEquals(user, _arrivalUser); }
+
+        /// <summary>Hook, prefix on UnitInteractWithObject.OnAction (the order's arrival; it calls Interact(Executor)).</summary>
+        public void ClickhostArrivalEnter(UnitEntityData executor)
+        {
+            if (_arrivalFrame != Time.frameCount) _arrivalDepth = 0;   // an arrival that threw left no postfix
+            _arrivalFrame = Time.frameCount;
+            _arrivalDepth++;
+            _arrivalUser = executor;
+        }
+
+        /// <summary>Hook, postfix on UnitInteractWithObject.OnAction: a walk-up chest's held triggers are dropped here, not sent.</summary>
+        public void ClickhostArrivalLeave()
+        {
+            if (_arrivalDepth > 0) _arrivalDepth--;
+            if (_arrivalDepth > 0) return;
+            _arrivalUser = null;
+            if (!_clickHoldOnly) return;
+            if (_clickLoot != null && _clickLootFired != 0)
+                Log("Co-op: the story triggers of '" + (_clickLoot.MapObject != null ? _clickLoot.MapObject.name : _clickLoot.name) + "' were held here; the host's own arrival runs them");
+            _clickLoot = null; _clickLootUser = null; _clickLootFired = 0; _clickHoldOnly = false;
+        }
+
         /// <summary>Hook, prefix on the click entries (see the top of this file).</summary>
         public void ClickhostEnter()
         {
-            if (_clickFrame != Time.frameCount) { _clickDepth = 0; _clickLoot = null; _clickLootUser = null; _clickLootFired = 0; }   // a click that threw left no postfix
+            if (_clickFrame != Time.frameCount) { _clickDepth = 0; _clickLoot = null; _clickLootUser = null; _clickLootFired = 0; _clickHoldOnly = false; }   // a click that threw left no postfix
             _clickFrame = Time.frameCount;
             _clickDepth++;
         }
@@ -68,8 +98,9 @@ namespace KingmakerCoop
             InteractionComponent c = _clickLoot;
             UnitEntityData user = _clickLootUser;
             int fired = _clickLootFired;
-            _clickLoot = null; _clickLootUser = null; _clickLootFired = 0;
-            if (c == null || user == null || fired == 0 || Session == null || Session.Mode != SessionMode.Client) return;
+            bool holdOnly = _clickHoldOnly;
+            _clickLoot = null; _clickLootUser = null; _clickLootFired = 0; _clickHoldOnly = false;
+            if (holdOnly || c == null || user == null || fired == 0 || Session == null || Session.Mode != SessionMode.Client) return;
             string tag = InteractionTag(c);
             string what = c.MapObject != null ? c.MapObject.name : c.name;
             SendRequest("local.interact", Clickhost.Key(tag, Clickhost.Route.HostTriggers), "'" + what + "'", 20, Clickhost.Request(tag, HostId(user), Clickhost.Route.HostTriggers, fired == 2));
@@ -84,7 +115,10 @@ namespace KingmakerCoop
         bool? ClickhostOnInteract(InteractionComponent c, UnitEntityData user, bool party, bool mine)
         {
             string kind = c.GetType().Name;
-            Clickhost.Route route = Clickhost.Decide(FeatureSwitches.On(FeatureSwitches.ClickHost), true, ApplyingRemote, ClickhostFromClick, c.Type == InteractionType.Direct, false, party, mine, kind);
+            bool on = FeatureSwitches.On(FeatureSwitches.ClickHost);
+            Clickhost.Route route = Clickhost.Decide(on, true, ApplyingRemote, ClickhostFromClick, c.Type == InteractionType.Direct, false, party, mine, kind);
+            if (route == Clickhost.Route.Local && !ClickhostFromClick)
+                route = Clickhost.DecideArrival(on, true, ApplyingRemote, ClickhostInOrder(user), c.Type == InteractionType.Approach, false, party, mine, kind);
             if (route == Clickhost.Route.Local) return null;
             string what = c.MapObject != null ? c.MapObject.name : c.name;
             string who = user != null ? user.CharacterName : "?";
@@ -103,6 +137,18 @@ namespace KingmakerCoop
                     _clickLoot = c; _clickLootUser = user; _clickLootFired = 0;
                     LocalNote("clickhost-loot", Clickhost.SayClient(route, what, who), 10f);
                     return true;
+                case Clickhost.Route.HoldTriggers:
+                    _clickLoot = c; _clickLootUser = user; _clickLootFired = 0; _clickHoldOnly = true;
+                    ClickhostArrivalHeld++;
+                    _clickLastTag = tag ?? "";
+                    Log(Clickhost.SayClient(route, what, who) + " (" + kind + ", tag " + tag + ")");
+                    return true;
+                case Clickhost.Route.HostOrder:
+                    ClickhostArrivalLeft++;
+                    _clickLastTag = tag ?? "";
+                    if (mine) LocalNote("clickhost-arrival", Clickhost.SayClient(route, what, who), 10f);
+                    else Log(Clickhost.SayClient(route, what, who) + " (another player's character)");
+                    return false;
                 case Clickhost.Route.Refuse:
                     ClickhostRefused++;
                     LocalNote("clickhost-other", Clickhost.SayClient(route, what, who));
@@ -118,7 +164,7 @@ namespace KingmakerCoop
         /// trigger back on a joined copy for the loot container this click opened here.</summary>
         public bool ClickhostAllowTrigger(InteractionComponent interaction, bool restricted)
         {
-            if (_clickLoot == null || interaction == null || !ReferenceEquals(interaction, _clickLoot) || !ClickhostFromClick) return true;
+            if (_clickLoot == null || interaction == null || !ReferenceEquals(interaction, _clickLoot) || !(ClickhostFromClick || ClickhostInOrder(_clickLootUser))) return true;
             if (_clickLootFired == 0) _clickLootFired = restricted ? 2 : 1;
             ClickhostHeld++;
             return false;
@@ -187,6 +233,69 @@ namespace KingmakerCoop
             return typeof(Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler).GetMethod("TryInteract",
                 System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public, null,
                 new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) }, null);
+        }
+
+        InteractionComponent _walkup;   // bot "walkup pick": the walk-up object picked on this copy
+
+        /// <summary>
+        /// Bot (2026-12-08, walk-up objects): "walkup pick loot|device [metres]" the nearest Approach loot container, or
+        /// Approach object that is neither loot nor the camp fire, that does not roll and can be used, by distance to the
+        /// main character, ties by tag (both copies pick the same one); "walkup go &lt;member&gt;" gives the member the
+        /// game's own UnitInteractWithObject order, as a click on it does (the mod relays it to the host); "walkup state"
+        /// prints its tag, its object state and, for loot, the item count left in it (for expect-same).
+        /// </summary>
+        string ClickhostWalkup(string[] w, Session session)
+        {
+            if (!InGame) return "fail: not in a game";
+            var inv = CultureInfo.InvariantCulture;
+            Game game = Game.Instance;
+            string sub = w.Length > 1 ? w[1] : "";
+            if (sub == "pick")
+            {
+                bool loot = w.Length > 2 && w[2] == "loot";
+                if (w.Length < 3 || (!loot && w[2] != "device")) return "fail: walkup pick loot|device [metres]";
+                float within = 30f;
+                if (w.Length > 3) float.TryParse(w[3], NumberStyles.Float, inv, out within);
+                UnitEntityData me = game.Player.MainCharacter.Value;
+                if (me == null) return "fail: no main character";
+                InteractionComponent best = null; float bestD = within; string bestTag = null;
+                foreach (MapObjectEntityData d in game.State.MapObjects)
+                {
+                    if (d == null || !d.IsInGame || d.View == null || d.View.Interactions == null) continue;
+                    foreach (InteractionComponent c in d.View.Interactions)
+                    {
+                        if (c == null || !c.Enabled || c.Type != InteractionType.Approach || !c.CanInteract()) continue;
+                        string kind = c.GetType().Name;
+                        if (Clickhost.IsLoot(kind) != loot || Clickhost.HasOwnPath(kind) || RollKind(c) != null) continue;
+                        string tag = InteractionTag(c);
+                        if (string.IsNullOrEmpty(tag)) continue;
+                        float dist = (c.transform.position - me.Position).magnitude;
+                        if (dist < bestD - 0.01f || (Math.Abs(dist - bestD) <= 0.01f && best != null && string.CompareOrdinal(tag, bestTag) < 0)) { best = c; bestD = dist; bestTag = tag; }
+                    }
+                }
+                if (best == null) return "skip: no usable Approach " + (loot ? "loot container" : "object (not loot)") + " that does not roll within " + within.ToString("0", inv) + " m";
+                _walkup = best;
+                return "ok: picked " + bestTag + " '" + (best.MapObject != null ? best.MapObject.name : best.name) + "' " + best.GetType().Name;
+            }
+            InteractionComponent k = _walkup;
+            if (k == null) return "fail: nothing picked (walkup pick first)";
+            if (sub == "state")
+            {
+                string state = k.MapObject != null && k.MapObject.Data != null ? ObjectState(k.MapObject.Data) : "gone";
+                var lootPart = k as LootComponent;
+                string items = lootPart != null && lootPart.Loot != null ? " items " + lootPart.Loot.Items.Count : "";
+                return "ok: " + InteractionTag(k) + " state=[" + state + "]" + items;
+            }
+            if (sub == "go")
+            {
+                if (w.Length < 3) return "fail: walkup go needs a party member";
+                UnitEntityData unit = BotUnit(w[2]);
+                if (unit == null) return "fail: no party member '" + w[2] + "'";
+                if (session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
+                unit.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitInteractWithObject(k));
+                return "ok: " + unit.CharacterName + " walks to " + InteractionTag(k) + ", " + (k.transform.position - unit.Position).magnitude.ToString("0.0", inv) + " m";
+            }
+            return "fail: walkup pick loot|device [metres] | go <member> | state";
         }
 
         InteractionComponent _keychest;   // bot "keychest pick": the key-locked loot container picked on this copy
@@ -277,9 +386,9 @@ namespace KingmakerCoop
             {
                 string line = "ok: clickhost " + (FeatureSwitches.On(FeatureSwitches.ClickHost) ? "on" : "off")
                     + (session.Mode == SessionMode.Client
-                        ? "; sent whole=" + ClickhostSent + " loot triggers sent=" + ClickhostTriggersSent + " held here=" + ClickhostHeld + " refused (another player's character)=" + ClickhostRefused
+                        ? "; sent whole=" + ClickhostSent + " loot triggers sent=" + ClickhostTriggersSent + " held here=" + ClickhostHeld + " refused (another player's character)=" + ClickhostRefused + " walk-up held=" + ClickhostArrivalHeld + " walk-up left to host=" + ClickhostArrivalLeft
                         : "; host ran whole=" + ClickhostRan + " triggers=" + ClickhostTriggersRan + " refused triggers=" + ClickhostTriggersRefused + " still locked here=" + ClickhostTriggersLockedHere + " use requests=" + InteractRequests);
-                if (w.Length > 1 && w[1] == "reset") { ClickhostSent = ClickhostTriggersSent = ClickhostHeld = ClickhostRefused = 0; ClickhostRan = ClickhostTriggersRan = ClickhostTriggersRefused = ClickhostTriggersLockedHere = 0; }
+                if (w.Length > 1 && w[1] == "reset") { ClickhostSent = ClickhostTriggersSent = ClickhostHeld = ClickhostRefused = ClickhostArrivalHeld = ClickhostArrivalLeft = 0; ClickhostRan = ClickhostTriggersRan = ClickhostTriggersRefused = ClickhostTriggersLockedHere = 0; }
                 return line;
             }
             if (w[0] == "clickhost-last")
@@ -301,6 +410,16 @@ namespace KingmakerCoop
                     : "fail: the host ran " + ran + " use(s) asked by a joined player's click, wanted " + want + " (look for 'sent to the host' in the joined copy's log)";
             }
             if (w[0] == "keychest") return ClickhostKeychest(w, session);
+            if (w[0] == "walkup") return ClickhostWalkup(w, session);
+            if (w[0] == "clickhost-arrival")
+            {
+                // clickhost-arrival held|left [n]: the joined copy's walk-up counters (fails below n, default 1)
+                int want = 1;
+                if (w.Length < 2 || (w[1] != "held" && w[1] != "left") || (w.Length > 2 && !int.TryParse(w[2], NumberStyles.Integer, inv, out want))) return "fail: clickhost-arrival held|left [n]";
+                if (session.Mode != SessionMode.Client) return "ok: clickhost-arrival is the joined copy's check; not checked here";
+                int have = w[1] == "held" ? ClickhostArrivalHeld : ClickhostArrivalLeft;
+                return (have >= want ? "ok: " : "fail: wanted " + want + "; ") + "walk-up " + w[1] + " " + have;
+            }
             if (w[0] != "click") return null;
             // click <member> <name|direct> [metres]: the member uses the nearest Direct map object (named like <name>, or any
             // Direct one that does not roll and is not a loot container or camp fire for "direct") through the game's own

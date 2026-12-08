@@ -58,12 +58,16 @@ was the game-free sync core. Everything below was checked against the 2.1.7b lib
    not through `GameOverController.Tick`. Tick's reason test only re-fires a reason that is already set (a save
    loaded in that state). Skipping Tick on a joined copy skips only the party-dead and unit tests, as intended. No fix.
 
-### Not fixed: need a game run
+### Not fixed: need a game run (5 is fixed since)
 
-5. **clickhost only covers Direct objects.** `Clickhost.Decide` returns Local unless the use is Direct and inside a
-   click frame; an Approach object's `Interact` runs later from the `UnitInteractWithObject` command, outside the click
-   frame. That is as designed, but most chests and many devices may be Approach, so the feature may rarely engage. A
-   game run should count `clickhost-stats` on an ordinary map before relying on it.
+5. **clickhost only covered Direct objects** (now extended). A game run on the PC (2026-12-08) found all 34 chests of
+   Old Sycamore are Approach; clickhost fired 0 times, 3 of 10 joined-copy opens ran as plain local uses (story
+   triggers not held), and the host ran the relayed walk order as well, so those triggers ran on both copies. Fix:
+   `Clickhost.DecideArrival` and a prefix/postfix on `UnitInteractWithObject.OnAction` (IL: it calls
+   `Interact(Executor)`). On a joined copy, the arrival of this player's character at a loot container opens it here
+   with its story triggers held and not sent (the host's own arrival runs the whole use, triggers included); any other
+   walk-up use (and another player's character's) is left to the host's arrival. Scenarios `walkup-chest`,
+   `walkup-lever` (bot `walkup pick|go|state`, `clickhost-arrival`). Not run in the game.
 6. **zonehost sends every enter and exit of every unit** (monsters included) on the decision channel, and builds the
    once-only log text (with `CharacterName`) before `Once` drops it, on each call. Cheap per event; a crowded fight
    near many zones makes many messages. Measure in a soak run before calling it fine.
