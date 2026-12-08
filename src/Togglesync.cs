@@ -54,6 +54,24 @@ namespace KingmakerCoop
             _clicked[key] = now;
         }
 
+        /// <summary>What a joined copy does with a "toggles.state" message (see <see cref="Route"/>).</summary>
+        public enum StateRoute { Ignore, AsHostList, OwnerAnswer }
+
+        /// <summary>
+        /// Joined copy: which path a "toggles.state" takes. The host's list (host=1) is taken by everyone. The owner of
+        /// the character takes the host's answer to its own click (refusals and "follow" included). A watcher (neither
+        /// host nor owner, only with 3+ players) used to drop the host's immediate answer and saw another player's
+        /// Rage or Power Attack only with the next one-second list (finding A8); it now takes an answer with no refusal
+        /// reason like the host's list (still not while its own click on that toggle is fresh, <see cref="Takes"/>).
+        /// A refusal or "follow" answer is for the owner only: the host's state did not change.
+        /// </summary>
+        public static StateRoute Route(bool hostList, bool localIsOwner, string why, bool follow)
+        {
+            if (hostList) return StateRoute.AsHostList;
+            if (localIsOwner) return StateRoute.OwnerAnswer;
+            return string.IsNullOrEmpty(why) && !follow ? StateRoute.AsHostList : StateRoute.Ignore;
+        }
+
         /// <summary>Whether this copy takes the host's listed state for the toggle now (not while its own click is fresh).</summary>
         public bool Takes(string key, double now)
         {
