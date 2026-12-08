@@ -1,6 +1,7 @@
 # Scenario: sr-roll (switch "srhost", PR 670) - a single-target spell at a creature with spell resistance: whether it got
 #   through is the host's, so the spell's buff is on the target on both copies or on neither, every time.
 # features: srhost
+# The caster stays the host's (an order for a character the joined player owns is cancelled on the host: PC run 2026-12-08).
 # Needs: any save where the party stands in an area in the normal mode, out of combat, the party member 0 owned by the
 #   host. Self-sufficient: srhost on at both copies and off again at the end. The enemy is a unit that carries the feature SpellResistance11plusCR (205205053a2915d4782cf48dc0cc3c09, an AddSpellResistance feature; "spawn-fact" picks the lowest-CR such unit), else CR3_DryadStandard (spell
 #   resistance 16; guid 20660a3d7ef5ec54a9c1f08b0b58d753 from the blueprint dump) and the spell is HoldPerson
@@ -14,7 +15,6 @@
 H feature srhost on
 C feature srhost on
 H pick caster 0
-H assign {caster} C
 H ability-add {caster} c7104f7526c4c524f91474614054547e
 C ability-add {caster} c7104f7526c4c524f91474614054547e
 H protect all
@@ -39,5 +39,4 @@ always H feature srhost off
 always C feature srhost off
 always H ability-add {caster} c7104f7526c4c524f91474614054547e off
 always C ability-add {caster} c7104f7526c4c524f91474614054547e off
-always H assign {caster} {caster.owner}
 always H cleanup
