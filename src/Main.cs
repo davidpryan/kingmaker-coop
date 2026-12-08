@@ -1288,6 +1288,7 @@ namespace KingmakerCoop
             dt = Math.Min(UnityEngine.Time.unscaledDeltaTime, 1f);
 
             if (!_enabled) return;
+            GameBridge.StallBeat();   // thread "stallwatch": a frame finished; a stall of 10 s is logged from another thread
 
             if (_steam == SteamState.Waiting)
             {
@@ -1303,12 +1304,15 @@ namespace KingmakerCoop
 
             Framecost.AllocBegin();   // #156: heap growth and collections while each top slot runs
             long fc = Framecost.Begin();   // thread "framecost": the two top slots of the mod's frame
+            GameBridge.Stalls.Part("session");
             try { _session.Update(dt); }
             catch (Exception ex) { FailLine("Update failed", ex); }
+            GameBridge.Stalls.Part("bridge");
             Framecost.End(Framecost.Session, fc); Framecost.AllocEnd(Framecost.Session); Framecost.AllocBegin(); fc = Framecost.Begin();
             try { _bridge.Tick(dt, _session); }
             catch (Exception ex) { FailLine("Diagnostics failed", ex); }   // audit R3: into the mod's own log too (the file "Save my logs" collects)
             Framecost.End(Framecost.Bridge, fc); Framecost.AllocEnd(Framecost.Bridge);
+            GameBridge.Stalls.Part(null);
             _bridge.FramecostFrameEnd(_session);
             try { _session.FlushSends(); } catch (Exception) { }   // audit P2: this frame's sends leave now, not next frame
             if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)

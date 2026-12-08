@@ -3017,6 +3017,7 @@ namespace KingmakerCoop
         /// </summary>
         public string BotAction(string[] w, Session session)
         {
+            Stalls.Step(string.Join(" ", w));   // thread "stallwatch": named in a stall line
             { string time = BotTime(w, session); if (time != null) return time; }
             { string botrest = BotrestAction(w, session); if (botrest != null) return botrest; }   // part "botrest": rest-state, camp-role, fatigue-set
             { string botspeed = BotMoveSpeed(w); if (botspeed != null) return botspeed; }   // part "botspeed": move-speed
