@@ -82,7 +82,7 @@ namespace KingmakerCoop
         {
             public string Id, Guid, Host, FreeWhy;
             public bool Restored, Free;
-            public double Started, LastSeen;
+            public double Started, LastSeen, DialogAt;
             public readonly Dictionary<string, int> Passes = new Dictionary<string, int>();   // gate|track -> activations here
         }
 
@@ -319,7 +319,7 @@ namespace KingmakerCoop
             LocalScene l = LocalOf(sceneId, guid, now, false);
             if (l == null || l.Free) return false;
             string host = Match(l);
-            if (host == null) return now - l.Started < MatchWaitSeconds;
+            if (host == null) return now - UnmatchedSince(l) < UnmatchedWait(l);
             HostScene h = Find(host);
             return h != null && h.Steps && !h.Ended;
         }
@@ -344,9 +344,12 @@ namespace KingmakerCoop
             string hostId = Match(l);
             if (hostId == null)
             {
-                if (now - l.Started < MatchWaitSeconds) return HoldAt(l, gate, track, 0, next, now);
+                if (l.Restored && dialogOpen) l.DialogAt = now;
+                if (now - UnmatchedSince(l) < UnmatchedWait(l)) return HoldAt(l, gate, track, 0, next, now);
                 Unmatched++;
-                Free(l, "the host did not start the same cutscene within " + MatchWaitSeconds + " s");
+                Free(l, l.Restored
+                    ? "it came in a save and the host made no step in it for " + QuietSeconds + " s (not counting a conversation here)"
+                    : "the host did not start the same cutscene within " + MatchWaitSeconds + " s");
                 return Verdict.Free;
             }
             HostScene h = Find(hostId);
@@ -370,6 +373,13 @@ namespace KingmakerCoop
             }
             return HoldAt(l, gate, track, pass, next, now);
         }
+
+        // n-edge U3: a cutscene that came in the host's save (a newcomer, a rejoin) had its start message before this
+        // copy was there, so it is matched only by the host's next step, which may be a while (a conversation inside the
+        // cutscene, a long delay). Such a scene waits as long as a matched one would (QuietSeconds, not counting time
+        // with a conversation open here) instead of the 10 s a scene started here gets.
+        static double UnmatchedWait(LocalScene l) { return l.Restored ? QuietSeconds : MatchWaitSeconds; }
+        static double UnmatchedSince(LocalScene l) { return l.Restored ? Math.Max(l.Started, l.DialogAt) : l.Started; }
 
         string HoldKey(LocalScene l, string gate, int track, int pass, int next) { return l.Id + "|" + PassKey(gate, track, pass) + "|" + next.ToString(CultureInfo.InvariantCulture); }
 

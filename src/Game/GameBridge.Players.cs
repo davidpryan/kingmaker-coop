@@ -117,6 +117,7 @@ namespace KingmakerCoop
 
         bool _groupScreenOpen;
         float _hostChosePartyAt = -100f;
+        readonly Firstclaim _partyClaim = new Firstclaim(10);   // n-edge A5: host, the party a joined player chose a moment ago
         readonly Partyasktally _partyTally = new Partyasktally();   // the test bot reads it (party-ask-report)
         readonly Partyask _partyAsk = new Partyask();   // #425: the joined copy's party choice is a request to the host
         bool _hostPartyDoneDue;   // host, "partyask": its own party screen was confirmed; send players.party.done next tick
@@ -182,6 +183,14 @@ namespace KingmakerCoop
             return null;
         }
 
+        /// <summary>n-edge A5: the same party in any order is the same choice.</summary>
+        static string PartyClaimKey(string ids)
+        {
+            var list = (ids ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            list.Sort(StringComparer.Ordinal);
+            return string.Join(",", list.ToArray());
+        }
+
         void ApplyPartyAsk(Dictionary<string, string> v, int fromPlayer)
         {
             Player player = Game.Instance.Player;
@@ -190,6 +199,7 @@ namespace KingmakerCoop
             var wanted = new List<Kingmaker.EntitySystem.Entities.UnitReference>();
             if (_groupScreenOpen) why = "the host has the party screen open itself";
             else if (Time.realtimeSinceStartup - _hostChosePartyAt < 30f) why = "the host chose the party itself moments ago";
+            else if (_partyClaim.Refuses(PartyClaimKey(Value(v, "ids")), fromPlayer, Time.realtimeSinceStartup)) why = _partyClaim.Who + " chose the party moments ago";   // n-edge A5
             else if (mode != GameModeType.Default && mode != GameModeType.Pause && mode != GameModeType.GlobalMap) why = "the host is busy (" + mode + ")";
             else if (Value(v, "area") != AreaId) why = "the host is in another area";
             else if (Value(v, "map") == "1" && mode != GameModeType.GlobalMap) why = "the host is not on the world map";
@@ -222,6 +232,7 @@ namespace KingmakerCoop
             }
             finally { ApplyingRemote = false; }
             Session.MarkStoryChanged();
+            _partyClaim.Took(PartyClaimKey(Value(v, "ids")), null, fromPlayer, Session.PlayerName(fromPlayer), Time.realtimeSinceStartup);   // n-edge A5
             _partyTally.Note("host-took", null);
             Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " taken: " + string.Join(", ", player.Party.Select(u => u.CharacterName).ToArray()));
             Session.SendGameTo(fromPlayer, "players.party.answer", Partyask.MakeAnswerFor(v, null, null, fromPlayer));

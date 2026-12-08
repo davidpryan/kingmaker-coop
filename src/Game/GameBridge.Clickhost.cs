@@ -70,6 +70,32 @@ namespace KingmakerCoop
             _arrivalUser = executor;
         }
 
+        /// <summary>
+        /// Host, hook prefix on UnitInteractWithObject.OnAction (n-edge A4, walk-up path): two players' characters walk
+        /// up to the same lever or door; the second arrival within Recentuse.WindowSeconds of another player's use is not
+        /// run (a toggling object would end where it started, its triggers would fire twice), and that player is told.
+        /// The direct-request path (ApplyInteractRequest) records into the same list. False: skip the use.
+        /// </summary>
+        public bool RecentuseArrival(UnitEntityData executor, InteractionComponent c)
+        {
+            Session session = Session;
+            if (session == null || session.Mode != SessionMode.Host || executor == null || c == null) return true;
+            string tag = InteractionTag(c);
+            if (string.IsNullOrEmpty(tag)) return true;
+            int who = session.OwnerOf(executor.UniqueId);
+            double now = Time.realtimeSinceStartup;
+            int by = _recentUse.UsedBy(tag, who, now);
+            if (by >= 0)
+            {
+                string what = c.MapObject != null ? c.MapObject.name : c.name;
+                Log("Co-op: " + executor.CharacterName + " reached '" + what + "' but did not use it: " + session.PlayerName(by) + " used it a moment ago");
+                if (who != KingmakerCoop.Session.HostId) session.Refuse(who, "'" + what + "' was not used again: " + session.PlayerName(by) + " used it a moment ago", new Dictionary<string, string> { { "kind", "local.interact" } });
+                return false;
+            }
+            _recentUse.Used(tag, who, now);
+            return true;
+        }
+
         /// <summary>Hook, postfix on UnitInteractWithObject.OnAction: a walk-up chest's held triggers are dropped here, not sent.</summary>
         public void ClickhostArrivalLeave()
         {
