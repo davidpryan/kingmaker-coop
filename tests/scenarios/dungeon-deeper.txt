@@ -1,0 +1,40 @@
+# Scenario: dungeon-deeper (COVERAGE row R9 "Dungeon DLC's own random source", docs/risks/blueprint-scan-random.md) - the
+#   Beneath the Stolen Lands dungeon makes each stage on the first load of its area: rooms, packs and chest loot from the
+#   saved seed, then traps, their DCs, secret doors, shrines and chests from the game's unseeded random numbers. The
+#   host goes one stage deeper; the joined copy must not make a stage of its own but get the host's from the host's save,
+#   so the stage fingerprint (units, map objects in or out of the game, traps with their DCs, loot) is the same on both.
+# fixture: dungeon-stage
+# features: dungeonkeep, scripttravel, travelsave
+# Needs: the Beneath the Stolen Lands DLC on BOTH test copies and a save named "Coop fixture dungeon-stage" in the HOST
+#   test copy's save folder, standing in a dungeon stage (any stage, out of combat). Without the fixture the whole
+#   scenario is SKIPPED with that reason; outside a dungeon stage "dungeon-fingerprint" answers "skip:" and the rest is
+#   skipped. Both copies joined. IT CHANGES THE STORY STATE (one stage deeper, experience): the "always" line loads the
+#   fixture again at the end.
+# Not part of "all": needs the DLC and the fixture.
+# Never run in the game (written 2026-12-08 against the fake game; the game members are read with Cecil from 2.1.7b).
+#   The first thing to check: whether the host's arrival save is made in the loading screen of a dungeon stage (the
+#   travel-stats line); when it is not, the joined copy must say it does not follow ("follows refused 1") and the
+#   fingerprints must agree only after the host's later save (the 180 s retries).
+# Passing: every step PASS. Before: same fp (the fixture loaded on both). C dungeon-deeper answers "left to the host";
+#   after: both copies in the same stage area, same stage number and seed, same fp; the client's line says
+#   "made-here yes" (the stage came in the host's save, so its StageArea is set) and the client never followed into a
+#   stage of its own ("own stages followed into 0").
+H dungeon-fingerprint
+C dungeon-fingerprint
+expect-same fp 1
+C dungeon-deeper
+H dungeon-deeper
+retry 180 C expect-with-host
+wait 5
+H travel-stats
+retry 180 H dungeon-fingerprint
+retry 180 C dungeon-fingerprint
+expect-same stage 1
+expect-same area 1
+expect-same seed 1
+expect-same traps 2
+expect-same loot 2
+expect-same fp 1
+expect-instep 30
+always H fixture-load dungeon-stage
+always wait 45
