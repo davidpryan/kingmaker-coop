@@ -4318,12 +4318,19 @@ namespace KingmakerCoop
             }
             UnitEntityData leader = game.Player.MainCharacter.Value;
             if (best == null || leader == null) { Log("No camp fire appeared at the asked spot (camping not allowed here?)"); CampnoteAnswer(fromPlayer, CampNotes.Placed(true, false, forbids)); return; }
-            // Seen in the game 2026-12-02: with the game paused the fire just placed has no map object yet, and
-            // UnitInteractWithObject.Init threw (TargetObject null). The asker then got no answer at all. Now the
-            // fire stays placed, the walk is left to the players, and the asker is told so.
+            // Seen in the game 2026-12-02 and on the PC 2026-12-08: UnitInteractWithObject.Init threw (TargetObject null).
+            // Cause (IL): RestInteraction is a Direct interaction, and UnitInteractWithObject's constructor leaves
+            // Interaction null for anything but Approach. The game's click calls Interact(user), whose
+            // RestInteraction.OnInteract orders the party's UnitApproachCamp; that is used now. If it still throws
+            // (no map object data yet), the fire stays placed, the walk is left to the players, and the asker is told so.
             bool walking = false;
             ApplyingRemote = true;
-            try { leader.Commands.Run(new UnitInteractWithObject(best)); walking = true; }
+            try
+            {
+                MapObjectView view = best.MapObject;
+                if (view == null || view.Data == null) throw new InvalidOperationException("the fire has no map object data yet");
+                best.Interact(leader); walking = true;
+            }
             catch (Exception e) { Log("Co-op: camp fire placed for player " + fromPlayer + ", but the leader cannot walk to it yet (" + e.GetType().Name + "; the game adds the fire when unpaused)"); }
             finally { ApplyingRemote = false; }
             CampnoteAnswer(fromPlayer, CampNotes.Placed(walking, true, forbids));
