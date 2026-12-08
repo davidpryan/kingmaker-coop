@@ -276,6 +276,9 @@ namespace KingmakerCoop
         /// <summary>The story values (key -> the host's value) the last automatic save ask was for: when this copy has
         /// them all afterwards, that reload worked, even if the host's story moved on meanwhile (soak 2026-12-08).</summary>
         Dictionary<string, string> _askedStory;
+        // Rearm (fourth review pass): every story key automatic reloads stopped for since the last clean check. After a
+        // re-arm, a difference made only of these keys stops again at once instead of costing three more reloads.
+        HashSet<string> _stuckStory;
         double _resyncAnswerDue;
         const double ResyncAnswerSeconds = 90;
 
@@ -394,8 +397,10 @@ namespace KingmakerCoop
         // when the lane has room, so _saveQueue.Count > 0 still means "a save is being sent".
         readonly Queue<byte[]> _saveQueue = new Queue<byte[]>();
         Stream _saveSource;           // host only: the save file being sent, open for reading (#25: or the parts built from it, in memory)
-        long _saveLeft;               // bytes of it not yet read
-        bool _saveBegun;              // SaveBegin has gone out
+        long _saveSourceBase;         // where the save starts in _saveSource
+        // n-edge C2: each recipient's own place in the save (SaveBegin due, bytes sent, SaveEnd sent); the queue keeps
+        // SaveBegin and SaveEnd until every recipient has had both, and each piece is read at that recipient's offset.
+        readonly Savecursors _saveCursors = new Savecursors(Protocol.SaveChunkBytes);
         string _saveSourcePath; DateTime _saveSourceStamp;
         float _saveTimer;
         const float SaveChunkInterval = 0.05f;   // only for a transport without a bulk lane (ISendLanes)
@@ -674,7 +679,7 @@ namespace KingmakerCoop
             DropIncomingSave(); _loadWaitTarget = null;
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
-            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; Rearms = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
+            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; Rearms = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
@@ -1485,23 +1490,35 @@ namespace KingmakerCoop
             if (_savePrep != null && !SavePrepFinish()) return;   // design stage 5: the parts are still being made; nothing goes out yet
             if (_saveQueue.Count > 0)
             {
-                if (lanes != null)
+                // n-edge C2 (and C1): each recipient moves through the save at its own lane's pace, so a slow link
+                // holds only its own player; nobody else's lane paces it.
+                bool tick = lanes == null && _saveTimer >= SaveChunkInterval;
+                if (tick) _saveTimer = 0;
+                foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
                 {
-                    for (int n = 0; n < 8 && _saveQueue.Count > 0; n++)
+                    int id = kv.Value.Id;
+                    if (lanes != null)
                     {
-                        long waiting = SaveRecipientsBulkQueued();   // n-edge C1: only the save's own recipients pace it
-                        if (waiting > 0 && waiting + NextSavePieceBytes() > MaxBulkQueuedBytes) break;
-                        ToSaveRecipients(NextSavePiece(), true);
+                        for (int n = 0; n < 8 && SaveGoingTo(id); n++)
+                        {
+                            long waiting = lanes.BulkBytesWaiting(kv.Key);
+                            if (waiting > 0 && waiting + NextSavePieceBytes(id) > MaxBulkQueuedBytes) break;
+                            byte[] piece = NextSavePiece(id);
+                            if (piece == null) break;
+                            SendBulkTo(kv.Key, piece);
+                        }
+                    }
+                    else if (tick && SaveGoingTo(id))
+                    {
+                        byte[] piece = NextSavePiece(id);
+                        if (piece != null) NetSend(kv.Key, piece);
                     }
                 }
-                else if (_saveTimer >= SaveChunkInterval)
-                {
-                    _saveTimer = 0;
-                    ToSaveRecipients(NextSavePiece(), false);
-                }
+                if (_saveQueue.Count > 0 && _saveCursors.SourceDone) CloseSaveSource();
+                if (_saveQueue.Count > 0 && !_connToPlayer.Values.Any(p => SaveGoingTo(p.Id))) { _saveQueue.Clear(); _saveCursors.Clear(); CloseSaveSource(); }   // every recipient here has had SaveEnd
             }
             if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && SaveLeftForAll(lanes)) SaveNotice = SaveNotice.Replace("Sending", "Sent");
-            if (_saveQueue.Count == 0 && _sendWatch.Count > 0) NoteSaveSent(lanes);   // #259
+            if (_sendWatch.Count > 0) NoteSaveSent(lanes);   // #259; n-edge C2: per player, as each one's last piece leaves
             if (_saveQueue.Count == 0 && _partsResend.Count > 0) PartsResendTick();   // #25 step 2
         }
 
@@ -1547,7 +1564,7 @@ namespace KingmakerCoop
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
             {
                 int id = kv.Value.Id;
-                if (!_sendWatch.Contains(id) || !SaveLeftFor(lanes, kv.Key, id)) continue;
+                if (!_sendWatch.Contains(id) || SaveGoingTo(id) || !SaveLeftFor(lanes, kv.Key, id)) continue;
                 _sendWatch.Remove(id);
                 _sendSentAt[id] = now;
                 if (_savePartsSending != null) _savePartsHave[id] = _savePartsSending;   // #25: what this player has now
@@ -1593,7 +1610,7 @@ namespace KingmakerCoop
         {
             string text; long bytes;
             if (values == null || !values.TryGetValue("bytes", out text) || !long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out bytes)) return;
-            if (_saveQueue.Count > 0 || bytes != _sendBytes || !_awaitingReady.Contains(player.Id)) return;
+            if (SaveGoingTo(player.Id) || bytes != _sendBytes || !_awaitingReady.Contains(player.Id)) return;
             _saveDelivered.Add(player.Id);
         }
 
@@ -1898,7 +1915,8 @@ namespace KingmakerCoop
         string PackFact()
         {
             ISaveCodec c = Savepack.Codec;
-            return c != null && FeatureSwitches.On(FeatureSwitches.SavePack) && FeatureSwitches.On(FeatureSwitches.SaveParts) ? ";" + PackFactKey + "=" + c.Name : "";
+            // Fourth review pass: and the save worker, or the whole unpack (about 0.2 s per MB) would run in one frame here.
+            return c != null && FeatureSwitches.On(FeatureSwitches.SavePack) && FeatureSwitches.On(FeatureSwitches.SaveParts) && FeatureSwitches.On(FeatureSwitches.SaveWorkerSwitch) ? ";" + PackFactKey + "=" + c.Name : "";
         }
 
         void PackNoteHello(int id, Message hello)
@@ -2009,7 +2027,7 @@ namespace KingmakerCoop
         /// <summary>Joined copy: the parts could not be used. Nothing is stored or loaded; the host is asked for the whole save.</summary>
         void PartsMissed(string partsFile, string why)
         {
-            bool packed = Savepack.IsPacked(Savepack.HeadOfFile(partsFile));
+            bool packed = Savepack.IsPacked(Savepack.HeadOfFile(partsFile)) && Savepack.UnpackFault(why);   // a kept-save miss is not the unpacking's fault
             try { if (File.Exists(partsFile)) File.Delete(partsFile); } catch (Exception) { }
             DeletePartsBase();
             _partsHaveSent = false;
@@ -2109,7 +2127,7 @@ namespace KingmakerCoop
             if (job.Error != null) { pj.Bytes = null; pj.Payload = null; pj.ReadError = job.Error; }   // not a read error as such, but the file still goes whole
             long sendSize; string line;
             Stream send = PartsApply(pj, out sendSize, out line);
-            _saveSource = send; _saveLeft = sendSize;
+            _saveSource = send; _saveSourceBase = SourceStart(send); _saveCursors.SetSize(sendSize);
             _saveSourcePath = send is FileStream ? pj.Path : null;
             if (sendSize == 0) CloseSaveSource();
             byte[][] rest = _saveQueue.ToArray();
@@ -2142,44 +2160,64 @@ namespace KingmakerCoop
             return false;
         }
 
-        /// <summary>Host: the encoded size of the piece NextSavePiece would return (for the lane's budget), without reading it.</summary>
-        long NextSavePieceBytes()
+        /// <summary>Host (n-edge C2): something of the save being sent is still due to this player here (others may be done).</summary>
+        bool SaveGoingTo(int id) { return _saveQueue.Count > 0 && _saveCursors.Going(id); }
+
+        static long SourceStart(Stream s) { try { return s != null ? s.Position : 0; } catch (Exception) { return 0; } }
+
+        /// <summary>Host: the encoded size of the piece NextSavePiece would return to this player (for their lane's budget), without reading it.</summary>
+        long NextSavePieceBytes(int id)
         {
             if (_saveQueue.Count == 0 || _savePrep != null) return 0;
-            if (!_saveBegun || _saveSource == null) return _saveQueue.Peek().Length;
-            return Math.Min(Protocol.SaveChunkBytes, _saveLeft) + Protocol.SaveChunkHeaderBytes;
+            long offset; int count;
+            switch (_saveCursors.Next(id, out offset, out count))
+            {
+                case Savecursors.Step.Begin: return _saveQueue.Peek().Length;
+                case Savecursors.Step.Piece: return count + Protocol.SaveChunkHeaderBytes;
+                case Savecursors.Step.End: return _saveQueue.Last().Length;
+                default: return 0;
+            }
         }
 
-        /// <summary>Host: the next message of the save being sent: SaveBegin, then one piece read from the file per call, then SaveEnd.</summary>
-        byte[] NextSavePiece()
+        /// <summary>Host: the next message of the save for this player: SaveBegin, then one piece read from the source at
+        /// their own offset per call, then SaveEnd; null when nothing more is due to them.</summary>
+        byte[] NextSavePiece(int id)
         {
-            if (!_saveBegun || _saveSource == null) { _saveBegun = true; return _saveQueue.Dequeue(); }
+            if (_saveQueue.Count == 0 || _savePrep != null) return null;
+            long offset; int count;
+            Savecursors.Step step = _saveCursors.Next(id, out offset, out count);
+            if (step == Savecursors.Step.Begin) { _saveCursors.Sent(id, step, 0); return _saveQueue.Peek(); }
+            if (step == Savecursors.Step.End) { _saveCursors.Sent(id, step, 0); return _saveQueue.Last(); }
+            if (step != Savecursors.Step.Piece) return null;
             try
             {
+                if (_saveSource == null) throw new IOException("the save is no longer open");
                 // The file is not locked against the game (a lock could make the game's own save fail), so a save
                 // written over while it is being sent is noticed here instead.
                 if (_saveSourcePath != null && File.GetLastWriteTimeUtc(_saveSourcePath) != _saveSourceStamp) throw new IOException("the file changed while it was being sent");
-                byte[] piece = Protocol.EncodeSaveChunk(_saveSource, (int)Math.Min(Protocol.SaveChunkBytes, _saveLeft));
-                _saveLeft -= piece.Length - Protocol.SaveChunkHeaderBytes;
-                if (_saveLeft <= 0) CloseSaveSource();
+                _saveSource.Seek(_saveSourceBase + offset, SeekOrigin.Begin);
+                byte[] piece = Protocol.EncodeSaveChunk(_saveSource, count);
+                _saveCursors.Sent(id, step, count);
                 return piece;
             }
             catch (Exception ex)
             {
-                // Nothing more of this save is read. SaveEnd still goes out: the client's size check then rejects
-                // the short file, removes its partial copy and says so, instead of waiting for pieces that never come.
+                // Nothing more of this save is read. SaveEnd still goes out to everyone: the client's size check then
+                // rejects the short file, removes its partial copy and says so, instead of waiting for pieces that never come.
                 CloseSaveSource();
+                _saveCursors.Cut = true;
                 _sendWatch.Clear();   // #259: an incomplete save is not timed
                 SaveNotice = "Could not send save: " + HidePaths(ex.Message ?? ex.GetType().Name) + ". Send it again.";
                 _game.Log("Co-op: the save could not be read to the end while sending (" + HidePaths(ex.Message ?? ex.GetType().Name) + "); the players are told it is incomplete");
-                return _saveQueue.Dequeue();
+                _saveCursors.Sent(id, Savecursors.Step.End, 0);
+                return _saveQueue.Last();
             }
         }
 
         void CloseSaveSource()
         {
             Stream source = _saveSource;
-            _saveSource = null; _saveLeft = 0; _saveSourcePath = null;
+            _saveSource = null; _saveSourceBase = 0; _saveSourcePath = null;
             if (source != null) { try { source.Dispose(); } catch { } }
         }
 
@@ -2188,7 +2226,7 @@ namespace KingmakerCoop
         {
             if (_savePrep != null) { _savePrep.Dropped = true; _savePrepDropped.Add(new KeyValuePair<SaveWorker.Job, PartsJob>(_savePrep, _savePrepParts)); _savePrep = null; _savePrepParts = null; }
             CloseSaveSource();
-            _saveQueue.Clear(); _saveBegun = false;
+            _saveQueue.Clear(); _saveCursors.Clear();
             _sendWatch.Clear();
         }
 
@@ -2714,7 +2752,7 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Ready:
-                    if (_awaitingReady.Remove(player.Id)) _game.Log(player.Name + " is back in the game after loading" + ReadyTiming(player.Id));
+                    if (_awaitingReady.Remove(player.Id)) { _game.Log(player.Name + " is back in the game after loading" + ReadyTiming(player.Id)); LoadedArrivals++; }
                     break;
 
                 case MsgType.Bot:
@@ -3423,15 +3461,6 @@ namespace KingmakerCoop
         /// <summary>Host (n-edge B8): this player is one the save being sent (or last sent) was started for.</summary>
         bool IsSaveRecipient(int id) { return _saveFor != null && _saveFor.Contains(id); }
 
-        void ToSaveRecipients(byte[] piece, bool bulk)
-        {
-            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
-            {
-                if (!IsSaveRecipient(kv.Value.Id)) continue;
-                if (bulk) SendBulkTo(kv.Key, piece); else NetSend(kv.Key, piece);
-            }
-        }
-
         /// <summary>
         /// Host (#22): the save to send when the game will not save now (a fight, a conversation) and someone cannot
         /// play on without one. Only saves known to belong to this session's campaign come before "the newest file in
@@ -3503,7 +3532,12 @@ namespace KingmakerCoop
                 {
                     // No caller starts a save while another is being sent, but if one ever does: the first one's
                     // recipients get its SaveEnd now, so they drop their partial copy instead of waiting for the rest.
-                    if (_saveBegun) { while (_saveQueue.Count > 1) _saveQueue.Dequeue(); ToSaveRecipients(_saveQueue.Dequeue(), _net is ISendLanes); }
+                    if (_savePrep == null)
+                    {
+                        byte[] end = _saveQueue.Last();
+                        foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
+                            if (_saveCursors.Begun(kv.Value.Id) && _saveCursors.Going(kv.Value.Id)) { if (_net is ISendLanes) SendBulkTo(kv.Key, end); else NetSend(kv.Key, end); }
+                    }
                     _game.Log("Co-op: a newer save replaces the one still being sent");
                     DropOutgoingSave();
                 }
@@ -3540,7 +3574,7 @@ namespace KingmakerCoop
                     else send = PartsPlan(source, size, newest.FullName, to, out sendSize, out partsLine);
                 }
                 else { _partsLastPath = null; foreach (int id in to) _partsSentTo.Remove(id); }
-                _saveSource = send; _saveLeft = sendSize; _saveBegun = false;
+                _saveSource = send; _saveSourceBase = SourceStart(send); _saveCursors.Start(to, sendSize);
                 _saveSourcePath = send is FileStream ? newest.FullName : null; _saveSourceStamp = stamp;
                 if (sendSize == 0) CloseSaveSource();
                 DecideEpochForSave(to, DecideTableFor(newest.FullName, stamp, older));   // #433: before the save, on the game lane
@@ -4200,7 +4234,7 @@ namespace KingmakerCoop
 #endif
                 && _askedStory.All(kv => { string now; return mine.TryGetValue(kv.Key, out now) && now == kv.Value; }))
             { _fruitlessReloads = 0; _askedStory = null; }
-            if (!storyDiffers) { _fruitlessReloads = 0; _askedStory = null; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
+            if (!storyDiffers) { _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
             // Thread "catch up after time skips" (switch "rearm", src/Rearm.cs): a story key that differs now and was not
             // among the stopped asks is a new difference (a time skip, a kingdom day): fresh tries, in place first.
             if (storyDiffers && _fruitlessReloads > MaxFruitlessReloads && _askedStory != null && FeatureSwitches.On(FeatureSwitches.Rearm)
@@ -4209,10 +4243,13 @@ namespace KingmakerCoop
 #endif
                 )
             {
-                List<string> fresh = Rearm.NewKeys(_askedStory.Keys, storyKeys);
+                var stuck = new HashSet<string>(_askedStory.Keys, StringComparer.Ordinal);
+                if (_stuckStory != null) stuck.UnionWith(_stuckStory);
+                List<string> fresh = Rearm.NewKeys(stuck, storyKeys);
                 if (fresh.Count > 0)
                 {
-                    string line = Rearm.Line(fresh, _askedStory.Keys);
+                    string line = Rearm.Line(fresh, stuck);
+                    _stuckStory = stuck;
                     _game.Log(line);
                     SaveNotice = "A new difference from the host's game: trying to catch up again.";
                     Guards.Record("save.ask", "story", "automatic reloads started again for a new difference (" + string.Join(", ", fresh.ToArray()) + ")");
@@ -4223,6 +4260,19 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (Mut.On("digest_story_no_streak") && storyDiffers) _storyDiffStreak = 2;   // twin: one story difference asks for a save at once
 #endif
+            // Fourth review pass: after a re-arm, once only the keys reloads already could not cure still differ, stop
+            // again at once. Before, every new host story change after the first stop cost three more reloads (and with
+            // "readyonce" three fresh host saves) because the count started from zero.
+            if (storyDiffers && _stuckStory != null && _fruitlessReloads <= MaxFruitlessReloads && storyKeys.All(_stuckStory.Contains)
+#if COOP_MUT
+                && !Mut.On("rearm_restarts_count")   // twin: a re-armed copy gets three fresh tries for the old difference too
+#endif
+                )
+            {
+                _fruitlessReloads = MaxFruitlessReloads + 1;
+                _askedStory = storyKeys.Where(host.ContainsKey).ToDictionary(k => k, k => host[k]);
+                _game.Log("Co-op: the new story difference is caught up; only " + string.Join(", ", storyKeys.ToArray()) + " still differ" + (storyKeys.Count == 1 ? "s" : "") + ", which reloads did not cure before; automatic reloads stop again");
+            }
             bool kingdomHeld = KingdomHold(storyDiffers, storyKeys);   // #268
             if (storyDiffers && !kingdomHeld && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && !ReceivingSave && _now >= _resyncAnswerDue && SaveStoreProblem == null
                 && !TryRepair(storyKeys) && Guards.Allow("save.ask"))
@@ -4485,6 +4535,7 @@ namespace KingmakerCoop
         {
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             if (key == Mapkey.Key) return Mapkey.Same(a, b);   // #214: off the map or travelling is not comparable
+            if (Restdrift.IsStoryKey(key)) return Restdrift.Same(key, a, b);   // thread "restdrift": encounter times within an hour
             if (key.EndsWith(".hours"))
             {
                 // Each machine runs its own clock; within an hour is the same time of day.
@@ -4527,6 +4578,15 @@ namespace KingmakerCoop
         /// <summary>Host: players let in this session, counted up and never down. Senders that send everything again to
         /// a newcomer compare it, not PlayerCount: with 3+ players one can leave and another join between two ticks.</summary>
         public int Arrivals { get; private set; }
+        /// <summary>Host: players back in the game after loading a save this host sent, counted up and never down.</summary>
+        public int LoadedArrivals { get; private set; }
+        /// <summary>
+        /// Host: the count a full resend "on arrival" compares (lesson 8 backstops). Fourth review pass: Arrivals goes up
+        /// at the Hello, before the newcomer has loaded the host's save, so a resend made then reached a copy still in the
+        /// loading screen, which drops it (toggles, weapon sets), and the player waited for the periodic resend. This
+        /// moves again when that player is in the game after the load, and after every later load of a joined copy.
+        /// </summary>
+        public int ResendPoint { get { return Arrivals + LoadedArrivals; } }
         /// <summary>#156: entries in all of this session's own tables (the soak's mod.table_entries).</summary>
         public int TableEntries() { return ModTables.Entries(this); }
 
@@ -5374,19 +5434,6 @@ namespace KingmakerCoop
             return most;
         }
 
-        /// <summary>Host: the most bulk bytes waiting for any one recipient of the save being sent (n-edge C1: another
-        /// player's busy lane must not hold a newcomer's save).</summary>
-        long SaveRecipientsBulkQueued()
-        {
-            var lanes = _net as ISendLanes;
-            if (lanes == null) return 0;
-            if (Mode == SessionMode.Client) return BulkQueued();
-            long most = 0;
-            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if (IsSaveRecipient(kv.Value.Id)) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
-            return most;
-        }
-
         void SendBulkTo(int conn, byte[] data)
         {
             var lanes = _net as ISendLanes;
@@ -6039,7 +6086,11 @@ namespace KingmakerCoop
         /// <summary>Host: host-decided orders (non-party units) not sent to a player because that player is in another area.</summary>
         public int OrdersKeptFromOtherArea { get; private set; }
 
-        bool _travelDue, _travelSaid, _travelFollowSent;
+        bool _travelDue, _travelSaid;
+        // Design N-PLAYER F7, per player: who has had the "you stay here" line and who the point to follow by, for this
+        // arrival. A player who is elsewhere only later (joined or rejoined during the wait) is told too, instead of
+        // the two one-shot lines going only to those elsewhere at the first moment.
+        readonly HashSet<int> _travelTold = new HashSet<int>(), _travelPointed = new HashSet<int>();
         double _travelBlocked, _travelSeenAt = -1000;
         Dictionary<string, long> _arrivalTable;
         string _followPoint, _followArea;
@@ -6048,7 +6099,7 @@ namespace KingmakerCoop
 
         void ResetTravel()
         {
-            _travelDue = _travelSaid = _travelFollowSent = false; _travelBlocked = 0; _travelSeenAt = -1000;
+            _travelDue = _travelSaid = false; _travelTold.Clear(); _travelPointed.Clear(); _travelBlocked = 0; _travelSeenAt = -1000;
             _followPoint = _followArea = null; TravelNotice = "";
         }
 
@@ -6057,7 +6108,7 @@ namespace KingmakerCoop
         {
             if (_handoff == Handoff.Idle) return;   // no save is due (nobody joined, or automatic saves are off: RequestHandoff did nothing)
             if (_travelSaid) TravelSay("", null, null);   // a line about the previous arrival
-            _travelDue = true; _travelSaid = false; _travelFollowSent = false; _travelBlocked = 0; _travelSeenAt = _now;
+            _travelDue = true; _travelSaid = false; _travelTold.Clear(); _travelPointed.Clear(); _travelBlocked = 0; _travelSeenAt = _now;
             _arrivalTable = DecideHost != null ? DecideHost.Table() : null;   // the arrival save's decision table (made in the loading screen)
         }
 
@@ -6067,7 +6118,7 @@ namespace KingmakerCoop
             if (!_travelDue) return;
             _travelDue = false; _travelBlocked = 0;
             if (_travelSaid) TravelSay("", null, null);
-            _travelSaid = false;
+            _travelSaid = false; _travelTold.Clear(); _travelPointed.Clear();
         }
 
         /// <summary>Host: the players whose last reported area is not the host's (one that never reported an area counts as elsewhere).</summary>
@@ -6118,26 +6169,29 @@ namespace KingmakerCoop
             return true;
         }
 
-        /// <summary>Host, each frame the game refuses the travel save: say so on both sides (once), and after
-        /// TravelWaitSeconds tell the players still elsewhere the point to follow by (once per arrival).</summary>
+        /// <summary>Host, each frame the game refuses the travel save: say so on both sides (once per player), and after
+        /// TravelWaitSeconds tell the players still elsewhere the point to follow by (once per player and arrival; a
+        /// player who is elsewhere only later, such as one who joined or rejoined during the wait, gets both too).</summary>
         void TravelBlocked(float step, bool loaders = false)
         {
             if (!_travelDue) return;
             _travelBlocked += step;
             string area = _game.AreaId ?? "";
-            if (!_travelSaid)
+            List<PlayerInfo> behind = PlayersElsewhere();
+            if (behind.Count == 0) return;
+            List<PlayerInfo> fresh = behind.Where(p => !_travelTold.Contains(p.Id)).ToList();
+            if (fresh.Count > 0)
             {
-                List<PlayerInfo> behind = PlayersElsewhere();
-                if (behind.Count == 0) return;
+                foreach (PlayerInfo p in fresh) _travelTold.Add(p.Id);
                 _travelSaid = true;
                 string names = string.Join(", ", behind.Select(p => p.Name).ToArray());
                 TravelSay(names + (behind.Count == 1 ? " is" : " are") + " still in the previous area: " + (loaders ? "the save waits for a player who is still loading" : "the game cannot save here yet (a fight, conversation or cutscene on arrival)"),
-                    "The host is in " + area + (loaders ? "; its save waits for a player who is still loading" : " and its game cannot save there yet (a fight, conversation or cutscene on arrival)") + "; you stay here for a moment", area);
+                    "The host is in " + area + (loaders ? "; its save waits for a player who is still loading" : " and its game cannot save there yet (a fight, conversation or cutscene on arrival)") + "; you stay here for a moment", area, null, fresh);
             }
-            if (_travelFollowSent || _travelBlocked < TravelWaitSeconds) return;
-            _travelFollowSent = true;
-            List<PlayerInfo> still = PlayersElsewhere();
+            if (_travelBlocked < TravelWaitSeconds) return;
+            List<PlayerInfo> still = behind.Where(p => !_travelPointed.Contains(p.Id)).ToList();
             if (still.Count == 0) return;
+            foreach (PlayerInfo p in still) _travelPointed.Add(p.Id);
             string who = string.Join(", ", still.Select(p => p.Name).ToArray());
             string point = null;
             var tg = _game as ITravelGame;
@@ -6145,12 +6199,12 @@ namespace KingmakerCoop
             if (string.IsNullOrEmpty(point))
             {
                 TravelSay(who + (still.Count == 1 ? " stays" : " stay") + " in the previous area until " + (loaders ? "the loading player is in" : "the game lets the host save") + " (how the host got here is not known, so they cannot follow by themselves)",
-                    "You stay in this area until " + (loaders ? "the host's save can go (it is in " + area + ", waiting for a player who is still loading)" : "the host's game can save (it is in " + area + ", in a fight, conversation or cutscene)"), area);
+                    "You stay in this area until " + (loaders ? "the host's save can go (it is in " + area + ", waiting for a player who is still loading)" : "the host's game can save (it is in " + area + ", in a fight, conversation or cutscene)"), area, null, still);
                 return;
             }
             TravelFollowsAsked++;
             TravelSay(who + (still.Count == 1 ? " follows" : " follow") + " into " + area + " without a save (" + (loaders ? "the save has waited for a loading player for " : "the game has refused to save for ") + (int)_travelBlocked + " s); the save comes when " + (loaders ? "they have loaded" : "the game allows it"),
-                "Following the host into " + area + " by this copy's own area change (its game cannot save there yet); the host's save comes when it can", area, point);
+                "Following the host into " + area + " by this copy's own area change (its game cannot save there yet); the host's save comes when it can", area, point, still);
         }
 
         /// <summary>Host (#22 meets #187): an urgent ask from a player who is in the host's area while the travel save
@@ -6165,8 +6219,9 @@ namespace KingmakerCoop
             _game.Log("Co-op: " + string.Join(", ", followers.Select(PlayerName).ToArray()) + " asked for a save but is in the host's area; no older save is sent (it would load the area the party left), the save comes when the game allows it");
         }
 
-        /// <summary>Host: one line here and one for the players ("" takes the line away), with the area and, to make them follow, the point.</summary>
-        void TravelSay(string hostText, string clientText, string area, string point = null)
+        /// <summary>Host: one line here and one for the players ("" takes the line away), with the area and, to make them
+        /// follow, the point. <paramref name="to"/>: only these players (null: every joined player; a "" line always goes to all).</summary>
+        void TravelSay(string hostText, string clientText, string area, string point = null, List<PlayerInfo> to = null)
         {
             TravelNotice = hostText ?? "";
             if (TravelNotice != "") { TravelSerial++; _game.Log("Co-op: " + TravelNotice); }
@@ -6175,7 +6230,11 @@ namespace KingmakerCoop
             if (!string.IsNullOrEmpty(point)) values["point"] = point;
             var dungeon = _game as Dungeonkeep.IDungeonStageGame;   // switch "dungeonkeep": the host's stage, for a stage area used twice
             if (!string.IsNullOrEmpty(point) && dungeon != null && dungeon.DungeonStage >= 0) values["stage"] = dungeon.DungeonStage.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = TravelTopic, Values = values }));
+            byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = TravelTopic, Values = values });
+            if (to == null) { ToPlayers(data); return; }
+            var ids = new HashSet<int>(to.Select(p => p.Id));
+            foreach (KeyValuePair<int, PlayerInfo> c in _connToPlayer.ToList())
+                if (ids.Contains(c.Value.Id)) NetSend(c.Key, data);
         }
 
         /// <summary>Client: the host's line about a travel save that cannot be made, and perhaps the point to follow by.</summary>
@@ -6353,7 +6412,7 @@ namespace KingmakerCoop
             // A save handed out to them and not yet through, as DerivePlayerPhase judges it (SendingSave): pieces still
             // queued here, or (#332) bulk bytes not yet sent on by the network library; it is only asked during a handoff.
             bool saving = _awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id)
-                && ((_saveQueue.Count > 0 && IsSaveRecipient(player.Id)) || BulkUnsent(lanes, conn) > 0);
+                && (SaveGoingTo(player.Id) || BulkUnsent(lanes, conn) > 0);   // n-edge C2: their own part of the save
 #if COOP_MUT
             if (!Mut.On("snap_hold_save"))   // twin: snapshots compete with a save on its way
 #endif
@@ -7805,7 +7864,7 @@ namespace KingmakerCoop
             }
             _needSave.Remove(gone.Id);
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
-            _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id);
+            _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id); _saveCursors.Forget(gone.Id);
             _savePartsHave.Remove(gone.Id);   // #25
             _partsSentTo.Remove(gone.Id); _partsBaseOf.Remove(gone.Id); _partsSentHist.Remove(gone.Id); _packCan.Remove(gone.Id); _packRefused.Remove(gone.Id); _linkKBps.Remove(gone.Id);   // #25 step 2: a player back after this gets the whole save
             PhaseMachine gonePhase;
@@ -7954,7 +8013,7 @@ namespace KingmakerCoop
         void ForgetSeatState(int id)
         {
             _awaitingReady.Remove(id); _saveDelivered.Remove(id); _needSave.Remove(id); _joining.Remove(id);
-            _sendWatch.Remove(id); _sendSentAt.Remove(id); _sendStartFor.Remove(id); _helloAt.Remove(id);
+            _sendWatch.Remove(id); _sendSentAt.Remove(id); _sendStartFor.Remove(id); _helloAt.Remove(id); _saveCursors.Forget(id);
             _lastResync.Remove(id); _repairAnsweredAt.Remove(id); _checkAnsweredFor.Remove(id); _awaitingSinceFor.Remove(id);
             if (_saveFor != null) _saveFor.Remove(id);
             _playerAct.Remove(id); _playerLight.Remove(id); _catchUpAnsweredAt.Remove(id); _partsResend.Remove(id);
@@ -10290,7 +10349,7 @@ namespace KingmakerCoop
             {
                 var lanes = _net as ISendLanes;
                 // Once handed over in full it stays sent (a lagging transport's count of waiting bytes can go up and down).
-                if (!_saveDelivered.Contains(player.Id) && (_saveQueue.Count > 0 || BulkUnsent(lanes, conn) > 0)) { why = "the save is on its way to them"; return SessionPhase.SendingSave; }
+                if (!_saveDelivered.Contains(player.Id) && (SaveGoingTo(player.Id) || BulkUnsent(lanes, conn) > 0)) { why = "the save is on its way to them"; return SessionPhase.SendingSave; }
                 _saveDelivered.Add(player.Id);
                 why = "the save was sent; waiting for them to load it"; return SessionPhase.PlayerLoading;
             }
@@ -11928,6 +11987,8 @@ namespace KingmakerCoop
         public const string Rearm = "rearm";
         /// <summary>Thread "catch up after time skips" (src/Rearm.cs): the save kept ready goes to the same player once; a second ask gets a fresh save.</summary>
         public const string ReadyOnce = "readyonce";
+        /// <summary>Thread "restdrift" (src/Restdrift.cs): random encounter timers, camp state and companion stories compared and corrected in place.</summary>
+        public const string RestDrift = "restdrift";
         /// <summary>Part "prone" (#266): the host decides who is knocked prone. Opt-in until a game run.</summary>
         public const string ProneHost = "pronehost";
         /// <summary>Thread "stealth" (#216): who is hidden is the host's; a joined copy rolls no stealth of its own. Opt-in.</summary>
@@ -11970,6 +12031,8 @@ namespace KingmakerCoop
         public const string ZoneCheck = "zonecheck";
         /// <summary>Blueprint scan S5 (src/Dialoghist.cs): the dialog history (cues seen, answers chosen) in the state check, report only.</summary>
         public const string DialogHist = "dialoghist";
+        /// <summary>Weak spots 6, 7 and 14 (src/Buildcheck.cs): party builds, hit-point buffers, conditions, load and camp settings in the state check, report only.</summary>
+        public const string BuildCheck = "buildcheck";
         /// <summary>Thread "kingdom across copies" (src/Kingdomdeep.cs): kingdom buffs, decks, histories, artisans in story.kingdom; a difference loads the host's save.</summary>
         public const string KingdomDeep = "kingdomdeep";
         /// <summary>Game data scan row 4 (src/Poolsync.cs): units made for the host join the host's summon pools.</summary>
@@ -12184,6 +12247,7 @@ namespace KingmakerCoop
             O(NpcCheck, "Other units' hidden state and sides in the state check", "both", "the state check lists the area's units (not the party's) that a script took out of the game, and those whose side a script changed (made hostile, neutral or another faction), report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; it shows where a script ran on one copy only; off: not listed; never run in the game yet"),
             O(ZoneCheck, "Script zones on or off in the state check", "both", "the state check lists the loaded area's script zones (the invisible areas that start a scene, a fight or a spawn when someone steps in) that are switched off or out of the game, report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; it shows a zone a script (a night trigger, a once-only zone that fired) switched on one copy only; off: not listed; never run in the game yet"),
             O(DialogHist, "Dialog history in the state check", "both", "the state check compares the game's dialog history (how many cues were shown, answers chosen, conversations seen and skill-check results kept, with a hash over each list), report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; conditions on what was said decide later answers and area triggers, and this history reaches your copy only with the host's save; off: not compared; never run in the game yet"),
+            O(BuildCheck, "Party builds, conditions and load in the state check", "both", "the state check compares each party member's build (race, classes and archetypes, base ability scores, skill ranks, feats and features with their ranks), temporary hit points, nonlethal damage, conditions (stunned, paralyzed, fatigued, blind and the like), equipment weight and encumbrance, and travel weariness, and the camp's settings (rations from the stash, the recipe) with the party's load, report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; a level-up still waiting for the host's answer is not compared; off: not listed; never run in the game yet"),
             O(PoolSync, "Units made for the host join its summon pools", "client", "when your copy makes a unit the host's level script made (because your copy's own run of the script made none), the unit joins the same summon pools as on the host, so a later script step that acts on the whole pool (turn the wave hostile, remove it, count it) includes it on your copy too; off: such units join no pool on your copy and those steps leave them out; never run in the game yet"),
             O(HealthTrig, "Health and damage triggers from the host", "client", "when a health or damage trigger fires on the host (a boss below half health calls a second wave, plays a cutscene or turns; a breakable wall gives way), your copy runs the same trigger's actions once, as the game does on the host (your copy never sees these triggers fire itself, because the host deals the damage); off: they happen on the host only and your copy logs each one once; never run in the game yet"),
             O(SceneSets, "Area scenes from the host", "both", "which extra scenes an area loads (a vendor and their crowd, a camp, a group of units that only stands there after some story step or with some companion in the party) is the host's pick: your copy loads the scenes the host loaded and none it did not, so no unit stands on one screen only; the host picks a DLC scene only when every player has that DLC (a DLC only the host has no longer adds its vendor or units to an area while someone without it plays); a scene the host has that needs a DLC your copy lacks is left out and said once; off: each copy picks from its own DLC, party and story flags at the moment it loads; never run in the game yet").MustMatch(),
@@ -12236,6 +12300,7 @@ namespace KingmakerCoop
             O(RejoinHold, "Hold and rejoin after a short drop", "both", "a joined copy whose connection is lost (not a goodbye) pauses as soon as it can, holds its orders and conversation answers and reconnects at once, for up to 20 s: back within that, it follows the host's state again with no loading screen (same area) and nothing played alone; the host pauses a fight for up to 20 s for a player who dropped and unpauses when they are back (an unpause by anyone wins); off: the joined copy plays on alone at once and reconnects every 10 s, and the host's fight runs on; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
             O(KingdomDeep, "Whole kingdom in the story check", "both", "the kingdom's fingerprint also covers what a kingdom day changes on the host besides the numbers: kingdom buffs that ran out, the event decks, the event and timeline histories (story conditions read them), artisans, the kingdom's alignment, the advisors on offer and free buildings; a difference there brings the host's save instead of an in-place copy of the numbers that left the rest behind; switch it the same on every copy; off: only the numbers, events, regions and advisors are compared, as before; never run in the game yet").MustMatch(),
+            O(RestDrift, "Rest and time-skip state from the host", "client", "the state check also compares what rests and time skips change besides the clock: the random encounter timers (per region, the run of normal encounters, the last camp encounter), the camp's story encounters, known recipes and banters played, and the companion stories unlocked; a difference is corrected in place from the host's (no save loaded), and only when that fails the host's save is loaded; the shared vendor tables are shown as a note (trading takes the host's goods anyway); off: shown as notes only, left to the host's save that a skip of more than 3 hours loads; never run in the game yet"),
             O(RulesWatch, "Check again when a rules setting changes", "both", "each copy reads its own rules settings every 5 s (difficulty options such as damage to the party, encumbrance and dead companions staying dead; the kingdom options; turn-based mode and auto end of turn; auto-pause; the game language); when one changed mid-session and then stayed for 8 s, that copy runs 'Check before playing' by itself with everyone, so what differs from the host shows in every window concerned; the host also runs it every 25 min while players are with it; the difficulty options also go into the state check as a report-only line (info.rules); off: settings are compared only after a join and when someone presses the button; never run in the game yet"),
             O(ObjCheck, "Broken objects and containers in the state check", "both", "the state check lists the area's map objects that are out of the game (a breakable wall that was broken, an object a script hid), the state of the others (revealed, trap off, unlocked, door open, lever position, hidden cache, skill check used) and what each loot container holds (a count and a hash), report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; it shows an object broken or a chest emptied on one copy only, without anyone opening it; off: not listed; never run in the game yet"),
             O(DualOwner, "Twins stay their player's character", "host", "when Kalikke and Kanerah (Wildcards DLC) switch places (the switch ability, the active sister falling, a conversation that turns to the other), the sister who comes in is another character of the game, which no player had: the host now gives her to the player whose sister went out, so that player keeps playing the body whichever sister is in it (a player who left keeps her too, played by the host until they are back); off: the sister who comes in is the host's character until the host hands her over; never run in the game yet"),
@@ -12500,6 +12565,7 @@ namespace KingmakerCoop
             if (key.StartsWith("party.", StringComparison.Ordinal) && key.EndsWith(".abil", StringComparison.Ordinal)) return !On(StatDamage);   // thread "abil" (#219)
             if (key.StartsWith("party.", StringComparison.Ordinal) && key.EndsWith(".door", StringComparison.Ordinal)) return !On(DeathDoor);   // thread "door" (#220)
             if (key == Mapkey.Key) return !On(MapCheck);   // #214
+            if (Restdrift.IsStoryKey(key)) return !On(RestDrift);   // thread "restdrift"
             if (Partyxp.IsKey(key)) return !On(PartyXp);   // #432
             return false;
         }

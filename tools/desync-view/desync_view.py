@@ -131,7 +131,10 @@ def build_model(reports, logs):
     rows = {}
     firsts = []
     notes = []
-    for src, copy, r in reports:
+    # Fourth review pass: oldest report first, and each player is compared with the host's values from the same
+    # report (pair), not with whichever host report was read first; a key the host had and the player lacks differs.
+    pair = {}
+    for src, copy, r in sorted(reports, key=lambda t: t[2].get("written") or ""):
         sm = r["summaries"]
         host = None
         for label in sm:
@@ -154,21 +157,30 @@ def build_model(reports, logs):
             cols.append(who)
         if host is not None:
             for k, v in host.items():
-                rows.setdefault(k, {}).setdefault("host", v)
+                rows.setdefault(k, {})["host"] = v   # the newest host value is shown
         for lab, dg in others:
             for k, v in dg.items():
                 rows.setdefault(k, {})[who] = v
+            if host is not None:
+                for k in set(host) | set(dg):
+                    pair[(k, who)] = host.get(k)
+                    rows.setdefault(k, {})
         firsts.append((r["written"], who, r["reason"], src))
         notes.append((who, r))
-    # a key differs if any column's value differs from host's (missing counts)
+    # a key differs if any column's value differs from the host's in the same report (missing counts)
     diff = {}
     for k, vals in rows.items():
         h = vals.get("host")
         for c in cols[1:]:
-            if c in vals and vals[c] != h:
+            if (k, c) in pair:
+                differs = vals.get(c) != pair[(k, c)]
+            else:
+                differs = c in vals and vals[c] != h
+            if differs:
                 diff.setdefault(k, {c2: vals.get(c2) for c2 in cols})
                 break
     firsts.sort()
+    cols = ["host"] + sorted(cols[1:], key=lambda c: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", c)])
     return cols, rows, diff, firsts, notes
 
 

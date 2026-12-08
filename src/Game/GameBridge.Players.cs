@@ -462,7 +462,7 @@ namespace KingmakerCoop
             _weaponSetTimer += dt;
             if (_weaponSetTimer < 0.5f) return;
             _weaponSetTimer = 0;
-            if (_weaponSetBackstop.Due(Time.realtimeSinceStartup, Session.Arrivals)) _sentWeaponSet.Clear();
+            if (_weaponSetBackstop.Due(Time.realtimeSinceStartup, Session.ResendPoint)) _sentWeaponSet.Clear();
             foreach (UnitEntityData unit in Game.Instance.Player.ControllableCharacters)
             {
                 if (unit == null || unit.Body == null) continue;

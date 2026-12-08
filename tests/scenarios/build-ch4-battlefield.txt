@@ -20,7 +20,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 4
 wait 10
-H fixture-set kingdom-day 700
+H fixture-set kingdom-age 700
 H fixture-set objective 03_FindMissingInhabitantsOfVarnahold complete
 H fixture-set objective 04_ExploreVordakaiLair complete
 H fixture-set objective ReachTheBattlefield give
