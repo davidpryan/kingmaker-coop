@@ -16,7 +16,7 @@ static class ArearoundTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[arearound] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Tags(); Scopes(); Stale(); PickLog(); AskAt(); Forget(); LoadMidArea(); Simulate(); }
+        try { Tags(); Scopes(); Stale(); PickLog(); AskAt(); Forget(); LoadMidArea(); Rename(); Simulate(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "AREAROUND PASSED" : "AREAROUND: " + failed + " FAILED");
         return failed;
@@ -160,6 +160,67 @@ static class ArearoundTest {
         long here = s.Next(D, rs); s.Pass(D, rs);
         var a = s.AskAt(D, sub, here, 2);
         Check(hostRound == 7 && here == 7 && a.Verdict == DecisionVerdict.Use && a.Value == "1", "after loading the host's save the area's next round here is the host's round 7, and its pick is the host's");
+    }
+
+    /// <summary>
+    /// Review M6: on a joined copy the area's tag changes during its life (round 0 runs before "areafollow" pairs it with
+    /// the host's area, so it is named by its own point; the pairing can also be dropped and made again). Counting
+    /// rounds by the tag restarted the count under the new name: every later pick took the host's previous round.
+    /// Counted per local area, every round after the pairing takes the host's pick for that round. Also after loading
+    /// the host's save mid-area, when the first round after the load runs before the pairing.
+    /// </summary>
+    static void Rename()
+    {
+        string hostTag = Arearound.Tag(Gaze, "c", false, null, 10, 20), ownTag = Arearound.Tag(Gaze, "c", false, null, 10.4, 19.8);
+        const int Rounds = 8;
+        foreach (bool perArea in new[] { false, true })
+        {
+            var h = new DecisionHost(); var s = new DecisionStore(); var counts = new AreaRoundCounter();
+            for (int r = 0; r < Rounds; r++)
+            {
+                long hr = h.Count(D, Arearound.RoundSubject(hostTag));
+                h.DecideAt(D, Arearound.Subject(Scriptroll.Pick, Elem, hostTag, "u"), hr, "v" + r, r);
+            }
+            Feed(h, s, Rounds);
+            int right = 0, wrong = 0;
+            for (int r = 0; r < Rounds; r++)
+            {
+                string tag = r == 0 || r == 4 ? ownTag : hostTag;   // round 0 before the pairing; round 4 after the host's list went old
+                string rs = Arearound.RoundSubject(tag);
+                long here = perArea ? counts.Begin("local-area-1", tag, s.Next(D, rs)) : s.Next(D, rs);
+                s.Pass(D, rs);
+                var a = s.AskAt(D, Arearound.Subject(Scriptroll.Pick, Elem, tag, "u"), here, Rounds + r);
+                if (a.Verdict != DecisionVerdict.Use) continue;
+                if (a.Value == "v" + r) right++; else wrong++;
+            }
+            if (!perArea) Check(wrong > 0, "the bug: counted by the tag, a renamed area takes the host's pick of another round (" + wrong + " wrong)");
+            else Check(right == Rounds - 2 && wrong == 0, "counted per local area: every round under the host's tag takes the host's pick for that round (right " + right + ", wrong " + wrong + ")");
+        }
+        // after loading the host's save mid-area: the host's table says 7 rounds; the first round here runs before the pairing
+        {
+            var h = new DecisionHost(); var s = new DecisionStore(); var counts = new AreaRoundCounter();
+            long e, ns; string loads; Dictionary<string, long> t; bool cut;
+            Decisions.DecodeEpoch(h.EpochMessage(""), out e, out ns, out loads, out t, out cut);
+            s.Announce(e, ns, t, cut, true, true); s.Loaded();
+            string rs = Arearound.RoundSubject(hostTag);
+            for (int i = 0; i < 7; i++) h.Count(D, rs);
+            Decisions.DecodeEpoch(h.NewEpoch("1"), out e, out ns, out loads, out t, out cut);
+            s.Announce(e, ns, t, cut, true, false);
+            for (int r = 7; r < 10; r++) { long hr = h.Count(D, rs); h.DecideAt(D, Arearound.Subject(Scriptroll.Pick, Elem, hostTag, "u"), hr, "v" + r, 1); }
+            Feed(h, s, 1);
+            s.Loaded();
+            long first = counts.Begin("area-x", ownTag, s.Next(D, Arearound.RoundSubject(ownTag))); s.Pass(D, Arearound.RoundSubject(ownTag));
+            long second = counts.Begin("area-x", hostTag, s.Next(D, rs)); s.Pass(D, rs);
+            var a = s.AskAt(D, Arearound.Subject(Scriptroll.Pick, Elem, hostTag, "u"), second, 2);
+            long third = counts.Begin("area-x", hostTag, s.Next(D, rs));
+            Check(first == 0 && second == 8 && third == 9 && a.Verdict == DecisionVerdict.Use && a.Value == "v8",
+                "after a load, a first round before the pairing: once paired, the count takes the host's table (7) plus the rounds run here (" + first + ", " + second + ", " + third + ")");
+        }
+        var c = new AreaRoundCounter();
+        c.Begin("a", "t", 0); c.Begin("b", "t2", 3);
+        c.Retain(new HashSet<string> { "b" });
+        Check(c.Count == 1 && c.Next("a") == -1 && c.Next("b") == 4, "areas no longer live here are forgotten; a live one keeps its count");
+        c.Clear(); Check(c.Count == 0 && c.Begin("b", "t2", 5) == 5, "after a load the count is seeded again from the store");
     }
 
     // ------------------------------------------------------------------------------------------------------------------

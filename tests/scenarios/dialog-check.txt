@@ -12,12 +12,16 @@
 # Passing: every step PASS: both copies show the same cue after each answer (expect-same cue), the skill check's
 #   result comes from the host ("checks sent" on the host, "forced" on the client in dialog-state), the client's
 #   answer is carried out (as a request to the host), and the client METRICS dialog.outofstep stays 0.
+# Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game.
+# The conversation is Dialogue_Start-NEW_Oleg-Tuskgutter (Oleg's talk about Tuskgutter, one Diplomacy check DC 12, 7 answers, 2 gated), started by name
+# with start-dialog on the unit whose name holds 'Oleg'; it does not check the conversation's own start conditions. Unit name and
+# whether the check shows are from the dump only. 'start-dialog' answers 'fail:' when nobody named like that is in the area.
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
 H people
-H talk {hosts} now
+H start-dialog Dialogue_Start-NEW_Oleg-Tuskgutter Oleg
 wait 6
 H dialog-state
 C dialog-state

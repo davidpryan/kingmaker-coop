@@ -7,6 +7,13 @@
 #   that move, animate, wait, bark, lock the controls or move the camera, whose units are in the loaded area
 #   (H list-cutscenes all shows them and why the others are left out). A difference seen only after this shortcut
 #   must be checked against a cutscene the story starts before it is called a co-op bug.
+# Cutscene: Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game. WereratLeader (guid c9b2c335...) is a
+#   foreground Cutscene of two tracks, CommandLockControls (Continuous) and CommandDelay 2 s, no unit evaluator, no parameter:
+#   all its commands are on Scenepick.SafeCommands, so it should be playable in any area (Scenepick.Why, not shown in the game).
+#   Only about 2 s long: round 4 (a scene still playing 20 s after the host's) will most likely answer "skip:" with it; the
+#   dump has no unit-free safe scene longer than 5 s (TartukCutscene, JabberSummonAdds: one 5 s delay, no lock). The lock
+#   matters for round 3 only. If "play-cutscene WereratLeader" answers "skip: no cutscene with the guid or name", the
+#   name is wrong for this game version; "play-cutscene pick" is the old line.
 # Needs: any save outside combat in an area in the normal mode (the early Oleg's save), loaded by both copies. No
 #   lasting state changes (no game actions, conversations, time skips or teleports are played), so no backup is
 #   made. A cutscene that does not end is stopped on both copies by the "always" lines, which also clear a lock left
@@ -26,7 +33,7 @@ H pick mine Linzi|Tartuccio|any owned H
 H assign {mine} C
 wait 2
 H list-cutscenes
-H play-cutscene pick
+H play-cutscene WereratLeader
 retry 10 H cutscene-state playing
 wait 2
 C cutscene-state none
