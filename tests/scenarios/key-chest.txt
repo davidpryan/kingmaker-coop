@@ -1,0 +1,33 @@
+# Scenario: key-chest - player 2 opens a loot container locked with a key; the host unlocks it and uses up the key as the
+#   game would, so every copy agrees (switch "clickhost", review 2026-12-08 finding 3; never run in the game).
+# features: clickhost
+# Needs: a Direct loot container behind a key, not yet unlocked, within 30 m of the main character. Whether a container
+#   is Direct is a field value the data scan cannot read, so both copies look: "keychest pick 30" answers "skip: ..."
+#   when there is none, and the rest is SKIPped, not failed. The host puts the key in the party's inventory first.
+# Passing: every step PASS: both copies pick the same container (expect-same); before, both show it locked with the
+#   key once; the client's open sends the triggers to the host (clickhost-ran 1); afterwards the host shows it unlocked
+#   and both copies show the same lock state and key count (key used up unless the container keeps it); in step.
+H pick mine 0
+H assign {mine} C
+wait 2
+H keychest pick 30
+C keychest pick 30
+expect-same last 2
+H keychest give
+wait 4
+H keychest state locked
+C keychest state locked
+expect-same last 2
+H clickhost-stats reset
+C clickhost-stats reset
+C keychest open {mine}
+wait 4
+C clickhost-stats
+H clickhost-stats
+H clickhost-ran 1
+H keychest state unlocked
+wait 3
+C keychest state unlocked
+expect-same last 2
+expect-instep 30
+always H assign {mine} {mine.owner}
