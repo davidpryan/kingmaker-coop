@@ -533,6 +533,26 @@ Read with Mono.Cecil from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
   `UnitPartSummonedMonster.PostLoad`, `ContextActionUnsummon`, `SummonedUnitsController.DestroyUnitIfCasterUnconsciousOrMissing`.
   So a killed summon that is not visible on a copy (or whose buff does not carry the component) may stay in that copy's lists: UNKNOWN for
   normal play; scenario `summon-death` (PR 607) shows it on the two copies.
+
 - [run] 2026-12-08, Windows run G (`summon-death`): the game keeps a dead summon in `ControllableCharacters` and `AllCharacters` on both copies (`summon-lists`: `ctl8-all8 ... dead`
   before the scenario's own summon, `ctl9-all9` after it and after it died; host and joined copy equal at every step). So a summon IS in `ControllableCharacters` (alive or dead),
   as the IL reading above suggested, and the host/joined difference of run F (the host kept it, the joined copy dropped it) did not show again. Unknown: what made run F differ.
+
+## Read from the 2.1.7b IL on 2026-12-08 (area effect rounds; compiled against, not seen in a game run)
+
+Read with a small reflection dumper (method bodies as IL) from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
+- An area effect's rounds: `AreaEffectEntityData`'s execution process (`CreateExecutionProcess`, `<CreateExecutionProcess>d__43.MoveNext`)
+  subtracts `TimeController.GameDeltaTime` from `m_TimeToNextRound` each tick; at `<= 0` it calls `m_Blueprint.HandleRound(m_Context, this)`
+  and sets `m_TimeToNextRound = 6` (not `+= 6`: a frame's overshoot is lost each round). The constructor does not set it, so round 0
+  runs on the area's first tick. So a copy's round count of an area is its own clock's, but the k-th round is the k-th on every copy.
+- `BlueprintAbilityAreaEffect.HandleRound(MechanicsContext, AreaEffectEntityData)` (public) calls each `AbilityAreaEffectLogic` component's
+  `HandleRound`; `AbilityAreaEffectRunAction.OnRound` opens an `AreaEffectContextData(area)` scope and, for each of `UnitsInside`,
+  `context.GetDataScope(unit)` (a `MechanicsContext.Data` with `CurrentTarget` = the unit) and runs `Round.Run()` synchronously. So a
+  `RandomAction` in `Round` runs once per unit inside per round, and `ElementsContext.GetData<MechanicsContext.Data>().CurrentTarget.Unit`
+  names the unit while it runs.
+- `WildGazeAreaEffect` (04f6b9af9fa6fac479e655f2331b1716, blueprint dump): 60 ft cylinder; `Round` = if the target is an enemy of the caster,
+  a `RandomAction` of two weight-1 branches (one a saving throw, one empty). `AreaEffectEntityData` keeps the unit of an area on a unit in
+  the private `m_Target` (TargetWrapper). `new MechanicsContext(caster, owner, blueprint, parent, target)` is public;
+  `AreaEffectsController.SpawnAttachedToTarget(context, blueprint, unit, duration)` calls `Spawn(context, blueprint, unit, duration, true)`.
+- Used by the area round pairing (src/Arearound.cs, switch "scriptrolls"). GUESSED: that `HandleRound` is the only caller of the `Round`
+  lists; that `m_Target` is never replaced after an area is made.

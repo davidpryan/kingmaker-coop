@@ -78,7 +78,9 @@ Where to go next:
   notes at the top of `GameBridge.Spellprep.cs`). [IL]
 - Buffs: `BuffCollection.AddBuff(blueprint, caster, duration)`; the mod matches buffs by blueprint for party members
   and units in combat; stacks and durations are not compared (#324). Lingering area spells
-  (`ContextActionSpawnAreaEffect` → `AreaEffectEntityData`) are made on each copy. [IL]
+  (`ContextActionSpawnAreaEffect` → `AreaEffectEntityData`) are made on each copy. [IL] Each area runs its `Round`
+  actions for every unit inside once per 6 s of its own game clock (`BlueprintAbilityAreaEffect.HandleRound`; round 0
+  on its first tick), so a random pick there is paired by area, unit and round number (src/Arearound.cs). [IL]
 - Summons: `ContextActionSpawnMonster` is skipped on a joined copy, which makes the host's summon with the host's id.
 
 ## Story: conversations, cutscenes, scripts, quests, flags

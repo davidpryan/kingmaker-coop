@@ -289,7 +289,13 @@ namespace KingmakerCoop
         /// of its ControllableCharacters, the list story.levels sums).</param>
         /// <param name="hasPlan">Whether the host's detail carries the plan for that unit and level.</param>
         /// <param name="awaitingHost">Level-ups made here that the host has not answered yet.</param>
-        public static LevelsPlan PlanLevels(Dictionary<string, int> host, Func<string, int> levelHere, Func<string, int, bool> hasPlan, int awaitingHost)
+        /// <param name="isPet">Whether the unit with that id is an animal companion here (may be null). A pet is in
+        /// ControllableCharacters, so story.levels counts it, but nobody levels it in the window: the game grows it from its
+        /// master's level whenever the master's facts are turned on again (2.1.7b IL: AddPet.OnFactActivate -> TryUpdatePet ->
+        /// TryLevelUpPet, by the difference to the table level, so never twice), which the master's replay does. The host
+        /// has no plan for it, so a pet behind the host is left to its master's replay (LevelsLeft judges it afterwards)
+        /// instead of refusing the whole repair.</param>
+        public static LevelsPlan PlanLevels(Dictionary<string, int> host, Func<string, int> levelHere, Func<string, int, bool> hasPlan, int awaitingHost, Func<string, bool> isPet = null)
         {
             var plan = new LevelsPlan();
             if (host == null) { plan.Why = "no levels from the host"; return plan; }
@@ -304,6 +310,7 @@ namespace KingmakerCoop
                 int here = levelHere(kv.Key);
                 if (here < 0) { notHere.Add(kv.Key); continue; }
                 if (here == kv.Value) continue;
+                if (here < kv.Value && isPet != null && isPet(kv.Key)) continue;   // grows with its master's replay (see isPet)
 #if COOP_MUT
                 if (!Mut.On("storyfix_level_down"))
 #endif
