@@ -6068,7 +6068,11 @@ namespace KingmakerCoop
         /// <summary>Host: host-decided orders (non-party units) not sent to a player because that player is in another area.</summary>
         public int OrdersKeptFromOtherArea { get; private set; }
 
-        bool _travelDue, _travelSaid, _travelFollowSent;
+        bool _travelDue, _travelSaid;
+        // Design N-PLAYER F7, per player: who has had the "you stay here" line and who the point to follow by, for this
+        // arrival. A player who is elsewhere only later (joined or rejoined during the wait) is told too, instead of
+        // the two one-shot lines going only to those elsewhere at the first moment.
+        readonly HashSet<int> _travelTold = new HashSet<int>(), _travelPointed = new HashSet<int>();
         double _travelBlocked, _travelSeenAt = -1000;
         Dictionary<string, long> _arrivalTable;
         string _followPoint, _followArea;
@@ -6077,7 +6081,7 @@ namespace KingmakerCoop
 
         void ResetTravel()
         {
-            _travelDue = _travelSaid = _travelFollowSent = false; _travelBlocked = 0; _travelSeenAt = -1000;
+            _travelDue = _travelSaid = false; _travelTold.Clear(); _travelPointed.Clear(); _travelBlocked = 0; _travelSeenAt = -1000;
             _followPoint = _followArea = null; TravelNotice = "";
         }
 
@@ -6086,7 +6090,7 @@ namespace KingmakerCoop
         {
             if (_handoff == Handoff.Idle) return;   // no save is due (nobody joined, or automatic saves are off: RequestHandoff did nothing)
             if (_travelSaid) TravelSay("", null, null);   // a line about the previous arrival
-            _travelDue = true; _travelSaid = false; _travelFollowSent = false; _travelBlocked = 0; _travelSeenAt = _now;
+            _travelDue = true; _travelSaid = false; _travelTold.Clear(); _travelPointed.Clear(); _travelBlocked = 0; _travelSeenAt = _now;
             _arrivalTable = DecideHost != null ? DecideHost.Table() : null;   // the arrival save's decision table (made in the loading screen)
         }
 
@@ -6096,7 +6100,7 @@ namespace KingmakerCoop
             if (!_travelDue) return;
             _travelDue = false; _travelBlocked = 0;
             if (_travelSaid) TravelSay("", null, null);
-            _travelSaid = false;
+            _travelSaid = false; _travelTold.Clear(); _travelPointed.Clear();
         }
 
         /// <summary>Host: the players whose last reported area is not the host's (one that never reported an area counts as elsewhere).</summary>
@@ -6147,26 +6151,29 @@ namespace KingmakerCoop
             return true;
         }
 
-        /// <summary>Host, each frame the game refuses the travel save: say so on both sides (once), and after
-        /// TravelWaitSeconds tell the players still elsewhere the point to follow by (once per arrival).</summary>
+        /// <summary>Host, each frame the game refuses the travel save: say so on both sides (once per player), and after
+        /// TravelWaitSeconds tell the players still elsewhere the point to follow by (once per player and arrival; a
+        /// player who is elsewhere only later, such as one who joined or rejoined during the wait, gets both too).</summary>
         void TravelBlocked(float step, bool loaders = false)
         {
             if (!_travelDue) return;
             _travelBlocked += step;
             string area = _game.AreaId ?? "";
-            if (!_travelSaid)
+            List<PlayerInfo> behind = PlayersElsewhere();
+            if (behind.Count == 0) return;
+            List<PlayerInfo> fresh = behind.Where(p => !_travelTold.Contains(p.Id)).ToList();
+            if (fresh.Count > 0)
             {
-                List<PlayerInfo> behind = PlayersElsewhere();
-                if (behind.Count == 0) return;
+                foreach (PlayerInfo p in fresh) _travelTold.Add(p.Id);
                 _travelSaid = true;
                 string names = string.Join(", ", behind.Select(p => p.Name).ToArray());
                 TravelSay(names + (behind.Count == 1 ? " is" : " are") + " still in the previous area: " + (loaders ? "the save waits for a player who is still loading" : "the game cannot save here yet (a fight, conversation or cutscene on arrival)"),
-                    "The host is in " + area + (loaders ? "; its save waits for a player who is still loading" : " and its game cannot save there yet (a fight, conversation or cutscene on arrival)") + "; you stay here for a moment", area);
+                    "The host is in " + area + (loaders ? "; its save waits for a player who is still loading" : " and its game cannot save there yet (a fight, conversation or cutscene on arrival)") + "; you stay here for a moment", area, null, fresh);
             }
-            if (_travelFollowSent || _travelBlocked < TravelWaitSeconds) return;
-            _travelFollowSent = true;
-            List<PlayerInfo> still = PlayersElsewhere();
+            if (_travelBlocked < TravelWaitSeconds) return;
+            List<PlayerInfo> still = behind.Where(p => !_travelPointed.Contains(p.Id)).ToList();
             if (still.Count == 0) return;
+            foreach (PlayerInfo p in still) _travelPointed.Add(p.Id);
             string who = string.Join(", ", still.Select(p => p.Name).ToArray());
             string point = null;
             var tg = _game as ITravelGame;
@@ -6174,12 +6181,12 @@ namespace KingmakerCoop
             if (string.IsNullOrEmpty(point))
             {
                 TravelSay(who + (still.Count == 1 ? " stays" : " stay") + " in the previous area until " + (loaders ? "the loading player is in" : "the game lets the host save") + " (how the host got here is not known, so they cannot follow by themselves)",
-                    "You stay in this area until " + (loaders ? "the host's save can go (it is in " + area + ", waiting for a player who is still loading)" : "the host's game can save (it is in " + area + ", in a fight, conversation or cutscene)"), area);
+                    "You stay in this area until " + (loaders ? "the host's save can go (it is in " + area + ", waiting for a player who is still loading)" : "the host's game can save (it is in " + area + ", in a fight, conversation or cutscene)"), area, null, still);
                 return;
             }
             TravelFollowsAsked++;
             TravelSay(who + (still.Count == 1 ? " follows" : " follow") + " into " + area + " without a save (" + (loaders ? "the save has waited for a loading player for " : "the game has refused to save for ") + (int)_travelBlocked + " s); the save comes when " + (loaders ? "they have loaded" : "the game allows it"),
-                "Following the host into " + area + " by this copy's own area change (its game cannot save there yet); the host's save comes when it can", area, point);
+                "Following the host into " + area + " by this copy's own area change (its game cannot save there yet); the host's save comes when it can", area, point, still);
         }
 
         /// <summary>Host (#22 meets #187): an urgent ask from a player who is in the host's area while the travel save
@@ -6194,8 +6201,9 @@ namespace KingmakerCoop
             _game.Log("Co-op: " + string.Join(", ", followers.Select(PlayerName).ToArray()) + " asked for a save but is in the host's area; no older save is sent (it would load the area the party left), the save comes when the game allows it");
         }
 
-        /// <summary>Host: one line here and one for the players ("" takes the line away), with the area and, to make them follow, the point.</summary>
-        void TravelSay(string hostText, string clientText, string area, string point = null)
+        /// <summary>Host: one line here and one for the players ("" takes the line away), with the area and, to make them
+        /// follow, the point. <paramref name="to"/>: only these players (null: every joined player; a "" line always goes to all).</summary>
+        void TravelSay(string hostText, string clientText, string area, string point = null, List<PlayerInfo> to = null)
         {
             TravelNotice = hostText ?? "";
             if (TravelNotice != "") { TravelSerial++; _game.Log("Co-op: " + TravelNotice); }
@@ -6204,7 +6212,11 @@ namespace KingmakerCoop
             if (!string.IsNullOrEmpty(point)) values["point"] = point;
             var dungeon = _game as Dungeonkeep.IDungeonStageGame;   // switch "dungeonkeep": the host's stage, for a stage area used twice
             if (!string.IsNullOrEmpty(point) && dungeon != null && dungeon.DungeonStage >= 0) values["stage"] = dungeon.DungeonStage.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = TravelTopic, Values = values }));
+            byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = TravelTopic, Values = values });
+            if (to == null) { ToPlayers(data); return; }
+            var ids = new HashSet<int>(to.Select(p => p.Id));
+            foreach (KeyValuePair<int, PlayerInfo> c in _connToPlayer.ToList())
+                if (ids.Contains(c.Value.Id)) NetSend(c.Key, data);
         }
 
         /// <summary>Client: the host's line about a travel save that cannot be made, and perhaps the point to follow by.</summary>
