@@ -294,6 +294,13 @@ namespace KingmakerCoop
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
         }
 
+        static void InstallDualownerHooks(HarmonyInstance harmony)
+        {
+            // Wildcards twins (switch "dualowner"), checked in 2.1.7b: public void UnitPartDualCompanion.SwitchOut().
+            // Never blocks; the host gives the twin that came in to the player whose twin went out.
+            Hook(harmony, "the twins' switch (the sister who comes in would become the host's)", typeof(Kingmaker.UnitLogic.Parts.UnitPartDualCompanion), "SwitchOut", new Type[0], "NothingPrefix", false, "DualownerSwitchOutPostfix");
+        }
+
         static void InstallPoolsyncHooks(HarmonyInstance harmony)
         {
             // Game data scan row 4 (switch "poolsync"), checked in 2.1.7b: public void SummonPool.Register(UnitEntityData unit).
@@ -307,6 +314,13 @@ namespace KingmakerCoop
             // HandleItemsRemoved(ItemsCollection collection, ItemEntity item, int count). False skips a joined copy's own firing.
             Hook(harmony, "item triggers (story actions when an item enters the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsAdded", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigAddedPrefix");
             Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
+        }
+
+        static void InstallGuardhostHooks(HarmonyInstance harmony)
+        {
+            // Scene scan row 4 (switch "guardhost"), checked in 2.1.7b: protected override void
+            // UnitGuardController.TickOnUnit(UnitEntityData unit). False skips a joined copy's guard; the host names detections.
+            Hook(harmony, "level guards (a joined copy's guard would spot the party and start a fight there only)", typeof(Kingmaker.Controllers.Units.UnitGuardController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "GuardhostTickPrefix", false, "GuardhostTickPostfix");
         }
 
         static void InstallSpawnpickHooks(HarmonyInstance harmony)
@@ -863,6 +877,7 @@ namespace KingmakerCoop
             _mod = modEntry;
             LogScrub.SetHome(Environment.GetEnvironmentVariable("HOME"));   // #79: before the first line is logged
             LogScrub.SetHome(Environment.GetEnvironmentVariable("USERPROFILE"));
+            try { LogScrub.SetMachine(Environment.MachineName); } catch (Exception) { }   // weak-spot sweep item 11
             GameBridge.ModId = modEntry.Info.Id;
             GameBridge.LogFolder = System.IO.Path.Combine(modEntry.Path, "logs");
             _bridge = new GameBridge(text => modEntry.Logger.Log(text));   // GameBridge.Log has cleaned the line already (#79)
@@ -938,11 +953,13 @@ namespace KingmakerCoop
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallGuardhostHooks", () => InstallGuardhostHooks(harmony));   // scene scan row 4
             Safely("InstallSpawnpickHooks", () => InstallSpawnpickHooks(harmony));   // scene scan row 3
             Safely("InstallLoottrigHooks", () => InstallLoottrigHooks(harmony));   // scene scan High risk
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
+            Safely("InstallDualownerHooks", () => InstallDualownerHooks(harmony));   // Wildcards twins (switch "dualowner")
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallScenesetsHooks", () => InstallScenesetsHooks(harmony));   // thread "scenesets"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
@@ -997,6 +1014,8 @@ namespace KingmakerCoop
                 GameBridge.PlayreportAbout = LogsAbout;
                 GameBridge.PlayreportTap();
                 _bridge.PlayreportMarkerStart(modEntry.Info.Version);
+                AppDomain.CurrentDomain.UnhandledException -= OnUnhandled;
+                AppDomain.CurrentDomain.UnhandledException += OnUnhandled;   // weak-spot sweep item 12
             }
             catch (Exception ex) { UmmLog(modEntry, "Playtest reports not set up: " + ex.Message); }
 
@@ -1005,6 +1024,11 @@ namespace KingmakerCoop
             modEntry.OnGUI = OnGUI;
             modEntry.OnUnload = OnUnload;
             return true;
+        }
+
+        static void OnUnhandled(object sender, UnhandledExceptionEventArgs e)
+        {
+            try { if (_bridge != null) _bridge.PlayreportFatal(e.ExceptionObject, e.IsTerminating); } catch (Exception) { }
         }
 
         /// <summary>
@@ -1017,7 +1041,7 @@ namespace KingmakerCoop
             {
                 _bridge.Log("Unloading for a reload");
                 Application.quitting -= OnQuitting;
-                try { _bridge.PlayreportMarkerEnd(); GameBridge.PlayreportUntap(); } catch (Exception) { }   // thread "playreport": a reload is a clean end
+                try { _bridge.PlayreportMarkerEnd(); GameBridge.PlayreportUntap(); AppDomain.CurrentDomain.UnhandledException -= OnUnhandled; } catch (Exception) { }   // thread "playreport": a reload is a clean end
                 // Audit R7: each step on its own, so a failing Stop can never leave this build's hooks in for the next one.
                 try { _session.Stop(); } catch (Exception ex) { UmmLog(modEntry, "Unload: stopping the session failed: " + ex); }
                 try { RecoverUnload(); } catch (Exception ex) { UmmLog(modEntry, "Unload: recover step failed: " + ex); }
@@ -3264,6 +3288,12 @@ namespace KingmakerCoop
 
         static void HealthtrigPostfix() { GameBridge.HealthtrigAfter(); }
 
+        // Wildcards twins: UnitPartDualCompanion.SwitchOut(). Never blocks.
+        static void DualownerSwitchOutPostfix(Kingmaker.UnitLogic.Parts.UnitPartDualCompanion __instance)
+        {
+            try { GameBridge.DualownerSwitchedOut(__instance); } catch (Exception) { }
+        }
+
         // Game data scan row 4: SummonPool.Register(UnitEntityData unit). Never blocks.
         static void PoolsyncRegisterPostfix(Kingmaker.AreaLogic.SummonPool.SummonPool __instance, UnitEntityData unit)
         {
@@ -3285,6 +3315,17 @@ namespace KingmakerCoop
         static bool ItemtrigRemovedPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
         {
             try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
+        }
+
+        // Scene scan row 4 "guardhost": level guards spot the party on the host only.
+        static bool GuardhostTickPrefix(UnitEntityData unit)
+        {
+            try { return GameBridge.GuardhostBefore(unit); } catch (Exception) { return true; }
+        }
+
+        static void GuardhostTickPostfix(UnitEntityData unit)
+        {
+            try { GameBridge.GuardhostAfter(unit); } catch (Exception) { }
         }
 
         // Scene scan row 3 "spawnpicks": the spawner whose SpawnActions run inside UnitSpawner.Spawn.

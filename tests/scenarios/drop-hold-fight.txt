@@ -2,6 +2,8 @@
 #   blip would. With "rejoinhold" the client pauses and holds its orders, reconnects within a second or two and picks
 #   up from the host's state with no loading screen; the host pauses the fight until player 2 is back.
 # features: rejoinhold, refusals, summonids, enternow
+# The enemy has 2000 hp (PC run 2026-12-08: a late-game party killed the plain test kobold in the few seconds before
+#   the drop, so there was no fight to pause and "C attack" found no enemy).
 # Needs: as link-cut-fight (any save where the party stands in an area in the normal mode, the Oleg's Trading Post
 #   save does; the game's test enemy; "skip: ..." from spawn skips the rest). Both copies' test bots running. Two
 #   copies only: three or more players, two drops at once, the hold running out and the host's stall are covered
@@ -17,7 +19,7 @@ H pick hosts 2|any owned H
 wait 2
 H unpause
 wait 2
-H spawn enemy near {mine} dist 8
+H spawn enemy near {mine} dist 8 hp 2000
 wait 3
 C enter-stats
 H unpause

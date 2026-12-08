@@ -1,0 +1,25 @@
+# Scenario: build-varnhold-lostlarn - BUILDS the fixture "varnhold-lostlarn"; tests nothing. Varnhold's Lot: the first level of Lostlarn Keep, the campaign's last dungeon (traps that teleport, portals, panels).
+#   Writes the save "Coop fixture varnhold-lostlarn" in the HOST test copy's save folder; scenarios ask for it with "# fixture: varnhold-lostlarn"
+#   (tests/scenarios/check-varnhold-lostlarn.txt checks it on every copy).
+# synthetic: a NEW GAME from the game's own start preset LostlarnKeep_Level1_Enter_Preset (fixture-preset), then the lines below.
+# Source: LostlarnKeep_Level1_Enter_Preset (a Varnhold's Lot preset without the DlcCampaign tag in the dump; area LostlarnKeep_Level1).
+#   Whether the game marks the started game as the Varnhold campaign is not known [guess: it does not, the preset has no DlcCampaign
+#   field]; the check line does not ask for it. Needs the DLC on every copy.
+#   STATE ONLY (docs/fixtures/BUILDING.md): no area script, cutscene or dialog ran for the edits. Compare with a real save before
+#   calling a difference a co-op bug. Used by: dlc2-lostlarn-traps (A14, A15: trap teleports, portal and panel state).
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed. An
+#   "H goto-area" or "H fixture-set" that answers fail: means a wrong name: `H goto-area list <part>`, `H fixture-find <kind> <part>`.
+# Passing: every step PASS; the fixture-check line says "ok: fixture holds all N checks"; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+retry 60 H fixture-preset LostlarnKeep_Level1_Enter_Preset
+wait 20
+retry 300 H fixture-check area LostlarnKeep_Level1
+wait 10
+H fixture-state
+H fixture-check area LostlarnKeep_Level1 kingdom no
+retry 30 H fixture-save varnhold-lostlarn
+wait 25
+H fixture-list
+always retry 120 H backup-load beforebuild
+always wait 45

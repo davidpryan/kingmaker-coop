@@ -2,7 +2,7 @@
 #   Thread "saveload" (loading existing saves into co-op; COVERAGE, save compatibility).
 # features: autobackup
 # Shortcuts: save-kinds, load-save, loaded-save (src/Game/GameBridge.Botloadsave.cs; the rule is src/Saveload.cs). The game's own quicksave file is what the player's F5 made.
-# Needs: both copies joined and in step in the normal mode, out of combat. The host test copy has a quicksave (press F5 once, or run save-game-quick first). "H save-kinds" lists what the host's
+# Makes its own save first (no save of the player's own is needed). Needs: both copies joined and in step in the normal mode, out of combat. The host test copy has a quicksave (press F5 once, or run save-game-quick first). "H save-kinds" lists what the host's
 #   save folder holds; the load step SKIPs when there is no such save. Not part of "all": it loads a save on both copies;
 #   the first steps write "Coop backup loadexisting" and the last one goes back to it.
 # Not run in the game (written 2026-12-08). The first run only needs to show that the host loads the picked save and not a
@@ -13,6 +13,9 @@
 #   log has "the host's save loaded in", player 2's order is run by the host, the mod's own backup of the new state is made
 #   and "backup-restore" takes both copies back to it.
 H save-kinds
+H game-save quick 1
+wait 15
+retry 60 H game-save-report tagged
 H backup-save loadexisting
 wait 15
 H quest-print
