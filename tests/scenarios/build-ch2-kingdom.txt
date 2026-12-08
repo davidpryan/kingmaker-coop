@@ -8,7 +8,7 @@
 #   the fixture is never committed. An "H goto-area" that answers skip: or fail: means a wrong name: `H goto-area list <part>`.
 H backup-save beforebuild
 wait 15
-H kingdom-found
+retry 60 H kingdom-found
 wait 30
 expect-instep 90
 H kingdom-setup
@@ -25,5 +25,5 @@ retry 30 H fixture-save ch2-kingdom
 wait 25
 H fixture-list
 H fixture-state
-always H backup-load beforebuild
+always retry 120 H backup-load beforebuild
 always wait 45
