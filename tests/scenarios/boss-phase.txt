@@ -1,0 +1,40 @@
+# Scenario: boss-phase (risk walkthrough-middle item 4: Vordakai, Horagnamon, Armag) - a boss's hit points cross a phase
+#   threshold on the host; each copy must see the same hit points, the same wave of units and no second crossing.
+# features: healthtrig, scriptunits, summonids
+# Needs: any save in an area in the normal mode, no fight, both bots running. The boss is the game's test enemy with 40
+#   hit points (a real boss's trigger is not in the early save: "healthtrig-hit" is also tried and answers "skip:" when
+#   the area has no health trigger). Not part of "all".
+# Passing: every step PASS. After mid-hp half and again after mid-hp 5 the joined copy's unit has the host's hit points
+#   (expect-same on "fp" of mid-state) and the unit count is the same; a trigger, if the area has one, fired once on each.
+H feature healthtrig on
+C feature healthtrig on
+H pick mine 0|any
+H assign {mine} C
+H pick hosts 2|any owned H
+H protect all
+H spawn enemy near {mine} dist 9 enemy hp 40
+wait 4
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H mid-state all
+C mid-state all
+expect-same fp
+H mid-hp half
+wait 3
+H mid-state
+C mid-state
+expect-same fp
+H mid-hp 5
+wait 3
+H mid-state
+C mid-state
+expect-same fp
+H healthtrig-hit half
+H healthtrig-state sent
+C healthtrig-state received
+expect-instep 30
+always H kill-enemy {hosts} if-any
+always H assign {mine} {mine.owner}
+always H cleanup
