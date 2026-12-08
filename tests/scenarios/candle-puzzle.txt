@@ -1,0 +1,38 @@
+# Scenario: candle-puzzle (docs/risks walkthrough-middle item 22) - a global puzzle whose toggles flip other parts (the
+#   seven-candle hexagram of the Abandoned Keep, the incense burners): two toggles in quick succession, one from each
+#   copy, then compare every object's state. The objects are the host's (client-requests.md row B); a click from the
+#   client is carried out by the host and the result copied back.
+# features: refusals
+# Needs: a save within 40 m of at least two interactive objects of the same kind that change state (the hexagram room
+#   of chapter 4 has seven candles; any two levers, braziers or doors do: the name part in the "pick" lines is
+#   "candle", change it to the part of a name that "objects 40" prints). Without such objects "pick" answers
+#   "fail: no usable object named like ...". Both copies' bots running, party of two or more. Changes the objects' state:
+#   `H backup-load candles` at the end puts them back.
+#   NEVER RUN IN THE GAME: written from the "objects" and "pick" actions of src/Game/GameBridge.Local.cs; steps may need adjusting.
+# Passing: every step PASS. "objects" on both copies after the two clicks lists the same objects in the same states
+#   (compare the "[state]" parts by eye: distances differ, states do not; "expect-same within 4" compares the first
+#   four words only); "expect-instep" passes (the host's object states win).
+H backup-save candles
+wait 10
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|1|any owned H
+wait 2
+H objects 40
+C objects 40
+H pick {hosts} candle
+C pick {mine} candle
+wait 6
+H objects 40
+C objects 40
+expect-same within 4
+expect-instep 30
+C pick {mine} candle
+H pick {hosts} candle
+wait 6
+H objects 40
+C objects 40
+expect-same within 4
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H backup-load candles
