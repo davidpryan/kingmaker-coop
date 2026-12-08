@@ -64,6 +64,9 @@ namespace KingmakerCoop
             else _dlgspeakerView.End();
         }
 
+        /// <summary>The mod window's filter for the hand-on buttons (Handpick): on the host, whether the player could take the conversation now; a joined copy does not know, so everyone counts.</summary>
+        public bool DlgspeakerCanTake(int player) { return Session == null || Session.Mode != SessionMode.Host || DlgspeakerPresent(player); }
+
         /// <summary>
         /// Host: can this player answer now? The host always; a joined player who is connected, not loading, in the
         /// host's area and not in the Esc menu or the kingdom screens (Standin.Away).
