@@ -230,10 +230,13 @@ namespace KingmakerCoop
             if (startObject == null || !index.TryGetValue(startObject, out start)) return "skip: the party is not at a world-map location (" + BotmapWhere() + ")";
             var edges = new List<KeyValuePair<int, int>>();
             var edgeObjects = new List<GlobalMapEdge>();
+            bool forced = false;
+            retryForced:
+            edges.Clear(); edgeObjects.Clear();
             foreach (GlobalMapEdge e in rules.AllEdges)
             {
                 int a, b;
-                if (e == null || e.IsLocked || e.Location1 == null || e.Location2 == null || !index.TryGetValue(e.Location1, out a) || !index.TryGetValue(e.Location2, out b)) continue;
+                if (e == null || (e.IsLocked && !forced) || e.Location1 == null || e.Location2 == null || !index.TryGetValue(e.Location1, out a) || !index.TryGetValue(e.Location2, out b)) continue;
                 edges.Add(new KeyValuePair<int, int>(a, b)); edgeObjects.Add(e);
             }
             var revealable = new List<bool>(); var names = new List<string>();
@@ -241,11 +244,12 @@ namespace KingmakerCoop
             {
                 bool may = true;
                 try { may = l.Blueprint.PossibleToRevealCondition == null || l.Blueprint.PossibleToRevealCondition.Check(null); } catch (Exception) { may = false; }
-                revealable.Add(may); names.Add(l.Blueprint.name);
+                revealable.Add(may || forced); names.Add(l.Blueprint.name);
             }
             List<int> used;
             List<int> path = BotMap.RoadTo(locations.Count, edges, revealable, names, start, wanted, out used, out why);
-            if (path == null) return "skip: " + why;
+            if (path == null && !forced) { forced = true; revealable.Clear(); names.Clear(); goto retryForced; }   // early in the story every road may be locked: a fixture opens it anyway
+            if (path == null) return "skip: " + why + " (even with locked roads and reveal conditions ignored)";
             foreach (int i in path)
             {
                 LocationData data = locations[i].Data;
