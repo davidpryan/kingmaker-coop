@@ -1768,6 +1768,13 @@ namespace KingmakerCoop
             try { return _session.SyncLight; } catch (Exception) { return new Session.SyncLightInfo(); }
         }
 
+        /// <summary>Switch "syncpanel": the rows under the corner light now (empty: nothing).</summary>
+        internal static List<Syncpanel.Row> SyncPanelNow()
+        {
+            if (!_enabled || _session == null || !GameBridge.ShowSyncLight) return new List<Syncpanel.Row>();
+            try { return _session.SyncRows(); } catch (Exception) { return new List<Syncpanel.Row>(); }
+        }
+
         static string _readyMinutesText, _recoverNote = "";
 
         static string LightColourName(int level) { return level == 1 ? "green" : level == 2 ? "yellow" : level == 3 ? "red" : "off"; }
@@ -1823,6 +1830,9 @@ namespace KingmakerCoop
     class SyncLightView : MonoBehaviour
     {
         Session.SyncLightInfo _light;
+        List<Syncpanel.Row> _rows = new List<Syncpanel.Row>();
+        string[] _rowText = new string[0];
+        string _advice = "";
         float _next;
         string _text = "";
         Vector2 _size;
@@ -1833,6 +1843,41 @@ namespace KingmakerCoop
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 0.25f;
             _light = Main.SyncLightNow();
+            _rows = Main.SyncPanelNow();
+            _rowText = new string[_rows.Count];
+            for (int i = 0; i < _rows.Count; i++) _rowText[i] = Syncpanel.Line(_rows[i]);
+            _advice = _rows.Count == 0 ? "" : Syncpanel.Advice(_rows, _rows[0].IsHost);
+        }
+
+        static Color LevelColour(int level) { return level == 1 ? new Color(0.25f, 0.85f, 0.3f) : level == 2 ? new Color(1f, 0.8f, 0.15f) : level == 3 ? new Color(1f, 0.25f, 0.2f) : new Color(0.6f, 0.6f, 0.6f); }
+
+        /// <summary>Switch "syncpanel": one small row per player under the light, a dot coloured by the row's worst state.</summary>
+        void DrawRows(float top)
+        {
+            if (_rows.Count == 0) return;
+            float y = top;
+            Color before = GUI.color;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                Vector2 size = _style.CalcSize(new GUIContent(_rowText[i]));
+                var box = new Rect(6f, y, size.x + 26f, Mathf.Max(16f, size.y + 2f));
+                GUI.color = new Color(0f, 0f, 0f, 0.5f);
+                GUI.DrawTexture(box, Texture2D.whiteTexture);
+                GUI.color = LevelColour(Syncpanel.Level(_rows[i]));
+                GUI.DrawTexture(new Rect(box.x + 6f, box.y + (box.height - 7f) / 2f, 7f, 7f), Texture2D.whiteTexture);
+                GUI.color = before;
+                GUI.Label(new Rect(box.x + 19f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _rowText[i], _style);
+                y += box.height + 1f;
+            }
+            if (_advice != "")
+            {
+                Vector2 size = _style.CalcSize(new GUIContent(_advice));
+                var box = new Rect(6f, y, size.x + 12f, Mathf.Max(16f, size.y + 2f));
+                GUI.color = new Color(0f, 0f, 0f, 0.5f);
+                GUI.DrawTexture(box, Texture2D.whiteTexture);
+                GUI.color = before;
+                GUI.Label(new Rect(box.x + 6f, box.y + (box.height - size.y) / 2f, size.x + 4f, size.y), _advice, _style);
+            }
         }
 
         void OnGUI()
@@ -1853,6 +1898,7 @@ namespace KingmakerCoop
             GUI.DrawTexture(new Rect(box.x + 6f, box.y + (box.height - 9f) / 2f, 9f, 9f), Texture2D.whiteTexture);
             GUI.color = before;
             GUI.Label(new Rect(box.x + 21f, box.y + (box.height - _size.y) / 2f, _size.x + 4f, _size.y), _text, _style);
+            DrawRows(box.y + box.height + 2f);
         }
     }
 #endif

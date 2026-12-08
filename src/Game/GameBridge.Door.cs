@@ -147,7 +147,7 @@ namespace KingmakerCoop
             return true;
         }
 
-        /// <summary>Test bot: "life <unit>" (life state, dead for good, death's door mark, damage on this copy, and the part's counters).</summary>
+        /// <summary>Test bot: "life <unit> [expect <state>]" (life state, dead for good, death's door mark, damage on this copy, and the part's counters).</summary>
         string DoorBotAction(string[] w, Session session)
         {
             if (w.Length == 0 || w[0] != "life") return null;
@@ -157,7 +157,11 @@ namespace KingmakerCoop
             if (unit == null) return "fail: no party member '" + w[1] + "'";
             UnitState state = unit.Descriptor.State;
             bool client = session != null && session.Mode == SessionMode.Client;
-            return "ok: " + unit.CharacterName + " " + state.LifeState + ", dead for good " + (state.IsFinallyDead ? "yes" : "no") + ", death's door " + Door.KeyValue(DoorHas(unit))
+            // PC run 2026-12-08: the line had no word "life", so raise-after-death's "expect-same life 8" read nothing on either
+            // copy. "life <state>" is now in it; "life <unit> expect <state>" fails while the state is another one (use retry).
+            bool want = w.Length > 3 && w[2] == "expect";
+            bool match = !want || string.Equals(state.LifeState.ToString(), w[3], StringComparison.OrdinalIgnoreCase);
+            return (match ? "ok: " : "fail: wanted " + w[3] + ": ") + unit.CharacterName + " life " + state.LifeState + ", dead for good " + (state.IsFinallyDead ? "yes" : "no") + ", death's door " + Door.KeyValue(DoorHas(unit))
                 + ", damage " + unit.Damage + " of " + unit.MaxHP
                 + (client ? "; the host's mark " + (_doorHost == null ? "not known yet" : Door.KeyValue(_doorHost.Contains(HostId(unit)))) : "")
                 + "; lists " + _doorMessages + ", kept through a stand-up " + _doorKept + ", set to the host's " + _doorSet;
