@@ -1578,7 +1578,7 @@ namespace KingmakerCoop
         bool SaveLeftForAll(ISendLanes lanes)
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if ((_saveFor == null || _saveFor.Contains(kv.Value.Id)) && !SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;   // n-edge C8: only the save's recipients
+                if (IsSaveRecipient(kv.Value.Id) && !SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;   // n-edge C8: only the save's recipients
             return true;
         }
 
@@ -2138,7 +2138,7 @@ namespace KingmakerCoop
         bool AnySaveRecipient()
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if (_saveFor == null || _saveFor.Contains(kv.Value.Id)) return true;
+                if (IsSaveRecipient(kv.Value.Id)) return true;
             return false;
         }
 
@@ -3412,14 +3412,18 @@ namespace KingmakerCoop
 
         /// <summary>Host: players who cannot play on until a save reaches them (an urgent ask), besides those in _joining.</summary>
         readonly HashSet<int> _needSave = new HashSet<int>();
-        /// <summary>Host (#37): the players the save being sent goes to; null = every joined player.</summary>
+        /// <summary>Host (#37): the players the save being sent goes to, fixed when it starts (n-edge B8: never "whoever is
+        /// connected now", so a player who joins mid-transfer gets none of it); null only before the first save.</summary>
         HashSet<int> _saveFor;
+
+        /// <summary>Host (n-edge B8): this player is one the save being sent (or last sent) was started for.</summary>
+        bool IsSaveRecipient(int id) { return _saveFor != null && _saveFor.Contains(id); }
 
         void ToSaveRecipients(byte[] piece, bool bulk)
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
             {
-                if (_saveFor != null && !_saveFor.Contains(kv.Value.Id)) continue;
+                if (!IsSaveRecipient(kv.Value.Id)) continue;
                 if (bulk) SendBulkTo(kv.Key, piece); else NetSend(kv.Key, piece);
             }
         }
@@ -3548,9 +3552,10 @@ namespace KingmakerCoop
                 foreach (int id in to) { _sendWatch.Add(id); _sendSentAt.Remove(id); _sendStartFor[id] = _sendStartedAt; }
                 _lastHandoffAt = _now;
                 foreach (int id in to) _awaitingSinceFor[id] = _now;   // per player: a later save to others does not restart this player's clock
-                _saveFor = to.Count < _connToPlayer.Count ? new HashSet<int>(to) : null;
+                bool everyone = to.Count >= _connToPlayer.Count;
+                _saveFor = new HashSet<int>(to);   // n-edge B8: the set, even for everyone; a later newcomer is not in it
                 // Everyone: nobody is still waiting for their first save. Some (#37): the others keep playing and are not waited for.
-                if (_saveFor == null) { _awaitingReady.Clear(); _joining.Clear(); _saveDelivered.Clear(); _needSave.Clear(); }
+                if (everyone) { _awaitingReady.Clear(); _joining.Clear(); _saveDelivered.Clear(); _needSave.Clear(); }
                 foreach (int id in to) { _awaitingReady.Add(id); _joining.Remove(id); _saveDelivered.Remove(id); _needSave.Remove(id); }
                 SaveNotice = "Sending '" + newest.Name + "' (" + (size / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + to.Count + " player(s).";
             }
@@ -5311,7 +5316,7 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Client) return BulkQueued();
             long most = 0;
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if (_saveFor == null || _saveFor.Contains(kv.Value.Id)) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
+                if (IsSaveRecipient(kv.Value.Id)) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
             return most;
         }
 
@@ -6282,7 +6287,7 @@ namespace KingmakerCoop
             // A save handed out to them and not yet through, as DerivePlayerPhase judges it (SendingSave): pieces still
             // queued here, or (#332) bulk bytes not yet sent on by the network library; it is only asked during a handoff.
             bool saving = _awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id)
-                && ((_saveQueue.Count > 0 && (_saveFor == null || _saveFor.Contains(player.Id))) || BulkUnsent(lanes, conn) > 0);
+                && ((_saveQueue.Count > 0 && IsSaveRecipient(player.Id)) || BulkUnsent(lanes, conn) > 0);
 #if COOP_MUT
             if (!Mut.On("snap_hold_save"))   // twin: snapshots compete with a save on its way
 #endif
