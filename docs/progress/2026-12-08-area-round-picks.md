@@ -1,0 +1,30 @@
+## 2026-12-08 — Random picks in area effect rounds paired by area, unit and round
+
+Blueprint scan row 2 (docs/risks/blueprint-scan-random.md, PR 654): a `RandomAction` inside an area effect's round
+(WildGazeAreaEffect) was paired with the host's by its element name and a count of runs on each copy. Every gaze of that
+blueprint, every unit inside and every round shared the count, so one unit inside on one copy only for one round, two
+gazes whose rounds come in another order, or an area that ended a round earlier moved every later pick onto the wrong
+run, silently.
+
+- `src/Arearound.cs` (new, game-free): the area's tag (blueprint, caster's host id, and the target's host id for an area
+  on a unit or the point for one on the ground, the host's point when "areafollow" paired the areas), the subjects, a
+  stack of open rounds, forgetting ended areas (60 s after their last round, not while live), and the pick log for the bot.
+- `src/Decisions.cs`: domain `arearound`; `DecisionHost.DecideAt` / `DecisionStore.AskAt` take the occurrence from the
+  call site (the area's round number) instead of counting; `ForgetSubjects` on both; the drift rule never rebases such
+  a subject. The rounds themselves are counted on the channel (`round|<tag>`), so the host's epoch table carries them
+  to a copy that loads the host's save mid-area.
+- `src/Game/GameBridge.Arearound.cs` (new) + hook on `BlueprintAbilityAreaEffect.HandleRound` (prefix/postfix, owner
+  "scriptrolls"); `GameBridge.Scriptroll.cs` now builds a "site" per run: keyed inside an area round (RandomAction,
+  RollSkillCheck, RollPartySkillCheck, RandomPartyUnit), counted elsewhere. Outside area rounds the count's subject now
+  also names the loaded game area (`Scriptroll.KeyIn`), so Varnhold and VarnholdBefore, which share two element names,
+  count apart.
+- Bot: `area-spawn <bp> on <spawned|spawned-prev|member> [secs N]`, `area-rounds`, `area-picks <from> <to> [only <member>]
+  [expect-host]`; `spawned-prev` names the unit spawned before the last one. Scenario `gaze-random-pick` (two gazes made
+  in opposite orders on the two copies, a walker stepping in and out, under `bad-link` lag).
+- IL read for this: NOTES.md "Read from the 2.1.7b IL on 2026-12-08 (area effect rounds)".
+
+Ran: `tools/test-quiet.sh` (whole suite: 6525 ok, 0 failed); `tools/build-mcs.sh` against the game dlls in
+the project files folder (built, `coretypes: ok`). `ArearoundTest`'s simulation (host + 1 and + 3 joined copies, lag
+150-250 ms with jitter, other round order, units in or out on one copy only) shows the old count pairing using another
+event's pick for 100 of 100 picks and the keyed pairing for none (40 seeds, 4 players). **Not run in the game**: the
+scenario `gaze-random-pick` is the next step (owner's Mac, with `autotest/lag.txt` = `bad-link`).

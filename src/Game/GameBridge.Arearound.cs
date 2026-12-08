@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+#if !COOP_STUBS
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.ElementsSystem;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Mechanics;
+using Kingmaker.Utility;
+#endif
+
+namespace KingmakerCoop
+{
+    // Part of GameBridge: scripted rolls inside an area effect's round (thread "scriptroll", switch "scriptrolls";
+    // blueprint scan row 2). The rule and why: src/Arearound.cs. Hook (src/Main.cs, owner "scriptrolls"): a prefix and a
+    // postfix on BlueprintAbilityAreaEffect.HandleRound(MechanicsContext context, AreaEffectEntityData areaEffect).
+    //
+    // Game members used (2.1.7b member lists and IL; nothing here has run in the game):
+    // - AreaEffectEntityData's execution process (CreateExecutionProcess, d__43.MoveNext): m_TimeToNextRound -=
+    //   TimeController.GameDeltaTime; when it is &lt;= 0, m_Blueprint.HandleRound(m_Context, this), then m_TimeToNextRound = 6.
+    //   The constructor leaves m_TimeToNextRound at 0, so round 0 runs on the area's first tick. HandleRound calls each
+    //   AbilityAreaEffectLogic component's HandleRound; AbilityAreaEffectRunAction.OnRound opens an AreaEffectContextData
+    //   scope, and for each of UnitsInside opens context.GetDataScope(unit) (a MechanicsContext.Data whose CurrentTarget
+    //   is the unit) and runs Round.Run(), synchronously.
+    // - ElementsContext.GetData&lt;MechanicsContext.Data&gt;() (public static generic), MechanicsContext.Data.CurrentTarget
+    //   (public field TargetWrapper), TargetWrapper.Unit (public field).
+    // - AreaEffectEntityData: Blueprint (AssetGuid), Context.MaybeCaster, Position, UniqueId, View.OnUnit, IsEnded; the
+    //   private m_Target (TargetWrapper; the unit of an area on a unit), read by reflection (owner "scriptrolls").
+    // - For the bot's "area-spawn": new MechanicsContext(UnitEntityData caster, UnitDescriptor owner,
+    //   BlueprintScriptableObject blueprint, MechanicsContext parent, TargetWrapper target) (public) and
+    //   AreaEffectsController.SpawnAttachedToTarget(MechanicsContext, BlueprintAbilityAreaEffect, UnitEntityData,
+    //   TimeSpan?) (public static; IL: Spawn(context, blueprint, unit, duration, true)).
+    // GUESSED: that HandleRound is the only caller of the Round lists (the member list shows no other); that an area's
+    // m_Target is never replaced after it is made.
+    public partial class GameBridge
+    {
+        readonly RoundScopes _roundScopes = new RoundScopes();
+        readonly RoundTags _roundTags = new RoundTags();
+        readonly RoundPickLog _roundPicks = new RoundPickLog();
+        float _roundPruneAt;
+        int _roundFallbackSaid;
+        public const float RoundPruneEvery = 5f;
+
+        /// <summary>Session stopped: open rounds, tags and the bot's pick list go (the counts belong to the session).</summary>
+        void ArearoundForget() { _roundScopes.Clear(); _roundTags.Clear(); _roundPicks.Clear(); }
+
+        /// <summary>This copy loaded a save: open rounds go; the round counts come with the host's table (DecisionStore.Loaded).</summary>
+        void ArearoundRealign() { _roundScopes.Clear(); }
+
+        /// <summary>For the bot's "area-picks": a keyed run's value and whether it was the host's.</summary>
+        void ScriptNoteRoundPick(ScriptSite site, string value, bool fromHost)
+        {
+            if (site == null || !site.Keyed || value == null) return;
+            _roundPicks.Note(site.Tag, site.At, site.Unit, value, fromHost);
+        }
+
+        /// <summary>From the bridge's tick: every few seconds, the subjects of areas that ended a while ago go from the table and the store.</summary>
+        void ArearoundTick(Session session)
+        {
+            if (session == null || session.Mode == SessionMode.Offline) return;
+            float now = Time.realtimeSinceStartup;
+            if (now - _roundPruneAt < RoundPruneEvery) return;
+            _roundPruneAt = now;
+            if (_roundTags.Count == 0) return;
+#if !COOP_STUBS
+            if (!InGame) return;
+            var live = new HashSet<string>(StringComparer.Ordinal);
+            foreach (AreaEffectEntityData area in Game.Instance.State.AreaEffects)
+            {
+                if (area == null || area.IsEnded) continue;
+                string tag = ArearoundTag(area);
+                if (tag != null) live.Add(tag);
+            }
+            List<string> stale = _roundTags.TakeStale(live, now);
+            if (stale.Count == 0) return;
+            var gone = new HashSet<string>(stale, StringComparer.Ordinal);
+            Func<string, bool> ofGone = subject => { string t = Arearound.TagOf(subject); return t != null && gone.Contains(t); };
+            if (session.Mode == SessionMode.Host) session.DecideHost.ForgetSubjects(Arearound.Domain, ofGone);
+            else session.DecideStore.ForgetSubjects(Arearound.Domain, ofGone);
+#endif
+        }
+
+#if !COOP_STUBS
+        static System.Reflection.FieldInfo _arearoundTarget;
+        static bool _arearoundLooked;
+
+        /// <summary>The unit an area on a unit sits on (its private m_Target), or null.</summary>
+        static UnitEntityData ArearoundTargetUnit(AreaEffectEntityData area)
+        {
+            if (!_arearoundLooked)
+            {
+                _arearoundLooked = true;
+                _arearoundTarget = typeof(AreaEffectEntityData).GetField("m_Target", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            }
+            if (_arearoundTarget == null) return null;
+            var t = _arearoundTarget.GetValue(area) as TargetWrapper;
+            return t != null ? t.Unit : null;
+        }
+
+        /// <summary>
+        /// The area's tag (src/Arearound.cs). On a unit: the unit's host id (the caster's when the target cannot be read).
+        /// On the ground: the point; a joined copy whose area "areafollow" paired with the host's takes the host's point.
+        /// </summary>
+        string ArearoundTag(AreaEffectEntityData area)
+        {
+            if (area == null || area.Blueprint == null) return null;
+            UnitEntityData caster = area.Context != null ? area.Context.MaybeCaster : null;
+            string casterId = caster != null ? HostId(caster) : "";
+            bool onUnit = area.View != null && area.View.OnUnit;
+            if (onUnit)
+            {
+                UnitEntityData on = ArearoundTargetUnit(area) ?? caster;
+                return Arearound.Tag(area.Blueprint.AssetGuid, casterId, true, on != null ? HostId(on) : null, 0, 0);
+            }
+            Vector3 p = area.Position;
+            double x = p.x, z = p.z;
+            if (Session != null && Session.Mode == SessionMode.Client)
+            {
+                AreaInfo h = _areaFollow.PairedWith(area.UniqueId);
+                if (h != null) { x = h.X; z = h.Z; }
+            }
+            return Arearound.Tag(area.Blueprint.AssetGuid, casterId, false, null, x, z);
+        }
+
+        /// <summary>
+        /// Prefix on BlueprintAbilityAreaEffect.HandleRound (via Hooks): this area starts a round here. Its number is the
+        /// count of its rounds so far, kept on the host decision channel (the host counts, a joined copy passes), so a
+        /// copy that loads the host's save takes the host's count. Counted with the switch off too, so the counts stay in
+        /// step when it is turned on.
+        /// </summary>
+        public void ArearoundRoundBegin(AreaEffectEntityData area)
+        {
+            int frame = Time.frameCount;
+            string tag = null;
+            long round = -1;
+            try
+            {
+                string role = ScriptRole;
+                tag = role != null ? ArearoundTag(area) : null;
+                if (tag != null)
+                {
+                    string subject = Arearound.RoundSubject(tag);
+                    if (role == "host") round = Session.DecideHost.Count(Arearound.Domain, subject);
+                    else { round = Session.DecideStore.Next(Arearound.Domain, subject); Session.DecideStore.Pass(Arearound.Domain, subject); }
+                    _roundTags.Seen(tag, Time.realtimeSinceStartup);
+                }
+            }
+            finally { _roundScopes.Push(round >= 0 ? tag : null, round, frame); }   // always one entry, for the postfix's pop
+        }
+
+        /// <summary>Postfix on BlueprintAbilityAreaEffect.HandleRound (via Hooks).</summary>
+        public void ArearoundRoundEnd() { _roundScopes.Pop(); }
+
+        /// <summary>
+        /// Where a run of a scripted element is paired (see ScriptSite): inside an area's round, for the unit the round
+        /// runs for, keyed by the area and its round number; anywhere else, counted by the element's name in this game area.
+        /// </summary>
+        ScriptSite ScriptSiteFor(string name, string kind)
+        {
+            var site = new ScriptSite { Domain = Decisions.Script, Subject = Scriptroll.KeyIn(name, kind, InGame ? AreaId : null), Name = name, Kind = kind };
+            RoundScopes.Scope round = _roundScopes.Current(Time.frameCount);
+            if (round == null || round.Tag == null || round.Round < 0) return site;
+            var data = ElementsContext.GetData<MechanicsContext.Data>();
+            UnitEntityData unit = data != null && data.CurrentTarget != null ? data.CurrentTarget.Unit : null;
+            string unitId = unit != null ? HostId(unit) : null;
+            string subject = Arearound.Subject(kind, name, round.Tag, unitId);
+            if (subject == null)
+            {
+                if (_roundFallbackSaid++ < 5) Log("Co-op: scripted rolls: " + kind + " " + name + " in an area round has no unit or too long a name; it is paired by its count of runs instead");
+                return site;
+            }
+            site.Domain = Arearound.Domain; site.Subject = subject; site.At = round.Round; site.Tag = round.Tag; site.Unit = unitId;
+            return site;
+        }
+
+        /// <summary>
+        /// Test bot (scenario gaze-random-pick):
+        ///   area-spawn &lt;area blueprint guid&gt; on &lt;spawned|spawned-prev|member&gt; [secs N]
+        ///       makes an area of that blueprint on the unit, cast by it, on this copy only (run it on every copy; the
+        ///       unit must be one both copies know, such as one the host's bot spawned); default 120 s.
+        ///   area-rounds        this copy's live areas with their tag's round count, and the switch
+        ///   area-picks &lt;from&gt; &lt;to&gt; [only &lt;member&gt;] [expect-host]
+        ///       the picks scripted rolls made in area rounds from..to (inclusive) on this copy, in a fixed order, last in
+        ///       the answer after "picks", and how many were rolled here; "expect-same picks 1000" compares two copies.
+        ///       "only": that party member's picks. "expect-host" (a joined copy): fails when there are none or any of
+        ///       them was rolled here.
+        /// </summary>
+        string ArearoundBotAction(string[] w, Session session)
+        {
+            if (w.Length == 0 || (w[0] != "area-spawn" && w[0] != "area-rounds" && w[0] != "area-picks")) return null;
+            if (!InGame) return "fail: not in the game";
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (w[0] == "area-picks")
+            {
+                long from, to;
+                if (w.Length < 3 || !long.TryParse(w[1], System.Globalization.NumberStyles.None, inv, out from) || !long.TryParse(w[2], System.Globalization.NumberStyles.None, inv, out to) || to < from)
+                    return "fail: area-picks <from round> <to round> [only <member>] [expect-host]";
+                string only = null; bool expectHost = false;
+                for (int i = 3; i < w.Length; i++)
+                {
+                    if (w[i] == "expect-host") expectHost = true;
+                    else if (w[i] == "only" && i + 1 < w.Length)
+                    {
+                        UnitEntityData m = BotUnit(w[++i]);
+                        if (m == null) return "fail: no party member '" + w[i] + "'";
+                        only = HostId(m);
+                    }
+                    else return "fail: area-picks does not know '" + w[i] + "'";
+                }
+                int own, count;
+                string digest = _roundPicks.Digest(from, to, out own, out count, only);
+                string text = count + " pick(s), " + own + " rolled here; picks " + digest;
+                if (expectHost)
+                {
+                    if (session == null || session.Mode != SessionMode.Client) return "fail: expect-host is for a joined copy; " + text;
+                    if (count == 0) return "fail: no picks in rounds " + from + ".." + to + " here";
+                    if (own > 0) return "fail: " + text;
+                }
+                return "ok: " + text;
+            }
+            if (w[0] == "area-rounds")
+            {
+                var lines = new List<string>();
+                foreach (AreaEffectEntityData area in Game.Instance.State.AreaEffects)
+                {
+                    if (area == null || area.IsEnded) continue;
+                    string tag = ArearoundTag(area);
+                    long rounds = tag == null || session == null ? -1 : session.Mode == SessionMode.Host
+                        ? session.DecideHost.Occurrences(Arearound.Domain, Arearound.RoundSubject(tag))
+                        : session.DecideStore.Next(Arearound.Domain, Arearound.RoundSubject(tag));
+                    lines.Add((area.Blueprint != null ? area.Blueprint.name : "?") + " rounds " + rounds);
+                }
+                return "ok: switch " + (ScriptRollOn ? "on" : "off") + "; " + lines.Count + " area(s): " + (lines.Count == 0 ? "none" : string.Join(", ", lines.ToArray()))
+                    + "; " + (session != null ? session.DecisionsReport(Arearound.Domain) : "no session");
+            }
+            if (w.Length < 4 || w[2] != "on") return "fail: area-spawn <area blueprint guid> on <spawned|spawned-prev|member> [secs N]";
+            var bp = ResourcesLibrary.TryGetBlueprint<BlueprintAbilityAreaEffect>(w[1]);
+            if (bp == null) return "fail: no area effect blueprint " + w[1];
+            UnitEntityData unit = BotUnitOrSpawned(w[3]);
+            if (unit == null || !unit.IsInGame) return "fail: no unit '" + w[3] + "' here";
+            double secs = 120;
+            if (w.Length > 5 && w[4] == "secs" && (!double.TryParse(w[5], System.Globalization.NumberStyles.Float, inv, out secs) || secs < 1 || secs > 3600)) return "fail: secs must be 1 to 3600";
+            var context = new MechanicsContext(unit, unit.Descriptor, bp, null, new TargetWrapper(unit));
+            AreaEffectEntityData made = Kingmaker.Controllers.AreaEffectsController.SpawnAttachedToTarget(context, bp, unit, TimeSpan.FromSeconds(secs));
+            if (made == null) return "fail: the game made no area";
+            return "ok: made " + bp.name + " on " + unit.CharacterName + " (" + HostId(unit) + ") for " + secs.ToString("0", inv) + " s here; tag " + ArearoundTag(made);
+        }
+#else
+        string ArearoundBotAction(string[] w, Session session) { return null; }
+#endif
+    }
+}
