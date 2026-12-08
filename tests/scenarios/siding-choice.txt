@@ -21,6 +21,15 @@
 #   Answer_0004, Answer_0016 and Cue_0032, PlayerChoseEnneoSide on Cue_0028 (the dialogue owning them is not named in
 #   the dump; read from the data, never seen in the game). No existing fixture recipe sets them: a save made by hand after
 #   siding with Jaethal (or Enneo) is needed; a build-ch4-style scenario could set the flag, but none does yet.
+# Fixed 2026-12-08 (thread "missing test saves"): the scenario sets the flag itself, so no save made after the choice is needed. The host backs up, then
+#   `fixture-set flag PlayerChoseJaethalSide` (the flag the Valley of the Dead dialogue sets; docs/fixtures/BUILDING.md) and the joined copy gets it through
+#   the story-key sync; then the old read-only steps run. STATE ONLY: no fight, no faction switch ran, so `hostile` and `enneo` read what the save has; a
+#   real siding still needs a hand-played save. The scenario ends by going back to the backup.
+H backup-save sidingchoice
+wait 15
+H fixture-set flag PlayerChoseJaethalSide
+wait 10
+expect-instep 60
 H siding-state needchoice
 C siding-state needchoice
 H siding-state
@@ -36,3 +45,5 @@ C siding-state
 expect-same flags
 expect-same party
 expect-same hostile
+always H backup-load sidingchoice
+always wait 30
