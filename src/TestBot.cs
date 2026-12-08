@@ -307,7 +307,14 @@ namespace KingmakerCoop
                 // Take the lock too, so a copy that has just left a session cannot claim this run as a second host.
                 try { using (new FileStream(Path.Combine(_folder, id + ".hostlock"), FileMode.CreateNew)) { } } catch (IOException) { }
             }
-            else if (_session.Mode == SessionMode.Client && _session.Welcomed) _role = Role.Client;
+            else if (_session.Mode == SessionMode.Client && _session.Welcomed)
+            {
+                _role = Role.Client;
+                // Tables: a copy still joined under a name it shares with the others (an earlier run) joins again under its
+                // own, or the host would count those copies as one person (TableJoinName).
+                string mine = _session.PlayerName(_session.LocalId) ?? "";
+                if (_tableSize > 2 && _steamKind == null && !mine.StartsWith(TableJoinName(), StringComparison.Ordinal)) { Say("joined as '" + mine + "'; joining again as '" + TableJoinName() + "' for a table of " + _tableSize); _session.Stop(); }
+            }
             else
             {
                 // Both copies see the same folder; whoever creates the lock file first hosts. The copy that hosted
