@@ -185,6 +185,35 @@ namespace KingmakerCoop
             Kingmaker.UI.Common.UIUtility.ShowMessageBox(text ?? "", (Kingmaker.UI.DialogMessageBoxBase.BoxType)type, call, null);   // no story action runs now: the prefix lets it through
         }
 
+        static readonly System.Reflection.FieldInfo BoxOnCloseField = typeof(Kingmaker.UI.DialogMessageBox).GetField("m_OnClose", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        /// <summary>
+        /// Fourth review pass O4: the speaker's copy shows a real box whose click asks the host (BoxAskWrap). When the
+        /// host answers it another way (it took the box back: the speaker went away, handed the conversation on or did
+        /// not answer in 45 s), the answer runs here but the box stayed on screen for a question already decided. It is
+        /// closed now, only when the box on screen is that one (its close callback is this copy's wrap for that id).
+        /// [IL] DialogMessageBox.Instance (public static), IsShown (public get), m_OnClose (private field),
+        /// HandleForceClose() (public: Hide(), which does not run m_OnClose; nothing on a gamepad). Not run in the game.
+        /// </summary>
+        void BoxCloseShownHere(int id, string key)
+        {
+            try
+            {
+                var box = Kingmaker.UI.DialogMessageBox.Instance;
+                if (box == null || !box.IsShown || BoxOnCloseField == null) return;
+                var shown = BoxOnCloseField.GetValue(box) as Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton>;
+                var wrap = shown != null ? shown.Target as BoxAskWrap : null;
+                if (wrap == null || wrap.Id != id) return;
+                box.HandleForceClose();
+                BoxClosedForHost++;
+                Log("Co-op: story box '" + key + "' was answered by the host; closed here (box " + id + ")");
+            }
+            catch (Exception ex) { Once("box-close-fail", "Co-op: could not close the story box the host answered: " + ex.Message); }
+        }
+
+        /// <summary>Story boxes shown here (boxspeaker) that were closed because the host answered them.</summary>
+        public int BoxClosedForHost;
+
         sealed class BoxAskWrap
         {
             public GameBridge Bridge; public string Key; public int Id;
@@ -289,6 +318,7 @@ namespace KingmakerCoop
             object cb; string text;
             _boxCallbacks.TryGetValue(id, out cb); _boxTexts.TryGetValue(id, out text);
             _boxCallbacks.Remove(id); _boxTexts.Remove(id);
+            BoxCloseShownHere(id, key);   // fourth review pass O4: a box this copy showed (boxspeaker) and the host answered or took back
             BoxFollow(cb as Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton>, key, text, button);
 #endif
             return true;
