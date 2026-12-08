@@ -1,0 +1,135 @@
+# Scenario: ch3-kingdom-queue - risk row "1 Kingdom countdown cascade after the curse quest [ch3]" and Addendum 1
+#   (docs/risks/walkthrough-middle.md; COVERAGE "ch3-kingdom-queue", not built before). The chapter 3 queue is the game's
+#   own Kingdom Event Timeline (BlueprintKingdomEventTimeline 32138d56..., read from the bpdump kingdom.jsonl 2026-12-08, not
+#   from the walkthrough): several entries fall due on ONE kingdom day - day 600 C31-CyclopsAttacks and KTC31-Linzi_Q2,
+#   day 645 KTC31-Valerie_Q2Warning and KTC31-NokNok_Q1Warning, day 660 C31-CyclopsAttacks and C31-OculusWarning1Month;
+#   C31-CyclopsAttacks recurs (600, 620, 640, 660, 680; ResolutionTime 28, not resolved automatically: left unassigned it
+#   piles up); companion-quest failures come by expiry as auto-resolved throne-room events (KTC31-OctaviaRegongar_Q2_Fail
+#   675, KTC31-Valerie_Q2_Fail 687, ResolveAutomatically, AutoResolveResult Fail); the Oculus ladder (630, 660, 669, 676,
+#   683) ends in C31-OculusDestroyedYourKingdom "Call of Abaddon" on day 690, a game over. The host passes the kingdom
+#   days in steps across each of these ticks, assigns NO advisor (the attacks stay open and recur), and after each part
+#   every joined copy must show the host's kingdom (stats, unrest, bp, day, open events, finished, event names), the
+#   same quests, the same KTC31/C31 flags and the same calendar word; none may fail a quest by its own clock or reach a
+#   game over by itself. Days, event rolls, expiry and the game over are the host's: a welcomed joined copy never runs
+#   KingdomTimelineManager.UpdateTimeline (GameBridge.Local) and takes the host's kingdom by its save.
+# features: kingdomhold, hostwindows, kingdom, questclock, hostgameover, showgameover
+# fixture: ch3-varnhold chapter 3
+# players: 2
+#   Runs on any table of 2 to 4 copies: every joined-copy line is "C*", and expect-same compares the host with each.
+# Needs: the save "Coop fixture ch3-varnhold" in the HOST test copy's save folder (build-ch3-varnhold.txt; kingdom
+#   founded by the shortcut, chapter 3, day 500); without it SKIPPED. All copies joined. The fixture is STATE ONLY: an
+#   entry whose TriggerCondition the synthetic story does not meet (the companion-quest ones need Linzi, Valerie,
+#   Nok-Nok, Octavia and Regongar in the party and their quests started) does not fire, so a quiet tick or a SKIP is the
+#   fixture's limit, not a sync bug; C31-CyclopsAttacks (only "04_ExploreVordakaiLair not completed") and the Oculus
+#   warnings should fire on it [inferred from the dump]. Whether a calendar-jump over timeline days fires the skipped
+#   entries on the next day or never is [unknown]: the jumps land before each due day so the step itself passes it.
+#   IT ENDS THE HOST'S GAME (Call of Abaddon) in the last part: test copies only; the "always" lines go back with
+#   `H backup-load ch3queue`. Not part of "all". WRITTEN, NOT RUN in the game (2026-12-08).
+# Passing: every step PASS or SKIP; after each part expect-same stats, unrest, bp, day, events, finished, eventnames,
+#   quests, flags and calendar; "C* kingdom-loads at-most 0" while the host is in the screens; "C* quest-clock
+#   expect-fails 0"; "C* gameover-try" answers "ok: ... refused".
+H backup-save ch3queue
+wait 15
+expect-instep 90
+H kingdom-capital
+wait 5
+H kingdom-stats
+C* kingdom-stats
+expect-same stats
+expect-same day
+H quest-print
+C* quest-print
+expect-same quests
+C* kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H calendar-jump varnhold 0 before 33
+wait 5
+H kingdom-days 3
+H kingdom-event list C31
+H kingdom-event list KTC31
+H kingdom-stats
+C* kingdom-loads at-most 0
+H kingdom-days 18
+H kingdom-days 20
+H kingdom-days 5
+H kingdom-event list C31
+H kingdom-stats
+C* kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+H kingdom-stats
+C* kingdom-stats
+expect-same stats
+expect-same unrest
+expect-same bp
+expect-same day
+expect-same events
+expect-same finished
+expect-same eventnames
+H quest-print
+C* quest-print
+expect-same quests
+H flags-print KTC31|C31|Oculus
+C* flags-print KTC31|C31|Oculus
+expect-same flags
+H calendar-print
+C* calendar-print
+expect-same calendar
+C* quest-clock expect-fails 0
+C* kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-days 14
+H kingdom-day 2
+H kingdom-days 10
+H kingdom-day 2
+H kingdom-event list KTC31
+H kingdom-stats
+C* kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+H kingdom-stats
+C* kingdom-stats
+expect-same stats
+expect-same unrest
+expect-same bp
+expect-same day
+expect-same events
+expect-same finished
+expect-same eventnames
+H quest-print
+C* quest-print
+expect-same quests
+H flags-print KTC31|C31|Oculus
+C* flags-print KTC31|C31|Oculus
+expect-same flags
+H calendar-print
+C* calendar-print
+expect-same calendar
+C* quest-clock expect-fails 0
+C* gameover-try
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H calendar-jump varnhold over before 2
+H kingdom-day 3
+wait 5
+always H kingdom-leave if-open
+wait 30
+expect-instep 120
+H calendar-print
+C* calendar-print
+expect-same calendar
+H kingdom-stats
+C* kingdom-stats
+expect-same day
+expect-same stats
+C* quest-clock expect-fails 0
+C* gameover-try
+always H backup-load ch3queue
+always wait 60
