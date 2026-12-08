@@ -2889,6 +2889,7 @@ namespace KingmakerCoop
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
             { string botalign = BotalignAction(w, session); if (botalign != null) return botalign; }   // risk walkthrough-early item 17: alignment-set
             { string botswitches = BotswitchesAction(w, session); if (botswitches != null) return botswitches; }   // run C gaps list: stop/hold, wear-same, dlc-item-add, healthtrig-hit
+            { string botmid = BotmidAction(w, session); if (botmid != null) return botmid; }   // middle-chapter risk scenarios (docs/risks/COVERAGE.md)
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
             { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
