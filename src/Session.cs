@@ -6228,7 +6228,10 @@ namespace KingmakerCoop
                 if (silent < DropSilence) { _dropSilent.Remove(conn); _game.Log("Co-op: rejoin hold: word from " + p.Name + " again"); }
                 return;
             }
-            if (loading || silent < DropSilence || _joining.Contains(p.Id) || _awaitingReady.Contains(p.Id)) return;
+            // DropSilenceSeconds first: it is never above DropSilence, and DropSilence walks every peer (an allocation),
+            // which this per-frame, per-player check must not do while everyone is heard from (Quietalloc).
+            if (loading || silent < DropSilenceSeconds || _joining.Contains(p.Id) || _awaitingReady.Contains(p.Id)) return;
+            if (silent < DropSilence) return;
             if (!FeatureSwitches.On(FeatureSwitches.RejoinHold) || DropPauseSeconds <= 0) return;
             bool combat = false;
             if (InCombat != null) { try { combat = InCombat(); } catch (Exception) { combat = false; } }
