@@ -36,7 +36,8 @@ namespace KingmakerCoop
 #else
             Game game = Game.Instance;
             var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
-            if (game == null || rules == null || game.Player == null || game.Player.GlobalMap == null) return "";
+            if (game == null || game.Player == null || game.Player.GlobalMap == null) return "";
+            if (rules == null) return MapcatchOffMap(game.Player.GlobalMap);   // switch "mapcatch" (GameBridge.Mapcatch.cs): the places only; "" when off
             if (rules.PartyInTravel) return Mapkey.Travelling;
             Kingmaker.Globalmap.State.GlobalMapState state = game.Player.GlobalMap;
             // #271: PartyPosition is null from the start of a journey (TravelToMapPosition: SetCurrentPosition(null)) until
@@ -53,17 +54,12 @@ namespace KingmakerCoop
                 if (travel.CurrentEdge != null && travel.CurrentEdge.Blueprint != null) { roadEdge = travel.CurrentEdge.Blueprint; roadAt = travel.EdgePosition; }
                 else if (travel.From != null && travel.To != null && travel.From.Location != null && travel.From.Location == travel.To.Location) pos = travel.From;
             }
-            var revealed = new List<string>(); var opened = new List<string>();
-            if (state.Locations != null)
-                foreach (Kingmaker.Globalmap.State.LocationData l in state.Locations.Values)
-                {
-                    if (l == null || l.Blueprint == null) continue;
-                    if (l.IsRevealed) revealed.Add(l.Blueprint.AssetGuid);
-                    if (l.EdgesOpened) opened.Add(l.Blueprint.AssetGuid);
-                }
-            if (roadEdge != null) return Mapkey.Text("", "", roadEdge.name, GuidOf(roadEdge), roadAt, revealed, opened);
+            List<string> revealed, opened, closed;
+            MapPlaces(state, out revealed, out opened, out closed);
+            if (!FeatureSwitches.On(FeatureSwitches.MapCatch)) closed = null;   // the value as before the switch
+            if (roadEdge != null) return Mapkey.Text("", "", roadEdge.name, GuidOf(roadEdge), roadAt, revealed, opened, closed);
             return Mapkey.Text(pos != null && pos.Location != null ? pos.Location.name : "", pos != null ? GuidOf(pos.Location) : "",
-                pos != null && pos.Edge != null ? pos.Edge.name : "", pos != null ? GuidOf(pos.Edge) : "", pos != null ? pos.EdgePosition : 0f, revealed, opened);
+                pos != null && pos.Edge != null ? pos.Edge.name : "", pos != null ? GuidOf(pos.Edge) : "", pos != null ? pos.EdgePosition : 0f, revealed, opened, closed);
 #endif
         }
 
