@@ -1901,7 +1901,8 @@ namespace KingmakerCoop
         string PackFact()
         {
             ISaveCodec c = Savepack.Codec;
-            return c != null && FeatureSwitches.On(FeatureSwitches.SavePack) && FeatureSwitches.On(FeatureSwitches.SaveParts) ? ";" + PackFactKey + "=" + c.Name : "";
+            // Fourth review pass: and the save worker, or the whole unpack (about 0.2 s per MB) would run in one frame here.
+            return c != null && FeatureSwitches.On(FeatureSwitches.SavePack) && FeatureSwitches.On(FeatureSwitches.SaveParts) && FeatureSwitches.On(FeatureSwitches.SaveWorkerSwitch) ? ";" + PackFactKey + "=" + c.Name : "";
         }
 
         void PackNoteHello(int id, Message hello)
@@ -2012,7 +2013,7 @@ namespace KingmakerCoop
         /// <summary>Joined copy: the parts could not be used. Nothing is stored or loaded; the host is asked for the whole save.</summary>
         void PartsMissed(string partsFile, string why)
         {
-            bool packed = Savepack.IsPacked(Savepack.HeadOfFile(partsFile));
+            bool packed = Savepack.IsPacked(Savepack.HeadOfFile(partsFile)) && Savepack.UnpackFault(why);   // a kept-save miss is not the unpacking's fault
             try { if (File.Exists(partsFile)) File.Delete(partsFile); } catch (Exception) { }
             DeletePartsBase();
             _partsHaveSent = false;
