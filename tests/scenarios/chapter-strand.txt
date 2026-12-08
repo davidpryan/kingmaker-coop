@@ -6,7 +6,7 @@
 # features: questclock, repair
 # Needs: any save in the normal mode, before the last chapter. IT CHANGES THE STORY FOR GOOD (a chapter, a started objective):
 #   test copies only; the "always" line goes back to the backup. "objective-start any" is GUESSED until a real build (see
-#   quest-deadline); where it answers SKIP the quest part is skipped and nothing was changed. "chapter-set" and "quest-print"
+#   quest-deadline); where it answers SKIP the quest part is skipped and nothing was changed. "chapter-set" (1-9 = the start of that chapter, code n*10+1; the game numbers chapters 11, 21 .. 71) and "quest-print"
 #   are in src/Game/GameBridge.BotCalendar.cs (not yet built against the game's dlls). Not part of "all". Never run in the game.
 # Passing: every step PASS or SKIP. After the chapter change both copies report the same chapter ("expect-same chapter")
 #   and the same "quests" word; "C quest-clock expect-fails 0" passes (no deadline failed on the joined copy by itself).

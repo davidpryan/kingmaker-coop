@@ -68,10 +68,11 @@ static class CalendarTest {
 
     static void Chapter() {
         int c;
-        Check(Strand.CheckChapterSet(new[] { "chapter-set", "3" }, 2, out c) == null && c == 3, "forward is fine");
-        Check(Strand.CheckChapterSet(new[] { "chapter-set", "2" }, 2, out c) == null, "the same chapter is fine");
-        Check(Strand.CheckChapterSet(new[] { "chapter-set", "1" }, 2, out c).StartsWith("skip:"), "backwards is skipped, the game never goes back");
-        Check(Strand.CheckChapterSet(new[] { "chapter-set", "0" }, 2, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set" }, 2, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set", "10" }, 2, out c).StartsWith("fail:"), "0, 10 and a missing number are refused");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "3" }, 21, out c) == null && c == 31, "forward is fine: 3 is the code 31");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "22" }, 21, out c) == null && c == 22 && Strand.CheckChapterSet(new[] { "chapter-set", "10" }, 21, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set", "100" }, 21, out c).StartsWith("fail:"), "a raw code is kept; 10 and 100 are refused");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "2" }, 21, out c) == null, "the same chapter is fine");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "1" }, 21, out c).StartsWith("skip:"), "backwards is skipped, the game never goes back");
+        Check(Strand.CheckChapterSet(new[] { "chapter-set", "0" }, 21, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set" }, 21, out c).StartsWith("fail:") && Strand.CheckChapterSet(new[] { "chapter-set", "10" }, 2, out c).StartsWith("fail:"), "0, 10 and a missing number are refused");
     }
 
     static void Files() {
