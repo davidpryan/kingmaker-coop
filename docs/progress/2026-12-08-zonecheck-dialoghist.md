@@ -16,3 +16,9 @@ values when they differ two checks in a row, never counted, never a reload):
 
 Game members read by reflection and compiled against the 2.1.7b libraries in the cloud (`tools/build-mcs.sh`:
 `coretypes: ok`). Tests: `ZonecheckTest`, `DialoghistTest`; whole suite 6526 ok, 0 failed (`tools/test-quiet.sh`). Never run in the game.
+
+Game run on the Windows PC (2026-12-08, one pair, normal connection, a save in the starting mansion; build of this
+branch plus PR 650 and the PC's area-folder fix): 56 passed, 0 failed. `zone-onoff` 15 passed: after the host switched
+one zone off, the joined copy's notes read `info.zones.off: host=1 Tutorial_1_2~f5b2295d here=0`; after switching it
+back, no note. `seen-cues` 41 passed: after the conversation both copies showed `cues 35#0cbc740a answers 11#cc85d4d5
+dialogs 5#82abf42b checks 0`.

@@ -377,8 +377,10 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `zonecheck` and `dialoghist` (`src/Zonecheck.cs`, `src/Dialoghist.cs`); `coretypes: ok`.
 - Guessed: `ScriptZoneActivate`/`ScriptZoneDeactivate` go through the `IsActive` setter; the dialog lists only grow
   between save loads and a check result is written once (the cache in `Dialoghist.Cache` relies on the counts).
-- Unknown: whether a joined copy that plays the host's conversation records the same cues (a cue skipped by a fast
-  answer, a bark). The `seen-cues` scenario answers it.
+- Observed in the game (Windows PC, 2026-12-08, one pair, starting mansion): a plain conversation played to its end by
+  host and joined player left the same history on both copies (`cues 35`, `answers 11`, `dialogs 5`, equal hashes); a
+  zone switched off on the host only showed in the joined copy's `info.zones.off` note and went when switched back.
+  Still unknown for barks and for cues skipped by a fast answer.
 
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
