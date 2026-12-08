@@ -9,6 +9,8 @@ H hookcheck
 C hookcheck
 H hookcheck-expect same
 C hookcheck-expect same
+# A copy that has just joined is still Settling, which the check lists as a problem: wait until it is in step.
+retry 60 H phase InStep
 H precheck
 wait 6
 H precheck-expect ready-or-slow
