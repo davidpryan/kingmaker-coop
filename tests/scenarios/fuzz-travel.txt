@@ -1,0 +1,27 @@
+# Scenario: fuzz-travel - random play (soak option "fuzz", docs/soak.md "Random play"): the host takes the party through
+#   one of the area's exits (a random one, never the world map), every copy follows, one copy's character walks there,
+#   and the party comes back to where it stood.
+# features: travelfollow, travelsave, enternow
+# Needs: run by the soak only, which fills in its picks ($n = which exit, $who = the copy that acts, $unit = one of that
+#   copy's party members, $stay = 5 to 20 s there). Any save out of combat; an area with no exit but the world map makes
+#   the first step "skip". Enemies there are kept off by "protect all" and cleared before the way back.
+# Passing: every step PASS; every copy is with the host there and back. Never run in the game (written 2026-12-08).
+H protect all
+H soak-exit $n
+wait 5
+retry 120 C* expect-with-host
+expect-instep 90
+H where
+$who move $unit 3 0
+wait $stay
+expect-instep 45
+always H end-dialog
+always H clear-enemies 40
+always wait 6
+always H protect all off
+always H goto-area home force
+always wait 5
+always retry 120 C* expect-with-host
+always expect-instep 90
+always H trip-spot
+always wait 3

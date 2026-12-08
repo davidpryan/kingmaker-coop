@@ -1,0 +1,23 @@
+# Scenario: fuzz-kingdom - random play (soak option "fuzz", docs/soak.md "Random play"): the host lets one to three
+#   kingdom days pass on the kingdom screen and resolves the open event with the game's own roll; every copy must then
+#   agree on the kingdom's stats, day and events.
+# features: kingdomhold, kingdom, hostwindows
+# Needs: run by the soak only, which fills in its picks ($days = 1 to 3). A save with a kingdom (any fixture from
+#   chapter 2 on); without one the first kingdom step is "skip". A backup save comes first (the kingdom actions demand it).
+# Passing: every step PASS. Never run in the game (written 2026-12-08).
+H backup-save fuzzkingdom
+wait 15
+H kingdom-enter
+wait 5
+H kingdom-day $days
+wait 3
+H kingdom-roll
+wait 3
+H kingdom-leave if-open
+wait 20
+expect-instep 90
+H kingdom-stats
+C* kingdom-stats
+expect-same stats
+expect-same day
+always H kingdom-leave if-open
