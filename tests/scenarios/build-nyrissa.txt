@@ -1,0 +1,34 @@
+# Scenario: build-nyrissa - BUILDS a fixture, tests nothing: from the early save it founds a kingdom, sets late-story state
+#   with the fixture-set shortcuts (src/Fixtureedit.cs), moves the party to the place, and writes the save
+#   "Coop fixture nyrissa-synth" in the HOST test copy's save folder. Ask for it with "# fixture: nyrissa-synth chapter 6".
+# synthetic: chapter 6, game day 1100, kingdom founded by the shortcut. Nyrissa's hideout in the First World, before the fight (flags NyrissaAlreadyAppeared, NyrissaNameKnown).
+#   Names below were read from the game's blueprint list (2026-12-08): NyrissaHide_Enter is an enter point, the flags and
+#   areas exist; WHICH of them the real story sets at this point is a [guess]. Chapter 6 and day 1100 are guesses too.
+#   State only: no script, cutscene or dialog ran (docs/fixtures/BUILDING.md). Compare with a real save before calling a
+#   difference a co-op bug.
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone. The fixture is never committed.
+#   If goto-area answers "skip:" or "fail:" for the spot, run `H goto-area list <part>` and fix the name below.
+# Passing: every step PASS; fixture-state shows chapter 6 and day 1100; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+H fixture-set chapter 6
+H fixture-set day 1100
+wait 10
+H fixture-set kingdom-sync-day
+H fixture-set flag NyrissaAlreadyAppeared
+H fixture-set flag NyrissaNameKnown
+H goto-area NyrissaHide_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H fixture-state
+retry 30 H fixture-save nyrissa-synth
+wait 25
+H fixture-list
+always H backup-load beforebuild
+always wait 45

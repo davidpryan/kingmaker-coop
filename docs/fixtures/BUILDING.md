@@ -56,6 +56,21 @@ Each is a scenario that builds and saves; it tests nothing. Run one at a time, a
 | `scenarios: build-ch4` | `ch4-synth` | `# fixture: ch4-synth chapter 4` | `throne-queue` as far as the chapter and kingdom go (day 560 [guess]) |
 | `scenarios: build-late` | `late-synth` | `# fixture: late-synth chapter 6` | `late-deadline-warning` and other day 1000+ rows (day 1100) |
 
+| `scenarios: build-ravaged-capital` | `ravaged-synth` | `# fixture: ravaged-synth chapter 6` | `random-ally-arrival`, #28 (capital square, attack flags) |
+| `scenarios: build-nyrissa` | `nyrissa-synth` | `# fixture: nyrissa-synth chapter 6` | Nyrissa fight rows (her hideout's enter point) |
+| `scenarios: build-irovetti` | `irovetti-synth` | `# fixture: irovetti-synth chapter 6` | Irovetti fight and revival rows (palace enter point) |
+
+| `scenarios: build-ch2-curse` | `ch2-curse` | `# fixture: ch2-curse chapter 2` | `choice-curse-branch` (day 120, flag `KTC21-1_TrollTroubleStart`) |
+| `scenarios: build-ch3-tomb-exit` | `ch3-tomb-exit` | `# fixture: ch3-tomb-exit chapter 3` | `choice-exit-event` (flag `KTC31_EnvoyVarnholdIntro`, objective `03_CaptureVordakaiEye`, at `VordakaiTombLevel1_Enter`) |
+| `scenarios: build-ch3-renown` | `ch3-renown` | `# fixture: ch3-renown chapter 3` | `choice-faction` (kingdom day 476, 14 days before day 490) |
+| `scenarios: build-ch4-rage-end` | `ch4-rage-end` | `# fixture: ch4-rage-end chapter 4` | `choice-alliance` (flag `KTC41_Coronation`; the party must still be walked to the person who asks, `H people`) |
+
+The last seven use names read from the game's blueprint list (`blueprint-names.tsv`, 2026-12-08: 413 areas, 2,108 flags,
+1,219 enter points; the list is not in the repository). The enter points and flags exist; which flags the real story sets
+at that point, the chapter number and the day are **[guess]**. Chapter 6 holds both fights if the flag `Chapter6_Finale`
+is the end of chapter 6 (a flag name, not a proof). The party stands at the enter point but the area's own scripts do not
+run, so a fight that the area's script starts will not have started.
+
 The tags end in `-synth` so a real fixture of the same point (`Coop fixture ch3`, made by playing or from the owner's
 own save) never gets mixed up with a built one; `Fixture.Newest` matches the whole tag only.
 
