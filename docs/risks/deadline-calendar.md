@@ -48,21 +48,37 @@ as it is, which is right; the wrong results are a joined copy that starts again 
 - Kingdom collapse by stats (PR 617, `kingdom-gameover`).
 - The DLC enable days (risk #25 in PR 613's list): see the section below.
 
-## DLC enable days (risk #25), checked against the game's blueprint names
+## DLC enable days (risk #25), read from the game's own blueprints
 
-The blueprint list (`blueprint-names.tsv`, names and types only; the blueprints' contents are in the game's asset bundles,
-not in `Assembly-CSharp.dll`, so Cecil cannot read their delays) confirms that the DLC content is switched on by kingdom
-events and flags, which are the host's story state and reach a joined copy through the state check:
+Source: the DLC blueprints dumped from the game on the PC (`dlc-settings.json.gz`, the DLC settings in BlueprintRoot, and
+`dlc-named.jsonl.gz`, 64 named DLC blueprints). [read, from the game's data; none of it run in the co-op mod]
 
-- Kingdom events: `DLC1-KT-TieflingTwins_MidGame`, `DLC1-KT-TieflingTwins_Devil` (Beneath the Stolen Lands' Tiefling twins),
-  `DLC2-KT-MaegarVarn` (Varnhold's Lot), `DLC3-DreamAboutHub`, `DLC3-FirstDepthUnlock`, `-SecondDepthUnlock`,
-  `-ThirdDepthUnlock` (the Endless Dungeon / Tenebrous Depths unlocks).
-- Flags of the same names (`DLC1-KT-TieflingTwins_*`, `DLC2-KT-MaegarVarn`, `DLC3-First/Second/ThirdDepthUnlockFlag`,
-  `DLC3_KTC_Started`, `DLC1_TieflingTwins_HouseEnabled`), and DLC areas such as `VarnholdDLC2`, `RestovThroneRoom_DLC2`,
-  `RoadLairDLC2`, `GlobalMapAreaDLC2`.
-- What this settles: the names a scenario can look for (`flags-print DLC`, `kingdom-event list DLC`). What it does not: the
-  enable days. "3 days after Season of Bloom", "1 day after Troubles in the Barony" and "7 days after" stay wiki-only
-  [web, unverified]; no day table was made, and `Calendar.cs` has none. Reading them needs the blueprints themselves
-  (an asset-bundle reader on the owner's Mac), which is not in the cloud copy of the game's libraries.
-- Next scenario if wanted: `dlc-flag-day` on a fixture near the enable event, with the guest without the DLC; assert the
-  flag and event arrive by the state check and that the guest gets a refusal or stand-in, not a hang.
+What the data says, against the wiki's "3 days after Season of Bloom, 1 day after Troubles in the Barony, 7 days after":
+
+- **No day counts anywhere in the DLC blueprints.** The DLC kingdom events fire on *conditions*, not on a delay:
+  - `DLC1-KT-TieflingTwins_MidGame` ("A Traveler Waits at the Castle"): the Tieflings DLC is enabled, the dialogue
+    `Kanerah_Baronation_dialog` has not been seen, and Against All Odds is not started.
+  - `DLC1-KT-TieflingTwins_Devil` ("An Unexpected Visitor Arrived at the Castle"): Tieflings enabled, quest
+    `Q1_TT_DoingItWrong` completed, flag `DLC1_TieflingsExiled` not set, Against All Odds not started.
+  - `DLC2-KT-MaegarVarn` ("Maegar Varn Requests an Audience"): Varnhold enabled, quest `VarnholdVanished` completed, flag
+    `VordakaiSaved` not set.
+  - `DLC3-DreamAboutHub` and `DLC3-First/Second/ThirdDepthUnlock`: only "Endless dungeon DLC enabled" (they are info
+    events, one day to resolve, no throne room visit); the unlock flags `DLC3-*DepthUnlockFlag` are set by the dungeon.
+  So the wiki's day offsets are the kingdom's own event-start timing after those conditions become true (the game checks
+  triggers once per kingdom day), not a number stored on the DLC. Treat them as [web, unverified] and do not build a
+  day table; a scenario should wait for the condition, not for a day.
+- **The two story events have a 200-day clock**: `ResolutionTime` 200 with auto-resolve to Fail, and they need a visit to
+  the throne room. That is a deadline of the same kind as the ladders (kingdom day, host only) and the one number here
+  that is real: an unanswered Tiefling or Varn event resolves by itself to Fail 200 kingdom days after it starts.
+- **`IsDLCEnabled` is per copy.** The condition reads which DLC this copy owns. The kingdom day runs only on the host, so
+  these events appear if and only if the HOST owns the DLC; a guest without it still receives the outcome (flags, quest
+  states, the event list) from the host through the state check and then meets content it does not own. That matches the
+  `dlc-missing-guest` bot scenario's concern and is the case to test, not the day.
+- DLC settings: Tieflings (`IsRequiredInSaves` true, no import), Varnhold (a start preset
+  `RestovThroneRoom_DLC2_StartGame_Preset`, import into and from the main campaign both allowed, import condition: quest
+  `VarnholdVanished` not "None"), Endless (start preset `DungeonStartHub_Roguelike_Enter_Preset`, no import), Arcane
+  (`IsRequiredInSaves` true, no import). Steam/GOG/Epic ids are in the dump.
+
+Scenario idea (not written): `dlc-flag-day` becomes `dlc-event-guest`: host owns the DLC, guest does not; host satisfies the
+event's conditions (the quest and flags above), passes a kingdom day, and the guest must show the event or a stand-in, not
+hang. It needs a fixture at that story point and the guest-without-DLC setup of `dlc-missing-guest`.

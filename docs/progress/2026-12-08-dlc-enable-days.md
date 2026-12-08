@@ -1,5 +1,6 @@
-## 2026-12-08 — DLC enable days (risk #25): names found, days not
+## 2026-12-08 — DLC enable days (risk #25): from the game's blueprints, there are no days
 
-Checked the game's blueprint-name list: the DLC content is switched on by kingdom events and flags (`DLC1-KT-TieflingTwins_*`,
-`DLC2-KT-MaegarVarn`, `DLC3-*DepthUnlock`), listed in `docs/risks/deadline-calendar.md`. The enable days are not in the game's
-code or in the name list (they are inside the asset bundles), so no day table was made. Docs only; no tests run (no code changed).
+Read the DLC blueprints dumped on the PC (settings and 64 named blueprints). The DLC kingdom events fire on conditions (quest
+states, flags, `IsDLCEnabled`), not on a day delay, so the wiki's "N days after" has no number behind it and no day table was made.
+Real numbers found: the Tiefling and Varn story events auto-fail after 200 kingdom days; `IsDLCEnabled` is per copy, so only a host
+that owns the DLC sees them. Details and a scenario idea in `docs/risks/deadline-calendar.md`. Docs only; no code changed, no tests run.
