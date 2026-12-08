@@ -175,7 +175,7 @@ namespace KingmakerCoop
             _dll = Path.Combine(modFolder, "KingmakerCoop.dll");
             try { _dllStamp = File.GetLastWriteTimeUtc(_dll); } catch (Exception) { }
             Status = "";
-            session.BotMessage = (from, text) => { if (!SoakInbox(text)) _inbox.Enqueue(new KeyValuePair<int, string>(from, text)); };   // thread "soak"
+            session.BotMessage = (from, text) => { if (!SoakInbox(from, text)) _inbox.Enqueue(new KeyValuePair<int, string>(from, text)); };   // thread "soak"
             session.StateChecked = report =>
             {
                 _lastReport = report;
@@ -296,7 +296,7 @@ namespace KingmakerCoop
             if (!soak) SoakClear();
             string[] body = IsScenarioList(lines[0]) || soak ? lines.Skip(soak ? 1 : 0).ToArray() : lines.Skip(1).ToArray();
             ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
-            if (soak) SoakAppend(SoakGenerator.Preamble());
+            if (soak) SoakAppend(SoakGenerator.Preamble(ReadTableSize()));   // tables: a character for each joined copy
             _scenarioOrder.Clear(); _scenarioCounts.Clear(); _scenarioClock.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
             _hostCopy = null; _clientCopy = null; _letterOfCopy.Clear(); _playerOfLetter.Clear(); _clientCopies.Clear(); _awaitLetters.Clear(); _stepReplies.Clear(); _lastCs.Clear(); _tableSize = ReadTableSize(); _ownersAtStart = null; _turnEndStep = -1; _turnAwait = false; _turnSeen = null;   // #396
             _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
@@ -548,6 +548,18 @@ namespace KingmakerCoop
                 MarkHeard();   // log-seen and marker-seen look from here
                 _session.StoryFixes.Mark();   // run A: storyfix-done/print count from here
                 _session.SendBot("begin|" + _step + "|" + name);
+                _step++;
+                return;
+            }
+            if (w[0] == "soak-cycle-start" || w[0] == "soak-cycle-end")
+            {
+                // thread "soak": the bounds of a cycle scenario (not steps). At the end the switches it changed on the host go back.
+                bool end = w[0] == "soak-cycle-end";
+                if (end) { RestoreSwitches(); _soakCycleEndedAt = _clock; }
+                // "cleanup" inside the cycle gives characters back to the owners they had when it started (the soak's own
+                // split), not to those of the run's first step, before the soak's preamble gave the joined copies theirs
+                else if (_session.Mode == SessionMode.Host) _ownersAtStart = _session.Party.Where(p => !string.IsNullOrEmpty(p.UnitId)).GroupBy(p => p.UnitId).ToDictionary(g => g.Key, g => _session.OwnerOf(g.Key));
+                Say("soak: cycle " + (w.Length > 1 ? w[1] : "?") + (end ? " ended" : " starts") + " (" + ScenarioOf(_step) + ")");
                 _step++;
                 return;
             }
@@ -1080,7 +1092,7 @@ namespace KingmakerCoop
             if (!_scenarioClock.TryGetValue(scenario, out clock)) { clock = new float[] { _clock, _clock }; _scenarioClock[scenario] = clock; }
             clock[1] = _clock;
             string line = (ok ? "PASS " : verdict == 1 ? "FAIL " : "SKIP ") + "step " + _step + " [" + scenario + ":" + (_step < _lineIndex.Count ? _lineIndex[_step] : -1) + "]: " + text;
-            if (_soakPlan != null) { SoakRecord(ok, scenario, text, line); Say(line); return; }   // thread "soak": counted, not listed
+            if (_soakPlan != null) { SoakRecord(ok, scenario, text, line, verdict == 2); Say(line); return; }   // thread "soak": counted, not listed
             _results.Add(line);
             Say(line);
         }
@@ -1157,7 +1169,7 @@ namespace KingmakerCoop
             string scenario = ScenarioOf(_step);
             string text = result.Substring(result.IndexOf(':') + 1).Trim();
             Record(false, "scenario " + scenario + " cannot start: the " + who + "'s copy: " + text + " (close it first: close-trade, fullscreen off, end-dialog)");
-            if (_soakPlan == null && scenario != "main" && !_skipScenarios.ContainsKey(scenario)) _skipScenarios[scenario] = "the " + who + "'s copy was not in the mode this scenario starts in";
+            if ((_soakPlan == null || scenario.StartsWith(CycleLabel, StringComparison.Ordinal)) && scenario != "main" && !_skipScenarios.ContainsKey(scenario)) _skipScenarios[scenario] = "the " + who + "'s copy was not in the mode this scenario starts in";
         }
 
         string _modeHost;
@@ -1187,7 +1199,8 @@ namespace KingmakerCoop
         void RecordSkip(string text, string startsWith)
         {
             string scenario = ScenarioOf(_step);
-            if (startsWith != null && _soakPlan == null && scenario != "main" && !_skipScenarios.ContainsKey(scenario)) _skipScenarios[scenario] = startsWith;
+            // a soak's random steps go on after a skip; a cycle scenario's rest is skipped as in a normal run (its label is new each time)
+            if (startsWith != null && (_soakPlan == null || scenario.StartsWith(CycleLabel, StringComparison.Ordinal)) && scenario != "main" && !_skipScenarios.ContainsKey(scenario)) _skipScenarios[scenario] = startsWith;
             Record(2, text);
         }
 

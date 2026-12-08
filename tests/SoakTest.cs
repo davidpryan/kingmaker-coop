@@ -20,6 +20,8 @@ static class SoakTest
         RandomAndMenu();
         Plans();
         Generator();
+        Tables();
+        Cycles();
         LogTap();
         Report();
         Recovery();
@@ -116,6 +118,75 @@ static class SoakTest
         for (int i = 0; i < 300; i++) foreach (SoakLine l in parts.Next(i, host, client)) pl.Add(l.Line);
         Check(pl.Any(x => x.StartsWith("H soak-part ")) && !nc.Any(x => x.StartsWith("H soak-part")), "area-part moves only with 'parts'");
         Check(SoakGenerator.Preamble().Select(l => l.Line).SequenceEqual(new[] { "H soak-begin", "C soak-begin", "H assign 0 C", "wait 3", "expect-instep 30" }), "the preamble notes start points and gives the first character to the client");
+    }
+
+    // The overnight table soak (2026-12-08): three or four copies, a joined copy picked per step.
+    static void Tables()
+    {
+        string err;
+        SoakPlan plan = SoakPlan.Parse("soak: 120 seed 8 disconnect-every 20", null, out err);
+        var host = new List<int> { 3 };
+        var byLetter = new List<IList<int>> { new List<int> { 0 }, new List<int> { 1 }, new List<int> { 2 } };
+        var g = new SoakGenerator(plan); var all = new List<string>();
+        for (int i = 0; i < 600; i++) foreach (SoakLine l in g.Next(i * 0.2, host, byLetter)) all.Add(l.Line);
+        var clientLines = all.Where(x => x.StartsWith("C")).ToList();
+        Check(clientLines.Count > 50 && !clientLines.Any(x => x.StartsWith("C ")), "on a table every joined-copy line names its copy (C1, C2, C3), never the bare C (" + clientLines.Count + " lines)");
+        Check(new[] { "C1 ", "C2 ", "C3 " }.All(c => all.Any(x => x.StartsWith(c + "soak-walk"))), "every joined copy walks");
+        var walks = all.Where(x => x.Contains(" soak-walk ") && x.StartsWith("C")).Select(x => x.Split(' ')).ToList();
+        Check(walks.All(w => w[2] == (int.Parse(w[0].Substring(1)) - 1).ToString()), "each joined copy walks only its own character");
+        Check(all.Any(x => x.StartsWith("C2 rejoin") || x.StartsWith("C3 rejoin") || x.StartsWith("C1 rejoin")) && all.Count(x => x.EndsWith(" soak-drop")) >= 4, "rejoins and forced drops go to a joined copy of the table (" + all.Count(x => x.EndsWith(" soak-drop")) + " drops)");
+        var half = new List<IList<int>> { new List<int> { 0 }, new List<int>(), new List<int>() };
+        var g2 = new SoakGenerator(plan); var hl = new List<string>();
+        for (int i = 0; i < 300; i++) foreach (SoakLine l in g2.Next(i * 0.2, host, half)) hl.Add(l.Line);
+        Check(!hl.Any(x => x.StartsWith("C2 soak-walk") || x.StartsWith("C3 soak-walk") || x.StartsWith("C2 loot") || x.StartsWith("C3 soak-stash")) && hl.Any(x => x.StartsWith("C1 soak-walk")), "a joined copy with no character of its own gets no walk, loot or stash steps");
+        SoakPlan lag = SoakPlan.Parse("soak: 30 lag-every 5", null, out err);
+        var lg = new SoakGenerator(lag).Next(0, host, byLetter).Select(l => l.Line).ToList();
+        Check(lg.Count > 1 && lg[1] == "C* soak-lag 0 0 0", "a lag change goes to every joined copy of a table (" + string.Join(" | ", lg.ToArray()) + ")");
+        // a table of two through the new call makes exactly the lines it always made
+        SoakPlan two = SoakPlan.Parse("soak: 60 seed 42 lag-every 10 disconnect-every 25", null, out err);
+        var ga = new SoakGenerator(two); var gb = new SoakGenerator(two); var la = new List<string>(); var lb = new List<string>();
+        for (int i = 0; i < 300; i++)
+        {
+            foreach (SoakLine l in ga.Next(i * 0.15, new List<int> { 1, 2 }, new List<int> { 0 })) la.Add(l.Line);
+            foreach (SoakLine l in gb.Next(i * 0.15, new List<int> { 1, 2 }, new List<IList<int>> { new List<int> { 0 } })) lb.Add(l.Line);
+        }
+        Check(la.SequenceEqual(lb) && la.Any(x => x.StartsWith("C ")), "a table of two picks exactly as before (same lines for one joined copy)");
+        Check(SoakGenerator.Preamble(2).Select(l => l.Line).SequenceEqual(SoakGenerator.Preamble().Select(l => l.Line)), "the preamble for two is the old one");
+        Check(SoakGenerator.Preamble(4).Select(l => l.Line).SequenceEqual(new[] { "H soak-begin", "C* soak-begin", "H assign 0 C1", "H assign 1 C2", "H assign 2 C3", "wait 3", "expect-instep 30" }), "a table of four: every copy begins, C1-C3 get members 0-2");
+        Check(SoakGenerator.Preamble(3).Count(l => l.Line.StartsWith("H assign")) == 2, "a table of three gives two members away");
+    }
+
+    static void Cycles()
+    {
+        string err;
+        SoakPlan p = SoakPlan.Parse("soak: 600 cycle soak-fight,n-dialog,soak_travel cycle-every 5 check-every 3", null, out err);
+        Check(p != null && p.Cycle.SequenceEqual(new[] { "soak-fight", "n-dialog", "soak_travel" }) && p.CycleEveryMinutes == 5 && p.CheckEveryMinutes == 3
+            && p.Describe().Contains("cycle=soak-fight,n-dialog,soak_travel cycle-every=5") && p.Describe().Contains("check-every=3"), "cycle, cycle-every and check-every are read (" + (err ?? p.Describe()) + ")");
+        Check(SoakPlan.Parse("soak: 60 cycle ../evil", null, out err) == null && err.Contains("scenario names"), "a cycle name with a path in it is refused (" + err + ")");
+        Check(SoakPlan.Parse("soak: 60 cycle-every 0", null, out err) == null && SoakPlan.Parse("soak: 60 check-every 0.5", null, out err) == null, "cycles are at least a minute apart, checks too");
+        SoakPlan q = SoakPlan.Parse("soak: 60", null, out err);
+        Check(q.Cycle.Count == 0 && q.CheckEveryMinutes == 0 && !q.Describe().Contains("cycle"), "no cycles and no timed checks unless asked");
+
+        var host = new List<int> { 1 }; var client = new List<int> { 0 };
+        var g = new SoakGenerator(p);
+        var first = g.Next(0, host, client);
+        Check(!first.Any(l => l.Line.StartsWith("include")), "no cycle at minute 0");
+        var at3 = g.Next(3, host, client);
+        Check(at3.Count == 1 && at3[0].Line == "expect-instep 45" && at3[0].Kind == "check", "a timed state check comes when it is due (" + string.Join(" | ", at3.Select(l => l.Line).ToArray()) + ")");
+        var c1 = g.Next(3.1, host, client);
+        Check(c1.Count == 1 && c1[0].Line == "include soak-fight" && c1[0].Kind == "cycle.soak-fight", "the first cycle comes early, by itself (" + string.Join(" | ", c1.Select(l => l.Line).ToArray()) + ")");
+        // the cycle took 6 minutes: the next is counted from its end, not from its start
+        var after = g.Next(9.1, host, client);
+        Check(!after.Any(l => l.Line.StartsWith("include")), "after a cycle the next waits its interval again");
+        var seen = new List<string>();
+        for (double m = 9.2; m < 40; m += 0.25) foreach (SoakLine l in g.Next(m, host, client)) if (l.Line.StartsWith("include")) seen.Add(l.Line.Substring(8));
+        Check(seen.Take(3).SequenceEqual(new[] { "n-dialog", "soak_travel", "soak-fight" }), "cycles run in turn and start again at the first (" + string.Join(",", seen.ToArray()) + ")");
+        var gt = new SoakGenerator(SoakPlan.Parse("soak: 60 check-every 2", null, out err)); int timed = 0;
+        for (double m = 0; m < 20; m += 0.1) foreach (SoakLine l in gt.Next(m, host, client)) if (l.Line == "expect-instep 45") timed++;
+        Check(timed >= 9 && timed <= 10, "check-every 2 gives a state check every two minutes (" + timed + " in 20 minutes)");
+
+        Check(TestBot.SoakKindOf("soak:cycle.soak-fight#3") == "cycle.soak-fight" && TestBot.SoakKindOf("soak:cycle.field-camp-go#12") == "cycle.field-camp-go"
+            && TestBot.SoakKindOf("soak:walk.host") == "walk.host" && TestBot.SoakKindOf("main") == "main", "a cycle's steps count under cycle.<name>, whichever run of it");
     }
 
     static void LogTap()
@@ -430,6 +501,25 @@ static class SoakTest
             Check(rl.Length > 0 && rl[0].Contains("finished:") && lagLine.Contains("ok=3 ") && lagLine.EndsWith("failed=0"), "a soak started inside an older session restarts it: the first soak-lag works on both copies and the check after it passes (" + (rl.Length > 0 ? rl[0] : "no result; " + b1.Status + " / " + b2.Status) + " | " + lagLine + ")");
             Check(g1.Logs.Concat(g2.Logs).Count(l => l.Contains("has no simulated network; hosting again") || l.Contains("has no simulated network; joining again")) == 2, "both copies say that they leave the older session for the soak");
             Check(!rl.Any(l => l.StartsWith("FAILED") && l.Contains("no simulated network")), "no soak-lag fails for want of a simulated network");
+
+            Console.WriteLine("(soak bot (b3) at " + watch.Elapsed.TotalSeconds.ToString("0") + " s)");
+            // (b3) cycles: a scenario file runs in the soak twice; a "skip:" answer skips the rest of that run of it only,
+            // its "always" line still runs, and its steps count under cycle.<name>
+            foreach (string f in Directory.GetFiles(auto, "result-soak-*.txt")) File.Delete(f);
+            Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+            File.WriteAllText(Path.Combine(auto, "scenarios", "soakcyc.txt"), "# a cycle for the soak test\nH cyc-a\nC cyc-b\nH nothing\nH cyc-after-skip\nalways H cyc-always\n");
+            int donesB3 = Directory.GetFiles(auto, "done-soak-*-601.txt").Length;
+            int cycA = g1.BotDid.Count(x => x == "cyc-a");
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "soak: 2.5 seed 3 cycle soakcyc cycle-every 1 check-every 1 handoff=0 save=0 rest=0 rejoin=0\n");
+            File.SetLastWriteTimeUtc(Path.Combine(auto, "run.txt"), DateTime.UtcNow.AddSeconds(9));
+            runUntil(500, () => Directory.GetFiles(auto, "done-soak-*-601.txt").Length > donesB3 && Directory.GetFiles(auto, "done-soak-*-602.txt").Length > donesB3);
+            string[] rc = resultOf() != null ? File.ReadAllLines(resultOf()) : new string[0];
+            int ranA = g1.BotDid.Count(x => x == "cyc-a") - cycA;
+            string cycLine = rc.FirstOrDefault(l => l.StartsWith("SOAK action cycle.soakcyc ")) ?? "(no cycle line)";
+            Check(rc.Length > 0 && rc[0].Contains("finished:") && ranA >= 2 && g2.BotDid.Count(x => x == "cyc-b") >= 2, "a cycle scenario runs again and again in a soak, on both copies (" + ranA + " times; " + (rc.Length > 0 ? rc[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
+            Check(!g1.BotDid.Contains("cyc-after-skip") && g1.BotDid.Count(x => x == "cyc-always") - 0 >= ranA, "a skip skips the rest of that run of the cycle only, and its always line runs every time");
+            Check(cycLine.Contains("skipped=") && !cycLine.Contains("ok=0 ") && cycLine.EndsWith("failed=0"), "the cycle's steps are counted under its name (" + cycLine + ")");
+            Directory.Delete(Path.Combine(auto, "scenarios"), true);
 
             Console.WriteLine("(soak bot (c) at " + watch.Elapsed.TotalSeconds.ToString("0") + " s)");
             // (c) a soak line that cannot be read is refused without starting anything

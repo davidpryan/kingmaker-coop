@@ -23,7 +23,7 @@ time and writes what happened. Code: `src/Soak.cs` (game-free, tests in `tests/S
   loot.client 5), one plain item (not notable, removable, not gold) into the shared stash and back (stash.host 3,
   stash.client 5), the host's ready save (save 2), a full handoff save (handoff 1), the host's instant rest (rest 2),
   the client leaving and rejoining (rejoin 1), and with `parts` a same-area move to another enter point (parts 3).
-  Every fifth action is followed by a state check. Never: conversation answers, buying or selling, area changes,
+  Every fifth action is followed by a state check. The random actions never do (cycle scenarios may, see below): conversation answers, buying or selling, area changes,
   deleting saves, anything without an existing bot action.
 - Chaos (optional): `lag-every <min>` switches the simulated network on both copies through `profiles`
   (latency/jitter/loss, default `0/0/0,80/20/1,150/50/5,300/100/10`), first at once; `disconnect-every <min>` closes
@@ -35,6 +35,46 @@ time and writes what happened. Code: `src/Soak.cs` (game-free, tests in `tests/S
 - `seed <n>` (default 1): the same seed, the same start save and the same build give the same sequence of picks.
   The game's answers (an empty chest, a refused rest) still differ from run to run, so the steps that follow are the
   same choices, not necessarily the same results.
+
+## Tables of three or four, cycles and timed checks (2026-12-08)
+
+For long runs that look for differences that only show up over hours, on a table of up to four copies
+(`docs/test-tables.md`: one shared autotest folder, `table.txt` with `size 4`).
+
+- **Tables.** The soak reads `table.txt` like a scenario run. Its preamble gives party member 0 to C1, 1 to C2 and 2 to
+  C3 (the host keeps the rest), so the soak save needs at least as many party members as the table has copies. Each
+  random step of a joined copy goes to one of them at random (walks, loot and the stash only to a copy that has a
+  character); rejoins and `disconnect-every` drops pick a copy at random; a lag change goes to every copy (`C*`).
+  The progress file's samples say `side=client` for C1 and `side=C2`/`side=C3` for the others; the report gives each
+  its own lines and flags. A table of two runs exactly as before (the same seed makes the same steps).
+- **`cycle a,b,c`** (scenario names, comma separated, no spaces) and **`cycle-every <min>`** (default 8): between the
+  random steps the soak runs these scenario files in turn: the first about 3 minutes in, the next `cycle-every`
+  minutes after the last one ended. Each run of a cycle has its own label, so a `skip:` answer skips the rest of that
+  run only (its `always` lines still run) and the next run of the same file starts afresh; its steps count under
+  `cycle.<name>` in the report; `H cleanup` inside it gives characters back to the owners they had when the cycle
+  started. A mode check comes before it and a state check after it; switches it changed on the host go back at its
+  end. While a cycle runs (and 20 s after), an open conversation or a long fight does not stop the soak.
+  A scenario with `# players: 3` or `4` is skipped on a smaller table.
+- **`check-every <min>`**: a state check across every copy at least this often (`expect-instep 45`), on top of the one
+  after every fifth step. A check that differs is a failed step of kind `check`, with the differing keys in its
+  `SOAK-FAIL` line of the progress file.
+
+The cycle scenarios written for this (all never run in the game; real blueprint and area names from the game's data):
+
+| Scenario | What it does |
+|---|---|
+| `soak-fight` | six test enemies; C1's character casts Summon Monster I (SummonMonsterISingle), the host's Stinking Cloud, C2's Grease (tables of 3+); summon lists, cloud buffs and living counts compared on every copy |
+| `soak-travel` | to the Thorn river bandit camp (ThornRiverCamp_Enter) and back, a joined player's move there |
+| `soak-camp` | to the same camp, a night's camp with jobs (as camp-jobs), back |
+| `soak-saveload` | a save for everyone, the game's quicksave while C1 moves, then the host loads the newest co-op save and every copy follows |
+| `soak-talk` | a table of four: C2 starts a conversation and picks, C1 and C3 suggest (`n-dialog` is the same with C1 starting) |
+
+Existing scenarios that fit a cycle on the Oleg's Trading Post save: `n-dialog`, `n-drop`, `n-standin` (tables of 3+),
+`spawn-dialog`, `summon-owner`, `crowd-aoe`, `pit`, `area-follow`, `loot-chest`, `field-camp` (a whole field trip).
+
+The overnight line for a table of four (one line in run.txt; nothing after it is needed):
+
+    soak: 600 seed 11 check-every 3 cycle-every 6 cycle soak-fight,n-dialog,soak-travel,soak-saveload,n-drop,soak-talk,soak-camp,summon-owner,n-standin,crowd-aoe lag-every 45 disconnect-every 70
 
 ## Start an 8-hour run on the two test copies
 

@@ -1,0 +1,64 @@
+# Scenario: soak-fight - a soak cycle (docs/soak.md, "Cycles"): a fight with a real summon spell and lingering area spells,
+#   cast by different players' characters, on every copy of the table. Over a night it repeats every few cycles, so a
+#   summon, area or buff that is left behind on one copy, or a list that grows, shows as a state check that differs.
+# features: summonids, enternow, areahost, areafollow, summonowner
+# Needs: any save where the party stands in an area in the normal mode, out of combat (the soak's "Coop soak" save at
+#   Oleg's Trading Post does); a soak preamble or an "H assign" that gave party member 0 to C1 (and on a table of three
+#   or more one member to C2). Real blueprints, read from the game's data (bp-dump, 2026-12-07):
+#   SummonMonsterISingle 8fd74eddd9b6c224693d9ab241f25e84, StinkingCloud 68a9e6d7256f1354289a39003a46d826,
+#   Grease 95851f6e85fe87d4190675db0419d112. Each is given as an own ability on every copy (ability-add) and taken away
+#   at the end. The enemies are the game's test enemy (crowd-spawn), cleared at the end; "protect all" keeps the party
+#   alive (a party wipe would end the soak).
+# Order: C1's summon and the host's cloud first; the Grease of C2's character last, so a table of two skips only that part
+#   ("needs C2" skips the rest of the scenario, and the "always" lines still clean up).
+# Passing: every step PASS. The summon exists on C1 and the host (summon-check) and the lists agree on every copy
+#   (expect-same lists); the cloud's buff is on as many enemies on every copy (expect-same with-buff). Never run in the game
+#   (written 2026-12-08 for the overnight 4-player soak).
+H pick sum 0|any owned C1
+H pick fire any owned H
+H protect all
+H ability-add {sum} 8fd74eddd9b6c224693d9ab241f25e84
+C* ability-add {sum} 8fd74eddd9b6c224693d9ab241f25e84
+H ability-add {fire} 68a9e6d7256f1354289a39003a46d826
+C* ability-add {fire} 68a9e6d7256f1354289a39003a46d826
+H crowd-mark
+C* crowd-mark
+H unpause
+wait 2
+H crowd-spawn 6 cluster near {fire} dist 12 gap 1.5
+wait 3
+H unpause
+retry 30 C1 crowd-count at-least 6
+retry 10 H crowd-count at-least 6
+C1 ability-use {sum} 8fd74eddd9b6c224693d9ab241f25e84 at self
+wait 8
+retry 20 H summon-check {sum}
+retry 20 C1 summon-check {sum}
+H summon-lists {sum}
+C* summon-lists {sum}
+expect-same lists 1
+H ability-use {fire} 68a9e6d7256f1354289a39003a46d826 at enemy
+wait 8
+H crowd-count from 68a9e6d7256f1354289a39003a46d826
+C* crowd-count from 68a9e6d7256f1354289a39003a46d826
+expect-same with-buff 1
+expect-instep 45
+H pick slick any owned C2
+H ability-add {slick} 95851f6e85fe87d4190675db0419d112
+C* ability-add {slick} 95851f6e85fe87d4190675db0419d112
+C2 ability-use {slick} 95851f6e85fe87d4190675db0419d112 at enemy
+wait 8
+H crowd-count
+C* crowd-count
+expect-same living 1
+expect-instep 45
+always H ability-add {sum} 8fd74eddd9b6c224693d9ab241f25e84 off
+always C* ability-add {sum} 8fd74eddd9b6c224693d9ab241f25e84 off
+always H ability-add {fire} 68a9e6d7256f1354289a39003a46d826 off
+always C* ability-add {fire} 68a9e6d7256f1354289a39003a46d826 off
+always H ability-add {slick} 95851f6e85fe87d4190675db0419d112 off
+always C* ability-add {slick} 95851f6e85fe87d4190675db0419d112 off
+always H clear-enemies 60
+always wait 4
+always H protect all off
+always H cleanup

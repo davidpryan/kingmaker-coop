@@ -1,0 +1,31 @@
+# Scenario: soak-travel - a soak cycle (docs/soak.md, "Cycles"): the host takes the party to the bandit camp by the Thorn
+#   river and back; every copy of the table follows both ways, and the joined players' characters move there.
+# features: travelfollow, travelsave, enternow
+# Needs: a save outside combat (the soak's "Coop soak" save at Oleg's Trading Post). The enter point's name is the game's
+#   own (ThornRiverCamp_Enter, read from the game's data by bp-dump on 2026-12-07); the name parts after it are the ones
+#   field-camp-go found the area with in the game runs of 2026-11-30, as a fallback. "goto-area home force" goes back to
+#   where the trip started and "trip-spot" puts every member where it stood, so the soak's walks start from the same
+#   place again. The bandits there attack on sight: "protect all" keeps the party alive and "clear-enemies" ends it.
+# Passing: every step PASS; C1 is with the host after each load, and every joined copy is in step there and back.
+#   Never run in the game as a cycle (written 2026-12-08; the same goto-area and home lines ran in field-camp).
+H pick walker 0|any owned C1
+H protect all
+H goto-area ThornRiverCamp_Enter|ThornRiver|BanditCamp|Thorn first try
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H where
+H protect all
+C1 move {walker} 3 0
+wait 4
+expect-instep 45
+always H end-dialog
+always H clear-enemies 40
+always wait 6
+always H protect all off
+always H goto-area home force
+always wait 5
+always retry 120 C expect-with-host
+expect-instep 90
+always H trip-spot
+always wait 3

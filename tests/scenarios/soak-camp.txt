@@ -1,0 +1,39 @@
+# Scenario: soak-camp - a soak cycle (docs/soak.md, "Cycles"): the host takes the party out to the Thorn river camp, makes
+#   camp there for a night with every character's camp job, and comes back. The night moves the host's clock and rations
+#   and spends spells; every copy of the table must have the same afterwards.
+# features: campnote, travelfollow
+# Needs: a save outside combat (the soak's "Coop soak" save). The area is the one soak-travel uses (ThornRiverCamp_Enter,
+#   the game's own name); "camp-start" answers "skip: camping is not allowed in ..." when it is not, which skips the camp
+#   and still goes home. The camp lines are those of camp-jobs.
+# Passing: every step PASS; after the camp C1 has the host's camp note, and every joined copy is in step after the night,
+#   after the trip home and with the same jobs. Never run in the game (written 2026-12-08).
+H protect all
+H goto-area ThornRiverCamp_Enter|ThornRiver|BanditCamp|Thorn first try
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H end-dialog
+H clear-enemies 40
+wait 4
+H camp-start
+retry 60 H camp-go 8 spells
+wait 3
+H camp-jobs
+C* camp-jobs
+retry 30 C1 camp-note expect jobs 'Camp:
+retry 300 H camp-jobs over
+always H camp-end
+retry 120 C1 camp-note expect host camping no
+expect-instep 120
+H camp-jobs
+C* camp-jobs
+expect-same jobs
+always H clear-enemies 40
+always wait 4
+always H protect all off
+always H goto-area home force
+always wait 5
+always retry 120 C expect-with-host
+expect-instep 90
+always H trip-spot
+always wait 3

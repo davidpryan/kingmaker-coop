@@ -75,6 +75,13 @@ namespace KingmakerCoop
         /// (LagTransport.SteamPacketBytes) instead of whole messages. Off by default, so runs stay comparable with earlier ones.</summary>
         public bool Packets;
         public Dictionary<string, double> Weights = new Dictionary<string, double>(StringComparer.Ordinal);
+        /// <summary>"cycle a,b,c": scenario files run in turn between the random actions (fights, travel, conversations,
+        /// camp, saves and loads that the random menu never does), one every CycleEveryMinutes. Empty: none.</summary>
+        public List<string> Cycle = new List<string>();
+        public double CycleEveryMinutes = DefaultCycleEvery;
+        public const double DefaultCycleEvery = 8;
+        /// <summary>"check-every &lt;min&gt;": a state check across every copy at least this often, on top of every fifth action. 0 = off.</summary>
+        public double CheckEveryMinutes;
 
         public const double MaxMinutes = 24 * 60;
         public static readonly SoakProfile[] DefaultProfiles = { new SoakProfile(0, 0, 0), new SoakProfile(80, 20, 1), new SoakProfile(150, 50, 5), new SoakProfile(300, 100, 10) };
@@ -135,9 +142,16 @@ namespace KingmakerCoop
                     if (!SoakMenu.Kinds.Contains(kind)) { error = "no action kind '" + kind + "' (kinds: " + string.Join(", ", SoakMenu.Kinds.ToArray()) + ")"; return false; }
                     Weights[kind] = v; continue;
                 }
-                if (Array.IndexOf(ValueOptions, k) < 0) { error = "unknown soak option '" + w[i] + "' (seed, lag-every, profiles, disconnect-every, radius, parts, packets, <kind>=<weight>)"; return false; }
+                if (Array.IndexOf(ValueOptions, k) < 0) { error = "unknown soak option '" + w[i] + "' (" + OptionList + ")"; return false; }
                 if (i + 1 >= w.Length) { error = "'" + w[i] + "' needs a value after it"; return false; }
                 string val = w[++i];
+                if (k == "cycle")
+                {
+                    var names = val.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
+                    string bad = names.FirstOrDefault(n => !IsScenarioName(n));
+                    if (names.Count == 0 || bad != null) { error = "cycle takes scenario names, comma separated with no spaces (e.g. soak-fight,soak-talk), not '" + (bad ?? val) + "'"; return false; }
+                    Cycle = names; continue;
+                }
                 if (k == "profiles")
                 {
                     var list = new List<SoakProfile>();
@@ -159,13 +173,22 @@ namespace KingmakerCoop
                     case "lag-every": if (v < 1 && v != 0) { error = "lag-every is at least 1 minute (0 = off)"; return false; } LagEveryMinutes = v; break;
                     case "disconnect-every": if (v < 2 && v != 0) { error = "disconnect-every is at least 2 minutes (0 = off)"; return false; } DisconnectEveryMinutes = v; break;
                     case "radius": if (v < 1 || v > 30) { error = "radius is 1 to 30 metres"; return false; } Radius = v; break;
-                    default: error = "unknown soak option '" + w[i - 1] + "' (seed, lag-every, profiles, disconnect-every, radius, parts, packets, <kind>=<weight>)"; return false;
+                    case "cycle-every": if (v < 1) { error = "cycle-every is at least 1 minute"; return false; } CycleEveryMinutes = v; break;
+                    case "check-every": if (v < 1 && v != 0) { error = "check-every is at least 1 minute (0 = off)"; return false; } CheckEveryMinutes = v; break;
+                    default: error = "unknown soak option '" + w[i - 1] + "' (" + OptionList + ")"; return false;
                 }
             }
             return true;
         }
 
-        static readonly string[] ValueOptions = { "seed", "lag-every", "profiles", "disconnect-every", "radius" };
+        static readonly string[] ValueOptions = { "seed", "lag-every", "profiles", "disconnect-every", "radius", "cycle", "cycle-every", "check-every" };
+        const string OptionList = "seed, lag-every, profiles, disconnect-every, radius, cycle, cycle-every, check-every, parts, packets, <kind>=<weight>";
+
+        /// <summary>A scenario file's name as "include" takes it: letters, digits, '-' and '_'.</summary>
+        public static bool IsScenarioName(string n)
+        {
+            return !string.IsNullOrEmpty(n) && n.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_');
+        }
 
         static bool TryNum(string s, out double v)
         {
@@ -179,6 +202,8 @@ namespace KingmakerCoop
             if (DisconnectEveryMinutes > 0) parts.Add("disconnect-every=" + SoakProfile.Num(DisconnectEveryMinutes));
             if (Parts) parts.Add("parts");
             if (Packets) parts.Add("packets");
+            if (Cycle.Count > 0) parts.Add("cycle=" + string.Join(",", Cycle.ToArray()) + " cycle-every=" + SoakProfile.Num(CycleEveryMinutes));
+            if (CheckEveryMinutes > 0) parts.Add("check-every=" + SoakProfile.Num(CheckEveryMinutes));
             foreach (var kv in Weights.OrderBy(k => k.Key, StringComparer.Ordinal)) parts.Add(kv.Key + "=" + SoakProfile.Num(kv.Value));
             return string.Join(" ", parts.ToArray());
         }
@@ -248,17 +273,23 @@ namespace KingmakerCoop
 
     /// <summary>
     /// Makes the soak's script lines, a few at a time. Each action is followed by a short wait; every fifth action
-    /// (and every "check") by a state check. Chaos events come first when due. Party members are given by their
-    /// number in the party list, split by who owns them.
+    /// (and every "check") by a state check. Chaos events come first when due, then a timed state check
+    /// (check-every), then the next cycle scenario (cycle-every). Party members are given by their number in the party
+    /// list, split by who owns them: the host's, and per joined copy (C1, C2, C3 on a table of three or four; a table of
+    /// two has one joined copy, written "C" as before, so two-copy soaks pick exactly as they always did).
     /// </summary>
     public sealed class SoakGenerator
     {
         public readonly SoakPlan Plan;
         readonly SoakRandom _random;
         readonly SoakMenu _menu;
-        int _actions, _profile;
-        double _nextLagAt, _nextDropAt;
+        int _actions, _profile, _cycle;
+        double _nextLagAt, _nextDropAt, _nextCheckAt, _nextCycleAt;
+        bool _cycleOut;   // the last lines handed out were a cycle scenario; the next call is after it ended
         public SoakProfile? CurrentProfile { get; private set; }
+
+        /// <summary>The line that asks the bot to put a scenario's lines in (the bot expands it; kind "cycle.&lt;name&gt;").</summary>
+        public const string IncludeWord = "include";
 
         public SoakGenerator(SoakPlan plan)
         {
@@ -267,23 +298,47 @@ namespace KingmakerCoop
             _menu = SoakMenu.For(plan);
             _nextLagAt = plan.LagEveryMinutes > 0 ? 0 : double.MaxValue;   // the first profile at once
             _nextDropAt = plan.DisconnectEveryMinutes > 0 ? plan.DisconnectEveryMinutes : double.MaxValue;
+            _nextCheckAt = plan.CheckEveryMinutes > 0 ? plan.CheckEveryMinutes : double.MaxValue;
+            // the first cycle early (half the interval, at most 3 minutes in), so a broken scenario shows in the first minutes
+            _nextCycleAt = plan.Cycle.Count > 0 ? Math.Min(3, plan.CycleEveryMinutes / 2) : double.MaxValue;
         }
 
         /// <summary>Lines run once before the random actions (after any lines run.txt has after the soak line).</summary>
-        public static List<SoakLine> Preamble()
+        public static List<SoakLine> Preamble() { return Preamble(2); }
+
+        /// <summary>
+        /// The preamble for a table of <paramref name="tableSize"/> copies: every copy notes its start points, and the
+        /// joined copies get a character each (party member 0 to C1, 1 to C2, 2 to C3; the host keeps the rest).
+        /// </summary>
+        public static List<SoakLine> Preamble(int tableSize)
         {
-            return new List<SoakLine>
-            {
-                new SoakLine("H soak-begin", "setup"), new SoakLine("C soak-begin", "setup"),
-                new SoakLine("H assign 0 C", "setup"), new SoakLine("wait 3", "setup"), new SoakLine("expect-instep 30", "setup"),
-            };
+            if (tableSize <= 2)
+                return new List<SoakLine>
+                {
+                    new SoakLine("H soak-begin", "setup"), new SoakLine("C soak-begin", "setup"),
+                    new SoakLine("H assign 0 C", "setup"), new SoakLine("wait 3", "setup"), new SoakLine("expect-instep 30", "setup"),
+                };
+            var lines = new List<SoakLine> { new SoakLine("H soak-begin", "setup"), new SoakLine("C* soak-begin", "setup") };
+            for (int letter = 1; letter < Math.Min(tableSize, 4); letter++) lines.Add(new SoakLine("H assign " + (letter - 1) + " C" + letter, "setup"));
+            lines.Add(new SoakLine("wait 3", "setup"));
+            lines.Add(new SoakLine("expect-instep 30", "setup"));
+            return lines;
         }
 
-        /// <summary>The next lines at <paramref name="minute"/> of the soak.</summary>
+        /// <summary>The next lines at <paramref name="minute"/> of the soak (a table of two: one joined copy).</summary>
         public List<SoakLine> Next(double minute, IList<int> hostUnits, IList<int> clientUnits)
+        {
+            return Next(minute, hostUnits, new List<IList<int>> { clientUnits });
+        }
+
+        /// <summary>The next lines at <paramref name="minute"/>; <paramref name="byLetter"/>[0] is C1's party members, [1] C2's, ...</summary>
+        public List<SoakLine> Next(double minute, IList<int> hostUnits, IList<IList<int>> byLetter)
         {
             var lines = new List<SoakLine>();
             var inv = CultureInfo.InvariantCulture;
+            if (byLetter == null || byLetter.Count == 0) byLetter = new List<IList<int>> { new List<int>() };
+            bool table = byLetter.Count > 1;
+            if (_cycleOut) { _cycleOut = false; _nextCycleAt = minute + Plan.CycleEveryMinutes; }   // counted from the end of the last one
             if (minute >= _nextLagAt && Plan.Profiles.Count > 0)
             {
                 SoakProfile p = Plan.Profiles[_profile % Plan.Profiles.Count];
@@ -292,7 +347,7 @@ namespace KingmakerCoop
                 CurrentProfile = p;
                 string args = SoakProfile.Num(p.LatencyMs) + " " + SoakProfile.Num(p.JitterMs) + " " + SoakProfile.Num(p.LossPercent);
                 lines.Add(new SoakLine("H soak-lag " + args, "chaos.lag"));
-                lines.Add(new SoakLine("C soak-lag " + args, "chaos.lag"));
+                lines.Add(new SoakLine((table ? "C* " : "C ") + "soak-lag " + args, "chaos.lag"));
                 lines.Add(new SoakLine("wait 5", "chaos.lag"));
                 lines.Add(new SoakLine("expect-instep 60", "chaos.lag"));
                 return lines;
@@ -300,18 +355,45 @@ namespace KingmakerCoop
             if (minute >= _nextDropAt)
             {
                 _nextDropAt = minute + Plan.DisconnectEveryMinutes;
-                lines.Add(new SoakLine("C soak-drop", "chaos.drop"));
+                lines.Add(new SoakLine(Letter(table ? 1 + _random.Next(byLetter.Count) : 0) + " soak-drop", "chaos.drop"));
                 lines.Add(new SoakLine("wait 5", "chaos.drop"));
                 lines.Add(new SoakLine("expect-instep 90", "chaos.drop"));
                 return lines;
             }
+            if (minute >= _nextCheckAt)
+            {
+                _nextCheckAt = minute + Plan.CheckEveryMinutes;
+                lines.Add(new SoakLine("expect-instep 45", "check"));
+                return lines;
+            }
+            if (minute >= _nextCycleAt && Plan.Cycle.Count > 0)
+            {
+                string name = Plan.Cycle[_cycle % Plan.Cycle.Count];
+                _cycle++;
+                _cycleOut = true;
+                lines.Add(new SoakLine(IncludeWord + " " + name, "cycle." + name));
+                return lines;
+            }
 
             Func<string, bool> allowed = k =>
-                (!k.EndsWith(".host") || hostUnits.Count > 0) && (!k.EndsWith(".client") || clientUnits.Count > 0) || k.StartsWith("pause.");
+                (!k.EndsWith(".host") || hostUnits.Count > 0) && (!k.EndsWith(".client") || byLetter.Any(u => u.Count > 0)) || k.StartsWith("pause.");
             string kind = _menu.Pick(_random, allowed) ?? "check";
             bool host = kind.EndsWith(".host");
-            string side = host ? "H" : "C";
-            IList<int> units = host ? hostUnits : clientUnits;
+            string side = "H";
+            IList<int> units = hostUnits;
+            if (!host)
+            {
+                // a table: one joined copy at random among those that have a character (any copy for a pause or a rejoin)
+                int letter = 0;
+                if (table)
+                {
+                    bool needUnits = kind.EndsWith(".client") && !kind.StartsWith("pause.");
+                    var usable = Enumerable.Range(0, byLetter.Count).Where(i => !needUnits || byLetter[i].Count > 0).ToList();
+                    letter = 1 + usable[_random.Next(usable.Count)];
+                }
+                side = Letter(letter);
+                units = byLetter[Math.Max(0, letter - 1)];
+            }
             int unit = units.Count > 0 ? units[_random.Next(units.Count)] : 0;
             switch (kind)
             {
@@ -350,7 +432,7 @@ namespace KingmakerCoop
                     break;
                 case "rest": lines.Add(new SoakLine("H rest", kind)); break;
                 case "rejoin":
-                    lines.Add(new SoakLine("C rejoin " + (3 + _random.Next(8)), kind));
+                    lines.Add(new SoakLine(side + " rejoin " + (3 + _random.Next(8)), kind));
                     lines.Add(new SoakLine("expect-instep 60", kind));
                     break;
                 case "parts":
@@ -367,6 +449,9 @@ namespace KingmakerCoop
             if (_actions % 5 == 0 && !lines.Any(l => l.Line.StartsWith("expect-instep", StringComparison.Ordinal))) lines.Add(new SoakLine("expect-instep 30", "check"));
             return lines;
         }
+
+        /// <summary>"C" on a table of two (letter 0), "C1".."C3" on a bigger one.</summary>
+        static string Letter(int letter) { return letter <= 0 ? "C" : "C" + letter; }
     }
 
     /// <summary>Results of the soak's steps per kind: ok, skipped (nothing to do there now) or failed.</summary>
@@ -393,12 +478,15 @@ namespace KingmakerCoop
         }
 
         /// <summary>Notes one step. Returns "ok", "skipped" or "failed".</summary>
-        public string Note(string kind, bool ok, string text, bool isCheck)
+        public string Note(string kind, bool ok, string text, bool isCheck) { return Note(kind, ok, text, isCheck, false); }
+
+        /// <summary>As above; <paramref name="skipped"/>: the bot already counted it as skipped (a step a skip left out).</summary>
+        public string Note(string kind, bool ok, string text, bool isCheck, bool skipped)
         {
             Count c;
             if (!Kinds.TryGetValue(kind ?? "?", out c)) Kinds[kind ?? "?"] = c = new Count();
             Steps++;
-            string verdict = ok ? "ok" : IsBenign(text) ? "skipped" : "failed";
+            string verdict = ok ? "ok" : skipped || IsBenign(text) ? "skipped" : "failed";
             if (verdict == "ok") { c.Ok++; Ok++; } else if (verdict == "skipped") { c.Skipped++; Skipped++; } else { c.Failed++; Failed++; }
             if (isCheck) { CheckSteps++; if (!ok) CheckFailed++; }
             return verdict;
@@ -967,7 +1055,10 @@ namespace KingmakerCoop
         readonly SoakFrames _soakFrames = new SoakFrames();
         string _soakFile, _soakStop;
         float _soakStartedAt = -1, _soakNextSample, _soakNextCheck, _soakDialogSince = -1, _soakCombatSince = -1, _soakLoadAt;
-        int _soakMinute, _soakTripsAt, _soakSampleNo;
+        int _soakMinute, _soakTripsAt, _soakSampleNo, _soakCycleNo;
+        float _soakStopSentAt = -1000, _soakCycleEndedAt = -1000;
+        /// <summary>Prefix of the scenario label of a cycle scenario's lines ("soak:cycle.&lt;name&gt;#&lt;n&gt;").</summary>
+        public const string CycleLabel = "soak:cycle.";
         bool _soakReady, _soakLoadAsked, _soakStaying, _soakStopSent, _soakRecoverDone, _soakWrapped, _soakBegun;
         Func<Net.ITransport, Net.ITransport> _soakPrevWrap;
         SoakProfile? _soakProfile;
@@ -1085,7 +1176,7 @@ namespace KingmakerCoop
         {
             if (_soakWrapped) { _session.WrapTransport = _soakPrevWrap; _soakWrapped = false; }
             _soakPlan = null; _soakGen = null; _soakStats = null; _soakFile = null; _soakStop = null; _soakPrevWrap = null; _soakProfile = null;
-            _soakStartedAt = -1; _soakLoadAt = 0; _soakDialogSince = -1; _soakCombatSince = -1; _soakMinute = 0; _soakSampleNo = 0;
+            _soakStartedAt = -1; _soakLoadAt = 0; _soakDialogSince = -1; _soakCombatSince = -1; _soakMinute = 0; _soakSampleNo = 0; _soakCycleNo = 0; _soakStopSentAt = -1000; _soakCycleEndedAt = -1000;
             _soakReady = false; _soakLoadAsked = false; _soakStaying = false; _soakStopSent = false; _soakBegun = false;
         }
 
@@ -1252,13 +1343,13 @@ namespace KingmakerCoop
             Dictionary<string, double> m = null;
             try { m = _game.Metrics(); } catch (Exception) { }
             double v;
-            if (m != null && m.TryGetValue("soak.dialog", out v) && v > 0)
+            if (m != null && m.TryGetValue("soak.dialog", out v) && v > 0 && !SoakCycleRecent())
             {
                 if (_soakDialogSince < 0) _soakDialogSince = _clock;
                 else if (_clock - _soakDialogSince >= 4) return "a conversation is open (the soak does not choose answers)";
             }
             else _soakDialogSince = -1;
-            if (m != null && m.TryGetValue("soak.combat", out v) && v > 0)
+            if (m != null && m.TryGetValue("soak.combat", out v) && v > 0 && !SoakInCycle())
             {
                 if (_soakCombatSince < 0) _soakCombatSince = _clock;
                 else if (_clock - _soakCombatSince >= 300) return "in combat for five minutes (the soak does not fight)";
@@ -1278,25 +1369,37 @@ namespace KingmakerCoop
             if (_soakPlan == null || _role != Role.Host || _soakStop != null) return false;
             double minute = (_clock - _soakStartedAt) / 60.0;
             if (minute >= _soakPlan.Minutes) { _soakStop = null; Say("soak: time is up (" + _soakPlan.Minutes.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " minutes)"); return false; }
-            var hostUnits = new List<int>(); var clientUnits = new List<int>();
+            var hostUnits = new List<int>();
+            int joined = Math.Max(1, Math.Min(_tableSize, MaxTable) - 1);
+            var byLetter = new List<IList<int>>();
+            for (int l = 0; l < joined; l++) byLetter.Add(new List<int>());
+            var letterOfPlayer = new Dictionary<int, int>();
+            if (joined > 1) for (int l = 1; l <= joined; l++) { int id = PlayerOfLetter(l); if (id != Session.HostId && !letterOfPlayer.ContainsKey(id)) letterOfPlayer[id] = l; }
             for (int i = 0; i < _session.Party.Count; i++)
             {
-                if (_session.OwnerOf(_session.Party[i].UnitId) == Session.HostId) hostUnits.Add(i); else clientUnits.Add(i);
+                int owner = _session.OwnerOf(_session.Party[i].UnitId), letter;
+                if (owner == Session.HostId) hostUnits.Add(i);
+                else if (joined == 1) byLetter[0].Add(i);   // a table of two: every member not the host's, as before
+                else if (letterOfPlayer.TryGetValue(owner, out letter)) byLetter[letter - 1].Add(i);
             }
-            List<SoakLine> next = _soakGen.Next(minute, hostUnits, clientUnits);
-            foreach (SoakLine l in next.Where(l => l.Kind.StartsWith("chaos.", StringComparison.Ordinal) && (l.Line.StartsWith("H ") || l.Line.StartsWith("C soak-drop"))))
-                SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " " + l.Kind + " " + l.Line.Substring(2));
-            SoakAppend(next);
+            List<SoakLine> next = _soakGen.Next(minute, hostUnits, byLetter);
+            foreach (SoakLine l in next.Where(l => l.Kind.StartsWith("chaos.", StringComparison.Ordinal) && (l.Line.StartsWith("H ") || l.Line.Contains(" soak-drop"))))
+                SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " " + l.Kind + " " + l.Line.Substring(l.Line.IndexOf(' ') + 1) + (l.Line.StartsWith("H ") ? "" : " (" + l.Line.Substring(0, l.Line.IndexOf(' ')) + ")"));
+            foreach (SoakLine l in next)
+            {
+                if (l.Line.StartsWith(SoakGenerator.IncludeWord + " ", StringComparison.Ordinal)) SoakInclude(l.Line.Substring(SoakGenerator.IncludeWord.Length + 1).Trim());
+                else SoakAppend(new[] { l });
+            }
             return true;
         }
 
         /// <summary>Host: one step's result. Counted per kind; a real failure (not "nothing to do here") also goes to the progress file.</summary>
-        void SoakRecord(bool ok, string scenario, string text, string line)
+        void SoakRecord(bool ok, string scenario, string text, string line, bool skipped = false)
         {
             if (_soakStats == null) return;
-            string kind = scenario.StartsWith("soak:", StringComparison.Ordinal) ? scenario.Substring(5) : scenario;
+            string kind = SoakKindOf(scenario);
             bool check = _step < _script.Count && _script[_step].StartsWith("expect-instep", StringComparison.Ordinal);
-            string verdict = _soakStats.Note(kind, ok, text, check);
+            string verdict = _soakStats.Note(kind, ok, text, check, skipped);
             if (verdict == "failed" && _soakFile != null) SoakFiles.Append(_soakFile, "SOAK-FAIL m=" + _soakMinute + " kind=" + kind + " " + (text.Length > 400 ? text.Substring(0, 400) : text));
         }
 
@@ -1321,15 +1424,76 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: a soak message from the client (sample, problem line, stop). True when it was one.</summary>
-        bool SoakInbox(string text)
+        bool SoakInbox(int from, string text)
         {
             if (text == null || !text.StartsWith("soak", StringComparison.Ordinal) || !SoakHost) return false;
             string[] p = text.Split(new[] { '|' }, 3);
             if (p.Length < 3) return false;
-            if (p[0] == "soakm") { if (_soakFile != null) SoakFiles.Append(_soakFile, "SOAK-MIN side=client m=" + p[1] + " " + p[2]); return true; }
-            if (p[0] == "soakx") { if (_soakFile != null) SoakFiles.Append(_soakFile, "SOAK-EXC side=client " + p[2]); return true; }
-            if (p[0] == "soakstop") { if (_soakStop == null && _soakStartedAt >= 0) _soakStop = "client: " + p[2]; return true; }
+            string side = SoakSideOf(from);
+            if (p[0] == "soakm") { if (_soakFile != null) SoakFiles.Append(_soakFile, "SOAK-MIN side=" + side + " m=" + p[1] + " " + p[2]); return true; }
+            if (p[0] == "soakx") { if (_soakFile != null) SoakFiles.Append(_soakFile, "SOAK-EXC side=" + side + " " + p[2]); return true; }
+            if (p[0] == "soakstop")
+            {
+                // a conversation or a fight on a joined copy while a cycle scenario runs (or just after) is that scenario's own
+                bool cycleOwn = (SoakInCycle() || SoakCycleRecent()) && (p[2].Contains("conversation") || p[2].Contains("in combat"));
+                if (cycleOwn) Say("soak: " + side + " would stop (" + p[2] + "); not now: a cycle scenario is running or just ended");
+                else if (_soakStop == null && _soakStartedAt >= 0) _soakStop = side + ": " + p[2];
+                return true;
+            }
             return false;
+        }
+
+        /// <summary>Host: "client" for the only joined copy of a table of two (and for C1), "C2"/"C3" for the others.</summary>
+        string SoakSideOf(int from)
+        {
+            if (_tableSize <= 2) return "client";
+            for (int l = 2; l < Math.Min(_tableSize, MaxTable); l++) if (PlayerOfLetter(l) == from) return "C" + l;
+            return "client";
+        }
+
+        /// <summary>The kind a step of this scenario label counts under: "walk.host" for "soak:walk.host", "cycle.soak-fight"
+        /// for every line of a cycle scenario (also the files it includes), the label itself otherwise.</summary>
+        public static string SoakKindOf(string scenario)
+        {
+            if (scenario == null) return "?";
+            if (scenario.StartsWith(CycleLabel, StringComparison.Ordinal))
+            {
+                string rest = scenario.Substring(CycleLabel.Length);
+                int hash = rest.IndexOf('#');
+                return "cycle." + (hash >= 0 ? rest.Substring(0, hash) : rest);
+            }
+            return scenario.StartsWith("soak:", StringComparison.Ordinal) ? scenario.Substring(5) : scenario;
+        }
+
+        /// <summary>Host: the step now running belongs to a cycle scenario.</summary>
+        bool SoakInCycle()
+        {
+            return _soakPlan != null && _step < _script.Count && ScenarioOf(_step).StartsWith(CycleLabel, StringComparison.Ordinal);
+        }
+
+        /// <summary>A cycle scenario ended less than 20 s ago (its "always" lines may still be closing a conversation).</summary>
+        bool SoakCycleRecent() { return SoakInCycle() || _clock - _soakCycleEndedAt < 20; }
+
+        /// <summary>
+        /// Host: puts a cycle scenario's lines at the end of the script, under its own label ("soak:cycle.&lt;name&gt;#&lt;n&gt;",
+        /// the files it includes too), so a "skip:" answer skips the rest of this run of it only, and a {name} it picks
+        /// holds only there. A mode check first (both copies out of windows and conversations), a state check after.
+        /// </summary>
+        void SoakInclude(string name)
+        {
+            int n = ++_soakCycleNo;
+            string label = CycleLabel + name + "#" + n;
+            SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " cycle " + name + " (" + n + ")");
+            int from = _script.Count;
+            string[] text = SoakPlan.IsScenarioName(name) ? ScenarioText(name) : null;
+            Add("soak-cycle-start " + name, label, -1);
+            if (text == null) { Add("missing-scenario " + name, label, 0); return; }
+            Add("mode-check " + name + " " + StartModesOf(text), label, -1);
+            Expand(text, label, 1);
+            for (int i = from; i < _lineScenario.Count; i++)
+                if (!_lineScenario[i].StartsWith(CycleLabel, StringComparison.Ordinal)) _lineScenario[i] = CycleLabel + _lineScenario[i] + "#" + n;
+            Add("soak-cycle-end " + name, label, -1);
+            Add("expect-instep 60", "soak:check", -1);
         }
 
         /// <summary>Client: samples for the host every minute, problem lines, and its own stop checks.</summary>
@@ -1342,7 +1506,8 @@ namespace KingmakerCoop
             {
                 _soakNextCheck = _clock + 2f;
                 string stop = SoakStopCheck();
-                if (stop != null && !_soakStopSent && joined) { _soakStopSent = true; Say("soak: asking the host to stop: " + stop); _session.SendBot("soakstop|0|" + stop); }
+                // asked again after a minute: the host lets a conversation or a fight pass while a cycle scenario runs
+                if (stop != null && (!_soakStopSent || _clock - _soakStopSentAt > 60) && joined) { _soakStopSent = true; _soakStopSentAt = _clock; Say("soak: asking the host to stop: " + stop); _session.SendBot("soakstop|0|" + stop); }
             }
             if (_clock >= _soakNextSample && joined)
             {
