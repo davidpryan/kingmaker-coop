@@ -42,11 +42,12 @@ namespace KingmakerCoop
         public static bool RoundsaveLeftToHost(Roundsave.Kind kind, bool saveEachRound, string localUnitId)
         {
             bool on = FeatureSwitches.On(FeatureSwitches.RoundsaveHost);
-            if (!on) return false;
+            RoundsaveRule.Asked++;
             double now = Time.realtimeSinceStartup;
-            bool skip = Roundsave.LeaveToHost(RoundsaveClient(), Main.HostDecidesOutcomes, on, kind, saveEachRound,
-                RoundsaveRule.BuffsCovered(localUnitId, now), RoundsaveRule.Seen(localUnitId, now));
-            if (!skip) return false;
+            bool cov = RoundsaveRule.BuffsCovered(localUnitId, now), seen = RoundsaveRule.Seen(localUnitId, now);
+            string why = Roundsave.WhyKept(RoundsaveClient(), Main.HostDecidesOutcomes, on, kind, saveEachRound, cov, seen);
+            if (why != "") { RoundsaveRule.KeptHere++; RoundsaveRule.LastKept = kind + ": " + why; return false; }
+            bool skip = true;
             if (kind == Roundsave.Kind.StatusCondition) RoundsaveRule.SkippedStatus++; else if (kind == Roundsave.Kind.PoisonStat) RoundsaveRule.SkippedPoison++; else RoundsaveRule.SkippedDie++;
             if (Main.Bridge != null) Main.Bridge.Once("roundsave-" + kind, "Co-op: a per-round saving throw (" + (kind == Roundsave.Kind.StatusCondition ? "condition that ends on a save" : kind == Roundsave.Kind.PoisonStat ? "poison or disease" : "save or die") + ") is left to the host here; its result comes with the host's corrections (said once)");
             return true;
@@ -56,7 +57,8 @@ namespace KingmakerCoop
         {
             if (w.Length == 0 || w[0] != "roundsave-state") return null;
             return "ok: round saves left to the host: " + RoundsaveRule.SkippedStatus + " condition(s), " + RoundsaveRule.SkippedPoison + " poison(s), " + RoundsaveRule.SkippedDie + " save-or-die; units covered " + RoundsaveRule.Count
-                + "; switch " + (FeatureSwitches.On(FeatureSwitches.RoundsaveHost) ? "on" : "off");
+                + "; switch " + (FeatureSwitches.On(FeatureSwitches.RoundsaveHost) ? "on" : "off")
+                + "; asked " + RoundsaveRule.Asked + " time(s), kept here " + RoundsaveRule.KeptHere + (RoundsaveRule.LastKept != "" ? " (latest: " + RoundsaveRule.LastKept + ")" : "");
         }
     }
 }

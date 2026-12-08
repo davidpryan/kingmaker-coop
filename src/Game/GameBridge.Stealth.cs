@@ -64,7 +64,7 @@ namespace KingmakerCoop
             {
                 if (session.PlayerCount < 2) return;
                 List<string> hidden = Game.Instance.State.AwakeUnits.Where(u => u != null && u.Descriptor.State.IsInStealth).Select(u => HostId(u)).ToList();
-                Dictionary<string, string> msg = _stealth.HostTick(now, hidden, AreaId, session.PlayerCount);
+                Dictionary<string, string> msg = _stealth.HostTick(now, hidden, AreaId, session.PlayerCount, session.Arrivals);
                 if (msg != null) session.SendGame(StealthTopic, msg);
                 return;
             }
