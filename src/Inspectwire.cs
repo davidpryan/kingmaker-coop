@@ -29,7 +29,7 @@ namespace KingmakerCoop
 
         // ---- host
         readonly Dictionary<string, int> _sent = new Dictionary<string, int>(StringComparer.Ordinal);
-        int _sentPlayers;
+        int _sentPlayers, _sentArrivals;
         double _sentAt = double.NegativeInfinity;
         /// <summary>Host: messages and entries sent so far.</summary>
         public int Sent { get; private set; }
@@ -40,11 +40,11 @@ namespace KingmakerCoop
         /// less are not sent). Sends what rose since it was last sent; all of it again when the number of players rose; an
         /// empty message every <see cref="ResendSeconds"/>. Nothing while alone.
         /// </summary>
-        public Dictionary<string, string> HostTick(double now, IDictionary<string, int> table, int players)
+        public Dictionary<string, string> HostTick(double now, IDictionary<string, int> table, int players, int arrivals = 0)
         {
-            if (players < 2) { _sentPlayers = players; _sent.Clear(); return null; }
-            if (players > _sentPlayers) _sent.Clear();   // a new player: everything again
-            _sentPlayers = players;
+            if (players < 2) { _sentPlayers = players; _sentArrivals = arrivals; _sent.Clear(); return null; }
+            if (players > _sentPlayers || arrivals != _sentArrivals) _sent.Clear();   // a new player: everything again
+            _sentPlayers = players; _sentArrivals = arrivals;
             var keys = new List<string>();
             if (table != null)
                 foreach (var kv in table)
@@ -118,7 +118,7 @@ namespace KingmakerCoop
 
         public void Reset()
         {
-            _sent.Clear(); _sentPlayers = 0; _sentAt = double.NegativeInfinity; Sent = EntriesSent = 0;
+            _sent.Clear(); _sentPlayers = 0; _sentArrivals = 0; _sentAt = double.NegativeInfinity; Sent = EntriesSent = 0;
             HostSends = false; Received = 0; Pending.Clear(); Applied = Skipped = 0;
         }
     }

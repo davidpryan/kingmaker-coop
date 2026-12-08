@@ -1,0 +1,33 @@
+# Scenario: zone-onoff - blueprint scan S4 (docs/risks/blueprint-scan-state.md): a script zone switched off on one copy
+#   only (a ScriptZoneDeactivate or a night trigger that ran there alone, a once-only zone that fired there alone) is
+#   seen by the state check. "zonecheck" puts the area's zones that are off or out of the game in the report-only key
+#   info.zones.off; nothing corrects it, so the scenario switches the zone back itself.
+# features: zonecheck
+# Needs: any save where the party stands in an area with at least one active script zone (Oleg's Trading Post has
+#   several), in the normal mode, outside combat. "zone-active first off" switches off the active zone with the lowest
+#   id on the host only; "skip:" when the area has none. Backed up first (a zone's state is saved with the area).
+#   New bot words (src/Game/GameBridge.Zonecheck.cs, built against the game's dlls in the cloud, never run in the game):
+#   zones-print, zones-noted yes|no, zone-active first|last|<id prefix> on|off.
+# Not run in the game (written 2026-12-08 against the fake game).
+# Passing: every step PASS. The first and last "expect-same offsum" agree (both copies list the same zones off); after
+#   the host-only switch "C zones-noted yes" finds info.zones.off in the joined copy's state check notes, and after the
+#   switch back "C zones-noted no" no longer does. A difference at the first compare is a finding: a zone was already
+#   off on one copy only in this save (file an issue with both zones-print lines).
+H backup-save zoneonoff
+wait 15
+H zones-print
+C zones-print
+expect-same offsum
+H zone-active first off
+wait 12
+H zones-print
+C zones-print
+retry 20 C zones-noted yes
+H zone-active last on
+wait 12
+H zones-print
+C zones-print
+expect-same offsum
+retry 20 C zones-noted no
+always H zone-active last on
+always H backup-load zoneonoff

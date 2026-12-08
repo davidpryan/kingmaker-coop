@@ -491,6 +491,8 @@ namespace KingmakerCoop
             CastcheckDigestKeys(d);   // info.party.<who>.res/slots/known: report only (thread "castcheck", #89)
             CombatcheckDigestKeys(d);   // info.areas, info.party.<who>.bufft/buffc/stealth: report only (thread "combatcheck", #368, #324, #216)
             NpccheckDigestKeys(d);   // info.npcs.out/side: other units hidden or switched sides, report only (game data scan row 5)
+            ZonecheckDigestKeys(d);   // info.zones.off: script zones switched off, report only (blueprint scan S4)
+            DialoghistDigestKeys(d);   // info.dialog.*: cues seen, answers chosen, report only (blueprint scan S5)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -1803,6 +1805,7 @@ namespace KingmakerCoop
             }
             MercNoteAnswer();   // #312: who chose this answer (a joined player through dialog.ask, else the host)
             v["answered"] = "1";   // a "dialog.answered" follows once the game has run it (see AfterDialogAnswer)
+            DlgactorAnswerBegins();   // switch "dlgactor": a Random speaker drawn in this answer goes with its marker
             Session.SendGame("dialog.answer", v);
             return true;
         }
@@ -2056,9 +2059,10 @@ namespace KingmakerCoop
                 TakeHostChecks();   // checks this answer leads to
                 _dialogAnswerPlayedAt = _dialogClock;   // #235: an end that follows waits for this answer to close the conversation itself
                 ApplyingRemote = true;
+                DlgactorPlayBegins(DlgactorFromMarkers(_dialogSteps.Where(x => x.Kind == "dialog.answered").Select(x => x.Values), Value(step.Values, "answer")));   // switch "dlgactor"
                 try { dialogs.SelectAnswer(answer, step.Values.ContainsKey("unit") ? FindUnit(step.Values["unit"]) : null); }
                 catch (Exception ex) { Log("Could not choose '" + answer.name + "' here: " + ex.Message); }
-                finally { ApplyingRemote = false; }
+                finally { ApplyingRemote = false; DlgactorPlayEnds(); }
                 return;
             }
 
@@ -2540,7 +2544,7 @@ namespace KingmakerCoop
             // lying in the area). That choice is the host's; tell the others why nothing happens yet.
             bool lootLeft = false;
             try { lootLeft = !best.SuppressLoot && Kingmaker.Utility.MassLootHelper.CanLootZone(); } catch (Exception) { }
-            Session.SendGame("exit.answer", new Dictionary<string, string> { { "result", result }, { "loot", lootLeft ? "1" : "0" } });
+            Session.SendGameTo(fromPlayer, "exit.answer", new Dictionary<string, string> { { "result", result }, { "loot", lootLeft ? "1" : "0" } });
         }
 #endif
 
@@ -2897,10 +2901,14 @@ namespace KingmakerCoop
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
             { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
+            { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
+            { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
+            { string bottiming = BotTimingAction(w, session); if (bottiming != null) return bottiming; }   // risk rows "timing": kill-pool
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
+            { string botchecks = BotChecksAction(w, session); if (botchecks != null) return botchecks; }   // autocheck-kill, spot-hidden, spot-count, sees (src/Game/GameBridge.BotChecks.cs)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
             { string origins = OrderoriginBotAction(w); if (origins != null) return origins; }   // design #436 "orderorigin"
@@ -2947,7 +2955,8 @@ namespace KingmakerCoop
             { string botdice = BotdiceAction(w, session); if (botdice != null) return botdice; }   // part "botdice": poison and disease risks (wiki-systems M)
             { string botsaves = BotsavesAction(w, session); if (botsaves != null) return botsaves; }   // #354 F: the game's own saves, the rescue save (#331)
             { string botsummon = BotsummonAction(w, session); if (botsummon != null) return botsummon; }   // part "botsummon" (#445): a real summon, ordered by its summoner's player
-            { string botchange = BotchangeAction(w, session); if (botchange != null) return botchange; }   // part "botchange": faction, control hold, negative levels, pets, polymorph prints
+            { string botchange = BotchangeAction(w, session); if (botchange != null) return botchange; }
+            { string botpet = BotpetAction(w, session); if (botpet != null) return botpet; }   // part "botpet": pet-stats, pet-buff (scenario pet-growth)   // part "botchange": faction, control hold, negative levels, pets, polymorph prints
             { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
 #if !COOP_STUBS
             { string bpdump = BpdumpAction(w); if (bpdump != null) return bpdump; }   // part "bpdump": blueprint contents to text (docs/bpdump.md)
@@ -3102,10 +3111,16 @@ namespace KingmakerCoop
             { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
             { string autobackup = BotAutobackupAction(w, session); if (autobackup != null) return autobackup; }   // switch "autobackup": backup-now, backup-restore, backup-list
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
+            { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
+            { string botcamo = BotcamoAction(w, session); if (botcamo != null) return botcamo; }   // camp-camo (read-only)
+            { string botartisan = BotartisanAction(w, session); if (botartisan != null) return botartisan; }   // artisan-tier (read-only)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
             { string botcurse = BotcurseAction(w, session); if (botcurse != null) return botcurse; }   // botcurse: buff-apply, buff-drop, buff-list
             { string botrisk = BotriskAction(w, session); if (botrisk != null) return botrisk; }   // botrisk: kingdom-finish, resources, pet-state, achievements-state
+            { string botthrone = BotThroneAction(w); if (botthrone != null) return botthrone; }   // botthrone: throne-state
+            { string botambush = BotAmbushAction(w); if (botambush != null) return botambush; }   // botambush: ambush-state
+            { string botsiding = BotSidingAction(w); if (botsiding != null) return botsiding; }   // botsiding: siding-state
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
             { string botmerc = BotMercAction(w, session); if (botmerc != null) return botmerc; }   // #312: merc-turn, merc-fill, merc-state   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
@@ -3115,10 +3130,12 @@ namespace KingmakerCoop
             { string entities = BotEntities(w, session); if (entities != null) return entities; }   // entity table, step S1
             { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
             { string romance = BotRomance(w); if (romance != null) return romance; }   // risk #26
+            { string alignshift = BotAlignShift(w, session); if (alignshift != null) return alignshift; }   // part "alignshift": align-shift
             { string botstory = BotStory(w); if (botstory != null) return botstory; }   // part "botstory": align-print, flags-print
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
             { string botscene = BotsceneAction(w, session); if (botscene != null) return botscene; }   // thread "botscene" (#307, #314)
+            { string botmemory = BotMemory(w); if (botmemory != null) return botmemory; }   // part "botmemory": check-memory, project-list, soul-jar
             { string botchoice = BotChoice(w); if (botchoice != null) return botchoice; }   // part "botchoice": choice-print
             if (w[0] == "units")
             {

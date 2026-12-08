@@ -1,0 +1,83 @@
+# Scenario: pet-growth (wiki 9/F addendum: animal companions grow with their owner, upgrades at owner levels 4 and 7 change
+#   size and stats, carry weight; walkthrough-early item 5 addendum: "animal companions stayed petrified after rest") - the
+#   owner of an animal companion (Ekundayo and his wolf) levels up on the host twice: once sent as usual, once missed by the
+#   joined copy ("story-break levels"), which then replays it in place (switch "repairlevels"). The pet is in
+#   ControllableCharacters, so story.levels counts its level too, and the host keeps no level-up choices for a pet: before
+#   this scenario's fix (src/Storyfix.cs PlanLevels, isPet) that refused the whole in-place repair and the joined copy asked
+#   for the host's save. The game grows the pet when its owner's facts are turned on again (2.1.7b IL: AddPet.OnFactActivate
+#   -> TryUpdatePet -> TryLevelUpPet, by the difference to the rank table, so never twice), which the replay does as the
+#   window's Commit does. Then the pet is petrified on the host and the party rests.
+# shortcuts: recruit, pick, assign, level-up <member> xp|window, handoff, level-ready, story-break levels, storyfix-done,
+#   pet-stats and pet-buff (src/Game/GameBridge.Botpet.cs), pet-print (Botchange), rest (immediate scripted rest).
+# features: repairlevels, summonowner
+# Changes levels and the party for good: `H backup-load petgrowth` goes back; recruit-undo at the end.
+# Needs: a save out of combat where Ekundayo can join (as pet-owner); otherwise "pets 0": the pet lines compare "none" and prove
+#   nothing (look for "pets 0" in the result lines). Owner levels 4 and 7 are where the size and stat upgrade shows; other
+#   levels still compare level, stats and carrying capacity.
+# Passing: every step PASS. petsig (pet level, size, Str/Dex/Con, carrying capacity, encumbrance), petcond (conditions) and
+#   partycarry (the party's capacity, which adds each pet's) agree on both copies after each level-up and after the rest.
+#   The joined copy's log has "levelled in place to the host's level" and neither copy logs a save ask after the handoff.
+#   After the rest the petrified pet's conditions are whatever the game decides, the same on both copies (the 1.1.1c fix
+#   says rest ends it; unverified).
+# Never run in the game (written 2026-12-08).
+H backup-save petgrowth
+C feature repairlevels on
+H recruit Ekundayo any
+retry 120 C party-has Ekundayo
+H pick owner Ekundayo owned H
+wait 3
+H protect all
+H pet-stats {owner}
+C pet-stats {owner}
+expect-same petsig
+expect-same partycarry
+H level-up {owner} xp
+H handoff
+retry 120 C level-ready {owner}
+H level-up {owner} window
+wait 8
+H level-print {owner}
+C level-print {owner}
+expect-same level 3
+H pet-stats {owner}
+C pet-stats {owner}
+expect-same petsig
+expect-same petcond
+expect-same partycarry
+H level-up {owner} xp
+H handoff
+retry 120 C level-ready {owner}
+wait 5
+H story-break levels
+H level-up {owner} window
+retry 60 C storyfix-done levels
+C storyfix-print
+H level-print {owner}
+C level-print {owner}
+expect-same level 3
+H pet-stats {owner}
+C pet-stats {owner}
+expect-same petsig
+expect-same partycarry
+H pet-print {owner}
+C pet-print {owner}
+expect-same pet
+H log-unseen asked for a fresh save
+C log-unseen Co-op: save ask
+expect-instep 30
+H pet-buff {owner} PetrifiedBuff
+wait 3
+H pet-stats {owner}
+C pet-stats {owner}
+expect-same petcond
+H rest
+wait 5
+H pet-stats {owner}
+C pet-stats {owner}
+expect-same petcond
+expect-same petsig
+expect-instep 60
+always H pet-buff {owner} PetrifiedBuff off
+always C feature repairlevels off
+always H recruit-undo
+always H cleanup

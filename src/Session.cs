@@ -2172,6 +2172,7 @@ namespace KingmakerCoop
                 for (int n = 2; Players.Any(p => p.Name == player.Name); n++) player.Name = Clean(m.Text) + " " + n;
                 _connToPlayer[conn] = player;
                 Players.Add(player);
+                Arrivals++;
                 _playerKeys[player.Id] = identity;
                 NoteSharedIdentity(player, identity);   // #390
                 _letInIdentities.Add(identity);   // #49: comes back without asking again this session
@@ -3862,6 +3863,9 @@ namespace KingmakerCoop
 
         public bool Welcomed { get { return _welcomed; } }
         public int PlayerCount { get { return Players.Count; } }
+        /// <summary>Host: players let in this session, counted up and never down. Senders that send everything again to
+        /// a newcomer compare it, not PlayerCount: with 3+ players one can leave and another join between two ticks.</summary>
+        public int Arrivals { get; private set; }
         /// <summary>#156: entries in all of this session's own tables (the soak's mod.table_entries).</summary>
         public int TableEntries() { return ModTables.Entries(this); }
 
@@ -3996,15 +4000,16 @@ namespace KingmakerCoop
         /// <param name="byHand">The player pressed the button (#112). Only then is a request sent after the last save could
         /// not be stored or loaded here; the game layer's own requests (game over, level-up, cutscene) are not.</param>
         /// <param name="cause">#430 step 0: why, for the save-ask count ("levelup-refused", "load-blocked", ...); null: from stuck/byHand.</param>
-        public void RequestResync(bool stuck = false, bool byHand = false, string cause = null)
+        /// <summary>True when a catch-up or a save ask went out (review 2026-12-08: the Sync to Host button waits only then).</summary>
+        public bool RequestResync(bool stuck = false, bool byHand = false, string cause = null)
         {
             cause = cause ?? (stuck ? "stuck" : byHand ? "button" : "other");
-            if (Mode != SessionMode.Client || !_welcomed) return;
-            if (SaveAskStopped(byHand)) return;
+            if (Mode != SessionMode.Client || !_welcomed) return false;
+            if (SaveAskStopped(byHand)) return false;
             RecoverReport(stuck ? "a save was asked for: this copy cannot play on" : "the player asked to resync", null, null);
             // Catch up from the host's live state first; the save only if that does not put this copy in step.
-            if (!stuck && _catchUp == CatchUpPhase.Idle && StartCatchUp("asked by the player", true)) { _catchUpCause = cause; return; }
-            SendResync(stuck, byHand, false, cause);
+            if (!stuck && _catchUp == CatchUpPhase.Idle && StartCatchUp("asked by the player", true)) { _catchUpCause = cause; return true; }
+            return SendResync(stuck, byHand, false, cause);
         }
 
         /// <summary>Client: ask the host for its save now, without trying a catch-up first.</summary>
@@ -7439,7 +7444,14 @@ namespace KingmakerCoop
             if (r == Syncbutton.Result.Started)
             {
                 _game.Log("Co-op: Sync to Host pressed by the player (" + CatchUpState + ")");
-                RequestResync(false, true);
+                if (!RequestResync(false, true))
+                {
+                    // Nothing went out (the save ask's guard, for one): no wait for a sync that did not start.
+                    _syncButton.NotStarted();
+                    r = Syncbutton.Result.NotNow;
+                    SyncButtonNote = Syncbutton.Note(r, 0) + (SaveNotice != "" ? " (" + SaveNotice + ")" : "");
+                    _game.Log("Co-op: Sync to Host: nothing could be asked now" + (SaveNotice != "" ? " (" + SaveNotice + ")" : "") + "; the button is free again");
+                }
             }
             return r;
         }
@@ -7766,6 +7778,69 @@ namespace KingmakerCoop
         }
 
         static SyncLightInfo Light(int level, string text) { return new SyncLightInfo { Level = level, Text = text }; }
+
+        // ---- the sync panel (switch "syncpanel")
+        readonly Syncpanel.Tracker _panelTracker = new Syncpanel.Tracker();
+
+        /// <summary>One row per player for the on-screen panel and the bot: this copy first, then the host (on a joined copy),
+        /// then every other player, with whoever dropped within the last two minutes shown as disconnected. Empty when the
+        /// switch is off or nothing is going on.</summary>
+        public List<Syncpanel.Row> SyncRows()
+        {
+            var rows = new List<Syncpanel.Row>();
+            if (!FeatureSwitches.On(FeatureSwitches.SyncPanel)) return rows;
+            if (Mode == SessionMode.Offline)
+            {
+                if (!Rejoining) { _panelTracker.Clear(); return rows; }
+                rows.Add(new Syncpanel.Row { Id = LocalId, Name = _localName, IsLocal = true, Conn = Syncpanel.Conn.Reconnecting, PingMs = -1 });
+                rows.Add(new Syncpanel.Row { Id = HostId, Name = "Host", IsHost = true, Conn = Syncpanel.Conn.Reconnecting, PingMs = -1 });
+                return rows;
+            }
+            if (Mode == SessionMode.Client)
+            {
+                int diffs = 0; bool persistent = false;
+                bool joined = _welcomed && PhaseRules.IsJoined(_phase.Current);
+                Syncpanel.Sync st = joined ? Syncpanel.FromCode(LightCode(), out diffs, out persistent) : Syncpanel.Sync.Loading;
+                bool quiet = _welcomed && _now - _lastHeardHost > HostQuietSeconds;
+                rows.Add(new Syncpanel.Row { Id = LocalId, Name = _localName, IsLocal = true, Conn = quiet ? Syncpanel.Conn.Disconnected : Syncpanel.Conn.Connected, Sync = st, Diffs = diffs, Persistent = persistent || _fruitlessReloads > MaxFruitlessReloads, SyncShown = true, PingMs = -1 });
+                string hostName = "Host";
+                foreach (PlayerInfo p in Players) if (p.Id == HostId) hostName = p.Name;
+                rows.Add(new Syncpanel.Row { Id = HostId, Name = hostName, IsHost = true, Conn = quiet ? Syncpanel.Conn.Disconnected : Syncpanel.Conn.Connected, PingMs = Syncpanel.PingMs(RoundTripFor(HostId)) });
+                AddOtherPlayerRows(rows, false);
+                return rows;
+            }
+            // Host: this copy, then every player by id.
+            rows.Add(new Syncpanel.Row { Id = HostId, Name = _localName, IsLocal = true, IsHost = true, Conn = Syncpanel.Conn.Connected, Sync = Syncpanel.Sync.InStep, SyncShown = true, PingMs = -1 });
+            AddOtherPlayerRows(rows, true);
+            return rows;
+        }
+
+        void AddOtherPlayerRows(List<Syncpanel.Row> rows, bool asHost)
+        {
+            var connected = new List<KeyValuePair<int, string>>();
+            foreach (PlayerInfo p in Players) if (p.Id != HostId && p.Id != LocalId) connected.Add(new KeyValuePair<int, string>(p.Id, p.Name));
+            if (asHost) { connected.Clear(); foreach (var kv in _connToPlayer) connected.Add(new KeyValuePair<int, string>(kv.Value.Id, kv.Value.Name)); }
+            connected.Sort((a, b) => a.Key.CompareTo(b.Key));
+            foreach (var c in connected)
+            {
+                var row = new Syncpanel.Row { Id = c.Key, Name = c.Value, Conn = Syncpanel.Conn.Connected, PingMs = -1 };
+                if (asHost)
+                {
+                    string code;
+                    if (PhaseRules.IsPlayerBusyLoading(PlayerPhase(c.Key))) code = "load";
+                    else if (!_playerLight.TryGetValue(c.Key, out code)) code = "none";
+                    int diffs; bool persistent;
+                    row.Sync = Syncpanel.FromCode(code, out diffs, out persistent); row.Diffs = diffs; row.Persistent = persistent; row.SyncShown = true;
+                    row.PingMs = Syncpanel.PingMs(RoundTripFor(c.Key));
+                }
+                rows.Add(row);
+            }
+            foreach (var g in _panelTracker.Gone(connected, _now))
+                rows.Add(new Syncpanel.Row { Id = g.Key, Name = g.Value, Conn = Syncpanel.Conn.Disconnected, PingMs = -1 });
+        }
+
+        /// <summary>The panel as one line of words (for the bot and the log).</summary>
+        public string SyncPanelText() { return Syncpanel.Describe(SyncRows(), Mode == SessionMode.Host); }
 
         /// <summary>A client's light code (sent to the host) in words, with its colour.</summary>
         static string LightWords(string code, out int level)
@@ -10505,6 +10580,8 @@ namespace KingmakerCoop
         public const string StealthHost = "stealthhost";
         /// <summary>Issue #368 step 2: a lingering area spell's spell resistance roll per unit is the host's (decision channel, domain areasr). Opt-in.</summary>
         public const string AreaHost = "areahost";
+        /// <summary>Thread "srhost": a single-target spell's spell resistance roll is the host's (decision channel, domain sr).</summary>
+        public const string SrHost = "srhost";
         /// <summary>Issue #368 step 2, rest: who is inside each lingering area is the host's; strays ended, missing ones shown. Opt-in.</summary>
         public const string AreaFollow = "areafollow";
         /// <summary>Issue #267: the host decides which Mirror Image images are left. Opt-in until a game run.</summary>
@@ -10525,10 +10602,16 @@ namespace KingmakerCoop
         public const string ItemTrig = "itemtrig";
         /// <summary>Game data scan row 5 (src/Npccheck.cs): other units' hidden state and sides in the state check, report only.</summary>
         public const string NpcCheck = "npccheck";
+        /// <summary>Blueprint scan S4 (src/Zonecheck.cs): script zones switched on or off in the state check, report only.</summary>
+        public const string ZoneCheck = "zonecheck";
+        /// <summary>Blueprint scan S5 (src/Dialoghist.cs): the dialog history (cues seen, answers chosen) in the state check, report only.</summary>
+        public const string DialogHist = "dialoghist";
         /// <summary>Game data scan row 4 (src/Poolsync.cs): units made for the host join the host's summon pools.</summary>
         public const string PoolSync = "poolsync";
         /// <summary>#433 step 4: skill checks in conversations go on the host decision channel, paired by conversation, cue and stat. Opt-in at first.</summary>
         public const string DialogDecide = "dlgdecide";
+        /// <summary>Risk walkthrough-middle 7 (src/Dlgactor.cs): a conversation answer whose speaker is a random party member takes the host's draw.</summary>
+        public const string DialogActor = "dlgactor";
         /// <summary>Issue #365: a joined copy leaves per-round saves of conditions and save-or-die buffs to the host. Opt-in until a game run.</summary>
         public const string RoundsaveHost = "roundsavehost";
         /// <summary>Issue #372: the story's GameOver action ends a joined copy's game only when the host's game is over.</summary>
@@ -10537,6 +10620,8 @@ namespace KingmakerCoop
         public const string PartyWipe = "partywipe";
         /// <summary>The joined player's "Sync to Host" button: confirm, then catch-up or the host's save, with a cooldown. Off: the old "Out of step?" button.</summary>
         public const string SyncButton = "syncbutton";
+        /// <summary>The on-screen list under the sync light: one row per player with connection, sync state and ping (src/Syncpanel.cs).</summary>
+        public const string SyncPanel = "syncpanel";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
         public const string ShowGameOver = "showgameover";
         /// <summary>Issue #372: a joined copy runs no quest deadlines of its own; the host's quest states and save decide. Opt-in.</summary>
@@ -10694,6 +10779,8 @@ namespace KingmakerCoop
             O(PairClosest, "Pair look-alike units by the closest match", "client", "when your copy pairs the host's units with its own units of the same kind (a script's wave, a summon, the Lantern King's clones, which share one kind and one name), the closest pairs are made first, so two look-alikes standing near each other are not swapped and then pulled across the room by the corrections; off: each host unit in turn takes the nearest of your units, as before; never run in the game yet"),
             O(ItemTrig, "Item triggers from the host", "client", "a level's item trigger (story actions that run when a certain item enters or leaves the party's inventory) runs on your copy when it runs on the host, once, and never from your copy's own inventory changes; the host's inventory corrections used to fire it on your copy at another moment, and again whenever a correction took the item away and gave it back; off: your copy fires its own item triggers as before and the host's are only logged; never run in the game yet"),
             O(NpcCheck, "Other units' hidden state and sides in the state check", "both", "the state check lists the area's units (not the party's) that a script took out of the game, and those whose side a script changed (made hostile, neutral or another faction), report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; it shows where a script ran on one copy only; off: not listed; never run in the game yet"),
+            O(ZoneCheck, "Script zones on or off in the state check", "both", "the state check lists the loaded area's script zones (the invisible areas that start a scene, a fight or a spawn when someone steps in) that are switched off or out of the game, report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; it shows a zone a script (a night trigger, a once-only zone that fired) switched on one copy only; off: not listed; never run in the game yet"),
+            O(DialogHist, "Dialog history in the state check", "both", "the state check compares the game's dialog history (how many cues were shown, answers chosen, conversations seen and skill-check results kept, with a hash over each list), report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; conditions on what was said decide later answers and area triggers, and this history reaches your copy only with the host's save; off: not compared; never run in the game yet"),
             O(PoolSync, "Units made for the host join its summon pools", "client", "when your copy makes a unit the host's level script made (because your copy's own run of the script made none), the unit joins the same summon pools as on the host, so a later script step that acts on the whole pool (turn the wave hostile, remove it, count it) includes it on your copy too; off: such units join no pool on your copy and those steps leave them out; never run in the game yet"),
             O(HealthTrig, "Health and damage triggers from the host", "client", "when a health or damage trigger fires on the host (a boss below half health calls a second wave, plays a cutscene or turns; a breakable wall gives way), your copy runs the same trigger's actions once, as the game does on the host (your copy never sees these triggers fire itself, because the host deals the damage); off: they happen on the host only and your copy logs each one once; never run in the game yet"),
             O(ZoneHost, "Script zones from the host", "both", "whether a character walks into or out of a script zone (the invisible areas that start a cutscene, a fight, a spawn or a bark when someone steps in) is decided by the host's game alone: your copy runs no zone of its own and runs the host's enters and exits, in order, once each, with the same actions, so a scene a zone starts on the host starts on your copy too and never on yours only; a zone or character your copy does not have yet waits up to 5 s; needs it on on both copies; off: each copy decides from its own positions, and a zone grazed on one copy fires there only; never run in the game yet").MustMatch(),
@@ -10706,6 +10793,7 @@ namespace KingmakerCoop
             O(PartyAsk, "Party screen asks the host", "both", "confirming the party screen on your copy changes nothing there: it asks the host, and the party changes on your copy when the host's party comes back (one round trip later); a party the host does not take leaves yours as it was, with a line saying why; every party change the host makes, its own or yours, is sent to every copy, so none of them loads the host's save for it; needs it on on both copies; off: your pick is made at once and put back if the host refuses (partyundo), and the host's own changes reach you by its save; never run in the game yet").MustMatch(),
             O(OwnLayout, "Keep your own action bar and formation", "client", "before your copy loads the host's save it writes down your own characters' action bar order, helmet and backpack visibility and the formation, and puts them back 2 s after the load (your copy only, nothing is sent); off: each host save brings the host's copy of them, as before; never run in the game yet"),
             O(DialogDecide, "Conversation checks paired by cue", "both", "a skill check in a conversation takes the host's result for the same conversation, cue and skill and the same run of it (the host decision channel), not simply the next result that came; when the host's result is not there your copy rolls its own, says so in the log and counts it, and a result that comes later is compared and dropped, never used for the next check; switch it on on both copies; off: the next host result is used, whichever check it was for, as before; never run in the game yet"),
+            O(DialogActor, "Conversation's random speaker from the host", "both", "when a conversation answer is spoken by a random party member (the raven's demand for a name, refused), the host sends which member its game drew and your copy uses the same one, so the answer's actions and the lines that follow are the same on both copies; when the host's pick is not there your copy draws its own and logs it; off: each copy draws its own speaker; never run in the game yet"),
             O(RepairParty, "Party list corrected in place", "client", "when the state check finds your party (who is in it) different from the host's, your copy asks the host for its party and puts it on your copy with the game's own party call (as the party screen does), outside fights and conversations; off: the host's whole save is loaded for it; never run in the game yet"),
             O(RepairLevels, "Missed level-ups replayed in place", "client", "when the state check finds a character's level lower on your copy than on the host's, and the host still has the choices of those level-ups from this session, your copy replays them as the level-up window does (at most 4 levels; never lowers a level); off: the host's whole save is loaded for it; never run in the game yet"),
             O(RepairRoster, "Recruits corrected in place", "client", "when the host has recruited a companion your copy has not, and your copy has that same companion waiting on its lost list, your copy recruits it with the game's own Recruit action (no story actions run, no party screen); a companion your copy does not have, or one that left on the host, still needs the host's save; off: the host's whole save is loaded for it; never run in the game yet"),
@@ -10724,12 +10812,14 @@ namespace KingmakerCoop
             O(BuffEnds, "Buffs end when the host's do", "client", "a buff that the host's character and yours both have (a spell each copy cast itself, a rolled duration such as 2d4 rounds) is set to end when the host's ends, once the two have been more than a round apart in two corrections in a row; so it no longer ends early here and comes back with the wrong caster, or lingers here until the host's corrections take it away; off: each copy keeps its own end as before; never run in the game yet"),
             O(BuffStacks, "Stacking buffs counted like the host's", "client", "a buff that stacks (several of one kind on one character, poison-like) has as many instances on your copy as on the host's: missing ones are added and extra ones taken away, a few per correction, after two corrections agree (#324 item 1); off: buffs are matched by kind only, so two stacks on the host and one here look the same; never run in the game yet"),
             O(AreaHost, "Host rolls area spells' spell resistance", "both", "when a creature with spell resistance walks into a lingering area spell (Web, Stinking Cloud, Cloudkill, an enemy's aura), whether the spell gets through is rolled by the host's game alone and sent; your copy keeps the creature outside the area for up to 1.5 s until the host's result is there and then uses it for the rest of that spell, so the same creatures are caught on every copy (rolls its own, logged, when nothing comes in time); needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),
+            O(SrHost, "Host rolls single-target spell resistance", "both", "whether a spell aimed at one creature gets past its spell resistance is rolled by the host's game and sent; your copy uses the host's result when it is there (forcing its own rule to match) so the debuff, buff or summon happens on every copy or on none; a spell your copy casts before the host's result is there keeps its own roll and is compared afterwards; needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),
             O(HostTurns, "Taking turns at hosting", "both", "host: an 'End session and hand over' button saves once more and sends that save, with who controls whom, to everyone joined before the session ends; your copy: keeps such a save as a file of its own in your saves folder ('Coop handed over <date> <time>.zks', never replaced or removed by the mod) and who controls whom in the mod's folder, so when you host from that save the others get their characters back; off: the button is not offered, and a handed-over save is only the received save that the next one replaces; never run in the game yet"),
             O(AreaFollow, "Lingering area spells follow the host", "both", "the host sends every 0.25-1 s which lingering area spells (Grease, Web, Stinking Cloud, pits, enemy auras) it has and who stands in each; on your copy a creature is inside an area exactly when it is inside on the host, so the area's effects run for the same creatures (the saves and buffs themselves stay with savebuffhost and roundsavehost); an area your copy has and the host does not (a cast interrupted on the host) keeps everyone out and is ended after 3 s; an area the host has and your copy does not is logged and its look is shown on the ground, without its effects; needs it on on both copies; off: each copy decides who is inside from its own positions; never run in the game yet").MustMatch(),
             O(MercAsk, "Player 2 makes their own mercenary", "both", "when a joined player chose the conversation answer that hires a mercenary, the character window opens on that player's copy instead of the host's; its finished choices (the same plan a level-up sends, plus the look and birthday) go to the host, which checks the gold, makes the character the way the game makes imported companions, pays, hands it to that player and sends its save; a refusal (not enough gold, combat, the host's own character window open) changes nothing and says why; off: only the host makes mercenaries, as before; never run in the game yet").MustMatch(),
             O(FizzleHost, "Lost spells from the host", "both", "a spell the host's game loses to a failed concentration check (damage while casting, casting while entangled or grappled) is lost on your copy too, with the game's interrupt effect, and your combat log gets the host's concentration roll; your copy rolls no concentration checks of its own; needs it on on both copies; off: each copy rolls its own difficult-casting check and a spell lost on the host still goes off on yours; never run in the game yet").MustMatch(),
             O(FacingHost, "Standing units face the host's way", "both", "the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own characters, never a unit that is walking or that the host's enemies-walk part is turning); looks only, the host decides flanking; on on the host to send and on your copy to follow; off: each copy keeps its own facing; never run in the game yet"),
             O(ClickHost, "Your clicks on map objects run on the host", "client", "when you click a lever, button, door or other map object that is used at once without walking (no lock, trap or skill check) with your own character, your copy does not use it itself: the host's game uses it and its result (the object's state, flags, units, a conversation) reaches you a moment later; a loot container still opens here, and only the story actions it starts run on the host; such a click with another player's character does nothing; off: your copy uses it alone and the host never hears of it (its story actions run on your copy only); never run in the game yet"),
+            O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         /// <summary>Switch names given twice in the lists above (a merge that doubled an entry): the first entry is kept and

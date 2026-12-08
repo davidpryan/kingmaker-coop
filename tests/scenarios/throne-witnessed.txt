@@ -1,0 +1,54 @@
+# Scenario: throne-witnessed - story events scheduled by kingdom day and the throne room (COVERAGE "Story events
+#   scheduled by kingdom day, throne room": the witnessed-flag case). The host works the kingdom until days have passed
+#   and events wait; `throne-state` (src/Game/GameBridge.Botthrone.cs, read-only, one line of single words) prints on
+#   each copy the day, the raven's last visit day, the active events that need the throne room, how many are pending or
+#   planned, and the story flags holding Throne, Coronation or Witness. Both copies must agree on all of them, before
+#   the host's window, after it and after the days passed. "Witnessed" has no member of its own in the game: whether a
+#   copy that did not stand in the throne room should show different flags is what this scenario's printed lines let
+#   a human judge; the comparison here only fails when the two copies differ.
+# features: kingdomhold, hostwindows, kingdom, storybox
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup` (a kingdom that already exists is used as it is). IT CHANGES THE STORY STATE
+#   FOR GOOD: test copies only, after a backup save; the "always" lines go back with `H backup-load kingdomthrone`.
+#   Not part of "all". Never run in the game (written 2026-12-08 against the fake game and the IL only). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the kingdom setup's limit, not a sync bug.
+#   Not covered: player 2's character standing in the throne-room area while the host is not (needs a chapter 3-4 save
+#   in the capital; see throne-queue in COVERAGE.md).
+# Passing: every step PASS or SKIP; expect-same day, raven, throneevents, pending, planned, flags agree after
+#   expect-instep; the client's kingdom-loads at most 1.
+# Real flags (blueprint list, 2026-12-08): ThroneStatus, ThroneFound, CoronationInProgress, KTC41_Coronation. No 'witnessed' flag exists; throne-state prints the flags matching Throne|Coronation|Witness.
+H backup-save kingdomthrone
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H throne-state
+C throne-state
+expect-same day
+expect-same raven
+expect-same throneevents
+expect-same flags
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-days 7
+wait 3
+H throne-state
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H throne-state
+C throne-state
+expect-same day
+expect-same raven
+expect-same throneevents
+expect-same pending
+expect-same planned
+expect-same flags
+always H backup-load kingdomthrone
+always wait 45
