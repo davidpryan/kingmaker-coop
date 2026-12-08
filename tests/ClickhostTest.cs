@@ -1,0 +1,167 @@
+// Thread "clickhost" (game-data scan row 3, switch "clickhost"): a joined player's click on a Direct map object that
+// does not roll is run by the host (src/Clickhost.cs, src/Game/GameBridge.Clickhost.cs). Game-free: the rule table,
+// the request, the wiring in the sources, then a host and two players on RecoverFakeGame over PartyHub (as VerbsTest)
+// carrying the request to the host's game.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using KingmakerCoop;
+using KingmakerCoop.Net;
+
+static class ClickhostTest
+{
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[clickhost] " + what); if (!ok) failed++; }
+
+    public static int Run()
+    {
+        failed = 0;
+        bool gateWas = FeatureSwitches.On(FeatureSwitches.VerbGate), tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable);
+        try { Rules(); Request(); Switch(); Wiring(); Copies(); }
+        catch (Exception ex) { Check(false, "no exception: " + ex); }
+        finally { FeatureSwitches.Set(FeatureSwitches.VerbGate, gateWas); FeatureSwitches.Set(FeatureSwitches.Entitytable, tableWas); }
+        Console.WriteLine(failed == 0 ? "CLICKHOST PASSED" : "CLICKHOST " + failed + " FAILED");
+        return failed;
+    }
+
+    // featureOn, joined, applyingRemote, fromClick, direct, rolls, party, mine, type
+    static Clickhost.Route D(string type, bool mine = true, bool on = true, bool joined = true, bool remote = false, bool click = true, bool direct = true, bool rolls = false, bool party = true)
+    {
+        return Clickhost.Decide(on, joined, remote, click, direct, rolls, party, mine, type);
+    }
+
+    static void Rules()
+    {
+        Check(D("StandardDevice") == Clickhost.Route.Host && D("StandardButton") == Clickhost.Route.Host && D("ShowDialog") == Clickhost.Route.Host
+            && D("StandardDoor") == Clickhost.Route.Host && D("BuffingArea") == Clickhost.Route.Host && D("AggroButton") == Clickhost.Route.Host,
+            "a joined player's own click on a Direct lever, button, door, dialog object, buffing area or aggro button goes to the host");
+        Check(D("LootComponent") == Clickhost.Route.HostTriggers && D("StandardChest") == Clickhost.Route.HostTriggers,
+            "a loot container opens here (the window is the player's); only its story triggers go to the host");
+        Check(D("RestInteraction") == Clickhost.Route.Local, "the camp fire keeps the camp part's own request");
+        Check(D("StandardDevice", mine: false) == Clickhost.Route.Refuse && D("LootComponent", mine: false) == Clickhost.Route.Refuse,
+            "another player's character: not used here at all");
+        Check(D("StandardDevice", on: false) == Clickhost.Route.Local, "switch off: used here alone, as before");
+        Check(D("StandardDevice", joined: false) == Clickhost.Route.Local, "the host (or a copy alone) uses it as the game does");
+        Check(D("StandardDevice", remote: true) == Clickhost.Route.Local, "the mod running the host's change is never sent back");
+        Check(D("StandardDevice", click: false) == Clickhost.Route.Local, "not a click (proximity, a script, a relayed order, the bot's direct use): unchanged");
+        Check(D("StandardDevice", direct: false) == Clickhost.Route.Local, "an Approach object: its relayed order already runs on the host");
+        Check(D("StandardDevice", rolls: true) == Clickhost.Route.Local, "a use that rolls keeps the older path (it is sent already)");
+        Check(D("StandardDevice", party: false, mine: false) == Clickhost.Route.Local, "a user outside the controllable party (a script's unit): unchanged");
+        Check(Clickhost.IsLoot("LootComponent") && !Clickhost.IsLoot("lootcomponent") && !Clickhost.IsLoot(null) && Clickhost.HasOwnPath("RestInteraction") && !Clickhost.HasOwnPath(null),
+            "type names are matched exactly (the game's class names)");
+        Check(D(null) == Clickhost.Route.Host, "an unknown component type is a whole use on the host");
+    }
+
+    static void Request()
+    {
+        var all = Clickhost.Request("mo:abc#0#StandardDevice", "u-amiri", Clickhost.Route.Host, false);
+        Check(all["tag"] == "mo:abc#0#StandardDevice" && all["user"] == "u-amiri" && Clickhost.ModeOf(all) == Clickhost.ModeAll && !all.ContainsKey(Clickhost.RestrictedField),
+            "a whole use names the component, the user's host id and mode all");
+        var trig = Clickhost.Request("mo:abc#1#LootComponent", "u-amiri", Clickhost.Route.HostTriggers, true);
+        Check(Clickhost.ModeOf(trig) == Clickhost.ModeTriggers && trig[Clickhost.RestrictedField] == "1", "a loot container's triggers say mode triggers and whether a restriction refused it here");
+        Check(Clickhost.Request("t", "u", Clickhost.Route.HostTriggers, false)[Clickhost.RestrictedField] == "0", "not restricted: 0");
+        Check(Clickhost.ModeOf(new Dictionary<string, string> { { "tag", "t" } }) == Clickhost.ModeAll && Clickhost.ModeOf(null) == Clickhost.ModeAll
+            && Clickhost.ModeOf(new Dictionary<string, string> { { Clickhost.ModeField, "Triggers" } }) == Clickhost.ModeAll,
+            "no mode (the older rolling path) or an unknown one is a whole use, as before");
+        Check(Clickhost.Key("mo:x", Clickhost.Route.Host) == "local:mo:x" && Clickhost.Key("mo:x", Clickhost.Route.HostTriggers) != Clickhost.Key("mo:x", Clickhost.Route.Host),
+            "the wait key is the rolling path's for a whole use, its own for triggers");
+        Check(Clickhost.HostMayRunTriggers("LootComponent") && !Clickhost.HostMayRunTriggers("StandardDevice"), "the host raises triggers alone only for a loot container");
+        Check(Clickhost.Topic == "local.interact" && Verbs.Find(Clickhost.Topic) != null && Verbs.UnitIn(Verbs.Find(Clickhost.Topic), all) == "u-amiri",
+            "the request is the existing use-an-object verb, so the host's gate checks the user");
+        Check(Clickhost.SayClient(Clickhost.Route.Host, "Lever", "Amiri").Contains("host") && Clickhost.SayClient(Clickhost.Route.Refuse, "Lever", "Amiri").Contains("another player")
+            && Clickhost.SayClient(Clickhost.Route.Local, "Lever", "Amiri") == "", "log lines");
+    }
+
+    static void Switch()
+    {
+        FeatureInfo f = FeatureSwitches.All.Concat(FeatureSwitches.OptIn).FirstOrDefault(x => x.Name == FeatureSwitches.ClickHost);
+        Check(f != null && f.Default && f.Side == "client", "switch 'clickhost' exists, on by default, client side");
+        Check(!FeatureSwitches.BothCopies.Contains(FeatureSwitches.ClickHost), "it need not match: the host runs a request whatever its own switch says");
+        Check(HookOwners.Patches.ContainsKey("ClickhostClickPrefix") && HookOwners.Patches["ClickhostClickPrefix"] == FeatureSwitches.ClickHost
+            && HookOwners.Patches["ClickhostTriggerPrefix"] == FeatureSwitches.ClickHost && HookOwners.Patches["ClickhostRestrictedPrefix"] == FeatureSwitches.ClickHost
+            && HookOwners.Patches["ClickhostClickPostfix"] == FeatureSwitches.ClickHost, "its hooks belong to the switch (a failed hook takes it off)");
+    }
+
+    static string Root()
+    {
+        string root = Directory.GetCurrentDirectory();
+        while (root != null && !File.Exists(Path.Combine(root, "AGENTS.md"))) root = Path.GetDirectoryName(root);
+        return root;
+    }
+
+    static void Wiring()
+    {
+        string root = Root();
+        if (root == null) { Check(false, "no repository folder (AGENTS.md) above the current folder"); return; }
+        string local = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Local.cs"));
+        string part = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Clickhost.cs"));
+        string main = File.ReadAllText(Path.Combine(root, "src/Main.cs"));
+        int roll = local.IndexOf("if (mine) LocalRefuseRoll(roll);", StringComparison.Ordinal), ask = local.IndexOf("ClickhostOnInteract(c, user, party, mine)", StringComparison.Ordinal);
+        Check(roll > 0 && ask > roll, "OnInteract asks clickhost after its rolling check (a rolling use keeps the older path)");
+        int trig = local.IndexOf("Clickhost.ModeOf(v) == Clickhost.ModeTriggers", StringComparison.Ordinal), can = local.IndexOf("if (!c.CanInteract())", StringComparison.Ordinal),
+            owner = local.IndexOf("Session.OwnerOf(user.UniqueId) != fromPlayer", StringComparison.Ordinal);
+        Check(owner > 0 && trig > owner && can > trig, "the host checks the owner before a triggers request, and a triggers request never runs the whole use");
+        Check(part.Contains("SendRequest(\"local.interact\"") && part.Contains("return false;") && part.Contains("EventBus.RaiseEvent<IInteractionHandler>"),
+            "the game part sends the tracked request, skips the use here, and the host raises the interaction event");
+        Check(main.Contains("Safely(\"InstallClickhostHooks\"") && main.Contains("\"TryInteract\"") && main.Contains("\"OnClick\"")
+            && main.Contains("ClickhostRestrictedPrefix") && main.Contains("GenericInteractionTrigger") && main.Contains("DeviceInteractionTrigger") && main.Contains("DoorInteractionViewTrigger"),
+            "Main installs the click hooks and the three trigger hooks");
+        Check(File.Exists(Path.Combine(root, "tests/scenarios/p2-lever.txt")) && File.ReadAllText(Path.Combine(root, "tests/scenarios/p2-lever.txt")).Contains("# features: clickhost"),
+            "the in-game scenario p2-lever exists and names the switch");
+    }
+
+    sealed class P { public RecoverFakeGame G; public Session S; public PartyHubEnd End; }
+
+    /// <summary>The request travels from a joined copy to the host's game unchanged (mode and restricted kept); the
+    /// host's gate refuses one for another player's character.</summary>
+    static void Copies()
+    {
+        FeatureSwitches.Set(FeatureSwitches.VerbGate, true);
+        FeatureSwitches.Set(FeatureSwitches.Entitytable, true);
+        var hg = new RecoverFakeGame("ch-host"); hg.Digest["area"] = "Oleg";
+        var host = new Session(hg) { ReadySaveMinutes = 0 };
+        var hub = new PartyHub();
+        host.StartHost(hub, "Host", "hosting");
+        var players = new List<P>();
+        Func<string, P> join = name =>
+        {
+            var p = new P { G = new RecoverFakeGame("ch-" + name) };
+            p.G.Digest["area"] = "Oleg";
+            p.S = new Session(p.G) { PlayerKey = "key-" + name };
+            P me = p;
+            Func<ITransport> connect = () => { me.End = hub.Connect(); return me.End; };
+            p.S.Join(connect(), name, "joining", connect, "mem:" + name);
+            players.Add(p);
+            return p;
+        };
+        Action<double> step = seconds => { for (double e = 0; e < seconds; e += 0.05) { host.Update(0.05f); foreach (P p in players.ToList()) p.S.Update(0.05f); } };
+        try
+        {
+            P a = join("Ann"), b = join("Bo");
+            for (double e = 0; e < 10 && !players.All(p => p.S.Welcomed); e += 0.25) step(0.25);
+            step(2);
+            host.Assign("u-amiri", a.S.LocalId);
+            step(2);
+            Func<string, IEnumerable<string>> got = topic => hg.GameMessages.Where(x => x.Contains(":" + topic + ":"));
+
+            int before = got(Clickhost.Topic).Count();
+            a.S.SendGame(Clickhost.Topic, Clickhost.Request("mo:lever#0#StandardDevice", "u-amiri", Clickhost.Route.Host, false));
+            step(1);
+            var whole = got(Clickhost.Topic).Skip(before).ToList();
+            Check(whole.Count == 1 && whole[0].Contains("mode=all") && whole[0].Contains("tag=mo:lever#0#StandardDevice"), "Ann's click on a lever reaches the host's game once, as a whole use (" + string.Join(" | ", whole.ToArray()) + ")");
+
+            before = got(Clickhost.Topic).Count();
+            a.S.SendGame(Clickhost.Topic, Clickhost.Request("mo:chest#0#LootComponent", "u-amiri", Clickhost.Route.HostTriggers, true));
+            step(1);
+            var trig = got(Clickhost.Topic).Skip(before).ToList();
+            Check(trig.Count == 1 && trig[0].Contains("mode=triggers") && trig[0].Contains("restricted=1"), "a loot container's triggers arrive with their mode and restriction (" + string.Join(" | ", trig.ToArray()) + ")");
+
+            before = got(Clickhost.Topic).Count();
+            b.S.SendGame(Clickhost.Topic, Clickhost.Request("mo:lever#0#StandardDevice", "u-amiri", Clickhost.Route.Host, false));
+            step(1);
+            Check(got(Clickhost.Topic).Count() == before && b.S.LastRefusal != "", "Bo's click with Ann's Amiri is stopped at the host's gate and Bo is told (" + b.S.LastRefusal + ")");
+        }
+        finally { host.Stop(); foreach (P p in players) p.S.Stop(); }
+    }
+}

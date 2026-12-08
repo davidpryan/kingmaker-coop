@@ -7,7 +7,7 @@
 #   compare the two copies' stats before and after, which proves only that nothing differs). The crown is not given
 #   by this scenario: wear it first on the host, or let the story give it. Run it on test copies only; it changes the
 #   story state for good: `H backup-load coronation` afterwards.
-#   NEVER RUN IN THE GAME: written from kingdom-day.txt; "stat-look" is the bot's own (src/Game/GameBridge.Botrisk.cs).
+#   NEVER RUN IN THE GAME: written from kingdom-day.txt; "stat-look" is the bot's own (src/Game/GameBridge.Botrisk2.cs).
 # Passing: every step PASS. "stat-look" prints "str .. dex .. con .. int .. wis .. cha .." and the six values are the
 #   same on both copies before and after the event ("expect-same str 11"); the kingdom prints agree; in step.
 H backup-save coronation

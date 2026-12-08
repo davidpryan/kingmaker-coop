@@ -203,6 +203,9 @@ def codemap():
     game = sorted(glob.glob(os.path.join(ROOT, "src", "Game", "*.cs")))
     tests = {os.path.basename(p)[:-len("Test.cs")].lower(): rel(p) for p in glob.glob(os.path.join(ROOT, "tests", "*Test.cs"))}
     parts = {}
+    src_lower = {n.lower() for n in os.listdir(os.path.join(ROOT, "src"))}
+    # Case-insensitive, as on the owner's Mac, so the table is the same when made on Linux (GameBridge.BotMap -> src/Botmap.cs).
+    rule_exists = lambda r: os.path.basename(r).lower() in src_lower
     for p in game:
         b = os.path.basename(p)
         if b.startswith("GameBridge.") and b.count(".") == 2:
@@ -222,12 +225,15 @@ def codemap():
     out.append("\n## Game side (`src/Game/`)\n\n\"game notes at\" = the first comment lines that say what the game itself does (they name 2.1.7b,\n"
                "the IL or \"what the game does\"): read those lines before opening decompiled game code.\n\n"
                "| file | lines | rule file | game notes at | what it is |\n|---|---|---|---|---|\n")
+    src_lower = {n.lower() for n in os.listdir(os.path.join(ROOT, "src"))}
+    # Case-insensitive, as on the owner's Mac, so the table is the same when made on Linux (GameBridge.BotMap -> src/Botmap.cs).
+    rule_exists = lambda r: os.path.basename(r).lower() in src_lower
     for p in game:
         b = os.path.basename(p)
         part = b.split(".")[1] if b.count(".") == 2 else ""
         rule = "src/%s.cs" % part
         notes = game_notes(p)
-        out.append("| `%s` | %d | %s | %s | %s |\n" % (rel(p), count_lines(p), "`%s`" % rule if part and os.path.exists(os.path.join(ROOT, rule)) else "",
+        out.append("| `%s` | %d | %s | %s | %s |\n" % (rel(p), count_lines(p), "`%s`" % rule if part and rule_exists(rule) else "",
                                                     ", ".join(str(n) for n in notes), cell(first_comment(p))))
     others = sorted(set(tests.values()) - {"tests/%sTest.cs" % os.path.basename(p)[:-3] for p in src + net})
     out.append("\n## Suites without a rule file of the same name\n\n" + "".join("- `%s` (%d lines)\n" % (t, count_lines(os.path.join(ROOT, t))) for t in others))

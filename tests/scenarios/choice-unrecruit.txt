@@ -1,0 +1,57 @@
+# Scenario: choice-unrecruit - a companion who belongs to player 2 is taken away by the story the way a refused event does
+#   (Nok-Nok Has Something in Mind: "temporarily unrecruits" him, and 8 days later he is re-recruited; Nok-Nok Is Confused:
+#   he dies), then comes back after 8 kingdom days. At each step the roster (party, reserve, lost list), the owner table and the
+#   party line agree on both copies. The bot's "dismiss <member> lost" is the game's own Unrecruit action, "recruit" its
+#   Recruit action: the same calls the story's events make.
+#   Risk items: docs/risks/walkthrough-middle.md 37.
+# Needs: any save in the normal mode, outside combat, with a companion in the party who is not the main character and a kingdom
+#   (for the days: "kingdom-day" needs one; without it the day lines SKIP and only the unrecruit and recruit are checked).
+#   IT CHANGES THE PARTY: backup first, "always" loads it back. Not part of "all".
+# features: partyundo, repairroster, kingdomhold
+# The re-recruit names the five companions of party-change.txt, first one found wins (the one dismissed may not be among them: the
+#   roster then differs from the start by design; the two copies must still agree). Not run in the game (written 2026-12-07 against the fake game). A shortcut skips the story's set-up (party-change.txt says
+#   the same): a difference seen only here is checked against a real later save before it is called a co-op bug.
+# Passing: every step PASS or SKIP; "choice-print" roster and party-print agree after the unrecruit, after the days and after the
+#   recruit; the member is "lost" on both copies in between and in the party (or the reserve) again at the end.
+H backup-save choiceunrecruit
+wait 15
+H pick member 1 not-main
+H assign {member} C
+wait 7
+H party-print
+C party-print
+expect-same party 3
+H choice-print
+C choice-print
+expect-same roster
+H dismiss {member} lost
+wait 5
+expect-instep 60
+H party-print
+C party-print
+expect-same party 3
+H choice-print
+C choice-print
+expect-same roster
+H kingdom-day 7
+wait 5
+H kingdom-day 1
+wait 5
+H choice-print
+C choice-print
+expect-same roster
+expect-same flags
+expect-same quests
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim
+expect-instep 60
+H party-print
+C party-print
+expect-same party 3
+H choice-print
+C choice-print
+expect-same roster
+always H assign {member} {member.owner}
+always H recruit-undo
+always H backup-load choiceunrecruit

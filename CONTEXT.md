@@ -24,7 +24,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 
 | You need | Read | Not |
 |---|---|---|
-| What happened last, what is next | `HANDOFF.md`, then the top entry of `PROGRESS.md` | old entries (`docs/history/`) |
+| What happened last, what is next | `HANDOFF.md`, then `tools/progress.sh` (newest entry; entries are files in `docs/progress/`, folded into `PROGRESS.md` later) | old entries (`docs/history/`) |
 | The plan and the round types | `docs/PLAN.md` | |
 | How the game itself behaves at a hook point | `docs/game/README.md`, then the "game notes at" lines in `docs/generated/codemap.md` | decompiled code, until those two run out |
 | Which game members the mod touches, and which switch owns each | `docs/generated/game-members.md` | `hooks/hooks-*.txt`, `tools/hook-inventory/inventory.txt` (machine files) |
@@ -65,7 +65,8 @@ tools/test-quiet.sh                    whole suite, short output; full log in lo
 tools/test-quiet.sh Fizzle Door        only those suites (COOP_TEST_ONLY)                      (seconds)
 tools/test-quiet.sh --changed          only the suites of files changed since origin/main
 COOP_TEST_PORT_OFFSET=2000 tools/test-quiet.sh   a second copy at the same time
-python3 tools/gen-docs.py [--check]    remake docs/generated/ (tools/regen.sh runs it too)
+python3 tools/gen-docs.py              make docs/generated/ (gitignored, not committed: run it after cloning/merging)
+tools/progress.sh [--all|--fold]       newest progress entry / all waiting / fold into PROGRESS.md (not in feature PRs)
 python3 tools/outline.py <file> [word] types, sections, members with line numbers
 tools/playbook-check.sh                has the coop-anything playbook changed since AGENTS.md's recorded commit?
 tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real build (needs the game's dlls; Mac)
@@ -87,14 +88,14 @@ The real build, coretypes and hook inventory need the game's dlls, so they run o
 - **host decision**: a roll the host makes and sends on the ordered channel (`src/Decisions.cs`).
 - **test copies**: two copies of the game on the owner's Mac (never the real install); `autotest/run.txt` tells the
   bot what to run; results in `autotest/result-*.txt`.
-- **round**: one session of work with one goal, ending with a `PROGRESS.md` entry and a fresh `HANDOFF.md`.
+- **round**: one session of work with one goal, ending with a `docs/progress/` entry and a fresh `HANDOFF.md`.
 
 ## Rules that bite (details in AGENTS.md and docs/agent-briefing.md)
 
 - Game and Steam types only in `src/Game/` and `src/Main.cs`; a new game-free file needs no list, a new game-typed
   file goes into `EXCLUDED` in `tools/test-files.sh`.
 - No field, auto-property or uncaptured lambda of GameBridge/Main/Hooks may name a feature-only game type (coretypes).
-- Never hand-merge `hooks/hooks-*.txt`, `tools/hook-inventory/inventory.txt` or `docs/generated/*`: regenerate.
+- Never hand-merge `hooks/hooks-*.txt`: regenerate. `tools/hook-inventory/inventory.txt` is not committed (gitignored). `docs/generated/*` is not committed.
 - Harmony here runs every other prefix and all postfixes even when one prefix returns false.
 - Nothing private in the public repo: no names, Steam names, home paths, save names, game files. Private state goes in
   `local/` (ignored).

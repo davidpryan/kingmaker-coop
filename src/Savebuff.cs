@@ -1,5 +1,12 @@
 namespace KingmakerCoop
 {
+    public static partial class HookOwners
+    {
+        /// <summary>Game data scan row 8: the Demoralize hook (src/Main.cs) belongs to "savebuffhost" (see OwnerPart).</summary>
+        static readonly OwnerPart SavebuffSkillOwners = new OwnerPart(FeatureSwitches.SaveBuffHost, "src/Savebuff.cs")
+            .Patches("SavebuffDemoralizePrefix");
+    }
+
     /// <summary>
     /// Issue #366 (switch "savebuffhost", opt-in until a game run, joined copy only), game-free. A spell's, an area
     /// round's or an on-hit effect's one-shot saving throw is rolled on every copy with its own dice, and the branch of
@@ -32,6 +39,19 @@ namespace KingmakerCoop
         public int SkippedApply, SkippedRemove, OwnUncovered;
         /// <summary>Of the buff changes left to the host, those made inside a random pick (#370/#387).</summary>
         public int SkippedInRandom;
+        /// <summary>Game data scan row 8: Demoralize runs (an Intimidate roll and its Shaken/Frightened buffs) left to the host.</summary>
+        public int SkippedDemoralize;
+
+        /// <summary>
+        /// Game data scan row 8: Demoralize (2.1.7b IL: RunAction rolls a RuleSkillCheck with this copy's dice and adds its
+        /// buffs with UnitHelper.AddBuff, not through ContextActionApplyBuff) is skipped whole on a joined copy whose host
+        /// decides, for a target whose buffs the corrections carry: the host's roll and buff arrive with its corrections.
+        /// ContextActionSkillCheck (Success / Failure lists) is counted as a random pick instead (see LeaveToHost).
+        /// </summary>
+        public static bool DemoralizeLeftToHost(bool client, bool hostDecides, bool switchOn, bool buffsCovered)
+        {
+            return client && hostDecides && switchOn && buffsCovered;
+        }
         /// <summary>Times a tick found the depth not back at 0 (a branch that threw): reset then.</summary>
         public int DepthResets;
 
@@ -71,6 +91,6 @@ namespace KingmakerCoop
             return LeaveToHost(client, hostDecides, switchOn, depth, toCaster, buffsCovered);
         }
 
-        public void Reset() { Depth = RandomDepth = 0; SkippedApply = SkippedRemove = OwnUncovered = DepthResets = SkippedInRandom = 0; }
+        public void Reset() { Depth = RandomDepth = 0; SkippedApply = SkippedRemove = OwnUncovered = DepthResets = SkippedInRandom = SkippedDemoralize = 0; }
     }
 }
