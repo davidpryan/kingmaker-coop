@@ -15,8 +15,13 @@
 #   which a joined copy does not roll, so its status words are not compared.
 # camp-start: on the PC (2026-12-08) the fire just placed had no map object data yet and the walk threw; camp-start now
 #   keeps the walk and camp-go starts it on a later try. The game is unpaused first (a paused game never adds the fire).
+# camp-continue: after the Camp phase (hunting, cooking, building rolled) the game waits for the results window's "rest"
+#   button; without it the camp stayed in phase Camp for 300 s on the PC (2026-12-08) and camp-end left the game in Rest
+#   mode, so no save followed and the builders were never compared. Also seen there: the camp screen made the leader the
+#   builder (host "Vyleen hides the camp; Valerie has no camp job"), so the builder named after the camp is the screen's.
 # Passing: every step PASS or SKIP.
-#   NOTHING HERE HAS RUN IN THE GAME PAST camp-start (first run 2026-12-08 on the PC stopped at the camp-start error).
+#   Runs on the PC 2026-12-08: the camp starts and rolls (host building check SkillStealth dc15); the end of the camp has
+#   not run yet.
 retry 300 H camp-area
 retry 120 C expect-with-host
 expect-instep 120
@@ -33,6 +38,8 @@ retry 60 H camp-go 8 spells
 wait 3
 H camp-camo
 C camp-camo
+wait 5
+retry 60 H camp-continue 8
 retry 300 H camp-jobs over
 always H camp-end
 retry 120 C camp-note expect host camping no

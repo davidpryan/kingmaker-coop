@@ -28,3 +28,17 @@ joined player's camp request: it never walked the leader either) now call `best.
 followed, so that run's "after the camp" builders difference says nothing yet.
 
 Ran after this fix: `tools/build-mcs.sh` ends `coretypes: ok`; whole suite 6863 ok, 0 failed. Not run in the game yet.
+
+### PC run of e9c82d0: the walk works, the camp never ends
+
+The leader walked, the camp screen opened, `camp-go` started the camp, and the host rolled the building check
+(SkillStealth dc15, roll 19, passed). The camp then sat in phase Camp for 300 s. IL: after `CampCoroutine` rolls
+hunting, cooking and building, it raises `HandleCampPhaseFinished`, and the game waits for the results window's "rest" button
+(`RestCampController.ContinueRest` -> `RestController.ContinueRest(time)`). `camp-end` (`RestController.Stop()`) in that
+phase left the game in Rest mode with the camp window open, so no save went to the joined copy, its builders stayed
+old, and the next scenarios could not start. New bot word `camp-continue [hours]` presses that button. `camp-jobs over`
+presses it once by itself, 8 s after `camp-go`, so the other camp scenarios (camp-jobs, camp-meal, camp-rations,
+deadline-rest, encumbrance, rest-fatigue) finish their camps too. Also seen: the camp screen made the leader (Vyleen) the builder in place of the
+bot's `camp-role` pick (Valerie).
+
+Ran after camp-continue: `tools/build-mcs.sh` ends `coretypes: ok`; whole suite 6863 ok, 0 failed. The end of a camp has not run in the game yet.

@@ -54,9 +54,17 @@ namespace KingmakerCoop
     //   camp-go [hours] [spells|nospells]
     //                            host: confirm the camp screen as its "rest" button does (CampingState.UseSpells,
     //                            RestController.StartCamp(time)); default time CampingState.GetMinimumRestTime(true)
-    //   camp-end                 host: end a camp (RestController.Stop()); "ok" when none is open (safe as an always line)
+    //   camp-continue [hours]    host: the camp results window's "rest" button (RestCampController.ContinueRest ->
+    //                            RestController.ContinueRest(time)): after the Camp phase (hunting, cooking, building
+    //                            rolled; CampCoroutine raises HandleCampPhaseFinished) the game waits for that button and
+    //                            stays in phase Camp for ever without it (PC run 2026-12-08: 300 s). Once per camp;
+    //                            "ok" when the camp is past phase Camp. Default time CampingState.GetMinimumRestTime(true)
+    //   camp-end                 host: end a camp (RestController.Stop()); "ok" when none is open (safe as an always line).
+    //                            In phase Camp it left the game in Rest mode with the camp window open (PC 2026-12-08):
+    //                            finish the camp with camp-continue instead
     //   camp-jobs [over]         any copy: who has which camp job, guard watch, spell slots left, UseSpells, phase;
-    //                            "jobs <print>" and "slots <n>" for expect-same. "over": fail while a camp is open
+    //                            "jobs <print>" and "slots <n>" for expect-same. "over": fail while a camp is open;
+    //                            on the host it also presses camp-continue once, 8 s after camp-go, if still in phase Camp
     //   camp-chance always|restore
     //                            host: the camp's encounter chance (RandomEncountersRoot.ChanceOnCamp and
     //                            ChanceOnCampSecondTime, read by RandomEncounterManager.CampEncounterChance) set so the
@@ -91,7 +99,7 @@ namespace KingmakerCoop
             switch (w[0])
             {
                 case "to-map": case "map-road": case "map-enter": case "map-ready": case "camp-area": case "camp-start":
-                case "camp-go": case "camp-end": case "camp-jobs": case "camp-chance": break;
+                case "camp-go": case "camp-continue": case "camp-end": case "camp-jobs": case "camp-chance": break;
                 default: return null;
             }
 #if COOP_STUBS
@@ -110,6 +118,7 @@ namespace KingmakerCoop
                 case "camp-area": return BotmapCampArea(w.Contains("ambush"));
                 case "camp-start": return BotmapCampStart();
                 case "camp-go": return BotmapCampGo(w);
+                case "camp-continue": return BotmapCampContinue(w);
                 case "camp-end": return BotmapCampEnd();
                 default: return BotmapCampChance(w);
             }
@@ -120,6 +129,9 @@ namespace KingmakerCoop
         static float _botmapWaitUntil = -1f;          // realtime until which a load this file started counts as under way
         static float _botmapChanceCamp = -1f, _botmapChanceCamp2 = -1f;   // the camp chances before "camp-chance always"
         static bool _botmapFirePending;               // camp-start placed a fire the leader could not walk to yet
+        static bool _botmapContinued;                 // camp-continue already pressed "rest" in this camp
+        static float _botmapCampGoAt = -1f;           // realtime of the last camp-go that started a camp
+        static double _botmapCampHours = 8;           // its hours, for the rest that follows the Camp phase
         static Vector3 _botmapFireAt;                 // where camp-start placed it
 
         static bool BotmapWaiting { get { return Time.realtimeSinceStartup < _botmapWaitUntil; } }
@@ -428,13 +440,33 @@ namespace KingmakerCoop
             if (w.Length > 1 && double.TryParse(w[1], System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out hours) && hours > 0 && hours <= 72) time = TimeSpan.FromHours(hours);
             if (w.Contains("spells")) camping.UseSpells = true;
             if (w.Contains("nospells")) camping.UseSpells = false;
+            _botmapContinued = false;
             bool started = rest.StartCamp(time);
+            if (started) { _botmapCampGoAt = Time.realtimeSinceStartup; _botmapCampHours = time.TotalHours; }
             return (started ? "ok: camp started for " : "fail: the game did not start the camp (StartCamp returned false) for ") + time.TotalHours.ToString("0.0", CultureInfo.InvariantCulture)
                 + " h, spells used for healing " + (camping.UseSpells ? "yes" : "no") + ", phase now " + rest.CurrentPhase + "; the camp window may stay open on the host";
         }
 
+        string BotmapCampContinue(string[] w)
+        {
+            Game game = Game.Instance;
+            if (!game.IsModeActive(GameModeType.Rest)) return "fail: no camp open (camp-start, camp-go first)";
+            RestController rest = game.RestController;
+            if (rest.CurrentPhase == RestPhase.Manage) return "fail: the camp is still on its camp screen (camp-go first)";
+            if (rest.CurrentPhase != RestPhase.Camp) return "ok: the camp is past its Camp phase (phase " + rest.CurrentPhase + ")";
+            if (_botmapContinued) return "fail: rest already asked for; still in phase Camp";
+            if (rest.Status == null) return "fail: the Camp phase has not rolled yet (no RestStatus)";
+            TimeSpan time = game.Player.Camping.GetMinimumRestTime(true);
+            double hours;
+            if (w.Length > 1 && double.TryParse(w[1], System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out hours) && hours > 0 && hours <= 72) time = TimeSpan.FromHours(hours);
+            rest.ContinueRest(time);
+            _botmapContinued = true;
+            return "ok: rest asked for " + time.TotalHours.ToString("0.0", CultureInfo.InvariantCulture) + " h after the Camp phase (phase now " + rest.CurrentPhase + "; the night follows)";
+        }
+
         string BotmapCampEnd()
         {
+            _botmapContinued = false; _botmapCampGoAt = -1f;
             _botmapFirePending = false;   // a fire camp-start placed but never reached is not walked to later
             Game game = Game.Instance;
             if (!game.IsModeActive(GameModeType.Rest)) return "ok: no camp open";
@@ -469,7 +501,16 @@ namespace KingmakerCoop
         {
             Game game = Game.Instance;
             bool open = game.IsModeActive(GameModeType.Rest);
-            if (w.Length > 1 && w[1] == "over" && open) return "fail: the camp is still open (phase " + game.RestController.CurrentPhase + ")";
+            if (w.Length > 1 && w[1] == "over" && open)
+            {
+                // The game waits in phase Camp for the results window's "rest" button (see camp-continue); the scenarios
+                // that wait for "over" press it here once, a few seconds after camp-go, as a player would.
+                string pressed = "";
+                if (session.Mode == SessionMode.Host && game.RestController.CurrentPhase == RestPhase.Camp && !_botmapContinued
+                    && _botmapCampGoAt > 0 && Time.realtimeSinceStartup - _botmapCampGoAt > 8f)
+                    pressed = "; " + BotmapCampContinue(new[] { "camp-continue", _botmapCampHours.ToString("R", CultureInfo.InvariantCulture) });
+                return "fail: the camp is still open (phase " + game.RestController.CurrentPhase + ")" + pressed;
+            }
             CampingState camping = game.Player.Camping;
             if (camping == null) return "fail: no camping state";
             var lines = new List<string>(); var keys = new List<string>();
