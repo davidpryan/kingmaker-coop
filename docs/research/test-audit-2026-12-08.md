@@ -21,7 +21,7 @@ What changed in the same pull request is marked **fixed**. Everything else is a 
   cast ...") passed even when the session cancelled the order on that copy. A scenario whose steps all skipped, or
   that has no steps, read like a quiet pass. **Fixed** for the runner (section 3). Action-by-action fixes are listed as
   follow-ups (section 6).
-- The mutation twins (247 of them) are the strongest evidence that the suite can fail. Section 5 has the result.
+- The mutation twins are the strongest evidence that the suite can fail: 196 of 196 run here were caught (section 5).
 - Coverage gaps, ranked, are in section 7. The biggest: nothing tests 4 players in the game, and the decision, host-ask,
   party-ask and story-fix flows are unit-tested with one joined player only.
 
@@ -89,7 +89,7 @@ process to one CPU with busy loops on it: main failed 6 checks that way, this br
 | Cadence (PR 711) | waited for in-flight messages only every 10th frame. A snapshot still in the send queue counts as a backlog, so the host held the next one back. | settle every frame; the `>= 90` bound unchanged |
 | Saveworker | the handoff wait allowed about 1.5 s of real time for a 16 MB save built on worker threads | also allow up to 30 s of real time, stopping when done. The wall-clock benchmarks collect garbage first and take the best of up to 3. |
 | Lanes, "a player's pause made during the loading pause" (`P2PTest.cs:1373`) | a **real bug**, not only a test race: a joined copy handles incoming messages before it reads the game's pause. A pause pressed between two frames was overwritten by a Pause message handled in the next frame (the host's echo of the player's own unpause, or with 3-4 players another player's change), so the press was never sent and every copy ended unpaused | fixed in `Session` (a press not yet sent goes out before a Pause message is applied; the message then counts as one that crossed it, #342). Regression test `WhopausedTest.PressBeforeMessage` (four copies, frame order fixed by hand, fails 3 of 3 checks on main), twin `pause_unsent_overwritten` (caught). |
-| Syncpanel (again, under the mutation run's load) | port 12991 was shared with `DecisionsTest` and `LoadlimitTest`, whose hang test can leave a host listening: the panel test joined that host (its rows showed Loadlimit's "Alice") | its own port, 12998 |
+| Syncpanel (again, under the mutation run's load) | port 12991 was shared with `DecisionsTest` and `LoadlimitTest`, whose hang test can leave a host listening: the panel test joined that host (its rows showed Loadlimit's "Alice") | its own port, 12998, and its waits end only after real time passed too (the first fix was lost when main was merged into PR 734; redone after CI shard 1/7 failed the ping check) |
 | 14 other suites | the same `Thread.Sleep(3)` over real TCP | `TW.Nap(3)` |
 | Framecost (`FramecostTest.cs:222`) | a 20 us bound over one ~2 ms measurement | fastest of 5 rounds |
 
@@ -98,7 +98,28 @@ Not changed (low risk, not reproduced): `LogfileTest.cs:269-282` (process-wide G
 
 ## 5. Mutation twins
 
-MUTATION_RESULTS
+There are 262 twins (`tools/mutants/run.sh --list`), plus `pause_unsent_overwritten` from the pause fix, which
+`WhopausedTest` catches. Run in the cloud on this branch, four at a time. The clean run first passed the whole suite
+on all four ports, after the Syncpanel port fix; before it, two attempts stopped on that flake.
+
+- On this machine a whole-suite run per twin takes 7-10 minutes, so all 262 would take about 7 hours. Each twin was
+  therefore run first against the suites that cover its file. A twin those suites missed was then run against the
+  whole suite.
+- **Feature files (181 twins):** run against their own `<File>Test` suites. All 181 caught.
+- **Session and network code (81 twins):** run against P2P, Life, Linkloss, Bot, Leave, Rescue, Recover, Feedback,
+  Lanes, Time, Churn, Whopaused, SaveHold, Lag, Saveworker and Fuzz.
+  - 15 were run: 7 caught; 8 were not caught by those suites and were run against the whole suite.
+  - The 8 rerun on the whole suite, all caught: `proto_unknown_type`, `tcp_frame_unbounded`, `safecopy_short_kept`,
+    `safefile_in_place`, `local_hostdecided_client_runs`, `local_unsynced_client_runs`, `snap_other_area` and
+    `savedelta_have_unchecked`.
+  - Several of those 8 are caught only by LoopbackTest's own checks, which cannot be picked with `--suites`. Four took
+    8-9 minutes to fail: the protocol framing and SafeFile twins. They are guarded by one place in the suite, which is
+    thin for code every message goes through (gap 6 below).
+- **Not rerun here:** the other 66 Session twins. The last whole-suite run on main (#518) caught 231 of 231.
+- **Result:** 196 of 196 twins run were caught, none missed. Twins show only that the rules someone thought to break
+  are guarded. The gaps in section 7 are mostly code with no twin at all.
+- **Faster runs:** most of a twin's run goes on the suites that run first (`Suites.First`) and LoopbackTest's own
+  checks. A `--suites` list per twin file is a fast pre-pass; the final table still needs the whole suite.
 
 ## 6. Bot follow-ups, ranked (not changed here)
 

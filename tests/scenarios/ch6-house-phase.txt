@@ -1,0 +1,98 @@
+# Scenario: ch6-house-phase (risks-late/ch6.md items 1 and 2: the House at the Edge of Time flips between two "world states"
+#   when the party walks into the mist without the Magic Lantern). The web guide's chapter 6 is the game's chapter 7.
+#   How the game does it (blueprint dump, 2026-12-08, local research, not run): the world state is the story flag Phase
+#   (1 or locked = state A, 2 = state B). Each House area (HouseAtTheEdgeOfTime, _2ndFloor, _Basement) loads the scene
+#   <Area>01_Mechanics or <Area>02_Mechanics by Phase (BlueprintArea.m_ChangeableDynamics: thread "scenesets"). The
+#   cutscene FogTransition flips Phase (1 -> 2 or 2 -> 1, a TOGGLE, not a set), runs ReloadMechanic, then TeleportParty to
+#   FBEntrance. The wells (Well1_BAT, Well2_BAT) flip it the same way unless the lantern's buff set FakeLantern 1.
+#   The risk: a toggle that runs on the host and again on a joined copy (from the host's zone, "zonehost", played in step,
+#   "scenesteps") after the host's Phase already reached it ("repair") flips it back there: two copies in two world
+#   states, with different units, containers and mirrors. "scenesets" must keep the joined copy's scenes on the host's
+#   list whatever its own Phase says, and the flag must end equal.
+# fixture: ch7-house chapter 7
+# features: scenesets, scenesteps, zonehost, repair
+# Shortcut: play-cutscene FogTransition force starts the flip out of its story place (the mist zone that plays it is in the
+#   scene, not in the dump). A difference seen only after this shortcut must be checked against a walk into the mist
+#   before it is called a co-op bug. FakeLantern is set with set-flag (the lantern item's buff sets it in the game).
+# Needs: the save "Coop fixture ch7-house" in the HOST test copy's save folder (build-ch7-house); without it SKIPPED. Every
+#   copy joined (any number of players: every "C" line runs on each joined copy). IT CHANGES THE STORY STATE: backup
+#   first, the "always" lines load it back. Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP. After each flip: Phase the same on every copy ("expect-same flags" on choice-print Phase)
+#   and different from before the flip on the host; each joined copy's scenes are the host's (scenes-print expect-host)
+#   and the scene fingerprints agree; every copy in step. Round 3 (two flips 3 s apart) ends where it began on every copy.
+#   Round 4: the host's Phase set by hand reaches each copy and the reload then picks the same scenes.
+H backup-save housephase
+wait 15
+H scenes-print
+C scenes-print
+expect-same scenes
+H choice-print Phase|FakeLantern|FirstTimeEnter
+C choice-print Phase|FakeLantern|FirstTimeEnter
+expect-same flags
+H get-flag Phase
+# Round 1: one flip, played by the host's game; the joined copies follow the host's steps.
+H play-cutscene FogTransition force
+retry 60 H cutscene-state none
+retry 60 C cutscene-state none
+wait 20
+expect-instep 90
+H get-flag Phase
+C get-flag Phase
+H choice-print Phase|FakeLantern|FirstTimeEnter
+C choice-print Phase|FakeLantern|FirstTimeEnter
+expect-same flags
+retry 60 C scenes-print expect-host
+H scenes-print
+C scenes-print
+expect-same scenes
+# Round 2: flip back.
+H play-cutscene FogTransition force
+retry 60 H cutscene-state none
+retry 60 C cutscene-state none
+wait 20
+expect-instep 90
+H choice-print Phase|FakeLantern|FirstTimeEnter
+C choice-print Phase|FakeLantern|FirstTimeEnter
+expect-same flags
+retry 60 C scenes-print expect-host
+H scenes-print
+C scenes-print
+expect-same scenes
+# Round 3: two flips close together (a party running back through the mist): the second toggle must not read a joined
+#   copy's half-applied first one.
+H play-cutscene FogTransition force
+wait 3
+retry 60 H cutscene-state none
+H play-cutscene FogTransition force
+retry 60 H cutscene-state none
+retry 60 C cutscene-state none
+wait 25
+expect-instep 120
+H choice-print Phase|FakeLantern|FirstTimeEnter
+C choice-print Phase|FakeLantern|FirstTimeEnter
+expect-same flags
+retry 60 C scenes-print expect-host
+H scenes-print
+C scenes-print
+expect-same scenes
+# Round 4: the lantern on (FakeLantern 1, as its buff does) and the world state set on the host only; each joined copy's
+#   own reload must then take the host's scenes, not its own answer.
+H set-flag FakeLantern 1
+H set-flag Phase 2
+wait 8
+H scenes-reload
+wait 10
+C scenes-reload
+wait 15
+H choice-print Phase|FakeLantern|FirstTimeEnter
+C choice-print Phase|FakeLantern|FirstTimeEnter
+expect-same flags
+retry 60 C scenes-print expect-host
+H scenes-print
+C scenes-print
+expect-same scenes
+expect-instep 90
+always H cutscene-stop all
+always C cutscene-stop all
+always H backup-load housephase
+always wait 45

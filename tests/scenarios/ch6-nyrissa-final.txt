@@ -1,0 +1,102 @@
+# Scenario: ch6-nyrissa-final (risks-late/ch6.md items 9 and 18: the last conversation with Nyrissa decides between letting
+#   her go, killing her and an alliance, which brings the Lantern King and either ends the story or leads on). The web
+#   guide's chapter 6 is the game's chapter 7.
+#   How the game does it (blueprint dump, 2026-12-08, local research, not run): NyrissaFinal_HATEOT_dialog. Answer_0006
+#   sets PlayerLetGoNyrissa and plays LanternKingAppears; Answer_0007 sets PlayerKilledNyrissa and plays PlayerKillsNyrissa;
+#   Answer_0005 then Answer_0025 sets NyrissaInAlliance and plays LanternKingAppears; Answer_0004 (only with the item Briar)
+#   is the briar branch. LanternKing_HATEOT_dialog sets LanternKingRevealed when it starts; with PlayerLetGoNyrissa it plays
+#   Chapter6_Endgame and sets Chapter6_Finale, otherwise LanternKingGoAway. The risk: the branch that decides the end of the
+#   story taken on one copy only (a joined copy's own answer, or its own cue pick from its own flags), or the end scene on
+#   one copy only.
+# fixture: ch7-house chapter 7
+# features: dlgdecide, dlgcross, repair, scenesteps, showgameover
+# Shortcut: dialog-open starts both conversations out of their story place (no fight with Nyrissa before, no NyrissaFinal
+#   cutscene). Which answer index is which branch is not known (the answer text is not in the dump): the host takes the
+#   first answer (0) each time. For the other branches copy the file and change the host's
+#   answer lines to 1, 2, 3. A difference seen only after this shortcut must be checked against the real fight's end before
+#   it is called a co-op bug.
+# Needs: the save "Coop fixture ch7-house" in the HOST test copy's save folder (build-ch7-house); without it SKIPPED. Every
+#   copy joined (every "C" line runs on each joined copy). IT CHANGES THE STORY STATE: backup first, the "always" lines load
+#   it back. Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP. The same cue on every copy at each step of both conversations; the joined copies'
+#   answers are refused; after each conversation "expect-same flags" (PlayerLetGoNyrissa, PlayerKilledNyrissa,
+#   NyrissaInAlliance, LanternKingRevealed, Chapter6_Finale, NyrissaDefeated) and "expect-same quests", "expect-same chapter";
+#   the cutscenes it plays end on every copy (none still playing on a joined copy); every copy in step.
+H backup-save nyrissafinal
+wait 15
+H choice-print Nyrissa|LanternKing|Chapter6_Finale|AchevementsFlag
+C choice-print Nyrissa|LanternKing|Chapter6_Finale|AchevementsFlag
+expect-same flags
+H dialog-open NyrissaFinal_HATEOT_dialog nyrissafinal
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-mark
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H end-dialog
+retry 90 H cutscene-state none
+retry 90 C cutscene-state none
+wait 10
+expect-instep 120
+H cutscene-last
+C cutscene-last
+H choice-print Nyrissa|LanternKing|Chapter6_Finale|AchevementsFlag
+C choice-print Nyrissa|LanternKing|Chapter6_Finale|AchevementsFlag
+expect-same flags
+expect-same quests
+H chapter-print
+C chapter-print
+expect-same chapter
+# The Lantern King's conversation reads the branch the host took.
+H dialog-open LanternKing_HATEOT_dialog nyrissafinal
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H answer 0 if-open
+wait 4
+H end-dialog
+retry 90 H cutscene-state none
+retry 90 C cutscene-state none
+wait 10
+expect-instep 120
+H choice-print Nyrissa|LanternKing|Chapter6_Finale|AchevementsFlag
+C choice-print Nyrissa|LanternKing|Chapter6_Finale|AchevementsFlag
+expect-same flags
+expect-same quests
+H chapter-print
+C chapter-print
+expect-same chapter
+H decisions dlgcheck
+C decisions dlgcheck
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cutscene-stop all
+always C cutscene-stop all
+always H backup-load nyrissafinal
+always wait 45
