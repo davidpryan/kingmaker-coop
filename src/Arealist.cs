@@ -182,23 +182,23 @@ namespace KingmakerCoop
         public const double MinGap = 0.25, Every = 1.0;
         string _sent;
         double _sentAt = double.NegativeInfinity;
-        int _players;
+        int _players, _arrivals;
         public int Sent { get; private set; }
 
-        public Dictionary<string, string> HostTick(double now, IEnumerable<AreaInfo> areas, string map, int players)
+        public Dictionary<string, string> HostTick(double now, IEnumerable<AreaInfo> areas, string map, int players, int arrivals = 0)
         {
-            if (players < 2) { _players = players; return null; }
+            if (players < 2) { _players = players; _arrivals = arrivals; return null; }
             Dictionary<string, string> msg = Arealist.Encode(areas, map);
             string enc = string.Join("\n", msg.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + kv.Value).ToArray());
-            bool joined = players > _players;
-            _players = players;
+            bool joined = players > _players || arrivals != _arrivals;
+            _players = players; _arrivals = arrivals;
             bool due = joined || now < _sentAt || now - _sentAt >= Every || (enc != _sent && now - _sentAt >= MinGap);
             if (!due) return null;
             _sent = enc; _sentAt = now; Sent++;
             return msg;
         }
 
-        public void Reset() { _sent = null; _sentAt = double.NegativeInfinity; _players = 0; Sent = 0; }
+        public void Reset() { _sent = null; _sentAt = double.NegativeInfinity; _players = 0; _arrivals = 0; Sent = 0; }
     }
 
     /// <summary>What the joined copy does with one of its own areas.</summary>

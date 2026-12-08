@@ -28,7 +28,7 @@ namespace KingmakerCoop
         /// <summary>An item that has not fit into a frame's budget for this long is sent as a skip, so no copy waits for it.</summary>
         public const double MaxDelaySeconds = 1.0;
 
-        public const string Script = "script", DlgCheck = "dlgcheck", Pit = "pit", Confuse = "confuse", Trigger = "trigger";
+        public const string Script = "script", DlgCheck = "dlgcheck", Pit = "pit", Confuse = "confuse", Trigger = "trigger", D20Chance = "d20mod";
 
         /// <summary>
         /// Domains whose items are events the joined copy runs only from the host's word (script zones, health and item

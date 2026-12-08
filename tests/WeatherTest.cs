@@ -46,6 +46,7 @@ static class WeatherTest {
         Check(h.HostTick(1, 2, 10 * Hour, 2) == null && h.HostTick(19, 2, 10 * Hour, 2) == null, "host: nothing while nothing changes");
         Check(h.HostTick(20.5, 2, 10 * Hour, 2) != null, "host: sent again after " + WeatherFollow.ResendSeconds + " s (a message lost, a copy that loaded)");
         Check(h.HostTick(21, 3, 10 * Hour, 2) != null && h.HostTick(22, 3, 11 * Hour, 2) != null && h.HostTick(23, 3, 11 * Hour, 3) != null && h.Sent == 5, "host: sent at once when the weather, the next change or the number of players changes");
+        Check(h.HostTick(24, 3, 11 * Hour, 3, 1) != null && h.HostTick(25, 3, 11 * Hour, 3, 1) == null && h.Sent == 6, "host: N players: a newcomer at the same count is sent at once, once");
 
         var c = new WeatherFollow();
         int w; long n;
