@@ -204,6 +204,7 @@ namespace KingmakerCoop
         /// </summary>
         public bool OnInteract(InteractionComponent c, UnitEntityData user)
         {
+            { bool? arrived = ClickhostHostArrival(c, user); if (arrived.HasValue) return arrived.Value; }   // review M9: host, a joined player's walk-up arrived
             if (ApplyingRemote || !ClientWaitsForHostRolls || c == null || !IsWelcomedClient) return true;
             bool party = user != null && Game.Instance.Player.ControllableCharacters.Contains(user);
             bool mine = party && OwnedHere(user);
@@ -604,7 +605,7 @@ namespace KingmakerCoop
         {
             UnitEntityData best = Game.Instance.Player.MainCharacter.Value;
             float bestDistance = float.MaxValue;
-            foreach (UnitEntityData u in Game.Instance.Player.ControllableCharacters)
+            foreach (UnitEntityData u in RealControllable(Game.Instance.Player))
             {
                 float distance = (u.Position - p).magnitude;
                 if (distance < bestDistance) { best = u; bestDistance = distance; }
@@ -654,6 +655,7 @@ namespace KingmakerCoop
                 Session.Refuse(fromPlayer, "'" + (c.MapObject != null ? c.MapObject.name : c.name) + "' was not used: " + unfit, new Dictionary<string, string> { { "kind", "local.interact" } });
                 return;
             }
+            if (ClickhostFallbackIsDouble(v, c, user)) return;   // review M9: the host's own arrival used it already
             if (Clickhost.ModeOf(v) == Clickhost.ModeTriggers) { ClickhostRunTriggers(c, user, Value(v, Clickhost.RestrictedField) == "1", fromPlayer); return; }   // thread "clickhost": the loot window was the asker's
             if (!c.CanInteract()) { Log("Co-op: '" + c.name + "' cannot be used now (asked by player " + fromPlayer + ")"); return; }
             ApplyingRemote = true;
@@ -676,6 +678,9 @@ namespace KingmakerCoop
                     return true;
                 case "local.ident":
                     if (Session.Mode == SessionMode.Client && Session.HostDecidesOutcomes) OnHostIdent(v);
+                    return true;
+                case "clickhost.arrived":   // review M9 (Clickhost.ArrivedTopic)
+                    ClickhostArrivedMessage(v);
                     return true;
                 case "local.interact":
                     if (Session.Mode == SessionMode.Host && InGame) ApplyInteractRequest(v, fromPlayer);

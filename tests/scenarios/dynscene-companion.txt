@@ -1,0 +1,68 @@
+# Scenario: dynscene-companion (blueprint scan S1 and S11, docs/risks/blueprint-scan-state.md, suggested scenario 2) - an
+#   area whose extra scenes are chosen by who is in the party. GoblinShrines loads GoblinShrines_GoblinsQ3 or
+#   GoblinShrines_GoblinsQ3_NotAlone depending on CompanionInParty (Nok-Nok) and CurrentPartySize, asked by each copy when it
+#   loads. With the switch "scenesets" (src/Scenesets.cs) the joined copy loads the host's pick whatever its own party list
+#   says at that moment, so both copies must have the same extra scenes: once with Nok-Nok in the party, once without.
+# features: scenesets, scripttravel, partyundo
+# Shortcuts: "recruit" / "dismiss" / "recruit-undo" (BotParty: the game's own Recruit action and Player.RemoveCompanion),
+#   "goto-area" and "goto-area home" (Fieldtrip), "scenes-print [expect-host]" (Scenesets: the extra scenes loaded here as
+#   "scenes <count:hash>" for expect-same, the lists, what the host sent). A shortcut skips the story's set-up: a difference
+#   seen only here is checked against a real later save before it is called a co-op bug.
+# Needs: a save outside combat from which GoblinShrines is reachable by enter point (chapter 2 or later, the goblin quest
+#   line; from the early Oleg's save "goto-area ... try" answers "skip:" and the rest is skipped, nothing changed) and room
+#   in the party for Nok-Nok. The area and scene names are the scan's: a mismatch is a finding about this file.
+# Changes the test copy: the party and the area; "backup-save" first, the "always" lines go back.
+# Not part of "all". Never run in the game (written 2026-12-08).
+# Passing: every step PASS or SKIP. Both "expect-same scenes" pass and both "C scenes-print expect-host" pass. READ the
+#   host's two scenes-print lines: the first (Nok-Nok in the party) and the second (Nok-Nok in the reserve) should differ in
+#   which of the two GoblinsQ3 scenes is loaded; if they do not, the condition is not what the scan says (note it, not a
+#   co-op bug). A scene on one copy only, or "left out for DLC" above 0 here (no DLC is involved), is the finding: file
+#   an issue with the four scenes-print lines.
+# Not covered: the joined copy loading the area by itself a second before or after the host (scan scenario 2's timing
+#   variant). With "scripttravel" the joined copy waits for the host's save; with it off, run this file again with
+#   "C feature scripttravel off" first and compare: the second load (the host's save) must still end with the host's set.
+H backup-save dynscenecomp
+H feature scenesets on
+C feature scenesets on
+H feature scripttravel on
+C feature scripttravel on
+H recruit Nok-Nok|Nok any
+retry 120 C party-has Nok-Nok|Nok
+H pick newcomer Nok-Nok|Nok
+wait 5
+H party-print
+C party-print
+expect-same party 3
+H goto-area GoblinShrines|Goblin Shrine try
+wait 8
+retry 120 C expect-with-host
+expect-instep 60
+H scenes-print
+C scenes-print
+expect-same scenes
+retry 30 C scenes-print expect-host
+H goto-area home
+wait 8
+retry 120 C expect-with-host
+expect-instep 60
+H dismiss {newcomer}
+wait 5
+H party-print
+C party-print
+expect-same party 3
+H goto-area GoblinShrines|Goblin Shrine try
+wait 8
+retry 120 C expect-with-host
+expect-instep 60
+H scenes-print
+C scenes-print
+expect-same scenes
+retry 30 C scenes-print expect-host
+wait 5
+expect-instep 60
+always H recruit-undo
+always H party-screen close
+always C party-screen close
+always H feature scripttravel off
+always C feature scripttravel off
+always H backup-load dynscenecomp

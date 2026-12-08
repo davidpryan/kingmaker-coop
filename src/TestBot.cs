@@ -108,6 +108,7 @@ namespace KingmakerCoop
         int _step, _passed, _failed, _skipped;
         readonly Dictionary<string, string> _skipScenarios = new Dictionary<string, string>();   // scenario -> why the rest of it is skipped
         float _phaseSince, _nextAt, _replyDeadline, _lastNudge, _lastInGame, _busySince, _quietSince, _rejoinAt;
+        float _lostSince = -1;   // client: when the session dropped and began reconnecting by itself (-1: not now)
         string _rejoinStep, _seenRun;
         // #396 "H turn-end": the host ends the session with a hand-over, then hosts again; the client waits for the end,
         // notes what it kept, and rejoins (its answer comes once it is back).
@@ -1345,8 +1346,16 @@ namespace KingmakerCoop
                 // A soak that put a simulated network in: the host's copy leaves its old session once it sees the run
                 // (SoakRestartSession). If this copy had joined that old session again meanwhile, join the new one.
                 if (_soakWrapped && !_clientAnnounced && !_session.Rejoining) { Say("the host's session ended before the run began there; joining again"); Enter("boot"); _nextAt = _clock + 3; return; }
-                Say("the session ended"); Finish(false);
+                // A dropped connection reconnects by itself (Rejoining): wait for it instead of ending the run (PC run
+                // 2026-12-07: the session came back on its own two seconds later, but the bot had stopped).
+                if (_session.Rejoining && (_lostSince < 0 || _clock - _lostSince < HoldLimit(300)))
+                {
+                    if (_lostSince < 0) { _lostSince = _clock; Say("lost the host; waiting up to " + HoldLimit(300).ToString("0") + " s for the automatic reconnect"); }
+                    return;
+                }
+                Say(_lostSince >= 0 ? "the session ended (no automatic reconnect within " + HoldLimit(300).ToString("0") + " s)" : "the session ended"); Finish(false);
             }
+            else if (_lostSince >= 0 && _session.Mode == SessionMode.Client && _session.Welcomed) { Say("back with the host after " + (_clock - _lostSince).ToString("0") + " s (automatic reconnect); going on"); _lostSince = -1; }
         }
 
         /// <summary>
@@ -1354,6 +1363,53 @@ namespace KingmakerCoop
         /// a client passes when its own phase is that; the host when every player as it sees them is (Hosting and
         /// HostLoading are checked against the host itself). Null for any other action.
         /// </summary>
+        /// <summary>Switch "rejoinhold" (src/Rejoinhold.cs), test bot verbs (both copies): "rejoinhold [state]", "rejoinhold-mark", "rejoinhold-expect resumed|noload|holding|pauses N|noholds".
+        /// Null when the words are not one of these.</summary>
+        public static string RejoinHoldAction(string[] w, Session session)
+        {
+            if (w == null || w.Length == 0 || session == null) return null;
+            switch (w[0])
+            {
+                case "rejoinhold":
+                    return "ok: " + session.RejoinHoldReport;
+                case "rejoinhold-mark":
+                    session.RejoinHoldMark();
+                    return "ok: marked (" + session.RejoinHoldReport + ")";
+                case "rejoinhold-expect":
+                {
+                    if (w.Length < 2) return "fail: rejoinhold-expect needs resumed, noload, holding, noholds or pauses N";
+                    string state = session.RejoinHoldReport;
+                    bool ok;
+                    switch (w[1])
+                    {
+                        case "resumed": ok = session.RejoinHoldsResumedSinceMark > 0; break;
+                        case "noload": ok = session.SavesLoadedSinceMark == 0; break;
+                        case "holding": ok = session.RejoinHolding; break;
+                        case "noholds": ok = session.RejoinHoldsSinceMark == 0; break;
+                        case "pauses":
+                        {
+                            int n;
+                            if (w.Length < 3 || !int.TryParse(w[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n)) return "fail: rejoinhold-expect pauses needs a number";
+                            ok = session.DropPausesSinceMark >= n;
+                            break;
+                        }
+                        default: return "fail: unknown rejoinhold-expect '" + w[1] + "'";
+                    }
+                    return (ok ? "ok: " : "fail: ") + w[1] + " (" + state + ")";
+                }
+                case "stall":
+                {
+                    // The host's own short stall: this copy's main thread does nothing for N seconds (max 120), as a
+                    // long frame, a slow save or a hitch would. Only the test bot calls it.
+                    double s;
+                    if (w.Length < 2 || !double.TryParse(w[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out s) || s <= 0 || s > 120) return "fail: stall needs seconds (0-120)";
+                    session.BotStall(s);
+                    return "ok: stalled " + s.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s";
+                }
+            }
+            return null;
+        }
+
         public static string PhaseAction(string[] w, Session session)
         {
             { string feature = FeatureAction(w, session); if (feature != null) return feature; }   // thread "switches"
@@ -1373,6 +1429,7 @@ namespace KingmakerCoop
             }
             { string turn = TurnAction(w, session); if (turn != null) return turn; }   // #396
             { string sw = BotSwitches.Action(w, session); if (sw != null) return sw; }   // diskroom, requestwait, partymemory (src/Botswitches.cs)
+            { string rh = RejoinHoldAction(w, session); if (rh != null) return rh; }   // switch "rejoinhold" (src/Rejoinhold.cs)
             if (w == null || w.Length == 0 || w[0] != "phase") return null;
             string summary = session.PhaseSummary();
             if (w.Length < 2) return "ok: " + summary;

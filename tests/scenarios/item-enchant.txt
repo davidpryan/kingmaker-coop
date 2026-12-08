@@ -3,6 +3,8 @@
 # Needs: a save whose party inventory has an item named like "Dagger" (change the name part in the lines below to one it has) and an
 #   item named like "Sword" whose blueprint carries an enchantment to borrow; the first step SKIPs with the reason when it finds none.
 #   CHANGES the first "Dagger" on the host: it gets the borrowed enchantment (a test copy only).
+#   No enchantment or item blueprint is named in the steps (the save's items are matched by name part, e.g. DaggerPlus1, DaggerFlamingPlus1 and
+#   others exist in the blueprint list, blueprint-names.tsv, 2026-12-08); left as it was.
 #   Never run in the game (written 2026-12-07). The game calls that add the enchantment and tell a temporary one apart are guesses (NOTES).
 # Passing: every step PASS, or one SKIP and the rest not run. The host's first Dagger has 1 extra enchantment after "itemstate-enchant-add",
 #   the joined copy's first Dagger has 1 too (itemstate-expect-enchants) and its items.state equals the host's last list (itemstate-expect-same).
