@@ -80,6 +80,9 @@ namespace KingmakerCoop
                     var add = Fixtureedit.DaysToAdd(before, edit.Number, out err);
                     if (!add.HasValue) return "fail: " + err;
                     game.AdvanceGameTime(add.Value);
+                    var kd = player.Kingdom;   // the days that pass here run the kingdom's daily update; see the unrest hold at KingdomSyncDay
+                    if (kd != null && Kingmaker.Kingdom.KingdomState.Founded && KingdomUnrestSetter != null && (int)kd.Unrest < (int)Kingmaker.Kingdom.KingdomStatusType.Stable)
+                        KingdomUnrestSetter.Invoke(kd, new object[] { Kingmaker.Kingdom.KingdomStatusType.Stable });
                     return "ok: game day " + Math.Floor(before).ToString("0", inv) + " -> " + Math.Floor(player.GameTime.TotalDays).ToString("0", inv) + "; wait a few seconds for the clock handlers before saving";
                 }
                 case Fixtureedit.Kind.KingdomDay:
@@ -89,6 +92,10 @@ namespace KingmakerCoop
                     if (k == null || !Kingmaker.Kingdom.KingdomState.Founded) return "fail: no kingdom founded (`H kingdom-found` first)";
                     int before = k.CurrentDay;
                     k.CurrentDay = edit.Kind == Fixtureedit.Kind.KingdomDay ? edit.Number : Fixtureedit.KingdomDayFor(player.GameTime.TotalDays, k.StartDay);
+                    // The kingdom's daily update ends the game (KingdomIsDestroyed) when unrest is below Crumbling; the day jump
+                    // lets days of a bare kingdom pass. A fixture is no test of that, so hold unrest at Stable.
+                    if (KingdomUnrestSetter != null && (int)k.Unrest < (int)Kingmaker.Kingdom.KingdomStatusType.Stable)
+                        KingdomUnrestSetter.Invoke(k, new object[] { Kingmaker.Kingdom.KingdomStatusType.Stable });
                     return "ok: kingdom day " + before + " -> " + k.CurrentDay + " (start day " + k.StartDay + ", game day " + Math.Floor(player.GameTime.TotalDays).ToString("0", inv) + ")";
                 }
                 case Fixtureedit.Kind.Flag:

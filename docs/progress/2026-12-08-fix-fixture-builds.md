@@ -13,3 +13,12 @@ From the first PC fixture builds (reported by the coordinator, no logs yet):
 - **ch1-thornford**: still waits for the scene-tour dump.
 
 Tests: `tools/test-quiet.sh` whole suite, 195 suites, no failure; `tools/build-mcs.sh` ends `coretypes: ok`.
+
+## Late update: the GameOver after goto-area
+
+PC logs of ch3-soul-jars, irovetti, nyrissa and ravaged-capital: after `goto-area` the host is in game mode GameOver, the
+joined copy never follows, and `fixture-save` then refuses. The 8-minute limit was the PC wrapper's, not the bot's.
+From the IL: `KingdomTimelineManager.UpdateTimelineOneDay` calls `Player.GameOver(KingdomIsDestroyed)` when
+`KingdomState.Unrest < 0` (unless the kingdom difficulty is easy or the Eternal Kingdom setting is on). A bare kingdom after
+a jump of hundreds of days gets there. `fixture-set day`, `kingdom-day` and `kingdom-sync-day` now hold unrest at Stable.
+[IL-derived; not yet run in the game]
