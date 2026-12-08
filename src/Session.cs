@@ -325,6 +325,10 @@ namespace KingmakerCoop
         public Action<int, string> BotMessage;
         /// <summary>Client: called after every comparison with the host's summary, with the report text.</summary>
         public Action<string> StateChecked;
+        /// <summary>Thread "playreport": a difference report was written (reason; the player it is for, -1 for this copy's own).</summary>
+        public event Action<string, int> DiffReported;
+        /// <summary>Thread "playreport", host: a player left the session (id, name, how; lost: without saying goodbye).</summary>
+        public event Action<int, string, string, bool> PlayerDropped;
         public string LastStateCheck { get; private set; }
         /// <summary>Client: state checks made, and how many found a difference (for the test bot's metrics).</summary>
         public int StateChecksDone { get; private set; }
@@ -6921,6 +6925,8 @@ namespace KingmakerCoop
             _dropSilent.Remove(conn);   // switch "rejoinhold" (M7)
             _helloAt.Remove(gone.Id);
             Players.RemoveAll(p => p.Id == gone.Id);
+            Action<int, string, string, bool> dropped = PlayerDropped;   // thread "playreport"
+            if (dropped != null) try { dropped(gone.Id, gone.Name, how, lost); } catch (Exception ex) { _game.Log("Co-op: report after a player left failed: " + ex.Message); }
             _recHost.Drop(gone.Id);   // step S4
             List<string> units = _entities.UnitsOwnedBy(gone.Id);
             foreach (string key in units)
@@ -8540,7 +8546,7 @@ namespace KingmakerCoop
             if (mine == null) mine = _game.InGame ? SafeDigest() : _lastMyDigest;
             if (Mode == SessionMode.Host)
             {
-                WriteReport(rg, "the host (" + _localName + ")", reason, mine, null, "host", "-", "");
+                WriteReport(rg, "the host (" + _localName + ")", reason, mine, null, "host", "-", "", -1);
                 return;
             }
             if (host == null) host = _lastHostDigest;
@@ -8565,10 +8571,10 @@ namespace KingmakerCoop
             string reason, diffs;
             v.TryGetValue("reason", out reason); v.TryGetValue("diffs", out diffs);
             WriteReport(rg, "the host (" + _localName + ") for " + player.Name, player.Name + " reported: " + (reason ?? ""), _game.InGame ? SafeDigest() : null, theirs, "host, now", player.Name + ", as sent",
-                string.IsNullOrEmpty(diffs) ? "" : "What " + player.Name + "'s copy found different at its last check:" + Environment.NewLine + "  " + diffs.Replace("\n", Environment.NewLine + "  ") + Environment.NewLine);
+                string.IsNullOrEmpty(diffs) ? "" : "What " + player.Name + "'s copy found different at its last check:" + Environment.NewLine + "  " + diffs.Replace("\n", Environment.NewLine + "  ") + Environment.NewLine, player.Id);
         }
 
-        void WriteReport(IRecoverGame rg, string by, string reason, Dictionary<string, string> host, Dictionary<string, string> other, string hostLabel, string otherLabel, string extra)
+        void WriteReport(IRecoverGame rg, string by, string reason, Dictionary<string, string> host, Dictionary<string, string> other, string hostLabel, string otherLabel, string extra, int player = -1)
         {
             try
             {
@@ -8579,6 +8585,8 @@ namespace KingmakerCoop
                 DiffReportsWritten++;
                 LastDiffReport = path;
                 _game.Log("Co-op: difference report written (" + reason + "): " + path);
+                Action<string, int> told = DiffReported;   // thread "playreport"
+                if (told != null) try { told(reason, player); } catch (Exception ex) { _game.Log("Co-op: report after a difference failed: " + ex.Message); }
             }
             catch (Exception ex) { _game.Log("Co-op: could not write a difference report: " + ex.Message); }
         }
@@ -10984,6 +10992,7 @@ namespace KingmakerCoop
         public const string PartyWipe = "partywipe";
         /// <summary>The joined player's "Sync to Host" button: confirm, then catch-up or the host's save, with a cooldown. Off: the old "Out of step?" button.</summary>
         public const string SyncButton = "syncbutton";
+        public const string Playreport = "playreport";
         /// <summary>The on-screen list under the sync light: one row per player with connection, sync state and ping (src/Syncpanel.cs).</summary>
         public const string SyncPanel = "syncpanel";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
@@ -11095,6 +11104,7 @@ namespace KingmakerCoop
             F(BuffParams, "Buff caster level and DC from the host", "both", "a buff your copy takes from the host's list (a spell's sleep, stun or entangle, a party member's own spell) gets the host's caster level, DC and spell level, so its round saves and bonuses are the host's; needs it on the host too; off: such a buff has caster level 1 and DC 11 on your copy"),
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(SyncButton, "Sync to Host button", "client", "the joined player's window button 'Sync to Host' asks twice (a second press within 8 s confirms), then catches up from the host's state and loads the host's save only if that is not enough, and waits 30 s before it can be used again; off: the old 'Out of step?' button, one press, no wait; never run in the game yet"),
+            F(Playreport, "Automatic playtest reports", "both", "when the state check finds the copies out of step, a player's connection is lost, the game throws a burst of errors, or a copy's game ended without closing in its last run, the host collects every copy's logs and a state summary into one folder (logs/reports, or the folder in report-folder.txt; at most 8 MB a copy, sent in the background); the 'Report a problem' button works either way; off: only the button"),
             F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to player 2'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
             F(ShowGameOver, "Game over shown to player 2", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
             F(InspectHost, "Monster knowledge from the host", "both", "knowledge checks on enemies (what the inspect tooltip and the enemy info show) are rolled by the host's game alone; your copy rolls none of its own (no extra Knowledge line in your combat log) and shows what the host's party knows, a moment after the host; needs it on on the host too (until the host's first list comes, your copy rolls its own); off: each copy rolls its own, and the host's save replaces yours at every hand-off"),
