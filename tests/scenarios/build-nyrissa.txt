@@ -21,7 +21,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 7
 wait 10
-H fixture-set kingdom-day 1100
+H fixture-set kingdom-age 1100
 H goto-area CapitalSquareFW_Enter
 wait 5
 retry 120 C expect-with-host

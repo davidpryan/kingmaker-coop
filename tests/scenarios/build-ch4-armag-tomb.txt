@@ -20,7 +20,7 @@ H kingdom-setup
 wait 20
 H fixture-set chapter 4
 wait 10
-H fixture-set kingdom-day 860
+H fixture-set kingdom-age 860
 H fixture-set objective ReachTheBattlefield complete
 H fixture-set objective Obj00_VisitCapital give
 H fixture-set objective Obj00_VisitCapital complete

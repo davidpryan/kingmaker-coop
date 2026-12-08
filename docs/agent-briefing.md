@@ -85,6 +85,8 @@ final report lists issues filed, pull requests opened, hand-overs, and anything 
 
 ## For the coordinator
 
+- Merge each pull request with `tools/merge-pr.sh <number>`: it retests the PR merged into current main right before
+  merging (docs/ci.md, "Merging"). An open issue labelled `main-red` means main is red: fix it first (docs/ci.md, "Red main").
 - Review each pull request (privacy check, builds, suite), merge in batches, fix conflicts by hand, rerun the
   suite on the merged tree, then push. The test file list, the suite run line and `BothCopies` are no longer
   hand-kept, so they no longer conflict; for the two generated hook files, resolve to either side and run

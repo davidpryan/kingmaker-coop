@@ -296,6 +296,18 @@ static class SavepackTest
             t2.Host.PackAlways = true;
             Check(t2.Send() && t2.Host.PackSends == 0 && !t2.Joined[0].LastReceivedPacked, "a copy whose Hello did not say it can unpack is sent saves unpacked");
             t2.Stop();
+            // fourth review pass: a copy with the save worker off would unpack in one frame: it does not ask for packed saves
+            var worker = FeatureSwitches.Find(FeatureSwitches.SaveWorkerSwitch);
+            worker.On = false;
+            var t3 = new Table(port, 1, "spw");
+            worker.On = true;
+            t3.Host.PackAlways = true;
+            Check(t3.Send() && t3.Host.PackSends == 0 && !t3.Joined[0].LastReceivedPacked, "a copy that joined with 'saveworker' off is sent saves unpacked");
+            t3.Stop();
+            // fourth review pass: only an unpacking fault stops packing; a kept-save miss does not
+            Check(Savepack.BaseMisses.All(m => !Savepack.UnpackFault(m + " (detail)")), "kept-save misses are not unpacking faults");
+            Check(Savepack.UnpackFault("an entry deflated here to 10 bytes, the host's has 12") && Savepack.UnpackFault("the unpacked save's SHA-256 is not the host's") && Savepack.UnpackFault("this copy cannot unpack saves (x)") && Savepack.UnpackFault(""),
+                "codec, deflate and hash misses are unpacking faults");
         }
     }
 }

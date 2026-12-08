@@ -1,0 +1,42 @@
+# Scenario: loot-area (weak-spots list 2026-12-08, item 16) - "loot everything": the joined copy moves everything out of every
+#   container and body near it at once, without opening them, and the host's copy and the party inventory end up the same.
+#   The same on the host, to see the joined copy's result against the host's own.
+# features: lootwait, lootlists
+# shortcuts: fill-container, take-area (src/Game/GameBridge.Botshop.cs), objects, local-stats, ident.
+# Needs: as "loot-chest": the Oleg's Trading Post save and a container within 40 m of member 0 (an emptied one is filled again
+#   by fill-container). A container the game destroys when emptied (a dropped bag) cannot be filled again.
+# Passing: every step PASS: both copies fill the same container, the joined copy's take-area is carried out by the host
+#   (no "found 0 in the host's loot" in the host's log), inventory, stash and gold are in step afterwards, identified counts
+#   match, and the host's own take-area leaves the containers empty on both copies.
+H pick mine 0
+H assign {mine} C
+wait 2
+H objects 40
+C objects 40
+expect-same ok 1
+H fill-container near {mine}
+C fill-container near {mine}
+expect-same id 1
+C take-area 40
+wait 6
+expect-instep 30
+H objects 40
+C objects 40
+expect-same ok 1
+H local-stats
+C local-stats
+H ident
+C ident
+expect-same items 3
+H fill-container near {mine}
+C fill-container near {mine}
+expect-same id 1
+H take-area 40
+wait 6
+expect-instep 30
+H local-stats
+C local-stats
+H ident
+C ident
+expect-same items 3
+always H assign {mine} {mine.owner}

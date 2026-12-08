@@ -105,9 +105,14 @@ namespace KingmakerCoop
         /// <summary>The known holes (Gap), "topic: what".</summary>
         public static List<string> Gaps() { return All().Where(d => d.GapText != null).Select(d => d.Topic + ": " + d.GapText).ToList(); }
 
-        /// <summary>Topics named in C# source text: SendGame/SendGameTo/SendRequest with a literal topic, topic == "x", const ...Topic = "x".</summary>
+        /// <summary>
+        /// Topics named in C# source text: SendGame/SendGameTo/SendBulk/SendBulkTo/SendGameBulk/SendRequest with a literal
+        /// topic, topic == "x", const ...Topic = "x". Fourth review pass: the bulk lane was not scanned, so large state
+        /// messages (stash.contents) could go undeclared and the guard rail could not fail for them. Handlers' case labels
+        /// are not scanned: the soak's and the repair's case labels are not topics.
+        /// </summary>
         public static readonly Regex SourceTopic = new Regex(
-            @"(?:SendGame(?:To)?\((?:[^,()""]+,\s*)?""(?<t>[a-z][a-z0-9_.-]*)""|SendRequest\(""(?<t>[a-z][a-z0-9_.-]*)""|topic\s*[!=]=\s*""(?<t>[a-z][a-z0-9_.-]*)""|const\s+string\s+\w*Topic\w*\s*=\s*""(?<t>[a-z][a-z0-9_.-]*)"")",
+            @"(?:\bSend(?:Game)?(?:Bulk)?(?:To)?\((?:[^,()""]+,\s*)?""(?<t>[a-z][a-z0-9_.-]*)""|SendRequest\(""(?<t>[a-z][a-z0-9_.-]*)""|topic\s*[!=]=\s*""(?<t>[a-z][a-z0-9_.-]*)""|const\s+string\s+\w*Topic\w*\s*=\s*""(?<t>[a-z][a-z0-9_.-]*)"")",
             RegexOptions.Compiled);
 
         public static IEnumerable<string> TopicsIn(string source)
@@ -175,10 +180,12 @@ namespace KingmakerCoop
             T("local.interact", TopicKind.Request),
             T("local.objects", TopicKind.State).Checked("info.objects.state").Because("a diff on the ordered channel, the whole list on each joined copy's ask when it arrives in an area, and the joined copy applies the host's whole list again every 15 s (Backstop in GameBridge.Local.cs)"),
             T("log.mark", TopicKind.Diag),
+            T("loot.all", TopicKind.Answer),   // fourth review pass: bulk-lane topics were not scanned
             T("loot.ask", TopicKind.Request),
             T("loot.closed", TopicKind.Request),
             T("loot.contents", TopicKind.Answer),
             T("lootwin.ask", TopicKind.Request),
+            T("lootwin.bags", TopicKind.Answer),
             T("lootwin.bag", TopicKind.State).Because("a dropped bag's contents for the loot window; the items themselves are compared under items.state"),
             T("lootwin.gone", TopicKind.Event).Because("a joined copy asks for the area's whole bag list every 60 s; a bag here that a complete list lacks is removed (src/Lootsweep.cs)"),
             T("map.answer", TopicKind.Answer),
@@ -235,6 +242,7 @@ namespace KingmakerCoop
             T("standin", TopicKind.Request),
             T("standin.note", TopicKind.Notice),
             T("stash.answer", TopicKind.Answer),
+            T("stash.contents", TopicKind.State).Because("a container's contents after it changed on the host; a joined copy asks for a container's contents again whenever its loot window opens (loot.ask) and for every container of an area on arrival (loot.all)"),
             T("stash.from", TopicKind.Request),
             T("stash.put", TopicKind.Request),
             T("statehash.*", TopicKind.Diag),
