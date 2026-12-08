@@ -331,6 +331,11 @@ static class DecisionsTest {
         for (int i = 0; i < 6; i++) { var a = s2.Ask("script", "d", false, 0, 0); s2.Own("script", "d", a.Occ, "own" + i); }
         s2.Arrive(It("script", "d", 0, "h0", 0)); s2.Arrive(It("script", "d", 1, "h1", 1)); s2.Arrive(It("script", "d", 2, "h2", 2));
         Check(s2.Counters("script").Rebased == 1 && s2.Next("script", "d") == 3, "drift rule on: this copy 6 ahead, three differ in a row: it goes back to the host's next run (3)");
+        var s4 = new DecisionStore(); s4.SetDrift("attack", 3, true);
+        for (int i = 0; i < 6; i++) { var a = s4.Ask("attack", "d", false, 0, 0); s4.Own("attack", "d", a.Occ, "own" + i); }
+        s4.Arrive(It("attack", "d", 0, "h0", 0)); s4.Arrive(It("attack", "d", 1, "h1", 1)); s4.Arrive(It("attack", "d", 2, "h2", 2));
+        Check(s4.Counters("attack").Rebased == 0 && s4.Counters("attack").DriftSeen == 1 && s4.Next("attack", "d") == 6 && s4.DriftThresholdOf("attack") == 3 && s4.DriftThresholdOf("script") == 0,
+            "a waiting domain's drift rule (SetDrift): with no event waiting, a run of late results is only counted, and other domains keep the store's rule");
         var s3 = new DecisionStore();
         s3.Ask("script", "q", false, 0, 0); s3.Ask("script", "q", false, 0, 0);
         s3.Announce(0, 0, new Dictionary<string, long> { { "script|q", 1 } }, false, false, true);

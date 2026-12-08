@@ -1,0 +1,195 @@
+# Kingdom problems and opportunities: name, days to resolve, DC. Source: fandom Kingdom_problems (111 rows) and Kingdom_opportunities (82 rows), read 2026-12-08 [web]. "(R)" after an opportunity name is the wiki's own mark; its meaning was not stated on the page. Nothing ran in the game.
+# kind	name	days	dc
+P	An Act of Terror	14	38
+P	An Artist's Freedoms	21	22
+P	Arrears	21	24
+P	Ashes and Dust	14	27
+P	Bandits' Outrage	7	14
+P	Balance	14	30
+P	The Bewitched Forest	21	35
+P	Black Mass	14	36
+P	Black Ravine	21	25
+P	Bloody Vendetta	14	24
+P	Brazen Thieves	7	27
+P	Changelings	10	33
+P	The Charmed Prince	14	36
+P	The Chief Is Dead. Long Live the Chief!	14	37
+P	(Hmtpnsl) Death	21	35
+P	Clash of the Fanatics	30	25
+P	Contagious Madness	14	35
+P	The Contract	21	31
+P	Court Intrigue	10	27
+P	Craftsmen Strike	14	22
+P	Defender of the Forest	14	29
+P	Devastating Raids	25	15
+P	Doppelganger on the Throne	14	32
+P	Drink 'Til You Drop	7	24
+P	Eclipse	14	31
+P	Ergot	14	20
+P	Experiments	14	27
+P	Extortionist Guards	14	21
+P	False Lights	14	29
+P	Fey Magic	14	15
+P	Fey Tricks	14	37
+P	The Fire	14	19
+P	The Fog	14	40
+P	Forest for the Elves	14	26
+P	Forgotten Knowledge	14	30
+P	Former Friends	14	29
+P	Fox Hunt	14	20
+P	Freedom at Any Cost	14	23
+P	Free Thinkers	14	20
+P	Fugitive from Pitax	10	17
+P	The Full-Blooded	21	32
+P	The Gambler	21	17
+P	Good Neighbors	14	20
+P	A Great Augury	10	40
+P	Greedy Tax Collector	14	20
+P	The Grim Prophetess	14	21
+P	Guardian	14	38
+P	Guardians of the Worldwound	14	34
+P	Guests from Thornkeep	21	32
+P	The Hero's Reward	14	27
+P	The Howling Wolves	10	15
+P	The Hungry Vassal	21	30
+P	Ice-Cold Wrath	21	35
+P	Illicit Hunters	14	17
+P	The Intruder	7	21
+P	It Came from Under the Ground	21	36
+P	The Joys of Life	14	17
+P	Justice of the Crowd	14	21
+P	Lastwall's Cavalry	10	26
+P	The Law of the Pike	14	29
+P	Livestock Deaths	14	20
+P	The Master of Pain	10	20
+P	Melancholy	10	32
+P	Mental Dexterity	14	20
+P	Military Outrage	14	24
+P	Military Unrest	10	29
+P	The Missing Ambassador	14	27
+P	A Mock Battle	28	37
+P	The Morning After	14	31
+P	Mysterious Cult	18	13
+P	Mysterious Weed	20	15
+P	Mystic Circles	21	18
+P	A Nasty Rumor	10	14
+P	Nature's Rage	28	19
+P	Omen	14	17
+P	The People's Defenders	21	32
+P	The People's Wrath	21	25
+P	Poltergeist in the Temple	14	21
+P	Praise Zyphus!	21	28
+P	The Price of a Soul	14	34
+P	Ragadahn's Eggs	10	40
+P	The Rage of Sky and Wind	14	33
+P	Ransom in Gold or Iron	14	28
+P	Rats, Rats Everywhere!	14	24
+P	Red Light	14	20
+P	Refugees	14	16
+P	Rest in Peace	14	21
+P	Revolution	7	36
+P	The River Maiden	14	14
+P	River Tricksters	10	23
+P	Salt	18	37
+P	Spider Invasion	14	24
+P	Streams of Power	14	34
+P	Stripped of Feeling	14	32
+P	A Technical Issue	10	29
+P	They're All in This Together!	45	25
+P	Tracking the Path of the Wild Hunt	21	27
+P	Trade Taxes	14	13
+P	Tragedy at the Mine	21	17
+P	The Treasures of the Ancients	14	30
+P	Troubled Minds	14	22
+P	Troublemakers	12	15
+P	The Truth of the Blade	14	21
+P	Undead Rising	14	20
+P	Veterans	14	23
+P	Visitors from Another World	25	17
+P	The Walls Have Ears	14	25
+P	Wandering Monsters	14	21
+P	A War of Shadows	21	26
+P	Winged Menace	14	23
+P	The Wrath of the Forest	10	31
+O	Blank Spots	21	15
+O	The Braided Man	14	22
+O	Bread and Circuses	10	21
+O	Bumper Harvest	10	17
+O	Celebrity	10	30
+O	A Celebrity Visit	7	17
+O	Chairman of the Outlaw Council	20	36
+O	Cheap Publicity	14	14
+O	The Circus!	21	27
+O	Cobblestone Druids	21	30
+O	Colony	28	35
+O	Combat Priests	14	19
+O	Commercial Advantage	14	25
+O	Competition	14	29
+O	The Contract	14	36
+O	Dead Man's Chest	14	19
+O	Dead Man's Gold	14	37
+O	The Debate	10	35
+O	Disrupted Harmony	14	19
+O	Enchanted Wind	21	16
+O	Eureka!	10	21
+O	Event of the Month	10	13
+O	Every Little Bit Helps	14	14
+O	Faith and Loyalty	14	16
+O	Fey Backdoors	21	34
+O	The Finest Assassins in the World of Magic	7	35
+O	Flight from a God	14	31
+O	Forest Fey	14	21
+O	Freed Swords	14	18
+O	Genealogy	21	37
+O	The Giants	14	22
+O	Going South	21	31
+O	Hands of Gold	14	14
+O	Herbalists	10	15
+O	A Hero's Remains	14	33
+O	A High Society Wedding	14	21
+O	Honor and Duty (alignment quest event, no (R))	30	20
+O	Hunting Season	7	24
+O	Hunt the Hunters	14	34
+O	In the Name of the Law	14	13
+O	Like Livestock	14	26
+O	Look Into the Future	7	20
+O	Man's Best Friend	14	15
+O	Mendev Crusaders	14	27
+O	The Mercenary Army	21	30
+O	Mineral Spring	14	21
+O	A New Priest of Abadar	14	29
+O	New Settlers	7	16
+O	A Noble in Trouble	14	21
+O	Paper People	21	27
+O	Penitence	14	25
+O	People From Beyond the Forest	10	21
+O	Population Census	21	33
+O	The Power of Blood	10	32
+O	Proposal for Cooperation	7	15
+O	Protector of the Weak	14	19
+O	Pureblades	14	35
+O	Redemption	14	20
+O	The Relic	14	36
+O	River Gold	14	23
+O	Rulers' Competition	28	36
+O	Runaways	10	27
+O	Rusty Dogs (no (R))	7	15
+O	Safe Refuge	14	29
+O	Sea Dragons	21	24
+O	The Sentinel	14	29
+O	The Shipwreck	14	24
+O	A Sign From Above	10	14
+O	Slum Dwellers	28	24
+O	The Strategist	21	23
+O	A Temple for the People	14	16
+O	A Test of Steel	27	26
+O	Testimony of Loyalty	10	18
+O	Top Secret	14	25
+O	The Trail of Daring Loric	14	26
+O	Troubled Lands	17	12
+O	A True Masterpiece	21	16
+O	The Waters, Our Fields	14	34
+O	Whale Hunt	14	21
+O	White Tigers	14	36
+O	Wind in the Sails	17	12
+O	The Wise Man	14	16
