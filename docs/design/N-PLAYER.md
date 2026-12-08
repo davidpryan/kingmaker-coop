@@ -65,13 +65,14 @@ matters only for watching another player's character, where a few tens of millis
 ### 1.3 Bandwidth with three joiners
 
 Measured with one joiner in game run C, 15 minutes [run, `docs/design/efficiency.md` section 1]: the host sent about
-65 MB, of which save pieces were 44-91% in most five-minute windows. That is ~70 KB/s average with saves, roughly
-10-35 KB/s without. Everything except the save scales linearly per joiner (snapshot deltas are per link; the keyframe
+14 MB, of which save pieces were 44-91% in most five-minute windows. That is ~16 KB/s average with saves, roughly
+2-9 KB/s without. (Corrected 2026-12-08, risk C9: this paragraph first quoted run B's 67 MB, an older build with most
+opt-ins off, as run C, and so ~70 KB/s and 10-35 KB/s.) Everything except the save scales linearly per joiner (snapshot deltas are per link; the keyframe
 is built once and shared, `Snapdelta.cs:466-467`).
 
 | | 1 joiner | 3 joiners | Home upload 10 Mbit/s (~1.2 MB/s) |
 |---|---|---|---|
-| Steady state (snapshots, game messages, decisions) | 10-35 KB/s | 30-105 KB/s | 3-9% |
+| Steady state (snapshots, game messages, decisions) | 2-9 KB/s | 6-27 KB/s | 0.5-2% |
 | One 20 MB save hand-over, whole file | 20 MB | 60 MB | ~50 s for all three |
 | Same with `savedelta` (changed zip parts only) | a few MB [guess] | ×3 | seconds |
 
@@ -89,7 +90,7 @@ is a measured gate of M2 (section 10).
 | # | Change | Where |
 |---|---|---|
 | N1 | One supported cap: a setting `maxjoiners` (default 3), used for both the session check and `CreateLobby(maxjoiners + 1)`; the refusal says "this session is for 4 players". | `Session.cs:6303`, `P2PTransport.cs:60` |
-| N2 | Per-link priority for the host's upload when one link is congested: snapshots of a slow link are skipped (exists); its bulk is throttled so it cannot starve the others' priority lanes (TCP has one thread per connection, fine; P2P shares `BulkBytesPerPoll` per transport, so one big save to one peer eats the poll budget of all) [repo; effect guess]. | `P2PTransport.cs:66-68` |
+| N2 | Per-link priority for the host's upload when one link is congested: snapshots of a slow link are skipped (exists); a slow link's save must not hold the others'. The transports already keep peers apart (TCP has one thread per connection; P2P's `BulkBytesPerPoll` budget is per peer, `int sent = 0` inside `SendQueued(p)`, and Steam refusing one peer stops only that peer). The coupling is in the session: `PumpSave` hands each piece to every recipient and waits for the fullest lane (`BulkQueued()` takes the max over all connections), risks C1/C2 in `docs/risks/n-player-edge-cases.md` (corrected 2026-12-08, C9) [repo; effect guess]. | `Session.cs` (`PumpSave`, `BulkQueued`, `ToSaveRecipients`) |
 | N3 | Shared delta per ack baseline (efficiency review stage 4). | `Snapdelta.cs` |
 
 ## 2. Ownership and control of characters
@@ -343,7 +344,8 @@ That is the right shape for N: **one save, many recipients**. Keep one hand-over
 5. **Timing line per player**: `NoteSaveSent` uses the global `_sendStartedAt` (`Session.cs:1367`) instead of
    `_sendStartFor[id]`; per-player save timing in the log is wrong for late recipients.
 6. **Upload budget.** Three 20 MB transfers at once take ~50 s on a 10 Mbit/s upload (section 1.3). The P2P bulk poll
-   budget is per transport (N2): round-robin between peers so one far peer does not stall the others.
+   budget is per peer already; the stall of all by one far peer is the session's one save cursor (N2, risks C1/C2).
+   The test link can now show it: `LagTransport.SharedUploadBytesPerSecond` and the `four-home` profile (risk C7).
 7. **Backups.** `Solobackup` on every joined copy: each makes its own backup before loading the host's save after a
    solo stretch. No change.
 

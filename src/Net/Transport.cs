@@ -492,9 +492,17 @@ namespace KingmakerCoop.Net
         public readonly string Name;
         public readonly double LatencyMs, JitterMs, LossPercent, UploadKBps;
         public readonly int PacketBytes;
+        /// <summary>C7: one upload budget for all connections of the copy (a home uplink); 0 = none (each link has UploadKBps).</summary>
+        public readonly double SharedUploadKBps;
+        /// <summary>C7: the speed of one slow link (LagTransport.SlowLinkOrdinal picks which connection); 0 = no slow link.</summary>
+        public readonly double SlowLinkKBps;
+        public readonly int SlowLinkOrdinal;
         public NetProfile(string name, double latencyMs, double jitterMs, double lossPercent, double uploadKBps, int packetBytes)
+            : this(name, latencyMs, jitterMs, lossPercent, uploadKBps, packetBytes, 0, 0, 0) { }
+        public NetProfile(string name, double latencyMs, double jitterMs, double lossPercent, double uploadKBps, int packetBytes, double sharedUploadKBps, double slowLinkKBps, int slowLinkOrdinal)
         {
             Name = name; LatencyMs = latencyMs; JitterMs = jitterMs; LossPercent = lossPercent; UploadKBps = uploadKBps; PacketBytes = packetBytes;
+            SharedUploadKBps = sharedUploadKBps; SlowLinkKBps = slowLinkKBps; SlowLinkOrdinal = slowLinkOrdinal;
         }
 
         /// <summary>The standard profiles. Numbers are one way; a round trip is about twice the delay.</summary>
@@ -506,27 +514,48 @@ namespace KingmakerCoop.Net
             new NetProfile("bad-link", 200, 60, 5, 256, LagTransport.SteamPacketBytes),
         };
 
+        /// <summary>
+        /// C7: profiles for three or four players, kept out of All so the two-player tiers that loop over All (Netprofile,
+        /// Attackwait) keep their runs. Usable by name in lag.txt like the others.
+        /// </summary>
+        public static readonly NetProfile[] Party =
+        {
+            // four homes: the host's one uplink of ~10 Mbit/s (1.2 MB/s) is shared by every joiner, and the second
+            // connection the copy sends to (on the host: the second joiner) is a slow downlink of 250 KB/s (~2 Mbit/s).
+            // On a joiner's copy (one connection) only the shared 1.2 MB/s applies.
+            new NetProfile("four-home", 60, 20, 1, 0, LagTransport.SteamPacketBytes, 1200, 250, 2),
+        };
+
+        /// <summary>Every named profile: All, then Party.</summary>
+        public static IEnumerable<NetProfile> Named { get { foreach (NetProfile p in All) yield return p; foreach (NetProfile p in Party) yield return p; } }
+
         /// <summary>A profile by name; case, spaces and underscores are not counted ("Good Wifi" = "good-wifi").</summary>
         public static bool TryGet(string name, out NetProfile profile)
         {
             profile = default(NetProfile);
             if (string.IsNullOrEmpty(name)) return false;
             string key = name.Trim().ToLowerInvariant().Replace('_', '-').Replace(' ', '-');
-            foreach (NetProfile p in All) if (p.Name == key) { profile = p; return true; }
+            foreach (NetProfile p in Named) if (p.Name == key) { profile = p; return true; }
             return false;
         }
 
         /// <summary>A LagTransport around inner set up as this profile.</summary>
         public LagTransport Wrap(ITransport inner, Func<double> clock = null, int seed = 0)
         {
-            return new LagTransport(inner, LatencyMs / 1000, JitterMs / 1000, LossPercent / 100, clock, seed) { BytesPerSecond = UploadKBps * 1024, PacketBytes = PacketBytes };
+            return new LagTransport(inner, LatencyMs / 1000, JitterMs / 1000, LossPercent / 100, clock, seed)
+            {
+                BytesPerSecond = UploadKBps * 1024, PacketBytes = PacketBytes,
+                SharedUploadBytesPerSecond = SharedUploadKBps * 1024, SlowLinkBytesPerSecond = SlowLinkKBps * 1024, SlowLinkOrdinal = SlowLinkOrdinal,
+            };
         }
 
         public override string ToString()
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             return Name + " (" + LatencyMs.ToString("0", inv) + " +/- " + JitterMs.ToString("0", inv) + " ms one way, " + LossPercent.ToString("0.#", inv) + "% loss per "
-                + PacketBytes + "-byte packet" + (UploadKBps > 0 ? ", upload " + UploadKBps.ToString("0", inv) + " KB/s" : "") + ")";
+                + PacketBytes + "-byte packet" + (UploadKBps > 0 ? ", upload " + UploadKBps.ToString("0", inv) + " KB/s" : "")
+                + (SharedUploadKBps > 0 ? ", " + SharedUploadKBps.ToString("0", inv) + " KB/s upload shared by all links" : "")
+                + (SlowLinkKBps > 0 && SlowLinkOrdinal > 0 ? ", link " + SlowLinkOrdinal + " at " + SlowLinkKBps.ToString("0", inv) + " KB/s" : "") + ")";
         }
     }
 
@@ -542,6 +571,9 @@ namespace KingmakerCoop.Net
     /// (ISendLanes), which is sent in slices of Transport.SliceBytes. Once a message has left the link (or, with no
     /// BytesPerSecond, once it is sent), it is on the wire: reliable messages of one connection then arrive in the
     /// order they left, whatever lane they came from, as on TCP's one stream and Steam's one reliable channel (#345).
+    /// C7: SharedUploadBytesPerSecond is one upload for all connections together (a home uplink: three joiners share the
+    /// host's speed, they do not get three times it); the links take turns by slice or message. SetLinkBytesPerSecond
+    /// (or SlowLinkOrdinal) gives one connection its own speed instead of BytesPerSecond (one joiner's slow downlink).
     /// Not thread-safe: Send, Poll and Disconnect come from one thread (the game thread), as with the real transports.
     /// </summary>
     public class LagTransport : ITransport, ISendLanes, IPriorityBacklog, IBulkUnsent
@@ -556,6 +588,12 @@ namespace KingmakerCoop.Net
         public double RetransmitSeconds;
         /// <summary>Upload speed of each connection in bytes per second; 0 (the default) = unlimited.</summary>
         public double BytesPerSecond;
+        /// <summary>C7: upload speed of all connections together, in bytes per second; 0 (the default) = no shared limit.</summary>
+        public double SharedUploadBytesPerSecond;
+        /// <summary>C7: the SlowLinkOrdinal-th connection this sends to (1 = the first) gets SlowLinkBytesPerSecond as its own
+        /// speed, unless SetLinkBytesPerSecond set one. 0 = none.</summary>
+        public int SlowLinkOrdinal;
+        public double SlowLinkBytesPerSecond;
         /// <summary>
         /// Issue #29: the size of one packet on the wire. 0 (the default) = each message is lost or not as a whole,
         /// whatever its size, as before (seeded tests keep their results). When set (Steam: 1200), a message is
@@ -580,9 +618,26 @@ namespace KingmakerCoop.Net
         readonly List<Pending> _queue = new List<Pending>();
         readonly Dictionary<int, double> _lastDue = new Dictionary<int, double>();   // key: connection (#345: both lanes)
         readonly Dictionary<int, Link> _links = new Dictionary<int, Link>();
+        readonly Dictionary<int, double> _linkRates = new Dictionary<int, double>();   // C7: per-connection speed overrides
+        readonly HashSet<int> _seen = new HashSet<int>();
+        double _sharedFreeAt;   // C7: when the shared upload has finished what it has started
+        int _lastSender = int.MinValue;
         readonly Func<double> _clock;
         readonly Random _random;
         long _order;
+
+        /// <summary>C7: this connection's own upload speed in bytes per second, instead of BytesPerSecond (0 = unlimited link,
+        /// still under SharedUploadBytesPerSecond).</summary>
+        public void SetLinkBytesPerSecond(int connId, double bytesPerSecond) { _linkRates[connId] = Math.Max(0, bytesPerSecond); }
+
+        /// <summary>The speed of one connection's own link: its override, else BytesPerSecond (0 = unlimited).</summary>
+        public double LinkBytesPerSecond(int connId)
+        {
+            double r;
+            return _linkRates.TryGetValue(connId, out r) ? r : BytesPerSecond;
+        }
+
+        bool Limited(int connId) { return SharedUploadBytesPerSecond > 0 || LinkBytesPerSecond(connId) > 0; }
 
         public LagTransport(ITransport inner, double latencySeconds, double jitterSeconds, double lossFraction, Func<double> clock = null, int seed = 0)
         {
@@ -660,13 +715,30 @@ namespace KingmakerCoop.Net
             return true;
         }
 
+        /// <summary>
+        /// The LagTransport that a lag.txt text asks for around inner, or null when the text is not valid. A profile name
+        /// gives the whole profile (C7: with its shared upload and slow link, which the five numbers cannot carry);
+        /// numbers give that delay, jitter, loss, upload, and the packet size (Steam's when none is given, #29).
+        /// </summary>
+        public static LagTransport FromSettings(string text, ITransport inner, Func<double> clock = null, int seed = 0)
+        {
+            double latency, jitter, loss, upload, packet;
+            if (!TryParseSettings(text, out latency, out jitter, out loss, out upload, out packet)) return null;
+            string[] parts = (text ?? "").Replace("\uFEFF", "").Split(new[] { ' ', '\t', '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+            NetProfile named;
+            if (parts.Length > 0 && NetProfile.TryGet(parts[0], out named)) return named.Wrap(inner, clock, seed);
+            return new LagTransport(inner, latency / 1000, jitter / 1000, loss / 100, clock, seed) { BytesPerSecond = upload * 1024, PacketBytes = packet < 0 ? SteamPacketBytes : (int)packet };
+        }
+
         public string Describe()
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             return (LatencySeconds * 1000).ToString("0", inv) + " ms +/- " + (JitterSeconds * 1000).ToString("0", inv) + " ms one way, " +
                    (LossFraction * 100).ToString("0.#", inv) + "% of packets lost and sent again after " + (RetransmitSeconds * 1000).ToString("0", inv) + " ms" +
                    (PacketBytes > 0 ? " (loss per " + PacketBytes + "-byte packet)" : "") +
-                   (BytesPerSecond > 0 ? ", upload " + (BytesPerSecond / 1024).ToString("0", inv) + " KB/s" : "");
+                   (BytesPerSecond > 0 ? ", upload " + (BytesPerSecond / 1024).ToString("0", inv) + " KB/s" : "") +
+                   (SharedUploadBytesPerSecond > 0 ? ", " + (SharedUploadBytesPerSecond / 1024).ToString("0", inv) + " KB/s upload shared by all links" : "") +
+                   (SlowLinkOrdinal > 0 && SlowLinkBytesPerSecond > 0 ? ", link " + SlowLinkOrdinal + " at " + (SlowLinkBytesPerSecond / 1024).ToString("0", inv) + " KB/s" : "");
         }
 
         public int ConnectionCount { get { return Inner.ConnectionCount; } }
@@ -725,40 +797,85 @@ namespace KingmakerCoop.Net
         {
             Sent++;
             double now = _clock();
-            if (BytesPerSecond <= 0) { Schedule(connId, payload, bulk, now); return; }
+            if (_seen.Add(connId) && _seen.Count == SlowLinkOrdinal && SlowLinkBytesPerSecond > 0 && !_linkRates.ContainsKey(connId))
+                _linkRates[connId] = SlowLinkBytesPerSecond;
+            if (!Limited(connId)) { Schedule(connId, payload, bulk, now); return; }
             Link l;
             if (!_links.TryGetValue(connId, out l)) _links[connId] = l = new Link { FreeAt = now };
             if (l.Idle && l.FreeAt < now) l.FreeAt = now;
             if (bulk) { l.Bulk.Enqueue(payload); l.BulkBytes += payload.Length; }
             else { l.Priority.Enqueue(payload); l.PriorityBytes += payload.Length; }
-            Pump(connId, l, now);
+            if (SharedUploadBytesPerSecond > 0) PumpAll(now);
+            else Pump(connId, l, now);
         }
 
         /// <summary>Sends over the simulated link whatever it can start by now: priority first, bulk in slices.</summary>
         void Pump(int connId, Link l, double now)
         {
-            int slice = Math.Max(1024, Transport.SliceBytes);
-            while (l.FreeAt <= now && !l.Idle)
+            while (PumpOne(connId, l, now)) { }
+        }
+
+        /// <summary>
+        /// Every link sends what it can start by now. C7: with a shared upload the links take turns, one slice or message
+        /// each, starting after the link that sent last, so one big transfer does not starve the other connections.
+        /// </summary>
+        void PumpAll(double now)
+        {
+            if (SharedUploadBytesPerSecond <= 0) { foreach (KeyValuePair<int, Link> kv in _links) Pump(kv.Key, kv.Value, now); return; }
+            var keys = new List<int>(_links.Keys);
+            if (keys.Count == 0) return;
+            keys.Sort();
+            int start = keys.FindIndex(k => k > _lastSender);
+            if (start < 0) start = 0;
+            bool any = true;
+            while (any)
             {
-                if (l.Priority.Count > 0)
+                any = false;
+                for (int i = 0; i < keys.Count; i++)
                 {
-                    byte[] p = l.Priority.Dequeue();
-                    l.PriorityBytes -= p.Length;
-                    l.FreeAt += (p.Length + 4) / BytesPerSecond;
-                    Schedule(connId, p, false, l.FreeAt);
-                    continue;
+                    int k = keys[(start + i) % keys.Count];
+                    if (PumpOne(k, _links[k], now)) { any = true; _lastSender = k; }
                 }
+                start = keys.FindIndex(k => k > _lastSender);
+                if (start < 0) start = 0;
+            }
+        }
+
+        /// <summary>Starts one priority message or one bulk slice over the link if it and the shared upload are free by now.</summary>
+        bool PumpOne(int connId, Link l, double now)
+        {
+            if (l.Idle || l.FreeAt > now) return false;
+            double shared = SharedUploadBytesPerSecond;
+            if (shared > 0 && _sharedFreeAt > now) return false;
+            byte[] whole = null;
+            int n;
+            if (l.Priority.Count > 0)
+            {
+                whole = l.Priority.Dequeue();
+                l.PriorityBytes -= whole.Length;
+                n = whole.Length;
+            }
+            else
+            {
                 if (l.Current == null) { l.Current = l.Bulk.Dequeue(); l.Offset = 0; }
-                int n = Math.Min(slice, l.Current.Length - l.Offset);
+                n = Math.Min(Math.Max(1024, Transport.SliceBytes), l.Current.Length - l.Offset);
                 l.Offset += n;
                 l.BulkBytes -= n;
-                l.FreeAt += (n + 4) / BytesPerSecond;
-                if (l.Offset >= l.Current.Length)
-                {
-                    Schedule(connId, l.Current, true, l.FreeAt);
-                    l.Current = null;
-                }
             }
+            // The bytes leave when both the link and (C7) the shared upload have sent them; with no shared upload this
+            // is l.FreeAt += cost, exactly as before.
+            double rate = LinkBytesPerSecond(connId);
+            double begin = shared > 0 ? Math.Max(l.FreeAt, _sharedFreeAt) : l.FreeAt;
+            double end = rate > 0 ? begin + (n + 4) / rate : begin;
+            if (shared > 0) { _sharedFreeAt = begin + (n + 4) / shared; end = Math.Max(end, _sharedFreeAt); }
+            l.FreeAt = end;
+            if (whole != null) Schedule(connId, whole, false, l.FreeAt);
+            else if (l.Offset >= l.Current.Length)
+            {
+                Schedule(connId, l.Current, true, l.FreeAt);
+                l.Current = null;
+            }
+            return true;
         }
 
         void Schedule(int connId, byte[] payload, bool bulk, double sentAt)
@@ -798,7 +915,7 @@ namespace KingmakerCoop.Net
         public void Poll()
         {
             double now = _clock();
-            foreach (KeyValuePair<int, Link> kv in _links) Pump(kv.Key, kv.Value, now);
+            PumpAll(now);
             int n = 0;
             while (n < _queue.Count && _queue[n].Due <= now) n++;
             if (n > 0)
@@ -844,6 +961,7 @@ namespace KingmakerCoop.Net
             _queue.RemoveAll(p => p.Conn == connId);
             _lastDue.Remove(connId);
             _links.Remove(connId);
+            _linkRates.Remove(connId);
             Inner.Disconnect(connId);
         }
 

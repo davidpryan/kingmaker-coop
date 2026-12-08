@@ -743,27 +743,27 @@ namespace KingmakerCoop
         static string NetProfileNames()
         {
             var names = "";
-            foreach (var p in NetProfile.All) names += (names.Length == 0 ? "" : ", ") + p.Name;
+            foreach (var p in NetProfile.Named) names += (names.Length == 0 ? "" : ", ") + p.Name;
             return names;
         }
 
         /// <summary>
         /// For tests: Mods/KingmakerCoop/autotest/lag.txt holding "latency_ms jitter_ms loss_percent" (for example
-        /// "150 50 5"), or a profile name ("good-wifi", "bad-link": NetProfile.All), puts a simulated slow network under every
+        /// "150 50 5"), or a profile name ("good-wifi", "bad-link", "four-home": NetProfile.Named), puts a simulated slow network under every
         /// session this copy starts. Read at each start.
         /// </summary>
         static ITransport LagFromFile(ITransport transport)
         {
             string file = System.IO.Path.Combine(System.IO.Path.Combine(_mod.Path, "autotest"), "lag.txt");
             if (!System.IO.File.Exists(file)) return transport;
-            double latency, jitter, loss, upload, packet;
-            if (!LagTransport.TryParseSettings(System.IO.File.ReadAllText(file), out latency, out jitter, out loss, out upload, out packet))
+            // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
+            // C7: a profile name gives the whole profile (four-home: a shared upload and one slow link).
+            var lag = LagTransport.FromSettings(System.IO.File.ReadAllText(file), transport);
+            if (lag == null)
             {
                 _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024) or a profile name (" + NetProfileNames() + "); no simulated lag");
                 return transport;
             }
-            // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
-            var lag = new LagTransport(transport, latency / 1000, jitter / 1000, loss / 100) { BytesPerSecond = upload * 1024, PacketBytes = packet < 0 ? LagTransport.SteamPacketBytes : (int)packet };
             _bridge.Log("Co-op: simulated network lag ON (autotest/lag.txt): " + lag.Describe());
             return lag;
         }
