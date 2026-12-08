@@ -4000,15 +4000,16 @@ namespace KingmakerCoop
         /// <param name="byHand">The player pressed the button (#112). Only then is a request sent after the last save could
         /// not be stored or loaded here; the game layer's own requests (game over, level-up, cutscene) are not.</param>
         /// <param name="cause">#430 step 0: why, for the save-ask count ("levelup-refused", "load-blocked", ...); null: from stuck/byHand.</param>
-        public void RequestResync(bool stuck = false, bool byHand = false, string cause = null)
+        /// <summary>True when a catch-up or a save ask went out (review 2026-12-08: the Sync to Host button waits only then).</summary>
+        public bool RequestResync(bool stuck = false, bool byHand = false, string cause = null)
         {
             cause = cause ?? (stuck ? "stuck" : byHand ? "button" : "other");
-            if (Mode != SessionMode.Client || !_welcomed) return;
-            if (SaveAskStopped(byHand)) return;
+            if (Mode != SessionMode.Client || !_welcomed) return false;
+            if (SaveAskStopped(byHand)) return false;
             RecoverReport(stuck ? "a save was asked for: this copy cannot play on" : "the player asked to resync", null, null);
             // Catch up from the host's live state first; the save only if that does not put this copy in step.
-            if (!stuck && _catchUp == CatchUpPhase.Idle && StartCatchUp("asked by the player", true)) { _catchUpCause = cause; return; }
-            SendResync(stuck, byHand, false, cause);
+            if (!stuck && _catchUp == CatchUpPhase.Idle && StartCatchUp("asked by the player", true)) { _catchUpCause = cause; return true; }
+            return SendResync(stuck, byHand, false, cause);
         }
 
         /// <summary>Client: ask the host for its save now, without trying a catch-up first.</summary>
@@ -7443,7 +7444,14 @@ namespace KingmakerCoop
             if (r == Syncbutton.Result.Started)
             {
                 _game.Log("Co-op: Sync to Host pressed by the player (" + CatchUpState + ")");
-                RequestResync(false, true);
+                if (!RequestResync(false, true))
+                {
+                    // Nothing went out (the save ask's guard, for one): no wait for a sync that did not start.
+                    _syncButton.NotStarted();
+                    r = Syncbutton.Result.NotNow;
+                    SyncButtonNote = Syncbutton.Note(r, 0) + (SaveNotice != "" ? " (" + SaveNotice + ")" : "");
+                    _game.Log("Co-op: Sync to Host: nothing could be asked now" + (SaveNotice != "" ? " (" + SaveNotice + ")" : "") + "; the button is free again");
+                }
             }
             return r;
         }
