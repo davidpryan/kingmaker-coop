@@ -55,7 +55,7 @@ namespace KingmakerCoop.Net
     /// travel through Steam's relay, so nobody types addresses or forwards ports.
     /// Created, polled and disposed on the game thread.
     /// </summary>
-    public class P2PTransport : ITransport, ISendLanes, IPriorityBacklog, IBulkUnsent
+    public class P2PTransport : ITransport, ISendLanes, IPriorityBacklog, IBulkUnsent, IFlushSends
     {
         /// <summary>Lobby members, the host included: co-op is made for four (docs/design/N-PLAYER.md, D2; Session.MaxPlayers is 3 joiners).</summary>
         public const int MaxPlayers = 4;
@@ -294,7 +294,7 @@ namespace KingmakerCoop.Net
         /// <summary>Priority packets first; bulk pieces only once none is waiting, and only as fast as Steam takes them.</summary>
         void SendQueued(Peer p, double now)
         {
-            while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) { int n = p.Outbox.Dequeue().Length; p.OutboxBytes -= n; p.HandedSinceBulk += n; }
+            SendPriority(p);
             if (p.Outbox.Count > 0) return;
             var info = _steam as IP2PQueueInfo;
             int sent = 0;
@@ -314,6 +314,23 @@ namespace KingmakerCoop.Net
                 p.HandedSinceBulk = 0;
                 sent += piece.Length;
             }
+        }
+
+        /// <summary>Hands this peer's waiting priority packets to Steam, in order, until Steam says "not now".</summary>
+        void SendPriority(Peer p)
+        {
+            while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) { int n = p.Outbox.Dequeue().Length; p.OutboxBytes -= n; p.HandedSinceBulk += n; }
+        }
+
+        /// <summary>
+        /// Audit P2: Poll hands the queue to Steam at the start of a frame, so a message sent later in the frame (the
+        /// snapshots, the bridge's sends) waited for the next one. Called at the end of the frame, this hands the waiting
+        /// priority packets over at once, in the same order. Bulk pieces stay paced by Poll only.
+        /// </summary>
+        public void FlushPriority()
+        {
+            if (_disposed || _waitingForLobby || (!_isHost && _host == 0)) return;
+            foreach (Peer p in _peers.Values) SendPriority(p);
         }
 
         void CheckLobby(double now)

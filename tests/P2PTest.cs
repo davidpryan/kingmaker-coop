@@ -1062,6 +1062,7 @@ static class LanesTest
         SteamChecks();
         SteamOutboxCap();
         SteamQueueCap();     // C10 (docs/risks/n-player-edge-cases.md)
+        SteamFlush();   // audit P2
         SteamNeverEmpty();   // #68 candidate 2
         SteamBulkUnsent();   // #332
         LoadPause(12125);
@@ -1203,6 +1204,52 @@ static class LanesTest
     /// newest are thrown away once it holds more than OutboxTrimBytes (other messages stay, in order); still more than
     /// OutboxCloseBytes and the connection is closed. Each with a log line (a Note event). Steam's own queue counts too.
     /// </summary>
+    /// <summary>Audit P2: FlushPriority hands priority packets sent after Poll to Steam at once, in order behind the
+    /// ones Steam refused earlier, and leaves bulk pieces to Poll.</summary>
+    static void SteamFlush()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new RefusingFakeSteam(hub, 311) { Queued = 0 }; var cs = new FakeSteam(hub, 312);
+        var ht = P2PTransport.Host(hs, "TestMod"); ht.Poll();
+        var ct = P2PTransport.Join(cs, ht.LobbyId, "TestMod");
+        hs.Accept(312);
+        int conn = -1; NetEvent e;
+        for (int i = 0; i < 20 && conn < 0; i++) { ct.Poll(); ht.Poll(); while (ht.TryDequeue(out e)) if (e.Kind == NetEventKind.Connected) conn = e.ConnId; }
+        for (int i = 0; i < 5; i++) { ct.Poll(); ht.Poll(); }
+        while (ct.TryDequeue(out e)) { }
+        Check(conn > 0, "Steam flush: a joiner is connected");
+        Func<byte, int, byte[]> msg = (type, n) => { var b = new byte[64]; b[0] = type; b[1] = (byte)n; return b; };
+        Func<List<string>> read = () => { var got = new List<string>(); ct.Poll(); NetEvent ev; while (ct.TryDequeue(out ev)) if (ev.Kind == NetEventKind.Data) got.Add(ev.Data[0] == (byte)MsgType.SaveChunk ? "bulk" : "g" + ev.Data[1]); return got; };
+        ht.Send(conn, msg((byte)MsgType.Game, 1));
+        Check(read().Count == 0, "Steam flush: without it a send waits in the outbox for the next Poll");
+        ht.FlushPriority();
+        var got1 = read();
+        Check(got1.Count == 1 && got1[0] == "g1", "Steam flush: FlushPriority hands it over with no Poll on the sender (" + string.Join(" ", got1.ToArray()) + ")");
+        hs.Refuse = true;
+        ht.Send(conn, msg((byte)MsgType.Game, 2));
+        ht.FlushPriority();
+        ht.Send(conn, msg((byte)MsgType.Game, 3));
+        hs.Refuse = false;
+        ht.SendBulk(conn, Protocol.Encode(new Message { Type = MsgType.SaveChunk, Bytes = new byte[100] }));
+        ht.FlushPriority();
+        var got2 = read();
+        Check(string.Join(" ", got2.ToArray()) == "g2 g3", "Steam flush: a packet Steam refused goes first, then the newer one; no bulk piece (" + string.Join(" ", got2.ToArray()) + ")");
+        ht.Poll();
+        var got3 = read();
+        Check(got3.Count == 1 && got3[0] == "bulk", "Steam flush: the bulk piece still leaves at Poll (" + string.Join(" ", got3.ToArray()) + ")");
+        ht.Send(conn, msg((byte)MsgType.Game, 5));
+        ht.Dispose();
+        int sends = hub.Sends;
+        ht.FlushPriority();
+        Check(hub.Sends == sends, "Steam flush: a closed transport sends nothing (" + (hub.Sends - sends) + ")");
+        var waiting = P2PTransport.Join(new FakeSteam(hub, 313), 999999, "TestMod");
+        waiting.Send(1, msg((byte)MsgType.Game, 4));
+        sends = hub.Sends;
+        waiting.FlushPriority();
+        Check(hub.Sends == sends, "Steam flush: a joiner still looking for its lobby sends nothing (" + (hub.Sends - sends) + ")");
+        waiting.Dispose(); ct.Dispose();
+    }
+
     static void SteamOutboxCap()
     {
         var hub = new FakeSteamHub();

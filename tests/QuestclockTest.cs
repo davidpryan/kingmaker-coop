@@ -28,7 +28,7 @@ static class QuestclockTest {
         Check(why != null && why.Contains("host"), "a joined copy's game-over action is refused while the host plays on (" + why + ")");
         Check(Questclock.GameOverActionRefusal(true, true, Activity.Esc) != null && Questclock.GameOverActionRefusal(true, true, Activity.Kingdom) != null && Questclock.GameOverActionRefusal(true, true, null) != null,
             "the host in a menu, the kingdom or unknown is not a game over");
-        foreach (string code in new[] { Activity.GameOver, Activity.GameOverQuest, Activity.GameOverMain, Activity.GameOverKingdom, Activity.GameOverOther })
+        foreach (string code in new[] { Activity.GameOver, Activity.GameOverQuest, Activity.GameOverMain, Activity.GameOverKingdom, Activity.GameOverOther, Activity.GameOverWon })
             Check(Questclock.GameOverActionRefusal(true, true, code) == null, "the host on its game-over screen ('" + code + "'): the joined copy's game-over action runs");
 
         // Lines.
