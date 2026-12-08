@@ -320,6 +320,16 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Soak 15 min: mod time per frame 3.2 ms (host), 2.5 ms (client); one 1.5 s host frame in `bridge.itemstate` during a
   garbage collection.
 
+## Learned from the game's code on 2026-12-07 (game data scan rows 4 to 14; IL read, not run)
+
+- No unnamed story-travel action loads an area (`TranslocatePlayer`, `CommandTeleportParty`, `GlobalMapTeleportLast`,
+  `AreaEntranceChange`, `CommandMoveOnGlobalMap`, `CommandStartSpecialEncounter`, `ShowMultiMap`).
+- Dungeon DLC: `PlayerDungeonState.m_Seed` and boons are saved; a stage rolls its contents only on its first load
+  (`StageArea != CurrentlyLoadedArea`), so a joined copy that takes the host's save does not roll its own [guess until run].
+- `Demoralize.RunAction` rolls its own `RuleSkillCheck` and adds buffs with `UnitHelper.AddBuff`; `ContextActionSkillCheck`
+  has Success / Failure lists. `ItemTrigger` handles `IItemsCollectionHandler.HandleItemsAdded/Removed`.
+- Details and the switches made from this: `docs/research/data-scan-rows-4-14.md`.
+
 ## Learned from the game's code on 2026-11-29 night (round 7 helpers; read, not run)
 
 - Observed in IL: every rules die goes through private static `RulebookEvent.Dice.D(int rolls, DiceType dice)`, one
@@ -366,6 +376,13 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   save (about 4 s seen in an earlier game run); this caused #42 and #23.
 - Observed (Mono 6.8, offline): a missing type in a class-level field or an mcs lambda cache field makes the whole
   class fail to load; guessed that Unity 2018.4's Mono behaves the same.
+
+## Known game quirks that look like a desync (from the community bug lists; not seen here, 2026-12-07)
+
+- GUESSED, from the wiki's bug list (risk "E, known game bugs that matter on save and load"): Magic Fang and Combat
+  Expertise effects are not restored right after a save is loaded, so a buff list or an attack bonus that differs between
+  a copy that loaded and a copy that did not may be the game's own doing, not the mod's. When `buffs` or `combat-check`
+  differ for those two only, count it as a known false alarm first and look for a mod cause second. No run has shown it.
 
 ## Learned from the game's code on 2026-12-07 (cutscene internals; IL read with Mono.Cecil, compiled against, not run)
 
@@ -483,3 +500,20 @@ keeps playing and corrections cover the difference; if joins start out of step, 
 
 - No fork, claim issue, directory entry or pull request: those publish under the owner's account and need their say-so.
 - No in-game bot yet. The isolated test install now exists (a copy of the owner's install, made by the owner).
+
+## Read from the 2.1.7b IL on 2026-12-07 (summons and the character lists; not seen in a game run)
+
+Read with Mono.Cecil from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
+- `RuleSummonUnit.OnTrigger` spawns the unit with `EntityCreator.SpawnUnit(bp, pos, rot, Initiator.HoldingState)`: the summoner's own entity
+  state. `Player.UpdateCharacterLists` (run on every read of `ControllableCharacters`/`AllCharacters` after an invalidation) rebuilds both
+  lists from `PartyCharacters` plus EVERY `UnitEntityData` in `Player.CrossSceneState.AllEntityData`; `AddCharacterToLists` puts a unit in
+  `AllCharacters` always and in `ControllableCharacters` when it is in game, not detached and not an ex-companion. So a summon of a party
+  member (whose state is the cross-scene one: `Game.AddUnitToPersistentSate` adds to it) is probably IN both lists, alive or dead. This
+  contradicts #445's guess that a summon is not in `ControllableCharacters` (the design's A5 row says the same). GUESSED: that the party
+  members' `HoldingState` is the cross-scene state (the adding path is read, the holding of the party was not).
+- What removes a dead summon is `EntityDataBase.Destroy()` (picked up by `EntityDestructionController.Tick`, which scans the area's states AND
+  the cross-scene state). Callers read: `UnitEntityView.PlayDeathEffect` (started by `HandleDeath` only when the view `IsVisible`),
+  `DropLootAndDestroyOnDeactivate.OnFactDeactivate` (a buff component; which buff carries it is blueprint data, not in the DLL),
+  `UnitPartSummonedMonster.PostLoad`, `ContextActionUnsummon`, `SummonedUnitsController.DestroyUnitIfCasterUnconsciousOrMissing`.
+  So a killed summon that is not visible on a copy (or whose buff does not carry the component) may stay in that copy's lists: UNKNOWN for
+  normal play; scenario `summon-death` (PR 607) shows it on the two copies.

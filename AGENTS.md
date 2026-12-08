@@ -51,8 +51,9 @@ Read these before doing anything, in this order, and nothing more until the job 
   (`src/Hookcheck.cs`), and a switch that must match on every copy is marked `.MustMatch()` on its own entry in
   `FeatureSwitches` (`BothCopies` is made from the marks). A key or switch name given twice is a test failure that
   names it, never a crash in a static constructor.
-- `hooks/hooks-<version>.txt` and `tools/hook-inventory/inventory.txt` are generated. After a merge, never resolve
-  their conflicts by hand: take either side, run `tools/regen.sh "<Managed>"` (or `tools/build-mcs.sh`, which runs it
+- `hooks/hooks-<version>.txt` is generated, and `tools/hook-inventory/inventory.txt` is generated and gitignored (not
+  committed: it is made by the same tools when the game is present; do not add it to a PR). After a merge, never resolve
+  conflicts in the hook list by hand: take either side, run `tools/regen.sh "<Managed>"` (or `tools/build-mcs.sh`, which runs it
   first) and commit what it writes.
 - Before a pull request, run `tools/coretypes/run.sh "<Managed>" "<0Harmony12.dll>" "<UnityModManager.dll>"` on a fresh
   `tools/build-mcs.sh` build (the build script now runs it itself and fails with it): it must end with `coretypes: ok`.

@@ -9,7 +9,7 @@ static class SavebuffTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[savebuff] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rule(); RandomRule(); Depth(); Switch(); Wiring(); }
+        try { Rule(); RandomRule(); DemoralizeRule(); Depth(); Switch(); Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "SAVEBUFF PASSED" : "SAVEBUFF: " + failed + " FAILED");
         return failed;
@@ -39,6 +39,16 @@ static class SavebuffTest {
         Check(!Savebuff.LeaveToHost(true, true, true, 0, 0, false, true), "neither a save branch nor a random pick: applied here");
         Check(Savebuff.LeaveToHost(true, true, true, 1, 0, false, true) && !Savebuff.LeaveToHost(true, true, true, 1, 0, true, true), "without a random pick the save rule stands as it was (caster left alone)");
         Check(Savebuff.LeaveToHost(true, true, true, 1, 1, true, true), "a save branch inside a random pick: the caster's buff is the host's");
+    }
+
+    static void DemoralizeRule()
+    {
+        // Game data scan row 8: Demoralize adds Shaken by its own skill check, outside any buff action.
+        Check(Savebuff.DemoralizeLeftToHost(true, true, true, true), "joined copy, host decides, switch on, buffs carried: Demoralize is the host's");
+        Check(!Savebuff.DemoralizeLeftToHost(false, true, true, true), "the host rolls its own Demoralize");
+        Check(!Savebuff.DemoralizeLeftToHost(true, false, true, true), "a host that does not decide outcomes: rolled here");
+        Check(!Savebuff.DemoralizeLeftToHost(true, true, false, true), "switch off: rolled here as before");
+        Check(!Savebuff.DemoralizeLeftToHost(true, true, true, false), "a target whose buffs are not carried keeps this copy's roll");
     }
 
     static void Depth()
