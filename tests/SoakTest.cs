@@ -17,6 +17,8 @@ static class SoakTest
     static int RunWithoutHold()
     {
         failed = 0;
+        // Names other suites taught the log scrubber (one is "a") would turn the reason lines checked below into aliases.
+        LogScrub.Reset();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         RandomAndMenu();
         Plans();
