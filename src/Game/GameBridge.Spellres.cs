@@ -1,0 +1,83 @@
+#if !COOP_STUBS
+using System;
+using System.Reflection;
+using Kingmaker.Blueprints;
+using Kingmaker.RuleSystem.Rules;
+using UnityEngine;
+
+namespace KingmakerCoop
+{
+    // Part of GameBridge: the "srhost" part (switch "srhost", both copies). The rule and why: src/Spellres.cs.
+    // Hook (src/Main.cs, owner "srhost"): prefix and postfix on RuleSpellResistanceCheck.OnTrigger(RulebookEventContext).
+    // [IL] OnTrigger sets TargetIsImmune, SpellPenetration, SpellResistance and Roll = Dice.D20; IsSpellResisted is
+    // computed: false when PrimalMagicEssence or IgnoreSpellResistance, true when TargetIsImmune, else SR > penetration + roll.
+    // IgnoreSpellResistance has a public setter, TargetIsImmune a private one (reflection). An area's check
+    // (its context's AssociatedBlueprint is a BlueprintAbilityAreaEffect) has its own channel and is left out.
+    // Host: after the rule, the result is sent (only when the target has spell resistance or is immune: otherwise no roll).
+    // Joined copy: asks in the prefix (never waits), and in the postfix forces its rule to the host's result.
+    public partial class GameBridge
+    {
+        string _srSubject; long _srOcc; bool _srUse, _srHostOvercame; bool _srOpen;
+        static MethodInfo _srImmuneSetter;
+
+        static bool SrhostOn { get { return FeatureSwitches.On(FeatureSwitches.SrHost); } }
+
+        static bool SrIsAreaCheck(RuleSpellResistanceCheck rule)
+        {
+            return rule.Context != null && rule.Context.AssociatedBlueprint is Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect;
+        }
+
+        string SrSubject(RuleSpellResistanceCheck rule)
+        {
+            if (rule.Initiator == null || rule.Target == null) return null;
+            string caster = rule.Context != null && rule.Context.MaybeCaster != null ? HostId(rule.Context.MaybeCaster) : HostId(rule.Initiator);
+            return Spellres.Subject(caster, HostId(rule.Target), rule.Ability != null ? rule.Ability.AssetGuid : null);
+        }
+
+        public void SrCheckBefore(RuleSpellResistanceCheck rule)
+        {
+            _srOpen = false; _srSubject = null; _srUse = false;
+            if (!SrhostOn || rule == null || Session == null || SrIsAreaCheck(rule)) return;
+            if (Session.Mode == SessionMode.Host) { _srOpen = Session.PlayerCount > 1; return; }
+            if (Session.Mode != SessionMode.Client || !Main.HostDecidesOutcomes || Session.DecideStore == null) return;
+            string subject = SrSubject(rule);
+            if (subject == null) return;
+            DecisionAnswer a = Session.DecideStore.Ask(Spellres.Domain, subject, false, 0, Time.realtimeSinceStartup);
+            _srSubject = subject; _srOcc = a.Occ; _srOpen = true;
+            if (a.Verdict == DecisionVerdict.Use)
+            {
+                bool? v = Areadecide.Parse(a.Value);
+                if (v == null) Session.DecideStore.Unforced(Spellres.Domain, subject, a.Occ, "not a spell resistance result");
+                else { _srUse = true; _srHostOvercame = v.Value; }
+            }
+        }
+
+        public void SrCheckAfter(RuleSpellResistanceCheck rule)
+        {
+            if (!_srOpen || rule == null || Session == null) return;
+            _srOpen = false;
+            if (!(rule.HasSpellResistance || rule.TargetIsImmune)) { if (Session.Mode == SessionMode.Client && _srSubject != null) Session.DecideStore.Pass(Spellres.Domain, _srSubject); return; }   // no roll: counted, nothing sent
+            if (Session.Mode == SessionMode.Host)
+            {
+                string subject = SrSubject(rule);
+                if (subject == null || Session.DecideHost == null) return;
+                Session.DecideHost.Decide(Spellres.Domain, subject, Areadecide.Value(!rule.IsSpellResisted), Time.realtimeSinceStartup);
+                return;
+            }
+            if (_srSubject == null || Session.Mode != SessionMode.Client) return;
+            bool ownResisted = rule.IsSpellResisted;
+            if (!_srUse) { Session.DecideStore.Own(Spellres.Domain, _srSubject, _srOcc, Areadecide.Value(!ownResisted)); return; }
+            switch (Spellres.Reconcile(_srHostOvercame, ownResisted))
+            {
+                case Spellres.Fix.ForceOvercome: rule.IgnoreSpellResistance = true; break;
+                case Spellres.Fix.ForceResisted:
+                    if (_srImmuneSetter == null) _srImmuneSetter = typeof(RuleSpellResistanceCheck).GetProperty("TargetIsImmune").GetSetMethod(true);
+                    _srImmuneSetter.Invoke(rule, new object[] { true });
+                    break;
+                default: return;
+            }
+            Once("sr-force", Decisions.Line(Spellres.Domain, _srSubject, _srOcc, "this copy's spell resistance roll differed; the host's result is used (first time this session)"));
+        }
+    }
+}
+#endif
