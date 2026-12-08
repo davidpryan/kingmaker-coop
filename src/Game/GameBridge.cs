@@ -138,7 +138,7 @@ namespace KingmakerCoop
         public List<PartySlot> GetParty()
         {
             var result = new List<PartySlot>();
-            foreach (UnitEntityData unit in Game.Instance.Player.ControllableCharacters)
+            foreach (UnitEntityData unit in RealControllable(Game.Instance.Player))
                 result.Add(new PartySlot { UnitId = unit.UniqueId, Name = unit.CharacterName });
             return result;
         }
@@ -475,8 +475,8 @@ namespace KingmakerCoop
             d["story.chapter"] = player.Chapter.ToString();
             d["story.hours"] = game.TimeController.GameTime.TotalHours.ToString("0.00", invariant);
             d["story.levels"] = (PartyLevelSum - LevelUpsAwaitingHost()).ToString();
-            d["story.party"] = Fingerprint(player.ControllableCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
-            d["story.roster"] = Fingerprint(player.AllCharacters.Select(u => Storyfix.RosterToken(u.UniqueId, OnLostList(player, u))).OrderBy(x => x, StringComparer.Ordinal));   // lost ones marked (#483)
+            d["story.party"] = Fingerprint(RealControllable(player).Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
+            d["story.roster"] = Fingerprint(RealAll(player).Select(u => Storyfix.RosterToken(u.UniqueId, OnLostList(player, u))).OrderBy(x => x, StringComparer.Ordinal));   // lost ones marked (#483)
             d["story.quests"] = QuietQuestsPrint(player.QuestBook);   // #155: listed and sorted again only when a quest or objective changed
             d["story.flags"] = FlagsigDigest(player.UnlockableFlags.UnlockedFlags);   // rebuilt only when the flags changed (issue #20)
 #if !COOP_STUBS
@@ -1407,7 +1407,7 @@ namespace KingmakerCoop
                 // the experience-rate setting and share it out differently, and so overshoot (seen: 2477 against 2288);
                 // and it can never bring a copy that got ahead back down.
                 int diff = host.Xp - local.Xp;
-                foreach (UnitEntityData member in player.ControllableCharacters)
+                foreach (UnitEntityData member in RealControllable(player))
                 {
                     var progression = member.Descriptor.Progression;
                     if (member.Descriptor.IsPet) continue;
@@ -1558,7 +1558,7 @@ namespace KingmakerCoop
             get
             {
                 int sum = 0;
-                foreach (UnitEntityData unit in Game.Instance.Player.ControllableCharacters) sum += unit.Descriptor.Progression.CharacterLevel;
+                foreach (UnitEntityData unit in RealControllable(Game.Instance.Player)) sum += unit.Descriptor.Progression.CharacterLevel;
                 return sum;
             }
         }
@@ -2865,7 +2865,7 @@ namespace KingmakerCoop
 
         UnitEntityData BotUnit(string which)
         {
-            List<UnitEntityData> party = Game.Instance.Player.ControllableCharacters.ToList();
+            List<UnitEntityData> party = RealControllable(Game.Instance.Player);
             int index;
             if (int.TryParse(which, out index)) return index >= 0 && index < party.Count ? party[index] : null;
             return party.FirstOrDefault(u => string.Equals(u.CharacterName, which, StringComparison.OrdinalIgnoreCase));
@@ -3166,7 +3166,7 @@ namespace KingmakerCoop
                 Vector3 away = me.Position - at; away.y = 0;
                 away = away.sqrMagnitude < 0.01f ? new Vector3(1, 0, 0) : away.normalized;
                 int n = 0;
-                foreach (UnitEntityData member in game.Player.ControllableCharacters)
+                foreach (UnitEntityData member in RealControllable(game.Player))
                 {
                     Vector3 side = new Vector3(-away.z, 0, away.x) * (n - 1) * 1.5f;
                     member.CombatState.PreventAttacksOfOpporunityNextFrame = true;
@@ -3190,7 +3190,7 @@ namespace KingmakerCoop
                 Vector3 away = me.Position - target.Position; away.y = 0;
                 away = away.sqrMagnitude < 0.01f ? new Vector3(1, 0, 0) : away.normalized;
                 int n = 0;
-                foreach (UnitEntityData member in game.Player.ControllableCharacters)
+                foreach (UnitEntityData member in RealControllable(game.Player))
                 {
                     Vector3 side = new Vector3(-away.z, 0, away.x) * (n - 1) * 1.5f;
                     Vector3 spot = Kingmaker.View.ObstacleAnalyzer.GetDeepNavmeshPoint(target.Position + away * gap + side, 1.5f);
