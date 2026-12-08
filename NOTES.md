@@ -396,9 +396,10 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `KingdomEventHistoryEntry.SolvedInDays` is written only on resolution; `TriggeredOn` only in `KingdomEvent.Start`.
 - Derived: a joined copy patched in place (`KingdomPatch`, plain values only) kept expired buffs, old decks, a shorter
   event and timeline history and stale artisans until the host's next save; nothing compared them. Switch
-  `kingdomdeep` adds a "deep" part to `story.kingdom` that only the host's save repairs. Guessed: these lists change at
-  about the moments an event starts or ends, so few extra loads come of it (an artisan's production end day is left out
-  because a help project moves it daily). To check in the game: `kingdom-long`, `kingdom-table` (save loads per block).
+  `kingdomdeep` puts them in `story.kingdom`: buffs that ran out, decks and timeline history are copied in place (a
+  plain day loads no save); event history, artisans, alignment, advisors on offer and free buildings ("deep") load the
+  host's save for that copy. Guessed: "deep" changes at about the moments an event starts or ends, so few extra loads
+  come of it (an artisan's production end day is left out because a help project moves it daily). To check in the game: `kingdom-long`, `kingdom-table` (save loads per block).
 
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 

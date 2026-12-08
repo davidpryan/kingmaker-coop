@@ -25,10 +25,13 @@ namespace KingmakerCoop
     /// the kingdom's alignment, the advisors on offer and free buildings. So after a patched day a joined copy kept
     /// an expired buff, an old deck and a shorter history until the host's next save, and nothing showed it.
     ///
-    /// With the switch on, those lists go into the fingerprint as one more part, "deep", that the in-place patch never
-    /// copies: a difference there brings the host's save, as an event's start or end already does. The lists change at
-    /// the same moments as the parts already compared (an event starts or ends, a buff ends on its day, the month's deck
-    /// is drawn), so few new loads come of it. Volatile UI flags (an entry's IsShow, IsUserClick) are left out.
+    /// With the switch on, those lists go into the fingerprint. What a plain kingdom day changes is copied in place with
+    /// the numbers, so a day still loads no save: buffs that ran out are removed here as the host's day removed them, the
+    /// decks are replaced, the timeline history is extended (parts kbuffs, kdecks, ktimeline). The rest (event history,
+    /// artisans, alignment, advisors on offer, free buildings: part "deep") changes when an event is resolved or a story
+    /// action runs, which the host's save already brings (an event's end changes the events part too); a difference
+    /// there that the copy cannot make loads the host's save for that copy only, at most once per ResyncCooldownSeconds
+    /// (the host's per-player cooldown). Volatile UI flags (an entry's IsShow, IsUserClick) are left out.
     ///
     /// The bot word "kingdom-full" reports every part (the fingerprint's and the rest: stats, seats, tasks, unrest log,
     /// resources) as one word each, "&lt;count&gt;#&lt;hash&gt;", so "expect-same &lt;part&gt;" compares one part on
@@ -36,11 +39,29 @@ namespace KingmakerCoop
     /// </summary>
     public static class Kingdomdeep
     {
-        /// <summary>The fingerprint's part name. Not in KingdomPatch.PlainParts: a difference loads the host's save.</summary>
+        /// <summary>The fingerprint's part for the lists only the host's save repairs. Not in KingdomPatch.PlainParts.</summary>
         public const string PartName = "deep";
 
-        /// <summary>The parts behind "deep", in this order. Each is a list of entries made by the game part.</summary>
-        public static readonly string[] DeepParts = { "buffs", "history", "decks", "timeline", "artisans", "align", "npcs", "free" };
+        /// <summary>
+        /// Parts the in-place correction copies from the host's detail (src/Game/GameBridge.Kingdom.cs) instead of loading
+        /// a save, each with its own fingerprint part: buffs (only buffs that ran out on the host's day are removed here,
+        /// as the day does), decks (plain lists of event and deck blueprints, replaced), timeline (an append-only list of
+        /// plain entries, extended). These are what a plain kingdom day changes, so a day still needs no save.
+        /// </summary>
+        public static readonly string[] CopiedParts = { "buffs", "decks", "timeline" };
+
+        /// <summary>The fingerprint part name of a copied part ("kbuffs", ...).</summary>
+        public static string PrintName(string part) { return "k" + part; }
+
+        /// <summary>True for the fingerprint parts KingdomPatch may leave to the in-place copy (kbuffs, kdecks, ktimeline).</summary>
+        public static bool IsCopiedPrintPart(string printPart)
+        {
+            foreach (string p in CopiedParts) if (PrintName(p) == printPart) return true;
+            return false;
+        }
+
+        /// <summary>The parts behind "deep" (only the host's save repairs them: events' results, artisans' actions).</summary>
+        public static readonly string[] DeepParts = { "history", "artisans", "align", "npcs", "free" };
 
         /// <summary>Every part "kingdom-full" reports, in its order (the deep ones are among them).</summary>
         public static readonly string[] AllParts =
@@ -75,18 +96,53 @@ namespace KingmakerCoop
         }
 
         /// <summary>
-        /// The fingerprint's "deep" value: a hash over the deep parts' tokens. A part the game part could not read is
-        /// given as null and counts as "?" (the same on every copy of one build, so it never loads a save by itself).
+        /// The fingerprint's parts from these lists: "kbuffs=&lt;tok&gt;", "kdecks=...", "ktimeline=...", then
+        /// "deep=&lt;hash over the deep parts&gt;". A part the game part could not read is given as null and counts as
+        /// "?" (the same on every copy of one build, so it never loads a save by itself).
         /// </summary>
-        public static string Print(IDictionary<string, IList<string>> parts)
+        public static List<string> PrintParts(IDictionary<string, IList<string>> parts)
         {
+            var r = new List<string>();
+            foreach (string p in CopiedParts) r.Add(PrintName(p) + "=" + TokenOrUnknown(parts, p));
             var tokens = new List<string>();
-            foreach (string p in DeepParts)
+            foreach (string p in DeepParts) tokens.Add(p + ":" + TokenOrUnknown(parts, p));
+            r.Add(PartName + "=" + Hash(tokens, true));
+            return r;
+        }
+
+        static string TokenOrUnknown(IDictionary<string, IList<string>> parts, string p)
+        {
+            IList<string> e;
+            return parts != null && parts.TryGetValue(p, out e) && e != null ? Token(p, e) : "?";
+        }
+
+        /// <summary>
+        /// Buffs: the places in <paramref name="here"/> to remove (highest first) so it equals <paramref name="host"/>,
+        /// or null when that is not only buffs that ran out by the host's kingdom day. Entries are
+        /// "&lt;buff&gt;@&lt;region&gt;:&lt;ends on day&gt;" (-1: never ends), in the collection's order.
+        /// </summary>
+        public static List<int> BuffRemovals(IList<string> here, IList<string> host, int hostDay)
+        {
+            List<int> rm = KingdomPatch.RemovalsToMatch(here, host);
+            if (rm == null) return null;
+            foreach (int i in rm)
             {
-                IList<string> e;
-                tokens.Add(p + ":" + (parts != null && parts.TryGetValue(p, out e) && e != null ? Token(p, e) : "?"));
+                string e = here[i] ?? "";
+                int cut = e.LastIndexOf(':');
+                int ends;
+                if (cut < 0 || !int.TryParse(e.Substring(cut + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out ends) || ends < 0 || ends > hostDay) return null;
             }
-            return Hash(tokens, true);
+            return rm;
+        }
+
+        /// <summary>Timeline history: the host's entries to add at the end here, or null when here is not the start of the host's list.</summary>
+        public static List<string> Appended(IList<string> here, IList<string> host)
+        {
+            if (here == null || host == null || here.Count > host.Count) return null;
+            for (int i = 0; i < here.Count; i++) if (here[i] != host[i]) return null;
+            var add = new List<string>();
+            for (int i = here.Count; i < host.Count; i++) add.Add(host[i]);
+            return add;
         }
 
         /// <summary>

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Kingmaker.Blueprints;
 using Kingmaker.Kingdom;
 using Kingmaker.Kingdom.Artisans;
+using Kingmaker.Kingdom.Blueprints;
 using Kingmaker.Kingdom.Settlements;
 using Kingmaker.Kingdom.Tasks;
 using CultureInfo = System.Globalization.CultureInfo;
@@ -190,12 +191,143 @@ namespace KingmakerCoop
             return d;
         }
 
-        /// <summary>KingdomPrint's "deep" value; null when the switch is off (then the part is left out, as before).</summary>
-        string KingdomDeepPrint(KingdomState k)
+        /// <summary>KingdomPrint's parts from these lists (kbuffs, kdecks, ktimeline, deep); null when the switch is off (left out, as before).</summary>
+        List<string> KingdomDeepPrint(KingdomState k)
         {
             if (!FeatureSwitches.On(FeatureSwitches.KingdomDeep)) return null;
-            try { return Kingdomdeep.Print(KingdomDeepParts(k, false)); }
-            catch (Exception ex) { Once("kingdomdeep", "Co-op: the kingdom's buffs, decks and histories could not be read for the story check: " + ex.Message); return "?"; }
+            try { return Kingdomdeep.PrintParts(KingdomDeepParts(k, false)); }
+            catch (Exception ex) { Once("kingdomdeep", "Co-op: the kingdom's buffs, decks and histories could not be read for the story check: " + ex.Message); return new List<string> { Kingdomdeep.PartName + "=?" }; }
+        }
+
+        // ---- the in-place copy of buffs, decks and timeline history (client), from the host's detail
+
+        /// <summary>Client: in-place copies of the kingdom's buffs, decks or timeline (kingdom-patch and kingdom-full report it).</summary>
+        public int KingdomDeepCopies;
+
+        static string KdGuid(BlueprintScriptableObject bp) { return bp == null ? "-" : bp.AssetGuid; }
+
+        static List<string> KdBuffIds(KingdomState k)
+        {
+            var r = new List<string>();
+            if (k.ActiveBuffs != null)
+                foreach (KingdomBuff b in k.ActiveBuffs.Enumerable)
+                    if (b != null) r.Add(KdGuid(b.Blueprint) + "@" + (b.Region == null ? "-" : KdGuid(b.Region.Blueprint)) + ":" + b.EndsOnDay.ToString(CultureInfo.InvariantCulture));
+            return r;
+        }
+
+        static List<string> KdDeckIds(KingdomState k)
+        {
+            var r = new List<string>();
+            if (k.PriorityEventDeck != null) foreach (EventDeckEntry e in k.PriorityEventDeck) r.Add("P:" + (e == null ? "-" : KdGuid(e.Event) + "/" + KdGuid(e.SourceDeck)));
+            if (k.EventDeck != null) foreach (EventDeckEntry e in k.EventDeck) r.Add(e == null ? "-" : KdGuid(e.Event) + "/" + KdGuid(e.SourceDeck));
+            return r;
+        }
+
+        static void KdPutList(Dictionary<string, string> d, string key, List<string> list)
+        {
+            if (list == null) return;
+            d[key] = list.Count.ToString(CultureInfo.InvariantCulture);
+            for (int i = 0; i < list.Count; i++) d[key + "." + i.ToString(CultureInfo.InvariantCulture)] = list[i];
+        }
+
+        static List<string> KdGetList(Dictionary<string, string> v, string key)
+        {
+            string n; int count;
+            if (v == null || !v.TryGetValue(key, out n) || !int.TryParse(n, System.Globalization.NumberStyles.Integer, CultureInfo.InvariantCulture, out count) || count < 0 || count > 5000) return null;
+            var r = new List<string>();
+            for (int i = 0; i < count; i++) { string e; if (!v.TryGetValue(key + "." + i.ToString(CultureInfo.InvariantCulture), out e)) return null; r.Add(e); }
+            return r;
+        }
+
+        /// <summary>Host: the lists behind kbuffs, kdecks and ktimeline, for the repair answer (KingdomDetail).</summary>
+        void KingdomDeepDetail(KingdomState k, Dictionary<string, string> d)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.KingdomDeep)) return;
+            try { KdPutList(d, "k.kb", KdBuffIds(k)); KdPutList(d, "k.kd", KdDeckIds(k)); KdPutList(d, "k.kt", KingdomDeepTimeline(k)); }
+            catch (Exception ex) { Once("kingdomdeep.detail", "Co-op: the kingdom's buffs, decks or timeline could not be sent for the in-place copy: " + ex.Message); }
+        }
+
+        /// <summary>
+        /// Client, inside RepairKingdom after KingdomPatch.Plan agreed and before the numbers are copied: bring the buffs,
+        /// decks and timeline history to the host's where those parts differ. Null when done (or nothing to do), else why
+        /// not (then nothing here was changed and the host's save is asked for). Buffs are only ever removed, and only
+        /// those that ran out by the host's day (as UpdateTimelineOneDay removes them); decks are replaced by the
+        /// host's lists of blueprints; the timeline history is only extended.
+        /// </summary>
+        string KingdomDeepCopy(KingdomState k, Dictionary<string, string> v, ICollection<string> differ, int hostDay, List<string> said)
+        {
+            bool buffs = differ.Contains(Kingdomdeep.PrintName("buffs")), decks = differ.Contains(Kingdomdeep.PrintName("decks")), timeline = differ.Contains(Kingdomdeep.PrintName("timeline"));
+            if (!buffs && !decks && !timeline) return null;
+            // check everything first
+            List<int> buffRemove = null;
+            var buffList = new List<KingdomBuff>();
+            if (buffs)
+            {
+                List<string> host = KdGetList(v, "k.kb");
+                if (host == null) return "the host did not send its kingdom buffs";
+                if (k.ActiveBuffs != null) foreach (KingdomBuff b in k.ActiveBuffs.Enumerable) if (b != null) buffList.Add(b);
+                buffRemove = Kingdomdeep.BuffRemovals(KdBuffIds(k), host, hostDay);
+                if (buffRemove == null) return "the host's kingdom buffs are not this copy's less the ones that ran out (a buff was added there)";
+            }
+            var newDeck = new List<EventDeckEntry>();
+            var newPriority = new List<EventDeckEntry>();
+            if (decks)
+            {
+                List<string> host = KdGetList(v, "k.kd");
+                if (host == null) return "the host did not send its event decks";
+                foreach (string e in host)
+                {
+                    bool prio = e.StartsWith("P:", StringComparison.Ordinal);
+                    string[] p = (prio ? e.Substring(2) : e).Split('/');
+                    if (p.Length != 2) return "bad deck entry from the host";
+                    var ev = ResourcesLibrary.TryGetBlueprint<BlueprintKingdomEvent>(p[0]);
+                    var deck = p[1] == "-" ? null : ResourcesLibrary.TryGetBlueprint<BlueprintKingdomDeck>(p[1]);
+                    if (ev == null || p[1] != "-" && deck == null) return "a deck entry of the host's is not a blueprint here (" + e + ")";
+                    var entry = new EventDeckEntry { Event = ev, SourceDeck = deck };
+                    (prio ? newPriority : newDeck).Add(entry);
+                }
+            }
+            List<string> addTimeline = null;
+            System.Collections.IList timelineList = null;
+            if (timeline)
+            {
+                List<string> host = KdGetList(v, "k.kt");
+                List<string> here = KingdomDeepTimeline(k);
+                if (host == null || here == null) return "the timeline history could not be read here or was not sent";
+                addTimeline = Kingdomdeep.Appended(here, host);
+                if (addTimeline == null) return "the host's timeline history does not continue this copy's";
+                timelineList = _kdTimelineField.GetValue(k) as System.Collections.IList;
+                if (timelineList == null) return "the timeline history list is missing here";
+                foreach (string e in addTimeline) if (e.Split(':').Length != 3) return "bad timeline entry from the host";
+            }
+            // apply
+            if (buffs && buffRemove.Count > 0)
+            {
+                foreach (int i in buffRemove) k.ActiveBuffs.RemoveFact(buffList[i]);   // highest first; what the host's day did
+                said.Add(buffRemove.Count + " kingdom buff(s) that ran out removed");
+            }
+            if (decks)
+            {
+                k.EventDeck.Clear(); k.EventDeck.AddRange(newDeck);
+                k.PriorityEventDeck.Clear(); k.PriorityEventDeck.AddRange(newPriority);
+                said.Add("event decks (" + newDeck.Count + "+" + newPriority.Count + ")");
+            }
+            if (timeline && addTimeline.Count > 0)
+            {
+                Type entryType = _kdTimelineField.FieldType.GetGenericArguments()[0];
+                foreach (string e in addTimeline)
+                {
+                    string[] p = e.Split(':');
+                    object entry = Activator.CreateInstance(entryType, true);
+                    _kdTimelineId.SetValue(entry, p[0]);
+                    _kdTimelineDay.SetValue(entry, int.Parse(p[1], CultureInfo.InvariantCulture));
+                    _kdTimelineDid.SetValue(entry, p[2] == "y");
+                    timelineList.Add(entry);
+                }
+                said.Add(addTimeline.Count + " timeline entr(ies)");
+            }
+            KingdomDeepCopies++;
+            return null;
         }
 #endif
     }

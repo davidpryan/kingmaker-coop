@@ -67,7 +67,7 @@ namespace KingmakerCoop
             Dictionary<string, IList<string>> parts;
             try { parts = KingdomFullParts(KingdomState.Instance); }
             catch (Exception ex) { Log("Co-op: test bot: kingdom-full threw " + ex); return "fail: kingdom-full threw " + ex.GetType().Name + ": " + ex.Message; }
-            if (part == null) return "ok: " + Kingdomdeep.Line(parts) + " deepvalue " + (KingdomDeepPrint(KingdomState.Instance) ?? "off");
+            if (part == null) return "ok: " + Kingdomdeep.Line(parts) + " print " + (KingdomDeepPrint(KingdomState.Instance) == null ? "off" : string.Join(";", KingdomDeepPrint(KingdomState.Instance).ToArray())) + " copied " + KingdomDeepCopies;
             string p = Kingdomdeep.PartFor(part);
             if (p == null) return "fail: kingdom-full " + part + ": no such part (" + string.Join(", ", Kingdomdeep.AllParts) + ")";
             IList<string> e;

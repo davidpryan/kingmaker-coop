@@ -43,28 +43,44 @@ static class KingdomdeepTest
         Check(Kingdomdeep.AllParts.Distinct().Count() == Kingdomdeep.AllParts.Length, "no part is named twice");
     }
 
+    static string P(Dictionary<string, IList<string>> d) { return string.Join(";", Kingdomdeep.PrintParts(d).ToArray()); }
+    static string Part(Dictionary<string, IList<string>> d, string name) { return Kingdomdeep.PrintParts(d).First(x => x.StartsWith(name + "=")); }
+
     static void DeepPart()
     {
         var a = Sample();
-        string print = Kingdomdeep.Print(a);
-        Check(print.Length == 8 && print == Kingdomdeep.Print(Sample()), "the deep value is stable: " + print);
+        string print = P(a);
+        Check(print == P(Sample()) && print.StartsWith("kbuffs=2#") && print.Contains(";kdecks=3#") && print.Contains(";ktimeline=0#") && print.Contains(";deep="), "the fingerprint parts: " + print);
 
         // A kingdom buff ran out on the host's day; the joined copy (which runs no kingdom day) still has it.
         var host = Sample(); host["buffs"] = new List<string> { "KingdomBuffFeast@Capital:52" };
-        Check(Kingdomdeep.Print(host) != print, "a buff that ran out on one copy only changes the deep value");
+        Check(Part(host, "kbuffs") != Part(a, "kbuffs") && Part(host, "deep") == Part(a, "deep"), "a buff that ran out changes kbuffs (copied in place), not deep");
         var deck = Sample(); deck["decks"] = new List<string> { "E2", "E3" };
-        Check(Kingdomdeep.Print(deck) != print, "a card drawn from the deck changes it");
-        var art = Sample(); art["artisans"] = new List<string> { "Smith@R1:b:t110:0-0:p45-60:n1" };
-        Check(Kingdomdeep.Print(art) != print, "an artisan's new production days change it");
+        Check(Part(deck, "kdecks") != Part(a, "kdecks") && Part(deck, "deep") == Part(a, "deep"), "a card drawn changes kdecks only");
+        var art = Sample(); art["artisans"] = new List<string> { "Smith@R1:b:t110:0-0:p45:n1" };
+        Check(Part(art, "deep") != Part(a, "deep"), "an artisan's new production changes deep (the host's save)");
+        var hist = Sample(); hist["history"] = new List<string> { "ClaimRegion@R1:3:5:Solution" };
+        Check(Part(hist, "deep") != Part(a, "deep"), "the event history changes deep");
 
-        // Parts the patch already copies (or compares) are not in "deep": no second reload for them.
         var stats = Sample(); stats["stats"] = new List<string> { "Community:13:2", "Loyalty:8:1" };
         var day = Sample(); day["day"] = new List<string> { "day=41", "turn=41", "start=0" };
-        Check(Kingdomdeep.Print(stats) == print && Kingdomdeep.Print(day) == print, "stats and the day (copied by the patch) do not change the deep value");
+        Check(P(stats) == print && P(day) == print, "stats and the day (copied by the patch, compared elsewhere) change none of these parts");
 
-        var missing = Sample(); missing.Remove("timeline");
-        var missing2 = Sample(); missing2["timeline"] = null;
-        Check(Kingdomdeep.Print(missing) == Kingdomdeep.Print(missing2) && Kingdomdeep.Print(missing) != print, "a part that could not be read counts as '?' the same way on every copy");
+        var missing = Sample(); missing.Remove("npcs");
+        var missing2 = Sample(); missing2["npcs"] = null;
+        Check(P(missing) == P(missing2) && P(missing) != print, "a part that could not be read counts as '?' the same way on every copy");
+
+        // the in-place copy's rules
+        var here = new List<string> { "A@R:10", "B@R:-1", "C@R:12", "D@R:30" };
+        List<int> rm = Kingdomdeep.BuffRemovals(here, new List<string> { "B@R:-1", "D@R:30" }, 12);
+        Check(rm != null && rm.SequenceEqual(new[] { 2, 0 }), "buffs that ran out by the host's day are removed here, highest first");
+        Check(Kingdomdeep.BuffRemovals(here, new List<string> { "A@R:10", "C@R:12", "D@R:30" }, 12) == null, "a never-ending buff gone on the host: not copied (the save)");
+        Check(Kingdomdeep.BuffRemovals(here, new List<string> { "B@R:-1", "C@R:12", "D@R:30" }, 9) == null, "a buff gone before its day: not copied");
+        Check(Kingdomdeep.BuffRemovals(here, new List<string> { "B@R:-1", "D@R:30", "E@R:40" }, 12) == null, "a buff added on the host: not copied");
+        Check(Kingdomdeep.BuffRemovals(here, here, 12).Count == 0, "the same buffs: nothing to do");
+        Check(Kingdomdeep.Appended(new[] { "a:1:y" }, new[] { "a:1:y", "b:2:n" }).SequenceEqual(new[] { "b:2:n" }), "timeline: the host's new entries are added at the end");
+        Check(Kingdomdeep.Appended(new[] { "x:1:y" }, new[] { "a:1:y", "b:2:n" }) == null && Kingdomdeep.Appended(new[] { "a", "b" }, new[] { "a" }) == null, "timeline: not a continuation, not copied");
+        Check(Kingdomdeep.IsCopiedPrintPart("kbuffs") && Kingdomdeep.IsCopiedPrintPart("ktimeline") && !Kingdomdeep.IsCopiedPrintPart("deep") && !Kingdomdeep.IsCopiedPrintPart("buffs"), "copied fingerprint parts");
     }
 
     static void BotLine()
@@ -96,17 +112,15 @@ static class KingdomdeepTest
 
     static void Patch()
     {
-        // The fingerprint with the deep part: a difference there is never copied in place, it loads the host's save.
-        string a = "founded=True;turn=3;bp=50;unrest=Stable;name#1f;resources=0;finished=3;events=2:aa;regions=1:rr;deep=11111111;leaders=3:ll";
-        string b = a.Replace("deep=11111111", "deep=22222222");
+        string a = "founded=True;turn=3;bp=50;unrest=Stable;name#1f;resources=0;finished=3;events=2:aa;regions=1:rr;kbuffs=2#aa;kdecks=3#bb;ktimeline=1#cc;deep=11111111;leaders=3:ll";
         List<int> rm;
-        string why = KingdomPatch.Plan(b, a, null, null, out rm);
+        string why = KingdomPatch.Plan(a.Replace("deep=11111111", "deep=22222222"), a, null, null, out rm);
         Check(why != null && why.Contains(Kingdomdeep.PartName), "a deep difference is left to the host's save: " + why);
         Check(Array.IndexOf(KingdomPatch.PlainParts, Kingdomdeep.PartName) < 0, "deep is not a plain part");
-        string c = b.Replace("turn=3", "turn=4");
-        why = KingdomPatch.Plan(c, a, null, null, out rm);
-        Check(why != null && why.Contains("deep") && !why.Contains("turn"), "with a plain difference beside it, only deep is named: " + why);
-        Check(KingdomPatch.Plan(a.Replace("turn=3", "turn=4"), a, null, null, out rm) == null, "the same deep value and a new turn: still copied in place");
+        string day = a.Replace("turn=3", "turn=4").Replace("kbuffs=2#aa", "kbuffs=1#ab").Replace("kdecks=3#bb", "kdecks=2#bc").Replace("ktimeline=1#cc", "ktimeline=2#cd");
+        Check(KingdomPatch.Plan(day, a, null, null, out rm) == null, "a plain kingdom day (turn, a buff ran out, a card drawn, a timeline entry) is copied in place: no save");
+        why = KingdomPatch.Plan(day.Replace("deep=11111111", "deep=33333333"), a, null, null, out rm);
+        Check(why != null && why.Contains("deep") && !why.Contains("kbuffs") && !why.Contains("turn"), "with a deep difference beside them, only deep is named: " + why);
 
         FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.KingdomDeep);
         Check(f != null && f.Default, "the switch kingdomdeep exists and is on by default");

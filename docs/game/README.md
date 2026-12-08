@@ -186,7 +186,8 @@ Where to go next:
   `Player.GlobalMap.PartyPosition = new MapPosition(location)`; the bot's `kingdom-capital` does the same. [IL]
 - A kingdom day on the host also ends kingdom buffs (`EndsOnDay`), updates artisans (`Artisan.Update`; a help project
   moves `ProductionEndsOn` every day), draws the event decks at a month's start (`RollRandomEvents`) and stores timeline
-  history; none of it was in the story fingerprint before switch `kingdomdeep` (`src/Kingdomdeep.cs`). [IL]
+  history; none of it was in the story fingerprint before switch `kingdomdeep` (`src/Kingdomdeep.cs`), which copies buffs
+  that ran out, decks and timeline in place and leaves the rest to the host's save. [IL]
 - No kingdom scenario has passed in the game yet; each kingdom scenario must run last (it founds a kingdom); go back
   with `H backup-load beforekingdom`.
 

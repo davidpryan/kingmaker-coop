@@ -7,8 +7,9 @@
 #   resources, unrestlog, buffs, history, decks, timeline, artisans, align, npcs, free), not only the story fingerprint.
 #   Blocks B to D pass kingdom days while the host is OUT of the kingdom screen: that is the path where a joined copy
 #   copies the plain numbers in place (KingdomPatch) without loading a save, and where a buff that ran out, a drawn deck
-#   or a longer history used to stay behind (switch kingdomdeep: those now load the host's save; with it off, expect
-#   buffs/decks/history/timeline to differ there - that difference is the bug the switch fixes).
+#   or a longer timeline used to stay behind (switch kingdomdeep: those are now copied in place too, and what cannot be
+#   copied - event history, artisans - loads the host's save for that copy only; with the switch off, expect buffs,
+#   decks and timeline to differ there - that difference is the bug the switch fixes).
 # features: kingdomhold, hostwindows, kingdom, kingdomdeep
 # Needs: any save outside combat, in an area in the normal mode, all copies joined (2 copies, or a table of 3 or 4:
 #   autotest/table.txt "size 4"; the C* lines then run on every joined copy and expect-same compares each with the host).
@@ -22,7 +23,10 @@
 #   kingdom's limit, not a sync bug; a FAIL of an expect-same names the part - `C* kingdom-full <part>` and
 #   `H kingdom-full <part>` list its entries.
 # Passing: every step PASS or SKIP; kingdom-loads at most 0 on every joined copy while the host is in the screen and
-#   at most 1 after it; every expect-same agrees on every joined copy. After block A (the joined copies load the host's
+#   at most 1 after it; in block B (5 plain days, a buff runs out) NO save loads on any joined copy (the buff, decks
+#   and timeline are copied in place); every expect-same agrees on every joined copy. The `C* kingdom-patch` and
+#   `C* kingdom-loads` lines report, per copy, the in-place copies, refusals (each one a save asked for) and loads, and
+#   the run's METRICS lines count saves.loaded and storyfix.story.kingdom.* per copy: read them for reload storms. After block A (the joined copies load the host's
 #   save) all parts and "kfull" must agree; in blocks B to D the unrest log (the kingdom screen's list of unrest changes,
 #   which the in-place copy of the unrest level does not add to) is printed but not compared.
 H backup-save kingdomlong
@@ -97,9 +101,12 @@ expect-instep 90
 H kingdom-full buffs
 C* kingdom-full buffs
 expect-same buffs
+C* kingdom-loads mark
 H kingdom-days 5
 wait 30
 expect-instep 90
+C* kingdom-patch
+C* kingdom-loads at-most 0
 H kingdom-full
 C* kingdom-full
 expect-same day
@@ -117,6 +124,8 @@ expect-instep 90
 H kingdom-days 35
 wait 30
 expect-instep 90
+C* kingdom-patch
+C* kingdom-loads
 H kingdom-full
 C* kingdom-full
 expect-same day
@@ -151,8 +160,8 @@ H kingdom-days 60
 wait 30
 expect-instep 90
 H kingdom-state
-H kingdom-patch
 C* kingdom-patch
+C* kingdom-loads
 H kingdom-full
 C* kingdom-full
 expect-same day
