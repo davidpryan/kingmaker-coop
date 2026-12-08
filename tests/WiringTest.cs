@@ -371,6 +371,35 @@ static class WiringChecks
         return list;
     }
 
+    /// <summary>Check 4b (audit 2026-12-08 A3): two topic consts (names ending in "Topic") with the same literal value, in
+    /// different files or under different names. Two features that share a message name route each other's messages
+    /// (Hostturns.EndTopic and the turn-based TurnsEndTopic were both "turns.end"). Allowed pairs go in SharedTopics.</summary>
+    public static List<string> DuplicateTopics(IEnumerable<WiringFile> all)
+    {
+        var where = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (WiringFile f in all)
+            foreach (Match m in ConstDecl.Matches(f.Clean))
+            {
+                string body = m.Groups[1].Value;
+                foreach (string part in HookSourceScan.SplitArgs("(" + body + ")", 0, body.Length + 1))
+                {
+                    int eq = part.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string name = part.Substring(0, eq).Trim(), v = HookSourceScan.Unquote(part.Substring(eq + 1).Trim());
+                    if (v == null || v == "" || !name.EndsWith("Topic", StringComparison.Ordinal)) continue;
+                    List<string> l;
+                    if (!where.TryGetValue(v, out l)) where[v] = l = new List<string>();
+                    string at = f.Name + " " + name;
+                    if (!l.Contains(at)) l.Add(at);
+                }
+            }
+        return where.Where(kv => kv.Value.Count > 1 && !SharedTopics.Contains(kv.Key))
+            .Select(kv => "the topic '" + kv.Key + "' is declared by " + string.Join(" and ", kv.Value.ToArray()) + ": give each feature its own name (or list it in WiringChecks.SharedTopics with a reason)").ToList();
+    }
+
+    /// <summary>Topic values that two consts may share on purpose (one feature naming another's topic).</summary>
+    public static readonly HashSet<string> SharedTopics = new HashSet<string>(StringComparer.Ordinal) { };
+
     /// <summary>Check 4. Exact handlers: topic == / != X, case X:, Kind == / != X (the conversation steps). A family handled
     /// only by topic.StartsWith(prefix) counts when no exact handler exists for any topic of that family (it is passed on whole).</summary>
     public static List<string> Topics(IEnumerable<WiringFile> senders, IEnumerable<WiringFile> handlers, IEnumerable<WiringFile> all, out int count)
@@ -667,6 +696,8 @@ static class WiringTest
         public List<WiringFile> Game = new List<WiringFile>();   // Main.cs and src/Game/*.cs (the hook scan's set)
         public WiringFile TestBot, Soak, Session;
         public List<WiringFile> Scenarios = new List<WiringFile>();
+        /// <summary>Check 4b: every other src/*.cs and src/Net/*.cs (the game-free rule files that declare topics).</summary>
+        public List<WiringFile> Rules = new List<WiringFile>();
         public HookManifest Manifest;
         public HashSet<string> ModTypes = new HashSet<string>(), Core = new HashSet<string>();   // check 6
         public IEnumerable<WiringFile> ActionHandlers { get { return Game.Concat(new[] { TestBot, Soak }).Where(f => f != null); } }
@@ -702,6 +733,9 @@ static class WiringTest
         t.Soak = new WiringFile("Soak.cs", File.ReadAllText(Path.Combine(repo, "src/Soak.cs")));
         t.Session = new WiringFile("Session.cs", File.ReadAllText(Path.Combine(repo, "src/Session.cs")));
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(f => f, StringComparer.Ordinal)) t.Scenarios.Add(new WiringFile(Path.GetFileName(f), File.ReadAllText(f)));
+        var loaded = new HashSet<string>(StringComparer.Ordinal) { "Main.cs", "TestBot.cs", "Botsteam.cs", "Botswitches.cs", "Soak.cs", "Session.cs" };
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "src"), "*.cs").Concat(Directory.GetFiles(Path.Combine(repo, "src/Net"), "*.cs")).OrderBy(f => f, StringComparer.Ordinal))
+            if (!loaded.Contains(Path.GetFileName(f))) t.Rules.Add(new WiringFile(Path.GetFileName(f), File.ReadAllText(f)));
         string[] lists = Directory.GetFiles(Path.Combine(repo, "hooks"), "hooks-*.txt");
         t.Manifest = lists.Length == 1 ? HookManifest.Parse(File.ReadAllText(lists[0])) : null;
         t.ModTypes = WiringChecks.DeclaredTypes(Directory.GetFiles(Path.Combine(repo, "src"), "*.cs", SearchOption.AllDirectories).Select(f => new WiringFile(Path.GetFileName(f), File.ReadAllText(f))));
@@ -718,6 +752,7 @@ static class WiringTest
         r["multi"] = WiringChecks.Multi(t.Manifest, HookOwners.MultiHooked);
         r["actions"] = WiringChecks.Actions(t.ActionHandlers, t.Scenarios, t.Soak, out actions);
         r["topics"] = WiringChecks.Topics(t.Game, t.TopicHandlers, t.All, out topics);
+        r["duptopics"] = WiringChecks.DuplicateTopics(t.All.Concat(t.Rules));
         r["fields"] = WiringChecks.ClassFields(t.Game, t.ModTypes, t.Core, out Fields);
         return r;
     }
@@ -795,6 +830,7 @@ static class WiringTest
         Check(r["multi"].Count == 0 && HookOwners.MultiHooked.Count >= 5, "2. each original hooked more than once is in HookOwners.MultiHooked with a reason (" + HookOwners.MultiHooked.Count + "): " + string.Join(" | ", r["multi"].ToArray()));
         Check(r["actions"].Count == 0 && actions >= 50, "3. every bot action in tests/scenarios and the soak generator is handled (" + actions + " actions): " + string.Join(" | ", r["actions"].ToArray()));
         Check(r["topics"].Count == 0 && topics >= 60, "4. every game-message topic sent has a handler (" + topics + " topics): " + string.Join(" | ", r["topics"].ToArray()));
+        Check(r["duptopics"].Count == 0, "4b. no two topic consts share a message name (audit A3): " + string.Join(" | ", r["duptopics"].ToArray()));
 
         // #19/#33: Harmony 2 runs every prefix; the patches sharing an original with a blocking prefix must ask about the call.
         var asks = BlockedAsks(t);

@@ -6794,7 +6794,7 @@ namespace KingmakerCoop
 
         // ---------------------------------------------------------------- #396: taking turns at hosting
         // The host's "End session and hand over" (switch "hostturns"): one more save, sent to everyone joined with
-        // who-controls-whom and the campaign id (topic turns.end), not loaded there; each joined copy answers turns.kept
+        // who-controls-whom and the campaign id (topic hostturns.end), not loaded there; each joined copy answers hostturns.kept
         // with what it did with it; then the host stops as "Stop hosting" does. Rules and lines: src/Hostturns.cs.
         /// <summary>The line about the last hand-over (both sides): where the save went and how to host next time; "" none.</summary>
         public string TurnNotice { get; private set; } = "";
