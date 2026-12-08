@@ -1,0 +1,24 @@
+# Scenario: n-drop - tables of 3-4 copies (docs/design/N-PLAYER.md section 6): C2 leaves and rejoins while C1 stays;
+#   C2 gets its character back and both joined copies are in step with the host afterwards.
+# players: 3
+# Needs: a table of 3 copies (autotest/table.txt "size 3"), the Oleg's Trading Post save with three or more party
+#   members, no fight going on.
+# Passing: every step PASS. The rejoin step answers once C2 is back in the game; owner-is after it shows that C2's
+#   player controls its character again (the host remembered it), and C1's order in between ran.
+H pick p1 1
+H pick p2 2
+H assign {p1} C1
+H assign {p2} C2
+wait 3
+expect-instep 30
+C2 rejoin 10
+wait 5
+expect-instep 45
+H owner-is {p1} C1
+H owner-is {p2} C2
+C1 move {p1} 2 0
+C2 move {p2} 2 0
+wait 5
+expect-instep 30
+always H assign {p1} {p1.owner}
+always H assign {p2} {p2.owner}

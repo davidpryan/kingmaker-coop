@@ -28,7 +28,7 @@ namespace KingmakerCoop
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         // host side
-        string _lastSent; string _lastArea; int _lastPlayers = -1; double _sentAt = -1000;
+        string _lastSent; string _lastArea; int _lastPlayers = -1, _lastArrivals; double _sentAt = -1000;
         public int Sent { get; private set; }
 
         // joined side
@@ -40,7 +40,7 @@ namespace KingmakerCoop
 
         public void Reset()
         {
-            _lastSent = null; _lastArea = null; _lastPlayers = -1; _sentAt = -1000; Sent = 0;
+            _lastSent = null; _lastArea = null; _lastPlayers = -1; _lastArrivals = 0; _sentAt = -1000; Sent = 0;
             Host = new Dictionary<string, List<int>>(StringComparer.Ordinal); HostArea = ""; ReceivedAt = -1000; Received = 0;
         }
 
@@ -86,12 +86,12 @@ namespace KingmakerCoop
         /// Host, every look: the message to send now, or null. Sent at once when a unit's images change, a unit gains
         /// or loses the part, the area changes or the number of players changes, and otherwise every ResendSeconds.
         /// </summary>
-        public Dictionary<string, string> HostTick(double now, IDictionary<string, IList<int>> units, string area, int players)
+        public Dictionary<string, string> HostTick(double now, IDictionary<string, IList<int>> units, string area, int players, int arrivals = 0)
         {
             string text = Encode(units); area = area ?? "";
-            bool changed = text != _lastSent || area != _lastArea || players != _lastPlayers;
+            bool changed = text != _lastSent || area != _lastArea || players != _lastPlayers || arrivals != _lastArrivals;
             if (!changed && now - _sentAt < ResendSeconds) return null;
-            _lastSent = text; _lastArea = area; _lastPlayers = players; _sentAt = now; Sent++;
+            _lastSent = text; _lastArea = area; _lastPlayers = players; _lastArrivals = arrivals; _sentAt = now; Sent++;
             return new Dictionary<string, string> { { "u", text }, { "area", area } };
         }
 

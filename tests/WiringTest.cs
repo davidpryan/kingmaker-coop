@@ -260,7 +260,8 @@ static class WiringChecks
                 if (hash >= 0) l = l.Substring(0, hash);
                 string[] w = l.Split(new[] { ' ', '\t', '\r' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length == 0) continue;
-                if ((w[0] == "H" || w[0] == "C") && w.Length > 1) used.Add(new KeyValuePair<string, string>(w[1], f.Name + ":" + (i + 1)));
+                int letter;   // tables: C1, C2, C3 and C* are roles like H and C (docs/test-tables.md)
+                if ((w[0] == "H" || TestBot.ClientRole(w[0], out letter)) && w.Length > 1) used.Add(new KeyValuePair<string, string>(w[1], f.Name + ":" + (i + 1)));
                 else used.Add(new KeyValuePair<string, string>(w[0], f.Name + ":" + (i + 1)));
             }
         }
@@ -341,7 +342,7 @@ static class WiringChecks
         return b.ToString();
     }
 
-    static readonly Regex SendCall = new Regex(@"\b(SendGame|SendGameTo|SendBulk|SendGameBulk|SendRequest)\s*\(", RegexOptions.Compiled);
+    static readonly Regex SendCall = new Regex(@"\b(SendGame|SendGameTo|SendBulk|SendBulkTo|SendGameBulk|SendRequest)\s*\(", RegexOptions.Compiled);
 
     public sealed class Sent { public string Topic, Expr, Where; }
 
@@ -356,7 +357,7 @@ static class WiringChecks
                 int open = m.Index + m.Length - 1, close = HookSourceScan.Matching(f.Clean, open);
                 if (close < 0) continue;
                 List<string> args = HookSourceScan.SplitArgs(f.Text, open, close);
-                int at = m.Groups[1].Value == "SendGameTo" ? 1 : 0;
+                int at = m.Groups[1].Value == "SendGameTo" || m.Groups[1].Value == "SendBulkTo" ? 1 : 0;   // (player, topic, ...)
                 if (args.Count <= at) continue;
                 string expr = args[at];
                 string v = Eval(expr, consts);
