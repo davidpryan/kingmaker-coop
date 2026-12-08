@@ -9,6 +9,15 @@
 # Passing: every step PASS: both copies pick the same container; the joined copy's arrival held its triggers
 #   (clickhost-arrival held 1) and sent nothing for them; afterwards both copies show the same state and item count for
 #   it, and the state check is in step (flags, quests and units the triggers changed come from the host).
+# Fixed 2026-12-08 (thread "missing test saves"): the scenario takes the party to Old Sycamore itself (goto-area OldSycamoreOutdoor_Enter, as camp-ambush does), whose
+#   chests are all Approach objects, so no save with a nearby chest has to be made by hand. The host is backed up first and goes back at the end. A 'try' that
+#   answers skip: (wrong name, a fight on arrival) skips the rest.
+H backup-save walkupchest
+wait 15
+H goto-area OldSycamoreOutdoor_Enter try
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
 H pick mine 0
 H assign {mine} C
 wait 2
@@ -28,3 +37,5 @@ C walkup state
 expect-same last 2
 expect-instep 30
 always H assign {mine} {mine.owner}
+always H backup-load walkupchest
+always wait 45
