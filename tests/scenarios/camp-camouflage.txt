@@ -1,0 +1,38 @@
+# Scenario: camp-camouflage - the camp's camouflage (Stealth) roll and the camp specials (the Amiri / Valerie style
+#   camp abilities), as the host's game decided them and as the joined copy shows them (docs/risks/COVERAGE.md entry 3).
+# features: campnote
+# Needs: the early save, both copies joined, a party of two or more (the second character is given to the joined player
+#   and back). Builds on camp-jobs: same camp-area / camp-start / camp-go shortcuts. Nothing is saved or restored here:
+#   the camp moves the host's clock and rations; restore the test copies' save to undo. Not part of "all".
+# New bot word (src/Game/GameBridge.Botcamo.cs, read-only): camp-camo. It prints the camp's builders with their Stealth
+#   values, the last camp's building (camouflage) check (stat, DC, roll, passed), the concealment bonus and the special
+#   abilities. The members and members' Stealth are the same on both copies at once; the roll belongs to the host's
+#   RestController.Status, which a joined copy does not roll, so its "status none" before and after is expected (the
+#   comparison is for what the host's game made of the camp, not a claim that the client rolls).
+# Passing: every step PASS or SKIP. "expect-same camo" before the camp is PASS for the builders and special lists only if the
+#   words after "camo" agree; after the camp the client has loaded the host's save, so read both lines by eye: a host
+#   "status yes" with a client "status none" is the known shape, a different builder list or Stealth value is a finding.
+#   NOTHING HERE HAS RUN IN THE GAME (written 2026-12-08 against the fake game and the game's IL); the game member names
+#   are from the IL and unproven until a first run.
+retry 300 H camp-area
+retry 120 C expect-with-host
+expect-instep 120
+H pick member 1
+H assign {member} C
+wait 2
+H camp-role builder {member}
+H camp-camo
+C camp-camo
+expect-same camo 4
+H camp-start
+retry 60 H camp-go 8 spells
+wait 3
+H camp-camo
+C camp-camo
+retry 300 H camp-jobs over
+always H camp-end
+wait 5
+H camp-camo
+C camp-camo
+always H camp-role builder {member} off
+always H assign {member} {member.owner}

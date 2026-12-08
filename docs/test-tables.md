@@ -14,6 +14,14 @@ a table of two and needs nothing new. Design: `docs/design/N-PLAYER.md` section 
    `docs/steam-bot.md`).
 3. Write `table.txt` in that folder: `size 3` or `size 4` (the host included). Without it a run is a table of two.
 4. Every copy needs the bot on (`enable.txt`) and the same build. Write `run.txt` as usual.
+5. Give every copy the same switch settings file as the others (a copy without one runs with every switch at its
+   default, which the PC's first table run showed).
+
+In a table of three or four each joined bot joins as "Client bot <tag>", a tag made from its own mod folder (the same
+every run), because the host remembers whose characters are whose by person and copies with one name count as one
+person: on the PC's first four-copy run a rejoining C2 got no character back while the copies shared "Client bot". A
+copy still joined under the shared name from an earlier run leaves and joins again under its own when a table run
+starts. Two-copy runs keep "Client bot".
 
 The host waits until every joined copy of the table has said it is ready (at most ten minutes), names them C1, C2,
 C3 in the order they became ready, and tells each its letter. A copy keeps its letter for the run, also through a
