@@ -1,0 +1,28 @@
+# Scenario: save-pack (thread "savepack") - a save of 2 MB or more goes to the joined copies packed (entries
+#   uncompressed, the whole bzip2-packed) and each joined copy deflates the entries again with the game's own zip
+#   library, using the result only when it is the host's save byte for byte (SHA-256). Also the measuring run for
+#   "Shrink late-game join transfers": compare the handoff lines with a run on a build without savepack.
+# Needs: a save of 2 MB or more out of combat (the epilogue fixture, 2.7 MB, does); best on a table of 2-4 copies with
+#   autotest/lag.txt "bad-link" on every copy. Lasting state: two more co-op saves.
+# The first handoff is packed (no link speed is known yet); the second is packed only when it pays (on bad-link it
+#   does, on a fast link with no lag.txt it does not: "save-delta" without a word just reports).
+# Passing: every step PASS. By eye: the host's log has "Co-op: save pack: sending <KB> KB instead of <KB> KB (...)"
+#   and each joined copy "Co-op: save pack: the host's save (<KB> KB) unpacked from <KB> KB; its SHA-256 is the host's",
+#   never "could not unpack" or "could not be rebuilt". The times to compare: host "save sent to player <id>: <KB> KB
+#   in <s> s", "<name> is back in the game after loading (<s> s after the save was sent, <s> s in all)"; joined copies
+#   "Host's save received: ... in <s> s" and "the host's save loaded in <s> s".
+# features: savepack
+H feature savedelta on
+C* feature savedelta on
+H feature saveworker on
+C* feature saveworker on
+H handoff
+wait 45
+expect-instep 60
+H save-delta packed
+C* save-delta packed
+H handoff
+wait 45
+expect-instep 60
+H save-delta
+C* save-delta

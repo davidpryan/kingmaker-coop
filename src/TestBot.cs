@@ -41,7 +41,8 @@ namespace KingmakerCoop
     ///          phase [expected]: the session's phases (thread "phases"); with a phase name it fails unless this copy
     ///          (a client) or every player as the host sees them (the host; Hosting/HostLoading: the host itself) is in it.
     ///          save-parts: the last save handoff's breakdown by zip entry (#25; the host; always "ok:").
-    ///          save-delta [parts|whole]: #25 step 2's counters (switch "savedelta"); "parts" fails unless the last save
+    ///          save-delta [parts|whole|packed]: #25 step 2's counters (switch "savedelta"); "packed" fails unless the last
+    ///          save went or came packed (switch "savepack"); "parts" fails unless the last save
     ///          went (host) or came (joined copy) as changed parts, "whole" unless it went or came whole; "skip:" while
     ///          the switch is off on this copy.
     ///          cleanup [fight] (#427, host): kills what the bot spawned and enemies still fighting, ends the fight, clears
@@ -1650,7 +1651,13 @@ namespace KingmakerCoop
             if (!FeatureSwitches.On(FeatureSwitches.SaveParts)) return "skip: switch savedelta is off on this copy";
             string report = session.PartsReport();
             if (w.Length < 2) return "ok: " + report;
-            if (w[1] != "parts" && w[1] != "whole") return "fail: save-delta takes 'parts' or 'whole', not '" + w[1] + "'";
+            if (w[1] == "packed")   // savepack: the last save went (host) or came (joined copy) packed
+            {
+                if (!FeatureSwitches.On(FeatureSwitches.SavePack)) return "skip: switch savepack is off on this copy";
+                bool packed = session.Mode == SessionMode.Host ? session.LastPartsNote.Contains(": packed") : session.LastReceivedPacked;
+                return (packed ? "ok: " : "fail: expected the last save packed; ") + report;
+            }
+            if (w[1] != "parts" && w[1] != "whole") return "fail: save-delta takes 'parts', 'whole' or 'packed', not '" + w[1] + "'";
             bool parts = session.Mode == SessionMode.Host ? session.LastPartsNote.StartsWith("parts:", StringComparison.Ordinal) : session.LastReceivedAsParts;
             if (session.Mode == SessionMode.Host && session.LastPartsNote == "") return "fail: no save sent with the switch on yet; " + report;
             if (session.Mode != SessionMode.Host && session.PartsRebuilt + session.PartsRebuildMisses == 0 && w[1] == "parts") return "fail: no save came as parts yet; " + report;
