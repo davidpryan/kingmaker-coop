@@ -13,6 +13,8 @@
 #   host; with one open, the client's dialog-state names the same dialog and cue (expect-same cue); "C answer 0 if-open"
 #   is carried out by the host; "H end-dialog" closes both; in step at the end. A conversation open on one copy only
 #   is the bug this scenario looks for.
+# dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
+H feature dlgspeaker off
 H backup-save beforetalk
 wait 15
 H kingdom-found
@@ -50,4 +52,5 @@ always C close-trade
 always retry 10 H mode-check
 always retry 10 C mode-check
 always H assign {mine} {mine.owner}
+always H feature dlgspeaker on
 always H cleanup

@@ -362,7 +362,7 @@ namespace KingmakerCoop
             try { ClickfeelTick(session); } catch (Exception ex) { Once("clickfeel-tick", "Co-op: click-to-start measurement failed: " + ex.Message); }   // #472
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); } Framecost.Lap(FcFeedback, ref _fc);
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
-            if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); ScriptForget(); }
+            if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); ScriptForget(); try { DlgspeakerTick(); } catch (Exception ex) { Once("dlgspeaker-tick", "Co-op: conversation speaker step failed: " + ex.Message); } }   // thread "dlgspeaker"
             else try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
             Framecost.Lap(FcDialog, ref _fc);
             try { TimeTick(session); } catch (Exception ex) { _clockSeenValid = false; TimeSay("clock-failed", "Co-op: game clock follow failed: " + ex.Message); } Framecost.Lap(FcTime, ref _fc);
@@ -1788,6 +1788,7 @@ namespace KingmakerCoop
             }
             Log("Conversation '" + d.Dialog.name + "' began; telling the others");
             Session.SendGame("dialog.start", v);
+            DlgspeakerBegin(d);   // thread "dlgspeaker": who picks the answers (after the start, so every copy has the conversation open)
         }
 
         /// <summary>Hook: an answer is about to be chosen here. False cancels it.</summary>
@@ -1803,6 +1804,7 @@ namespace KingmakerCoop
                 SendRequest("dialog.ask", "dialog", "your conversation answer", 15, v);   // the host decides; its answer comes back to everyone (#430 step 4: tracked)
                 return false;
             }
+            if (!DlgspeakerHostMayRun(answer, v)) return false;   // thread "dlgspeaker": the host's click while another player answers is a suggestion
             MercNoteAnswer();   // #312: who chose this answer (a joined player through dialog.ask, else the host)
             v["answered"] = "1";   // a "dialog.answered" follows once the game has run it (see AfterDialogAnswer)
             Session.SendGame("dialog.answer", v);
@@ -1813,6 +1815,7 @@ namespace KingmakerCoop
         public void OnDialogStop()
         {
             _announcedDialog = null;
+            DlgspeakerEnd();   // thread "dlgspeaker"
             _dlgcrossGate.Forget();   // thread "dlgcross" (#148): the next conversation's first click is always sent
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
             Session.SendGame("dialog.end", new Dictionary<string, string>());
@@ -1936,6 +1939,7 @@ namespace KingmakerCoop
             if (OnStatehashMessage(topic, v, fromPlayer)) return;
 #endif
             if (!topic.StartsWith("dialog.")) { if (Session != null) Session.NoteUnknownTopic(topic, fromPlayer); return; }   // issue #50: one log line per topic
+            if (DlgspeakerMessage(topic, v, fromPlayer)) return;   // thread "dlgspeaker": not conversation steps
 
             if (topic == "dialog.ask")
             {
@@ -1957,9 +1961,10 @@ namespace KingmakerCoop
                     Session.Refuse(fromPlayer, why);
                     return;
                 }
+                if (DlgspeakerAskIsSuggestion(fromPlayer, answer, v)) return;   // thread "dlgspeaker": shown to everyone, not run
                 Log("Answer '" + answer.name + "' chosen by " + Session.PlayerName(fromPlayer));
                 _mercAskFrom = fromPlayer;   // #312: a hire this answer leads to is that player's
-                try { dialogs.SelectAnswer(answer, v.ContainsKey("unit") ? FindUnit(v["unit"]) : null); }   // goes through the hook, so everyone hears it
+                try { DlgspeakerRun(() => dialogs.SelectAnswer(answer, v.ContainsKey("unit") ? FindUnit(v["unit"]) : null)); }   // goes through the hook, so everyone hears it
                 finally { _mercAskFrom = -1; }
                 return;
             }
@@ -2928,6 +2933,7 @@ namespace KingmakerCoop
 #endif
             { string mapkey = MapkeyBotAction(w, session); if (mapkey != null) return mapkey; }   // thread "mapkey" (#214)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
+            if (w[0] == "dlgspeaker" && session != null && session.Mode != SessionMode.Offline) return BotDlgspeaker(w);   // thread "dlgspeaker"
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string autopause = AutopauseBotAction(w, session); if (autopause != null) return autopause; }   // part "autopause" (#217)
             { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
