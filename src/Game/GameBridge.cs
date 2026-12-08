@@ -2889,7 +2889,9 @@ namespace KingmakerCoop
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
             { string dlcimport = DlcimportBotAction(w, session); if (dlcimport != null) return dlcimport; }   // issue #374
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
+            { string botalign = BotalignAction(w, session); if (botalign != null) return botalign; }   // risk walkthrough-early item 17: alignment-set
             { string botswitches = BotswitchesAction(w, session); if (botswitches != null) return botswitches; }   // run C gaps list: stop/hold, wear-same, dlc-item-add, healthtrig-hit
+            { string botmid = BotmidAction(w, session); if (botmid != null) return botmid; }   // middle-chapter risk scenarios (docs/risks/COVERAGE.md)
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
             { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
@@ -2959,6 +2961,7 @@ namespace KingmakerCoop
 #endif
 #if !COOP_STUBS
             { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
+            { string botrisk2 = Botrisk2BotAction(w, session); if (botrisk2 != null) return botrisk2; }   // part "botrisk2": buff-on, unit-look, strand
             { string cleanup = BotcleanupAction(w, session); if (cleanup != null) return cleanup; }   // #427: the bot's "cleanup" step
             { string campunits = CampunitsBotAction(w, session); if (campunits != null) return campunits; }   // thread "campunits" (#211)
             { string spawnpace = SpawnpaceBotAction(w); if (spawnpace != null) return spawnpace; }   // #435
@@ -3094,7 +3097,9 @@ namespace KingmakerCoop
             { string botfixedit = BotFixtureEditAction(w, session); if (botfixedit != null) return botfixedit; }
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)   // fixture-set / fixture-find / fixture-state (src/Fixtureedit.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
-            { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }
+            { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
+            { string botcurse = BotcurseAction(w, session); if (botcurse != null) return botcurse; }   // botcurse: buff-apply, buff-drop, buff-list
+            { string botrisk = BotriskAction(w, session); if (botrisk != null) return botrisk; }   // botrisk: kingdom-finish, resources, pet-state, achievements-state
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
             { string botmerc = BotMercAction(w, session); if (botmerc != null) return botmerc; }   // #312: merc-turn, merc-fill, merc-state   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
