@@ -1,0 +1,62 @@
+# Scenario: jaethal-news-day - risk row "Addendum 6 Chase my Shadow timing (Jaethal Has News, Day 725)" and item 32
+#   (docs/risks/walkthrough-middle.md). Blueprint names (blueprint-names.tsv): kingdom events KTC41-JaethalQ2 ("Jaethal
+#   Has News" [guess: the name match]), KTC41-JaethalQ2Warning, KTC41-JaethalQ2_Fail; quest Q2_Follow_My_Shadow; its
+#   deadline objective Obj00_JaethalQ2_TimeFail; flags KTC41-JaethalQ2, KTC41-JaethalQ2_Fail. The event bodies (their
+#   day and conditions) are not in the data at hand; day 725 is the wiki's [web, unverified], taken as a KINGDOM day as
+#   src/Calendar.cs does. Only the host runs the kingdom day ("kingdomhold"; GameBridge.Local blocks
+#   KingdomTimelineManager.UpdateTimeline on a joined copy), so the event can only start on the host. The host stands two
+#   days before it, passes the day with the game's own step, compares the event lists; then starts the event itself (the
+#   game's CanStartEventInRegion refuses a second copy: SKIP when the timeline already started it), resolves it as a
+#   failure (standing for "refuse" [guess]), and both copies must end with the host's quest and flag state.
+# features: kingdomhold, kingdom, questclock, repair
+# fixture: ch4-synth chapter 4
+# Needs: a save named "Coop fixture ch4-synth" in the HOST test copy's save folder (build-ch4.txt). Without it the
+#   scenario is SKIPPED. Both copies joined. IT CHANGES THE KINGDOM FOR GOOD: test copies only; the "always" lines go back
+#   with `H backup-load jaethalnews`. Not part of "all". Never run in the game (written 2026-12-08). On the synthetic
+#   fixture the game's own timeline may not start the event (Jaethal not recruited, its conditions unknown): the
+#   "kingdom-event start" step then stands for it; a SKIP there is the fixture's limit, not a sync bug.
+# Passing: every step PASS or SKIP; expect-same eventnames, quests and flags agree; "C kingdom-loads at-most 1";
+#   "C quest-clock expect-fails 0" (no deadline failed on the joined copy by itself).
+H backup-save jaethalnews
+wait 15
+C kingdom-loads mark
+H fixture-set kingdom-day 723
+wait 10
+expect-instep 90
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-day 3
+wait 5
+H kingdom-stats
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+H kingdom-stats
+C kingdom-stats
+expect-same day
+expect-same eventnames
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-event start KTC41-JaethalQ2
+wait 3
+H kingdom-resolve KTC41-JaethalQ2 fail
+wait 5
+H kingdom-leave if-open
+wait 30
+expect-instep 90
+H kingdom-stats
+C kingdom-stats
+expect-same eventnames
+expect-same finished
+H quest-print Follow_My_Shadow
+C quest-print Follow_My_Shadow
+expect-same quests
+H flags-print JaethalQ2
+C flags-print JaethalQ2
+expect-same flags
+C kingdom-loads at-most 1
+C quest-clock expect-fails 0
+always H backup-load jaethalnews
+always wait 45
