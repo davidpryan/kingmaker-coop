@@ -3278,6 +3278,25 @@ namespace KingmakerCoop
         /// <summary>Client: host's saves whose load waited for this copy's own save (tests, the log).</summary>
         public int LoadsWaitedForOwnSave { get; private set; }
 
+        /// <summary>Test bot ("menu-hold on|off", src/Botswitches.cs), joined copy: the host's saves are not loaded while
+        /// on (the newest one waits, no Ready is sent), so a copy sent to the main menu stays there and looks like a long
+        /// loader to the host (the load pause cap, C5/C6). Off loads the save that waited, if any.</summary>
+        public bool BotHoldLoad
+        {
+            get { return _botHoldLoad; }
+            set
+            {
+                _botHoldLoad = value;
+                if (value || _botHeldTarget == null) return;
+                string target = _botHeldTarget; _botHeldTarget = null;
+                if (Mode == SessionMode.Client && _welcomed) { _game.Log("Co-op: menu-hold off; loading the host's save that waited"); LoadHostSaveNow(target, false); }
+            }
+        }
+        bool _botHoldLoad;
+        string _botHeldTarget;
+        /// <summary>Client: a host's save that waits for "menu-hold off" (null: none).</summary>
+        public string BotHeldSave { get { return _botHeldTarget; } }
+
         void LoadWaitTick()
         {
             if (_loadWaitTarget == null) return;
@@ -3298,6 +3317,12 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (Mut.On("load_no_wait_own_save")) ownSave = false;   // twin: the host's save is handed to a copy that is still saving
 #endif
+            if (_botHoldLoad && _incomingAuto && AutoLoadSaves)
+            {
+                _botHeldTarget = target;
+                _game.Log("Co-op: the host's save waits: menu-hold is on (test bot)");
+                return;
+            }
             if (ownSave)
             {
                 _loadWaitTarget = target; _loadWaitUntil = _now + LoadWaitForOwnSaveSeconds; LoadsWaitedForOwnSave++;

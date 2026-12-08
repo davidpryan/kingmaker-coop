@@ -1,0 +1,29 @@
+# Scenario: n-join-menu - tables of 4 copies (N-PLAYER C5/C6, PRs 766 and 777): C3 goes to the main menu and stays
+#   there (its copy holds the host's saves instead of loading them) while C1 and C2 stay in the game. The host pauses
+#   for the "loading" player, but with others in the game the pause is capped: after 240 s the host plays on and its
+#   line says "still loading after 240 s". Then C3 comes back.
+# players: 4
+# features: pauseload
+# Needs: a table of 4 copies (autotest/table.txt "size 4"), any save out of combat. The pause steps take about 5 min.
+# Passing: every step PASS. "retry 300 H load-pause after 240 s" is the step for the cap; C1's move after it shows the
+#   others play on. If "C3 to-menu" ends C3's session in this build, the pause never starts and the first retry fails:
+#   that is the scenario, not the fix (report it).
+# Not run in the game (written 2026-12-08 against the fake game; menu-hold and load-pause are new bot words).
+H pick p1 1
+H assign {p1} C1
+wait 3
+expect-instep 30
+H load-pause
+C3 menu-hold on
+C3 to-menu
+wait 10
+retry 30 H load-pause loading
+retry 300 H load-pause after 240 s
+C1 move {p1} 2 0
+wait 3
+H load-pause
+C3 menu-hold off
+wait 10
+always C3 menu-hold off
+always C3 rejoin 5
+always H assign {p1} {p1.owner}
