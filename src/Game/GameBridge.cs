@@ -355,6 +355,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             try { GapsTick(); } catch (Exception ex) { string l = _gapFails.Line("Gap watchers failed", ex, Time.realtimeSinceStartup); if (l != null) Log(l); } Framecost.Lap(FcGaps, ref _fc);
             try { SrWaitTick(); } catch (Exception ex) { Once("srwait-tick", "Co-op: spell effects waiting for the host failed: " + ex.Message); }   // switch "srwait"
+            try { CastwaitTick(); } catch (Exception ex) { Once("castwait-tick", "Co-op: spell effects waiting for the host's verdict failed: " + ex.Message); }   // switch "castwait"
             try { PlayersTick(session); } catch (Exception ex) { PlayersSay("tick-failed", "player-action watchers failed: " + ex.Message); } Framecost.Lap(FcPlayers, ref _fc);
             try { LocalTick(dt); } catch (Exception ex) { LocalNote("local-tick", "Co-op: map-object and item watchers failed: " + ex.Message, 10f); } Framecost.Lap(FcLocal, ref _fc);
             try { VendorTick(); } catch (Exception ex) { VendorSay("tick-failed", "vendor stock watcher failed: " + ex.Message); } Framecost.Lap(FcVendor, ref _fc);
@@ -1710,6 +1711,7 @@ namespace KingmakerCoop
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
                 _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
                 SrWaitForget();   // switch "srwait": effects held in the area before the load go
+                CastwaitForget();   // switch "castwait"
                 ScriptRealign();   // #429: run counts start again after a load; each scripted element is paired with the host's runs anew
 #if !COOP_STUBS
                 _localCutscenes.Clear(); _hostEndedAt.Clear();
@@ -3055,6 +3057,7 @@ namespace KingmakerCoop
             { string castfix = CastfixBotAction(w, session); if (castfix != null) return castfix; }   // thread "castfix" (#208)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
             { string fizzle = FizzleBotAction(w, session); if (fizzle != null) return fizzle; }   // thread "fizzle" (#324 item 3)
+            { string castwait = CastwaitBotAction(w, session); if (castwait != null) return castwait; }   // switch "castwait"
             { string combatcheck = CombatcheckBotAction(w, session); if (combatcheck != null) return combatcheck; }   // thread "combatcheck" (#368, #324, #216)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
             { string logfile = LogfileBotAction(w); if (logfile != null) return logfile; }   // thread "logfile" (#153)
