@@ -2638,7 +2638,8 @@ namespace KingmakerCoop
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteEcho(m.Values); NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
-                    if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
+                    // soak 2026-12-08: a refusal held while this copy saves is noted when it is handed on, not also on arrival
+                    if (m.Text == RefusedTopic) { if (!_welcomed || ClientHoldsNow(m) || !NoteRefusal(m.Values)) break; }
                     if (m.Text == WearerTopic) { if (_welcomed) OnWearerRefused(m.Values); break; }   // #382
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (m.Text == AutoPauseTopic) { if (_welcomed) OnAutoPauseNote(AutoPauseNotes.By(m.Values), AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2
@@ -5533,6 +5534,7 @@ namespace KingmakerCoop
         double _travelBlocked, _travelSeenAt = -1000;
         Dictionary<string, long> _arrivalTable;
         string _followPoint, _followArea;
+        int _followStage = -1;   // the host's dungeon stage from the travel note (switch "dungeonkeep"), -1 when none came
         double _followUntil;
 
         void ResetTravel()
@@ -5662,6 +5664,8 @@ namespace KingmakerCoop
             var values = new Dictionary<string, string> { { "text", clientText ?? "" } };
             if (!string.IsNullOrEmpty(area)) values["area"] = area;
             if (!string.IsNullOrEmpty(point)) values["point"] = point;
+            var dungeon = _game as Dungeonkeep.IDungeonStageGame;   // switch "dungeonkeep": the host's stage, for a stage area used twice
+            if (!string.IsNullOrEmpty(point) && dungeon != null && dungeon.DungeonStage >= 0) values["stage"] = dungeon.DungeonStage.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = TravelTopic, Values = values }));
         }
 
@@ -5680,6 +5684,7 @@ namespace KingmakerCoop
             if (values.TryGetValue("point", out point) && !string.IsNullOrEmpty(point) && point.Length <= 100)
             {
                 _followPoint = point; _followArea = area; _followUntil = _now + FollowKeepSeconds;
+                string stage; _followStage = values.TryGetValue("stage", out stage) ? Dungeonkeep.ParseStage(stage) : -1;
             }
         }
 
@@ -5705,6 +5710,8 @@ namespace KingmakerCoop
             var tg = _game as ITravelGame;
             string why = "this game cannot";
             bool ok = false;
+            var dungeon = _game as Dungeonkeep.IDungeonStageGame;
+            if (dungeon != null) dungeon.HostDungeonStage = _followStage;
             try { ok = tg != null && tg.FollowHost(point, out why); } catch (Exception ex) { why = ex.Message; }
             if (ok)
             {
@@ -11166,6 +11173,9 @@ namespace KingmakerCoop
         public const string TravelSave = "travelsave";
         /// <summary>Thread "travelsave" (#187): a player left behind follows the host by an area change of its own when the host's game cannot save.</summary>
         public const string TravelFollow = "travelfollow";
+        /// <summary>COVERAGE row R9 (src/Dungeonkeep.cs): a joined copy does not follow the host by its own area change into a
+        /// Beneath the Stolen Lands stage it has not made yet (it would make a different one); it waits for the host's save.</summary>
+        public const string DungeonKeep = "dungeonkeep";
         /// <summary>Thread "onesided" (#194): a living unit that only one copy has counts in the state check once it has lasted.</summary>
         public const string Onesided = "onesided";
         /// <summary>Thread "campnote" (#212): camp requests are answered, the host's camp is said on screen, orders wait meanwhile.</summary>
@@ -11453,6 +11463,7 @@ namespace KingmakerCoop
             O(FizzleHost, "Lost spells from the host", "both", "a spell the host's game loses to a failed concentration check (damage while casting, casting while entangled or grappled) is lost on your copy too, with the game's interrupt effect, and your combat log gets the host's concentration roll; your copy rolls no concentration checks of its own; needs it on on both copies; off: each copy rolls its own difficult-casting check and a spell lost on the host still goes off on yours; never run in the game yet").MustMatch(),
             O(FacingHost, "Standing units face the host's way", "both", "the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own characters, never a unit that is walking or that the host's enemies-walk part is turning); looks only, the host decides flanking; on on the host to send and on your copy to follow; off: each copy keeps its own facing; never run in the game yet"),
             O(ClickHost, "Your clicks on map objects run on the host", "client", "when you click a lever, button, door or other map object that is used at once without walking (no lock, trap or skill check) with your own character, your copy does not use it itself: the host's game uses it and its result (the object's state, flags, units, a conversation) reaches you a moment later; a loot container still opens here, and only the story actions it starts run on the host; such a click with another player's character does nothing; off: your copy uses it alone and the host never hears of it (its story actions run on your copy only); never run in the game yet"),
+            O(DungeonKeep, "Dungeon stages from the host's save", "client", "when the host goes into a stage of the Beneath the Stolen Lands dungeon and its game cannot save on arrival, your copy does not follow by its own area change (it would make the stage itself, with its own traps, chests, secret doors and loot) but stays where it is until the host's save brings the host's stage; off: it follows as into any other area and plays its own version of the stage until that save comes; never run in the game yet"),
             O(PartySel, "Story party screens: the host picks", "both", "when the story opens the party screen (ShowPartySelection: the gate outside after the teleport, the well), it opens on the host only; your copy shows a line instead and, when the host confirms, puts the host's party on your copy and brings its members into play beside your main character, as the screen's own confirm does (with \"Party screen asks the host\" on; without it the state check brings the host's party); safe with it off on one copy: that copy opens the screen as before and its pick is only a suggestion to the host; off: the story's party screen opens on every copy; never run in the game yet"),
             O(RejoinHold, "Hold and rejoin after a short drop", "both", "a joined copy whose connection is lost (not a goodbye) pauses as soon as it can, holds its orders and conversation answers and reconnects at once, for up to 20 s: back within that, it follows the host's state again with no loading screen (same area) and nothing played alone; the host pauses a fight for up to 20 s for a player who dropped and unpauses when they are back (an unpause by anyone wins); off: the joined copy plays on alone at once and reconnects every 10 s, and the host's fight runs on; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
