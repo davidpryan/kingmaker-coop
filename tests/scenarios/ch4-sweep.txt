@@ -1,0 +1,102 @@
+# Scenario: ch4-sweep - a short play loop on a chapter 4 fixture with every joined copy of the table (2 to 4 copies), comparing
+#   the story key after each step: the host walks, each joined copy walks a character of its own, the host saves, the
+#   party changes area to another chapter 4 area, the host passes a kingdom day in the screen, the party rests. After
+#   each step every joined copy ("C*") must be in step and agree with the host on chapter, game day, quest counts,
+#   party, kingdom stats and the area. Nothing here is specific to "player 2": C1 to C3 each get a character, and the
+#   C2/C3 lines skip on a smaller table (an "assign ... C2" there leaves the character with the host).
+# fixture: ch4-armag-tomb chapter 4
+# features: repair, kingdom, kingdomhold, hostwindows, travelfollow
+# Needs: the save "Coop fixture ch4-armag-tomb" in the HOST test copy's save folder (run build-ch4-armag-tomb first; check-ch4-armag-tomb checks it);
+#   without it SKIPPED. Any table size 2 to 4. IT CHANGES THE STORY STATE: test copies only; the "always" lines go back
+#   with `H backup-load ch4sweep`. Not part of "all". Written 2026-12-08, never run in the game. A "skip:" from rest
+#   (enemies near, no camp allowed in the area) or from kingdom-day (the fixture's synthetic kingdom) is the fixture's
+#   limit, not a sync bug; the expect-same lines are what counts.
+# Passing: every step PASS or SKIP; every expect-same agrees on each joined copy; kingdom-loads at most 1 per copy.
+H backup-save ch4sweep
+wait 15
+expect-instep 120
+H fixture-state
+C* fixture-state
+expect-same chapter
+expect-same day
+expect-same quests 8
+H where
+C* where
+expect-same area
+H pick walker 0|any owned H
+H pick m1 1|any owned H not-main
+H assign {m1} C1
+H pick m2 2|any owned H not-main
+H assign {m2} C2
+H pick m3 3|any owned H not-main
+H assign {m3} C3
+wait 3
+H move {walker} 8 0
+C1 move {m1} 4 0
+C2 move {m2} -4 0
+C3 move {m3} 0 4
+wait 6
+expect-instep 60
+H party-print
+C* party-print
+expect-same party 3
+H backup-save ch4sweepmid
+wait 15
+expect-instep 90
+H fixture-state
+C* fixture-state
+expect-same chapter
+expect-same day
+expect-same quests 8
+H goto-area BrevoyBorderlandsOutdoor_Enter
+wait 5
+retry 120 C expect-with-host
+retry 60 C* expect-with-host
+expect-instep 120
+H where
+C* where
+expect-same area
+H fixture-state
+C* fixture-state
+expect-same chapter
+expect-same day
+expect-same quests 8
+H choice-print flags
+C* choice-print flags
+expect-same flags
+C* kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-day 1
+wait 5
+always H kingdom-leave if-open
+wait 20
+expect-instep 90
+C* kingdom-loads at-most 1
+H kingdom-stats
+C* kingdom-stats
+expect-same stats
+H fixture-state
+C* fixture-state
+expect-same day
+H rest
+wait 10
+expect-instep 120
+H rest-state
+C* rest-state
+expect-same rations
+H fixture-state
+C* fixture-state
+expect-same chapter
+expect-same day
+expect-same quests 8
+H party-print
+C* party-print
+expect-same party 3
+always H assign {m1} {m1.owner}
+always H assign {m2} {m2.owner}
+always H assign {m3} {m3.owner}
+always retry 120 H backup-load ch4sweep
+always wait 45
+always expect-instep 120
