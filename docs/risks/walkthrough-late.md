@@ -214,6 +214,17 @@ here has run in the game.
 - *Suggested scenario:* `random-ally-arrival`: on a Ravaged Capital fixture, trigger the ally arrival on the host;
   assert both copies list the same ally and the same count of enemies behind the party.
 
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+
+### 29. Pickup-triggered ambushes in the Apology: taking loot spawns enemies behind the party [web]
+- *What / where:* Gamer Guides *The Cursed King: A Dangerous Apology*, a stored copy (retrieved 2026-10-18), read 2026-12-08: taking the 32,323-gold chest in the Castle Threshold spawns three Vilderavn behind the party; the hidden coins and
+  potions in the Central Passage trigger an Ancient Will-o-Wisp and two Vilderavn ambush; the guide says "greedy detours ... trigger ambushes that can't be avoided once started". Declining the Jabberwock fight forfeits the southeast chest (Composite Longbow +5; already noted).
+  Giving a Fragment to the Storyteller destroys it. Allies at the second Fragment fight: Armag or Dugath, and near the wagon Jamandi or Surtova; Darven "occupies" the northern Jabberwock for a short window.
+- *Risk:* The spawn fires from the interaction of whichever character opens the chest; if that interaction is a host-only command, the spawn is created by the host copy only, and the guest copy sees the enemies appear late or not at all. The guide describes these as scripted (on triggers), not random, so the risk is the trigger being run on only one copy. The ally pair (Armag or Dugath, Jamandi or Surtova) comes from earlier choices (item 4 and the Chapter 5 flags).
+- *Covered:* **Partial.** `trigger zones` shape in `walkthrough-middle.md` item 16; no scenario for a looted-container spawn in this area; `lantern-curse-rolls` and `lantern-phase-flags` cover the curse and boss flags only.
+- *Suggested scenario:* `chest-spawn-sync`: in a fixture area with a chest linked to a spawn group, player 2's character opens it; assert the spawn group appears on both copies with the same count and positions within one tick.
+- Confidence: [web, unverified], one stored copy.
+
 ### Addenda to existing items
 
 - **Item 3 (House at the Edge of Time):** each mist trip with the Magic Lantern not equipped toggles the world state; the
@@ -279,6 +290,14 @@ here has run in the game.
   sells imported unique items (for example Charon's Touch, Cloak of the Lion). [web, read, unverified] Two copies that
   import different DLC saves would hold different gear (`dlcimporthost` is the existing switch). [inferred]
 
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+- **Item 7 (curse):** the Gamer Guides *Cursed King* overview and the ludo.guide *Lifting the Curse* page (read 2026-12-08) again give only "fifteen days"; neither says what happens when it runs out or whether it pauses. They also state the curse's d20 effect: "40% auto-fail at the start, falling to 10% later", enemies auto-hit at the same rate, and curse reductions come in a set order from Oleg's, Varnhold, Pitax and the Flintlock Grassland. Fear Aura from Vordakai needs a Will 29 save. The runs-out question is still open.
+- **Item 10 (Lantern King):** Gamer Guides *Showdown with the Lantern King* (stored copy, read 2026-12-08) agrees with the existing phase list (Remus form about 500 HP, AC 50, DR 10/Chaotic, four Vilderavn; Bard form with five 20th-level Fighters all named The Lantern King; Horned Hunter about 575 HP; then the contest; then the true form about 710 HP). New facts: the contest's options "may be gated by alignment or a Kingdom Stat reaching 10"; losing the contest still leads to the true-form fight (the only loss is the "Champion in the Game of Words" buff); Nyrissa, if allied, "stays back and uses Ray of Annihilation, which rarely hits him". Three endings: accept his prize, Nyrissa's counter-offer (if she is present; stronger if romanced, binds to perpetual war with him), or refuse and return. No rounds, DCs or failure penalty are given anywhere (still open). The page labels the Horned Hunter form "second" and "third" in different places (page inconsistency). Baleful Polymorph is "roughly a 5%" chance against the first form (a guess in the page).
+- **Chapter 5 Pitax palace (Gamer Guides *Pitax Royal Palace*, offset 100,000, read 2026-12-08):** this chunk adds only check values (Perception 40 hidden chest, Trickery 38; Perception 35 and Trickery 39 door that sounds an alarm; trap Perception 32 and Trickery 32; candle mechanisms Perception 30; crumbling wall Perception 35 and Athletics 40; Golden Golem fumes Fortitude 21), and that the alarm brings Troll Guard Berserkers, Wardens and a Herald and makes Avinash Jurrg relocate "if he's still alive". Irovetti's phases and the endings are not in that chunk, so the first-chunk gap stays. Most of these numbers are already in the `walkthrough-late-sources/ch5.md` copies by grep (the Perception 40 string and the alarm occur there).
+- **Chapter 5 *The River's Justice* (read 2026-12-08):** ambush approach Athletics, Mobility or Lore (Nature) 32 (any one succeeds); follow-up Trickery or Stealth 32, and an Athletics pick unlocks a boat-burning option; Vascari dialogue Diplomacy 32, 38 or 25, or Bluff 38 (marked Chaotic Neutral); naming Walsh Celvoway is believed more readily than naming Eimar Deschamps (Diplomacy 25 then 38); the Path of the Dreams project completes by itself under auto development. "Irovetti moves after enough time has passed" with no day count. The check bracket numbers are listed as check values and the page does not call them DCs. [web, unverified]
+- **Patch 1.3 (steamdb.info/patchnotes/3697177):** "The Governor could fail to spawn in Irovetti's palace in the final chapter" and "the Varnhold's Lot DLC General could appear hostile in the final chapter" (both fixed): confirms the DLC/Governor shape in the existing notes. Patch 2.0.8 (steamdb.info/patchnotes/4587705): after finishing the DLC 2 campaign with a certain ending its main character could appear hostile in the player's tavern (fixed).
+- **GOG 1.2.5d:** a camping encounter in Varnhold's Lot "broke the game" and an import window only allowed choosing the last save (fixed; gogdb.org, read 2026-12-08). Relevant to the DLC portal item: DLC camping is a separate encounter table.
+
 ### Notes judged wrong or contradictory
 
 - The brief's "House at the Edge of Time is chapter 7" disagrees with the Gamer Guides numbering (chapter 6). The
@@ -294,10 +313,9 @@ here has run in the game.
 
 ### Still unread after this pass
 
-- Fextralife *Lantern King*, *Irovetti*, *Endings* (404 stubs); Fandom *The Cursed King* and *The Cursed Queen* (404).
-- What happens when the 15-day curse timer runs out; whether it pauses.
-- The Lantern King verbal contest's rounds, DCs and failure penalty.
-- Epilogue slides, New Game Plus, post-credits, Irovetti's kingdom effects.
-- Reddit, Steam discussions and the Owlcat forum (R, S, F); patch note bodies for 2.1.7 and 2.1.7b.
-- Dungeon floor modifiers, curses and where meta-progression is stored; the seed source.
-- *Kingdom opportunities*, *problems* and *buffs*; Gamer Guides chapter 6 main page and "The End" slides.
+Fifth pass (2026-12-08, overnight web pass); nothing here has run in the game.
+- Fextralife *Lantern King*, *Irovetti*, *Endings*; Fandom *The Cursed King/Queen* (still 404 or refused; not retried).
+- The Gamer Guides Royal Palace remainder: the page loaded only to the first chunk; the second call (offset 100,000) returned the first-level notes, and Irovetti's phases and endings are probably beyond the cap of this tool.
+- Varnhold's Lot and *Beneath the Stolen Lands* walkthrough pages: two searches returned only store pages.
+- Battle of Words rounds, DCs and failure penalty; curse timeout; epilogue; New Game Plus; dungeon DLC seed.
+

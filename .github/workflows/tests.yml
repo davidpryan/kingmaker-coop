@@ -1,5 +1,5 @@
-# The game-free test suite on every pull request and every push to main, split over SHARDS machines (each runs every
-# n-th suite, COOP_TEST_SHARD=i/n, see tests/LoopbackTest.cs class Suites). The final job "tests" is the one check to
+# The game-free test suite on every pull request and every push to main, split over 7 machines: shard 0 runs LoopbackTest's own checks, shards 1-6 each run every
+# 6th suite, COOP_TEST_SHARD=i/7, see tests/LoopbackTest.cs class Suites). The final job "tests" is the one check to
 # require in branch protection / the merge queue: it passes only when every shard passed.
 #
 # The real game build and the coretypes check need the game's dlls, which must never be published. They run only on a
@@ -18,13 +18,13 @@ permissions:
   contents: read
 jobs:
   shard:
-    name: suite ${{ matrix.shard }}/6
+    name: suite ${{ matrix.shard }}/7
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: [0, 1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - name: Install Mono
@@ -33,7 +33,7 @@ jobs:
           sudo apt-get install -y -qq mono-mcs mono-devel
       - name: Run the suites of this shard
         env:
-          COOP_TEST_SHARD: ${{ matrix.shard }}/6
+          COOP_TEST_SHARD: ${{ matrix.shard }}/7
           COOP_TEST_SLOW: "3"   # hosted runners are slower than the dev machines the timings were set on
         run: tools/test-quiet.sh
       - name: Keep the full log
