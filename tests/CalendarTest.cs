@@ -30,6 +30,10 @@ static class CalendarTest {
         Check(rv != null && rv.Over.Day == 1249 && rv.Rungs.Length == 3 && Calendar.Passed(rv, 1084) == 0 && Calendar.Passed(rv, 1085) == 1 && Calendar.Passed(rv, 1189) == 2 && Calendar.IsOver(rv, 1249) && !Calendar.IsOver(rv, 1248), "War of the River Kings: war begins 1085, warning 1189, game over 1249 (the wiki's default-timeline days; the real limit moves with the Rushlight result)");
         Check(Calendar.Find("war of") == rv && Calendar.Find("river") == rv, "the war ladder is found by a part of its title");
         Check(Calendar.Word(1249).EndsWith(",rivers") && !Calendar.Word(1248).EndsWith("rivers") && Calendar.Compare(1248, 1249) == Calendar.Verdict.JoinedAhead && Calendar.Compare(1249, 1248) == Calendar.Verdict.JoinedBehind, "the war's game over shows in the word and in the verdict on the day it is reached");
+        var vh = Calendar.Find("varnhold");
+        Check(vh != null && vh.Rungs.Length == 6 && vh.Over.Day == 690 && vh.Rungs.Select(r => r.Day).SequenceEqual(new[] { 630, 660, 669, 676, 683, 690 }), "Varnhold: the five Magical Energy warnings and Call of Abaddon from the game's Kingdom Event Timeline (630, 660, 669, 676, 683, 690)");
+        Check(Calendar.Compare(661, 669) == Calendar.Verdict.JoinedAhead && Calendar.Compare(669, 661) == Calendar.Verdict.JoinedBehind && Calendar.Compare(661, 668) == Calendar.Verdict.Same,
+            "a joined copy past the three-weeks warning (669) while the host is on 661 is ahead (with only the first and last warning it compared Same)");
         Calendar.Ladder lj; int dj;
         Check(Calendar.ParseJump(new[] { "calendar-jump", "rivers", "over", "before", "2" }, out lj, out dj) == null && dj == 1247, "calendar-jump rivers over before 2: day 1247");
     }

@@ -46,7 +46,11 @@ namespace KingmakerCoop
         {
             new Ladder("troll", "Troll Trouble", W(218, "warning 1"), W(248, "warning 2"), W(257, "warning 3"), W(264, "warning 4"), W(271, "warning 5"), O(278, "Massive Troll Attack")),
             new Ladder("bloom", "Season of Bloom", W(427, "first warning"), W(480, "last warning"), O(486, "Capital Lies in Ruins"), O(487, "Barony Consumed by the Bloom")),
-            new Ladder("varnhold", "The Varnhold Vanishing", W(630, "first warning"), W(683, "last warning"), O(690, "Call of Abaddon")),
+            // Varnhold: every rung from the game's own Kingdom Event Timeline (bpdump kingdom.jsonl, C31-OculusWarning2Month 630,
+            // 1Month 660, 3Weeks 669, 2Weeks 676, 1Week 683, C31-OculusDestroyedYourKingdom 690) [data, 2026-12-08]; it had the
+            // wiki's first and last warning only, so a joined copy on 669 and a host on 661 compared Same (ch3-kingdom-queue).
+            new Ladder("varnhold", "The Varnhold Vanishing", W(630, "Magical Energy (two months)"), W(660, "Magical Energy (one month)"), W(669, "Magical Energy (three weeks)"),
+                W(676, "Magical Energy (two weeks)"), W(683, "Magical Energy (one week)"), O(690, "Call of Abaddon")),
             new Ladder("warlord", "The Twice-Born Warlord", W(880, "first warning"), W(933, "last warning"), O(940, "Barbarians Overrun the Barony")),
             new Ladder("rivers", "War of the River Kings", W(1085, "Linzi Brought Bad News (war begins)"), W(1189, "warning"), O(1249, "Pitax Emerged Victorious")),
             new Ladder("odds", "Against All Odds", W(1540, "first warning"), W(1594, "last warning"), O(1600, "the final stat loss")),
