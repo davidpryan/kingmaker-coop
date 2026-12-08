@@ -9,6 +9,10 @@
 #   tiers are unlocked (TiersUnlocked), the highest, the production under way; then every kingdom stat as value:rank.
 #   The game's tier unlock is a condition on the blueprint; whether it reads a stat's value or its rank is what this
 #   compares in effect: the tiers must agree between the copies for the same value:rank pair.
+# Map step (2026-12-08, from the first game run): kingdom-days skipped 5 steps because the game passes no kingdom day
+#   unless the party stands at a world-map place (KingdomTimelineManager.CanAdvanceTime). "map-ready" (as in map-hop)
+#   takes the party to the world map before the kingdom screen; the day steps still SKIP, with that reason, if the
+#   party is between places there (a guess: the map's arrival place is a place; not yet run).
 # Passing: every step PASS or SKIP; "expect-same artisan-tier" (tiers and stats words) agree on both copies before and after the
 #   kingdom days. A SKIP from the kingdom setup is its limit, not a sync bug. NOTHING HERE HAS RUN IN THE GAME (written
 #   2026-12-08 against the fake game and the game's IL); the tier-to-stat link is a guess and is exactly what a first run
@@ -23,6 +27,9 @@ wait 20
 expect-instep 90
 H kingdom-build
 wait 3
+retry 300 H map-ready
+retry 120 C expect-with-host
+expect-instep 120
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom

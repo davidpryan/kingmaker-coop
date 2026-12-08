@@ -18,6 +18,9 @@ namespace KingmakerCoop
     //          JaethalQ3 or Enneo (or the parts given); sorted. These two PlayerChose*Side flags are in the game's
     //          blueprint list; WHICH conversation sets them is not read (the quest page is a stub), so a run must
     //          show it.
+    //        `siding-state needchoice` answers "skip: PlayerChoseJaethalSide and PlayerChoseEnneoSide are both none" at once when
+    //          neither flag is unlocked (the save is from before the choice), else "ok: choice <flag=v,...>"; a scenario uses it
+    //          as its first step so a save without the choice ends the scenario in a second, not after its waits.
     //        - party: each party character's faction blueprint name and whether the game counts it hostile to the
     //          player (UnitEntityData.IsPlayersEnemy), so a member who turned on the party shows up;
     //          enneo: living units in this area whose character or blueprint name holds "Enneo".
@@ -35,6 +38,15 @@ namespace KingmakerCoop
             try
             {
                 var inv = CultureInfo.InvariantCulture;
+                if (w.Length > 1 && w[1] == "needchoice")
+                {
+                    var chosen = new List<string>();
+                    foreach (var kv in Game.Instance.Player.UnlockableFlags.UnlockedFlags)
+                        if (kv.Key != null && (kv.Key.name == "PlayerChoseJaethalSide" || kv.Key.name == "PlayerChoseEnneoSide")) chosen.Add(kv.Key.name + "=" + kv.Value.ToString(inv));
+                    if (chosen.Count == 0) return "skip: PlayerChoseJaethalSide and PlayerChoseEnneoSide are both none (this save is from before the choice)";
+                    chosen.Sort(StringComparer.Ordinal);
+                    return "ok: choice " + string.Join(",", chosen.ToArray());
+                }
                 string[] parts = w.Length > 1 ? string.Join(" ", w.Skip(1).ToArray()).Split('|').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray()
                                               : new[] { "Side", "JaethalQ3", "Enneo" };
                 var flags = new List<string>();
