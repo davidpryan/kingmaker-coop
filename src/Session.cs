@@ -3500,13 +3500,30 @@ namespace KingmakerCoop
         {
             if (_handoffForAll || _handoffFor.Count == 0) return null;
             // Only when every player it was asked for is joining from elsewhere. A state check's ask (a story change)
-            // keeps going to everyone: the others are usually out of step too, and a copy that opted out of automatic
-            // loading still gets the save to load by hand.
-            if (!_handoffFor.All(id => _joining.Contains(id))) return null;
+            // kept going to everyone: the others were thought usually out of step too, and a copy that opted out of
+            // automatic loading still gets the save to load by hand.
+            // Internet hardening (2026-12-08, switch resyncaskers): with four players on one home upload that meant four
+            // copies of the save and three needless loading screens for one player's ask (4 MB on 256 KB/s: over a
+            // minute, while the three in-step players' own moves made during it were undone by the load). Now the save
+            // goes to whoever asked; a copy that differs too asks by itself (state checks reach every player at once, so
+            // their asks land in the same settle window, or in the save's while it is written: RequestHandoff adds them).
+            if (!FeatureSwitches.On(FeatureSwitches.ResyncAskers) && !_handoffFor.All(id => _joining.Contains(id))) return null;
             var to = new HashSet<int>();
+            bool askers = FeatureSwitches.On(FeatureSwitches.ResyncAskers);
             foreach (PlayerInfo p in _connToPlayer.Values)
-                if (_handoffFor.Contains(p.Id) || _joining.Contains(p.Id) || _needSave.Contains(p.Id)) to.Add(p.Id);
+                if (_handoffFor.Contains(p.Id) || _joining.Contains(p.Id) || _needSave.Contains(p.Id) || (askers && LightSaysDiffers(p.Id))) to.Add(p.Id);
             return to.Count == 0 ? null : to;
+        }
+
+        /// <summary>Host (switch resyncaskers): the player's last sync light says its state check keeps differing from the
+        /// host's ("red:n"). Such a copy gets a resync save too although it did not ask: one that opted out of automatic
+        /// loading never asks, and still gets the save to load by hand, as when every save went to everyone.</summary>
+        bool LightSaysDiffers(int playerId)
+        {
+            string light;
+            // "red": a key that differed in two checks in a row. A single "diff" is often a value still on its way (a
+            // player's own order the host has not run yet on a slow line), and would put an in-step player through a load.
+            return _playerLight.TryGetValue(playerId, out light) && light != null && light.StartsWith("red:");
         }
 
         /// <summary>Host (n-edge C4): nobody the next hand-over save is for is still loading the last one. A save only
@@ -11939,6 +11956,9 @@ namespace KingmakerCoop
         public const string ClickFeel = "clickfeel";
         /// <summary>#435: units the host made by itself (camp attackers, the test bot's crowds) are made on a joined copy a few per frame.</summary>
         public const string SpawnPace = "spawnpace";
+        /// <summary>Internet hardening (2026-12-08): a save asked for by one player's state check (not a story change the
+        /// host saw) goes to the players who asked, not to everyone.</summary>
+        public const string ResyncAskers = "resyncaskers";
         /// <summary>#424: while this copy loads a save, the host's snapshots are dropped undecoded and the mod's non-essential work waits. Opt-in.</summary>
         public const string LoadQuietSwitch = "loadquiet";
         /// <summary>Run D follow-up: a settled heap reading (forced collection) before and after each load, and the difference. Off unless asked for.</summary>
@@ -12402,6 +12422,7 @@ namespace KingmakerCoop
             O(PackDeath, "Dungeon pack loot from the host", "both", "when a pack in the Beneath the Stolen Lands dungeon is defeated, only the host's game makes what its death leaves (loot chests, the elite pack's rest icon, the final boss portal, an extra item at the dungeon vendors); the host then sends its save after the fight, so every copy has the same objects and vendor goods; needs it on on every copy; off: each copy makes its own, with its own random loot and ids the host does not know; never run in the game yet").MustMatch(),
             O(PartySel, "Story party screens: the host picks", "both", "when the story opens the party screen (ShowPartySelection: the gate outside after the teleport, the well), it opens on the host only; your copy shows a line instead and, when the host confirms, puts the host's party on your copy and brings its members into play beside your main character, as the screen's own confirm does (with \"Party screen asks the host\" on; without it the state check brings the host's party); safe with it off on one copy: that copy opens the screen as before and its pick is only a suggestion to the host; off: the story's party screen opens on every copy; never run in the game yet"),
             O(RejoinHold, "Hold and rejoin after a short drop", "both", "a joined copy whose connection is lost (not a goodbye) pauses as soon as it can, holds its orders and conversation answers and reconnects at once, for up to 20 s: back within that, it follows the host's state again with no loading screen (same area) and nothing played alone; the host pauses a fight for up to 20 s for a player who dropped and unpauses when they are back (an unpause by anyone wins); off: the joined copy plays on alone at once and reconnects every 10 s, and the host's fight runs on; never run in the game yet"),
+            O(ResyncAskers, "A resync save goes only to who asked", "host", "when one player's copy finds its story different from the host's and asks for a save, the host's save goes to the players who asked (and anyone joining or waiting for a save), not to every player: the players who are in step keep playing instead of sitting through a loading screen, and on a home internet line the host's upload carries one save instead of one per player (with four players and a 4 MB save on a 2 Mbit/s upload, about 16 s instead of a minute); a player whose copy differs too asks by itself, within the few seconds the host waits before saving; saves for a story change the host saw, travel or a loaded save still go to everyone; off: every resync ask sends the save to everyone, as before; never run in the game yet"),
             O(SyncPanel, "Player list under the sync light", "both", "a small list under the sync light in the top-left corner, one row per player (you, the host, everyone else): connected, reconnecting or disconnected; in sync, drifting (with how many differences), loading or catching up; and the round trip in ms; a joined copy that stays out of step is told to press Sync to Host, and a host sees who can; a player who dropped stays listed as disconnected for two minutes; changes nothing in the game; off: only the one-line light; never run in the game yet"),
             O(KingdomDeep, "Whole kingdom in the story check", "both", "the kingdom's fingerprint also covers what a kingdom day changes on the host besides the numbers: kingdom buffs that ran out, the event decks, the event and timeline histories (story conditions read them), artisans, the kingdom's alignment, the advisors on offer and free buildings; a difference there brings the host's save instead of an in-place copy of the numbers that left the rest behind; switch it the same on every copy; off: only the numbers, events, regions and advisors are compared, as before; never run in the game yet").MustMatch(),
             O(AlignSync, "Alignment from the host", "both", "the host sends its main character's alignment (the point on the alignment circle the game works the named alignment out from) when it changes and every 20 s; your copy writes the host's point on your main character when the two differ, so conversation answers and story checks that depend on alignment are the same on every copy; your copy does not replay the host's shift (no shift record, no reward or punishment buffs of its own), only the game's alignment-change notice runs when the named alignment changes (spellbooks barred by alignment, alignment features, the log line); needs it on on both copies (the host sends only with it on); off: each copy keeps its own alignment as before; never run in the game yet").MustMatch(),

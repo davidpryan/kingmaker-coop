@@ -805,22 +805,29 @@ namespace KingmakerCoop
 
         /// <summary>
         /// For tests: Mods/KingmakerCoop/autotest/lag.txt holding "latency_ms jitter_ms loss_percent" (for example
-        /// "150 50 5"), or a profile name ("good-wifi", "bad-link", "four-home": NetProfile.Named), puts a simulated slow network under every
-        /// session this copy starts. Read at each start.
+        /// "150 50 5"), or a profile name ("good-wifi", "bad-link", "far-flaky", "four-home": NetProfile.Named), puts a simulated slow network
+        /// under every session this copy starts. Read at each start. Optional words: "shared" (on the host: one upload for all
+        /// players) and "stall <every_s> <len_s>" (the line stops now and then); see LagSettings. A lag.txt in the mod folder
+        /// itself is this copy's own and wins over the (on a table, shared) autotest one.
         /// </summary>
         static ITransport LagFromFile(ITransport transport)
         {
-            string file = System.IO.Path.Combine(System.IO.Path.Combine(_mod.Path, "autotest"), "lag.txt");
+            // Internet hardening (2026-12-08): a table's copies share one autotest folder, so lag.txt there is the same for
+            // all of them; lag.txt in the mod folder itself is this copy's own and wins (host "good-wifi shared", players
+            // each on their own line).
+            string own = System.IO.Path.Combine(_mod.Path, "lag.txt");
+            string file = System.IO.File.Exists(own) ? own : System.IO.Path.Combine(System.IO.Path.Combine(_mod.Path, "autotest"), "lag.txt");
             if (!System.IO.File.Exists(file)) return transport;
-            // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
-            // C7: a profile name gives the whole profile (four-home: a shared upload and one slow link).
-            var lag = LagTransport.FromSettings(System.IO.File.ReadAllText(file), transport);
-            if (lag == null)
+            string which = file == own ? "lag.txt in the mod folder" : "autotest/lag.txt";
+            LagSettings settings;
+            if (!LagSettings.TryParse(System.IO.File.ReadAllText(file), out settings))
             {
-                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024) or a profile name (" + NetProfileNames() + "); no simulated lag");
+                _bridge.Log("Co-op: " + which + " should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024) or a profile name (" + NetProfileNames() + "), then optionally 'shared' and 'stall <every_s> <len_s>'; no simulated lag");
                 return transport;
             }
-            _bridge.Log("Co-op: simulated network lag ON (autotest/lag.txt): " + lag.Describe());
+            // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
+            var lag = settings.Wrap(transport, LagTransport.SteamPacketBytes);
+            _bridge.Log("Co-op: simulated network lag ON (" + which + "): " + lag.Describe());
             return lag;
         }
         #endregion
