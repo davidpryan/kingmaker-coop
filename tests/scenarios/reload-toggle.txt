@@ -1,0 +1,35 @@
+# Scenario: reload-toggle (old bugs triage, docs/risks/old-bugs-triage.md B5: the wiki's Bugs list says Combat Expertise "is
+#   turned on again after every save" for some characters) - the host switches Combat Expertise off for one of its characters,
+#   saves, reloads its own save and hands the save to the joined copy; the toggle must stay off on both copies. If the game turns
+#   it on in one copy's load only, the two copies fight with different AC and attack bonus.
+# shortcuts: toggle / toggle-is (Toggles), backup-save / backup-load, handoff.
+# features: toggles
+# Changes nothing for good: the toggle is put back on at the end only if the member had it on (read the first line);
+#   "H backup-load reloadtoggle" goes back to the start.
+# Needs: any save out of combat; party member 0 has the Combat Expertise feat (a toggle whose blueprint name holds
+#   "CombatExpertise"; which companions start with it was not read: if the first step answers "has no toggle like", give the
+#   feat at a level-up or change the member). Both bots running.
+# Passing: every step PASS: "toggle-is ... off" on both copies after the save, after the host's own reload and after the
+#   handoff. A FAIL on the host after backup-load is the game's own bug (both copies then follow the host: read the C line).
+#   Never run in the game (written 2026-12-08).
+H pick who 0 owned H
+H toggle {who} CombatExpertise on
+wait 3
+H toggle {who} CombatExpertise off
+wait 3
+H toggle-is {who} CombatExpertise off
+retry 20 C toggle-is {who} CombatExpertise off
+H backup-save reloadtoggle
+wait 10
+H toggle-is {who} CombatExpertise off
+C toggle-is {who} CombatExpertise off
+H backup-load reloadtoggle
+wait 20
+retry 120 C toggle-is {who} CombatExpertise off
+H toggle-is {who} CombatExpertise off
+H handoff
+wait 20
+retry 120 C toggle-is {who} CombatExpertise off
+H toggle-is {who} CombatExpertise off
+expect-instep 30
+always H cleanup

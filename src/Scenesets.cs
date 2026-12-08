@@ -9,7 +9,7 @@ namespace KingmakerCoop
     {
         /// <summary>The scene-set hooks (src/Game/GameBridge.Scenesets.cs) belong to the switch "scenesets" (see OwnerPart).</summary>
         static readonly OwnerPart ScenesetsOwners = new OwnerPart(FeatureSwitches.SceneSets, "src/Scenesets.cs")
-            .Patches("SceneEntryCheckPrefix", "SceneEntryCheckPostfix", "SceneDlcCheckPostfix")
+            .Patches("SceneEntryCheckPrefix", "SceneEntryCheckPostfix", "SceneDlcCheckPostfix", "SceneReloadPrefix")
             .Files("GameBridge.Scenesets.cs");
     }
 
@@ -52,6 +52,8 @@ namespace KingmakerCoop
         public const double ResendSeconds = 30;
         /// <summary>The bot word and the state-check value.</summary>
         public const string Word = "scenes-print", DigestKey = "info.scenes";
+        /// <summary>The bot word that reloads the area's mechanics on one copy (review H3 scenario: tests/scenarios/scene-reload-race.txt).</summary>
+        public const string ReloadWord = "scenes-reload";
 
         /// <summary>The DLC every copy has: the host's, cut down by each joined player's list; a player with no list yet has none.</summary>
         public static List<string> CommonDlc(IEnumerable<string> host, IEnumerable<int> players, IDictionary<int, List<string>> lists)
@@ -134,14 +136,17 @@ namespace KingmakerCoop
         /// <summary>Answers taken from the host / kept this copy's own because of a DLC it lacks / own (no host list for the scene).</summary>
         public int Followed, KeptForDlc, Own, Changed;
 
-        /// <summary>Joined copy: the host's message. False when it cannot be read (nothing changes).</summary>
-        public bool OnMessage(Dictionary<string, string> v)
+        /// <summary>Joined copy: the host's message. False when it cannot be read (nothing changes). now: when it came
+        /// (seconds, the bridge's clock), for <see cref="LocalReload"/>.</summary>
+        public bool OnMessage(Dictionary<string, string> v, double now = 0)
         {
             string area, ver; int version;
             if (v == null || !v.TryGetValue("area", out area) || string.IsNullOrEmpty(area) || !v.TryGetValue("v", out ver)) return false;
             if (!int.TryParse(ver, NumberStyles.Integer, CultureInfo.InvariantCulture, out version)) return false;
             string on, off, dlc;
             v.TryGetValue("on", out on); v.TryGetValue("off", out off); v.TryGetValue("dlc", out dlc);
+            if (area != HostArea || version != Version || !Known) _versionAt = now;
+            if (Stale && (area != HostArea || version != _staleVersion)) Stale = false;   // review H3: the newer list has come
             HostArea = area; Version = version;
             _on = new HashSet<string>(Split(on), StringComparer.Ordinal);
             _off = new HashSet<string>(Split(off), StringComparer.Ordinal);
@@ -160,6 +165,7 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (Mut.On("scenesets_client_ignores_host")) { Own++; return own; }
 #endif
+            if (Stale) { Own++; return own; }   // review H3: the host's list predates this copy's reload
             if (Known && scene != null && _on.Contains(scene))
             {
                 if (!own && askedMissingDlc) { KeptForDlc++; return false; }
@@ -185,6 +191,42 @@ namespace KingmakerCoop
             return string.Join("; ", parts.ToArray());
         }
 
+        // ---------------------------------------------------------------- local reloads (review H3)
+
+        /// <summary>A host list that changed this recently counts as already made after the host's own reload.</summary>
+        public const double FreshSeconds = 5;
+        /// <summary>How long a stale list holds back the comparison (and so the ask) while a newer one is awaited.</summary>
+        public const double StaleWaitSeconds = 60;
+        double _versionAt = -1000, _staleSince = -1000;
+        int _staleVersion;
+        /// <summary>True from a local load or reload in the host's area until a newer host list comes: this copy picks itself.</summary>
+        public bool Stale { get; private set; }
+
+        /// <summary>
+        /// Joined copy: a load or reload of <paramref name="area"/> starts here (a story step's ReloadMechanic runs on each
+        /// copy on its own schedule). When the host's list is for this area and did not change within
+        /// <paramref name="fresh"/> s (so it was most likely made before the host's own reload), it is marked stale: the
+        /// loader keeps this copy's own picks until a newer list comes, and <see cref="Waiting"/> holds back the comparison.
+        /// True when marked.
+        /// </summary>
+        public bool LocalReload(string area, double now, double fresh = FreshSeconds)
+        {
+            if (!Known || string.IsNullOrEmpty(area) || area != HostArea) return false;
+            if (now - _versionAt < fresh) return false;
+            Stale = true; _staleVersion = Version; _staleSince = now;
+            return true;
+        }
+
+        /// <summary>Joined copy: true while a stale list is waiting for the host's newer one (no comparison, no ask).
+        /// A host whose list did not change sends no new version: after <paramref name="wait"/> s the old list counts again.</summary>
+        public bool Waiting(double now, double wait = StaleWaitSeconds)
+        {
+            if (!Stale) return false;
+            if (now - _staleSince < wait) return true;
+            Stale = false;   // waited long enough: the host's list is its current one
+            return false;
+        }
+
         string _askedFor;
         /// <summary>Joined copy: true once per area and host list version: ask for the host's save (bounded: a load that still differs never asks again for the same list).</summary>
         public bool ShouldAsk(string area)
@@ -202,6 +244,7 @@ namespace KingmakerCoop
             Known = false; HostArea = null; Version = 0; Received = 0;
             _on = new HashSet<string>(StringComparer.Ordinal); _off = new HashSet<string>(StringComparer.Ordinal); _dlc = new List<string>();
             Followed = 0; KeptForDlc = 0; Own = 0; Changed = 0; _askedFor = null;
+            Stale = false; _staleVersion = 0; _versionAt = -1000; _staleSince = -1000;
         }
     }
 }

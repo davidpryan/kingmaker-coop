@@ -1,9 +1,12 @@
 # Scenario: boss-phase (risk walkthrough-middle item 4: Vordakai, Horagnamon, Armag) - a boss's hit points cross a phase
 #   threshold on the host; each copy must see the same hit points, the same wave of units and no second crossing.
 # features: healthtrig, scriptunits, summonids
-# Needs: any save in an area in the normal mode, no fight, both bots running. The boss is the game's test enemy with 40
-#   hit points (a real boss's trigger is not in the early save: "healthtrig-hit" is also tried and answers "skip:" when
-#   the area has no health trigger). Not part of "all".
+# Needs: any save in an area in the normal mode, no fight, both bots running. The boss is a real unit blueprint:
+#   VordakaiBossUnit (guid f66d7df4dc3c7e04d9f357935e95f9e9, the unit of the UnitHealthTriggers at 50 % and 1 % in the area
+#   VordakaiTombLevel2), spawned by guid with 40 hit points. Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game. The blueprint's own numbers
+#   (CR, components) are not in the dump. The area's triggers only listen in VordakaiTombLevel2: anywhere else
+#   "healthtrig-hit" answers "skip:" (also for Armag_BrevoyBorderlands ef260eed..., 20 %: BrevoyBorderlandsOutdoor; Horagnamon:
+#   HoragnamonBossUnit b99ff857... has no trigger in the area dump). The sides: "enemy" is forced. Not part of "all".
 # Passing: every step PASS. After mid-hp half and again after mid-hp 5 the joined copy's unit has the host's hit points
 #   (expect-same on "fp" of mid-state) and the unit count is the same; a trigger, if the area has one, fired once on each.
 H feature healthtrig on
@@ -12,7 +15,7 @@ H pick mine 0|any
 H assign {mine} C
 H pick hosts 2|any owned H
 H protect all
-H spawn enemy near {mine} dist 9 enemy hp 40
+H spawn f66d7df4dc3c7e04d9f357935e95f9e9 near {mine} dist 9 enemy hp 40
 wait 4
 H unpause
 wait 1

@@ -20,7 +20,10 @@ Plan three hours, with voice chat open between all four. Treat the first half ho
 ## 0. Before the evening
 
 - **Same game:** Pathfinder: Kingmaker 2.1.7b on all four computers.
-- **Same mod build:** the same zip on all four. The host refuses a joiner with another build.
+- **Same mod build:** the same zip on all four, from the same GitHub release. At join the host compares the mod version
+  and the build (an 8-character fingerprint of the mod's dll, shown in **Check before playing** and on the release
+  page). A joiner with another version or build is refused with both builds named. Do not build your own copy for the
+  evening; download the release.
 - **Same DLC and difficulty.** **Check before playing** compares them. No other mods on any computer (or the very same
   ones on all four).
 - **Cheat or tweak mods:** none for this session.
@@ -32,6 +35,10 @@ Plan three hours, with voice chat open between all four. Treat the first half ho
 
 ## 1. Install (all four)
 
+0. Download the zip for your system from the repository's **Releases** page (the newest one; everyone takes the same
+   release): `KingmakerCoop-<version>-Windows.zip` or `-Mac.zip`. The zips hold the mod and Unity Mod Manager's own
+   files, no game files. `SHA256SUMS.txt` on the release page lets you check the download. (`-ModOnly.zip` is for someone
+   who already runs Unity Mod Manager: unzip it into the game's `Mods` folder.)
 1. Quit the game.
 2. Mac: unzip `KingmakerCoop-<version>-Mac.zip` and double-click **Install Kingmaker Co-op.command**. If macOS blocks
    it, use System Settings > Privacy & Security > **Open Anyway**. If it says Terminal was prevented from modifying
@@ -197,6 +204,12 @@ Please do not, yet:
 
 ## 12. What to send back
 
+Problem reports collect themselves: when the copies get out of step, a player drops, a game crashed last time, or anyone
+presses **Report a problem**, the host's computer gets a folder `Mods/KingmakerCoop/logs/reports/report-<time>-<why>/`
+with every copy's logs and state (see PLAYING.md, "Reporting problems"). On the owner's PC, put
+`D:\kingmaker-coop\local\playtest-reports` into the host copy's `Mods/KingmakerCoop/report-folder.txt` so that the cloud can
+read the reports there. Press **Report a problem** at the moment something breaks; the notes below are still wanted.
+
 On **each** of the four computers, at the end (and after any mess):
 1. Press **Save my logs**. It says "Logs: ..." with a zip name in `Mods/KingmakerCoop/logs/`. Player names are replaced by
    a code and your home folder's name is removed. The zip has no saves.
@@ -218,7 +231,7 @@ On **each** of the four computers, at the end (and after any mess):
 | Start | Host loads a calm save, presses Host; joiners join one at a time | host, then each joiner |
 | Check | Check before playing: Ready on all four | all |
 | Play | Seats set in the Party list; conversations by the speaker rule; mark moments | all |
-| If it breaks | Sections 7 to 11, in order | the player who sees it |
+| If it breaks | Report a problem, then sections 7 to 11, in order | the player who sees it |
 | End | Save my logs on all four; send zips and notes | all |
 
 ## Known limits for this session
@@ -229,3 +242,17 @@ On **each** of the four computers, at the end (and after any mess):
   hand (`PLAYING.md`, section "What each player needs").
 - The 15-minute reconnect and the rule that a host stuck in the main menu for 10 minutes lets the others play on are
   built but not yet seen in the game.
+
+## Making a release (owner or a cloud session; not the players)
+
+`tools/release.sh <out folder> --managed <Managed> --harmony <0Harmony12.dll> --umm-dll <UnityModManager.dll> --installer <UMM installer folder>`
+builds the dll from the committed tree (it refuses uncommitted changes), makes the Windows, Mac and mod-only zips,
+checks that no game file or save is inside, and writes `SHA256SUMS.txt` and `RELEASE-NOTES.md` (version, build
+fingerprint, commit, install steps). Without `--installer` only the mod-only zip is made (Unity Mod Manager's
+installer download is not in the repository). In a cloud container the game's Managed folder is `/mnt/project-files/gamelibs`.
+The build is reproducible: the same commit gives the same fingerprint.
+
+Publishing is the owner's call: create a release on the repository with the notes as its text and the zips plus
+`SHA256SUMS.txt` as its files, for example
+`gh release create v<version> <out>/*.zip <out>/SHA256SUMS.txt --notes-file <out>/RELEASE-NOTES.md --title "Kingmaker Co-op <version> (build <hash>)"`.
+The fingerprint in the notes must be the one **Check before playing** shows on a copy installed from that zip.

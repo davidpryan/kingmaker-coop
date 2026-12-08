@@ -12,6 +12,8 @@
 #   no whole save asked for since the pick (save-asks=0). The party lines agree after every step. (The log lines
 #   "the host did not take your party pick", "the host's party is on this copy now" and "the host's party sent to
 #   every copy" say the same in words.) #446's save and out-of-game cases are party-ask-save and party-ask-out.
+# 2026-12-08 (risk S9, "partysel"): the joined copy opens its screen with `party-screen open-ui` (the UI call), since a
+#   story's ShowPartySelection (`party-screen open`) no longer opens on a joined copy; see party-selection-gate.
 # features: partyask
 H feature partyask on
 C feature partyask on
@@ -26,7 +28,7 @@ H party-print
 C party-print
 expect-same party 3
 H party-screen open
-C party-screen open
+C party-screen open-ui
 C party-screen toggle {newcomer}
 C party-screen go
 retry 15 C party-ask-report answer-refused why:party_screen_open
@@ -36,7 +38,7 @@ C party-print
 H party-print
 expect-same party 3
 wait 3
-C party-screen open
+C party-screen open-ui
 C party-screen toggle {newcomer}
 C party-screen go
 retry 15 C party-ask-report answer-taken

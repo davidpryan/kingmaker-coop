@@ -1,0 +1,22 @@
+# Scenario: sleep-death (switch "sleepdeath", 2026-12-08 PC run of book-chain-checks) - a creature the host's game kills
+#   while it is asleep on the joined copy (in the fog of war, out of combat, no orders) is dead on the joined copy too.
+#   The game's life controller ticks only awake units, so the joined copy's own kill (ForceKill) waited until the party
+#   came near; the state check differed in units.dead (host 4, here 0) in ArmagsTomb_Level2.
+# features: sleepdeath, pausedeath
+# Written 2026-12-08. IT HAS NOT RUN IN THE GAME. Guessed: that an enemy spawned 60 m away falls asleep within 8 s (it
+#   must be outside what the party sees; "kill-enemy ... asleep" answers "skip:" when no enemy is asleep, and the
+#   remaining steps then prove nothing). In an area that already has enemies out of sight (a dungeon), the spawn is
+#   not needed.
+# Needs: any save where the party stands in an area in the normal mode, out of combat (the early Oleg's Trading Post
+#   save; better a dungeon level with enemies out of sight). Both copies joined, both bots running.
+# Passing: every step PASS: after the host kills the sleeping enemy ("hard": dead at once on the host, where the game's
+#   own tick would not run for it either), the joined copy's corrections set it dead ("woken" or "set dead at once: it
+#   is asleep here" in its log) and the state check is in step, units.dead included. Off (switch sleepdeath off on the
+#   client), the last expect-instep fails with units.dead.
+H pick killer any owned H
+H spawn enemy near {killer} dist 60
+wait 8
+H kill-enemy {killer} hard asleep
+wait 8
+expect-instep 30
+always H cleanup
