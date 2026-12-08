@@ -150,7 +150,7 @@ namespace KingmakerCoop
             {
                 if (!_soakUnityTap) { Application.logMessageReceived += SoakUnityLog; _soakUnityTap = true; }
                 _soakAnchors.Clear(); _soakPuts.Clear();
-                foreach (UnitEntityData u in game.Player.ControllableCharacters) _soakAnchors[u.UniqueId] = u.Position;
+                foreach (UnitEntityData u in RealControllable(game.Player)) _soakAnchors[u.UniqueId] = u.Position;
                 return "ok: " + _soakAnchors.Count + " start point(s) noted in " + AreaId + "; counting Unity exceptions";
             }
             if (w[0] == "soak-walk")
