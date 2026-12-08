@@ -14,7 +14,7 @@ static class DlgspeakerTest
     public static int Run()
     {
         failed = 0;
-        try { Speaker(); Chain(); Answers(); Suggestions(); Handing(); Away(); View(); Lines(); }
+        try { Speaker(); Chain(); Answers(); Suggestions(); Handing(); Away(); StandIn(); View(); Lines(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "DLGSPEAKER PASSED" : "DLGSPEAKER " + failed + " FAILED");
         return failed;
@@ -66,15 +66,50 @@ static class DlgspeakerTest
     {
         var d = new DialogSpeaker();
         d.Begin("dlg", Ann, H);
-        Check(d.Note(Bo, "cue-1", "a-yes"), "Bo suggests yes at line 1: shown");
-        Check(!d.Note(Bo, "cue-1", "a-yes") && d.Repeats == 1, "the same suggestion again at the same line: not shown again");
-        Check(d.Note(Bo, "cue-1", "a-no"), "Bo changes his mind: shown");
-        Check(d.Note(Cy, "cue-1", "a-yes") && d.Suggested().Count == 2 && d.Suggested()[Bo] == "a-no", "Cy too: two suggestions at line 1, Bo's newest kept");
-        Check(d.Note(Bo, "cue-2", "a-yes") && d.Suggested().Count == 1, "a new line forgets the last line's suggestions; the same answer is shown again there");
-        for (int p = 10; p < 10 + DialogSpeaker.MaxSuggestions + 2; p++) d.Note(p, "cue-2", "x");
+        const DialogSpeaker.NoteResult Shown = DialogSpeaker.NoteResult.Shown;
+        Check(d.Note(Bo, "cue-1", "a-yes") == Shown, "Bo suggests yes at line 1: shown");
+        Check(d.Note(Bo, "cue-1", "a-yes") == DialogSpeaker.NoteResult.Repeat && d.Repeats == 1, "the same suggestion again at the same line: a repeat, not shown again");
+        Check(d.Note(Bo, "cue-1", "a-no") == Shown, "Bo changes his mind: shown");
+        Check(d.Note(Cy, "cue-1", "a-yes") == Shown && d.Suggested().Count == 2 && d.Suggested()[Bo] == "a-no", "Cy too: two suggestions at line 1, Bo's newest kept");
+        Check(d.Note(Bo, "cue-2", "a-yes") == Shown && d.Suggested().Count == 1, "a new line forgets the last line's suggestions; the same answer is shown again there");
+        for (int p = 10; p < 10 + DialogSpeaker.MaxSuggestions - 1; p++) d.Note(p, "cue-2", "x");
+        var over = d.Note(99, "cue-2", "x");
         Check(d.Suggested().Count == DialogSpeaker.MaxSuggestions, "at most " + DialogSpeaker.MaxSuggestions + " kept per line");
+        // D14: a full line is told apart from a repeat (the log said "suggested again" for both)
+        Check(over == DialogSpeaker.NoteResult.Full && d.Overflows == 1 && d.Repeats == 1, "D14: a suggestion over the cap is Full, not a repeat (" + over + ", " + d.Summary() + ")");
+        Check(d.Note(Bo, "cue-2", "a-no") == Shown, "D14: a player already counted at the line may still change his mind when it is full");
         d.End();
         Check(d.Suggested().Count == 0, "end forgets them");
+        D8Answered();
+        D13Units();
+    }
+
+    /// <summary>D8: an answer run at a line spends that line's suggestions at once (not when the next suggestion arrives).</summary>
+    static void D8Answered()
+    {
+        var d = new DialogSpeaker();
+        d.Begin("dlg", Ann, H);
+        d.Note(Bo, "cue-1", "a-yes"); d.Note(Cy, "cue-1", "a-no");
+        d.Answered("cue-1");
+        Check(d.Suggested().Count == 0 && d.Summary().Contains("0 at this line"), "D8: Ann picks at line 1: Bo's and Cy's suggestions are gone (" + d.Summary() + ")");
+        Check(d.Note(Bo, "cue-1", "a-yes") == DialogSpeaker.NoteResult.Shown, "D8: a line the conversation comes back to takes the same suggestion again");
+        d.Note(Cy, "cue-2", "a-yes");
+        Check(d.Suggested().Count == 1 && d.Suggested()[Cy] == "a-yes", "D8: the next line's suggestion is its own");
+    }
+
+    /// <summary>D13: a book event's character pick: the same answer with another character is a new suggestion.</summary>
+    static void D13Units()
+    {
+        var d = new DialogSpeaker();
+        d.Begin("book", -1, H);
+        Check(d.Note(Bo, "cue-1", "a-climb", "valerie") == DialogSpeaker.NoteResult.Shown && d.SuggestedUnit(Bo) == "valerie", "D13: Bo suggests 'climb' with Valerie");
+        Check(d.Note(Bo, "cue-1", "a-climb", "linzi") == DialogSpeaker.NoteResult.Shown && d.SuggestedUnit(Bo) == "linzi" && d.Repeats == 0, "D13: then 'climb' with Linzi: shown, not a repeat");
+        Check(d.Note(Bo, "cue-1", "a-climb", "linzi") == DialogSpeaker.NoteResult.Repeat, "D13: 'climb' with Linzi again: a repeat");
+        Check(d.Note(Cy, "cue-1", "a-talk") == DialogSpeaker.NoteResult.Shown && d.SuggestedUnit(Cy) == "", "D13: an answer with no character pick has none");
+        var m = DialogSpeaker.SuggestMessage(Bo, "Bo", "a-climb", "Climb", "cue-1", "linzi", "Linzi");
+        Check(m["unit"] == "linzi" && m["un"] == "Linzi" && !DialogSpeaker.SuggestMessage(Bo, "Bo", "a", "A", "c").ContainsKey("unit"), "D13: the message carries the character (only when there is one)");
+        Check(DialogSpeaker.SuggestLine("Bo", "Climb", false, "Linzi") == "Co-op: Bo suggests 'Climb' with Linzi", "D13: the line names the character (" + DialogSpeaker.SuggestLine("Bo", "Climb", false, "Linzi") + ")");
+        Check(DialogSpeaker.SuggestLine("Bo", "Climb", true, "Linzi").StartsWith("Co-op: you suggested 'Climb' with Linzi;"), "D13: your own suggestion names the character too");
     }
 
     static void Handing()
@@ -106,6 +141,29 @@ static class DlgspeakerTest
         Check(!d.Tick(400, false, true, H), "closed: nothing to take over");
     }
 
+    // D7 (docs/risks/n-player-edge-cases.md): the take-over goes to the first present player, not always to the host.
+    static void StandIn()
+    {
+        var all = new[] { H, Cy, Bo, Ann };
+        var here = new HashSet<int> { Bo, Cy };   // the host is in the Esc menu, Ann dropped
+        var d = new DialogSpeaker();
+        d.Begin("dlg", Ann, H);
+        Check(d.Tick(10, false, false, H, here.Contains, all) && d.Speaker == Bo && d.LastWhy == DialogSpeaker.WhyGone, "stand-in: Ann drops while the host is away: Bo (lowest present id) answers, not the host");
+        here.Add(H);
+        d.Begin("dlg2", Cy, H);
+        Check(d.Tick(20, false, false, H, here.Contains, all) && d.Speaker == H, "stand-in: the host first when present");
+        here.Remove(H);
+        d.Begin("book", -1, H);
+        Check(!d.Tick(30, true, true, H, here.Contains, all) && !d.Tick(30 + DialogSpeaker.AwaySeconds - 0.5, true, true, H, here.Contains, all) && d.Speaker == H, "stand-in: a book event, the host away: not before " + DialogSpeaker.AwaySeconds + " s");
+        Check(d.Tick(30 + DialogSpeaker.AwaySeconds, true, true, H, here.Contains, all) && d.Speaker == Bo && d.LastWhy == DialogSpeaker.WhyAway, "stand-in: then the host's book event goes to Bo");
+        here.Clear();
+        d.Begin("book2", -1, H);
+        Check(!d.Tick(50, true, true, H, here.Contains, all) && !d.Tick(70, true, true, H, here.Contains, all) && d.Speaker == H && d.Takeovers == 3, "stand-in: nobody present: the host keeps it, no take-over counted");
+        here.Add(Cy);
+        Check(d.Tick(71, true, true, H, here.Contains, all) && d.Speaker == Cy, "stand-in: Cy comes back: she answers at once (the host was away long enough)");
+        Check(DialogSpeaker.StandIn(H, null, all) == H && DialogSpeaker.StandIn(H, p => p == Ann, null) == H, "stand-in: without a predicate or a list: the host, as before");
+    }
+
     static void View()
     {
         var v = new DialogSpeakerView();
@@ -118,6 +176,18 @@ static class DlgspeakerTest
         Check(v.SuggestionsHeard == 1 && v.WindowLine(Ann).Contains("Bo suggests 'Yes'"), "view: the newest suggestion in the window (" + v.WindowLine(Ann) + ")");
         v.End();
         Check(v.Speaker == -1 && v.WindowLine(Ann) == "", "view: end clears it");
+        // D8: the host's dialog.answer for the line spends the suggestion shown for it
+        v.OnSpeaker(DialogSpeaker.SpeakerMessage(Ann, "Ann", DialogSpeaker.WhyStarted, "dlg-1"));
+        v.OnSuggested(DialogSpeaker.SuggestLine("Cy", "Yes", false), "cue-1");
+        v.Answered("cue-1");
+        Check(v.LastSuggestion == "" && !v.WindowLine(Bo).Contains("suggests"), "D8: view: Ann picked at line 1: Cy's suggestion leaves the window (" + v.WindowLine(Bo) + ")");
+        v.OnSuggested(DialogSpeaker.SuggestLine("Cy", "No", false), "cue-2");
+        v.Answered("cue-1");
+        Check(v.WindowLine(Bo).Contains("Cy suggests 'No'"), "D8: view: an answer for another line leaves the next line's suggestion");
+        v.OnSuggested(DialogSpeaker.SuggestLine("Cy", "No", false));
+        v.Answered("cue-9");
+        Check(v.LastSuggestion == "", "D8: view: a suggestion from an older host (no line) goes with any answer");
+        v.End();
         v.OnSpeaker(DialogSpeaker.SpeakerMessage(Bo, "Bo", DialogSpeaker.WhyStarted, "dlg-2"));
         v.Closed("dlg-1");
         Check(v.Speaker == Bo && v.Dialog == "dlg-2", "view: closing the previous conversation late keeps the next one's speaker");

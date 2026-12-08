@@ -159,7 +159,7 @@ class LifeGame : RecoverFakeGame, IGame, ITravelGame, IKingdomScreenGame, Dungeo
     public new void ApplyInventory(InventoryState h, ICollection<string> keep, bool keepGold) { Note("ApplyInventory"); base.ApplyInventory(h, keep, keepGold); }
     public new int ApplyFlags(Dictionary<string, string> f) { Note("ApplyFlags"); return base.ApplyFlags(f); }
     public new void ApplyEquipment(string unit, List<string> slots) { Note("ApplyEquipment"); base.ApplyEquipment(unit, slots); }
-    public new int TakeLoot(string id, int count) { Note("TakeLoot"); return base.TakeLoot(id, count); }
+    public new int TakeLoot(int player, string id, int count) { Note("TakeLoot"); return base.TakeLoot(player, id, count); }
 }
 
 /// <summary>#258: a LifeGame in a big fight: the snapshot lists Units units with realistic ids (36 characters), blueprint
