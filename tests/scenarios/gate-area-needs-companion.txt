@@ -1,0 +1,50 @@
+# Scenario: gate-area-needs-companion (risk walkthrough-early item 18) - areas that open only with a companion in the group (Tuskgutter's
+#   Lair needs Amiri, 1.2; 2.1.1 let some be entered without): the host's party holds the companion, owned by player 2, both copies
+#   enter, then the companion is sent away and the entrance is tried again; both copies agree each time on whether it opened and on
+#   the party.
+# fixture: ch1-tuskgutter chapter 1
+# features: repairparty, repairroster, areafollow, areahost
+# Needs: a save named "Coop fixture ch1-tuskgutter" in the HOST test copy's save folder: outside Tuskgutter's Lair with Amiri in the
+#   party and the way in open (`H fixture-save ch1-tuskgutter`). Both copies joined. Without it the scenario is SKIPPED. The area name
+#   part "Tuskgutter" is a guess: "H goto-area list Tuskgutter|Lair" prints what matches; a step that finds none says "skip:".
+#   IT CHANGES THE STORY STATE (areas, party): the "always" lines come home and load the fixture again. Not part of "all". Never run
+#   in the game (written 2026-12-07). "goto-area" loads the area through the game's own call, which for a gated entrance applies
+#   the gate's condition only if the area's enter point checks it; if it opens regardless, the step after the dismiss says so ("where")
+#   and the comparison still holds: both copies must agree.
+# Passing: every step PASS; the area, party and owners are the same on both copies after each try; both in step.
+H backup-save gatecompanion
+wait 15
+H companions Amiri
+H pick amiri Amiri owned H
+H assign {amiri} C
+wait 2
+H goto-area list Tuskgutter|Lair
+H goto-area Tuskgutter|Lair first try
+retry 240 C expect-with-host
+H where
+C where
+expect-same area
+H party-print
+C party-print
+expect-same party 3
+expect-instep 90
+H goto-area home
+retry 240 C expect-with-host
+H dismiss {amiri}
+retry 60 C expect-with-host
+H goto-area Tuskgutter|Lair first try
+wait 20
+retry 240 C expect-with-host
+H where
+C where
+expect-same area
+H party-print
+C party-print
+expect-same party 3
+expect-instep 90
+always H assign {amiri} {amiri.owner}
+always H goto-area home
+always wait 30
+always H recruit-undo
+always H fixture-load ch1-tuskgutter
+always wait 45

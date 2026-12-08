@@ -1,0 +1,42 @@
+# Scenario: timed-buff-clock (coverage audit, risk walkthrough-early item 25) - a timed buff and a clock jump together:
+#   the host's game clock moves a quarter of an hour ahead while a buff with a short duration is on a unit, and the
+#   buff ends on both copies (the joined copy follows the host's clock and the host's buff list, it does not keep a
+#   buff the host has dropped).
+# features: clockjump, clock, buffparams
+# Needs: any save with a party of two or more in an area in the normal mode, out of combat (as buffparams and
+#   clock-jump). WRITTEN, NOT RUN in the game. Not part of "all": it moves the host's game clock 15 minutes ahead (as
+#   clock-jump does). The buff is Hold Person on a spawned kobold, as in buffparams (a few rounds only); the host's
+#   clock-ahead refuses in a fight, so the party is protected and the kobold is taken away before the jump.
+# Passing: every step PASS. Before the jump both copies list HoldPerson on the spawned unit ("expect on" on the host);
+#   after the jump neither lists it ("expect off" on both) and the state check is in step. If the host's list says off
+#   but the joined copy's still says on, a buff outlived the clock jump on the joined copy: the bug this row guards.
+H feature buffparams on
+C feature buffparams on
+H pick hosts 2|1|any owned H
+H protect all
+H unpause
+wait 2
+H spawn enemy near {hosts} dist 12
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H ability-add {hosts} HoldPerson dc 60
+H unpause
+H ability-use {hosts} HoldPerson at spawned
+wait 4
+retry 20 H ability-buffs spawned HoldPerson expect on
+retry 20 C ability-buffs spawned HoldPerson expect on
+expect-instep 30
+H kill-enemy {hosts} if-any
+H cleanup fight
+wait 2
+H clock-ahead 900
+wait 3
+retry 30 C clock-offset within 5
+H ability-buffs spawned HoldPerson expect off
+C ability-buffs spawned HoldPerson expect off
+expect-instep 30
+always H ability-add {hosts} HoldPerson off
+always H cleanup
