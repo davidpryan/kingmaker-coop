@@ -1,4 +1,5 @@
 # Scenario: build-ch5-pitax - BUILDS the fixture "ch5-pitax"; tests nothing. War of the River Kings: Irovetti opposed, the party in Pitax town before the palace.
+# 2026-12-08 PC run: the arrival in the area completes the visit objective by itself, so the check expects it completed.
 #   Writes the save "Coop fixture ch5-pitax" in the HOST test copy's save folder; scenarios ask for it with "# fixture: ch5-pitax chapter 5"
 #   (tests/scenarios/check-ch5-pitax.txt checks it on every copy).
 # synthetic: from the early save: kingdom founded by the shortcut, chapter 5, game day 1120, then the lines below.
@@ -36,7 +37,7 @@ H fixture-dialog-close
 # an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 expect-instep 90
 H fixture-state
-H fixture-check chapter 5 area PitaxTown kingdom yes quest WarStart_Quest started objective Objective_VisitPitax started flag IrovettiPalaceUnlock 1 dlc none
+H fixture-check chapter 5 area PitaxTown kingdom yes quest WarStart_Quest started objective Objective_VisitPitax completed flag IrovettiPalaceUnlock 1 dlc none
 retry 30 H fixture-save ch5-pitax
 wait 25
 H fixture-list
