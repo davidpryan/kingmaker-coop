@@ -133,7 +133,7 @@ namespace KingmakerCoop
             Vector3 away = me.Position - target; away.y = 0;
             away = away.sqrMagnitude < 0.01f ? new Vector3(1, 0, 0) : away.normalized;
             int n = 0;
-            foreach (UnitEntityData member in game.Player.ControllableCharacters)
+            foreach (UnitEntityData member in RealControllable(game.Player))
             {
                 if (member == null || !member.IsInGame) continue;
                 Vector3 side = new Vector3(-away.z, 0, away.x) * (n - 1) * 1.5f;

@@ -163,7 +163,7 @@ namespace KingmakerCoop
             }
             if (w[0] == "formation-print")
             {
-                var party = player.ControllableCharacters.ToList();
+                var party = RealControllable(player);
                 var sb = new StringBuilder("ok: formation " + player.CurrentFormationIndex + " of " + player.FormationSetCount + " offsets");
                 foreach (UnitEntityData u in party)
                     sb.Append(' ').Append(Math.Round(u.Position.x - party[0].Position.x).ToString("0", inv)).Append(',').Append(Math.Round(u.Position.z - party[0].Position.z).ToString("0", inv));

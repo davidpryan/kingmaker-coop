@@ -127,7 +127,7 @@ namespace KingmakerCoop
                 // A trip starts here: remember the place, for "goto-area home" and "trip-spot".
                 _tripHomeArea = here;
                 _tripHomeSpots.Clear();
-                foreach (UnitEntityData member in game.Player.ControllableCharacters)
+                foreach (UnitEntityData member in RealControllable(game.Player))
                     if (member != null && member.UniqueId != null) _tripHomeSpots[member.UniqueId] = member.Position;
             }
             _tripArea = wanted.Area.name;
@@ -144,7 +144,7 @@ namespace KingmakerCoop
             if (_tripHomeArea == null) return "skip: no trip was made from here (now in " + here + ")";
             if (here != _tripHomeArea) return "fail: the party is in " + here + ", not back in " + _tripHomeArea + " (goto-area home first, and wait for the load)";
             int moved = 0;
-            foreach (UnitEntityData member in game.Player.ControllableCharacters)
+            foreach (UnitEntityData member in RealControllable(game.Player))
             {
                 Vector3 spot;
                 if (member == null || member.UniqueId == null || !_tripHomeSpots.TryGetValue(member.UniqueId, out spot)) continue;
@@ -167,7 +167,7 @@ namespace KingmakerCoop
             if (buff == null) return "skip: the game's data has no invulnerability cheat buff (BlueprintRoot.Cheats.Iddqd is empty)";
             bool off = w.Length > 2 && w[2] == "off";
             List<UnitEntityData> members;
-            if (w[1] == "all") members = game.Player.ControllableCharacters.Where(u => u != null).ToList();
+            if (w[1] == "all") members = RealControllable(game.Player).Where(u => u != null).ToList();
             else
             {
                 UnitEntityData one = BotUnit(w[1]);

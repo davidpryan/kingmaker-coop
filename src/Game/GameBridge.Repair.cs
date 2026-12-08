@@ -147,11 +147,11 @@ namespace KingmakerCoop
             if (keys.Contains("story.kingdom")) KingdomDetail(d);   // GameBridge.Kingdom.cs
             if (keys.Contains(Storyfix.PartyKey)) Storyfix.PutParty(d, player.PartyCharacters.Select(r => r.UniqueId));
             if (keys.Contains(Storyfix.PartyKey) || keys.Contains(Storyfix.LevelsKey))
-                Storyfix.PutControllable(d, player.ControllableCharacters.Where(u => u != null).Select(u => u.UniqueId));   // what story.party is made of (#483)
+                Storyfix.PutControllable(d, RealControllable(player).Where(u => u != null).Select(u => u.UniqueId));   // what story.party is made of (#483)
             if (keys.Contains(Storyfix.RosterKey)) Storyfix.PutRoster(d, RosterHere(player));
             if (keys.Contains(Storyfix.LevelsKey))
             {
-                var units = player.ControllableCharacters.Where(u => u != null).ToList();
+                var units = RealControllable(player).Where(u => u != null).ToList();
                 Storyfix.PutLevels(d, units.Select(u => new KeyValuePair<string, int>(u.UniqueId, u.Descriptor.Progression.CharacterLevel)));
                 _planBook.PutPlans(d, units.Select(u => u.UniqueId));
             }
@@ -264,7 +264,7 @@ namespace KingmakerCoop
 
         static List<Storyfix.RosterEntry> RosterHere(Player player)
         {
-            return player.AllCharacters.Where(u => u != null && u.Blueprint != null).Select(u => new Storyfix.RosterEntry
+            return RealAll(player).Where(u => u != null && u.Blueprint != null).Select(u => new Storyfix.RosterEntry
             {
                 Id = u.UniqueId, Blueprint = u.Blueprint.AssetGuid, InParty = player.PartyCharacters.Any(r => r.UniqueId == u.UniqueId),
                 Lost = OnLostList(player, u), Pet = u.Descriptor.IsPet
@@ -279,7 +279,7 @@ namespace KingmakerCoop
         {
             List<string> host = Storyfix.ReadControllable(v);
             if (host == null) return null;
-            return Storyfix.InPlayLeft(host, Game.Instance.Player.ControllableCharacters.Where(u => u != null).Select(u => u.UniqueId).ToList(), NameOf);
+            return Storyfix.InPlayLeft(host, RealControllable(Game.Instance.Player).Where(u => u != null).Select(u => u.UniqueId).ToList(), NameOf);
         }
 
         string RepairParty(Dictionary<string, string> v)
@@ -390,7 +390,7 @@ namespace KingmakerCoop
             if (host == null) return why;
             if ((why = StoryfixBusy(false)) != null) return why;
             Player player = Game.Instance.Player;
-            Func<Dictionary<string, int>> inPlay = () => player.ControllableCharacters.Where(u => u != null).GroupBy(u => u.UniqueId).ToDictionary(g => g.Key, g => g.First().Descriptor.Progression.CharacterLevel);
+            Func<Dictionary<string, int>> inPlay = () => RealControllable(player).Where(u => u != null).GroupBy(u => u.UniqueId).ToDictionary(g => g.Key, g => g.First().Descriptor.Progression.CharacterLevel);
             Dictionary<string, int> levelsHere = inPlay();
             Storyfix.LevelsPlan plan = Storyfix.PlanLevels(host,
                 id => { int l; return levelsHere.TryGetValue(id, out l) ? l : -1; },   // #483: the characters story.levels sums
