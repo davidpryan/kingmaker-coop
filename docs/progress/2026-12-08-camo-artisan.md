@@ -35,5 +35,5 @@ The PC run (16 passed, 3 failed) showed two things; neither is a mod sync bug.
   This also fixes the same failure in camp-jobs, camp-meal, camp-watch, deadline-rest, encumbrance and rng-gens, which
   use the same words. The scenario unpauses the host before camp-start.
 
-Ran: `tools/build-mcs.sh` against the game libraries ends `coretypes: ok`; whole suite (count in the commit).
+Ran: `tools/build-mcs.sh` against the game libraries ends `coretypes: ok`; whole suite 6514 ok, 0 failed, and after merging main into the branch 6817 ok, 0 failed.
 Nothing of this has run in the game yet.
