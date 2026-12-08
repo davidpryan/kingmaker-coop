@@ -1578,7 +1578,7 @@ namespace KingmakerCoop
         bool SaveLeftForAll(ISendLanes lanes)
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if ((_saveFor == null || _saveFor.Contains(kv.Value.Id)) && !SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;   // n-edge C8: only the save's recipients
+                if (IsSaveRecipient(kv.Value.Id) && !SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;   // n-edge C8: only the save's recipients
             return true;
         }
 
@@ -2138,7 +2138,7 @@ namespace KingmakerCoop
         bool AnySaveRecipient()
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if (_saveFor == null || _saveFor.Contains(kv.Value.Id)) return true;
+                if (IsSaveRecipient(kv.Value.Id)) return true;
             return false;
         }
 
@@ -2538,9 +2538,11 @@ namespace KingmakerCoop
                 else if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers) ReplaceDoubleCopyWhenFull(conn);
                 if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
                 {
-                    string full = "The session is full (" + MaxPlayers + " players besides the host; co-op is made for " + (MaxPlayers + 1) + " in all)";
+                    string full = "The session is full (" + MaxPlayers + " players besides the host; co-op is made for " + (MaxPlayers + 1) + " in all): press Join again once someone has left";
                     NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = full }));
                     RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + full);
+                    // Weak-spot sweep (playtester UX 7): the other refusals reach the host's window; this one was a log line only.
+                    Notices.Add("join", Clean(m.Text) + " tried to join, but the session is full (" + (MaxPlayers + 1) + " players in all)", _now);
                     return;
                 }
                 _strangers.Remove(conn);
@@ -3412,14 +3414,18 @@ namespace KingmakerCoop
 
         /// <summary>Host: players who cannot play on until a save reaches them (an urgent ask), besides those in _joining.</summary>
         readonly HashSet<int> _needSave = new HashSet<int>();
-        /// <summary>Host (#37): the players the save being sent goes to; null = every joined player.</summary>
+        /// <summary>Host (#37): the players the save being sent goes to, fixed when it starts (n-edge B8: never "whoever is
+        /// connected now", so a player who joins mid-transfer gets none of it); null only before the first save.</summary>
         HashSet<int> _saveFor;
+
+        /// <summary>Host (n-edge B8): this player is one the save being sent (or last sent) was started for.</summary>
+        bool IsSaveRecipient(int id) { return _saveFor != null && _saveFor.Contains(id); }
 
         void ToSaveRecipients(byte[] piece, bool bulk)
         {
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
             {
-                if (_saveFor != null && !_saveFor.Contains(kv.Value.Id)) continue;
+                if (!IsSaveRecipient(kv.Value.Id)) continue;
                 if (bulk) SendBulkTo(kv.Key, piece); else NetSend(kv.Key, piece);
             }
         }
@@ -3548,9 +3554,10 @@ namespace KingmakerCoop
                 foreach (int id in to) { _sendWatch.Add(id); _sendSentAt.Remove(id); _sendStartFor[id] = _sendStartedAt; }
                 _lastHandoffAt = _now;
                 foreach (int id in to) _awaitingSinceFor[id] = _now;   // per player: a later save to others does not restart this player's clock
-                _saveFor = to.Count < _connToPlayer.Count ? new HashSet<int>(to) : null;
+                bool everyone = to.Count >= _connToPlayer.Count;
+                _saveFor = new HashSet<int>(to);   // n-edge B8: the set, even for everyone; a later newcomer is not in it
                 // Everyone: nobody is still waiting for their first save. Some (#37): the others keep playing and are not waited for.
-                if (_saveFor == null) { _awaitingReady.Clear(); _joining.Clear(); _saveDelivered.Clear(); _needSave.Clear(); }
+                if (everyone) { _awaitingReady.Clear(); _joining.Clear(); _saveDelivered.Clear(); _needSave.Clear(); }
                 foreach (int id in to) { _awaitingReady.Add(id); _joining.Remove(id); _saveDelivered.Remove(id); _needSave.Remove(id); }
                 SaveNotice = "Sending '" + newest.Name + "' (" + (size / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + to.Count + " player(s).";
             }
@@ -5311,7 +5318,7 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Client) return BulkQueued();
             long most = 0;
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
-                if (_saveFor == null || _saveFor.Contains(kv.Value.Id)) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
+                if (IsSaveRecipient(kv.Value.Id)) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
             return most;
         }
 
@@ -6282,7 +6289,7 @@ namespace KingmakerCoop
             // A save handed out to them and not yet through, as DerivePlayerPhase judges it (SendingSave): pieces still
             // queued here, or (#332) bulk bytes not yet sent on by the network library; it is only asked during a handoff.
             bool saving = _awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id)
-                && ((_saveQueue.Count > 0 && (_saveFor == null || _saveFor.Contains(player.Id))) || BulkUnsent(lanes, conn) > 0);
+                && ((_saveQueue.Count > 0 && IsSaveRecipient(player.Id)) || BulkUnsent(lanes, conn) > 0);
 #if COOP_MUT
             if (!Mut.On("snap_hold_save"))   // twin: snapshots compete with a save on its way
 #endif
@@ -11751,6 +11758,8 @@ namespace KingmakerCoop
         public const string ListTeleport = "listteleport";
         /// <summary>Thread "scriptroll" (#376, #387, #370): scripted skill checks and random picks outside conversations are the host's. An opt-in switch: off by default.</summary>
         public const string ScriptRolls = "scriptrolls";
+        /// <summary>Scene scan row 3 (src/Spawnpick.cs): scripted rolls in a spawner's own actions are paired per spawner.</summary>
+        public const string SpawnPicks = "spawnpicks";
         /// <summary>Thread "scenestep" (game-data scan row 2): a joined copy's cutscenes step at the host's pace and take its random waits and track picks.</summary>
         public const string SceneSteps = "scenesteps";
         /// <summary>#24: the client makes one co-op save at the first quiet moment after losing the host without a goodbye.</summary>
@@ -11869,6 +11878,8 @@ namespace KingmakerCoop
         /// <summary>The joined player's "Sync to Host" button: confirm, then catch-up or the host's save, with a cooldown. Off: the old "Out of step?" button.</summary>
         public const string SyncButton = "syncbutton";
         public const string Playreport = "playreport";
+        /// <summary>Weak-spot sweep 2026-12-08 (src/Precheckauto.cs): "Check before playing" runs by itself after a player joins.</summary>
+        public const string PrecheckAuto = "precheckauto";
         /// <summary>The on-screen list under the sync light: one row per player with connection, sync state and ping (src/Syncpanel.cs).</summary>
         public const string SyncPanel = "syncpanel";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
@@ -11998,6 +12009,7 @@ namespace KingmakerCoop
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(SyncButton, "Sync to Host button", "client", "the joined player's window button 'Sync to Host' asks twice (a second press within 8 s confirms), then catches up from the host's state and loads the host's save only if that is not enough, and waits 30 s before it can be used again; off: the old 'Out of step?' button, one press, no wait; never run in the game yet"),
             F(Playreport, "Automatic playtest reports", "both", "when the state check finds the copies out of step, a player's connection is lost, the game throws a burst of errors, or a copy's game ended without closing in its last run, the host collects every copy's logs and a state summary into one folder (logs/reports, or the folder in report-folder.txt; at most 8 MB a copy, sent in the background); the 'Report a problem' button works either way; off: only the button"),
+            F(PrecheckAuto, "Check before playing by itself after a join", "host", "the host runs 'Check before playing' with every copy once a newly joined player has been in step for 15 s (and again after a rejoin), so differences only that check sees (game language, difficulty options, turn-based and auto-pause settings, other game content, low disk space) are shown in both windows without anyone pressing the button; a difference stays in the window's warnings; off: only the button"),
             F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to joined players'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
             F(ShowGameOver, "Game over shown to joined players", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
             F(InspectHost, "Monster knowledge from the host", "both", "knowledge checks on enemies (what the inspect tooltip and the enemy info show) are rolled by the host's game alone; your copy rolls none of its own (no extra Knowledge line in your combat log) and shows what the host's party knows, a moment after the host; needs it on on the host too (until the host's first list comes, your copy rolls its own); off: each copy rolls its own, and the host's save replaces yours at every hand-off"),
@@ -12038,6 +12050,7 @@ namespace KingmakerCoop
             O(HostLists, "Results of the host's skill-check objects and traps", "both", "map objects that a script hid or showed on the host are hidden or shown on your copy too; when the host's skill-check object or trap ran actions that only its save can bring (units appearing, a cutscene, a teleport), your copy asks for the host's save at the next quiet moment; needs it on on both copies; off: such objects stay as your copy has them until the host's next save; never run in the game yet"),
             O(ListTeleport, "Follow the host's climb and jump teleports", "client", "when the host's skill-check object or trap moved the party (a failed climb or jump, a ledge, a bridge), your copy follows the move the way it follows any teleport of the host's (the area part it went to, or the story travel to another area) and no longer loads the host's save for it; hit points it took come with the usual corrections; units, cutscenes and other things only a save brings still ask for it; off: every such move loads the host's save at the next quiet moment; never run in the game yet"),
             O(ScriptRolls, "Host rolls scripted checks and random picks", "both", "skill checks and random picks that level scripts and cutscenes make outside conversations (RollSkillCheck, RollPartySkillCheck, RandomAction, RandomPartyUnit) are rolled by the host's game and sent on the host decision channel; your copy uses the host's result for the same run of the same element (inside a lingering area's round, such as an enemy's gaze: the same area, the same creature and the same round) when it is there and otherwise rolls its own and logs it, so story branches go the same way on both copies; needs it on on both copies; off: each copy rolls its own (conversations take the host's results either way); never run in the game yet"),
+            O(SpawnPicks, "Random picks in a spawner's actions follow that spawner", "both", "with 'scriptrolls' on, a random pick in the actions a level's spawner runs on the unit it just made (the illusion shapes of the Lostlarn Keep waves) is paired with the host's by that spawner, not by its place in the run order, so a wave whose units appear in another order on your copy still gets the host's pick for each unit; needs it on on every copy; off: such picks are paired by their count of runs in the area, as before; never run in the game yet").MustMatch(),
             O(SceneSteps, "Cutscenes follow the host's steps", "both", "the host sends how far each track of a cutscene has got and the random waits, animation times and track picks its game made; your copy plays the same cutscene command by command no earlier than the host, with the host's random values, skips the tracks the host's cutscene skipped and opens its gates in the host's order, so a game action inside a cutscene (a spawn, a flag, a fight) runs at the same point on both copies; your copy plays on by itself (and says why in the log) when the host did not start the same cutscene within 10 s, finished it, sends no steps, or made no step in it for 60 s; background cutscenes and repeating idle tracks are left alone; needs it on on the host; off: each copy plays its own cutscene at its own pace with its own dice, as before; never run in the game yet"),
             O(MirrorHost, "Mirror Image images from the host", "both", "your copy never uses up a Mirror Image image itself; the host sends which images each unit has left and your copy removes the others (images your copy never had cannot be added); off: each copy picks its own image on every attack and the images differ; never run in the game yet").MustMatch(),
             O(AttackHost, "Host rolls attacks", "both", "every attack roll (hit or miss, critical and its confirmation, concealment and miss chance) uses the host's dice: the host sends the dice it drew for each attack and your copy draws the same for the same attack, so the combat log, the floating texts and on-hit effects show the host's result; an attack your copy makes before the host's result is there (your own characters' swings, usually) is rolled here as before and corrected afterwards; needs it on on both copies; off: each copy rolls its own attacks; never run in the game yet").MustMatch(),
@@ -13145,6 +13158,9 @@ namespace KingmakerCoop
 
         public bool Running { get; private set; }
         public bool BotRun { get; private set; }
+        /// <summary>Weak-spot sweep 2026-12-08: this run was started by itself after a player joined (src/Precheckauto.cs),
+        /// or answers such a run of another copy.</summary>
+        public bool Auto { get; private set; }
         /// <summary>The newest finished result: "" before the first.</summary>
         public string Summary { get; private set; } = "";
         public List<PrecheckLine> Lines { get; private set; } = new List<PrecheckLine>();
@@ -13185,12 +13201,15 @@ namespace KingmakerCoop
         }
 
         /// <summary>Starts a run (the button, or the bot). False when one is already running.</summary>
-        public bool Start(bool botRun) { return Begin(botRun, -1); }
+        public bool Start(bool botRun) { return Begin(botRun, -1, false); }
 
-        bool Begin(bool botRun, int asker)
+        /// <summary>Starts a run nobody pressed for (src/Precheckauto.cs). False when one is already running.</summary>
+        public bool StartAuto() { return Begin(false, -1, true); }
+
+        bool Begin(bool botRun, int asker, bool auto)
         {
             if (Running) return false;
-            Running = true; BotRun = botRun;
+            Running = true; BotRun = botRun; Auto = auto;
             _startedAt = Now; _theirs.Clear(); _pongMs.Clear(); _done.Clear(); _asked.Clear(); _owe.Clear();
             if (asker >= 0) _owe.Add(asker);
             _mine = Collect();
@@ -13237,6 +13256,7 @@ namespace KingmakerCoop
             v["phase"] = _session.Phase.ToString();
             v["lag"] = PrecheckRules.Get(_mine, "lag") != "" ? "1" : "";
             v["bot"] = BotRun ? "1" : "";
+            v[PrecheckautoRules.AutoKey] = Auto ? "1" : "";
             v["ask"] = ask;
             return v;
         }
@@ -13262,7 +13282,7 @@ namespace KingmakerCoop
             if (topic == InfoTopic)
             {
                 bool ask = PrecheckRules.Get(v, "ask") == "1";
-                if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from);
+                if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from, PrecheckRules.Get(v, PrecheckautoRules.AutoKey) == "1");
                 else if (ask && Running && _owe.Add(from)) SendTo(from, InfoTopic, Facts("0"));   // both pressed at once: still answer
                 if (Running) _theirs[from] = v;
                 if (from == Session.HostId && _session != null && _session.Mode == SessionMode.Client) _hostBp = PrecheckRules.Get(v, "bp");   // #330 item 8

@@ -54,7 +54,7 @@ static class PlayreportTest
     {
         failed = 0;
         bool was = FeatureSwitches.On(FeatureSwitches.Playreport);
-        try { Rules(); Marker(); Burst(); Copies(); Alone(); Wiring(); }
+        try { Rules(); Marker(); Burst(); Copies(); Alone(); HostGone(); Wiring(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.Playreport, was); }
         Console.WriteLine(failed == 0 ? "PLAYREPORT PASSED" : "PLAYREPORT " + failed + " FAILED");
@@ -329,6 +329,89 @@ static class PlayreportTest
         for (int i = 0; i < 200; i++) { Clock += 1; p.R.Tick(); }
         Check(!p.R.Busy && p.R.LastReadme.Contains("failed"), "a bundle that never finishes is given up after a while (" + p.R.Note + ")");
         p.R.Detach();
+    }
+
+    // Weak-spot sweep items 2 and 4: the host's game crashes and does not come back; a short drop that heals; the
+    // automatic reports held back by their gap are listed in the next README.
+    static void HostGone()
+    {
+        FeatureSwitches.Set(FeatureSwitches.Playreport, true);
+        Clock = 20000;
+        var hub = new PartyHub();
+        bool hostDead = false;
+        var host = new P { G = new PlayreportFakeGame("pr-gone-host"), Copy = new PlayreportFakeCopy { Size = 1000, Seed = 11 }, Root = NewRoot("gone-host") };
+        host.G.Digest["area"] = "Oleg";
+        host.S = new Session(host.G) { ReadySaveMinutes = 0 };
+        host.S.StartHost(hub, "Host", "hosting");
+        Attach(host);
+        var players = new List<P>();
+        foreach (string name in new[] { "Ann", "Bo" })
+        {
+            var p = new P { G = new PlayreportFakeGame("pr-gone-" + name), Copy = new PlayreportFakeCopy { Size = 2000, Seed = 12 }, Root = NewRoot("gone-" + name) };
+            p.G.Digest["area"] = "Oleg";
+            p.S = new Session(p.G) { PlayerKey = "key-" + name };
+            P me = p;
+            Func<ITransport> connect = () => { me.End = hub.Connect(); if (hostDead) me.End.Up = false; return me.End; };
+            p.S.Join(connect(), name, "joining", connect, "mem:" + name);
+            Attach(p);
+            players.Add(p);
+        }
+        Action<double> step = seconds =>
+        {
+            for (double e = 0; e < seconds; e += 0.05)
+            {
+                Clock += 0.05;
+                if (!hostDead) { host.S.Update(0.05f); host.R.Tick(); }
+                foreach (P p in players) { p.S.Update(0.05f); p.R.Tick(); }
+            }
+        };
+        Func<Func<bool>, double, bool> until = (done, seconds) => { for (double e = 0; e < seconds && !done(); e += 0.25) step(0.25); return done(); };
+        try
+        {
+            P ann = players[0], bo = players[1];
+            Check(until(() => players.All(p => p.S.Welcomed), 10), "gone: two players joined");
+            step(5);
+
+            // A short drop that heals: Ann's link is cut and she is back within seconds. No report.
+            ann.End.Disconnect(0);
+            Check(until(() => ann.R.HostLostWaiting, 5), "gone: a lost link starts the wait on the player's copy");
+            Check(until(() => ann.S.Welcomed, PlayreportRules.HostLostReportSeconds - 5), "gone: Ann is back in the session");
+            step(PlayreportRules.HostLostReportSeconds + 5);
+            Check(!ann.R.HostLostWaiting && ann.R.Gathered == 0, "gone: a drop that heals before " + (int)PlayreportRules.HostLostReportSeconds + " s leaves no report on the player's copy");
+            int hostReports = host.R.Gathered;
+
+            // The host crashes: no goodbye, no answer to a reconnect.
+            hostDead = true;
+            foreach (P p in players) hub.Disconnect(p.End.Conn);
+            step(3);
+            Check(players.All(p => p.S.HostLostAt >= 0 && !p.S.Welcomed), "gone: both players lost the host without a goodbye");
+            Check(players.All(p => p.R.HostLostWaiting && p.R.Gathered == 0), "gone: no report at once (the host may come back)");
+            Check(until(() => players.All(p => p.R.Gathered == 1 && !p.R.Busy), PlayreportRules.HostLostReportSeconds + 10), "gone: after " + (int)PlayreportRules.HostLostReportSeconds + " s each player keeps a report of its own (" + ann.R.Note + " / " + bo.R.Note + ")");
+            Check(players.All(p => Path.GetFileName(p.R.LastFolder).EndsWith("-lost") && File.Exists(Path.Combine(p.R.LastFolder, "local.zip"))), "gone: a lost report holding this copy's bundle (local.zip)");
+            Check(players.All(p => p.R.LastReadme.Contains("lost the host without a goodbye") && p.R.LastReadme.Contains("Send this folder")), "gone: README says why and where to send it");
+            Check(ann.R.Note.Contains("send that folder"), "gone: the window line says to send the folder (" + ann.R.Note + ")");
+            step(PlayreportRules.HostLostReportSeconds * 2);
+            Check(players.All(p => p.R.Gathered == 1), "gone: one report per loss, not one per minute");
+            Check(host.R.Gathered == hostReports, "gone: the dead host made nothing (its crash marker covers it at its next start)");
+        }
+        finally { host.S.Stop(); foreach (P p in players) p.S.Stop(); }
+
+        // Item 4: automatic reports held back are listed in the next README, then forgotten.
+        Clock = 30000;
+        var lone = new P { G = new PlayreportFakeGame("pr-skip"), Copy = new PlayreportFakeCopy { Size = 10, Seed = 13 }, Root = NewRoot("skip") };
+        lone.S = new Session(lone.G);
+        Attach(lone);
+        lone.R.Start(ReportWhy.Desync, "first difference");
+        Clock += 1; lone.R.Tick();
+        Check(lone.R.Gathered == 1 && lone.R.SkippedWaiting == 0, "skipped: a first desync report alone");
+        Clock += 5;
+        Check(!lone.R.Start(ReportWhy.Desync, "second difference at 10:00") && lone.R.SkippedWaiting == 1, "skipped: a second within the gap is not made, and kept for the next README");
+        Clock += PlayreportRules.Gap(ReportWhy.Button) + 1;
+        lone.R.Start(ReportWhy.Button, "pressed");
+        Clock += 1; lone.R.Tick();
+        Check(lone.R.Gathered == 2 && lone.R.LastReadme.Contains("Automatic reports not made since the last report") && lone.R.LastReadme.Contains("desync - second difference at 10:00 (a desync report was made")
+            && lone.R.SkippedWaiting == 0, "skipped: the next README lists it with its reason, then the list starts again");
+        lone.R.Detach();
     }
 
     static string Root()
