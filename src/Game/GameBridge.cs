@@ -1794,6 +1794,7 @@ namespace KingmakerCoop
         /// <summary>Hook: an answer is about to be chosen here. False cancels it.</summary>
         public bool OnDialogAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, UnitEntityData unit)
         {
+            if (!ApplyingRemote && answer != null && Session != null && Session.HoldRefusesAnswer()) { Log("Co-op: rejoin hold: a conversation answer was held back while reconnecting; choose it again once back"); return false; }   // switch "rejoinhold"
             if (ApplyingRemote || !Mirroring || answer == null) return true;
             var v = new Dictionary<string, string> { { "answer", answer.AssetGuid }, { "name", answer.name }, { "cue", GuidOf(Dialogs.CurrentCue) } };
             if (unit != null) v["unit"] = HostId(unit);
