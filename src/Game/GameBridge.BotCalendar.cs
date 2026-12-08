@@ -37,7 +37,7 @@ namespace KingmakerCoop
             {
                 switch (w[0])
                 {
-                    case "calendar-print": return BotCalendarPrint();
+                    case "calendar-print": return BotCalendarPrint(session);
                     case "chapter-print": return "ok: chapter " + Game.Instance.Player.Chapter.ToString(CultureInfo.InvariantCulture) + " (chapter " + Fixture.ChapterOf(Game.Instance.Player.Chapter) + " part " + (Game.Instance.Player.Chapter % 10) + ")";
                     case "quest-print": return BotQuestPrint(w.Length > 1 ? string.Join(" ", w.Skip(1).ToArray()) : "");
                     case "calendar-jump": return BotCalendarJump(w, session);
@@ -52,9 +52,11 @@ namespace KingmakerCoop
             }
         }
 
-        string BotCalendarPrint()
+        string BotCalendarPrint(Session session)
         {
-            if (!KingdomState.Founded) return "skip: no kingdom founded on this copy (the calendar is the kingdom's day)";
+            // A joined copy is asked after the host, whose own "skip" already ended a scenario without a kingdom: a joined copy
+            // without one when the host has one is a difference, not a save that lacks something (review 2026-12-08).
+            if (!KingdomState.Founded) return (session != null && session.Mode == SessionMode.Client ? "fail: no kingdom founded on this joined copy" : "skip: no kingdom founded on this copy") + " (the calendar is the kingdom's day)";
             int day = KingdomState.Instance.CurrentDay;
             Log("Co-op: test bot: " + Calendar.Line(day));
             return "ok: " + Calendar.Word(day);

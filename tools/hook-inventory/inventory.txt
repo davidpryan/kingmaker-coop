@@ -227,7 +227,7 @@ patch  | core        | Main.cs:746                   | (manual Patch: original) 
 patch  | core        | Main.cs:1021                  | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
 lookup | attackhost  | GameBridge.Attackroll.cs:183  | Kingmaker.RuleSystem.Rules.RuleAttackRoll::Result               | _atkSetResult                         | yes
 lookup | autonomy    | GameBridge.Autonomy.cs:234    | Kingmaker.GameModes.GameMode::m_Controllers                     | _autoControllersField                 | yes
-lookup | core        | GameBridge.Botrest.cs:130     | UnitPartWeariness::WearinessStacks                              | -                                     | yes
+lookup | core        | GameBridge.Botrest.cs:134     | UnitPartWeariness::WearinessStacks                              | -                                     | yes
 lookup | buffparams  | GameBridge.Buffparams.cs:51   | MechanicsContext::m_Params                                      | _buffparamsParamsField                | yes
 lookup | buffparams  | GameBridge.Buffparams.cs:52   | MechanicsContext::SpellLevel                                    | _buffparamsSpellLevel                 | yes
 lookup | campnote    | GameBridge.Campnote.cs:115    | CampingState::Hunters                                           | _campHunters                          | yes

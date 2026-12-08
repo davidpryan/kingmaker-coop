@@ -177,16 +177,23 @@ namespace KingmakerCoop
             return "ok: " + summon.CharacterName + " (" + summon.UniqueId + ") marked to die on the next tick" + (Game.Instance.IsPaused ? " (game is paused: nothing happens until it is unpaused)" : "");
         }
 
-        /// <summary>The unit this party member summoned, controllable or not, or null.</summary>
+        /// <summary>The unit this party member summoned, controllable or not, or null. With <paramref name="includeDead"/> a
+        /// living summon still wins over a dead one, and the newest dead one over older ones (review 2026-12-08: summon-death
+        /// after summon-owner, same caster, read summon-owner's dead summon first).</summary>
         UnitEntityData BotsummonFindAny(UnitEntityData member, bool includeDead = false)
         {
+            UnitEntityData dead = null;
             foreach (UnitEntityData u in Game.Instance.State.Units)
             {
-                if (u == null || (!includeDead && (!u.IsInGame || u.Descriptor.State.IsDead))) continue;
+                if (u == null) continue;
+                bool gone = !u.IsInGame || u.Descriptor.State.IsDead;
+                if (gone && !includeDead) continue;
                 var part = u.Get<Kingmaker.UnitLogic.Parts.UnitPartSummonedMonster>();
-                if (part != null && part.Summoner == member) return u;
+                if (part == null || part.Summoner != member) continue;
+                if (!gone) return u;
+                dead = u;
             }
-            return null;
+            return dead;
         }
 
         /// <summary>The unit this party member summoned and a player can control, or null.</summary>
