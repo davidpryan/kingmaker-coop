@@ -31,7 +31,7 @@ namespace KingmakerCoop
             Check(la == "ok: 2 fixtures: ch2 (2026-12-02), ch2-late (2026-12-04)" && Fixture.ListAnswer(new List<KeyValuePair<string, DateTime>>()).StartsWith("ok: no fixtures"), "list: tags with their newest write, backups left out (" + la + ")");
             Check(Fixture.ListAnswer(new[] { new KeyValuePair<string, DateTime>("Coop_fixture_a.zks", t0) }).StartsWith("ok: 1 fixture:"), "list: one fixture, singular");
 
-            Check(Fixture.ChapterAnswer(2, 2).StartsWith("ok") && Fixture.ChapterAnswer(2, 1).StartsWith("fail") && Fixture.ChapterAnswer(2, 1).Contains("chapter 1"), "chapter answer");
+            Check(Fixture.ChapterAnswer(2, 21).StartsWith("ok") && Fixture.ChapterAnswer(2, 31).StartsWith("fail") && Fixture.ChapterAnswer(21, 21).StartsWith("ok") && Fixture.ChapterAnswer(2, 2).StartsWith("ok") && Fixture.ChapterAnswer(2, 1).StartsWith("fail") && Fixture.ChapterAnswer(2, 1).Contains("chapter 1"), "chapter answer");
 
             Check(Fixture.ParseHeader("ch2 chapter 2").Item2 == 2 && Fixture.ParseHeader("ch2").Item2 == 0 && Fixture.ParseHeader("ch2 chapter x") == null && Fixture.ParseHeader("a/b") == null && Fixture.ParseHeader("ch2 level 2") == null, "header items");
             Check(string.Join("|", Fixture.Steps("ch2 chapter 2").ToArray()) == "H fixture-load ch2|wait 45|expect-instep 90|retry 60 H fixture-chapter 2" && Fixture.Steps("ch2").Count == 3 && Fixture.Steps("bad tag!").Count == 0, "steps");
