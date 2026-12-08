@@ -1,0 +1,27 @@
+{
+  "_note": "Copy to local\\overnight\\config.json (git ignores local/) and fill in. Everything on D:. No game files or user names are committed.",
+  "repo": "D:\\kingmaker-coop",
+  "bash": "D:\\Git\\bin\\bash.exe",
+  "monoBin": "C:\\Program Files\\Mono\\bin",
+  "managed": "D:\\kc\\copy-a\\Kingmaker_Data\\Managed",
+  "harmony": "D:\\kc\\UnityModManager\\0Harmony12.dll",
+  "umm": "D:\\kc\\UnityModManager\\UnityModManager.dll",
+  "skipRegen": true,
+  "tableDir": "D:\\kc\\table-a\\autotest",
+  "copies": [
+    { "name": "host", "modDir": "D:\\kc\\copy-a\\Mods\\KingmakerCoop", "exe": "D:\\kc\\copy-a\\Kingmaker.exe" },
+    { "name": "c1",   "modDir": "D:\\kc\\copy-b\\Mods\\KingmakerCoop", "exe": "D:\\kc\\copy-b\\Kingmaker.exe" },
+    { "name": "c2",   "modDir": "D:\\kc\\copy-c\\Mods\\KingmakerCoop", "exe": "D:\\kc\\copy-c\\Kingmaker.exe" },
+    { "name": "c3",   "modDir": "D:\\kc\\copy-d\\Mods\\KingmakerCoop", "exe": "D:\\kc\\copy-d\\Kingmaker.exe" }
+  ],
+  "gameProcessName": "Kingmaker",
+  "perCopyGB": 5.5,
+  "reserveGB": 6,
+  "minCopies": 2,
+  "maxCopies": 4,
+  "startupSeconds": 150,
+  "suiteTimeoutMinutes": 240,
+  "soakMinutes": 240,
+  "soakOptions": "seed 1 lag-every 30 disconnect-every 60",
+  "keepDays": 14
+}

@@ -1212,6 +1212,22 @@ namespace KingmakerCoop
                     if (pair != "") _bridge.Log("Test pair \"" + pair + "\": own save folder and port (pair.txt)");
                     if (folder.Length > 0)
                     {
+                        // (pair copies and plain savefolder copies alike)
+                        // The game unpacks the loaded save's areas into one folder under LocalLow that every copy on this
+                        // PC shares, and empties it on each load: two copies loading at once fail. A copy with its own save folder (pair or savefolder) gets its own.
+                        var stash = typeof(Kingmaker.Game).Assembly.GetType("Kingmaker.EntitySystem.Persistence.AreaDataStash");
+                        var areas = stash == null ? null : stash.GetField("s_Folder", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                        if (areas == null) _bridge.Log("Areas folder: still shared (AreaDataStash.s_Folder not found)");
+                        else
+                        {
+                            string own = System.IO.Path.Combine(gameFolder, "KcAreas");
+                            System.IO.Directory.CreateDirectory(own);
+                            areas.SetValue(null, own);
+                            _bridge.Log("Areas folder: " + own);
+                        }
+                    }
+                    if (folder.Length > 0)
+                    {
                         string usual = Kingmaker.Game.Instance.SaveManager.SavePath;
                         _bridge.Log("Save folder: " + _bridge.UseSaveFolder(folder, usual, Pairtag.MaySeedFromUsual(pair)));
                     }
@@ -1320,6 +1336,7 @@ namespace KingmakerCoop
             GUILayout.Label("Players:");
             foreach (PlayerInfo p in _session.Players)
                 GUILayout.Label("  " + p.Name + (p.Id == _session.LocalId ? " (you)" : "") + (p.Id == Session.HostId ? " [host]" : ""));
+            GroupRulesGUI();   // N-PLAYER P2: conversation speaker, stand-in, kingdom screen
 
             GUILayout.Label(_session.Mode == SessionMode.Host ? "Party (click a name to hand the character to the next player):" : "Party:");
             foreach (PartySlot slot in _session.Party)
@@ -1566,6 +1583,15 @@ namespace KingmakerCoop
             GUILayout.EndHorizontal();
         }
 
+        /// <summary>Design N-PLAYER F6: the earlier notice lines a newer one replaced (only when there are any).</summary>
+        static void RecentNoticesGUI()
+        {
+            List<Noticelog.Line> recent = _session.Notices.Recent(_session.Now);
+            if (recent.Count < 2) return;
+            GUILayout.Label("Recent:");
+            foreach (Noticelog.Line l in recent) GUILayout.Label("  " + Noticelog.Show(l, _session.Now));
+        }
+
         /// <summary>about.txt of "Save my logs" and of each copy's part of a playtest report.</summary>
         static string LogsAbout()
         {
@@ -1581,6 +1607,7 @@ namespace KingmakerCoop
         static void LeaveGUI()
         {
             if (!string.IsNullOrEmpty(_session.LeaveNotice)) GUILayout.Label(_session.LeaveNotice);
+            RecentNoticesGUI();   // design N-PLAYER F6
             if (!string.IsNullOrEmpty(_session.RescueNotice)) GUILayout.Label(_session.RescueNotice);   // #24
             if (!string.IsNullOrEmpty(_session.SoloBackupNotice)) GUILayout.Label(_session.SoloBackupNotice);   // follow-up to #24
             if (!string.IsNullOrEmpty(_session.TurnNotice)) GUILayout.Label(_session.TurnNotice);   // #396
@@ -1638,6 +1665,56 @@ namespace KingmakerCoop
                 }
                 GUILayout.Label("(only the mod's own \"Coop sync\" saves; yours are never touched)");
                 GUILayout.EndHorizontal();
+            }
+        }
+
+        /// <summary>
+        /// The group rules (docs/design/N-PLAYER.md P2): who picks the answers in the open conversation and the button to
+        /// hand it on ("dlgspeaker"), the stand-in a joined player names ("standin"), and who is looking at the kingdom
+        /// screen (the host runs the kingdom; others look).
+        /// </summary>
+        static void GroupRulesGUI()
+        {
+            GameBridge bridge = _bridge;
+            if (bridge != null)
+            {
+                string talk = bridge.DlgspeakerWindowLine();
+                int speaker = bridge.DlgspeakerNow;
+                if (talk != "" || speaker >= 0)
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label(talk != "" ? talk : "Conversation: " + _session.PlayerName(speaker) + " picks the answers", GUILayout.Width(460));
+                    if ((speaker == _session.LocalId || _session.Mode == SessionMode.Host) && _session.Players.Count > 1)
+                    {
+                        int next = NextPlayer(speaker);
+                        if (GUILayout.Button("Hand it to " + _session.PlayerName(next), GUILayout.Width(200)))
+                        {
+                            string why = bridge.DlgspeakerHandTo(next);
+                            if (why != null) bridge.Log("Co-op: conversation not handed on: " + why);
+                        }
+                    }
+                    GUILayout.EndHorizontal();
+                }
+            }
+            if (_session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.Standin))
+            {
+                int named = _session.StandinWanted;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("While you are in the Esc menu or the kingdom screens, or gone, your characters are played by:", GUILayout.Width(460));
+                if (GUILayout.Button(named < 0 ? "the host" : _session.PlayerName(named), GUILayout.Width(200)))
+                {
+                    int next = NextPlayer(named < 0 ? Session.HostId : named);
+                    if (next == _session.LocalId) next = NextPlayer(next);
+                    string why = _session.NameStandin(next == Session.HostId ? -1 : next);
+                    if (why != null && bridge != null) bridge.Log("Co-op: stand-in not set: " + why);
+                }
+                GUILayout.EndHorizontal();
+            }
+            if (!string.IsNullOrEmpty(_session.StandinNotice)) GUILayout.Label(_session.StandinNotice);
+            if (_session.Mode == SessionMode.Host)
+            {
+                var looking = _session.Players.Where(p => p.Id != Session.HostId && Activity.Clean(_session.PlayerActivity(p.Id)) == Activity.Kingdom).Select(p => p.Name).ToArray();
+                if (looking.Length > 0) GUILayout.Label("Kingdom screen: " + string.Join(", ", looking) + (looking.Length == 1 ? " is" : " are") + " looking; only you change the kingdom.");
             }
         }
 

@@ -107,6 +107,19 @@ static class OwnsaveTest {
             hg.InGame = false; hg.GameSaveRunning = true; Fast(0.5, host, a);
             Check(a.ClientHeldCount == 0, "#381: the host saving does not make the player's copy hold anything");
             hg.InGame = true; hg.GameSaveRunning = false; Fast(1, host, a);
+
+            // soak 2026-12-08 (fuzz seed 1000023, 4 players, long run): a refusal from the host that reaches this copy while
+            // it writes its own save is held and handed on with the rest, and counted once (it was noted on arrival and
+            // again when handed on, so RefusalsReceived, which the bot's checks read, ran one ahead of what was sent)
+            host.Assign("u-amiri", a.LocalId); Fast(1, host, a);
+            int refusalsBefore = a.RefusalsReceived, replayedBefore = a.ClientHeldReplayed;
+            hg.InGame = false; Fast(0.5, host, a);   // the host is in a loading screen: it refuses the order
+            a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 70 });
+            ag.InGame = false; ag.GameSaveRunning = true; Fast(1, host, a);   // the refusal arrives during the player's own save
+            Check(a.ClientHeldCount == 1 && a.RefusalsReceived == refusalsBefore, "a refusal arriving during the player's own save is held, not counted yet (held " + a.ClientHeldCount + ", counted " + (a.RefusalsReceived - refusalsBefore) + ")");
+            ag.InGame = true; ag.GameSaveRunning = false; hg.InGame = true; Fast(1, host, a);
+            Check(a.RefusalsReceived == refusalsBefore + 1 && a.ClientHeldReplayed == replayedBefore + 1 && a.LastRefusal == "order not done: " + Session.LoadingRefusal,
+                "after the save the refusal is handed on and counted once (" + (a.RefusalsReceived - refusalsBefore) + ", " + a.LastRefusal + ")");
         } finally { a.Stop(); host.Stop(); }
     }
 }

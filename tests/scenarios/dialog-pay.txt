@@ -24,6 +24,8 @@ H reward-stats reset
 C reward-stats reset
 wait 2
 H people
+# dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
+H feature dlgspeaker off
 H start-dialog Dialogue_Linzi_Q1_Book_Peddler
 wait 4
 H dialog-state
@@ -54,3 +56,4 @@ C reward-stats
 always H assign {mine} {mine.owner}
 always H end-dialog
 always H close-trade
+always H feature dlgspeaker on

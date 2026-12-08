@@ -1,0 +1,19 @@
+# Scenario: build-ch1-oleg-defence - BUILDS the fixture "ch1-oleg-defence" (ch1-oleg-defence); tests nothing. Puts the party at Oleg's Trading Post with the defence quest given.
+#   Writes the save "Coop fixture ch1-oleg-defence" in the HOST test copy's save folder; ask for it with "# fixture: ch1-oleg-defence chapter 1".
+#   STATE ONLY: the fixture is the party standing where the event starts, with the quest objectives the event needs; no script,
+#   fight, conversation or cutscene ran. The story's wave is not started (its trigger is the flag OTP_State = 1 in the area's own script, which is NOT set here). Names (enter points, objectives) are from the game's blueprint list (2026-12-08); the
+#   early test save is in chapter code 11. Compare with a real save before calling a difference a co-op bug. A TEST copy only;
+#   run it alone; the fixture is never committed. `H goto-area` answering skip: or fail: means a wrong name: `H goto-area list <part>`.
+H backup-save beforebuild
+wait 15
+retry 60 H fixture-set objective 02_DefendOTP give
+H goto-area OlegsTradingPost_Enter
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+retry 30 H fixture-save ch1-oleg-defence
+wait 25
+H fixture-list
+H fixture-state
+always retry 120 H backup-load beforebuild
+always wait 45
