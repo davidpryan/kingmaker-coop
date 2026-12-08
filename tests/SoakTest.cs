@@ -17,6 +17,7 @@ static class SoakTest
     static int RunWithoutHold()
     {
         failed = 0;
+        LogScrub.Reset();   // player names learnt by an earlier suite in this process (one named "a") would rewrite this suite's expected lines
         var watch = System.Diagnostics.Stopwatch.StartNew();
         RandomAndMenu();
         Plans();
