@@ -84,11 +84,11 @@ alone. A set of recipients is made when the action starts. Test every new rule w
 These are the `Gap(...)` entries of `src/Topicdrift.cs`. The suite prints them as a note line, and fixing one means
 changing its entry.
 
-- `trigger.fired`: when a health trigger's actions did not run on a joined copy, only the units they spawn show up,
-  as one-sided units.
-- `local.hostlist`: the host's skill check or trap result on an object.
-- `lootwin.gone`: a bag that is gone on the host can stay on a joined copy as an empty ghost bag.
-- `cast.fizzle`: when the fizzle message is lost, the cast goes through on the joined copy.
+None open from the 2026-12-08 sweep. `cast.fizzle` was closed by switch `castwait` (`src/Castwait.cs`): a joined
+player's own cast waits for the host's verdict ("went" or "lost") before its effects land, the shape of lesson 3.
+
+Checked on 2026-12-08 and found already covered: `trigger.fired` (firings now travel on the host decision channel,
+which holds them during loads) and `local.hostlist` (the ask for a save, `local.objects`, and the one-sided unit check).
 
 Still open according to the PR texts: the dungeon DLC's other systems (`docs/research/dungeon-random.md`; pack deaths
 are in PR 775), and a reaper for a dead summon dropped on one copy only (651).

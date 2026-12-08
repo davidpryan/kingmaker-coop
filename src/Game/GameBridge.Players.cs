@@ -123,6 +123,32 @@ namespace KingmakerCoop
         bool _hostPartyDoneDue;   // host, "partyask": its own party screen was confirmed; send players.party.done next tick
         const float PartyAskSeconds = 10f;
 
+        float _groupScreenCheckedAt = -100f;
+
+        /// <summary>
+        /// Whether the party screen is open here. The flag follows GroupManager.Show, but a screen whose object goes away
+        /// without Show(false) (an area or mechanics reload while it was open) leaves it true for good, and then repairs
+        /// and the host's answers to party asks were refused for the rest of the session ("the party screen is open here").
+        /// PC run 2026-12-08 (scene-reload-race:35): the flag said open, no GroupManager object was found. While the flag
+        /// says open, the object is looked for at most twice a second (GroupManagerBase.Show(true) activates its own
+        /// GameObject, and FindObjectOfType finds only active ones); none found: closed, logged once.
+        /// </summary>
+        bool GroupScreenOpen
+        {
+            get
+            {
+                if (!_groupScreenOpen) return false;
+                float now = Time.realtimeSinceStartup;
+                if (now - _groupScreenCheckedAt < 0.5f) return true;
+                _groupScreenCheckedAt = now;
+                if (UnityEngine.Object.FindObjectOfType<Kingmaker.UI.Group.GroupManager>() != null) return true;
+                _groupScreenOpen = false;
+                _partysel.ScreenClosed();
+                Log("Co-op: the party screen was marked open but its object is gone (closed without Show(false)); marked closed");
+                return false;
+            }
+        }
+
         /// <summary>Hook, postfix on GroupManager.Show(bool state): the party screen opens or closes here.</summary>
         public void AfterGroupScreenShow(bool state)
         {
@@ -197,9 +223,9 @@ namespace KingmakerCoop
             GameModeType mode = Game.Instance.CurrentMode;
             string why = null;
             var wanted = new List<Kingmaker.EntitySystem.Entities.UnitReference>();
-            if (_groupScreenOpen) why = "the host has the party screen open itself";
+            if (GroupScreenOpen) why = "the host has the party screen open itself";
             else if (Time.realtimeSinceStartup - _hostChosePartyAt < 30f) why = "the host chose the party itself moments ago";
-            else if (_partyClaim.Refuses(PartyClaimKey(Value(v, "ids")), fromPlayer, Time.realtimeSinceStartup)) why = _partyClaim.Who + " chose the party moments ago";   // n-edge A5
+            else if (_partyClaim.Refuses(PartyClaimKey(Value(v, "ids")), fromPlayer, Time.realtimeSinceStartup, claimer => Session.Players.Any(pl => pl.Id == claimer))) why = _partyClaim.Who + " chose the party moments ago";   // n-edge A5; dropasks: not for a player who has left
             else if (mode != GameModeType.Default && mode != GameModeType.Pause && mode != GameModeType.GlobalMap) why = "the host is busy (" + mode + ")";
             else if (Value(v, "area") != AreaId) why = "the host is in another area";
             else if (Value(v, "map") == "1" && mode != GameModeType.GlobalMap) why = "the host is not on the world map";

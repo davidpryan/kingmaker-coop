@@ -23,7 +23,7 @@ using KingmakerCoop.Net;
 namespace KingmakerCoop
 {
     /// <summary>Why a report was made. The word is in the folder name and in README.txt.</summary>
-    public enum ReportWhy { Button, Desync, Crash, Errors, Lost }
+    public enum ReportWhy { Button, Desync, Crash, Errors, Lost, Stall }
 
     public static class PlayreportRules
     {
@@ -77,6 +77,7 @@ namespace KingmakerCoop
                 case ReportWhy.Errors: return 900;
                 case ReportWhy.Lost: return 300;
                 case ReportWhy.Crash: return 120;
+                case ReportWhy.Stall: return 600;
                 default: return 600;
             }
         }
@@ -142,9 +143,9 @@ namespace KingmakerCoop
         // ---- crash marker: logs/running-<pid>.txt while the game runs; left behind by a game that did not close
 
         /// <summary>The marker's text: process id, when this run started and the last heartbeat (UTC, round-trip format).</summary>
-        public static string MarkerText(int pid, DateTime startedUtc, DateTime beatUtc, string version)
+        public static string MarkerText(int pid, DateTime startedUtc, DateTime beatUtc, string version, string fatal = null)
         {
-            return "pid=" + pid.ToString(CultureInfo.InvariantCulture) + "\nstarted=" + startedUtc.ToString("o", CultureInfo.InvariantCulture)
+            return (string.IsNullOrEmpty(fatal) ? "" : "fatal=" + fatal.Replace('\r', ' ').Replace('\n', ' ') + "\n") + "pid=" + pid.ToString(CultureInfo.InvariantCulture) + "\nstarted=" + startedUtc.ToString("o", CultureInfo.InvariantCulture)
                 + "\nbeat=" + beatUtc.ToString("o", CultureInfo.InvariantCulture) + "\nversion=" + (version ?? "") + "\n";
         }
 
@@ -174,7 +175,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>README.txt of a report folder.</summary>
-        public static string Readme(string id, ReportWhy why, string detail, string by, DateTime startedLocal, double seconds, IEnumerable<string> lines, IEnumerable<string> skipped = null, string sendTo = null)
+        public static string Readme(string id, ReportWhy why, string detail, string by, DateTime startedLocal, double seconds, IEnumerable<string> lines, IEnumerable<string> skipped = null, string sendTo = null, IEnumerable<string> facts = null)
         {
             var sb = new StringBuilder();
             sb.Append("Kingmaker Co-op playtest report ").Append(id).Append('\n');
@@ -183,6 +184,13 @@ namespace KingmakerCoop
             sb.Append("Started: ").Append(startedLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)).Append(", gathered in ").Append(((int)seconds).ToString(CultureInfo.InvariantCulture)).Append(" s\n");
             sb.Append("Copies:\n");
             foreach (string l in lines ?? new string[0]) sb.Append("  ").Append(l).Append('\n');
+            // Weak-spot sweep item 13: each copy's mod version, build, OS and switches side by side, so a mixed build shows without opening every zip.
+            List<string> versions = (facts ?? new string[0]).Where(l => !string.IsNullOrEmpty(l)).ToList();
+            if (versions.Count > 0)
+            {
+                sb.Append("Versions:\n");
+                foreach (string l in versions) sb.Append("  ").Append(l).Append('\n');
+            }
             // Weak-spot sweep item 4: an automatic report held back by its gap or the session's cap left no trace but a log line.
             List<string> held = (skipped ?? new string[0]).ToList();
             if (held.Count > 0)
@@ -505,7 +513,15 @@ namespace KingmakerCoop
             int copies = (g.Own.State == "done" ? 1 : 0) + g.Slots.Values.Count(s => s.State == "done");
             bool alone = _session.Mode != SessionMode.Host;
             string sendTo = alone ? "This report holds this copy only (no host collected it). Send this folder, zipped, with a few words on what happened, to whoever collects the playtest reports." : null;
-            string readme = PlayreportRules.Readme(g.Id, g.Why, Safe(g.Detail), g.By, g.StartedLocal, Now - g.Started, lines, TakeSkipped(), sendTo);
+            var facts = new List<string>();
+            Action<string, int> fact = (label, id) => { string f = _session.CopyFactsLine(id); if (f != "") facts.Add(label + ": " + f); };
+            if (alone) fact("this copy", g.Own.Player);
+            else
+            {
+                fact("host (" + PlayreportRules.CopyFile(Session.HostId) + ")", Session.HostId);
+                foreach (Slot s in g.Slots.Values.OrderBy(x => x.Player)) fact("player " + s.Player + " (" + PlayreportRules.CopyFile(s.Player) + ")", s.Player);
+            }
+            string readme = PlayreportRules.Readme(g.Id, g.Why, Safe(g.Detail), g.By, g.StartedLocal, Now - g.Started, lines, TakeSkipped(), sendTo, facts);
             try { File.WriteAllText(Path.Combine(g.Folder, "README.txt"), readme); } catch (Exception ex) { Log("could not write README.txt: " + ex.Message); }
             Gathered++; LastCopies = copies; LastReadme = readme;
             Note = "Report ready: " + g.Folder + " (" + copies + " of " + (g.Slots.Count + 1) + " copies" + (why != "" ? "; " + why : "") + ")"
@@ -684,6 +700,7 @@ namespace KingmakerCoop
             if (_session.Mode == SessionMode.Client && _session.Welcomed) { if (_welcomedAt < 0) _welcomedAt = now; }
             else _welcomedAt = -1;
             HostLostTick(now);
+            StallTick(now);
             // A crash in the last run: once the copies play together, collect from everyone (the others' logs of the
             // same time, and this copy's Player-prev.log). Joined: 20 s after being let in; host: once a player is in.
             if (_crashPending && !Busy)
@@ -692,6 +709,22 @@ namespace KingmakerCoop
                     || (_session.Mode == SessionMode.Host && _session.Players.Any(p => p.Id != Session.HostId));
                 if (ready) { _crashPending = false; _lastAt.Remove(ReportWhy.Crash); Start(ReportWhy.Crash, "the last run ended without closing: " + _crashDetail); }
             }
+        }
+
+        // Weak-spot sweep item 10: a hang left no report. When the rejoin hold, the host-save load wait or the host's
+        // loading pause lasts well past its own limit (Session.StallNow), this copy makes a "stall" report (the host
+        // gathers from everyone when this is the host or a joined copy that is in the session). A game that is frozen
+        // for good runs no code at all, so the marker's last heartbeat is what the next start reports.
+        string _stallKind = ""; bool _stallReported;
+        void StallTick(double now)
+        {
+            double secs;
+            string kind = _session.StallNow(out secs);
+            if (kind == "") { _stallKind = ""; _stallReported = false; return; }
+            if (kind != _stallKind) { _stallKind = kind; _stallReported = false; }
+            if (_stallReported || Busy) return;
+            _stallReported = true;
+            Start(ReportWhy.Stall, kind + " has lasted " + (int)secs + " s, past its limit");
         }
 
         // Weak-spot sweep item 2: the host's game crashed (or its link died) and it did not come back. Only the host

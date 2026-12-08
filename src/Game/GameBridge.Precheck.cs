@@ -56,6 +56,7 @@ namespace KingmakerCoop
 
         PrecheckExchange _precheck;
         PrecheckAuto _precheckAuto;   // switch "precheckauto" (src/Precheckauto.cs)
+        RulesWatch _rulesWatch;   // switch "ruleswatch" (src/Ruleswatch.cs)
         bool _precheckAutoBot;
         Session _precheckSession;
         string _precheckBuild;
@@ -75,6 +76,11 @@ namespace KingmakerCoop
                     _precheckAuto = new PrecheckAuto(Session, () => made, () => Time.realtimeSinceStartup)
                     {
                         Allowed = () => _precheckAutoBot || !BotspawnBotIsRunning(),   // a test bot run: only when its script asks (precheck-auto on)
+                        Log = line => Log(line)
+                    };
+                    _rulesWatch = new RulesWatch(Session, () => made, () => Time.realtimeSinceStartup, () => RuleswatchRules.Print(RulesFacts()))
+                    {
+                        Allowed = () => _precheckAutoBot || !BotspawnBotIsRunning(),   // as precheckauto: a bot run only when its script asks
                         Log = line => Log(line)
                     };
                 }
@@ -106,6 +112,7 @@ namespace KingmakerCoop
         {
             if (_precheck != null && _precheck.Running) _precheck.Tick();
             if (Session != null && Session.Mode == SessionMode.Host) { PrecheckExchange x = PrecheckNow; if (x != null && _precheckAuto != null) _precheckAuto.Tick(); }
+            if (Session != null && Session.Mode != SessionMode.Offline && InGame) { PrecheckExchange x = PrecheckNow; if (x != null && _rulesWatch != null) _rulesWatch.Tick(); }   // switch "ruleswatch"
         }
 
         /// <summary>
@@ -128,6 +135,64 @@ namespace KingmakerCoop
             var l = new List<string>();
             try { if (Guard.Book != null) foreach (string line in Guard.Book.WindowLines()) if (line.StartsWith("Guard: paused") || line.StartsWith("Guard: off")) l.Add(line); } catch (Exception) { }
             return l;
+        }
+
+        /// <summary>
+        /// Weak-spot item 9 (switch "ruleswatch"): only the rules settings of PrecheckFacts, cheap enough to read every
+        /// few seconds (no build hash, content or disk): language, turn-based, auto end of turn, difficulty, auto-pause.
+        /// </summary>
+        Dictionary<string, string> RulesFacts()
+        {
+            var v = new Dictionary<string, string>();
+            v["lang"] = PrecheckLanguage();
+            bool? tb, autoend;
+            PrecheckTurnSettings(out tb, out autoend);
+            v["tb"] = tb == null ? "" : tb.Value ? "on" : "off";
+            v["autoend"] = autoend == null ? "" : autoend.Value ? "on" : "off";
+            PrecheckDifficulty(v);
+            PrecheckAutopause(v);
+            return v;
+        }
+
+        /// <summary>The state summary's info.rules key (src/Ruleswatch.cs). Nothing when the switch is off.</summary>
+        void RuleswatchDigestKeys(Dictionary<string, string> d)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.RulesWatch)) return;
+            var v = new Dictionary<string, string>();
+            PrecheckDifficulty(v);
+            d[RuleswatchRules.RulesKey] = RuleswatchRules.StateValue(v);
+        }
+
+        /// <summary>
+        /// Test bot (switch "ruleswatch"): "rules-set encumbrance toggle|on|off" changes this copy's "weight slows the
+        /// party" option as the game's options screen does (SettingsEntityBool.CurrentValue: it also writes this
+        /// copy's settings file, so a scenario toggles it back); "rules-watch" reports the watch's counts,
+        /// "rules-watch expect &lt;n&gt;" passes once this copy started at least n runs for a change. Null for other words.
+        /// </summary>
+        string RuleswatchBotAction(string[] w, Session session)
+        {
+            if (w == null || w.Length == 0) return null;
+            if (w[0] == "rules-set")
+            {
+                if (w.Length < 3 || w[1] != "encumbrance" || (w[2] != "toggle" && w[2] != "on" && w[2] != "off")) return "fail: rules-set encumbrance toggle|on|off";
+                var root = PrecheckSettingsRoot();
+                if (root == null || root.EncumbranceSlowdown == null) return "fail: the game's settings are not readable here";
+                bool was = root.EncumbranceSlowdown.CurrentValue;
+                bool now = w[2] == "toggle" ? !was : w[2] == "on";
+                root.EncumbranceSlowdown.CurrentValue = now;
+                return "ok: weight slows the party " + (was ? "on" : "off") + " -> " + (root.EncumbranceSlowdown.CurrentValue ? "on" : "off");
+            }
+            if (w[0] != "rules-watch") return null;
+            if (PrecheckNow == null || _rulesWatch == null) return "fail: no session object";
+            RulesWatch rw = _rulesWatch;
+            string state = "change runs " + rw.ChangeRuns + ", rechecks " + rw.Rechecks + ", last change " + (rw.LastChange == "" ? "(none)" : rw.LastChange);
+            if (w.Length > 1 && w[1] == "expect")
+            {
+                int want;
+                if (w.Length < 3 || !int.TryParse(w[2], out want)) return "fail: rules-watch expect <change runs at least>";
+                return rw.ChangeRuns >= want ? "ok: " + state : "fail: " + state;
+            }
+            return "ok: " + state;
         }
 
         Dictionary<string, string> PrecheckFacts()
@@ -380,6 +445,7 @@ namespace KingmakerCoop
             catch (Exception ex) { Once("precheck-write", "Co-op: could not write the check's result: " + ex.Message); }
             Log("Co-op: check before playing: " + x.Summary + (where == "" ? "" : " (" + where + ")"));
             if (_precheckAuto != null && x == _precheck) _precheckAuto.OnFinished(x);   // switch "precheckauto": an automatic run's problems go to the window
+            if (_rulesWatch != null && x == _precheck) _rulesWatch.OnFinished(x);   // switch "ruleswatch": the others saw these settings now
         }
 
         /// <summary>From SaveLogs: the newest results of "Check before playing" go into the zip.</summary>
