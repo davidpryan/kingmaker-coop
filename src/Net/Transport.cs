@@ -302,12 +302,13 @@ namespace KingmakerCoop.Net
             try
             {
                 var stream = c.Client.GetStream();
+                Socket sock = c.Client.Client;
                 var header = new byte[4];
                 MemoryStream bulk = null;
                 byte[] sliceBuf = null;   // one buffer for every slice of this connection, grown when a larger one comes (was a new array per slice)
                 while (c.Closed == 0)
                 {
-                    if (!ReadExact(stream, header, 4)) break;
+                    if (!ReadExact(c, sock, stream, header, 4)) break;
                     int len = BitConverter.ToInt32(header, 0);
                     if (len < 0)
                     {
@@ -315,7 +316,7 @@ namespace KingmakerCoop.Net
                         int n = len & LengthMask;
                         if (n <= 0 || n > Protocol.MaxMessageBytes) break;
                         if (sliceBuf == null || sliceBuf.Length < n) sliceBuf = new byte[Math.Max(n, 64 * 1024)];
-                        if (!ReadExact(stream, sliceBuf, n)) break;
+                        if (!ReadExact(c, sock, stream, sliceBuf, n)) break;
                         if (bulk == null) bulk = new MemoryStream();
                         if (bulk.Length + n > Protocol.MaxMessageBytes) break;
                         bulk.Write(sliceBuf, 0, n);
@@ -332,7 +333,7 @@ namespace KingmakerCoop.Net
 #endif
                     if (len == 0 || len > Protocol.MaxMessageBytes) break;
                     var body = new byte[len];
-                    if (!ReadExact(stream, body, len)) break;
+                    if (!ReadExact(c, sock, stream, body, len)) break;
                     _events.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = c.Id, Data = body });
                     if (TestCounting) TestBook(c.InKey, -1);
                 }
@@ -387,11 +388,23 @@ namespace KingmakerCoop.Net
             Close(c, true);
         }
 
-        static bool ReadExact(Stream s, byte[] buf, int count)
+        /// <summary>
+        /// Playreport PC run 2026-12-08: a joined copy that sent 4.7 MB in 0.3 s (its report bundle) right after arriving
+        /// received nothing more for 30 s (its recording: 0 Recv records after the burst) while the host kept writing to it,
+        /// and dropped (three copies of seven uploads, each the first upload after arriving). The host's own queue for it stayed
+        /// near empty, so the joined copy's blocking receive is the suspect: a guess (Unity's Mono on Windows), not seen in the
+        /// game-free tests on Linux Mono. The receive thread now asks the socket whether data is there (Poll, at most
+        /// PollMicros each time) and calls Read only then, so it is never parked in a blocking receive while the send thread
+        /// writes. If the stall comes back with this, the guess is wrong.
+        /// </summary>
+        public static int PollMicros = 250 * 1000;
+
+        bool ReadExact(Conn c, Socket sock, Stream s, byte[] buf, int count)
         {
             int got = 0;
             while (got < count)
             {
+                while (!sock.Poll(PollMicros, SelectMode.SelectRead)) { if (c.Closed != 0 || _disposed) return false; }
                 int n = s.Read(buf, got, count - got);
                 if (n <= 0) return false;
                 got += n;
