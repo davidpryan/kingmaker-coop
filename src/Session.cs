@@ -11872,6 +11872,8 @@ namespace KingmakerCoop
         /// <summary>The joined player's "Sync to Host" button: confirm, then catch-up or the host's save, with a cooldown. Off: the old "Out of step?" button.</summary>
         public const string SyncButton = "syncbutton";
         public const string Playreport = "playreport";
+        /// <summary>Weak-spot sweep 2026-12-08 (src/Precheckauto.cs): "Check before playing" runs by itself after a player joins.</summary>
+        public const string PrecheckAuto = "precheckauto";
         /// <summary>The on-screen list under the sync light: one row per player with connection, sync state and ping (src/Syncpanel.cs).</summary>
         public const string SyncPanel = "syncpanel";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
@@ -12001,6 +12003,7 @@ namespace KingmakerCoop
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(SyncButton, "Sync to Host button", "client", "the joined player's window button 'Sync to Host' asks twice (a second press within 8 s confirms), then catches up from the host's state and loads the host's save only if that is not enough, and waits 30 s before it can be used again; off: the old 'Out of step?' button, one press, no wait; never run in the game yet"),
             F(Playreport, "Automatic playtest reports", "both", "when the state check finds the copies out of step, a player's connection is lost, the game throws a burst of errors, or a copy's game ended without closing in its last run, the host collects every copy's logs and a state summary into one folder (logs/reports, or the folder in report-folder.txt; at most 8 MB a copy, sent in the background); the 'Report a problem' button works either way; off: only the button"),
+            F(PrecheckAuto, "Check before playing by itself after a join", "host", "the host runs 'Check before playing' with every copy once a newly joined player has been in step for 15 s (and again after a rejoin), so differences only that check sees (game language, difficulty options, turn-based and auto-pause settings, other game content, low disk space) are shown in both windows without anyone pressing the button; a difference stays in the window's warnings; off: only the button"),
             F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to joined players'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
             F(ShowGameOver, "Game over shown to joined players", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
             F(InspectHost, "Monster knowledge from the host", "both", "knowledge checks on enemies (what the inspect tooltip and the enemy info show) are rolled by the host's game alone; your copy rolls none of its own (no extra Knowledge line in your combat log) and shows what the host's party knows, a moment after the host; needs it on on the host too (until the host's first list comes, your copy rolls its own); off: each copy rolls its own, and the host's save replaces yours at every hand-off"),
@@ -13147,6 +13150,9 @@ namespace KingmakerCoop
 
         public bool Running { get; private set; }
         public bool BotRun { get; private set; }
+        /// <summary>Weak-spot sweep 2026-12-08: this run was started by itself after a player joined (src/Precheckauto.cs),
+        /// or answers such a run of another copy.</summary>
+        public bool Auto { get; private set; }
         /// <summary>The newest finished result: "" before the first.</summary>
         public string Summary { get; private set; } = "";
         public List<PrecheckLine> Lines { get; private set; } = new List<PrecheckLine>();
@@ -13187,12 +13193,15 @@ namespace KingmakerCoop
         }
 
         /// <summary>Starts a run (the button, or the bot). False when one is already running.</summary>
-        public bool Start(bool botRun) { return Begin(botRun, -1); }
+        public bool Start(bool botRun) { return Begin(botRun, -1, false); }
 
-        bool Begin(bool botRun, int asker)
+        /// <summary>Starts a run nobody pressed for (src/Precheckauto.cs). False when one is already running.</summary>
+        public bool StartAuto() { return Begin(false, -1, true); }
+
+        bool Begin(bool botRun, int asker, bool auto)
         {
             if (Running) return false;
-            Running = true; BotRun = botRun;
+            Running = true; BotRun = botRun; Auto = auto;
             _startedAt = Now; _theirs.Clear(); _pongMs.Clear(); _done.Clear(); _asked.Clear(); _owe.Clear();
             if (asker >= 0) _owe.Add(asker);
             _mine = Collect();
@@ -13239,6 +13248,7 @@ namespace KingmakerCoop
             v["phase"] = _session.Phase.ToString();
             v["lag"] = PrecheckRules.Get(_mine, "lag") != "" ? "1" : "";
             v["bot"] = BotRun ? "1" : "";
+            v[PrecheckautoRules.AutoKey] = Auto ? "1" : "";
             v["ask"] = ask;
             return v;
         }
@@ -13264,7 +13274,7 @@ namespace KingmakerCoop
             if (topic == InfoTopic)
             {
                 bool ask = PrecheckRules.Get(v, "ask") == "1";
-                if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from);
+                if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from, PrecheckRules.Get(v, PrecheckautoRules.AutoKey) == "1");
                 else if (ask && Running && _owe.Add(from)) SendTo(from, InfoTopic, Facts("0"));   // both pressed at once: still answer
                 if (Running) _theirs[from] = v;
                 if (from == Session.HostId && _session != null && _session.Mode == SessionMode.Client) _hostBp = PrecheckRules.Get(v, "bp");   // #330 item 8
