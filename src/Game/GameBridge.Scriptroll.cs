@@ -140,7 +140,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Session stopped: open scopes go (the store belongs to the session).</summary>
-        void ScriptForget() { _scriptScopes.Clear(); _scriptUnitSite.Clear(); TriggerholdForget(); }
+        void ScriptForget() { _scriptScopes.Clear(); _scriptUnitSite.Clear(); TriggerholdForget(true); }   // review L1: a script held in this area runs here
 
         /// <summary>
         /// This copy loaded a save (#429): when it is the host's save sent for loading, the session takes the host's table

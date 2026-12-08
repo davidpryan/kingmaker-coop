@@ -90,7 +90,7 @@ namespace KingmakerCoop
             if (session != null && session.Mode == SessionMode.Client) return "fail: only the host cleans up (its rules decide)";
             if (LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
 
-            List<UnitEntityData> party = game.Player.ControllableCharacters.Where(u => u != null).ToList();
+            List<UnitEntityData> party = RealControllable(game.Player).Where(u => u != null).ToList();
             UnitEntityData killer = game.Player.MainCharacter.Value ?? party.FirstOrDefault();
             var killed = new List<string>();
             int gone = 0;

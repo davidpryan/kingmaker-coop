@@ -99,6 +99,64 @@ namespace KingmakerCoop
     }
 
     /// <summary>
+    /// A joined copy's round count per local area (second review pass, M6). The area's tag can change during its life
+    /// on a joined copy: round 0 runs before "areafollow" has paired it with the host's area (so it is named by its own
+    /// point), the pairing is dropped when the host's list is old, and a host id can be mapped late. Counting by the
+    /// tag restarted the count at 0 under each new name, a permanent off-by-one (every pick took the host's previous
+    /// round). So the count belongs to the area itself (its UniqueId here) and the tag only builds the subjects.
+    /// The first round seen here (session start, or after a load: <see cref="Clear"/>) is seeded from the store's count
+    /// for the tag, which a loaded host save sets from the host's table; when the tag later changes to one the store
+    /// already counts further than this area's own count (the host's table named the area by the host's point, and
+    /// the pairing came after the first round), the seed moves up to it and the rounds run here since are kept on top.
+    /// </summary>
+    public sealed class AreaRoundCounter
+    {
+        public const int Max = 1024;
+        sealed class Entry { public string Tag; public long Seed, Run; }
+        readonly Dictionary<string, Entry> _e = new Dictionary<string, Entry>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// A round of the local area <paramref name="localId"/> starts under <paramref name="tag"/>; <paramref name="storeNext"/>:
+        /// the store's count for that tag's round subject now. The round's number.
+        /// </summary>
+        public long Begin(string localId, string tag, long storeNext)
+        {
+            if (string.IsNullOrEmpty(localId)) return storeNext;
+            Entry e;
+            if (!_e.TryGetValue(localId, out e))
+            {
+                if (_e.Count >= Max) _e.Clear();
+                _e[localId] = e = new Entry { Tag = tag, Seed = storeNext };
+            }
+            else if (e.Tag != tag)
+            {
+                // The store counts further than this area has run here: the host's table (a load, or joining mid-area)
+                // knew it under this name. A name this area had before is never further: its count is only this area's
+                // own passes on top of the seed.
+                if (storeNext > e.Seed + e.Run) e.Seed = storeNext;
+                e.Tag = tag;
+            }
+            long round = e.Seed + e.Run;
+            e.Run++;
+            return round;
+        }
+
+        /// <summary>The next round of a local area, or -1 when it has had none here.</summary>
+        public long Next(string localId) { Entry e; return localId != null && _e.TryGetValue(localId, out e) ? e.Seed + e.Run : -1; }
+
+        /// <summary>Areas that are no longer live here go.</summary>
+        public void Retain(ICollection<string> liveIds)
+        {
+            var drop = new List<string>();
+            foreach (string k in _e.Keys) if (liveIds == null || !liveIds.Contains(k)) drop.Add(k);
+            foreach (string k in drop) _e.Remove(k);
+        }
+
+        public int Count { get { return _e.Count; } }
+        public void Clear() { _e.Clear(); }
+    }
+
+    /// <summary>
     /// The area rounds being run on this copy right now (a stack: a round's actions can start another area's round in
     /// the same frame). The game part pushes one at HandleRound's start and pops it at the end; a scripted roll inside
     /// reads the top. A frame number on each entry drops one whose end never ran (the game caught an exception).

@@ -25,8 +25,30 @@ namespace KingmakerCoop
     /// </summary>
     public static class D20chance
     {
-        /// <summary>The subject on the host decision channel (domain "d20mod"): the roller's host id and the buff's blueprint name.</summary>
-        public static string Subject(string hostUnitId, string buffName) { return (hostUnitId ?? "") + "|" + (buffName ?? ""); }
+        /// <summary>
+        /// Which d20s are paired (second review pass, M4). The answers are paired by a count of rolls per subject, so both
+        /// copies must count the same rolls. A joined copy does not make many of the d20s the host makes for the same
+        /// unit: perception and other skill checks, round saves under "roundsavehost" (poison, disease), lock, trap and
+        /// knowledge checks, maneuvers left to the host ("prone"). Counting those on the host only put the joined copy
+        /// behind for good, and it then applied the host's answer to the wrong roll without noticing. So only the d20 of
+        /// an attack roll (both copies swing, "attackhost" replays the dice) and of a spell resistance check outside an
+        /// area ("srhost": the joined copy runs the same check) are decided and asked, each kind under its own count
+        /// (the kind is part of the subject, so an extra roll of one kind cannot shift the other). Every other d20 is
+        /// left to each copy's own draw on both sides, unasked and uncounted, as with the switch off. The kind is the
+        /// rule the d20 is rolled for: the game's ModifyD20 reads it from Rulebook.CurrentContext.PreviousEvent itself.
+        /// </summary>
+        public const string Attack = "atk", SpellRes = "sr";
+
+        /// <summary>The kind of a d20 both copies make (<see cref="Attack"/> or <see cref="SpellRes"/>), or null for one that is not decided.</summary>
+        public static string SharedKind(bool attackRoll, bool spellResistance, bool areaCheck)
+        {
+            if (attackRoll) return Attack;
+            if (spellResistance && !areaCheck) return SpellRes;
+            return null;
+        }
+
+        /// <summary>The subject on the host decision channel (domain "d20mod"): the kind of roll, the roller's host id and the buff's blueprint name.</summary>
+        public static string Subject(string kind, string hostUnitId, string buffName) { return (kind ?? "") + "|" + (hostUnitId ?? "") + "|" + (buffName ?? ""); }
 
         public static string Value(bool applied) { return applied ? "1" : "0"; }
 

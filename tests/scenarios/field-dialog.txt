@@ -5,6 +5,8 @@
 #   is the save's, so who is there and what they say is not known beforehand; a conversation that ends early makes
 #   the later answers FAIL with "no conversation is open here" (that is the content, see dialog-check).
 # Passing: as "dialog-check": the same cue on both copies after each answer, in step afterwards.
+# Names from the blueprint dump (bpdump-out2, 2026-12-08), not yet run in the game.
+# Left as it is on purpose: it takes whoever is nearest on a field trip, so a named conversation does not apply.
 H need trip
 H pick mine 0
 H assign {mine} C
@@ -12,6 +14,8 @@ H pick hosts 1|any owned H
 H need talker {hosts}
 wait 2
 H people
+# dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
+H feature dlgspeaker off
 H talk {hosts} now
 wait 4
 H dialog-state
@@ -39,3 +43,4 @@ always H assign {mine} {mine.owner}
 always H end-dialog
 always H close-trade
 always C close-trade
+always H feature dlgspeaker on

@@ -13,6 +13,8 @@ H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-pla
 wait 4
 C ids-expect-same 1
 H need talker {hosts}
+# dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
+H feature dlgspeaker off
 H talk {hosts} now
 wait 4
 H dialog-state
@@ -38,4 +40,5 @@ always wait 2
 always retry 10 H mode-check
 always retry 10 C mode-check
 always H assign {mine} {mine.owner}
+always H feature dlgspeaker on
 always H cleanup
