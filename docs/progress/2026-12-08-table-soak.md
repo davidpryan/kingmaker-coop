@@ -18,3 +18,11 @@ Grease), `soak-travel` and `soak-camp` (ThornRiverCamp_Enter), `soak-saveload` (
 
 Built on PRs 700 (with 683) and 695, merged into this branch. Tests: `SoakTest` (tables, cycles, a bot soak with a cycle
 scenario that skips), whole suite (see the pull request). Never run in the game.
+
+First PC run (2026-12-08, build ed876e6, table of four, 147 minutes of a planned 600): 2923 steps ok, 30 failed, 164 skipped;
+1841 state checks on C1, 7 differing; 8 forced drops and 40 rejoins all ok. It stopped on one guard trip on C3
+(`pos.glide.stuck` 11 times in a minute). Fixed from it: `guard go-on` (a trip is flagged, the soak goes on), `H need talker
+200` in n-dialog and soak-talk (200 was read as a party member; a suite check now catches a number there), soak-fight's
+summon cast aims at the enemies and is found with summon-side. Camp-start's NullReferenceException was fixed in main (#716).
+Open: the glide trip itself, crowd-aoe's "living host 8 client 10" and "with-buff 2/0" at minute 145 (300 ms/10 % loss
+then), the joined copies' live heap +29 MB/hour.

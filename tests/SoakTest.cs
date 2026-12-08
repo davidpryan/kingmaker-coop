@@ -165,6 +165,9 @@ static class SoakTest
             && p.Describe().Contains("cycle=soak-fight,n-dialog,soak_travel cycle-every=5") && p.Describe().Contains("check-every=3"), "cycle, cycle-every and check-every are read (" + (err ?? p.Describe()) + ")");
         Check(SoakPlan.Parse("soak: 60 cycle ../evil", null, out err) == null && err.Contains("scenario names"), "a cycle name with a path in it is refused (" + err + ")");
         Check(SoakPlan.Parse("soak: 60 cycle-every 0", null, out err) == null && SoakPlan.Parse("soak: 60 check-every 0.5", null, out err) == null, "cycles are at least a minute apart, checks too");
+        SoakPlan gp = SoakPlan.Parse("soak: 60 guard go-on", null, out err);
+        Check(gp != null && !gp.GuardStops && gp.Describe().Contains("guard=go-on") && SoakPlan.Parse("soak: 60", null, out err).GuardStops && SoakPlan.Parse("soak: 60 guard maybe", null, out err) == null,
+            "'guard go-on' keeps a soak going after a guard trip; by default a trip ends it");
         SoakPlan q = SoakPlan.Parse("soak: 60", null, out err);
         Check(q.Cycle.Count == 0 && q.CheckEveryMinutes == 0 && !q.Describe().Contains("cycle"), "no cycles and no timed checks unless asked");
 

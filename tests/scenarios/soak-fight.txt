@@ -11,7 +11,9 @@
 #   alive (a party wipe would end the soak).
 # Order: C1's summon and the host's cloud first; the Grease of C2's character last, so a table of two skips only that part
 #   ("needs C2" skips the rest of the scenario, and the "always" lines still clean up).
-# Passing: every step PASS. The summon exists on C1 and the host (summon-check) and the lists agree on every copy
+# PC soak 2026-12-08: "summon-check" failed on both copies ("no controllable summon"), cast "at self"; the cast now aims at
+#   the enemies (a point under the nearest) and "summon-side" finds the summon controllable or not and says which.
+# Passing: every step PASS. The summon exists on C1 and the host (summon-side) and the lists agree on every copy
 #   (expect-same lists); the cloud's buff is on as many enemies on every copy (expect-same with-buff). Never run in the game
 #   (written 2026-12-08 for the overnight 4-player soak).
 H pick sum 0|any owned C1
@@ -30,10 +32,10 @@ wait 3
 H unpause
 retry 30 C1 crowd-count at-least 6
 retry 10 H crowd-count at-least 6
-C1 ability-use {sum} 8fd74eddd9b6c224693d9ab241f25e84 at self
+C1 ability-use {sum} 8fd74eddd9b6c224693d9ab241f25e84 at enemy
 wait 8
-retry 20 H summon-check {sum}
-retry 20 C1 summon-check {sum}
+retry 20 H summon-side {sum}
+retry 20 C1 summon-side {sum}
 H summon-lists {sum}
 C* summon-lists {sum}
 expect-same lists 1

@@ -59,6 +59,10 @@ For long runs that look for differences that only show up over hours, on a table
   after every fifth step. A check that differs is a failed step of kind `check`, with the differing keys in its
   `SOAK-FAIL` line of the progress file.
 
+- **`guard go-on`**: a guard trip is noted (`SOAK-NOTE ... guard`, and a red flag in the report) but does not end the
+  soak; the paused action stays paused on that copy. Default `guard stop`, as before. (PC soak 2026-12-08: one
+  `pos.glide.stuck` trip on C3 ended a 10-hour run at minute 147.)
+
 The cycle scenarios written for this (all never run in the game; real blueprint and area names from the game's data):
 
 | Scenario | What it does |
@@ -74,7 +78,7 @@ Existing scenarios that fit a cycle on the Oleg's Trading Post save: `n-dialog`,
 
 The overnight line for a table of four (one line in run.txt; nothing after it is needed):
 
-    soak: 600 seed 11 check-every 3 cycle-every 6 cycle soak-fight,n-dialog,soak-travel,soak-saveload,n-drop,soak-talk,soak-camp,summon-owner,n-standin,crowd-aoe lag-every 45 disconnect-every 70
+    soak: 600 seed 11 guard go-on check-every 3 cycle-every 6 cycle soak-fight,n-dialog,soak-travel,soak-saveload,n-drop,soak-talk,soak-camp,summon-owner,n-standin,crowd-aoe lag-every 45 disconnect-every 70
 
 ## Start an 8-hour run on the two test copies
 

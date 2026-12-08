@@ -12,7 +12,7 @@ H pick p2 any owned C2
 wait 2
 H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near {p2} dist 5 neutral
 wait 4
-H need talker 200
+H need talker {p2}
 C2 talk {p2}
 wait 15
 H dialog-state

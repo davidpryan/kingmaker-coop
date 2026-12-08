@@ -82,6 +82,8 @@ namespace KingmakerCoop
         public const double DefaultCycleEvery = 8;
         /// <summary>"check-every &lt;min&gt;": a state check across every copy at least this often, on top of every fifth action. 0 = off.</summary>
         public double CheckEveryMinutes;
+        /// <summary>"guard go-on": a guard trip is noted and flagged but does not end the soak (default: it ends it).</summary>
+        public bool GuardStops = true;
 
         public const double MaxMinutes = 24 * 60;
         public static readonly SoakProfile[] DefaultProfiles = { new SoakProfile(0, 0, 0), new SoakProfile(80, 20, 1), new SoakProfile(150, 50, 5), new SoakProfile(300, 100, 10) };
@@ -135,6 +137,12 @@ namespace KingmakerCoop
                 double v;
                 if (k == "parts") { Parts = true; continue; }
                 if (k == "packets") { Packets = true; continue; }
+                if (k == "guard")
+                {
+                    string g = i + 1 < w.Length ? w[++i].ToLowerInvariant() : "";
+                    if (g != "go-on" && g != "stop") { error = "guard takes go-on or stop"; return false; }
+                    GuardStops = g == "stop"; continue;
+                }
                 if (k.Contains("="))
                 {
                     string kind = k.Substring(0, k.IndexOf('='));
@@ -182,7 +190,7 @@ namespace KingmakerCoop
         }
 
         static readonly string[] ValueOptions = { "seed", "lag-every", "profiles", "disconnect-every", "radius", "cycle", "cycle-every", "check-every" };
-        const string OptionList = "seed, lag-every, profiles, disconnect-every, radius, cycle, cycle-every, check-every, parts, packets, <kind>=<weight>";
+        const string OptionList = "seed, lag-every, profiles, disconnect-every, radius, cycle, cycle-every, check-every, guard go-on|stop, parts, packets, <kind>=<weight>";
 
         /// <summary>A scenario file's name as "include" takes it: letters, digits, '-' and '_'.</summary>
         public static bool IsScenarioName(string n)
@@ -204,6 +212,7 @@ namespace KingmakerCoop
             if (Packets) parts.Add("packets");
             if (Cycle.Count > 0) parts.Add("cycle=" + string.Join(",", Cycle.ToArray()) + " cycle-every=" + SoakProfile.Num(CycleEveryMinutes));
             if (CheckEveryMinutes > 0) parts.Add("check-every=" + SoakProfile.Num(CheckEveryMinutes));
+            if (!GuardStops) parts.Add("guard=go-on");
             foreach (var kv in Weights.OrderBy(k => k.Key, StringComparer.Ordinal)) parts.Add(kv.Key + "=" + SoakProfile.Num(kv.Value));
             return string.Join(" ", parts.ToArray());
         }
@@ -1358,7 +1367,14 @@ namespace KingmakerCoop
             if (Guard.Book.TripsTotal > _soakTripsAt)
             {
                 var trips = Guard.Book.Trips;
-                return "the guard paused an automatic action" + (trips.Count > 0 ? ": " + trips[trips.Count - 1].Text : "");
+                string what = "the guard paused an automatic action" + (trips.Count > 0 ? ": " + trips[trips.Count - 1].Text : "");
+                if (_soakPlan == null || _soakPlan.GuardStops) return what;
+                // "guard go-on" (PC soak 2026-12-08: one trip on C3 ended a 10-hour run at 147 minutes): noted, counted
+                // (the report flags every trip), and the soak goes on with that action paused on that copy
+                _soakTripsAt = Guard.Book.TripsTotal;
+                Say("soak: " + what + " (going on: guard go-on)");
+                if (_role == Role.Host && _soakFile != null) SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " guard " + what);
+                else if (_session.Mode == SessionMode.Client) _session.SendBot("soakx|0|guard (going on): " + what);
             }
             return null;
         }
