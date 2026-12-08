@@ -235,7 +235,7 @@ lookup | campnote    | GameBridge.Campnote.cs:116    | CampingState::Cookers    
 lookup | campnote    | GameBridge.Campnote.cs:117    | CampingState::Builders                                          | _campBuilders                         | yes
 lookup | campnote    | GameBridge.Campnote.cs:118    | CampingState::Special                                           | _campSpecial                          | yes
 lookup | campnote    | GameBridge.Campnote.cs:119    | CampingState::Guards                                            | _campGuards                           | yes
-lookup | clickhost   | GameBridge.Clickhost.cs:152   | Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler::TryInteract(InteractionComponent, List<UnitEntityData>, bool) | -                                     | yes
+lookup | clickhost   | GameBridge.Clickhost.cs:187   | Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler::TryInteract(InteractionComponent, List<UnitEntityData>, bool) | -                                     | yes
 lookup | combatcheck | GameBridge.Combatcheck.cs:52  | AreaEffectEntityData::m_CreationTime                            | _combatcheckCreated                   | yes
 lookup | combatcheck | GameBridge.Combatcheck.cs:53  | AreaEffectEntityData::m_Duration                                | _combatcheckDuration                  | yes
 lookup | dlcitems    | GameBridge.Dlcsave.cs:69      | DlcRoot.DlcData::m_Enabled                                      | DlcsaveEnabledField                   | yes

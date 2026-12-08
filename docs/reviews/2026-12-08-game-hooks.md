@@ -37,23 +37,29 @@ was the game-free sync core. Everything below was checked against the 2.1.7b lib
    main thread. Fix: guarded with a once-only log line; the counters are listed once (they cannot change while the game
    runs). Severity: low (robustness, a periodic frame spike).
 
-### Not fixed: need a decision or a game run
-
-3. **clickhost: a key-locked loot container opened by a joined player leaves the host's lock and key as they were**
+3. **clickhost: a key-locked loot container opened by a joined player left the host's lock and key as they were**
    (GameBridge.Clickhost.cs, switch `clickhost`). The joined copy runs the game's `InteractionComponent.Interact`: IL
-   shows `CheckRestrictions` sets `Data.AlreadyUnlocked`, and after `OnInteract` each restriction's `OnDidInteract`
-   runs; `KeyRestriction.OnDidInteract` removes the key from the player's inventory unless `DontRemoveKey`. The host's
-   `ClickhostRunTriggers` only raises `IInteractionHandler.OnInteract`, so on the host the container stays locked and
-   the key stays. The object-state correction then re-locks the joined copy's container ("locked again") and the
-   inventory correction gives the key back. Containers locked by a skill check are not affected (they roll, so the
-   route is Local). Options: route a container with an unspent `KeyRestriction` as a whole use on the host, or have
-   the host also set `AlreadyUnlocked` and run the restrictions' `OnDidInteract`. Medium; needs the owner's choice.
-4. **partywipe: skipping all of `GameOverController.Tick` on a joined copy also skips scripted game overs.** IL: Tick
-   checks `ControllableCharacters.All(dead)`, then `State.Units.Any(...)`, and also `Player.GameOverReason` (set by
-   story actions), calling `Player.GameOver`. A joined copy relies on the host's `showgameover` message for all of
-   these, which is the intent; but a `GameOverReason` set locally on a joined copy is left set, and fires when the
-   prefix next lets Tick run (switch off, session ended, copy no longer welcomed). Low; worth one scenario with a
-   scripted game over.
+   shows the private `CheckRestrictions` sets `Data.AlreadyUnlocked` (no restrictions, or any restriction's
+   `CheckRestriction(user)` holds), and after the use every restriction's `OnDidInteract` runs;
+   `KeyRestriction.OnDidInteract` removes the key from the party's inventory unless `DontRemoveKey`. The host's
+   `ClickhostRunTriggers` only raised `IInteractionHandler.OnInteract`, so on the host the container stayed locked and
+   the key stayed; the object-state correction then re-locked the joined copy's container ("locked again") and the
+   inventory correction gave the key back. Fix (asked for on 2026-12-08): the host now does the same itself
+   (`ClickhostUnlockHere`: its own restriction check, `AlreadyUnlocked`, every `OnDidInteract`), without the success
+   bark, restriction dialog and loot window, which are the asker's. If the host's own check fails, the restricted
+   triggers run instead and a line says so (`still locked here` in `clickhost-stats`). Scenario `key-chest` (bot
+   `keychest pick|give|state|open`). Containers locked by a skill check were never affected (they roll: route Local).
+   Severity: medium.
+
+### Corrected after a second look
+
+4. ~~partywipe skips scripted game overs on a joined copy~~: wrong. IL: `Player.GameOverReason` is set only inside
+   `Player.GameOver`, which also starts the GameOver mode at once; a story's game over calls `Player.GameOver` directly,
+   not through `GameOverController.Tick`. Tick's reason test only re-fires a reason that is already set (a save
+   loaded in that state). Skipping Tick on a joined copy skips only the party-dead and unit tests, as intended. No fix.
+
+### Not fixed: need a game run
+
 5. **clickhost only covers Direct objects.** `Clickhost.Decide` returns Local unless the use is Direct and inside a
    click frame; an Approach object's `Interact` runs later from the `UnitInteractWithObject` command, outside the click
    frame. That is as designed, but most chests and many devices may be Approach, so the feature may rarely engage. A

@@ -7,6 +7,7 @@ using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.View.MapObjects;
+using Kingmaker.View.MapObjects.InteractionRestrictions;
 using CultureInfo = System.Globalization.CultureInfo;
 using NumberStyles = System.Globalization.NumberStyles;
 #endif
@@ -136,6 +137,8 @@ namespace KingmakerCoop
             ApplyingRemote = true;
             try
             {
+                // Review 2026-12-08 (finding 3): the host's own lock and key decide, as InteractionComponent.Interact does.
+                if (!restricted && !ClickhostUnlockHere(c, user)) { restricted = true; ClickhostTriggersLockedHere++; Log("Co-op: '" + c.name + "' is still locked on the host for " + user.CharacterName + "; its restricted triggers run instead"); }
                 if (restricted) EventBus.RaiseEvent<IInteractionHandler>(new Action<IInteractionHandler>(h => h.OnInteractionRestricted(user, c)));
                 else EventBus.RaiseEvent<IInteractionHandler>(new Action<IInteractionHandler>(h => h.OnInteract(user, c)));
             }
@@ -145,6 +148,38 @@ namespace KingmakerCoop
             Log("Co-op: story triggers of '" + (c.MapObject != null ? c.MapObject.name : c.name) + "' run for " + user.CharacterName + " of player " + fromPlayer + (restricted ? " (restricted)" : "") + "; the loot window was theirs");
         }
 
+        /// <summary>Host: trigger requests the host's own lock refused (they ran as restricted).</summary>
+        public int ClickhostTriggersLockedHere;
+
+        /// <summary>
+        /// Host, a loot container a joined player opened (review 2026-12-08, finding 3). What InteractionComponent.Interact
+        /// does around the component's own use, read in the 2.1.7b IL: unless Data.AlreadyUnlocked, the private
+        /// CheckRestrictions passes when m_Restrictions is empty or any restriction's CheckRestriction(user) holds, and
+        /// then sets AlreadyUnlocked; after the use every restriction's OnDidInteract(user) runs (KeyRestriction's takes
+        /// its key from the party's inventory unless DontRemoveKey; the base one does nothing). Done here without the
+        /// success bark, the restriction dialog and the loot window, which are the asker's. False: still locked here.
+        /// </summary>
+        bool ClickhostUnlockHere(InteractionComponent c, UnitEntityData user)
+        {
+            var list = RestrictionsField != null ? RestrictionsField.GetValue(c) as List<InteractionRestriction> : null;
+            var data = c.Data;
+            if (data != null && !data.AlreadyUnlocked)
+            {
+                bool pass = list == null || list.Count == 0;
+                if (!pass) foreach (InteractionRestriction r in list) if (r != null && r.CheckRestriction(user)) { pass = true; break; }
+                if (!pass) return false;
+                data.AlreadyUnlocked = true;
+            }
+            if (list != null)
+                foreach (InteractionRestriction r in list)
+                {
+                    if (r == null) continue;
+                    try { r.OnDidInteract(user); }
+                    catch (Exception ex) { Once("clickhost-didinteract", "Co-op: a restriction of '" + c.name + "' failed after the use: " + ex.Message); }
+                }
+            return true;
+        }
+
         /// <summary>ClickMapObjectHandler.TryInteract, looked up when the bot first asks (never in a static initializer:
         /// a game build without the type would stop GameBridge from loading).</summary>
         static System.Reflection.MethodInfo ClickTryInteract()
@@ -152,6 +187,85 @@ namespace KingmakerCoop
             return typeof(Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler).GetMethod("TryInteract",
                 System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public, null,
                 new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) }, null);
+        }
+
+        InteractionComponent _keychest;   // bot "keychest pick": the key-locked loot container picked on this copy
+
+        static KeyRestriction ClickhostKeyOf(InteractionComponent c)
+        {
+            var list = RestrictionsField != null ? RestrictionsField.GetValue(c) as List<InteractionRestriction> : null;
+            if (list != null) foreach (InteractionRestriction r in list) { var k = r as KeyRestriction; if (k != null && k.Key != null) return k; }
+            return null;
+        }
+
+        /// <summary>
+        /// Bot (review 2026-12-08, finding 3): "keychest pick [metres]" the nearest Direct loot container behind a key, not
+        /// unlocked, by tag (both copies pick the same one: nearest to the main character, ties by tag); "keychest give"
+        /// (host) puts its key in the party's inventory; "keychest state [locked|unlocked]" prints tag, lock and key
+        /// count (for expect-same; the word makes it fail otherwise); "keychest open &lt;member&gt;" uses it through the
+        /// game's click path, as "click" does.
+        /// </summary>
+        string ClickhostKeychest(string[] w, Session session)
+        {
+            if (!InGame) return "fail: not in a game";
+            var inv = CultureInfo.InvariantCulture;
+            Game game = Game.Instance;
+            string sub = w.Length > 1 ? w[1] : "";
+            if (sub == "pick")
+            {
+                float within = 30f;
+                if (w.Length > 2) float.TryParse(w[2], NumberStyles.Float, inv, out within);
+                UnitEntityData me = game.Player.MainCharacter.Value;
+                if (me == null) return "fail: no main character";
+                InteractionComponent best = null; float bestD = within; string bestTag = null;
+                foreach (MapObjectEntityData d in game.State.MapObjects)
+                {
+                    if (d == null || !d.IsInGame || d.View == null || d.View.Interactions == null) continue;
+                    foreach (InteractionComponent c in d.View.Interactions)
+                    {
+                        if (c == null || !c.Enabled || c.Type != InteractionType.Direct || !Clickhost.IsLoot(c.GetType().Name)) continue;
+                        if (c.Data == null || c.Data.AlreadyUnlocked || ClickhostKeyOf(c) == null || RollKind(c) != null) continue;
+                        string tag = InteractionTag(c);
+                        if (string.IsNullOrEmpty(tag)) continue;
+                        float dist = (c.transform.position - me.Position).magnitude;
+                        if (dist < bestD - 0.01f || (Math.Abs(dist - bestD) <= 0.01f && best != null && string.CompareOrdinal(tag, bestTag) < 0)) { best = c; bestD = dist; bestTag = tag; }
+                    }
+                }
+                if (best == null) return "skip: no Direct loot container behind a key, still locked, within " + within.ToString("0", inv) + " m";
+                _keychest = best;
+                return "ok: picked " + bestTag + " '" + (best.MapObject != null ? best.MapObject.name : best.name) + "' key " + ClickhostKeyOf(best).Key.name;
+            }
+            InteractionComponent k = _keychest;
+            if (k == null) return "fail: no key chest picked (keychest pick first)";
+            KeyRestriction key = ClickhostKeyOf(k);
+            if (key == null) return "fail: the picked container has no key restriction";
+            if (sub == "give")
+            {
+                if (session.Mode == SessionMode.Client) return "fail: the host gives the key (the party's inventory is the host's)";
+                if (!game.Player.Inventory.Contains(key.Key)) game.Player.Inventory.Add(key.Key);
+                return "ok: " + key.Key.name + " in the party's inventory (" + game.Player.Inventory.Count(key.Key) + ")";
+            }
+            if (sub == "state")
+            {
+                bool unlocked = k.Data != null && k.Data.AlreadyUnlocked;
+                string line = "tag " + InteractionTag(k) + " " + (unlocked ? "unlocked" : "locked") + " key " + key.Key.name + " x" + game.Player.Inventory.Count(key.Key);
+                if (w.Length > 2 && w[2] != (unlocked ? "unlocked" : "locked")) return "fail: wanted " + w[2] + "; " + line;
+                return "ok: " + line;
+            }
+            if (sub == "open")
+            {
+                if (w.Length < 3) return "fail: keychest open needs a party member";
+                UnitEntityData unit = BotUnit(w[2]);
+                if (unit == null) return "fail: no party member '" + w[2] + "'";
+                System.Reflection.MethodInfo tryInteract = ClickTryInteract();
+                if (tryInteract == null) return "fail: ClickMapObjectHandler.TryInteract not found in this game build";
+                int triggers = ClickhostTriggersSent;
+                try { tryInteract.Invoke(null, new object[] { k, new List<UnitEntityData> { unit }, false }); }
+                catch (System.Reflection.TargetInvocationException ex) { return "fail: the game's click threw " + (ex.InnerException ?? ex).GetType().Name + ": " + (ex.InnerException ?? ex).Message; }
+                return "ok: " + unit.CharacterName + " opened " + InteractionTag(k) + (ClickhostTriggersSent > triggers ? ", triggers sent to the host" : ", used here")
+                    + "; " + (k.Data != null && k.Data.AlreadyUnlocked ? "unlocked" : "locked") + " here";
+            }
+            return "fail: keychest pick [metres] | give | state [locked|unlocked] | open <member>";
         }
 
         /// <summary>Bot actions: click &lt;member&gt; &lt;name|direct&gt; [metres], clickhost-stats [reset], clickhost-last, clickhost-ran &lt;n&gt;. Null: not one of these.</summary>
@@ -164,8 +278,8 @@ namespace KingmakerCoop
                 string line = "ok: clickhost " + (FeatureSwitches.On(FeatureSwitches.ClickHost) ? "on" : "off")
                     + (session.Mode == SessionMode.Client
                         ? "; sent whole=" + ClickhostSent + " loot triggers sent=" + ClickhostTriggersSent + " held here=" + ClickhostHeld + " refused (another player's character)=" + ClickhostRefused
-                        : "; host ran whole=" + ClickhostRan + " triggers=" + ClickhostTriggersRan + " refused triggers=" + ClickhostTriggersRefused + " use requests=" + InteractRequests);
-                if (w.Length > 1 && w[1] == "reset") { ClickhostSent = ClickhostTriggersSent = ClickhostHeld = ClickhostRefused = 0; ClickhostRan = ClickhostTriggersRan = ClickhostTriggersRefused = 0; }
+                        : "; host ran whole=" + ClickhostRan + " triggers=" + ClickhostTriggersRan + " refused triggers=" + ClickhostTriggersRefused + " still locked here=" + ClickhostTriggersLockedHere + " use requests=" + InteractRequests);
+                if (w.Length > 1 && w[1] == "reset") { ClickhostSent = ClickhostTriggersSent = ClickhostHeld = ClickhostRefused = 0; ClickhostRan = ClickhostTriggersRan = ClickhostTriggersRefused = ClickhostTriggersLockedHere = 0; }
                 return line;
             }
             if (w[0] == "clickhost-last")
@@ -186,6 +300,7 @@ namespace KingmakerCoop
                 return ran >= want ? "ok: the host ran " + ran + " use(s) asked by a joined player's click (wanted " + want + ")"
                     : "fail: the host ran " + ran + " use(s) asked by a joined player's click, wanted " + want + " (look for 'sent to the host' in the joined copy's log)";
             }
+            if (w[0] == "keychest") return ClickhostKeychest(w, session);
             if (w[0] != "click") return null;
             // click <member> <name|direct> [metres]: the member uses the nearest Direct map object (named like <name>, or any
             // Direct one that does not roll and is not a loot container or camp fire for "direct") through the game's own
