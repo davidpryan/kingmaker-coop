@@ -172,19 +172,19 @@ two documents, so the counts are rows, not unique risks.
 | 35 Event keyed to leaving a dungeon, DLC flags | Covered | choice-exit-event (#623); dlc-missing-guest (#611); dlc-import, dlcitems | merged #611, #623 | no (fake suite only) | Needs owner-made ch3-tomb-exit fixture. Guest-without-DLC case in the header. |
 | 36 Alignment-keyed faction quests | Covered | choice-faction (#623) | merged #623 | no (fake suite only) | Needs owner-made ch3-renown fixture. Alignment is outside the state check (item 10). |
 | 37 Companions removed or returned by a refused event | Covered | choice-unrecruit (#623); repairroster, party-change (main) | main; merged #623 | party-change: passed run E | Normal save with a companion; 8-day return checked in #623. |
-| Addendum 1 Countdown ladders (Varnhold days 510 to 690; Hour of Rage 880 to 940) | Partial | deadline-ladder (#621, Troll Trouble ladder); kingdom-gameover (#617); quest-deadline (main) | main; merged #617, #621 | quest-deadline: passed run E (4 steps skipped, no deadline objective) | Ladder mechanism covered; the Varnhold and Hour of Rage day numbers are not built. |
+| Addendum 1 Countdown ladders (Varnhold days 510 to 690; Hour of Rage 880 to 940) | Covered | deadline-ladder-ch3 (ch3-varnhold), deadline-ladder-ch4 (ch4-rage), ch3-kingdom-queue; src/Calendar.cs now has every rung of both ladders from the game's timeline | branch claude/project-thread-4b72pb | no (fake suite only) | Varnhold 630/660/669/676/683/690, Warlord 880/910/919/926/933/940 [data]. |
 | Addendum 5 Hour of Rage late page: 13 groups, outcome by elapsed time or route | Uncovered | none | none | no (fake suite only) | Outcome depends on time or route per copy; no scenario. |
 | Addendum 6 Chase my Shadow timing (Jaethal Has News, Day 725) | Uncovered | none | none | no (fake suite only) | Needs day-triggered-talk; quest body unread. |
 | Addendum 7 Raven: point of no return door (The Lost Relic) | Partial | dlgdecide, scriptrolls (main); random-ally-arrival (#622) | main; merged #622 | no (fake suite only) | Door as one-way point not tested. |
 | Addendum 8 Book events: Trial of Strength, Trial by Pain, Abandoned Keep checks | Partial | book-event (main) | main | book-event: passed run F | book-chain not built; DCs unverified. |
 | Addendum 9 Coronation prerequisites and crown stats | Partial | kingdom-coronation (#617); storybox, dlgdecide (main) | main; merged #617 | no (fake suite only) | Crown +6 stat check not built. |
 | Addendum 12 Vordakai remains, soul jars, project gates | Partial | kingdom-projects (#617); choice-curse-branch (#623) | merged #617, #623 | no (fake suite only) | Soul-jar choice not covered. |
-| Addendum 15 Shrewish Gulch companion-death check | Uncovered | none | none | no (fake suite only) | Source may be a mix-up with Shallow Gulch. Single roll kills a unit; no scenario. |
+| Addendum 15 Shrewish Gulch companion-death check | Covered (scenario); gap open | shrewish-gulch (this round) | branch claude/project-thread-4b72pb | no (fake suite only) | Real: Location_GMBE_ExplorersGrave, book event ExplorersGraveDeathwormNest; failed DC 30/34/38 checks Kill the acting unit (Jaethal: damage). The dialog Kill runs on every copy (killhost hooks only ContextActionKillTarget): safe only while dlgdecide and dlgactor agree. Also GMBE_BarbariansSearch. |
 | Addendum 18 and 32 Party-gated quests (Lost Brother, Unbreakable Metal, Nok-Nok) | Partial | dialog-gated-answer (#616); partyask, repairparty (main) | main; merged #616 | no (fake suite only) | One conversation gate tested; quest-level party gates not built. |
 | Addendum 25 Cutscene counts as real time for buffs | Partial | cutscene (main); cutscene-steps (#618); buffends (#606 draft) | main; merged #606, #618 | cutscene: FAILED runs D, F | Buff clock during a cutscene not tested together. |
 | Suggested scenario (doc name) | Status | Covered by | PR state | Run in game? | Note |
 |---|---|---|---|---|---|
-| ch3-kingdom-queue (item 1) | Not coverable | none | none | no (fake suite only) | Needs a chapter 3 save (owner-made fixture); none in repo. Fixture builder in #632 (build-ch3), recipes in #642; no scenario yet. |
+| ch3-kingdom-queue (item 1) | Covered | ch3-kingdom-queue (this round, fixture ch3-varnhold) | branch claude/project-thread-4b72pb | no (fake suite only) | Uses the game's timeline days (600, 645, 660 same-day events; recurring C31-CyclopsAttacks; quest fails 675, 687; game over 690). C* lines: 2 to 4 copies. |
 | held-switch (item 2) | In progress | held-switch (#636) | open #636 | no (fake suite only) | No model for held switches; needs a spawnable switch. |
 | story-guest-leaves (item 3) | Covered | story-guest-leaves (#611) | merged #611 | no (fake suite only) | Uses dismiss, not the story's removal action. |
 | boss-phase (item 4) | In progress | boss-phase (#636) | open #636 | no (fake suite only) | Spawn boss, cross threshold on host. |
@@ -203,7 +203,7 @@ two documents, so the counts are rows, not unique risks.
 | day-triggered-talk (item 32) | In progress | day-triggered-talk (#634) | open #634 | no (fake suite only) | Talk queued by a kingdom day. |
 | companion-required (items 12, 18, 32) | In progress | companion-required (#634) | open #634 | no (fake suite only) | Story area entered without the named companion. |
 | quest-order (items 12, 33) | In progress | quest-order (#634) | open #634 | no (fake suite only) | Two open quests; compare every flag. |
-| throne-queue (item 9) | Not coverable | none | none | no (fake suite only) | Needs a chapter 4 throne-room save. Fixture builder in #632 (build-ch4), recipes in #642; no scenario yet. |
+| throne-queue (item 9) | Covered | throne-queue (this round, fixture ch4-synth) | branch claude/project-thread-4b72pb | no (fake suite only) | Coronation start may SKIP on the synthetic fixture (Betrayer's Flight not done). C* lines: 2 to 4 copies. |
 | align-shift (item 10) | Partial | dialog-story-state (#616) reads alignment | merged #616 | no (fake suite only) | Reads alignment; no scenario shifts it. |
 | energy-drain (item 13) | Covered | energy-drain (#611) | merged #611 | no (fake suite only) | See item 13. |
 | check-chain (item 15) | Partial | dialog-check-chain (#616) | merged #616 | no (fake suite only) | Only when a conversation offers a second check. |
