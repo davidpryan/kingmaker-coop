@@ -488,6 +488,7 @@ namespace KingmakerCoop
             ItemstateDigestKeys(d);   // items.state: charges, identified, non-removable per item (not a story key)
             CastcheckDigestKeys(d);   // info.party.<who>.res/slots/known: report only (thread "castcheck", #89)
             CombatcheckDigestKeys(d);   // info.areas, info.party.<who>.bufft/buffc/stealth: report only (thread "combatcheck", #368, #324, #216)
+            NpccheckDigestKeys(d);   // info.npcs.out/side: other units hidden or switched sides, report only (game data scan row 5)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -1266,19 +1267,16 @@ namespace KingmakerCoop
             foreach (UnitEntityData unit in local.Values)
                 if (unit.IsInGame && !hostIds.Contains(unit.UniqueId) && !_aliasToHost.ContainsKey(unit.UniqueId)) candidates.Add(unit);
 
-            foreach (UnitSnapshot s in strangers)
+            // Game data scan row 4 (src/Pairing.cs, switch "pairclosest"): the closest pairs of one kind first, so
+            // look-alikes near each other (a wave, the Lantern King's clones) are not crossed; off: one by one, as before.
+            var hs = new List<Pairing.Spot>(strangers.Count);
+            foreach (UnitSnapshot s in strangers) hs.Add(new Pairing.Spot(s.UnitId, s.BlueprintGuid, s.X, s.Y, s.Z));
+            var ls = new List<Pairing.Spot>(candidates.Count);
+            foreach (UnitEntityData c in candidates) ls.Add(new Pairing.Spot(c.UniqueId, c.Blueprint.AssetGuid, c.Position.x, c.Position.y, c.Position.z));
+            foreach (Pairing.Match m in Pairing.Pair(hs, ls, SummonMatchRadius, FeatureSwitches.On(FeatureSwitches.PairClosest)))
             {
-                var hostPos = new Vector3(s.X, s.Y, s.Z);
-                UnitEntityData best = null;
-                float bestDistance = SummonMatchRadius;
-                foreach (UnitEntityData candidate in candidates)
-                {
-                    if (candidate.Blueprint.AssetGuid != s.BlueprintGuid) continue;
-                    float distance = (candidate.Position - hostPos).magnitude;
-                    if (distance <= bestDistance) { best = candidate; bestDistance = distance; }
-                }
-                if (best == null) continue;
-                candidates.Remove(best);
+                UnitSnapshot s = strangers[m.Host];
+                UnitEntityData best = candidates[m.Local];
                 _aliasToLocal[s.UnitId] = best;
                 _aliasToHost[best.UniqueId] = s.UnitId;
                 _paired++;
@@ -2890,6 +2888,9 @@ namespace KingmakerCoop
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
             { string botswitches = BotswitchesAction(w, session); if (botswitches != null) return botswitches; }   // run C gaps list: stop/hold, wear-same, dlc-item-add, healthtrig-hit
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
+            { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
+            { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
+            { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
             { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)

@@ -320,6 +320,16 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Soak 15 min: mod time per frame 3.2 ms (host), 2.5 ms (client); one 1.5 s host frame in `bridge.itemstate` during a
   garbage collection.
 
+## Learned from the game's code on 2026-12-07 (game data scan rows 4 to 14; IL read, not run)
+
+- No unnamed story-travel action loads an area (`TranslocatePlayer`, `CommandTeleportParty`, `GlobalMapTeleportLast`,
+  `AreaEntranceChange`, `CommandMoveOnGlobalMap`, `CommandStartSpecialEncounter`, `ShowMultiMap`).
+- Dungeon DLC: `PlayerDungeonState.m_Seed` and boons are saved; a stage rolls its contents only on its first load
+  (`StageArea != CurrentlyLoadedArea`), so a joined copy that takes the host's save does not roll its own [guess until run].
+- `Demoralize.RunAction` rolls its own `RuleSkillCheck` and adds buffs with `UnitHelper.AddBuff`; `ContextActionSkillCheck`
+  has Success / Failure lists. `ItemTrigger` handles `IItemsCollectionHandler.HandleItemsAdded/Removed`.
+- Details and the switches made from this: `docs/research/data-scan-rows-4-14.md`.
+
 ## Learned from the game's code on 2026-11-29 night (round 7 helpers; read, not run)
 
 - Observed in IL: every rules die goes through private static `RulebookEvent.Dice.D(int rolls, DiceType dice)`, one

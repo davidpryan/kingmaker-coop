@@ -266,6 +266,11 @@ namespace KingmakerCoop
             Hook(harmony, "random branches in spells (buffs of another branch than the host's)", randomize, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
             Hook(harmony, "random targets around (buffs on other units than the host's)", randomAround, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
             Hook(harmony, "random target in an area (buffs on another unit than the host's)", randomArea, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
+            // Game data scan row 8, checked in 2.1.7b: ContextActionSkillCheck.RunAction() (public override; a RuleSkillCheck
+            // with this copy's dice picks Success or Failure) counts as a random pick; Demoralize.RunAction() (a RuleSkillCheck,
+            // then UnitHelper.AddBuff) is skipped whole on a joined copy for a target whose buffs the corrections carry.
+            Hook(harmony, "skill checks in spells (buffs of another branch than the host's)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSkillCheck), "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
+            Hook(harmony, "Demoralize (Shaken on one copy only)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize), "RunAction", new Type[0], "SavebuffDemoralizePrefix");
         }
 
         /// <summary>
@@ -286,6 +291,21 @@ namespace KingmakerCoop
         static void InstallConfuseHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
+        }
+
+        static void InstallPoolsyncHooks(HarmonyInstance harmony)
+        {
+            // Game data scan row 4 (switch "poolsync"), checked in 2.1.7b: public void SummonPool.Register(UnitEntityData unit).
+            // Never blocks; the host notes which pools a unit joined.
+            Hook(harmony, "summon pools (a unit made for the host would join no pool on the others)", typeof(Kingmaker.AreaLogic.SummonPool.SummonPool), "Register", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "PoolsyncRegisterPostfix");
+        }
+
+        static void InstallItemtrigHooks(HarmonyInstance harmony)
+        {
+            // Game data scan row 11 (switch "itemtrig"), checked in 2.1.7b: public void ItemTrigger.HandleItemsAdded /
+            // HandleItemsRemoved(ItemsCollection collection, ItemEntity item, int count). False skips a joined copy's own firing.
+            Hook(harmony, "item triggers (story actions when an item enters the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsAdded", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigAddedPrefix");
+            Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
         }
 
         static void InstallZonesyncHooks(HarmonyInstance harmony)
@@ -811,6 +831,8 @@ namespace KingmakerCoop
             Safely("InstallArealistHooks", () => InstallArealistHooks(harmony));
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
+            Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
@@ -2577,6 +2599,12 @@ namespace KingmakerCoop
         // #370/#387: random picks in spells only count too.
         static void SavebuffRandomPrefix() { GameBridge.SavebuffRule.EnterRandom(); }
         static void SavebuffRandomPostfix() { GameBridge.SavebuffRule.LeaveRandom(); }
+
+        // Game data scan row 8: false skips this copy's own Demoralize (the host's comes with its corrections); any failure lets it run.
+        static bool SavebuffDemoralizePrefix(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize __instance)
+        {
+            try { return !GameBridge.SavebuffDemoralizeLeftToHost(__instance); } catch (Exception) { return true; }
+        }
 #if !COOP_STUBS
         static bool SavebuffApplyPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff __instance)
         {
@@ -2847,6 +2875,23 @@ namespace KingmakerCoop
         }
 
         static void HealthtrigPostfix() { GameBridge.HealthtrigAfter(); }
+
+        // Game data scan row 4: SummonPool.Register(UnitEntityData unit). Never blocks.
+        static void PoolsyncRegisterPostfix(Kingmaker.AreaLogic.SummonPool.SummonPool __instance, UnitEntityData unit)
+        {
+            try { GameBridge.PoolsyncRegistered(__instance, unit); } catch (Exception) { }
+        }
+
+        // Game data scan row 11: ItemTrigger.HandleItemsAdded/Removed. False skips a joined copy's own firing; any failure lets it run.
+        static bool ItemtrigAddedPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
+        {
+            try { return GameBridge.ItemtrigAllow(__instance, collection, item, true); } catch (Exception) { return true; }
+        }
+
+        static bool ItemtrigRemovedPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
+        {
+            try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
+        }
 
         // Switch "zonehost". Real parameter name on both: unit. False skips a joined copy's own enter or exit.
         static bool ZoneAddPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
