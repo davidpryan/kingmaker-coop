@@ -1,0 +1,52 @@
+# Scenario: dialog-gated-answer - a conversation's offer depends on who is in the party ("with Amiri in the party the
+#   barbarians let you pass", "Jaethal's presence eases a check"). The same conversation is opened with a companion in
+#   the party and again after the host sent them to the reserve; both copies must show the same number of answers each
+#   time, and the count may differ between the two times only when the game gates something. Risk items:
+#   walkthrough-middle.md 18 (gated-answer), 12 (companion-required).
+# features: partyask, dlgdecide
+# Needs: a save with a companion besides the main character in the party (a new game has none until Amiri joins: SKIPPED
+#   by "pick" then) and a "plain-talker" (the spawn answers "skip: ..." else). Changes the party: the host is backed up first
+#   and goes back to it at the end ("always H backup-load", the dismissed member returns with it); NOT part of "all". The dismissed member may be player 2's
+#   own: the pick takes one the host owns, so player 2's party share stays.
+# Not run in the game (written 2026-12-07 against the fake game). The count is from "dialog-state" ("with N answer(s)").
+# Passing: every step PASS; "expect-same with" agrees both times; read the two host lines for the gate.
+H backup-save dlggated
+wait 15
+H pick gone any owned H not-main
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first any plain-talker near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
+H people
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-same with
+H end-dialog
+wait 3
+H dismiss {gone}
+wait 8
+H party-print
+C party-print
+expect-same party 3
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-same with
+H end-dialog
+wait 3
+expect-instep 30
+always H end-dialog
+always H assign {mine} {mine.owner}
+always H close-trade
+always C close-trade
+always H cleanup
+always H backup-load dlggated

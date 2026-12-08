@@ -266,6 +266,11 @@ namespace KingmakerCoop
             Hook(harmony, "random branches in spells (buffs of another branch than the host's)", randomize, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
             Hook(harmony, "random targets around (buffs on other units than the host's)", randomAround, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
             Hook(harmony, "random target in an area (buffs on another unit than the host's)", randomArea, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
+            // Game data scan row 8, checked in 2.1.7b: ContextActionSkillCheck.RunAction() (public override; a RuleSkillCheck
+            // with this copy's dice picks Success or Failure) counts as a random pick; Demoralize.RunAction() (a RuleSkillCheck,
+            // then UnitHelper.AddBuff) is skipped whole on a joined copy for a target whose buffs the corrections carry.
+            Hook(harmony, "skill checks in spells (buffs of another branch than the host's)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSkillCheck), "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
+            Hook(harmony, "Demoralize (Shaken on one copy only)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize), "RunAction", new Type[0], "SavebuffDemoralizePrefix");
         }
 
         /// <summary>
@@ -286,6 +291,31 @@ namespace KingmakerCoop
         static void InstallConfuseHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
+        }
+
+        static void InstallPoolsyncHooks(HarmonyInstance harmony)
+        {
+            // Game data scan row 4 (switch "poolsync"), checked in 2.1.7b: public void SummonPool.Register(UnitEntityData unit).
+            // Never blocks; the host notes which pools a unit joined.
+            Hook(harmony, "summon pools (a unit made for the host would join no pool on the others)", typeof(Kingmaker.AreaLogic.SummonPool.SummonPool), "Register", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "PoolsyncRegisterPostfix");
+        }
+
+        static void InstallItemtrigHooks(HarmonyInstance harmony)
+        {
+            // Game data scan row 11 (switch "itemtrig"), checked in 2.1.7b: public void ItemTrigger.HandleItemsAdded /
+            // HandleItemsRemoved(ItemsCollection collection, ItemEntity item, int count). False skips a joined copy's own firing.
+            Hook(harmony, "item triggers (story actions when an item enters the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsAdded", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigAddedPrefix");
+            Hook(harmony, "item triggers (story actions when an item leaves the party's inventory would run on corrections here)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger), "HandleItemsRemoved", new[] { typeof(Kingmaker.Items.ItemsCollection), typeof(Kingmaker.Items.ItemEntity), typeof(int) }, "ItemtrigRemovedPrefix");
+        }
+
+        static void InstallZonesyncHooks(HarmonyInstance harmony)
+        {
+            // Switch "zonehost" (src/Zonesync.cs), checked in the 2.1.7b IL: private void ScriptZone.AddUnit(UnitEntityData unit)
+            // and private void ScriptZone.RemoveUnit(UnitEntityData unit) are the only places a script zone is entered or
+            // left (from CheckUnit and HandleUnitDestroyed). Host: sends; joined copy: its own calls are skipped.
+            Type zone = typeof(Kingmaker.View.MapObjects.SriptZones.ScriptZone);
+            Hook(harmony, "script zone entered (each copy will decide from its own positions)", zone, "AddUnit", new[] { typeof(UnitEntityData) }, "ZoneAddPrefix");
+            Hook(harmony, "script zone left (each copy will decide from its own positions)", zone, "RemoveUnit", new[] { typeof(UnitEntityData) }, "ZoneRemovePrefix");
         }
 
         static void InstallHealthtrigHooks(HarmonyInstance harmony)
@@ -405,6 +435,18 @@ namespace KingmakerCoop
         /// RandomPartyUnit.GetValue(), and RulePartySkillCheck.OnTrigger(RulebookEventContext context). A RollSkillCheck's
         /// own RuleSkillCheck goes through the core skill-check hook. All do nothing with the switch off.
         /// </summary>
+        /// <summary>
+        /// Part "scenestep" (game-data scan row 2; switch "scenesteps"), checked in 2.1.7b: the private
+        /// CutscenePlayerData.TrackData.StartNextCommand(), and the public CutscenePlayerData.GateData.Activate() and
+        /// GateData.StopExtraTracksOnStart(), all without parameters. All do nothing with the switch off.
+        /// </summary>
+        static void InstallScenestepHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "cutscene steps (a joined copy plays each cutscene at its own pace, with its own random waits)", typeof(CutscenePlayerData.TrackData), "StartNextCommand", new Type[0], "SceneNextPrefix", false, "SceneNextPostfix");
+            Hook(harmony, "cutscene gate openings (cutscene steps cannot be paired with the host's)", typeof(CutscenePlayerData.GateData), "Activate", new Type[0], "SceneGateActivatePrefix", false, "SceneGateActivatePostfix");
+            Hook(harmony, "cutscene track picks (each copy will pick its own branch of a cutscene)", typeof(CutscenePlayerData.GateData), "StopExtraTracksOnStart", new Type[0], "SceneGatePickPrefix", false, "SceneGatePickPostfix");
+        }
+
         static void InstallScriptrollHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "scripted skill checks (each copy will roll its own outside conversations)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RollSkillCheck), "RunAction", new Type[0], "ScriptCheckPrefix", false, "ScriptCheckPostfix");
@@ -487,6 +529,12 @@ namespace KingmakerCoop
             Hook(harmony, "quest deadlines (each copy will run its own)", typeof(Kingmaker.Controllers.TimedQuestController), "Tick", new Type[0], "QuestTickPrefix", false, "QuestTickPostfix");
             Hook(harmony, "quest deadline fails (not logged, the host's check not made urgent)", typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective), "Fail", new Type[0], "NothingPrefix", false, "QuestFailPostfix");
             Hook(harmony, "story game-over action (a joined copy's game would end on its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver), "RunAction", new Type[0], "GameOverActionPrefix");
+        }
+
+        /// <summary>Gap 2 (switch "partywipe"), checked in 2.1.7b: GameOverController.Tick() (the game's party-defeated check; Kingmaker.Controllers.Combat). Nothing else hooks it.</summary>
+        static void InstallPartywipeHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "game over (a client's own game would end on its own)", typeof(Kingmaker.Controllers.Combat.GameOverController), "Tick", new Type[0], "GameOverPrefix");
         }
 
         /// <summary>
@@ -633,9 +681,17 @@ namespace KingmakerCoop
                 new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData) }, "NothingPrefix", false, "DialogAnsweredPostfix");
         }
 
+        static string NetProfileNames()
+        {
+            var names = "";
+            foreach (var p in NetProfile.All) names += (names.Length == 0 ? "" : ", ") + p.Name;
+            return names;
+        }
+
         /// <summary>
         /// For tests: Mods/KingmakerCoop/autotest/lag.txt holding "latency_ms jitter_ms loss_percent" (for example
-        /// "150 50 5") puts a simulated slow network under every session this copy starts. Read at each start.
+        /// "150 50 5"), or a profile name ("good-wifi", "bad-link": NetProfile.All), puts a simulated slow network under every
+        /// session this copy starts. Read at each start.
         /// </summary>
         static ITransport LagFromFile(ITransport transport)
         {
@@ -644,7 +700,7 @@ namespace KingmakerCoop
             double latency, jitter, loss, upload, packet;
             if (!LagTransport.TryParseSettings(System.IO.File.ReadAllText(file), out latency, out jitter, out loss, out upload, out packet))
             {
-                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024); no simulated lag");
+                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024) or a profile name (" + NetProfileNames() + "); no simulated lag");
                 return transport;
             }
             // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
@@ -775,9 +831,14 @@ namespace KingmakerCoop
             Safely("InstallArealistHooks", () => InstallArealistHooks(harmony));
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
+            Safely("InstallItemtrigHooks", () => InstallItemtrigHooks(harmony));   // game data scan row 11
+            Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
+            Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
+            Safely("InstallScenestepHooks", () => InstallScenestepHooks(harmony));   // part "scenestep"
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
+            Safely("InstallClickhostHooks", () => InstallClickhostHooks(harmony));   // thread "clickhost" (game-data scan row 3)
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
@@ -798,6 +859,7 @@ namespace KingmakerCoop
             Safely("InstallAttackrollHooks", () => InstallAttackrollHooks(harmony));
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
+            Safely("InstallPartywipeHooks", () => InstallPartywipeHooks(harmony));
             Safely("InstallStoryboxHooks", () => InstallStoryboxHooks(harmony));
             Safely("InstallStopholdHooks", () => InstallStopholdHooks(harmony));
             Safely("InstallRewardHooks", () => InstallRewardHooks(harmony));   // thread "reward" (switch "rewardhost")
@@ -857,7 +919,6 @@ namespace KingmakerCoop
             GameBridge.OutcomeHealHooked = Hook(harmony, "healing (clients will apply their own healing)", typeof(RuleHealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             var dialogs = typeof(Kingmaker.Controllers.Dialog.DialogController);
             Hook(harmony, "conversation start (conversations will not be shared)", dialogs, "StartDialog", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintDialog), typeof(UnitEntityData), typeof(UnitEntityData), typeof(Kingmaker.View.MapObjects.MapObjectView), typeof(Kingmaker.Localization.LocalizedString) }, "DialogStartPrefix");
-            Hook(harmony, "game over (a client's own game would end on its own)", typeof(Kingmaker.Controllers.Combat.GameOverController), "Tick", new Type[0], "GameOverPrefix");
             Hook(harmony, "conversation begins", dialogs, "StartScheduledDialogImmediately", new Type[0], "NothingPrefix", false, "DialogBeganPostfix");
             Hook(harmony, "conversation answers (conversations will not be shared)", dialogs, "SelectAnswer", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData) }, "DialogAnswerPrefix");
             Hook(harmony, "conversation end", dialogs, "StopDialog", new Type[0], "DialogStopPrefix");
@@ -1154,7 +1215,8 @@ namespace KingmakerCoop
             else
             {
                 _session.AutoLoadSaves = GUILayout.Toggle(_session.AutoLoadSaves, " Load the host's saves automatically");
-                if (GUILayout.Button("Out of step? Ask the host for a fresh save", GUILayout.Width(300))) _session.RequestResync(false, true);   // by hand (#112)
+                if (GUILayout.Button(_session.SyncButtonLabel, GUILayout.Width(300))) _session.PressSyncToHost();   // by hand (#112); switch "syncbutton": confirm + wait
+                if (_session.SyncButtonNote != "" && FeatureSwitches.On(FeatureSwitches.SyncButton)) GUILayout.Label(_session.SyncButtonNote);
             }
             if (!string.IsNullOrEmpty(_session.SaveNotice)) GUILayout.Label(_session.SaveNotice);
             if (_session.DiskNotice != "" && _session.DiskNotice != _session.SaveNotice) GUILayout.Label(_session.DiskNotice);   // #398
@@ -1618,6 +1680,28 @@ namespace KingmakerCoop
             }
             catch (Exception ex) { UmmLog(_mod, "Co-op: the sync light could not be put on screen: " + ex.Message); }
         }
+
+        /// <summary>
+        /// Thread "clickhost" (switch "clickhost", src/Clickhost.cs), read from 2.1.7b's IL and compiled against it: the three
+        /// places a player's click uses a map object (ClickMapObjectHandler.TryInteract(InteractionComponent, List&lt;UnitEntityData&gt;,
+        /// bool) private static; InteractiveObjectOvertipController.OnClick() virtual; EntityOvertipVM.Interact(InteractionComponent),
+        /// the console overtips, quiet when missing) get a prefix and a postfix that only mark the click; the three story
+        /// triggers that listen to IInteractionHandler (GenericInteractionTrigger, DeviceInteractionTrigger,
+        /// DoorInteractionViewTrigger: OnInteract and OnInteractionRestricted(UnitEntityData unit, InteractionComponent
+        /// interaction)) get a prefix that holds one back on a joined copy for a loot container this click opened there.
+        /// </summary>
+        static void InstallClickhostHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "clickhost: a click on a map object", typeof(Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler), "TryInteract", new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) }, "ClickhostClickPrefix", false, "ClickhostClickPostfix");
+            Hook(harmony, "clickhost: a click on a map object's overtip", typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", new Type[0], "ClickhostClickPrefix", false, "ClickhostClickPostfix");
+            Hook(harmony, "clickhost: a console overtip's use", typeof(Kingmaker.UI._ConsoleUI.Overtips.EntityOvertipVM), "Interact", new[] { typeof(InteractionComponent) }, "ClickhostClickPrefix", true, "ClickhostClickPostfix");
+            Hook(harmony, "clickhost: GenericInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
+            Hook(harmony, "clickhost: GenericInteractionTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
+            Hook(harmony, "clickhost: DeviceInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DeviceInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
+            Hook(harmony, "clickhost: DeviceInteractionTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DeviceInteractionTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
+            Hook(harmony, "clickhost: DoorInteractionViewTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DoorInteractionViewTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
+            Hook(harmony, "clickhost: DoorInteractionViewTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DoorInteractionViewTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
+        }
 #endif
 
         /// <summary>From OnUnload: take the sync light off the screen.</summary>
@@ -1650,7 +1734,7 @@ namespace KingmakerCoop
             GameBridge.ShowSyncLight = GUILayout.Toggle(GameBridge.ShowSyncLight, " Show the sync light in the top-left corner of the screen");
             if (_session.Mode == SessionMode.Client)
             {
-                GUILayout.Label("The 'Out of step?' button first catches up from the host's current state; the host's save is loaded only if that is not enough.");
+                GUILayout.Label("The 'Sync to Host' button first catches up from the host's current state; the host's save is loaded only if that is not enough.");
                 if (_session.LastCatchUp != "") GUILayout.Label("Last catch-up: " + _session.LastCatchUp);
             }
             if (_session.Mode == SessionMode.Host)
@@ -1914,6 +1998,37 @@ namespace KingmakerCoop
         static void CutsceneStopPostfix(CutscenePlayerData __instance)
         {
             try { Main.Bridge.AfterCutsceneEnd(__instance, true); } catch (Exception ex) { Main.Bridge.Log("Cutscene hook failed: " + ex); }
+        }
+
+        // part "scenestep" (src/Game/GameBridge.Scenestep.cs)
+        static bool SceneNextPrefix(CutscenePlayerData.TrackData __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.SceneNextBefore(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene step hook failed: " + ex.Message); return true; }
+        }
+
+        static void SceneNextPostfix(CutscenePlayerData.TrackData __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SceneNextAfter(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene step hook failed: " + ex.Message); }
+        }
+
+        static void SceneGateActivatePrefix(CutscenePlayerData.GateData __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SceneGateActivating(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene gate hook failed: " + ex.Message); }
+        }
+
+        static void SceneGateActivatePostfix(CutscenePlayerData.GateData __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SceneGateActivated(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene gate hook failed: " + ex.Message); }
+        }
+
+        static bool SceneGatePickPrefix(CutscenePlayerData.GateData __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.ScenePickBefore(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene pick hook failed: " + ex.Message); return true; }
+        }
+
+        static void SceneGatePickPostfix(CutscenePlayerData.GateData __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ScenePickAfter(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene pick hook failed: " + ex.Message); }
         }
 
         #region turns
@@ -2305,6 +2420,27 @@ namespace KingmakerCoop
             try { return Main.Bridge.OnInteract(__instance, user); } catch (Exception ex) { Main.Bridge.Log("Map-object hook failed: " + ex); return true; }
         }
 
+        // ---- clickhost: a joined player's click on a map object (GameBridge.Clickhost.cs)
+        static void ClickhostClickPrefix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostEnter(); } catch (Exception) { }
+        }
+
+        static void ClickhostClickPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostLeave(); } catch (Exception ex) { Main.Bridge.Log("Click hook (end) failed: " + ex); }
+        }
+
+        static bool ClickhostTriggerPrefix(InteractionComponent interaction)
+        {
+            try { return Main.Bridge == null || Main.Bridge.ClickhostAllowTrigger(interaction, false); } catch (Exception) { return true; }
+        }
+
+        static bool ClickhostRestrictedPrefix(InteractionComponent interaction)
+        {
+            try { return Main.Bridge == null || Main.Bridge.ClickhostAllowTrigger(interaction, true); } catch (Exception) { return true; }
+        }
+
         static bool LocalTriggerTrapPrefix(TrapObjectView __instance)
         {
             try { return Main.Bridge.OnTriggerTrap(__instance); } catch (Exception ex) { Main.Bridge.Log("Trap hook failed: " + ex); return true; }
@@ -2463,6 +2599,12 @@ namespace KingmakerCoop
         // #370/#387: random picks in spells only count too.
         static void SavebuffRandomPrefix() { GameBridge.SavebuffRule.EnterRandom(); }
         static void SavebuffRandomPostfix() { GameBridge.SavebuffRule.LeaveRandom(); }
+
+        // Game data scan row 8: false skips this copy's own Demoralize (the host's comes with its corrections); any failure lets it run.
+        static bool SavebuffDemoralizePrefix(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize __instance)
+        {
+            try { return !GameBridge.SavebuffDemoralizeLeftToHost(__instance); } catch (Exception) { return true; }
+        }
 #if !COOP_STUBS
         static bool SavebuffApplyPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff __instance)
         {
@@ -2733,6 +2875,34 @@ namespace KingmakerCoop
         }
 
         static void HealthtrigPostfix() { GameBridge.HealthtrigAfter(); }
+
+        // Game data scan row 4: SummonPool.Register(UnitEntityData unit). Never blocks.
+        static void PoolsyncRegisterPostfix(Kingmaker.AreaLogic.SummonPool.SummonPool __instance, UnitEntityData unit)
+        {
+            try { GameBridge.PoolsyncRegistered(__instance, unit); } catch (Exception) { }
+        }
+
+        // Game data scan row 11: ItemTrigger.HandleItemsAdded/Removed. False skips a joined copy's own firing; any failure lets it run.
+        static bool ItemtrigAddedPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
+        {
+            try { return GameBridge.ItemtrigAllow(__instance, collection, item, true); } catch (Exception) { return true; }
+        }
+
+        static bool ItemtrigRemovedPrefix(Kingmaker.Designers.EventConditionActionSystem.Events.ItemTrigger __instance, Kingmaker.Items.ItemsCollection collection, Kingmaker.Items.ItemEntity item)
+        {
+            try { return GameBridge.ItemtrigAllow(__instance, collection, item, false); } catch (Exception) { return true; }
+        }
+
+        // Switch "zonehost". Real parameter name on both: unit. False skips a joined copy's own enter or exit.
+        static bool ZoneAddPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
+        {
+            try { return GameBridge.ZoneBefore(__instance, unit, true); } catch (Exception) { return true; }
+        }
+
+        static bool ZoneRemovePrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
+        {
+            try { return GameBridge.ZoneBefore(__instance, unit, false); } catch (Exception) { return true; }
+        }
 
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {

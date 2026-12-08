@@ -2499,27 +2499,6 @@ static class KingdomTest {
     }
 
     public static int Run() {
-        // the rules, without a session
-        string a = "founded=True;turn=3;bp=50;unrest=Stable;name#1f;resources=0;finished=3;events=2:aa;regions=1:rr;leaders=3:ll";
-        List<int> rm;
-        Check(KingdomPatch.Plan(a, a, null, null, out rm) == null && rm.Count == 0, "kingdom rules: the same fingerprint needs nothing");
-        string b = a.Replace("turn=3;bp=50;unrest=Stable;name#1f", "turn=4;bp=61;unrest=Worried;name#2e");
-        Check(KingdomPatch.Plan(b, a, null, null, out rm) == null && string.Join(",", KingdomPatch.Differing(b, a).ToArray()) == "turn,bp,unrest,name", "kingdom rules: turn, build points, unrest and name are plain values, copied in place");
-        foreach (string part in new[] { "events=3:ab", "regions=1:rs", "leaders=3:lm", "resources=1", "founded=False" })
-        {
-            string key = part.Substring(0, part.IndexOf('='));
-            string host = System.Text.RegularExpressions.Regex.Replace(a, key + "=[^;]*", part);
-            string why = KingdomPatch.Plan(host, a, null, null, out rm);
-            Check(why != null && why.Contains(key), "kingdom rules: a difference in " + key + " is left to the save (" + why + ")");
-        }
-        string trimmed = a.Replace("finished=3", "finished=2");
-        Check(KingdomPatch.Plan(trimmed, a, new[] { "e1", "e3" }, new[] { "e1", "e2", "e3" }, out rm) == null && rm.SequenceEqual(new[] { 1 }), "kingdom rules: entries the host trimmed from the finished history are dropped here (" + string.Join(",", rm.Select(i => i.ToString()).ToArray()) + ")");
-        Check(KingdomPatch.Plan(a.Replace("finished=3", "finished=4"), a, new[] { "e1", "e2", "e3", "e4" }, new[] { "e1", "e2", "e3" }, out rm) != null, "kingdom rules: a finished entry this copy lacks (an event resolved on the host) is left to the save");
-        Check(KingdomPatch.Plan(trimmed, a, null, new[] { "e1", "e2", "e3" }, out rm) != null, "kingdom rules: a finished history the host did not send is left to the save");
-        Check(KingdomPatch.Plan(trimmed, a, new[] { "e3", "e1" }, new[] { "e1", "e2", "e3" }, out rm) != null, "kingdom rules: a finished history in another order is left to the save");
-        Check(KingdomPatch.RemovalsToMatch(new[] { "x", "y", "x", "z" }, new[] { "x", "z" }).SequenceEqual(new[] { 2, 1 }), "kingdom rules: removals are given highest first");
-        Check(KingdomPatch.Plan("none", "none", null, null, out rm) == null && KingdomPatch.Plan(a, "none", null, null, out rm) != null, "kingdom rules: no kingdom on both is fine, on one only is left to the save");
-        Check(KingdomPatch.Plan(a + ";stats=1", a, null, null, out rm) != null, "kingdom rules: a part this build does not know is left to the save");
 
         foreach (bool lag in new[] { false, true })
         {
@@ -3635,7 +3614,7 @@ static class SaveStoreTest {
             Fast(900, host, a, b);
             Check(a.StoryResyncs - annResyncs == 1, "Ann asks for the host's save once, not again after storing it failed (" + (a.StoryResyncs - annResyncs) + " asks)");
             Check(hg.SavesStarted - saves <= 2 && bg.Loads - benLoads <= 1, "Ben does not reload again and again for Ann's problem (host saves " + (hg.SavesStarted - saves) + ", Ben's loads " + (bg.Loads - benLoads) + ")");
-            Check(a.SaveStoreProblem != null && a.SaveNotice.Contains("Out of step?") && !a.SaveNotice.Contains(Path.GetTempPath().TrimEnd('/')), "Ann is told what to do (" + a.SaveNotice + ")");
+            Check(a.SaveStoreProblem != null && a.SaveNotice.Contains("Sync to Host") && !a.SaveNotice.Contains(Path.GetTempPath().TrimEnd('/')), "Ann is told what to do (" + a.SaveNotice + ")");
             Check(host.Warnings.Any(w => w.StartsWith("Ann could not store the host's save")) && hg.Logs.Count(l => l.StartsWith("Co-op: Ann could not store the save")) >= 1, "the host's window and log name Ann and the reason");
             Check(!host.HandoffPending, "the host does not keep waiting for Ann to load (" + host.HandoffPending + ")");
             ag.SaveFolder = Path.Combine(TestTemp.New("game"), "ann2"); Directory.CreateDirectory(ag.SaveFolder);

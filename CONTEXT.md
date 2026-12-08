@@ -12,6 +12,8 @@ Keep this page under about 200 lines and true; change it in the same commit as w
   orders are relayed. A joined copy skips its own outcomes (damage, rolls, AI, travel, kingdom day, ...) and is
   corrected towards the host's snapshots, story keys and decisions; when story state differs it loads the host's save.
 - Transport: Steam lobby + P2P (real), TCP on localhost/LAN (tests, the bot's two copies on one Mac).
+  Both are reliable and ordered; `LagTransport` simulates delay, jitter, per-packet loss (as resend stalls) and upload
+  speed, by numbers or a profile name (`good-wifi`, `bad-link`) in `autotest/lag.txt`; `NetprofileTest` runs the flows under each.
 - Behaviour is cut into ~120 **feature switches** (`docs/generated/features.md`); the former opt-ins are on by default since 2026-12-06 (owner's call, most never run in the game; a failing one is switched off in `switches.txt`).
 - Tested three ways: the game-free suite against a fake game (~5300 checks), mutation twins and a sync fuzzer, and an
   **in-game test bot** that drives two copies on one Mac from scripts (`tests/scenarios/*.txt`).
@@ -22,7 +24,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 
 | You need | Read | Not |
 |---|---|---|
-| What happened last, what is next | `HANDOFF.md`, then the top entry of `PROGRESS.md` | old entries (`docs/history/`) |
+| What happened last, what is next | `HANDOFF.md`, then `tools/progress.sh` (newest entry; entries are files in `docs/progress/`, folded into `PROGRESS.md` later) | old entries (`docs/history/`) |
 | The plan and the round types | `docs/PLAN.md` | |
 | How the game itself behaves at a hook point | `docs/game/README.md`, then the "game notes at" lines in `docs/generated/codemap.md` | decompiled code, until those two run out |
 | Which game members the mod touches, and which switch owns each | `docs/generated/game-members.md` | `hooks/hooks-*.txt`, `tools/hook-inventory/inventory.txt` (machine files) |
@@ -33,6 +35,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | Rules for helper agents | `docs/agent-briefing.md` | |
 | Designs (owner-approved steps) | `docs/design/*.md` | |
 | Deep research (randomness, scripted actions, state hash) | `docs/research/*.md` | |
+| Which game content kinds the mod may not handle, ranked (game data scan) | `docs/risks/game-data-scan.md` | `docs/risks/game-data-types.md` (generated, 1,800 rows) |
 | Bot, scenarios, soak, fuzz, Steam test | `docs/steam-bot.md`, `docs/soak.md`, `docs/fuzz.md`, `docs/steam-two-accounts.md`, header of a scenario file | `src/TestBot.cs` unless changing the bot |
 | Open work | `gh api "repos/davidpryan/kingmaker-coop/issues?state=open&per_page=100" --jq '.[] \| "\(.number) \(.title)"'` | every issue body |
 
@@ -62,11 +65,13 @@ tools/test-quiet.sh                    whole suite, short output; full log in lo
 tools/test-quiet.sh Fizzle Door        only those suites (COOP_TEST_ONLY)                      (seconds)
 tools/test-quiet.sh --changed          only the suites of files changed since origin/main
 COOP_TEST_PORT_OFFSET=2000 tools/test-quiet.sh   a second copy at the same time
-python3 tools/gen-docs.py [--check]    remake docs/generated/ (tools/regen.sh runs it too)
+python3 tools/gen-docs.py              make docs/generated/ (gitignored, not committed: run it after cloning/merging)
+tools/progress.sh [--all|--fold]       newest progress entry / all waiting / fold into PROGRESS.md (not in feature PRs)
 python3 tools/outline.py <file> [word] types, sections, members with line numbers
 tools/playbook-check.sh                has the coop-anything playbook changed since AGENTS.md's recorded commit?
 tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real build (needs the game's dlls; Mac)
 tools/mutants/run.sh                   mutation twins (README there)
+COOP_TEST_NET=full tools/test-quiet.sh Netprofile   network tier: flows under the named lag profiles, 5 seeds + Steam (~10 s)
 ```
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in
@@ -83,14 +88,14 @@ The real build, coretypes and hook inventory need the game's dlls, so they run o
 - **host decision**: a roll the host makes and sends on the ordered channel (`src/Decisions.cs`).
 - **test copies**: two copies of the game on the owner's Mac (never the real install); `autotest/run.txt` tells the
   bot what to run; results in `autotest/result-*.txt`.
-- **round**: one session of work with one goal, ending with a `PROGRESS.md` entry and a fresh `HANDOFF.md`.
+- **round**: one session of work with one goal, ending with a `docs/progress/` entry and a fresh `HANDOFF.md`.
 
 ## Rules that bite (details in AGENTS.md and docs/agent-briefing.md)
 
 - Game and Steam types only in `src/Game/` and `src/Main.cs`; a new game-free file needs no list, a new game-typed
   file goes into `EXCLUDED` in `tools/test-files.sh`.
 - No field, auto-property or uncaptured lambda of GameBridge/Main/Hooks may name a feature-only game type (coretypes).
-- Never hand-merge `hooks/hooks-*.txt`, `tools/hook-inventory/inventory.txt` or `docs/generated/*`: regenerate.
+- Never hand-merge `hooks/hooks-*.txt` or `tools/hook-inventory/inventory.txt`: regenerate. `docs/generated/*` is not committed.
 - Harmony here runs every other prefix and all postfixes even when one prefix returns false.
 - Nothing private in the public repo: no names, Steam names, home paths, save names, game files. Private state goes in
   `local/` (ignored).

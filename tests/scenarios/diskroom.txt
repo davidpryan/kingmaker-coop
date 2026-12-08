@@ -1,0 +1,26 @@
+# Scenario: diskroom (#398, switch "diskroom", both copies) - a nearly full disk is named before a save is made or stored.
+# features: diskroom
+# Needs: any save in an area, out of combat; both copies joined. No disk is filled: "disk-free <mb>" makes this copy's
+#   free-space reader (Session.FreeMbOf) answer that many MB until "disk-free real".
+# Passing: every step PASS. Host: with 100 MB free a save for the others makes the notice "Only 100 MB free for saves on
+#   the host's computer" (the save is still made and sent: the file is whole). Joined copy: with 5 MB free the host's
+#   save is not stored ("not enough disk space ..." is the copy's store problem and the host is told); with the real
+#   reader back and "Out of step?" pressed (recover-button) the copy is in step again (expect-instep).
+H feature diskroom on
+C feature diskroom on
+H disk-free 100
+H handoff
+retry 90 H disk-notice only 100 mb free
+H disk-free real
+wait 40
+expect-instep 60
+C disk-free 5
+H handoff
+retry 90 C disk-notice not enough disk space
+C disk-free real
+C recover-button
+wait 40
+expect-instep 90
+always H disk-free real
+always C disk-free real
+always C recover-button

@@ -1,0 +1,68 @@
+# Scenario: dialog-story-state - a plain conversation is played to its end by the host and the joined player; afterwards the
+#   main character's ALIGNMENT and the story FLAGS the answers set (alignment shifts, romance and influence counters,
+#   "witnessed" marks) are the same on both copies. Alignment decides who joins at the end of the Prologue, which
+#   answers exist in chapters 3 and 4, and the coronation; no digest key names it (docs/risks/walkthrough-middle.md 10).
+#   Risk items: walkthrough-middle.md 10, 33; wiki-systems.md F (romance counters, exact values); walkthrough-early.md 1.
+# features: dlgdecide
+# Needs: any save in the normal mode, outside combat (a new game is enough). New bot actions: "align-print" and
+#   "flags-print" (src/Game/GameBridge.Botstory.cs, NOT built against the game yet: Mac build first). "skip:" from
+#   align-print means the property is not called Alignment: read the log line and fix the part, not the copies.
+#   The host spawns a "plain-talker" (its whole conversation graph has no game action but the trade window); backed up
+#   first anyway; NOT part of "all".
+# Not run in the game (written 2026-12-07 against the fake game).
+# Passing: every step PASS. "expect-same align" and "expect-same flags" agree before and after. A difference after is a
+#   finding (file an issue with both lines): the answers' effects are the host's alone. The first look's flags line
+#   ("flags-print romance|influence|cutoff|counter") shows whether the counters exist yet in this save; 0 is fine.
+H backup-save dlgstory
+wait 15
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first any plain-talker near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
+H align-print
+C align-print
+expect-same align
+H flags-print
+C flags-print
+expect-same flags
+H flags-print romance|influence|cutoff|counter
+C flags-print romance|influence|cutoff|counter
+expect-same flags
+H people
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 3
+C answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+C answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 4
+expect-instep 20
+H align-print
+C align-print
+expect-same align
+H flags-print
+C flags-print
+expect-same flags
+H flags-print romance|influence|cutoff|counter
+C flags-print romance|influence|cutoff|counter
+expect-same flags
+always H assign {mine} {mine.owner}
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cleanup
+always H backup-load dlgstory

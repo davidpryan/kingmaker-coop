@@ -48,6 +48,10 @@ namespace KingmakerCoop
     //   cutscene-stop [all]           stops the cutscene the bot started on this copy (all: every foreground one, as
     //                                 the game's own "stop_cutscenes" cheat does) and clears a lock left behind with
     //                                 Game.CheatResetCutsceneLock. For "always" lines; never fails.
+    //   cutscene-steps [synced|reset] part "scenestep": what following the host's cutscene steps did on this copy
+    //                                 (matched, held, skipped, host values used, let go, steps heard and sent); "synced"
+    //                                 is a check for "retry" on a joined copy: ok once a cutscene here was matched to the
+    //                                 host's and took a step at the host's word with none let go (Scenestep.BotAnswer); "reset" clears the counters.
     //   cutscene-catchup on|off|done  (#364) switches CutsceneCatchUp on this copy (off by default; for one round, with
     //                                 "always ... off"); "done" is a check for "retry": ok once a catch-up since "on"
     //                                 found the host's finished cutscene still playing here, fail if it ran and found
@@ -101,9 +105,23 @@ namespace KingmakerCoop
         HashSet<string> _botsceneAmbient;   // "name(guid)" of the foreground cutscenes already playing when the bot first looked in this area (run D: idle scenes that never end)
         string _botsceneAmbientArea;
 
+        /// <summary>Run F: the baseline is taken at the first cutscene action of the bot in an area (before it plays anything), not at the first
+        /// "cutscene-state", which comes after "play-cutscene" and made the bot's own scene "ambient".</summary>
+        void BotsceneAmbientNote(List<string> playingNow)
+        {
+            string area = AreaId;
+            if (_botsceneAmbient == null || _botsceneAmbientArea != area) { _botsceneAmbient = new HashSet<string>(playingNow); _botsceneAmbientArea = area; }
+        }
+
         /// <summary>Bot actions of this part; null when the words are not one of them.</summary>
         string BotsceneAction(string[] w, Session session)
         {
+            switch (w[0])
+            {
+                case "list-cutscenes": case "play-cutscene": case "cutscene-state": case "cutscene-last": case "cutscene-stop":
+                    if (!LoadingProcess.Instance.IsLoadingInProcess) BotsceneAmbientNote(BotsceneLib.PlayingHere());
+                    break;
+            }
             switch (w[0])
             {
                 case "list-cutscenes": return BotsceneList(w);
@@ -112,6 +130,7 @@ namespace KingmakerCoop
                 case "cutscene-last": { string last = _botsceneMemory.Last(Time.realtimeSinceStartup); return last == null ? "skip: no foreground cutscene started here or announced by the host yet" : "ok: " + last; }
                 case "cutscene-stop": return BotsceneStop(w);
                 case "cutscene-catchup": return BotsceneCatchUp(w);
+                case "cutscene-steps": return ScenestepBot(w);   // part "scenestep"
                 case "list-dialogs": return BotsceneListDialogs(w);
                 case "book-start": return BotsceneBookStart(w, session);
                 case "book-state": return BotsceneBookState();
@@ -206,8 +225,7 @@ namespace KingmakerCoop
             List<string> all = BotsceneLib.PlayingHere();
             // Run D: two ambient scenes (JhodTRC_Idle, AkirosLeaving) play on both copies for as long as the area is loaded, so
             // "none" never came. What was playing when the bot first looked in this area is not the bot's business.
-            string area = AreaId;
-            if (_botsceneAmbient == null || _botsceneAmbientArea != area) { _botsceneAmbient = new HashSet<string>(all); _botsceneAmbientArea = area; }
+            BotsceneAmbientNote(all);
             List<string> playing = Scenepick.WithoutAmbient(all, _botsceneAmbient);
             string held = BotsceneLib.Held();
             string text = "playing here: " + (playing.Count == 0 ? "none" : string.Join(", ", playing.ToArray())) + (all.Count > playing.Count ? " (and " + (all.Count - playing.Count) + " ambient: " + string.Join(", ", all.Where(a => !playing.Contains(a)).ToArray()) + ")" : "") + "; lock " + game.CutsceneLock + "; mode " + game.CurrentMode
