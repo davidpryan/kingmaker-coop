@@ -3148,6 +3148,7 @@ namespace KingmakerCoop
             { string botsiding = BotSidingAction(w); if (botsiding != null) return botsiding; }   // botsiding: siding-state
             { string botcal = BotCalendarAction(w, session); if (botcal != null) return botcal; }   // risk items G, H: calendar-print, calendar-jump, quest-print, chapter-set   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
+            { string partysel = BotPartyselAction(w); if (partysel != null) return partysel; }   // risk S9: partysel-mark / partysel-report
             { string botmerc = BotMercAction(w, session); if (botmerc != null) return botmerc; }   // #312: merc-turn, merc-fill, merc-state   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
             { string storyfix = BotStoryfix(w, session); if (storyfix != null) return storyfix; }   // part "storyfix": story-break, storyfix-print, storyfix-done
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }

@@ -1,0 +1,39 @@
+# Book events (text pages with skill checks). Source: pathfinderkingmaker.fandom.com/wiki/Book_Event_(...) pages, read 2026-12-08 via built-in browser. [web] Nothing ran in the game.
+# event	blueprint_name	guid	trigger	skill checks (skill DC) seen on the page
+Abandoned Keep Library	Dialogue_LibrareBE	58c5359341266064abd47d1cb4e29013	table in hidden library, once	Fortitude 23, Mobility 25
+Ancient Tomb	TartucciosTrail_GMBE	afe8766a86beae349b3ac179f85b26cf	exit Ancient Tomb; can end in Tartuccio Trail Ambush, Pine Patch or global map	Mobility 11
+Armag's Tomb - Trial of Pain	BookEvent_TestOfPain	8c7a9a358c0134845bfbaa18aceeba22	enter the Trial of Pain room	Mobility 25, Trickery 35
+Armag's Tomb - Trial of Strength	?	?	enter the Trial of Strength room	Trickery 25, Intelligence 18, Athletics 25, Perception 35, Athletics 35
+Defaced Sister	Dialogue_DefacedSisterBookEvent	05c1595b465cd2342b798645649196f6	second Defaced Sister, Flintrock Grassland, during Blood Calling	Bluff 31/32, Athletics 22
+Forsaken Mound	BookEvent_SisterTomb	28a4cd0fc0c10ab46950d1110d46a17c	enter location (flag TombsKeyWord)	Perception 23
+Goblin King Duel	BookEvent_MoblinKingDuel	62929d9f2fc0aef4da20cbb0125abae1	allow Nok-Nok to challenge the Goblin King (12 checks, multi-round)	Diplomacy 18, Bluff 18/11, Stealth 13, Dexterity 12, Trickery 12, Intimidate 11/12, Mobility 12
+Hand of the Technic League	GMBE_TechLeagueTrail	32e45d04cbf69b84699badd9249da4dd	exit Swamp Road	Perception 15
+Hemlock Island	HemlockIsland	8308ec534d5450e42a09d49225944259	enter location	Mobility 30, Diplomacy 35, Intimidate 25
+Kellid Barbarian Camp	BookEvent_BarbarianHospitality	234dc74843e671d4b9cb1f7e99220ad7	approach camp (flags OnlyMet_Barbarian, Killed_BarbarianParty, Bolga_meet, BarbarianLeader_dead)	Diplomacy 21, Athletics 20
+Lizardfolk Village - Palisade	BookEvent_LizardfolksClimbPlaceIn	7668e42a60d0b0b48ac6f82b618e976f	click broken palisade (flags Lizardfolks_GateAccess, Lizardfolks_Battle)	Athletics 15
+Lonely Mill	BookEvent_GoblinParty	f162461b1cd53a4499963d6372290598	visit location	Stealth 15, Constitution 10/11/12
+Pike Stretch	GMBE_BarbariansSearch	5e1ec1eed052ee84a9942e866a8fc824	enter (flag GMBEBarbariansSearchDone)	Athletics 28/32
+Pitax River Bend	PirateCampBookEvent	1a6b6831bc92cda49b59d0ee2acd0fa0	during The River's Justice	Athletics 30/32, Mobility 32, Fortitude 20/25, Stealth 32, Trickery 32
+Portal to First World	PortalToFW_BE	2b12e14458dd533458db27780eb4adc1	enter portal in Castle of Knives during Against All Odds	none
+Portal to Varnhold (DLC2)	VarnholdVanishing_DLC2_BE	df8ee69f3315a7140b0a52a3effa2800	first door of Lostlarn Keep lower level (Varnhold's Lot)	none
+Renowned Explorer	BookEvent_Wagon	e663c9d29fbbeb942b6328d0d415f439	Jubilost's cart at the Skunk River ford (flags VS_ExpeditionFate, VS_RiverFordPonies1Found)	Intelligence 13, Strength 14, Athletics 20, Charisma 15
+Roiko (DLC2)	Bulette_DLC2_GMBE	facd5c7cc633de742b52d710a5bf4759	travelling from Willas Gunderson to Varnhold	Mobility 20, Stealth 20
+Ruined Tower	BookEvent_RuinedTowerClimb	30b066b600898e04db579eef276e2224	enter location	Athletics 23/24, Reflex 18
+Ruined Watchtower	BookEvent_DwarfTower	53cacd7535a5e314fad5e155a58e4a79	chest in tower (flag VS_PieceOfPuzzle1_Flag)	Dexterity 13, Athletics 17, Perception 25, Trickery 25, Strength 21
+Rushlight Boasting	BookEvent_Boasting	3cfa3691817038d42b9663d9b439a59a	Nunzio Arpaia, Rushlight Tournament	Diplomacy 40, Intimidate 35, Stealth 25
+Rushlight Triathlon	BookEvent_Triathlon	8f1139bcfe6d9a0448f9b9a99edc8e56	Nunzio Arpaia, Rushlight Tournament	Athletics 40/42, Stealth 30, Trickery 20/35/41/50, Hidden Perception 30
+Shallow Gulch	BookEvent_LostNoble	73f8f0fd2ffc04f4899ecc5fe2dc678c	visit location (flag BookEvent_LostNoble)	Intimidate 24, Stealth 26
+Shrewish Gulch	ExplorersGraveDeathwormNest	faade82b243222248884383ef2049184	enter location; lock flag ExplorersGrave_Lock; 17 checks	Perception 30, Athletics 26/30, Reflex 30, Fortitude 25, Mobility 30/34/38, Stealth 30/34/38
+Soul Jars	SoulJars_bookevent	156701403b79d434083943f0cc609d89	soul jars room after Vordakai	none
+Sycamore Trapdoor	KoboldLiftboy_SycamoreDungeon	83550a665f668fc44964f426a8cc78d0	trapdoor in Old Sycamore kobold section	Trickery 14
+The First Crown	TheElvenKing_BookEvent	22b39a34282c17a4daa999e14bf767b2	after collecting the three First Crown fragments	Will 20/35, Bluff 35, Perception 35
+The Seed of Sorrow	BookEvent_Seedsoflife_Operation	d43e7bf2e6bfb3246a816e937ec0bd10	vivisection; flags Flag_seedsoflife_RightChoice, Flag_Seedsoflife_PatientSurvived	Athletics 17/28, Mobility 18/27, Diplomacy 20/25
+The Tomb's Threshold - Nightmare (DLC2)	Nightmare_at_gatesBE_DLC2	d343d21cf8859e843a39f21f53d70536	rest at Tomb's Threshold during Whispers of the Past (Obj_31_rest)	none
+Troll Clearing	VS_BookEvent_LongWait	55232ff357da51e4fac1d26a5acc4750	enter Troll Clearing (flags VS_LongWait_Completed, VS_TrollLairDiscovered)	none
+Troll Shaming	BookEvent_VS_BookEvent_LosersAmbush	4a2d7138ce695294f86246f0c15aed0e	random encounter Special Encounter (Troll Shaming), South Narlmarches	Stealth 16/17, Dexterity 12/13, Perception 17, Charisma 13, Strength 13
+Varnhold Patrol	Bookevent_VarnholdPatrol	074a1098516bc644fa33dc11c7685780	approach Varnhold territory before The Varnhold Vanishing	none
+Vordakai's Tomb - River Trap	VordakaiTombLevel1_RiverTrapBookEvent	3826cc3e89f19c049908e85ac6d2b45f	press floor button in floodable room	Trickery 30, Perception 26, Strength 21, Intimidate 22, Stealth 22
+Waterlogged Lowlands	ForgottenCache_SwampThing	cd98d01a68339df42a31471d0f3f9557	location dialogue	Athletics 14, Fortitude 15/18, Mobility 16, Strength 15
+Whitish Hills	VS_BookEvent_KoboldTrail	ed28705fe03142347a90fa17fbefcce6	enter (flags VS_KoboldTrail_Finished, VS_TrollLairDiscovered, VS_GrimRangerEnlisted, VS_KoboldTrail_RopeTied)	Mobility 15, Strength 15, Athletics 15, Fortitude 20
+Witch Hunt	ShrineOfLamashtu_TransitionBookEvent	94e9aa8bf40a1f84984f5e116f646519	leave Shrine of Lamashtu after killing cultists	Dexterity 17/18, Reflex 10/18, Mobility 21, Perception 20, Intelligence 13, Athletics 20, Strength 15/18, Intimidate 20
+Womb of Lamashtu Portal	Bookevent_Portal	dc1fd65df2c54d34f904118121fed318	twisted passage to the Other World	none
