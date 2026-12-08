@@ -34,6 +34,10 @@ static class CalendarTest {
         Check(vh != null && vh.Rungs.Length == 6 && vh.Over.Day == 690 && vh.Rungs.Select(r => r.Day).SequenceEqual(new[] { 630, 660, 669, 676, 683, 690 }), "Varnhold: the five Magical Energy warnings and Call of Abaddon from the game's Kingdom Event Timeline (630, 660, 669, 676, 683, 690)");
         Check(Calendar.Compare(661, 669) == Calendar.Verdict.JoinedAhead && Calendar.Compare(669, 661) == Calendar.Verdict.JoinedBehind && Calendar.Compare(661, 668) == Calendar.Verdict.Same,
             "a joined copy past the three-weeks warning (669) while the host is on 661 is ahead (with only the first and last warning it compared Same)");
+        var wl = Calendar.Find("warlord");
+        Check(wl != null && wl.Over.Day == 940 && wl.Rungs.Select(r => r.Day).SequenceEqual(new[] { 880, 910, 919, 926, 933, 940 }), "Twice-Born Warlord: the five Barbarians warnings and the game over from the Kingdom Event Timeline (880, 910, 919, 926, 933, 940)");
+        Check(Calendar.Compare(905, 910) == Calendar.Verdict.JoinedAhead && Calendar.Compare(912, 918) == Calendar.Verdict.Same,
+            "a joined copy past the one-month warning (910) while the host is on 905 is ahead (with only 880 and 933 it compared Same)");
         Calendar.Ladder lj; int dj;
         Check(Calendar.ParseJump(new[] { "calendar-jump", "rivers", "over", "before", "2" }, out lj, out dj) == null && dj == 1247, "calendar-jump rivers over before 2: day 1247");
     }

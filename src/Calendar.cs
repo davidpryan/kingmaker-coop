@@ -51,7 +51,10 @@ namespace KingmakerCoop
             // wiki's first and last warning only, so a joined copy on 669 and a host on 661 compared Same (ch3-kingdom-queue).
             new Ladder("varnhold", "The Varnhold Vanishing", W(630, "Magical Energy (two months)"), W(660, "Magical Energy (one month)"), W(669, "Magical Energy (three weeks)"),
                 W(676, "Magical Energy (two weeks)"), W(683, "Magical Energy (one week)"), O(690, "Call of Abaddon")),
-            new Ladder("warlord", "The Twice-Born Warlord", W(880, "first warning"), W(933, "last warning"), O(940, "Barbarians Overrun the Barony")),
+            // Warlord: every rung from the same timeline (C41-BarbariansWarning2Months 880, 1Month 910, 3Weeks 919, 2Weeks 926,
+            // 1Week 933; game over 940) [data, 2026-12-08]; it had the first and last warning only, the gap fixed for Varnhold above.
+            new Ladder("warlord", "The Twice-Born Warlord", W(880, "Barbarians (two months)"), W(910, "Barbarians (one month)"), W(919, "Barbarians (three weeks)"),
+                W(926, "Barbarians (two weeks)"), W(933, "Barbarians (one week)"), O(940, "Barbarians Overrun the Barony")),
             new Ladder("rivers", "War of the River Kings", W(1085, "Linzi Brought Bad News (war begins)"), W(1189, "warning"), O(1249, "Pitax Emerged Victorious")),
             new Ladder("odds", "Against All Odds", W(1540, "first warning"), W(1594, "last warning"), O(1600, "the final stat loss")),
         };
