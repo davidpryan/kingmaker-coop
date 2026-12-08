@@ -1,0 +1,58 @@
+# Scenario: deadline-ladder-ch4 (coverage audit "Hard day deadlines"; walkthrough-middle Addendum 1) - the The Twice-Born Warlord ladder
+#   of src/Calendar.cs (days 880-940) passed on a real chapter 4 fixture instead of the chapter 2 one deadline-ladder-late uses:
+#   the party on the Hour of Rage battlefield, chapter 4 (build-ch4-rage.txt from ch4-synth, game day 560). As deadline-ladder does for Troll Trouble: the host jumps its kingdom day to the day before the first warning and
+#   passes it with the game's own day step, then to three days before the game-over rung and passes that; after each part
+#   every joined copy (C*, tables of 2 to 4) must show the same "calendar" word (same day, same rungs fired, so no joined
+#   copy is AHEAD), load the host's save at most once in the whole run, and refuse a game-over made in code on itself.
+# features: kingdomhold, kingdom, hostgameover, showgameover
+# fixture: ch4-rage chapter 4
+# Needs: the save "Coop fixture ch4-rage" in the HOST test copy's save folder; without it SKIPPED. All copies joined. The
+#   fixture is STATE ONLY (docs/fixtures/BUILDING.md) and the ladder days are the wiki's [web, unverified]: a quiet rung or a
+#   SKIP ("the kingdom day is N already", "CanAdvanceTime") is the fixture's limit, not a sync bug; the sync checks are what
+#   counts. IT CHANGES THE KINGDOM FOR GOOD and the second part may end the host's game: test copies only; the "always"
+#   lines load the fixture again. Not part of "all". WRITTEN, NOT RUN in the game (2026-12-08).
+# Passing: every step PASS or SKIP; expect-same calendar after each part on every joined copy; "kingdom-loads at-most 1"
+#   on every joined copy; each "gameover-try" answers "ok: ... refused".
+H backup-save deadlineladderch4
+wait 15
+H calendar-print
+C* calendar-print
+expect-same calendar
+C* kingdom-loads mark
+H calendar-jump warlord before 1
+wait 10
+expect-instep 90
+H calendar-print
+C* calendar-print
+expect-same calendar
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-day 3
+wait 5
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+H calendar-print
+C* calendar-print
+expect-same calendar
+C* kingdom-loads at-most 1
+C* gameover-try
+H calendar-jump warlord over before 3
+wait 10
+expect-instep 90
+H kingdom-enter
+wait 5
+retry 60 C* expect-host-activity kingdom
+H kingdom-day 4
+wait 5
+always H kingdom-leave if-open
+wait 30
+H calendar-print
+C* calendar-print
+expect-same calendar
+C* gameover-try
+C* kingdom-loads at-most 1
+expect-instep 90
+always H fixture-load ch4-rage
+always wait 45

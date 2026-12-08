@@ -6,10 +6,10 @@
 # Passing: every step PASS: fixture-check "ok:" on the host and on each joined copy (chapter, area, campaign, quests,
 #   objectives, flags, kingdom, party), both in step, and the chapter, day and quest counts the same on every copy.
 retry 120 H fixture-check chapter 4 area BrevoyBorderlands kingdom yes quest BlindedByRage started objective ReachTheBattlefield started dlc none
-retry 180 C fixture-check chapter 4 area BrevoyBorderlands kingdom yes quest BlindedByRage started objective ReachTheBattlefield started dlc none
+retry 180 C* fixture-check chapter 4 area BrevoyBorderlands kingdom yes quest BlindedByRage started objective ReachTheBattlefield started dlc none
 expect-instep 120
 H fixture-state
-C fixture-state
+C* fixture-state
 expect-same chapter
 expect-same day
 expect-same quests 8
