@@ -119,7 +119,23 @@ namespace KingmakerCoop
             if (part == null) return apply ? "skip: no negative-levels part" : "ok: " + unit.CharacterName + " has none";
             int before = part.Count;
             // Read in 2.1.7b: Add(EnergyDrainType, int count, MechanicsContext parentContext, TimeSpan? duration, SavingThrowType); RemoveAll().
-            if (apply) part.Add(Kingmaker.RuleSystem.Rules.EnergyDrainType.Permanent, n, null, null, Kingmaker.EntitySystem.Stats.SavingThrowType.Unknown);
+            if (apply)
+            {
+                if (unit.Descriptor.State.IsDead) return "skip: " + unit.CharacterName + " is dead (a dead unit takes no buff)";
+                if (BlueprintRoot.Instance.SystemMechanics.NegativeLevelsBuff == null) return "skip: the game names no negative-levels buff";
+                // Fortitude, not Unknown: Add logs "Saving throw type is missing" and uses Fortitude for a permanent drain anyway.
+                try { part.Add(Kingmaker.RuleSystem.Rules.EnergyDrainType.Permanent, n, null, null, Kingmaker.EntitySystem.Stats.SavingThrowType.Fortitude); }
+                catch (NullReferenceException)
+                {
+                    // PC run 2026-12-08 (reload-state:3): UpdateBuff calls RelatedBuff.CallComponents on the buff AddBuff gave
+                    // back without a null check (2.1.7b IL); a refused buff (RuleApplyBuff.CanApply false: an immunity, a
+                    // hold) is null there. The level's data is added after UpdateBuff, so nothing was left half-done.
+                    Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff iddqd = BlueprintRoot.Instance.Cheats != null ? BlueprintRoot.Instance.Cheats.Iddqd : null;
+                    bool shielded = iddqd != null && unit.Descriptor.Buffs.GetBuff(iddqd) != null;
+                    return "fail: the game refused the negative-levels buff on " + unit.CharacterName + " (count " + before + " -> " + part.Count + ")"
+                        + (shielded ? "; they carry the invulnerability cheat buff ('protect'): take it off them first ('protect <member> off')" : "; an immunity or a held buff?");
+                }
+            }
             else part.RemoveAll();
             // review 2026-12-08: "ok" only when the count moved, so energy-drain's later "expect-same negl" cannot pass on 0 = 0
             bool moved = apply ? part.Count > before : part.Count == 0;
