@@ -9,6 +9,8 @@ using UnityEngine;
 #if !COOP_STUBS
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.View.MapObjects.SriptZones;
+using Kingmaker.Blueprints.Area;
+using Kingmaker.Designers.EventConditionActionSystem.ContextData;
 #endif
 
 namespace KingmakerCoop
@@ -50,6 +52,12 @@ namespace KingmakerCoop
         object _zonePicked;   // ScriptZone (bot "zone-pick"); object-typed, not a core game type
         Vector3 _zoneWalkFrom;
         bool _zoneWalked;
+        // Review 2026-12-08, finding 4: the conditions verdict for the AddUnit/RemoveUnit call now running (host: the one it
+        // worked out and sent; joined copy: the host's). Object-typed: ScriptZone is not a core game type.
+        static object _zoneVerdictZone, _zoneVerdictUnit;
+        static bool _zoneVerdictEnter;
+        static int _zoneVerdictHeld;
+        int _zoneActionsRun, _zoneActionsHeldBack;
 
 #if !COOP_STUBS
         static void ZoneLook()
@@ -109,7 +117,8 @@ namespace KingmakerCoop
         {
             try
             {
-                var e = new Zonesync.Event { ZoneId = ZoneId(zone), UnitId = HostId(unit), Enter = enter };
+                var e = new Zonesync.Event { ZoneId = ZoneId(zone), UnitId = HostId(unit), Enter = enter, Held = ZoneConditionsHold(zone, unit) };
+                ZoneVerdictSet(zone, unit, enter, e.Held);   // the host's own OnUnitEnter/Exit uses this very verdict (no second check)
                 string subject = Zonesync.Subject(e);
                 if (subject == null) { _zoneNotSent++; Once("zone-noid|" + (e.ZoneId ?? "?"), "Co-op: zones: " + ZoneName(zone) + " has no id that can be sent; its enters and exits happen on the host only"); return; }
                 Session.DecideHost.Decide(Zonesync.Domain, subject, Zonesync.Value(e), UnityEngine.Time.realtimeSinceStartup);
@@ -149,7 +158,13 @@ namespace KingmakerCoop
                 foreach (string subject in ready)
                 {
                     DecisionAnswer a = session.DecideStore.Ask(Zonesync.Domain, subject, false, 0, now);
-                    if (a.Verdict != DecisionVerdict.Use) continue;   // the host sent a skip (its frame was full): the drift check repairs the set
+                    if (a.Verdict != DecisionVerdict.Use)
+                    {
+                        // The host sent no value (an older host's full frame, or this copy is unsynced): the drift check
+                        // repairs the set, but the zone's actions do not run here; say so once per zone.
+                        if (a.Verdict == DecisionVerdict.RollOwn) Once("zone-lost|" + subject.Split('|')[0], "Co-op: zones: an enter or exit of zone " + subject.Split('|')[0] + " came from the host without its value (" + (a.Why ?? "skipped") + "); its actions do not run here, only the inside set is repaired");
+                        continue;
+                    }
                     Zonesync.Event e;
                     if (Zonesync.FromDecision(subject, a.Value, out e)) _zoneFollower.Add(e, now);
                     else Once("zone-bad", "Co-op: zones: an event from the host could not be read; ignored");
@@ -186,6 +201,7 @@ namespace KingmakerCoop
                 MethodInfo m = e.Enter ? _zoneAdd : _zoneRemove;
                 if (m == null) { _b.Once("zone-nomethod", "Co-op: zones: ScriptZone.AddUnit/RemoveUnit not found in this game version; the host's zones cannot run here"); return false; }
                 _zoneApplying = true;
+                ZoneVerdictSet(_zones[e.ZoneId], U(e.UnitId), e.Enter, e.Held);   // the host's conditions verdict, not this copy's
                 try { m.Invoke(_zones[e.ZoneId], new object[] { U(e.UnitId) }); return true; }
                 catch (Exception ex)
                 {
@@ -193,8 +209,56 @@ namespace KingmakerCoop
                     _b.Once("zone-run|" + e.ZoneId, "Co-op: zones: running the host's " + Zonesync.Describe(e) + " here failed: " + inner.Message);
                     return false;
                 }
-                finally { _zoneApplying = false; }
+                finally { _zoneApplying = false; ZoneVerdictSet(null, null, false, 0); }
             }
+        }
+
+        static void ZoneVerdictSet(object zone, object unit, bool enter, int held)
+        {
+            _zoneVerdictZone = held != 0 ? zone : null; _zoneVerdictUnit = held != 0 ? unit : null; _zoneVerdictEnter = enter; _zoneVerdictHeld = held;
+        }
+
+        /// <summary>Host: whether the zone blueprint's TriggerConditions hold for this unit now, in the context the game's
+        /// OnUnitEnter/OnUnitExit check them in: 1 yes, -1 no, 0 no blueprint (the game runs nothing then).</summary>
+        static int ZoneConditionsHold(ScriptZone zone, UnitEntityData unit)
+        {
+            BlueprintScriptZone bp = zone != null ? zone.Blueprint : null;
+            if (bp == null || unit == null) return 0;
+            try
+            {
+                using (new ScriptZoneTriggerData(unit))
+                    return bp.TriggerConditions == null || bp.TriggerConditions.Check(null) ? 1 : -1;
+            }
+            catch (Exception) { return 0; }   // the game's own check runs (and throws) as before
+        }
+
+        /// <summary>
+        /// Hook, prefix on ScriptZone.OnUnitEnter (enter) / OnUnitExit: with a verdict decided for this very call (the
+        /// host's own, or the host's on a joined copy running its event), the zone's actions run or not by it, in the
+        /// game's own context, and the game's second check is skipped (false). Otherwise the game checks as before.
+        /// </summary>
+        public static bool ZoneActionsBefore(ScriptZone zone, UnitEntityData unit, bool enter)
+        {
+            bool decided = zone != null && unit != null && ReferenceEquals(_zoneVerdictZone, zone) && ReferenceEquals(_zoneVerdictUnit, unit) && _zoneVerdictEnter == enter;
+            int held = _zoneVerdictHeld;
+            if (decided) ZoneVerdictSet(null, null, false, 0);   // one call only
+            bool? run = Zonesync.ActionsVerdict(ZoneOn, decided, held);
+            if (run == null) return true;
+            GameBridge bridge = Main.Bridge;
+            BlueprintScriptZone bp = zone.Blueprint;
+            if (bp == null) return true;
+            if (!run.Value) { if (bridge != null) bridge._zoneActionsHeldBack++; return false; }
+            try
+            {
+                using (new ScriptZoneTriggerData(unit))
+                {
+                    var list = enter ? bp.EnterActions : bp.ExitActions;
+                    if (list != null) list.Run();
+                }
+                if (bridge != null) bridge._zoneActionsRun++;
+            }
+            catch (Exception ex) { if (bridge != null) bridge.Once("zone-actions|" + ZoneId(zone), "Co-op: zones: the " + (enter ? "enter" : "exit") + " actions of " + ZoneName(zone) + " failed: " + ex.Message); }
+            return false;
         }
 
         void ZoneDrift(double now)
@@ -214,11 +278,6 @@ namespace KingmakerCoop
             {
                 HashSet<UnitEntityData> s = ZoneInsideSet(zones[d.ZoneId]);
                 UnitEntityData u = FindUnit(d.UnitId);
-                // A unit inside here but not on the host that this copy can no longer find by its id (destroyed here,
-                // e.g. a summon that ended, while the zone's own RemoveUnit was skipped as this copy's own): take the
-                // set's own entry, so it does not stay inside for the rest of the area.
-                if (u == null && s != null && !d.HostHas)
-                    foreach (UnitEntityData x in s) if (x != null && HostId(x) == d.UnitId) { u = x; break; }
                 if (s == null || u == null) continue;
                 if (d.HostHas) s.Add(u); else s.Remove(u);
                 fixedNow++;
@@ -243,7 +302,7 @@ namespace KingmakerCoop
             {
                 case "zone-state":
                     if (w.Length > 1 && w[1] == "on" && !ZoneOn) return "skip: switch 'zonehost' is off on this copy";
-                    return "ok: switch " + (ZoneOn ? "on" : "off") + ", sent " + _zoneSent + ", not sent " + _zoneNotSent + ", own skipped " + _zoneSkipped + ", fixed silently " + _zoneFixedSilently + "; " + _zoneFollower.Report();
+                    return "ok: switch " + (ZoneOn ? "on" : "off") + ", sent " + _zoneSent + ", not sent " + _zoneNotSent + ", own skipped " + _zoneSkipped + ", fixed silently " + _zoneFixedSilently + ", actions by the decided verdict run " + _zoneActionsRun + " / held back " + _zoneActionsHeldBack + "; " + _zoneFollower.Report();
                 case "zone-list":
                 {
                     if (!InGame) return "skip: not in a game";

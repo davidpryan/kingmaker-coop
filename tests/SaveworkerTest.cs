@@ -13,7 +13,7 @@ static class SaveworkerTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[saveworker] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        foreach (Action step in new Action[] { Worker, Flows }) {
+        foreach (Action step in new Action[] { Worker, Flows, HostLeaves }) {
             try { step(); }
             catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         }
@@ -92,6 +92,59 @@ static class SaveworkerTest {
                 + off.SendCall.ToString("0.0") + "), on " + on.Worst.ToString("0.0") + " ms (send call " + on.SendCall.ToString("0.0") + ")";
             Console.WriteLine("[saveworker] benchmark: " + bench);
             Check(on.SendCall < off.SendCall / 2 && on.Worst < off.Worst, "benchmark: " + bench);
+        } finally { parts.On = wasParts; worker.On = wasWorker; }
+    }
+
+    static double Clock;
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+
+    /// <summary>
+    /// Review 2026-12-08, finding 5: the host leaves mid-transfer on the default save path ("savedelta" and "saveworker"
+    /// on; LoadinggapTest #529.3 and RejoinnoteTest switch "savedelta" off since #620). Two moments: while the save is
+    /// still streaming, and after it arrived whole while the joined copy stores it on its worker. Either way the joined
+    /// copy goes offline, loads nothing, and keeps no .part or .store file.
+    /// </summary>
+    static void HostLeaves() {
+        var parts = FeatureSwitches.Find(FeatureSwitches.SaveParts);
+        var worker = FeatureSwitches.Find(FeatureSwitches.SaveWorkerSwitch);
+        bool wasParts = parts.On, wasWorker = worker.On;
+        byte[] save = SaveDeltaTest.DeflateZip(BigSave(7, 1));
+        try {
+            parts.On = true; worker.On = true;
+            for (int round = 0; round < 2; round++) {
+                bool streaming = round == 0;
+                var hg = new FakeGame("swl-h" + round); var cg = new FakeGame("swl-c" + round);
+                System.IO.File.WriteAllBytes(Path.Combine(hg.SaveFolder, "Big.zks"), save);
+                var host = new Session(hg) { AutoSendSaves = false, TransferClock = () => Clock };
+                var c = new Session(cg) { SaveBaseFolder = TestTemp.New("swl-base" + round) };
+                if (streaming) host.WrapTransport = t => new KingmakerCoop.Net.LagTransport(t, 0.05, 0.0, 0.0, () => Clock, 6) { BytesPerSecond = 400 * 1024 };
+                var gate = new ManualResetEventSlim(false);
+                try {
+                    host.StartHost(13060 + round, "H"); c.Join("127.0.0.1", 13060 + round, "C");
+                    for (int i = 0; i < 40 && !c.Welcomed; i++) Run(0.25, host, c);
+                    if (!streaming) c.SaveWorker.Start("held", () => { gate.Wait(10000); return null; });   // the store job waits behind this one
+                    host.SendLatestSave();
+                    for (int i = 0; i < 500 && host.SavePrepsDone == 0; i++) { Thread.Sleep(10); host.Update(0.01f); c.Update(0.01f); }   // the host's worker makes the parts in real time
+                    Check(host.SavePrepsDone == 1, "default save path: the host made the save's parts on its worker");
+                    if (streaming) {
+                        Run(3, host, c);
+                        Check(c.Phase == SessionPhase.ReceivingSave && Directory.GetFiles(cg.SaveFolder).Any(f => f.EndsWith(".part")), "default save path: the save is half way after 3 s (" + c.Phase + ")");
+                    } else {
+                        for (int i = 0; i < 1000 && !Directory.GetFiles(cg.SaveFolder).Any(f => f.EndsWith(".store")); i++) { Run(0.25, host, c); Thread.Sleep(5); }
+                        Check(c.ReceivingSave && Directory.GetFiles(cg.SaveFolder).Any(f => f.EndsWith(".store")) && cg.Loads == 0,
+                            "default save path: the whole save arrived and waits for the joined copy's worker (receiving " + c.ReceivingSave + ", loads " + cg.Loads + ")");
+                        new Thread(() => { Thread.Sleep(1500); gate.Set(); }) { IsBackground = true }.Start();   // the worker ends while the copy finds the host gone
+                    }
+                    host.Stop();
+                    Run(8, c);
+                    gate.Set();
+                    c.SaveWorker.WaitIdle(5000);
+                    Run(1, c);
+                    string left = string.Join(", ", Directory.GetFiles(cg.SaveFolder).Select(Path.GetFileName).ToArray());
+                    Check(c.Mode == SessionMode.Offline && !c.Welcomed && cg.Loads == 0 && !c.ReceivingSave && !Directory.GetFiles(cg.SaveFolder).Any(f => f.EndsWith(".part") || f.EndsWith(".store")),
+                        "default save path, host leaves " + (streaming ? "while the save streams" : "while the joined copy stores it on its worker") + ": offline, nothing loaded, no partial file (" + c.Mode + ", loads " + cg.Loads + ", files: " + left + ")");
+                } finally { gate.Set(); c.Stop(); host.Stop(); }
+            }
         } finally { parts.On = wasParts; worker.On = wasWorker; }
     }
 
