@@ -20,8 +20,7 @@ H fill-container near {mine}
 C fill-container near {mine}
 expect-same id 1
 C loot-chest {mine}
-wait 6
-C lootwin-window
+retry 40 C lootwin-window open
 H lootwin-take near:0 any 1
 wait 4
 C lootwin-window
