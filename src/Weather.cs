@@ -25,14 +25,14 @@ namespace KingmakerCoop
         public static string Name(int weather) { return weather >= 0 && weather < Names.Length ? Names[weather] : "weather " + weather.ToString(CultureInfo.InvariantCulture); }
 
         // ---- host
-        int _sentWeather = -1, _sentPlayers = -1; long _sentNext; double _sentAt = -1000;
+        int _sentWeather = -1, _sentPlayers = -1, _sentArrivals; long _sentNext; double _sentAt = -1000;
         public int Sent { get; private set; }
 
         /// <summary>Host, once a second: the message to send now, or null. Sent on a change, when the number of players changed, and every ResendSeconds.</summary>
-        public Dictionary<string, string> HostTick(double now, int weather, long nextTicks, int players)
+        public Dictionary<string, string> HostTick(double now, int weather, long nextTicks, int players, int arrivals = 0)
         {
-            if (weather == _sentWeather && nextTicks == _sentNext && players == _sentPlayers && now - _sentAt < ResendSeconds) return null;
-            _sentWeather = weather; _sentNext = nextTicks; _sentPlayers = players; _sentAt = now; Sent++;
+            if (weather == _sentWeather && nextTicks == _sentNext && players == _sentPlayers && arrivals == _sentArrivals && now - _sentAt < ResendSeconds) return null;
+            _sentWeather = weather; _sentNext = nextTicks; _sentPlayers = players; _sentArrivals = arrivals; _sentAt = now; Sent++;
             return new Dictionary<string, string> { { "w", weather.ToString(CultureInfo.InvariantCulture) }, { "next", nextTicks.ToString(CultureInfo.InvariantCulture) } };
         }
 
@@ -96,7 +96,7 @@ namespace KingmakerCoop
         /// <summary>A new session, or none.</summary>
         public void Reset()
         {
-            _sentWeather = -1; _sentPlayers = -1; _sentNext = 0; _sentAt = -1000; Sent = 0;
+            _sentWeather = -1; _sentPlayers = -1; _sentArrivals = 0; _sentNext = 0; _sentAt = -1000; Sent = 0;
             Known = false; HostWeather = 0; HostNext = 0; Received = 0; WeatherWrites = 0; NextWrites = 0;
         }
     }

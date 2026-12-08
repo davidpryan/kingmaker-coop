@@ -1,0 +1,27 @@
+# Scenario: walkup-lever - player 2's character walks up to a lever, door or other walk-up object (Approach, not loot,
+#   no roll) and uses it; the host's arrival uses it, player 2's copy does not use it again (its story triggers run
+#   once) and takes the host's state (switch "clickhost", walk-up rule of 2026-12-08; never run in the game).
+# features: clickhost
+# Needs: a usable Approach object that is not a loot container or the camp fire and does not roll, within 30 m of the
+#   main character. "walkup pick device 30" answers "skip: ..." when there is none, and the rest is SKIPped, not failed.
+# Passing: every step PASS: both copies pick the same object; the joined copy left its arrival to the host
+#   (clickhost-arrival left 1); afterwards both copies show the same state for it, and the state check is in step.
+H pick mine 0
+H assign {mine} C
+wait 2
+H walkup pick device 30
+C walkup pick device 30
+expect-same last 2
+H clickhost-stats reset
+C clickhost-stats reset
+C walkup go {mine}
+wait 15
+C clickhost-stats
+H clickhost-stats
+C clickhost-arrival left 1
+wait 3
+H walkup state
+C walkup state
+expect-same last 2
+expect-instep 30
+always H assign {mine} {mine.owner}
