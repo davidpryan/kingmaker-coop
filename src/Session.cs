@@ -570,6 +570,7 @@ namespace KingmakerCoop
             _net = Blackbox.Wrap(Wrapped(connecting), "client", _game, () => _now, BlackboxPlayer, Rejoining);   // thread "blackbox": session recording
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Client;
+            CarryLoad();   // savecarry: the host saves kept from an earlier session
             LocalId = -1;
             Status = status;
             LastProblem = "";
@@ -1711,8 +1712,68 @@ namespace KingmakerCoop
             _partsSentTo.Clear(); _partsBaseOf.Clear(); _partsSentHist.Clear(); _partsResend.Clear(); _partsLastPath = null; _partsHaveSent = false;
             PartsSends = PartsFallbacks = PartsMisses = PartsRebuilt = PartsRebuildMisses = 0; PartsBytesSent = PartsBytesSaved = 0;
             PackSends = PacksUnpacked = 0; LastReceivedPacked = false; _packCan.Clear(); _packRefused.Clear(); _linkKBps.Clear(); _packSecondsPerMB = 0;   // savepack
+            _carriedKnown.Clear(); _sentDirs = null;   // savecarry: read again from the file
             LastPartsNote = ""; LastReceivedAsParts = false;
-            DeletePartsBase();
+            if (CarryOn && SaveBaseFolder != null)   // savecarry: kept for the next session
+            {
+                try { Savecarry.Carry(SaveBaseFolder, SaveBaseFile, _partsBaseShas); _partsBaseShas = new List<byte[]>(); }
+                catch (Exception ex) { _game.Log("Co-op: save carry: the kept saves could not be kept for later (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"); DeletePartsBase(); }
+            }
+            else DeletePartsBase();
+        }
+
+        // ---------------------------------------------------------------- savecarry
+        static bool CarryOn { get { return FeatureSwitches.On(FeatureSwitches.SaveCarry) && FeatureSwitches.On(FeatureSwitches.SaveParts); } }
+        /// <summary>Host: where the directories of the saves it sent are kept between sessions (null: not kept).</summary>
+        public string SentDirsFile;
+        SentDirs _sentDirs;
+        SentDirs SentStore { get { if (_sentDirs == null) _sentDirs = SentDirs.Load(SentDirsFile); return _sentDirs; } }
+        /// <summary>Host: one PartsKnown per carried hash, so every player names the same base.</summary>
+        readonly Dictionary<string, PartsKnown> _carriedKnown = new Dictionary<string, PartsKnown>();
+        /// <summary>Joined copy: saves carried in from an earlier session at the last join.</summary>
+        public int CarriedIn { get; private set; }
+
+        /// <summary>Joined copy, joining: the kept saves of an earlier session, named in the Hello.</summary>
+        void CarryLoad()
+        {
+            CarriedIn = 0;
+            if (!CarryOn || SaveBaseFolder == null) return;
+            try { _partsBaseShas = Savecarry.Load(SaveBaseFolder, SaveBaseFile); CarriedIn = _partsBaseShas.Count; }
+            catch (Exception ex) { _game.Log("Co-op: save carry: the kept saves could not be read (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"); DeletePartsBase(); }
+            if (CarriedIn > 0) _game.Log("Co-op: save carry: " + CarriedIn + " host save(s) kept from before are offered to the host");
+        }
+
+        string CarryFact() { return CarryOn && SaveBaseFolder != null ? Savecarry.KeptFact(_partsBaseShas) : ""; }
+
+        /// <summary>Host: the Hello names saves the copy kept from before: those this host sent count as bases.</summary>
+        void CarryNoteHello(PlayerInfo player, Message hello)
+        {
+            string kept;
+            if (!CarryOn || !JoinCheck.Decode(hello.JoinFacts).TryGetValue(Savecarry.KeptFactKey, out kept) || string.IsNullOrEmpty(kept)) return;
+            NotePartsHave(player, new Dictionary<string, string> { { Savebases.ShasKey, kept } });
+            List<PartsKnown> b;
+            _game.Log("Co-op: save carry: player " + player.Id + " keeps " + kept.Split(',').Length + " earlier save(s), " + (_partsBaseOf.TryGetValue(player.Id, out b) ? b.Count : 0) + " of them sent by this host; " + (_partsBaseOf.ContainsKey(player.Id) ? "the next save goes as parts" : "the next save goes whole"));
+        }
+
+        /// <summary>Host: a save this host sent before (this session or an earlier one, by its hash), or null.</summary>
+        PartsKnown CarriedKnown(string hex)
+        {
+            if (!CarryOn) return null;
+            PartsKnown k;
+            if (_carriedKnown.TryGetValue(hex, out k)) return k;
+            int age;
+            List<ZipEntryInfo> dir = SentStore.Find(hex, out age);
+            if (dir == null) return null;
+            k = new PartsKnown { Sha = Savecarry.FromHex(hex), Dir = dir, Seq = -1 - age };   // older than any save of this session
+            _carriedKnown[hex] = k;
+            return k;
+        }
+
+        void CarryRemember(PartsKnown known)
+        {
+            if (!CarryOn || known == null || known.Dir == null || SentDirsFile == null) return;
+            try { SentStore.Add(known.Sha, known.Dir); SentStore.Save(SentDirsFile); }
+            catch (Exception ex) { _game.Log("Co-op: save carry: could not note the save sent (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"); }
         }
 
         // joined copy: SHA-256 of each kept copy as it was stored (not read again before a rebuild), newest first (U2:
@@ -1854,6 +1915,7 @@ namespace KingmakerCoop
             }
             j.Source.Dispose();
             j.Known.Seq = ++_partsSeq;
+            CarryRemember(j.Known);   // savecarry
             foreach (int id in to) { _partsSentTo[id] = j.Known; PartsSentNote(id, j.Known); }
             if (j.Payload == null) return PartsWhole(new MemoryStream(j.Bytes, false), j.Size, to, j.Why, out line);
             long size = j.Size; byte[] payload = j.Payload; SaveDelta.PartsStats st = j.Stats;
@@ -1946,12 +2008,13 @@ namespace KingmakerCoop
             // Only saves this host sent to this player count; "" (or none known) takes the player's bases back.
             List<PartsKnown> hist;
             var kept = new List<PartsKnown>();
-            if (_partsSentHist.TryGetValue(player.Id, out hist))
-                foreach (string h in Savebases.ParseHave(v))
-                {
-                    PartsKnown k = hist.LastOrDefault(x => SaveDelta.Hex(x.Sha) == h);
-                    if (k != null && !kept.Contains(k)) kept.Add(k);
-                }
+            _partsSentHist.TryGetValue(player.Id, out hist);
+            foreach (string h in Savebases.ParseHave(v))
+            {
+                PartsKnown k = hist != null ? hist.LastOrDefault(x => SaveDelta.Hex(x.Sha) == h) : null;
+                if (k == null) k = CarriedKnown(h);   // savecarry: a save this host sent before, to anyone
+                if (k != null && !kept.Any(x => SaveDelta.Hex(x.Sha) == h)) kept.Add(k);
+            }
             if (kept.Count == 0) { _partsBaseOf.Remove(player.Id); return; }
             _partsBaseOf[player.Id] = kept;
         }
@@ -2366,7 +2429,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0, JoinFacts = JoinCheck.Encode(LocalOs, BothSwitchesNow(), LocalBuild) + PackFact() }));
+                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0, JoinFacts = JoinCheck.Encode(LocalOs, BothSwitchesNow(), LocalBuild) + PackFact() + CarryFact() }));
                     }
                     break;
 
@@ -2559,6 +2622,7 @@ namespace KingmakerCoop
                 _playerKeys[player.Id] = identity;
                 PackNoteHello(player.Id, m);   // savepack: can this copy unpack?
                 try { _copyFacts[player.Id] = JoinerFacts(m); } catch (Exception) { }   // weak-spot sweep item 13: the report's README
+                CarryNoteHello(player, m);   // savecarry: host saves this copy kept from before
                 if (m.RejoinOf > 0 && m.RejoinOf != player.Id) _rejoinedFrom[player.Id] = m.RejoinOf;   // a drop wait kept by id (DropWaitKey)
                 NoteSharedIdentity(player, identity);   // #390
                 _letInIdentities.Add(identity);   // #49: comes back without asking again this session
@@ -11808,6 +11872,9 @@ namespace KingmakerCoop
         /// <summary>Thread "savepack" (src/Savepack.cs): a save of 2 MB or more goes with its entries uncompressed and the
         /// whole bzip2-packed; the joined copy deflates them again with the game's zip library. Needs savedelta and saveworker.</summary>
         public const string SavePack = "savepack";
+        /// <summary>Thread "savecarry" (src/Savecarry.cs): kept host saves outlive the session; the host remembers the
+        /// directories of the saves it sent. A reconnect or the next evening's join gets parts, not the whole save.</summary>
+        public const string SaveCarry = "savecarry";
         /// <summary>#430 step 3: a joined copy does not open the level-up window for a level-up the host would refuse.</summary>
         public const string LevelCheck = "levelcheck";
         /// <summary>#430 step 4: a joined copy tracks the requests it sends the host and says when one is not answered.</summary>
@@ -12244,6 +12311,7 @@ namespace KingmakerCoop
             O(RepairLevels, "Missed level-ups replayed in place", "client", "when the state check finds a character's level lower on your copy than on the host's, and the host still has the choices of those level-ups from this session, your copy replays them as the level-up window does (at most 4 levels; never lowers a level); off: the host's whole save is loaded for it; never run in the game yet"),
             O(RepairRoster, "Recruits corrected in place", "client", "when the host has recruited a companion your copy has not, and your copy has that same companion waiting on its lost list, your copy recruits it with the game's own Recruit action (no story actions run, no party screen); a companion your copy does not have, or one that left on the host, still needs the host's save; off: the host's whole save is loaded for it; never run in the game yet"),
             O(SaveParts, "Send only the changed parts of a save", "both", "a joined copy keeps a copy of the host's last save it loaded, and the host then sends only the parts of the next save that changed (areas not visited since stay out); your copy rebuilds the whole save from them and uses it only when it is byte for byte the host's (SHA-256), else the host sends it whole; the first save after joining or reconnecting always comes whole; switch it on on both copies; off: every save is sent whole; never run in the game yet"),
+            O(SaveCarry, "Keep the host's saves between sessions", "both", "with \"Send only the changed parts of a save\" on, the host saves your copy keeps (up to three, in the mod's session folder) stay there when the session ends, and the host remembers which parts each save it sent was made of (names and sizes only, sent-save-dirs.bin in the mod folder); when you reconnect, or join the same campaign another day, the first save sent is only what changed since one of them instead of the whole save; your copy uses the result only when it is byte for byte the host's save (SHA-256), else the whole save follows; costs the disk space of up to three saves; off: kept saves are removed when the session ends, as before; never run in the game yet"),
             O(SavePack, "Pack saves smaller for sending", "both", "with \"Send only the changed parts of a save\" and \"Save work off the main thread\" on, a save of 2 MB or more is sent with its parts uncompressed and the whole packed with bzip2 (about half the bytes or less, the first save after joining too), and your copy compresses each part again with the game's own zip library and uses the result only when it is byte for byte the host's save (SHA-256), else the host sends it as before; the host packs only for players whose copy said it can unpack (switch on and the game's zip library found); off: saves go as before; never run in the game yet"),
             O(SaveWorkerSwitch, "Save work off the main thread", "both", "with \"Send only the changed parts of a save\" on, the host reads the save, hashes it and builds its changed parts on a background thread instead of in the one frame the save is ready, and your copy rebuilds the host's save from its parts and keeps its copy of it there too, instead of in the frame the save arrives (for a large save each of those frames could take seconds); the save goes out, and is loaded, when that is done, the same bytes as before; saves under 2 MB stay in the frame; off: all of it in those frames, as before; never run in the game yet"),
             O(ClickFeel, "Your own moves: glide, not jump", "client", "after you order your own characters to move (they start at once on your copy either way), your copy corrects them only where the host disagrees, and gently: while the host still walks the character a round trip behind, no correction pulls it back; a difference on a character that stands glides instead of jumping; a move the host refused stops on your copy too; attacks, spells, items and interactions are unchanged; off: own characters jump to the host's position beyond the allowance and a refused move walks on; never run in the game yet"),
