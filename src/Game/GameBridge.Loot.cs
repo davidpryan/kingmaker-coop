@@ -437,7 +437,7 @@ namespace KingmakerCoop
             {
                 parts[i]["part"] = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
                 parts[i]["parts"] = parts.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                SendBulk("loot.all", parts[i]);
+                SendBulkTo(fromPlayer, "loot.all", parts[i]);   // n-edge E5: the answer to one player's ask; the others drop it ("for")
             }
             LootSay("all-sent-" + fromPlayer, "sent " + Session.PlayerName(fromPlayer) + " the contents of every container and body in this area (" + parts.Count + " message(s))");
         }

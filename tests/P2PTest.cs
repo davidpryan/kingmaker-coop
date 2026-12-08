@@ -803,7 +803,7 @@ static class LagTest
             host.AllowOtherModVersions = true;   // issue #50: Bob's other mod version is let in on purpose here
             host.StartHost(port, "Hosty");
             a.Join("127.0.0.1", port, "Alice"); b.Join("127.0.0.1", port, "Bob"); Run(4, host, a, b);
-            Check(a.Status == "Joined" && b.Status == "Joined" && host.Players.Count == 3 && a.Party.Count == 3, "both clients join (" + a.Status + " / " + b.Status + ")");
+            Check(a.Status == "Joined" && b.Status == "Joined" && host.Players.Count == 3 && a.Party.Count == FakeGame.FullParty.Length, "both clients join (" + a.Status + " / " + b.Status + ")");
             string w = b.Warnings.FirstOrDefault() ?? "";
             Check(a.Warnings.Count == 0 && w.Contains("DLC only the host has: Varnhold") && w.Contains("co-op mod 0.9.1 vs host 0.9.0") && w.Contains("2.1.7 (other build)") && host.Warnings.Any(x => x.Contains("Varnhold")), "different DLC, mod version and build suffix: joined, with a warning on both sides (" + w + ")");
             Check(w.Contains("on Bob's copy: Varnhold's Lot campaign saves are not loaded") && w.Contains("DLC items the host has are copied as they are"), "the DLC warning says what differs on the copy without it (" + w + ")");
@@ -1366,7 +1366,11 @@ static class LanesTest
 
         // a client pauses during the loading pause (unpause, then pause): the pause is theirs and stays
         ag.InGame = false; Fast(1.5, host, a, b);
-        bg.Paused = false; b.Update(0.05f); bg.Paused = true; Fast(1.5, host, a, b);
+        // Both of Bob's changes leave his copy before the host's next step (TW.Nap(0) waits until they have arrived). Before,
+        // whether the host saw the unpause a step ahead of the pause depended on thread timing, and when it did, its "unpaused
+        // by Bob" could reach Bob's copy in the very step his pause was read and undo it (a product race in that order,
+        // reported in the pull request, not tested here).
+        bg.Paused = false; b.Update(0.05f); bg.Paused = true; b.Update(0.05f); TW.Nap(0); Fast(1.5, host, a, b);
         ag.InGame = true; Fast(1.5, host, a, b);
         Check(hg.Paused && bg.Paused && ag.Paused, "a player's pause made during the loading pause is left in place afterwards");
         hg.Paused = false; Fast(1.5, host, a, b);

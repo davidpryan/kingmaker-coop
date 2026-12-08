@@ -30,7 +30,12 @@ class FakeGame : IGame, IBotGame {
     public List<CommandMsg> Executed = new List<CommandMsg>(); public List<UnitSnapshot> Applied; public List<string> Logs = new List<string>();
     public string SaveFolder { get; set; }
     public FakeGame(string n) { Name = n; InGame = true; AreaId = "Oleg"; SaveFolder = Path.Combine(TestTemp.New("game"), n); Directory.CreateDirectory(SaveFolder); GameVersion = "2.1.7"; OtherMods = new List<string> { "TurnBased 1.0.9" }; PartyLevelSum = 12; GameHours = 100; }
-    public List<PartySlot> GetParty() { return new List<PartySlot> { new PartySlot { UnitId = "u-main", Name = "Baron" }, new PartySlot { UnitId = "u-amiri", Name = "Amiri" }, new PartySlot { UnitId = "u-linzi", Name = "Linzi" } }; }
+    /// <summary>The fake's party: the game's full party of six, so a host and up to four joined players (five
+    /// copies) can each control a character (2026-12-08; it was three, which left a fourth player with nobody). A
+    /// suite can set PartySize lower for an older check that counts on a smaller party.</summary>
+    public static readonly string[][] FullParty = { new[] { "u-main", "Baron" }, new[] { "u-amiri", "Amiri" }, new[] { "u-linzi", "Linzi" }, new[] { "u-valerie", "Valerie" }, new[] { "u-harrim", "Harrim" }, new[] { "u-jaethal", "Jaethal" } };
+    public int PartySize = 6;
+    public List<PartySlot> GetParty() { return FullParty.Take(Math.Max(0, Math.Min(PartySize, FullParty.Length))).Select(p => new PartySlot { UnitId = p[0], Name = p[1] }).ToList(); }
     public int ThrowOnExecute;   // #47: the next N orders throw inside the 'game'
     public void Execute(CommandMsg c) { if (ThrowOnExecute > 0) { ThrowOnExecute--; throw new InvalidOperationException("fake game failure"); } Executed.Add(c); }
     public Func<List<UnitSnapshot>> SnapshotOverride;   // CrowdTest: a crowded area (null: the usual three units)
@@ -286,6 +291,7 @@ static class LoopbackTest {
     static bool Ever(double seconds, Func<bool> bad, params Session[] s) { bool seen = false; for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); TW.Nap(6); seen |= bad(); } return seen; }
 
     static int Main() {
+        CheckCount.Install();   // audit 2026-12-08: counts check lines, so a suite that ran none is a failure
         // #244: everything the suite puts on disk lives under one folder per run, removed here even when a suite throws
         int bad = 0;
         try { bad = (Suites.Only == null && Suites.ShardIndex <= 0) || (Suites.Only != null && Suites.Only.Contains("LoopbackTest")) ? MainBody() : OnlyBody(); }
@@ -321,17 +327,21 @@ static class LoopbackTest {
         Check(hg.Background && ag.Background, "game keeps running in the background during a session");
         Check(a.Warnings.Count == 0 && b.Warnings.Count == 1 && b.Warnings[0].Contains("2.1.7-development") && b.Warnings[0].Contains("BagOfTricks"), "a player with a different game version and mods is warned" + (b.Warnings.Count > 0 ? "" : " (none)"));
         Check(host.Warnings.Count == 1 && host.Warnings[0].Contains("Bob"), "host sees the same warning");
-        Check(a.Players.Count == 3 && b.Party.Count == 3, "lobby reaches clients");
+        Check(a.Players.Count == 3 && b.Party.Count == FakeGame.FullParty.Length, "lobby reaches clients");
         Check(a.OwnerOf("u-amiri") == Session.HostId, "host owns everything by default");
 
         // default: a client may not order a host-owned character
+        int aCancels = a.LocalCancels;
         Check(!a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move }), "client order for host's character is cancelled locally");
+        Check(a.LocalCancels == aCancels + 1 && a.LastCancel != null && a.LastCancel.StartsWith(LocalRefusals.BelongsVerdict), "audit 2026-12-08: the cancel is counted with its verdict, for the test bot (" + a.LastCancel + ")");
 
         host.Assign("u-amiri", a.LocalId); host.Assign("u-linzi", b.LocalId); Pump(host, a, b);
         Check(a.OwnerOf("u-amiri") == a.LocalId && b.OwnerOf("u-amiri") == a.LocalId && b.OwnerOf("u-linzi") == b.LocalId, "assignment reaches everyone");
 
         // client A orders its character: host and B execute it, A does not get an echo
+        aCancels = a.LocalCancels;
         Check(a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 9 }), "owner's order runs locally");
+        Check(a.LocalCancels == aCancels, "audit 2026-12-08: an order that runs is not counted as cancelled");
         Pump(host, a, b);
         Check(hg.Executed.Count == 1 && hg.Executed[0].X == 9, "host executes client's order");
         Check(bg.Executed.Count == 1 && bg.Executed[0].UnitId == "u-amiri", "other client executes it");
@@ -346,7 +356,9 @@ static class LoopbackTest {
         // things the rules force on a unit are the host's call, even for a character a client owns
         int hb = hg.Executed.Count, ab = ag.Executed.Count, bb = bg.Executed.Count;
         Check(host.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.AttackOfOpportunity, TargetUnitId = "wolf" }), "host starts an attack of opportunity for a client's character");
+        aCancels = a.LocalCancels;
         Check(!a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.AttackOfOpportunity, TargetUnitId = "wolf" }), "the owning client does not start its own");
+        Check(a.LocalCancels == aCancels + 1 && a.LastCancel == "cancelled here: the host decides this", "audit 2026-12-08: a host-decided order cancelled on a client is counted too (" + a.LastCancel + ")");
         Pump(host, a, b);
         Check(ag.Executed.Count == ab + 1 && bg.Executed.Count == bb + 1 && ag.Executed.Last().Kind == CommandKind.AttackOfOpportunity, "the host's one is replayed on every client");
         Check(host.OnLocalCommand("u-amiri", null), "an unsynced host action is not held up by a character someone else owns");
@@ -560,6 +572,14 @@ static class LoopbackTest {
         ag.OnLoad = () => copyHost(ag);
         loads = ag.Loads; a.RequestResync(); Fast(40, host, a, b);
         Check(ag.Loads == loads + 1 && a.LastStateCheck.StartsWith("State check: in step"), "the manual button still works, and being in step again re-arms the automatic one");
+        // soak 2026-12-08 (fuzz seed 12001552): reloads that each bring what was asked for are not fruitless, even when
+        // the host's story moves on during every one of them; the cap is for a difference loading does not cure
+        loads = ag.Loads; int moved = 0;
+        ag.OnLoad = () => { copyHost(ag); if (moved < 4) { moved++; hg.StoryFlag = "moved on " + moved; } };
+        hg.StoryFlag = "busy host"; Fast(400, host, a, b);
+        Check(ag.Loads - loads >= 5 && !a.SaveNotice.StartsWith("Still out of step") && ag.StoryFlag == "moved on 4" && a.LastStateCheck.StartsWith("State check: in step"),
+            "a host whose story moves on during each of four reloads: the player keeps reloading and ends in step (" + (ag.Loads - loads) + " loads, " + a.SaveNotice + ")");
+        ag.OnLoad = () => copyHost(ag);
         saves = hg.SavesStarted; a.RequestResync(); a.RequestResync(); Fast(6, host, a, b);
         Check(hg.SavesStarted <= saves + 1, "manual requests are rate-limited");
         Fast(40, host, a, b);
@@ -913,6 +933,27 @@ static class Suites {
         return m != null && m.ReturnType == typeof(int) ? m : null;
     }
 
+    /// <summary>Feature switches are process-wide: a suite that leaves one changed makes every later suite run differently
+    /// in the whole suite than alone (VerbsTest passed in the whole suite only because SwitchesTest left the opt-ins off;
+    /// alone it failed). Each suite starts with every switch at its default, as it does alone (COOP_TEST_ONLY); a suite
+    /// that leaves one changed is a failure naming it and the switches.</summary>
+    static void SwitchesToDefaults() {
+        string saved = FeatureSwitches.FilePath; FeatureSwitches.FilePath = null;
+        try { FeatureSwitches.ClearBlocks(); FeatureSwitches.ResetToDefaults(); }
+        finally { FeatureSwitches.FilePath = saved; }
+    }
+    static int SwitchesLeftChanged(string suite) {
+        string after = FeatureSwitches.List();
+        SwitchesToDefaults();
+        string defaults = FeatureSwitches.List();
+        if (after == defaults) return 0;
+        var d = defaults.Split(' ');
+        string diff = string.Join(", ", after.Split(' ').Where(x => !d.Contains(x)).ToArray());
+        Console.WriteLine("FAIL [suites] " + suite + " left feature switches changed for the suites after it: " + diff + " (put back to the defaults)");
+        return 1;
+    }
+
+
     /// <summary>The suites in the order they run (LoopbackTest itself is not one: its Main runs them).</summary>
     public static List<Type> Discover() {
         var found = typeof(Suites).Assembly.GetTypes().Where(t => t.Name.EndsWith("Test", StringComparison.Ordinal) && t.DeclaringType == null && t != typeof(LoopbackTest) && RunOf(t) != null).ToList();
@@ -921,6 +962,7 @@ static class Suites {
     }
 
     public static int RunAll() {
+        CheckCount.Install();
         int bad = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var all = Discover();
@@ -932,10 +974,16 @@ static class Suites {
             if (ShardIndex >= 0 && ShardCount > 1 && (ShardIndex == 0 || idx % (ShardCount - 1) != ShardIndex - 1)) continue;
             if (!seen.Add(t.Name)) { Console.WriteLine("FAIL [suites] " + t.Name + " was found twice"); bad++; continue; }
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            SwitchesToDefaults();
+            long checksBefore = CheckCount.Checks;
             try { bad += (int)RunOf(t).Invoke(null, null); }
             catch (TargetInvocationException ex) { Console.WriteLine("FAIL [suites] " + t.Name + " threw: " + ex.InnerException); bad++; }
             took[t.Name] = clock.Elapsed.TotalSeconds;
+            bad += SwitchesLeftChanged(t.Name);
+            long ran = CheckCount.Checks - checksBefore;
+            if (ran == 0) { Console.WriteLine("FAIL [suites] " + t.Name + " ran no checks: it tests nothing as it stands"); bad++; }
         }
+        Console.WriteLine("info [suites] " + CheckCount.Checks + " check lines (" + CheckCount.Fails + " FAIL) in all");
         // audit 2026-12-08 T1: where the wall time goes, so the slow suites can be found (one line, slowest first)
         if (took.Count > 0)
             Console.WriteLine("info [suites] slowest: " + string.Join(", ", took.OrderByDescending(kv => kv.Value).Take(12).Select(kv => kv.Key + " " + kv.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s").ToArray())
@@ -952,6 +1000,38 @@ static class Suites {
         }
         return bad;
     }
+}
+
+/// <summary>
+/// Audit 2026-12-08: counts the check lines every suite prints ("ok ..." and "FAIL ..."), so the runner can tell a
+/// suite that ran no checks from one that passed. Each suite has its own Check helper and failed counter; they all
+/// write a line starting with "ok" or "FAIL", which is what is counted here. Installed once over Console.Out.
+/// </summary>
+sealed class CheckCount : System.IO.TextWriter {
+    static long _checks, _fails;
+    public static long Checks { get { return System.Threading.Interlocked.Read(ref _checks); } }
+    public static long Fails { get { return System.Threading.Interlocked.Read(ref _fails); } }
+    static CheckCount _installed;
+    readonly System.IO.TextWriter _inner;
+    bool _lineStart = true;
+    readonly System.Text.StringBuilder _head = new System.Text.StringBuilder();
+    CheckCount(System.IO.TextWriter inner) { _inner = inner; }
+    public static void Install() { lock (typeof(CheckCount)) { if (_installed != null) return; _installed = new CheckCount(Console.Out); Console.SetOut(System.IO.TextWriter.Synchronized(_installed)); } }
+    public override System.Text.Encoding Encoding { get { return _inner.Encoding; } }
+    public override void Flush() { _inner.Flush(); }
+    public override void Write(char c) {
+        _inner.Write(c);
+        if (c == '\n') { _lineStart = true; _head.Length = 0; return; }
+        if (!_lineStart) return;
+        _head.Append(c);
+        string h = _head.ToString();
+        if (h == "ok " || h == "ok\t") { System.Threading.Interlocked.Increment(ref _checks); _lineStart = false; }
+        else if (h == "FAIL") { System.Threading.Interlocked.Increment(ref _checks); System.Threading.Interlocked.Increment(ref _fails); _lineStart = false; }
+        else if (h.Length >= 4) _lineStart = false;
+    }
+    public override void Write(string value) { if (value == null) return; foreach (char c in value) Write(c); }
+    public override void WriteLine(string value) { Write(value); Write('\n'); }
+    public override void WriteLine() { Write('\n'); }
 }
 
 /// <summary>A transport that can go silent in both directions, like a network that drops without closing anything.</summary>
@@ -1174,7 +1254,7 @@ static class LeaveTest {
             Check(host.Players.Count == 1 && host.OwnerOf("u-amiri") == Session.HostId && host.LeaveNotice.Contains("Cleo left the session") && host.LeaveNotice.Contains("Amiri"), "the host takes Amiri back and says so (" + host.LeaveNotice + ")");
             Until(() => c.Welcomed, 20, host, c); Fast(1.5, host, c);
             Check(c.Welcomed && !c.Rejoining && c.RejoinAttempts >= 1 && c.LeaveNotice.StartsWith("Back in the session"), "it reconnects by itself (" + c.RejoinAttempts + " attempt(s); " + c.LeaveNotice + ")");
-            Check(host.OwnerOf("u-amiri") == c.LocalId && c.OwnerOf("u-amiri") == c.LocalId && c.LocalId != firstId && host.LeaveNotice.Contains("Cleo is back"), "the returning player gets Amiri back (" + host.LeaveNotice + ")");
+            Check(host.OwnerOf("u-amiri") == c.LocalId && c.OwnerOf("u-amiri") == c.LocalId && c.WelcomeCount >= 2 && host.LeaveNotice.Contains("Cleo is back"), "the returning player gets Amiri back (" + host.LeaveNotice + ")");
             Check(host.Players.Count(p => p.Name == "Cleo") == 1, "and is listed once, under the same name");
             host.Stop(); c.Stop();
         }
@@ -3089,7 +3169,7 @@ static class SwitchesTest {
         Check(FeatureSwitches.DuplicateNames.Count == 0, "switches: no switch name is given twice in FeatureSwitches' lists: " + string.Join(", ", FeatureSwitches.DuplicateNames.ToArray()));
         string saved = FeatureSwitches.FilePath;
         try { Rules(); CatchUpAndReadySave(12450); Repair(12452); }
-        finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.FilePath = saved; }
+        finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.ResetToDefaults(); FeatureSwitches.FilePath = saved; }   // "All on" leaves the opt-ins off after safe mode
         Console.WriteLine(failed == 0 ? "SWITCHES PASSED" : "SWITCHES: " + failed + " FAILED");
         return failed;
     }
@@ -3149,7 +3229,7 @@ static class SwitchesTest {
         File.WriteAllText(file, "glide=on\n");
         FeatureSwitches.Load(file);
         Check(FeatureSwitches.On("rng") && !FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default: on, except statehash (a diagnostic, off unless asked for)");
-        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "seats", "statehash" }), "statehash (run C), loadprobe (run D, a measurement mode) and seats (docs/design/N-PLAYER.md P0, until its rejoin paths are checked) are the opt-ins that are off by default");
+        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Where(f => !f.Default).Select(f => f.Name).OrderBy(nm => nm).SequenceEqual(new[] { "loadprobe", "statehash" }), "statehash (run C) and loadprobe (run D, a measurement mode) are the opt-ins that are off by default (seats is on since its rejoin checks were fixed)");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 
@@ -3347,7 +3427,7 @@ static class SaveOwnersTest {
         try {
             host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Alice"); Fast(3, host, a);
             host.Assign("u-amiri", a.LocalId); Fast(2, host, a);
-            Check(a.OwnerOf("u-amiri") == a.LocalId && a.Party.Count == 3, "the player owns Amiri before the save");
+            Check(a.OwnerOf("u-amiri") == a.LocalId && a.Party.Count == FakeGame.FullParty.Length, "the player owns Amiri before the save");
             hg.SaveInProgress = true; hg.InGame = false;
             bool lost = false, refused = false;
             for (int i = 0; i < 16; i++) {
@@ -3357,7 +3437,7 @@ static class SaveOwnersTest {
             }
             Check(!lost, "while the host saves, Amiri stays the player's on their own copy");
             Check(!refused, "while the host saves, the player's own orders are not cancelled on their copy");
-            Check(a.HostArea == "Oleg" && a.Party.Count == 3, "while the host saves, the host's area and party stay known (area '" + a.HostArea + "', party " + a.Party.Count + ")");
+            Check(a.HostArea == "Oleg" && a.Party.Count == FakeGame.FullParty.Length, "while the host saves, the host's area and party stay known (area '" + a.HostArea + "', party " + a.Party.Count + ")");
             hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a);
             Check(a.OwnerOf("u-amiri") == a.LocalId, "after the save, Amiri is still the player's");
             hg.InGame = false; Fast(2, host, a);   // main menu or a loading screen: no save in progress

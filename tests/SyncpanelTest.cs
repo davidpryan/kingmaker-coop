@@ -68,6 +68,8 @@ static class SyncpanelTest {
     static void Rejoin()
     {
         FeatureSwitches.Set(FeatureSwitches.SyncPanel, true);
+        bool seats = FeatureSwitches.On(FeatureSwitches.Seats);
+        FeatureSwitches.Set(FeatureSwitches.Seats, false);   // a rejoin under a new id (with seats, on since #714, she keeps her id)
         var hub = new PartyHub();
         var hg = new RecoverFakeGame("sp-rh"); hg.Digest["area"] = "Oleg";
         var host = new Session(hg) { ReadySaveMinutes = 0 };
@@ -95,10 +97,13 @@ static class SyncpanelTest {
             ends["Ann"].Disconnect(0);
             step(0.1);
             Check(host.SyncRows().Count(r => r.Conn == Syncpanel.Conn.Disconnected && r.Name == "Ann") == 1, "rejoin: Ann's drop shows as disconnected (" + host.SyncPanelText() + ")");
-            for (double e = 0; e < 15 && !(ann.Welcomed && ann.LocalId != oldId); e += 0.05) step(0.05);
+            // switch "seats" (on by default since #714): a rejoin gets the player's old id back; off: a new id
+            bool seats = FeatureSwitches.On(FeatureSwitches.Seats);
+            Func<bool> idOk = () => seats ? ann.LocalId == oldId : ann.LocalId != oldId;
+            for (double e = 0; e < 15 && !(ann.Welcomed && idOk() && host.SyncRows().All(r => r.Conn == Syncpanel.Conn.Connected)); e += 0.05) step(0.05);
             step(2);
             var hr = host.SyncRows();
-            Check(ann.LocalId != oldId && hr.Count == 4 && hr.Count(r => r.Name == "Ann") == 1 && hr.All(r => r.Conn == Syncpanel.Conn.Connected), "rejoin: back under a new id, Ann shows once, connected (" + host.SyncPanelText() + ")");
+            Check(ann.Welcomed && idOk() && hr.Count == 4 && hr.Count(r => r.Name == "Ann") == 1 && hr.All(r => r.Conn == Syncpanel.Conn.Connected), "rejoin: back under " + (seats ? "the same id (seats)" : "a new id") + ", Ann shows once, connected (" + host.SyncPanelText() + ")");
             var br = bo.SyncRows();
             Check(br.Count == 4 && br.Count(r => r.Name == "Ann") == 1 && br.All(r => r.Conn == Syncpanel.Conn.Connected), "rejoin: Bo's panel shows Ann once too (" + bo.SyncPanelText() + ")");
             ends["Cy"].Disconnect(0); byName["Cy"].Stop(); all.Remove(byName["Cy"]);
@@ -108,7 +113,7 @@ static class SyncpanelTest {
             host.StartHost(new PartyHub(), "Hosty", "hosting");
             Check(host.SyncRows().Count == 1, "a new session: nobody from the last one shows as disconnected (" + host.SyncPanelText() + ")");
         }
-        finally { foreach (Session x in all) x.Stop(); }
+        finally { foreach (Session x in all) x.Stop(); FeatureSwitches.Set(FeatureSwitches.Seats, seats); }
     }
 
     static void Flow(int port)

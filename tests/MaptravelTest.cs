@@ -9,10 +9,23 @@ static class MaptravelTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[maptravel] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rules(); Host(); Client(); Light(); MapGoPick(); NoteCache(); ScriptTravelRules(); }
+        try { Rules(); Host(); Client(); Light(); MapGoPick(); NoteCache(); ScriptTravelRules(); BreakWants(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "MAPTRAVEL PASSED" : "MAPTRAVEL: " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>n-edge A3: two players press the world map's pause key together; the host toggles once.</summary>
+    static void BreakWants()
+    {
+        Check(MapTravelNotes.BreakWant(false, true) == null, "A3: a copy that knows nothing of the host's journey sends the old toggle");
+        string p2 = MapTravelNotes.BreakWant(true, true), p3 = MapTravelNotes.BreakWant(true, true);
+        Check(p2 == "stop" && p3 == "stop", "A3: two copies that see the host's party walking both ask to stop");
+        bool walking = true; int toggles = 0;
+        foreach (string want in new[] { p2, p3 }) { if (MapTravelNotes.BreakAlready(want, walking) == null) { walking = !walking; toggles++; } }
+        Check(toggles == 1 && !walking, "A3: the host stops the party once, and the second ask is answered 'already paused' (toggles " + toggles + ")");
+        Check(MapTravelNotes.BreakAlready("stop", false) == "travel already paused" && MapTravelNotes.BreakAlready("go", true) == "travel already under way", "A3: the already-answers");
+        Check(MapTravelNotes.BreakAlready(null, true) == null && MapTravelNotes.BreakAlready(null, false) == null, "A3: no want (an older build): the toggle as before");
     }
 
     /// <summary>#254: map-go takes only a location with a known road, the nearest unless named.</summary>

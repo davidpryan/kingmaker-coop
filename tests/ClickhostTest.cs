@@ -224,7 +224,45 @@ static class ClickhostTest
         Check(a.Arrived("chest", "u1") && !a.Arrived("chest", "u2"), "the host's arrival message ends that watch only");
         Check(a.Due(1, Clickhost.FallbackSeconds, tag => "p;0=c1").Count == 0 && a.Count == 0 && a.Arrivals == 2, "the lever's state changed here (the host's objects came): no fallback");
 
-        Check(Clickhost.HostSkipsDouble(100, 110) && !Clickhost.HostSkipsDouble(-1000, 110) && !Clickhost.HostSkipsDouble(100, 100 + Clickhost.DoubleUseSeconds),
-            "host: a fallback and its own late arrival close together are one use");
+        // Host ledger: one use per walk-up, by count.
+        var h = new Clickhost.HostLedger();
+        Check(!h.Fallback("lever", "u1", 0) && h.Arrival("lever", "u1") && !h.Arrival("lever", "u1"),
+            "host: a fallback, then its own late arrival: one use; a later arrival is a new use");
+        var h2 = new Clickhost.HostLedger();
+        Check(!h2.Arrival("door", "u1") && h2.Fallback("door", "u1", 0) && !h2.Fallback("door", "u1", 1),
+            "host: an arrival still on the wire covers the fallback; once heard, the next fallback is a new use");
+
+        // Third review pass M1, use lost: arrival opens the door; the player uses it again 10 s later and the host's copy of
+        // that order is cut short; the fallback 6 s on must run (it was skipped by the 30 s window).
+        var hl = new Clickhost.HostLedger(); var jl = new Clickhost.ArrivalWatch();
+        jl.Start("door", "u1", "Door", Clickhost.Route.HostOrder, 0, null);
+        Check(!hl.Arrival("door", "u1") && jl.Arrived("door", "u1"), "lost: first use by the host's arrival");
+        jl.Start("door", "u1", "Door", Clickhost.Route.HostOrder, 10, null);
+        var lost = jl.Due(16, Clickhost.FallbackSeconds, null);
+        Check(lost.Count == 1 && lost[0].Heard == 1 && !hl.Fallback("door", "u1", lost[0].Heard), "lost: the second use's fallback runs on the host");
+
+        // Third review pass M1, used twice: the host's unit arrives first (its message comes before this copy's unit gets
+        // there), the game is paused 40 s, then this copy's unit arrives: no watch, no fallback, no second use.
+        var j2 = new Clickhost.ArrivalWatch();
+        Check(!j2.Arrived("chest", "u1"), "twice: the host's arrival before this copy's unit gets there ends no watch");
+        Check(!j2.Start("chest", "u1", "Chest", Clickhost.Route.HoldTriggers, 40, null) && j2.Count == 0 && j2.Due(100, Clickhost.FallbackSeconds, null).Count == 0,
+            "twice: this copy's arrival after it is not watched (already used on the host)");
+
+        // A fallback, its late (skipped, announced) arrival, then a fallback for a new use sent before that was heard: runs.
+        var h3 = new Clickhost.HostLedger();
+        Check(!h3.Fallback("lever", "u1", 0) && h3.Arrival("lever", "u1") && !h3.Fallback("lever", "u1", 0),
+            "host: a new use's fallback is not taken for the arrival a run fallback already stood for");
+
+        // A fallback whose host arrival comes later: that arrival matches the fallback, not the next use.
+        var j3 = new Clickhost.ArrivalWatch();
+        j3.Start("lever", "u1", "Lever", Clickhost.Route.HostOrder, 0, null);
+        Check(j3.Due(7, Clickhost.FallbackSeconds, null).Count == 1 && !j3.Arrived("lever", "u1"), "late: the arrival after a fallback ends nothing");
+        Check(j3.Start("lever", "u1", "Lever", Clickhost.Route.HostOrder, 20, null) && j3.Count == 1, "late: the next use is watched as usual");
+
+        // Paused: the wait stands still.
+        var j4 = new Clickhost.ArrivalWatch();
+        j4.Start("lever", "u1", "Lever", Clickhost.Route.HostOrder, 0, null);
+        j4.Stand(30);
+        Check(j4.Due(10, Clickhost.FallbackSeconds, null).Count == 0 && j4.Due(37, Clickhost.FallbackSeconds, null).Count == 1, "pause: time paused is not counted towards the fallback wait");
     }
 }

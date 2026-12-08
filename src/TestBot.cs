@@ -148,6 +148,7 @@ namespace KingmakerCoop
         List<int> _lineIndex = new List<int>();            // its line number within that scenario
         readonly List<string> _scenarioOrder = new List<string>();
         readonly Dictionary<string, int[]> _scenarioCounts = new Dictionary<string, int[]>();
+        readonly HashSet<string> _wrappers = new HashSet<string>();   // scenarios that include others: their steps count under those
         readonly Dictionary<string, float[]> _scenarioClock = new Dictionary<string, float[]>();   // first and last answer of each scenario, in bot seconds (SCENARIOTIME lines)
         class Mark { public string Scenario; public float Clock; public Dictionary<string, double> Host, Client; }
         readonly List<Mark> _marks = new List<Mark>();
@@ -314,6 +315,7 @@ namespace KingmakerCoop
             if (soak && !SoakSetup(id, lines)) { _runId = null; return; }
             if (!soak) SoakClear();
             string[] body = IsScenarioList(lines[0]) || soak ? lines.Skip(soak ? 1 : 0).ToArray() : lines.Skip(1).ToArray();
+            _wrappers.Clear();
             ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
             if (soak) SoakAppend(SoakGenerator.Preamble(ReadTableSize()));   // tables: a character for each joined copy
             _scenarioOrder.Clear(); _scenarioCounts.Clear(); _scenarioClock.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
@@ -486,7 +488,8 @@ namespace KingmakerCoop
                 if (_script[_step].StartsWith("expect-instep") && _clock - _lastNudge > 2f) { _lastNudge = _clock; _session.SendDigestNow(); }
                 if (_clock > _replyDeadline && _script[_step].StartsWith("mode-check ", StringComparison.Ordinal))
                 {
-                    Say("scenario " + ScenarioOf(_step) + ": " + MissingLetters("the client") + " did not answer the mode check in time; going on");
+                    // Audit 2026-12-08: this used to be a log line only, so a copy that never answered was never checked.
+                    Record(false, "scenario " + ScenarioOf(_step) + ": " + MissingLetters("the client") + " did not answer the mode check in time (its mode was not checked); going on");
                     if (_stepReplies.Count > 0) { ClientStepAnswered(); return; }
                     _waitingReply = false; _step++;
                     return;
@@ -652,6 +655,30 @@ namespace KingmakerCoop
                 }
                 _step++; _nextAt = _clock + 0.5f;
             }
+            else if (w[0] == "expect-min")
+            {
+                // Audit 2026-12-08: expect-same passes when both copies say 0 or none, so a scenario could pass while
+                // nothing happened. "expect-min <word> <n> [H|C|both] [or-skip]": the number after <word> in the newest
+                // host and/or client result must be at least n; with or-skip a smaller number skips the rest of the
+                // scenario (the save has nothing for it) instead of failing.
+                string why = ExpectMinUsage(w);
+                if (why != null) Record(false, line + " -> " + why);
+                else
+                {
+                    string who = w.Length > 3 && w[3] != "or-skip" ? w[3] : "both";
+                    bool orSkip = w[w.Length - 1] == "or-skip";
+                    double least = Number(w, 2, 1);
+                    var answers = new List<KeyValuePair<string, string>>();
+                    if (who != "C") answers.Add(new KeyValuePair<string, string>("host", _lastH));
+                    if (who != "H") { if (_lastCs.Count == 0) answers.Add(new KeyValuePair<string, string>("client", null)); foreach (KeyValuePair<int, string> kv in _lastCs) answers.Add(new KeyValuePair<string, string>(_lastCs.Count > 1 ? "C" + kv.Key : "client", kv.Value)); }
+                    var short_ = new List<string>(); bool all = true;
+                    foreach (var a in answers) { string got; bool ok = AtLeast(a.Value, w[1], least, out got); all &= ok; short_.Add(a.Key + " '" + got + "'"); }
+                    string text = line + " -> " + string.Join(", ", short_.ToArray()) + " (wanted at least " + least.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
+                    if (!all && orSkip) RecordSkip(text + " -> skip: nothing of '" + w[1] + "' here", "nothing of '" + w[1] + "' in this save");
+                    else Record(all, text);
+                }
+                _step++; _nextAt = _clock + 0.5f;
+            }
             else if (w[0] == "expect-instep")
             {
                 float limit = Number(w, 1, 20) * _slow;   // audit T8
@@ -751,7 +778,32 @@ namespace KingmakerCoop
             { int ol; if (w[0] == "owner-is" && w.Length == 3 && ClientRole(w[2], out ol) && ol > 0) return OwnerIsLetter(SlotFor(w[1]), ol); }
             if (w[0] == "handoff") { _session.RequestHandoff("the test asked for it"); return "ok: save requested"; }
             if (w[0] == "cleanup") return Cleanup(w);
-            return PhaseAction(w, _session) ?? SoakAction(w) ?? SteamAction(w) ?? _game.BotAction(w, _session);
+            return PhaseAction(w, _session) ?? SoakAction(w) ?? SteamAction(w) ?? GameAct(w);
+        }
+
+        /// <summary>
+        /// Audit 2026-12-08: the game's answer to an action, checked against the orders this copy cancelled meanwhile.
+        /// "ok: X ordered to ..." only says the order was given; when the session cancelled it here ("cancelled here:
+        /// belongs to ...") nothing ran and the step used to pass. A last word "may-cancel" on the step allows it (a
+        /// scenario that gives the order to see it refused).
+        /// </summary>
+        string GameAct(string[] w)
+        {
+            bool mayCancel = w.Length > 1 && w[w.Length - 1] == "may-cancel";
+            if (mayCancel) w = w.Take(w.Length - 1).ToArray();
+            int before = _session.LocalCancels;
+            string result = _game.BotAction(w, _session);
+            return OrderCheck(result, _session.LocalCancels - before, _session.LastCancel, mayCancel);
+        }
+
+        /// <summary>An "ok" answer that says an order was given, while <paramref name="cancelled"/> orders were cancelled on
+        /// this copy during the action, becomes a "fail:" naming the verdict. Anything else is returned as it is.</summary>
+        public static string OrderCheck(string result, int cancelled, string verdict, bool mayCancel)
+        {
+            if (mayCancel || cancelled <= 0 || result == null || !result.StartsWith("ok", StringComparison.Ordinal)) return result;
+            if (result.IndexOf(" ordered to ", StringComparison.Ordinal) < 0 && result.IndexOf(" given a script move", StringComparison.Ordinal) < 0) return result;
+            string said = result.StartsWith("ok:", StringComparison.Ordinal) ? result.Substring(3).TrimStart() : result.Substring(2).TrimStart();
+            return "fail: " + said + "; but " + (cancelled == 1 ? "the order was" : cancelled + " orders were") + " cancelled on this copy (" + (verdict ?? "?") + "), so nothing ran (add may-cancel to the step if that is the point)";
         }
 
         int OwnerOfSlot(Net.PartySlot slot) { return _session.OwnerOf(slot.UnitId); }
@@ -1352,7 +1404,7 @@ namespace KingmakerCoop
                 if (p[0] == "do")
                 {
                     string result;
-                    try { string[] words = p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); RememberSwitches(words); result = PhaseAction(words, _session) ?? SoakAction(words) ?? SteamAction(words) ?? _game.BotAction(words, _session); }
+                    try { string[] words = p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); RememberSwitches(words); result = PhaseAction(words, _session) ?? SoakAction(words) ?? SteamAction(words) ?? GameAct(words); }
                     catch (Exception ex) { result = "fail: " + ex.Message; }
                     Say("step " + p[1] + ": " + p[2] + " -> " + result);
                     _session.SendBot("done|" + Mine(p[1]) + "|" + result);
@@ -1449,12 +1501,31 @@ namespace KingmakerCoop
             {
                 // #433: the host decision channel's counters. "decisions <domain> noskip" (review 2026-12-08): fails when an
                 // item of that domain went as a skip (host: Skipped; joined copy: HostSkipped).
+                // Audit 2026-12-08: "min <n>" fails unless at least n items of the domain went (host: Sent) or came and were
+                // used (joined copy: Used), so a scenario whose rolls never reached the channel cannot pass on 0 = 0;
+                // "noown" fails when the joined copy rolled any of its own (the host's result was not there).
                 string report = session.DecisionsReport(w.Length > 1 ? w[1] : null);
-                if (w.Length > 2 && w[2] == "noskip")
+                bool host = session.Mode == SessionMode.Host;
+                DecisionCounters dc = w.Length > 1 ? (host ? session.DecideHost.Counters(w[1]) : session.DecideStore.Counters(w[1])) : null;
+                for (int i = 2; i < w.Length; i++)
                 {
-                    DecisionCounters c = session.Mode == SessionMode.Host ? session.DecideHost.Counters(w[1]) : session.DecideStore.Counters(w[1]);
-                    int skips = session.Mode == SessionMode.Host ? c.Skipped : c.HostSkipped;
-                    if (skips > 0) return "fail: " + skips + " " + w[1] + " item(s) went as skips (" + report + ")";
+                    if (w[i] == "noskip")
+                    {
+                        int skips = host ? dc.Skipped : dc.HostSkipped;
+                        if (skips > 0) return "fail: " + skips + " " + w[1] + " item(s) went as skips (" + report + ")";
+                    }
+                    else if (w[i] == "noown")
+                    {
+                        if (!host && dc.Own > 0) return "fail: this copy rolled " + dc.Own + " " + w[1] + " item(s) itself (" + report + ")";
+                    }
+                    else if (w[i] == "min" && i + 1 < w.Length)
+                    {
+                        int least;
+                        if (!int.TryParse(w[++i], out least)) return "fail: decisions <domain> [noskip] [noown] [min <n>]";
+                        int went = host ? dc.Sent : dc.Used;
+                        if (went < least) return "fail: only " + went + " " + w[1] + " item(s) " + (host ? "sent" : "used") + ", wanted at least " + least + " (" + report + ")";
+                    }
+                    else return "fail: decisions <domain> [noskip] [noown] [min <n>] (not '" + w[i] + "')";
                 }
                 return "ok: " + report;
             }
@@ -1602,7 +1673,11 @@ namespace KingmakerCoop
                 foreach (string m in metrics) Say(m);
                 bool scenarios = _scenarioOrder.Count > 1 || _lineScenario.Any(s => s != "main");
                 var heads = scenarios ? _scenarioOrder.Select(n => "SCENARIO " + n + ": " + _scenarioCounts[n][0] + " passed, " + _scenarioCounts[n][1] + " failed"
-                    + (_scenarioCounts[n][2] > 0 ? ", " + _scenarioCounts[n][2] + " skipped" + (_skipScenarios.ContainsKey(n) ? " (" + _skipScenarios[n] + ")" : "") : "")) : Enumerable.Empty<string>();
+                    + (_scenarioCounts[n][2] > 0 ? ", " + _scenarioCounts[n][2] + " skipped" + (_skipScenarios.ContainsKey(n) ? " (" + _skipScenarios[n] + ")" : "") : "")
+                    + (_scenarioCounts[n][0] + _scenarioCounts[n][1] == 0 ? " -- NOT TESTED" : "")) : Enumerable.Empty<string>();
+                // Audit 2026-12-08: a scenario that recorded no step at all (a file of comments only) used to leave no line,
+                // and one whose steps were all skipped read like a quiet pass. Both are listed by name.
+                if (scenarios) heads = heads.Concat(NotTestedLines(_lineScenario.Where(n => n != "main" && !_wrappers.Contains(n)).Distinct(), _scenarioCounts)).ToList();
                 // Seconds from a scenario's first answer to its last (waits and retries included), so slow scenarios show in the result file.
                 if (scenarios) heads = heads.Concat(_scenarioOrder.Where(n => _scenarioClock.ContainsKey(n)).Select(n => "SCENARIOTIME " + n + ": " + (int)Math.Round(_scenarioClock[n][1] - _scenarioClock[n][0]) + " s")).ToList();
                 try
@@ -1775,7 +1850,9 @@ namespace KingmakerCoop
             string[] text = name.IndexOfAny(new[] { '/', '\\' }) >= 0 || depth > 3 ? null : ScenarioText(name);
             if (text == null) { Add("missing-scenario " + name, name, 0); return; }
             if (depth == 0) Add("mode-check " + name + " " + StartModesOf(text), name, -1);   // #279: both copies in the mode the scenario starts in
+            int from = _lineScenario.Count;
             Expand(text, name, depth + 1);
+            for (int i = from; i < _lineScenario.Count; i++) if (_lineScenario[i] != name) { _wrappers.Add(name); break; }   // it includes others
         }
 
         void Add(string line, string scenario, int index) { _script.Add(line); _lineScenario.Add(scenario); _lineIndex.Add(index); }
@@ -1792,6 +1869,50 @@ namespace KingmakerCoop
             for (int i = 0; i < t.Length; i++)
                 if (t[i] == word) return i + 1 < t.Length ? string.Join(" ", t.Skip(i + 1).Take(Math.Max(1, count)).ToArray()) : "";
             return null;
+        }
+
+        /// <summary>Null when an expect-min line reads well, else why not.</summary>
+        public static string ExpectMinUsage(string[] w)
+        {
+            double n;
+            bool okN = w.Length > 2 && double.TryParse(w[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out n);
+            int extra = w.Length - 3;
+            bool orSkip = w.Length > 3 && w[w.Length - 1] == "or-skip";
+            string who = w.Length > 3 && w[3] != "or-skip" ? w[3] : null;
+            if (!okN || extra > 2 || (who != null && who != "H" && who != "C" && who != "both") || (extra == 2 && !orSkip) || (extra == 1 && who == null && !orSkip))
+                return "expect-min <word> <n> [H|C|both] [or-skip]";
+            return null;
+        }
+
+        /// <summary>True when the number right after <paramref name="word"/> in <paramref name="result"/> is at least
+        /// <paramref name="least"/>. A missing result or word, or a word not followed by a number ("none", "nomark"), is
+        /// below any minimum above 0. <paramref name="got"/> is what was read, for the result line.</summary>
+        public static bool AtLeast(string result, string word, double least, out string got)
+        {
+            if (result == null) { got = "(no answer yet)"; return false; }
+            string after = WordsAfter(result, word, 1);
+            if (after == null) { got = "(no '" + word + "')"; return false; }
+            got = after;
+            double v;
+            if (!double.TryParse(after, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) v = 0;
+            return v >= least;
+        }
+
+        /// <summary>Lines for the result file: scenarios of the run that passed and failed no step (all skipped, or no
+        /// step at all), by name. Empty when every scenario tested something.</summary>
+        public static List<string> NotTestedLines(IEnumerable<string> names, Dictionary<string, int[]> counts)
+        {
+            var empty = new List<string>(); var none = new List<string>();
+            foreach (string n in names)
+            {
+                int[] c;
+                if (!counts.TryGetValue(n, out c)) none.Add(n);
+                else if (c[0] + c[1] == 0) empty.Add(n);
+            }
+            var lines = new List<string>();
+            foreach (string n in none) lines.Add("SCENARIO " + n + ": no steps ran -- NOT TESTED");
+            if (empty.Count + none.Count > 0) lines.Add("NOT TESTED: " + string.Join(", ", empty.Concat(none).ToArray()) + " (" + (empty.Count + none.Count) + " scenario(s) passed and failed nothing: every step skipped, or none ran)");
+            return lines;
         }
 
         // ---------------------------------------------------------------- metrics

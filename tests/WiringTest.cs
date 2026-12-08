@@ -233,7 +233,7 @@ static class WiringChecks
     // ------------------------------------------------------------------ 3. bot actions
 
     /// <summary>Words that TestBot reads itself (not handed to an action handler).</summary>
-    public static readonly string[] BotKeywords = { "wait", "include", "scenarios:", "expect-same", "expect-instep", "scenario", "missing-scenario" };
+    public static readonly string[] BotKeywords = { "wait", "include", "scenarios:", "expect-same", "expect-min", "expect-instep", "scenario", "missing-scenario" };
 
     static readonly Regex Handled = new Regex(@"\bw\[0\]\s*[!=]=\s*""([^""]+)""|\bcase\s+""([^""]+)""\s*:", RegexOptions.Compiled);
 
@@ -810,7 +810,7 @@ static class WiringTest
 
     static void Repo(string repo)
     {
-        if (repo == null) { Console.WriteLine("(wiring: src/ not found from " + Directory.GetCurrentDirectory() + "; the checks are skipped)"); return; }
+        if (repo == null) { Check(false, "src/ not found from " + Directory.GetCurrentDirectory() + ": the wiring checks did not run"); return; }
         // #244: a test that builds its own path in the temp directory would be left behind; TestTemp hands out paths under the run's folder
         var strays = new List<string>();
         foreach (string tf in Directory.GetFiles(Path.Combine(repo, "tests"), "*.cs")) {

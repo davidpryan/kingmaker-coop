@@ -68,8 +68,8 @@ static class StealthTest {
         var host = new Session(hg); var c = new Session(cg);
         host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
         double now = 0;
-        Action<int, string> run = (seconds, roll) => { for (int i = 0; i < seconds; i++) { now += 1; hg.Second(host, now); cg.Second(c, now, roll); for (int k = 0; k < 4; k++) { host.Update(0.25f); c.Update(0.25f); Thread.Sleep(3); } } };
-        for (int i = 0; i < 40 && !c.Welcomed; i++) { host.Update(0.25f); c.Update(0.25f); Thread.Sleep(3); }
+        Action<int, string> run = (seconds, roll) => { for (int i = 0; i < seconds; i++) { now += 1; hg.Second(host, now); cg.Second(c, now, roll); for (int k = 0; k < 4; k++) { host.Update(0.25f); c.Update(0.25f); TW.Nap(3); } } };
+        for (int i = 0; i < 40 && !c.Welcomed; i++) { host.Update(0.25f); c.Update(0.25f); TW.Nap(3); }
 
         hg.Hidden.Add("scout"); hg.Hidden.Add("bandit2");
         run(2, null);
