@@ -9,5 +9,5 @@ flags and notices degrade with three or four players (listed as follow-ups F1-F1
 two-copy assumption (`H`/`C`, step-only reply matching; follow-ups B1-B6). The design adds stable seats per player,
 a speaker rule for conversations, a stand-in for away players, watcher-side waiting for host dice (and an optional
 "owner rolls its own attack dice" experiment), shared save transfers, and a table of 2-4 test copies with bot
-letters `C1`..`C3` (`C` = `C1`, so existing scenarios keep their meaning). Phases: P0 per-player state and seats,
-P1 bot and table, M1 three players, P2 people rules, P3 dice, M2 four players. Five owner decisions in section 11.
+letters `C1`..`C3` (`C` = `C1`, so existing scenarios keep their meaning). Owner decided D1 on 2026-12-08 (the player who starts a conversation picks, others suggest); D2-D5 take the recommended defaults. Phases: P0 per-player state and seats,
+P1 bot and table, M1 three players, P2 people rules, P3 dice, M2 four players.

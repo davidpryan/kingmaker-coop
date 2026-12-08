@@ -139,7 +139,7 @@ can still assign any unit to anyone.
 **Stand-in for an away or dropped player.** Today the host takes over (#378). With four players the host may be busy
 with two characters already. Proposal: the stand-in is the host by default, and the owner of the away seat can name
 another seat as stand-in in the window ("while I'm away, seat 3 plays my characters"). Implementation is one field
-per seat in the entity table's authority rule; ownership never changes. **Owner decision D3.**
+per seat in the entity table's authority rule; ownership never changes. **D3: default taken, the host (section 11).**
 
 ## 3. Host approval and state-check fan-out
 
@@ -207,7 +207,7 @@ outcome, and its correction traffic. Two measures:
   short wait (one RTT from `RoundTripSeconds`, at most 0.3 s). A watcher's hold delays only what it shows of someone
   else's swing. Measure first: the attack counters per role (`used`, `own`, `late-same`, `late-differs`) split by
   "owner" and "watcher", logged in the existing summary line. Game-free part: a fuzzer domain with three joiners.
-- **D-2 Owner rolls for its own (experiment, owner decision D4).** Generalise "the authority of a unit rolls its
+- **D-2 Owner rolls for its own (experiment; D4 default taken, section 11).** Generalise "the authority of a unit rolls its
   dice": the owner's copy records its attack tape (the same `Attackroll` tape the host records today) and sends it
   with the attack; the host, which lands the same swing about ½ RTT later, replays the owner's tape instead of rolling,
   and forwards it on the decision stream as usual, so watchers get it too. The owner never rolls differently from the
@@ -239,7 +239,7 @@ dropped without a refusal (`dlgcross`). With two players this is "whoever clicks
 racing on every line, and a mis-click by anyone picks an irreversible story answer for the party
 (`docs/risks/choice-scenarios.md`).
 
-Proposal (switch `dlgspeaker`, **owner decision D1**):
+Decided by the owner on 2026-12-08 (**D1**): the player who starts a conversation picks the answers, the others suggest. Switch `dlgspeaker`:
 
 - The **speaker** is the owner of the conversation's initiator unit (`d.Initiator`, already sent as `initiator`); for
   conversations with no party initiator (book events, interchapter, a map object) the host.
@@ -545,13 +545,16 @@ and splitting the party across areas (the host's area is everyone's area; travel
 
 ## 11. Decisions for the owner
 
-| # | Question | Recommendation |
+Answered 2026-12-08: the owner decided D1. D2-D5 were not answered individually; the recommended defaults below
+stand until the owner says otherwise.
+
+| # | Question | Status |
 |---|---|---|
-| D1 | Who answers a conversation with four players? | the owner of the initiator ("speaker"); others suggest; host for book events |
-| D2 | Supported size | up to 4 (host + 3); the setting refuses more |
-| D3 | Who plays an away or dropped player's characters? | the host by default; the away player may name another seat |
-| D4 | Try "owner rolls its own attack dice" (host replays them)? | yes, as a switch-guarded experiment after P3's measurement |
-| D5 | Host migration | stays no (#550); backups on every joined copy |
+| D1 | Who answers a conversation with four players? | **Decided by the owner**: the player who starts the conversation (owner of the initiator) picks the answers; the others suggest; the host for book events and conversations with no party initiator |
+| D2 | Supported size | default taken: up to 4 (host + 3); the setting refuses more |
+| D3 | Who plays an away or dropped player's characters? | default taken: the host; the away player may name another seat |
+| D4 | Try "owner rolls its own attack dice" (host replays them)? | default taken: yes, as a switch-guarded experiment after P3's measurement |
+| D5 | Host migration | default taken: stays no (#550); backups on every joined copy |
 
 ## 12. Follow-up tasks (small, safe refactors found here; not done in this PR)
 
