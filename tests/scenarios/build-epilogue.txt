@@ -23,6 +23,11 @@ H fixture-set objective 05_ReturnToGolarion give
 H goto-area CapitalSquare_LastScene
 wait 5
 retry 120 C expect-with-host
+wait 8
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+# an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 retry 120 H fixture-check area CapitalSquare
 H fixture-state
 H fixture-check chapter 7 area CapitalSquare kingdom yes quest SoundOfAThousandScreams started objective 05_ReturnToGolarion started objective 04_DealWithNyrissa completed
