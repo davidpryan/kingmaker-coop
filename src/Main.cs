@@ -856,6 +856,7 @@ namespace KingmakerCoop
             _mod = modEntry;
             LogScrub.SetHome(Environment.GetEnvironmentVariable("HOME"));   // #79: before the first line is logged
             LogScrub.SetHome(Environment.GetEnvironmentVariable("USERPROFILE"));
+            try { LogScrub.SetMachine(Environment.MachineName); } catch (Exception) { }   // weak-spot sweep item 11
             GameBridge.ModId = modEntry.Info.Id;
             GameBridge.LogFolder = System.IO.Path.Combine(modEntry.Path, "logs");
             _bridge = new GameBridge(text => modEntry.Logger.Log(text));   // GameBridge.Log has cleaned the line already (#79)
@@ -989,6 +990,8 @@ namespace KingmakerCoop
                 GameBridge.PlayreportAbout = LogsAbout;
                 GameBridge.PlayreportTap();
                 _bridge.PlayreportMarkerStart(modEntry.Info.Version);
+                AppDomain.CurrentDomain.UnhandledException -= OnUnhandled;
+                AppDomain.CurrentDomain.UnhandledException += OnUnhandled;   // weak-spot sweep item 12
             }
             catch (Exception ex) { UmmLog(modEntry, "Playtest reports not set up: " + ex.Message); }
 
@@ -997,6 +1000,11 @@ namespace KingmakerCoop
             modEntry.OnGUI = OnGUI;
             modEntry.OnUnload = OnUnload;
             return true;
+        }
+
+        static void OnUnhandled(object sender, UnhandledExceptionEventArgs e)
+        {
+            try { if (_bridge != null) _bridge.PlayreportFatal(e.ExceptionObject, e.IsTerminating); } catch (Exception) { }
         }
 
         /// <summary>
@@ -1009,7 +1017,7 @@ namespace KingmakerCoop
             {
                 _bridge.Log("Unloading for a reload");
                 Application.quitting -= OnQuitting;
-                try { _bridge.PlayreportMarkerEnd(); GameBridge.PlayreportUntap(); } catch (Exception) { }   // thread "playreport": a reload is a clean end
+                try { _bridge.PlayreportMarkerEnd(); GameBridge.PlayreportUntap(); AppDomain.CurrentDomain.UnhandledException -= OnUnhandled; } catch (Exception) { }   // thread "playreport": a reload is a clean end
                 // Audit R7: each step on its own, so a failing Stop can never leave this build's hooks in for the next one.
                 try { _session.Stop(); } catch (Exception ex) { UmmLog(modEntry, "Unload: stopping the session failed: " + ex); }
                 try { RecoverUnload(); } catch (Exception ex) { UmmLog(modEntry, "Unload: recover step failed: " + ex); }
