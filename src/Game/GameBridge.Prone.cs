@@ -70,7 +70,7 @@ namespace KingmakerCoop
             {
                 var ids = new List<string>();
                 foreach (UnitEntityData u in Game.Instance.State.Units) if (u.IsInGame && ProneHere(u)) ids.Add(HostId(u));
-                Dictionary<string, string> msg = _prone.HostTick(now, ids, AreaId, session.PlayerCount);
+                Dictionary<string, string> msg = _prone.HostTick(now, ids, AreaId, session.PlayerCount, session.Arrivals);
                 if (msg != null) session.SendGame("prone.state", msg);
                 return;
             }

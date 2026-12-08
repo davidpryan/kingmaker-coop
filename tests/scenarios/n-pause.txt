@@ -1,0 +1,17 @@
+# Scenario: n-pause - tables of 3-4 copies (docs/design/N-PLAYER.md section 5.5): pauses from different joined copies
+#   cross; every copy ends with the host's pause state.
+# players: 3
+# Needs: a table of 3 copies (autotest/table.txt "size 3"), any save out of combat.
+# Passing: every step PASS, one expect-instep line per joined copy.
+C1 pause
+wait 2
+expect-instep 15
+C2 unpause
+wait 2
+expect-instep 15
+C* pause
+wait 2
+expect-instep 15
+H unpause
+wait 2
+expect-instep 15

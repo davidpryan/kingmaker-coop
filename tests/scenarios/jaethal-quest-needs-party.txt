@@ -1,0 +1,55 @@
+# Scenario: jaethal-quest-needs-party (risk walkthrough-early item 9) - a companion quest that starts only with the companion in
+#   the party (Jaethal's, Harrim's "Unwanted Legacy"): the quest-start conversation is tried with her in the party and again with
+#   her sent to the reserve, and both copies agree each time on whether it opens and on the party and the journal.
+# fixture: ch1-companions chapter 1
+# features: partyask, repairparty, journalrefresh
+# Needs: a save named "Coop fixture ch1-companions" in the HOST test copy's save folder: chapter 1, the companion in the party,
+#   the quest-giver (or the place that starts her quest) nearby (`H fixture-save ch1-companions`). Both copies joined. Without it
+#   the scenario is SKIPPED. IT CHANGES THE STORY STATE (a party change, maybe a quest): "always" lines load the fixture again.
+# Not part of "all". Never run in the game (written 2026-12-07; "Jaethal|Harrim|any" names the first of those who is in the
+#   fixture's party). A story conversation opened by "talk" may hold a fight or a trade: "close-trade" and "cleanup" are in.
+# Passing: every step PASS; after each phase "expect-same party 3"; the conversation's cue is the same on both copies; the journal
+#   counts agree (journal-refresh stats); both in step.
+H backup-save jaethalquest
+wait 15
+H companions Jaethal|Harrim
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+H pick who Jaethal|Harrim|any owned H not-main
+wait 2
+H party-print
+C party-print
+expect-same party 3
+H need talker {hosts}
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+H journalrefresh-stats
+C journalrefresh-stats
+H dismiss {who}
+retry 60 C expect-with-host
+H party-print
+C party-print
+expect-same party 3
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+H journalrefresh-stats
+C journalrefresh-stats
+expect-instep 60
+always H end-dialog
+always H close-trade
+always C close-trade
+always H recruit-undo
+always H assign {mine} {mine.owner}
+always H fixture-load ch1-companions
+always wait 45
