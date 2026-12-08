@@ -48,6 +48,11 @@ Where to go next:
 - `UnitLifeController.TickOnUnit` decides death each tick (not in Pause): `Damage >= HP + Con` is dead; party
   members only fall unconscious unless `ForceKill` or the true-death setting; out of combat the game stands them back
   up. `GameHelper.KillUnit` sets `ForceKill`. [IL 2026-11-28]
+- Sleeping units: `UnitLifeController` (like every `BaseUnitController` with `TickSleeping` false) ticks only
+  `Game.State.AwakeUnits`. `SleepingUnitsController.ShouldBeSleeping` puts a unit to sleep while it is in the fog of
+  war, out of combat, with no orders and no cutscene keeping it awake, unless `AwakeTimer >= 0` (counts down; public
+  get/set) or `Sleepless`. So `ForceKill` or `MarkedForDeath` on a sleeping unit waits until it wakes. A joined copy
+  wakes such a unit (`AwakeTimer`) and sets it dead at once (switch `sleepdeath`). [IL 2026-12-08; the fix not yet run]
 - Damage and healing are applied in `RuleDealDamage.OnTrigger` / `RuleHealDamage.OnTrigger`; a joined copy skips them
   and takes hit points from the host's snapshot. Side effect: `IDamageHandler.HandleDamageDealt` is raised only inside
   `RuleDealDamage.OnTrigger`, so health and damage triggers (boss phases) never fire on a joined copy (#386). [IL]
