@@ -32,9 +32,13 @@ namespace KingmakerCoop
     // (public getter). UnitEntityData.IsInGame, IsSleeping, Descriptor.State.IsDead. FxHelper.SpawnFxOnPoint / Destroy
     // and PrefabLink.Load as GameBridge.Traps.cs uses them. AreaEffectsController.Spawn(MechanicsContext, blueprint,
     // TargetWrapper, TimeSpan?) for the bot's "area-stray" only (it clones the given context for the blueprint).
+    // IL (2.1.7b, read 2026-12-08 for #745): UpdateUnits asks every unit in Game.State.Units (State.AwakeUnits when the
+    // blueprint has IgnoreSleepingUnits), not only those in the shape's bounds (the bounds query is for map objects);
+    // it runs on every Tick, and AreaEffectsController ticks only in the Default, Dialog and Rest modes, never in Pause.
+    // So while the game is paused nobody enters or leaves an area here: a new area held empty while still unpaired
+    // stays empty until the pause ends (the soak's "in6" on the host, "in0" here, after the host's auto-pause).
     // GUESSED: that forcing ShouldUnitBeInside true for a unit outside the shape does nothing worse than running the
-    // area's enter actions for it (what the host did); that UpdateUnits asks only units in the shape's bounds, so a
-    // unit far outside the bounds here is not put in even if the host has it (counted by the bot's expect-host).
+    // area's enter actions for it (what the host did).
     public partial class GameBridge
     {
         readonly AreaSender _areaSender = new AreaSender();
@@ -153,7 +157,7 @@ namespace KingmakerCoop
                 var hostKnown = new List<UnitEntityData>();
                 int unknown = 0;
                 foreach (string id in h.Inside) { UnitEntityData u = FindUnit(id); if (u != null && u.IsInGame) hostKnown.Add(u); else unknown++; }
-                if (!_areaWatch.Note(a.Id, hostKnown.Count, a.Inside.Count, now)) continue;
+                if (!_areaWatch.Note(a.Id, hostKnown.Count, a.Inside.Count, now, Game.Instance.IsPaused)) continue;
                 AreaEffectEntityData area = byId[a.Id];
                 var bp = area.Blueprint;
                 var why = new List<string>();
@@ -328,7 +332,8 @@ namespace KingmakerCoop
                 if (h.Cut) continue;
                 var hostIn = new HashSet<string>(h.Inside.Where(known.Contains), StringComparer.Ordinal);
                 var hereIn = new HashSet<string>(a.Inside, StringComparer.Ordinal);
-                if (!hostIn.SetEquals(hereIn)) problems.Add(AreaName(area) + " has " + hereIn.Count + " inside here, the host " + hostIn.Count);
+                if (!hostIn.SetEquals(hereIn)) problems.Add(AreaName(area) + " has " + hereIn.Count + " inside here, the host " + hostIn.Count
+                    + (Game.Instance.IsPaused ? " (the game is paused here: no area changes who is inside until it is unpaused)" : ""));
             }
             string text = here.Count + " area(s): " + (lines.Count == 0 ? "none" : string.Join(", ", lines.ToArray()));
             if (w.Length > 1 && w[1] == "expect-host")

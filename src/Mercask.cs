@@ -63,6 +63,15 @@ namespace KingmakerCoop
             return present != null && present(lastAnswerFrom) ? lastAnswerFrom : hostId;
         }
 
+        /// <summary>The host's copy, with the conversation's speaker (switch "dlgspeaker", -1: no conversation under
+        /// that rule): the speaker chose the conversation's real answers, so the speaker makes the mercenary even
+        /// when another player ran the plain "continue" that reached the hire (D6 in docs/risks/n-player-edge-cases.md).
+        /// A speaker who is not here falls back to the host, as a last chooser does.</summary>
+        public static int Chooser(int lastAnswerFrom, int speaker, int hostId, Func<int, bool> present)
+        {
+            return Chooser(speaker >= 0 ? speaker : lastAnswerFrom, hostId, present);
+        }
+
         // ---------------------------------------------------------------- the host
 
         public sealed class Hire

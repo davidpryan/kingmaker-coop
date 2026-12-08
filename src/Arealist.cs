@@ -396,11 +396,17 @@ namespace KingmakerCoop
         readonly HashSet<string> _told = new HashSet<string>(StringComparer.Ordinal);
         public int Differing, Logged;
 
-        /// <summary>True once per area when its count here has differed from the host's for Seconds s.</summary>
-        public bool Note(string areaId, int hostKnown, int here, double now)
+        /// <summary>
+        /// True once per area when its count here has differed from the host's for Seconds s of unpaused play.
+        /// <paramref name="paused"/>: the game is paused here. No area ticks then (2.1.7b: AreaEffectsController runs in
+        /// the Default, Dialog and Rest modes only), so who is inside stays as the last tick left it: a cloud that the
+        /// host's auto-pause froze before it was paired here shows nobody inside for the whole pause (issue #745). A
+        /// pause starts the clock again; the difference counts once the areas tick.
+        /// </summary>
+        public bool Note(string areaId, int hostKnown, int here, double now, bool paused = false)
         {
             if (areaId == null) return false;
-            if (hostKnown == here) { _since.Remove(areaId); return false; }
+            if (hostKnown == here || paused) { _since.Remove(areaId); return false; }
             double since;
             if (!_since.TryGetValue(areaId, out since) || now < since) { _since[areaId] = now; return false; }
             if (now - since < Seconds || _told.Contains(areaId)) return false;

@@ -189,7 +189,8 @@ static class OrderoriginTest {
         Check(Orderorigin.OwnerAwayFor(true, 2, 1, "", Activity.Window), "host: P2 is in the inventory (keep-alive)");
         Check(!Orderorigin.OwnerAwayFor(true, 2, 1, Activity.Window, ""), "host: the host's own window says nothing about P2");
         Check(Orderorigin.OwnerAwayFor(false, 2, 2, Activity.Away, ""), "P2's copy: its own window or background");
-        Check(!Orderorigin.OwnerAwayFor(false, 3, 2, "", Activity.Window), "a joined copy cannot tell a third player's activity");
+        Check(Orderorigin.OwnerAwayFor(false, 3, 2, "", Activity.Window), "U4: a joined copy knows a third player's activity from the host's records");
+        Check(!Orderorigin.OwnerAwayFor(false, 3, 2, Activity.Window, ""), "U4: a joined copy's own window says nothing about a third player");
 
         var s = new RouteSwitches { OwnerAway = true };
         Check(R(new OrderFacts { AiAction = true, OwnerAway = true }, true, s) == OrderRoute.HostDecides, "#378: the party AI's attack for an away P2's character is the host's");
