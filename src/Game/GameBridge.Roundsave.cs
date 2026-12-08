@@ -47,15 +47,15 @@ namespace KingmakerCoop
             bool skip = Roundsave.LeaveToHost(RoundsaveClient(), Main.HostDecidesOutcomes, on, kind, saveEachRound,
                 RoundsaveRule.BuffsCovered(localUnitId, now), RoundsaveRule.Seen(localUnitId, now));
             if (!skip) return false;
-            if (kind == Roundsave.Kind.StatusCondition) RoundsaveRule.SkippedStatus++; else RoundsaveRule.SkippedDie++;
-            if (Main.Bridge != null) Main.Bridge.Once("roundsave-" + kind, "Co-op: a per-round saving throw (" + (kind == Roundsave.Kind.StatusCondition ? "condition that ends on a save" : "save or die") + ") is left to the host here; its result comes with the host's corrections (said once)");
+            if (kind == Roundsave.Kind.StatusCondition) RoundsaveRule.SkippedStatus++; else if (kind == Roundsave.Kind.PoisonStat) RoundsaveRule.SkippedPoison++; else RoundsaveRule.SkippedDie++;
+            if (Main.Bridge != null) Main.Bridge.Once("roundsave-" + kind, "Co-op: a per-round saving throw (" + (kind == Roundsave.Kind.StatusCondition ? "condition that ends on a save" : kind == Roundsave.Kind.PoisonStat ? "poison or disease" : "save or die") + ") is left to the host here; its result comes with the host's corrections (said once)");
             return true;
         }
 
         string RoundsaveBotAction(string[] w, Session session)
         {
             if (w.Length == 0 || w[0] != "roundsave-state") return null;
-            return "ok: round saves left to the host: " + RoundsaveRule.SkippedStatus + " condition(s), " + RoundsaveRule.SkippedDie + " save-or-die; units covered " + RoundsaveRule.Count
+            return "ok: round saves left to the host: " + RoundsaveRule.SkippedStatus + " condition(s), " + RoundsaveRule.SkippedPoison + " poison(s), " + RoundsaveRule.SkippedDie + " save-or-die; units covered " + RoundsaveRule.Count
                 + "; switch " + (FeatureSwitches.On(FeatureSwitches.RoundsaveHost) ? "on" : "off");
         }
     }
