@@ -7,7 +7,8 @@
 #   --installer <folder> Unity Mod Manager's installer download (needed for the Windows and Mac zips; see
 #                        tools/windows-installer/README.md). Without it only the mod-only zip is made.
 #   --doorstop <file>    libdoorstop.dylib for the Mac zip when the installer folder has none (it is in the manager's Mac
-#                        download, or in Doorstop's own 4.x macOS release zip). Without it the Mac zip is skipped with a warning.
+#                        download, or in Doorstop's own 4.x macOS release zip). Without it the pinned official 4.5.0 is fetched
+#                        (tools/mac-installer/fetch-doorstop.sh); if that fails the Mac zip is skipped with a warning.
 #   --allow-dirty        build from a tree with uncommitted changes (the files then say so; do not publish them)
 # Writes into <out folder>: KingmakerCoop-<version>-ModOnly.zip (Unity Mod Manager mod format: drop the KingmakerCoop
 # folder into Mods/), and with --installer the -Windows.zip and -Mac.zip, plus SHA256SUMS.txt and RELEASE-NOTES.md
@@ -58,12 +59,18 @@ cp PLAYING.md FIRST-SESSION.md "$W/KingmakerCoop/"
 rm -rf "$W"
 if [ -n "$INSTALLER" ]; then
   tools/windows-installer/make-bundle.sh "$INSTALLER" "$OUT/KingmakerCoop-$VERSION-Windows.zip"
+  # no dylib given and none in the installer folder: take the pinned official Doorstop 4.5.0 (hash-checked)
+  if [ -z "$DOORSTOP" ] && [ ! -f "$INSTALLER/libdoorstop.dylib" ]; then
+    DOORSTOP="$OUT/.libdoorstop.dylib"
+    tools/mac-installer/fetch-doorstop.sh "$DOORSTOP" || { echo "release: WARNING: could not fetch libdoorstop.dylib" >&2; DOORSTOP=""; }
+  fi
   rc=0; DOORSTOP_DYLIB="$DOORSTOP" tools/mac-installer/make-bundle.sh "$INSTALLER" "$OUT/KingmakerCoop-$VERSION-Mac.zip" || rc=$?
   if [ "$rc" = 0 ]; then MAC=1
   elif [ "$rc" = 3 ]; then echo "release: WARNING: no Mac zip (libdoorstop.dylib missing; pass --doorstop <file>); the rest goes on" >&2
   else exit "$rc"; fi
 fi
 
+rm -f "$OUT/.libdoorstop.dylib"
 # no game file may be in a release (the repository rules forbid publishing them)
 BAD='Assembly-CSharp|UnityEngine[^/]*\.dll|mscorlib|Kingmaker_Data|\.sav$|\.zks$|Managed/System'
 for z in "$OUT"/KingmakerCoop-"$VERSION"-*.zip; do
