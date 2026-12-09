@@ -783,7 +783,7 @@ namespace KingmakerCoop
 
             FeedbackCheckOrder(msg, unit, target, cmd);   // tells the player when it will come to nothing; runs it all the same
             ApplyingRemote = true;
-            try { unit.Commands.Run(cmd); }
+            try { RemoteRun(unit, cmd); }   // keeps an earlier remote order the game queued (src/Game/GameBridge.Remotequeue.cs)
             finally { ApplyingRemote = false; }
         }
 
