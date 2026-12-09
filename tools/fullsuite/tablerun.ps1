@@ -1,5 +1,5 @@
 param([string]$Local, [string]$Id, [string]$Dll, [string]$Scenarios = 'n-join,n-drop,n-pause', [int]$TimeoutMin = 8, [int]$Size = 4,
-      [switch]$Fixtures, [string]$RestoreDll = $env:KC_RESTORE_DLL, [int]$SilentMin = 6)
+      [switch]$Fixtures, [string]$RestoreDll = $env:KC_RESTORE_DLL, [int]$SilentMin = 6, [string]$Testfx = $env:KC_TESTFX)
 # One table of up to four (copies a-d, one shared autotest folder, port 7777). Copies c and d are pointed at the shared
 # folder through their autotest junction for the run and back at autotest2 afterwards; table.txt is removed again.
 . "$PSScriptRoot\watchdog.ps1"
@@ -13,6 +13,7 @@ try {
   foreach ($f in 'run.txt','host.txt') { if (Test-Path "$l\autotest\$f") { Remove-Item -LiteralPath "$l\autotest\$f" } }
   if ($Size -ge 3) { Set-Bot c "$l\autotest" }; if ($Size -ge 4) { Set-Bot d "$l\autotest" }
   Set-Content "$l\autotest\table.txt" "size $Size"
+  if ($Testfx) { Set-Content "$l\autotest\testfx.txt" ($Testfx -split ';' | ForEach-Object { $_.Trim() }) } elseif (Test-Path "$l\autotest\testfx.txt") { Remove-Item -LiteralPath "$l\autotest\testfx.txt" }
   foreach ($n in $names) {
     $g = "$l\kc-test-$n"; $p = (Get-Content "$g\Mods\KingmakerCoop\pair.txt").Trim()
     Copy-Item $Dll "$g\Mods\KingmakerCoop\KingmakerCoop.dll" -Force

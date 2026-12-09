@@ -11,6 +11,12 @@ python tools/fullsuite/fullsuite.py <dll> --plan                   what would ru
 set KC_PAIRS=1,2,3 & python tools/fullsuite/fullsuite.py <dll>     the run (results in local/fullsuite/)
 ```
 
+```
+python3 tools/fullsuite/fullsuite.py --affected <base> [<ref>]   the scenarios a change needs (cloud or PC), or ALL
+set KC_SELECT=changed & python tools/fullsuite/fullsuite.py <dll> only those since the last full run (tested-ref.txt)
+set KC_TESTFX=fps 30;quality 0;shadows off;audio off           lighter graphics on every copy (autotest/testfx.txt)
+```
+
 Set `KC_RESTORE_DLL` to the standing build that the copies should get back after each chunk (the PC's old scripts
 put a fixed worktree build back). Without it the chunk's build stays installed.
 
@@ -32,6 +38,25 @@ last: 1334 chunk-minutes in 97 chunks. Measured from the chunk files' times and 
 Expected with all of it: about 5.5-6.5 h of wall clock for the same 423 scenarios on three pairs (from 11.9 h), and
 less when the hangs and the setup faults in `fullsuite/full-suite-result-2026-12-09.md` are fixed. Not yet measured
 in a run: the first run on this runner should note its own total in its summary.
+
+## Selective runs (test impact analysis)
+
+`affected()` maps the files changed since a base to scenarios: a changed scenario (and those that include it); a
+rule or game file by the switches and threads it names (`switch "x"`, `Thread "x"`), its own name and the bot verbs it
+handles (`w[0] == "verb"`), against each scenario's `# features:` line, name and verbs. A core file (`Session.cs`,
+`TestBot.cs`, `Main.cs`, `GameBridge.cs`, `src/Net/`, ...) or a file that maps to nothing selects everything, and a
+smoke set (`precheck`, `hookcheck`, `save-load-cross`, `n-join`) always runs. Docs, tests, tools and the generated hook
+list select nothing beyond the smoke set. On the eight merges before 2026-12-09 21:00 it picked 4-5 scenarios for two of
+them and everything for six (core files or unmapped ones): it is a per-PR check, not a replacement for the nightly
+full run.
+
+## Lighter graphics (to measure)
+
+`KC_TESTFX` writes `autotest/testfx.txt` before the copies start; a copy with the bot on caps its frame rate (vsync
+off), sets the quality level, turns shadows and sound off, and puts them back every 5 s if the game changes them
+(`src/Testfx.cs`, `src/Game/GameBridge.Testfx.cs`). In the 2026-12-09 logs each copy drew about 90 frames a second;
+six copies share one GPU. Not yet run in the game: compare a chunk's minutes with and without it before using it
+for the whole suite.
 
 ## Rules
 

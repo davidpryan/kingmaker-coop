@@ -21,7 +21,10 @@ namespace UnityEngine {
         public static void BeginHorizontal(params GUILayoutOption[] o) { } public static void EndHorizontal() { }
         public static GUILayoutOption Width(float w) { return null; }
         public static bool Toggle(bool v, string t, params GUILayoutOption[] o) { return v; } }
-    public static class Application { public static string persistentDataPath; public static string version; public static string unityVersion; public static bool runInBackground; public static string consoleLogPath; public static string companyName; public static string productName; public static event Action quitting; static void NoWarn() { quitting(); } }
+    public static class Application { public static string persistentDataPath; public static string version; public static string unityVersion; public static bool runInBackground; public static int targetFrameRate; public static string consoleLogPath; public static string companyName; public static string productName; public static event Action quitting; static void NoWarn() { quitting(); } }
+    public enum ShadowQuality { Disable, HardOnly, All }
+    public static class QualitySettings { public static int vSyncCount; public static ShadowQuality shadows; public static int GetQualityLevel() { return 0; } public static void SetQualityLevel(int index, bool applyExpensiveChanges) { } public static string[] names = new string[0]; }
+    public static class AudioListener { public static float volume; }
     public static class SystemInfo { public static string operatingSystem; public static int systemMemorySize; }
     public static class GUIUtility { public static string systemCopyBuffer; }
     public static class Time { public static float unscaledDeltaTime; public static float realtimeSinceStartup; public static int frameCount; }
