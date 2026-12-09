@@ -749,7 +749,13 @@ namespace KingmakerCoop
             {
                 var ui = game.UI;
                 Kingmaker.UI.Loot.LootWindowController lw = ui != null ? ui.LootWindowController : null;
-                if (lw == null || !lw.IsShow) return (w.Length > 1 && w[1] == "open" ? "fail: " : "ok: ") + "no loot window open";
+                if (lw == null || !lw.IsShow)
+                {
+                    bool wantOpen = w.Length > 1 && w[1] == "open";
+                    // loot-chest answers "skip" when no container with anything in it is within 40 m; nothing was ordered then.
+                    if (wantOpen && _botLoot == null) return "skip: no container was opened here (loot-chest found none within 40 m with something in it)";
+                    return (wantOpen ? "fail: " : "ok: ") + "no loot window open" + (wantOpen ? " (UI " + (ui == null ? "missing" : lw == null ? "has no loot window controller" : "loot window hidden") + "; the container ordered open holds " + _botLoot.Items.Count + " stack(s); the container is the one loot-chest chose, so the unit has not reached it or the interaction was refused)" : "");
+                }
                 var collector = LootwinCollectorField != null ? LootwinCollectorField.GetValue(lw) as Kingmaker.UI.Loot.LootCollector : null;
                 if (collector == null || collector.ContextLoot == null) return "fail: the loot window's containers could not be read";
                 int stale = 0, missing = 0, shown = 0;

@@ -415,6 +415,8 @@ namespace KingmakerCoop
         ///   set-name &lt;name|default&gt;        client: the name its next joins use
         ///   joinask list|let-in|refuse [name], joinask remembered &lt;n&gt;, joinask forget     host: the public lobby's questions (#278, #306)
         ///   mark, marker-seen &lt;n&gt;, log-seen &lt;text&gt;, log-seen-run &lt;text&gt;, log-unseen &lt;text&gt;     shared log markers and log lines (#292, #288)
+        ///   log-mark                        log-seen and log-unseen look from here on in this scenario (a set-up step's expected lines are
+        ///                                   left behind, e.g. a recruit's catch-up "story state differs" before a check of what follows)
         /// </summary>
         string SteamAction(string[] w)
         {
@@ -450,6 +452,11 @@ namespace KingmakerCoop
                     _session.AddMarker();
                     return "ok: marker " + _session.LastMarker;
                 case "marker-seen": return MarkerSeen(w);
+                case "log-mark":
+                    {
+                        long at; lock (_heardGate) { _heardMark = _heardSeq; at = _heardSeq; }
+                        return "ok: log-seen and log-unseen look from here (line " + at + ")";
+                    }
                 case "log-seen":
                 case "log-seen-run":
                     {

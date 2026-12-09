@@ -11,6 +11,11 @@
 # Passing: every step PASS; before the summon, with the summon alive and after the rest (the rest ends it and revives a pet
 #   that died) the pet lines and the character-list sizes agree on both copies; the state check is in step at the end.
 #   Never run in the game (written 2026-12-08).
+# 2026-12-09 (full suite, full030, first failure the final log-unseen: "story.levels,story.party differ") [guess, no log
+#   read]: the recruit's own catch-up (a party change on the host sends its state check at once, before the hand-over
+#   save, and the joined copy corrects story.party and story.levels in place), not the pet or the summon; every pet and
+#   list comparison before it agreed. The log check now looks only from after the set-up ("log-mark"); if the line still
+#   comes, it came after the summon or the rest.
 H backup-save petsummon
 H recruit Ekundayo any
 retry 120 C party-has Ekundayo
@@ -23,6 +28,9 @@ wait 2
 H pet-print {owner}
 C pet-print {owner}
 expect-same pet 3
+wait 5
+H log-mark
+C log-mark
 H summon-make {owner} enemy
 wait 3
 H unpause

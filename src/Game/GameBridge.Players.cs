@@ -335,6 +335,9 @@ namespace KingmakerCoop
             if (!FeatureSwitches.On(FeatureSwitches.PartyUndo)) { _partyAsk.Forget(); return; }
             Player player = Game.Instance.Player;
             Partyask.Plan plan = _partyAsk.OnAnswer(v, player.PartyCharacters.Select(r => r.UniqueId), id => RosterUnit(id) != null);
+            // Full suite 2026-12-09 (party-change): the bot's party-ask-report shows this path too, with what this copy did.
+            bool refused = Partyask.IsRefusal(v);
+            _partyTally.Note(refused ? "answer-refused" : "answer-taken", refused ? Value(v, "result") + " (here: " + (plan.Step == Partyask.Step.Restore ? "putting the host's party back" : plan.Why) + ")" : null);
             if (plan.Step == Partyask.Step.LeaveToCheck)
             {
                 Log("Co-op: the host's party could not be put back here (" + plan.Why + "); the state check will bring the host's save");

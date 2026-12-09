@@ -135,9 +135,13 @@ namespace KingmakerCoop
             if (dialog == null) return "skip: no conversation named '" + w[1] + "'";
             try { Dialogs.StartDialogWithoutTarget(dialog, null, game.Player.MainCharacter.Value); }
             catch (Exception ex) { return "fail: the game's StartDialogWithoutTarget threw " + ex.GetType().Name + ": " + ex.Message + " (go back: H backup-load " + w[2] + ")"; }
+            _dlgactorSeekTaken = 0;
             Log("Co-op: test bot: opened conversation " + dialog.name + " (" + dialog.Type + ") out of its story place (backup '" + w[2] + "')");
             return "ok: opening " + dialog.name + " (" + dialog.Type + "); chapter " + game.Player.Chapter;
         }
+
+        const int MaxSeekAnswers = 8;
+        int _dlgactorSeekTaken;
 
         string BotDlgactorSeek(Session session)
         {
@@ -156,8 +160,13 @@ namespace KingmakerCoop
                 }
             }
             if (first == null) return "fail: not yet (no answer on offer)";
+            // Full suite 2026-12-09 (raven-refuse-name): the walk took answer 0 every 2 s for the whole retry window and
+            // ended on "fail: not yet". The scenario says a conversation with no random-member answer is a SKIP, so stop
+            // walking after a few answers (the conversation is left open for the scenario's own answer/end-dialog steps).
+            if (_dlgactorSeekTaken >= MaxSeekAnswers) return "skip: no answer with a random party member as speaker in the first " + _dlgactorSeekTaken + " answers (last on offer '" + first.name + "'); the conversation is not a case for this check";
+            _dlgactorSeekTaken++;
             d.SelectAnswer(first, null);
-            return "fail: not yet (took '" + first.name + "' on the way)";
+            return "fail: not yet (took '" + first.name + "' on the way, " + _dlgactorSeekTaken + " of " + MaxSeekAnswers + ")";
         }
 
         string BotNpcFate(string[] w)
