@@ -226,6 +226,11 @@ static class AttackwaitTest
         Check(g.Contains("_atkWait.Limit = b.Session.LagAllowance(AttackWait.MaxSeconds"), "wiring: the wait is scaled with the link each frame");
         Check(g.Contains("IsActed") && g.Contains("m_IsAnimationActHandled"), "wiring: only a swing whose animation has acted and not yet been handled is held");
         Check(a.Contains("DecideStore.Ask(Attackroll.Domain, subject, false, 0,"), "wiring: the attack roll itself still never holds");
+        Check(m.Contains("typeof(Kingmaker.Controllers.AbilityExecutionProcess), \"Tick\", new Type[0], \"SpellAttackWaitPrefix\"") && m.Contains("!GameBridge.SpellAttackWaitHolds(__instance)"),
+            "wiring: rays and touch spells: the hook on AbilityExecutionProcess.Tick names its patch and never throws into the game");
+        Check(g.Contains("proj.NeedAttackRoll") && g.Contains("AbilityDeliverTouch") && g.Contains("m_InstantDeliver") && g.Contains("SpellAttackLetGo(p)"),
+            "wiring: only a spell with an attack roll is held, never an instant (inventory) delivery, and a process let go is never held again");
+        Check(g.Contains("Ready(Attackroll.Domain, subject)") && g.Contains("_spellAtkWait.Hold(p, ready, AtkNow)"), "wiring: the spell hold peeks the same subject as the attack roll");
         string sc = File.ReadAllText(Path.Combine(dir, "src", "Game", "GameBridge.Scenarios.cs"));
         Check(sc.Contains("_atkWait.Metrics(m)"), "wiring: the delay counter is in the bot's METRICS");
     }

@@ -1,0 +1,44 @@
+# Scenario: ray-wait (switches "attackhost" on every copy, "attackwait" on the joined copies) - player 2's own character
+#   casts a ray (a ranged touch attack) at an enemy. Player 2's copy runs that cast one round trip before the host, so
+#   its touch attack rolled its own and could hit on one copy and miss on the other (the coordinator's question after the
+#   sr-wait run, 2026-12-09). Now the ray's routine waits for the host's attack dice before it starts.
+# features: attackhost, attackwait
+# Needs: as sr-wait. The enemy is the game's test enemy with 2000 hit points; the spell is RayOfEnfeeblement
+#   (450af0402422b0b4980d9c2175869612, NeedAttackRoll), added as an own ability to party member 1, owned by player 2.
+#   NOT RUN IN THE GAME.
+# Passing: every step PASS. "C attack-state" shows "spells ... held N" (N 1 or more: the ray waited) and the attack
+#   decisions' "own" count should not grow with the casts; "expect-instep" compares the enemy's buffs after each cast.
+H feature attackhost on
+C* feature attackhost on
+C* feature attackwait on
+H pick caster 1|any
+H assign {caster} C
+H ability-add {caster} 450af0402422b0b4980d9c2175869612
+C* ability-add {caster} 450af0402422b0b4980d9c2175869612
+H protect all
+H unpause
+wait 2
+H spawn enemy near {caster} dist 8 enemy hp 2000
+wait 3
+# The spawn starts combat and the game pauses itself (PC run r687g).
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+H unpause
+C ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+wait 5
+expect-instep 30
+H unpause
+C ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+wait 5
+expect-instep 30
+H unpause
+C ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+wait 5
+expect-instep 30
+C attack-state
+H attack-state
+always H ability-add {caster} 450af0402422b0b4980d9c2175869612 off
+always C* ability-add {caster} 450af0402422b0b4980d9c2175869612 off
+always H cleanup
+always H assign {caster} {caster.owner}

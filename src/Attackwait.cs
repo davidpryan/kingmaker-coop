@@ -7,7 +7,7 @@ namespace KingmakerCoop
     {
         /// <summary>The swing hold (src/Game/GameBridge.Attackwait.cs) belongs to the switch "attackwait" (see OwnerPart).</summary>
         static readonly OwnerPart AttackwaitOwners = new OwnerPart(FeatureSwitches.AttackWait, "src/Attackwait.cs")
-            .Patches("AttackWaitPrefix")
+            .Patches("AttackWaitPrefix", "SpellAttackWaitPrefix")
             .Files("GameBridge.Attackwait.cs");
     }
 

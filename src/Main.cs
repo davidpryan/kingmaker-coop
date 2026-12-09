@@ -604,6 +604,9 @@ namespace KingmakerCoop
             Hook(harmony, "attack rolls (each copy will roll its own attacks)", typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AttackRollPrefix", false, "AttackRollPostfix");
             Hook(harmony, "attack dice (each copy will roll its own attacks)", typeof(RulebookEvent.Dice), "D", new[] { typeof(int), typeof(DiceType) }, "AttackDicePrefix", false, "AttackDicePostfix");
             Hook(harmony, "swings wait for the host's dice (player 2's swing would roll its own before the host's result is there)", typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand), "Tick", new Type[0], "AttackWaitPrefix");
+            // Rays and touch spells: AbilityExecutionProcess.Tick() (public, no parameters) runs the ability's routine, whose
+            // AbilityDeliverProjectile (NeedAttackRoll) / AbilityDeliverTouch makes the RuleAttackRoll (2.1.7b IL).
+            Hook(harmony, "ray and touch spells wait for the host's attack dice (player 2's ray would hit or miss on its own roll)", typeof(Kingmaker.Controllers.AbilityExecutionProcess), "Tick", new Type[0], "SpellAttackWaitPrefix");
             Hook(harmony, "deaths held until the host agrees (a death rolled here shows at once)", typeof(Kingmaker.Controllers.Units.UnitLifeController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "VholdLifePrefix");
             Hook(harmony, "buffs held until the host agrees (a buff rolled here shows at once)", typeof(Kingmaker.UnitLogic.Buffs.BuffCollection), "TriggerRuleApplyBuff",
                 new[] { typeof(Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff), typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext), typeof(TimeSpan?) }, "VholdBuffPrefix");
@@ -3124,6 +3127,12 @@ namespace KingmakerCoop
         static bool AttackWaitPrefix(Kingmaker.UnitLogic.Commands.Base.UnitCommand __instance)
         {
             try { return !GameBridge.AttackWaitHolds(__instance); } catch (Exception) { return true; }
+        }
+
+        // "attackwait": a ray or touch spell's ability routine waits, before it starts, for the host's attack dice.
+        static bool SpellAttackWaitPrefix(Kingmaker.Controllers.AbilityExecutionProcess __instance)
+        {
+            try { return !GameBridge.SpellAttackWaitHolds(__instance); } catch (Exception) { return true; }
         }
 
         // "visiblehold": skip the life tick of a unit whose death rolled here is held.

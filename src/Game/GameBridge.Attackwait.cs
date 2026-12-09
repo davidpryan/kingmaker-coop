@@ -22,6 +22,7 @@ namespace KingmakerCoop
     public partial class GameBridge
     {
         static readonly AttackWait _atkWait = new AttackWait();
+        static readonly AttackWait _spellAtkWait = new AttackWait();   // rays and touch spells (below)
         static FieldInfo _atkWaitHandled;
         static bool _atkWaitSaid;
 
@@ -48,6 +49,54 @@ namespace KingmakerCoop
             if (hold && !_atkWaitSaid) { _atkWaitSaid = true; b.Log("Co-op: attacks: " + from.CharacterName + "'s swing at " + to.CharacterName + " waits for the host's dice (at most " + _atkWait.Limit.ToString("0.0") + " s; first time, counted)"); }
             if (_atkWait.TimedOut != timedOut) b.Once("atkwait-timeout", "Co-op: attacks: no host dice for " + from.CharacterName + "'s swing at " + to.CharacterName + " after " + _atkWait.Limit.ToString("0.0") + " s; it rolls its own (first time; counted)");
             return hold;
+        }
+
+        // Rays and touch spells (coordinator's question, 2026-12-09): their attack roll is made by the ability's routine
+        // (AbilityExecutionProcess.ProcessRoutine -> AbilityDeliverProjectile.Deliver with NeedAttackRoll, or
+        // AbilityDeliverTouch.Deliver: new RuleAttackRoll, 2.1.7b IL), not by a UnitAttack, so the swing hold above never
+        // saw them: a joined player's ray rolled its own touch attack one round trip before the host, and could hit on one
+        // copy and miss on the other (the spell's effect and its spell resistance check then on one copy only). The
+        // routine is held before its first step, the same way and as long as a swing (subject caster>clicked target),
+        // until the host's attack dice are in the store. Never held: a process that "delivers instantly" (an item used from
+        // the inventory: ItemEntity ticks it in a loop until it ends), one already let go, a spell with no attack roll, a
+        // point target, the caster itself, a dead target.
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> _spellAtkGone = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();
+        static FieldInfo _spellAtkInstant;
+        static bool _spellAtkSaid;
+
+        static void SpellAttackLetGo(object p) { object x; if (!_spellAtkGone.TryGetValue(p, out x)) _spellAtkGone.Add(p, null); }
+
+        /// <summary>Hook: prefix on AbilityExecutionProcess.Tick(). True: hold this tick (the routine has not started and the host's dice are not here).</summary>
+        public static bool SpellAttackWaitHolds(Kingmaker.Controllers.AbilityExecutionProcess p)
+        {
+            if (p == null || AtkRole != "client" || !FeatureSwitches.On(FeatureSwitches.AttackHost) || !FeatureSwitches.On(FeatureSwitches.AttackWait)) return false;
+            object seen;
+            if (_spellAtkGone.TryGetValue(p, out seen)) return false;
+            var ctx = p.Context;
+            if (_spellAtkInstant == null) _spellAtkInstant = typeof(Kingmaker.Controllers.AbilityExecutionProcess).GetField("m_InstantDeliver", BindingFlags.Instance | BindingFlags.NonPublic);
+            bool instant = _spellAtkInstant == null || (bool)_spellAtkInstant.GetValue(p);
+            if (ctx == null || instant || p.IsEnded || !SpellNeedsAttackRoll(ctx.AbilityBlueprint)) { SpellAttackLetGo(p); return false; }
+            UnitEntityData from = ctx.MaybeCaster, to = ctx.ClickedTarget != null ? ctx.ClickedTarget.Unit : null;
+            if (from == null || to == null || to == from || to.Descriptor == null || to.Descriptor.State.IsDead) { SpellAttackLetGo(p); return false; }
+            GameBridge b = Main.Bridge;
+            if (b == null || b.Session == null || b.Session.DecideStore == null) { SpellAttackLetGo(p); return false; }
+            _spellAtkWait.Limit = b.Session.LagAllowance(AttackWait.MaxSeconds, 2, AttackWait.MaxLimitSeconds);
+            string subject = Attackroll.Subject(b.HostId(from), b.HostId(to));
+            bool ready = b.Session.DecideStore.Ready(Attackroll.Domain, subject);
+            int timedOut = _spellAtkWait.TimedOut;
+            bool hold = _spellAtkWait.Hold(p, ready, AtkNow);
+            if (!hold) { SpellAttackLetGo(p); if (_spellAtkWait.TimedOut != timedOut) b.Once("spellatk-timeout", "Co-op: attacks: no host dice for " + from.CharacterName + "'s " + ctx.AbilityBlueprint.name + " at " + to.CharacterName + " after " + _spellAtkWait.Limit.ToString("0.0") + " s; it rolls its own (first time; counted)"); }
+            else if (!_spellAtkSaid) { _spellAtkSaid = true; b.Log("Co-op: attacks: " + from.CharacterName + "'s " + ctx.AbilityBlueprint.name + " at " + to.CharacterName + " waits for the host's attack dice (at most " + _spellAtkWait.Limit.ToString("0.0") + " s; first time, counted)"); }
+            return hold;
+        }
+
+        /// <summary>A spell whose delivery makes an attack roll: a projectile with NeedAttackRoll (rays) or a touch delivery.</summary>
+        static bool SpellNeedsAttackRoll(Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbility ability)
+        {
+            if (ability == null) return false;
+            var proj = Kingmaker.Blueprints.BlueprintExtenstions.GetComponent<Kingmaker.UnitLogic.Abilities.Components.AbilityDeliverProjectile>(ability);
+            if (proj != null && proj.NeedAttackRoll) return true;
+            return Kingmaker.Blueprints.BlueprintExtenstions.GetComponent<Kingmaker.UnitLogic.Abilities.Components.AbilityDeliverTouch>(ability) != null;
         }
 #endif
     }
