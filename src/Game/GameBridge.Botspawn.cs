@@ -122,12 +122,16 @@ namespace KingmakerCoop
             BotcleanupSpawned(made);   // #427: "cleanup" kills it if still alive
 
             if (session.Mode == SessionMode.Host)
-                Session.SendGame("botspawn", new Dictionary<string, string>
+            {
+                var spawned = new Dictionary<string, string>
                 {
                     { "id", made.UniqueId }, { "bp", bp.AssetGuid }, { "side", side }, { "area", AreaId },
                     { "x", pos.x.ToString("R", inv) }, { "y", pos.y.ToString("R", inv) }, { "z", pos.z.ToString("R", inv) },
                     { "hpraise", hpRaise.ToString(inv) }
-                });
+                };
+                Session.SendGame("botspawn", spawned);
+                RejoinunitsNote(made, "botspawn", spawned);   // switch "rejoinunits"
+            }
             Log("Co-op: test bot: spawned " + bp.name + " (" + bp.AssetGuid + ") as " + made.UniqueId + ", side " + side);
             return "ok: spawned " + bp.name + " id " + made.UniqueId + " enemy=" + (made.IsPlayersEnemy ? "yes" : "no") + " hp " + made.HPLeft + "/" + made.MaxHP + " cr " + bp.CR
                 + " vendor-stock=" + BotspawnStockCount(made) + " loot=" + BotspawnLootCount(made) + " stack(s), "

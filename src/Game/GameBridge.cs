@@ -1200,6 +1200,7 @@ namespace KingmakerCoop
             if (rule.IsDirectlyControllable) Session.NoteSummoner(HostId(made), HostId(rule.Initiator));   // design #436 step 7 (#445): before its first order arrives
             if (!ConfirmFirstSummonAnnounce(made.UniqueId)) return;
             Session.SendGame("summon", v);
+            RejoinunitsNote(made, "summon", v);   // switch "rejoinunits": sent again to a player who comes back in this area
             _summonsSent++;
         }
 

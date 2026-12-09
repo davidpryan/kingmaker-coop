@@ -338,6 +338,25 @@ namespace KingmakerCoop
         public event Action<string, int> DiffReported;
         /// <summary>Thread "playreport", host: a player left the session (id, name, how; lost: without saying goodbye).</summary>
         public event Action<int, string, string, bool> PlayerDropped;
+        /// <summary>Host: a player (id) joined while already in the host's area, so no save is sent (switch "rejoinunits", src/Rejoinunits.cs).</summary>
+        public event Action<int> JoinedInArea;
+        readonly List<int> _joinedInAreaWaiting = new List<int>();
+
+        /// <summary>Host: tells the game layer of players who came back in its area, once it is in a game (not while saving).</summary>
+        void JoinedInAreaTick()
+        {
+            if (_joinedInAreaWaiting.Count == 0 || Mode != SessionMode.Host) { _joinedInAreaWaiting.Clear(); return; }
+            if (!_game.InGame) return;
+            var ids = _joinedInAreaWaiting.ToList();
+            _joinedInAreaWaiting.Clear();
+            if (JoinedInArea == null) return;
+            foreach (int id in ids)
+            {
+                if (!_connToPlayer.Values.Any(p => p.Id == id)) continue;   // gone again meanwhile
+                try { JoinedInArea(id); }
+                catch (Exception ex) { _game.Log("Co-op: the units made while player " + id + " was away could not be sent: " + ex.Message); }
+            }
+        }
         public string LastStateCheck { get; private set; }
         /// <summary>Client: state checks made, and how many found a difference (for the test bot's metrics).</summary>
         public int StateChecksDone { get; private set; }
@@ -1205,6 +1224,7 @@ namespace KingmakerCoop
             }
 
             RefreshPhase();   // what changed between frames (a resync asked for by the game layer, a Stop)
+            if (_joinedInAreaWaiting.Count > 0) JoinedInAreaTick();   // switch "rejoinunits"
             LoadQuietTick();   // #424: memory peak while loading; work held back during a load runs after it
             GameTrackTick(dt);   // #56: before this frame's messages, so each is recorded after the state it met
             _net.Poll();
@@ -2697,6 +2717,10 @@ namespace KingmakerCoop
                     // The state check that follows makes the newcomer ask for one if its story differs after all.
                     _digestUrgent = true;
                     _game.Log(player.Name + " joined, already in this area" + (hostSaving ? " (the host is writing a save)" : "") + ": comparing state instead of sending a save");
+                    // switch "rejoinunits": the units the host made while this copy was away reach it without a save
+                    // (now, or once the host's save is written: the game layer reads its units only in a game)
+                    if (!_joinedInAreaWaiting.Contains(player.Id)) _joinedInAreaWaiting.Add(player.Id);
+                    JoinedInAreaTick();
                 }
                 else if (TrySendReadySave(player.Name, player.Id, "joined from " + (string.IsNullOrEmpty(m.Area) ? "the main menu" : "another area")))
                 {
@@ -12210,6 +12234,8 @@ namespace KingmakerCoop
         public const string SleepDeath = "sleepdeath";
         /// <summary>2026-12-08 PC runs (src/Hpgap.cs): a joined copy never lets the host's damage kill a creature the host has alive.</summary>
         public const string HpGap = "hpgap";
+        /// <summary>2026-12-08 PC run (src/Rejoinunits.cs): a copy that rejoins in the host's area gets the units the host made while it was away.</summary>
+        public const string RejoinUnits = "rejoinunits";
         /// <summary>Design #436 step 1: each party member's order is classified by where it came from (player, game AI, script, reaction) and the origin is named in the log. Log only.</summary>
         public const string OrderOrigin = "orderorigin";
         /// <summary>Design #436 step 7 (#445, the owner's decision): a summon follows its summoner's owner. Opt-in, both copies.</summary>
@@ -12252,6 +12278,7 @@ namespace KingmakerCoop
             F(PauseDeath, "Deaths reach you while paused", "client", "a creature the host's game killed while the game is paused (a script, or the host's auto-pause came first) is dead on your copy at once and out of the fight; off: it stands and fights on here until someone unpauses"),
             F(SleepDeath, "Deaths reach sleeping creatures", "client", "a creature the host's game killed that is asleep on your copy (out of sight in the fog of war, out of combat; the game does not run deaths for such units) is woken for a moment and set dead at once, so it lies dead as on the host; off: it stands here until it wakes by itself (the state check differs in units.dead)"),
             F(HpGap, "No deaths the host does not have", "client", "a creature the host still has alive is kept at 1 hit point on your copy when the host's damage would kill it here (its maximum hit points are lower on your copy); off: it dies on your copy only, its fight ends there and your party is pulled out of combat and put back over and over (the state check differs in units.dead)"),
+            F(RejoinUnits, "Rejoining players get the units made while away", "host", "a player who comes back while already in your area (no save is sent then) is sent again the summons, camp attackers, units from level scripts and test units your game made and announced, if they still stand there, so their copy makes them; off: those units are missing on their copy until the one-sided check loads your save"),
             F(AutopauseHost, "Auto-pause from the host's game", "client", "your copy's game no longer pauses everyone by itself on fight events (combat start, enemy spotted, spell cast or ended, ally down, low health, end of round and the rest): those events are copies of the host's, and the host's game pauses for them with the host's auto-pause options; pausing when your window loses focus stays yours; off: your copy's auto-pause options pause everyone too, from your copy's own timing"),
             F(ClockJump, "Game clock catches up after a slow load", "client", "when your game clock is a minute to an hour behind the host's (after a slow load, the host played on), it is set to the host's in one step, outside fights; off: it stays behind until the host's next save"),
             F(Settle, "Skip values still settling", "both", "the state check skips values that changed in the last second or two; off: every value is judged at once"),

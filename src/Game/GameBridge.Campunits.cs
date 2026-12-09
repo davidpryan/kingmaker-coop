@@ -100,6 +100,7 @@ namespace KingmakerCoop
             _campLastIds = list.Select(u => u.Id).ToList();
             _campAnnounced += list.Count;
             Session.SendGame("camp.units", Campwire.Encode(AreaId, list));
+            RejoinunitsNoteList(units);   // switch "rejoinunits": sent again (as script units) to a player who comes back here
             Log("Co-op: the camp is attacked by " + list.Count + " unit(s); the joined players were told to make them under the same ids");
             return list.Count;
         }
