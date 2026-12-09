@@ -15,6 +15,10 @@
 #   KC_CHUNK    scenarios per pair chunk (default 8)
 #   KC_REF      the ref whose scenario files are planned (default origin/main), e.g. origin/<branch> for a job that tests
 #               a PR's DLL with that branch's scenarios; such a run leaves the pass history and tested-ref.txt alone
+#   KC_TABLE    3 or 4: run every selected scenario (KC_ONLY) as a table of that size; for both sizes run twice with
+#               two KC_OUT folders
+#   KC_PRELUDE  script lines, ";" between them, put before every chunk (e.g. "feature srwait on"); such a run leaves
+#               the pass history alone
 #   KC_TIER     "stable" (the default): scenarios with a clean pass history run only in turn (tier rules: stable_plan());
 #               KC_STABLE_RUNS (default 3) clean passes in a row make a scenario stable, KC_STABLE_EVERY (default 3)
 #               spreads the stable ones over that many runs. History: <KC_LOCAL>/test-history.tsv (--seed-history
@@ -41,7 +45,9 @@ PAIRS = [int(x) for x in os.environ.get('KC_PAIRS', '1,2').split(',') if x.strip
 MAX_COPIES = int(os.environ.get('KC_MAX_COPIES', '4'))
 CHUNK = int(os.environ.get('KC_CHUNK', '8'))
 REF = os.environ.get('KC_REF', 'origin/main')   # another ref (a PR's branch) for a job that tests that branch's DLL
-MAIN_RUN = REF == 'origin/main'                   # only main's runs go into the pass history and tested-ref.txt
+TABLE = int(os.environ.get('KC_TABLE', '0') or 0)   # every selected scenario as a table of this size (3 or 4)
+PRELUDE = [x.strip() for x in os.environ.get('KC_PRELUDE', '').split(';') if x.strip()]   # lines put before each chunk's script
+MAIN_RUN = REF == 'origin/main' and not PRELUDE     # only plain runs of main go into the pass history and tested-ref.txt
 
 LAST = ('epilogue-end', 'dungeon-run-end', 'kingdom-gameover', 'party-wipe')
 LONG = ('kingdom-long', 'kingdom-weeks', 'save-stress', 'crowd-100')
@@ -95,8 +101,8 @@ def chunks(items, size_of=CHUNK):
         yield cur
 
 
-def script(chunk):
-    lines = []
+def script(chunk, prelude=()):
+    lines = list(prelude)
     for i, (n, tag, _) in enumerate(chunk):
         prev = chunk[i - 1][1] if i else None
         if tag and (i == 0 or tag != prev or (tag == 'ch1-olegs' and i % 4 == 0)):
@@ -335,6 +341,7 @@ def selftest():
     check(scenario_times('SCENARIOTIME abil: 75 s\nSCENARIOTIME pit: 12 s\n') == {'abil': 75, 'pit': 12}, 'SCENARIOTIME lines read')
     skip, tag, size = classify('n-x', '# needs: table of 3\n# fixture ch2-kingdom\nC2 ping\n', {'ch2-kingdom'})
     check(skip is None and tag == 'ch2-kingdom' and size == 3, 'classify: fixture tag and table size from the header')
+    check(script([('a', None, 2)], ['feature srwait on'])[:2] == 'fe' and script([('a', None, 2)], ['feature srwait on']).splitlines() == ['feature srwait on', 'include a'], 'prelude lines come first in a chunk')
     check(classify('box-x', '# players: 3\nH ping\n', set())[2] == 3 and classify('d-x', '# players: 4\n', set())[2] == 4, 'classify: "# players: N" makes a table of N (else the bot skips it on a pair)')
     check(time_limit([('a', 't', 2)], {'a': 1200}) == 50 and time_limit([('a', 't', 2)], {}) == 17, 'time limit grows with known times')
     sc = {'pit': '# features: pithost\nH pit-cast 0\n', 'abil': '# features: abil\nH abil-damage 0\n', 'precheck': 'H precheck\n',
@@ -439,6 +446,8 @@ def main():
         if why:
             skipped[n] = why
             continue
+        if TABLE > 2:
+            size = min(TABLE, 4)
         (tables if size > 2 else pairs).append((n, tag, size))
 
     order = lambda s: (s[0] in LAST, s[1] != 'ch1-olegs', s[1] or '', s[0])
@@ -488,7 +497,7 @@ def main():
     def run_chunk(chunk, run, pair=None):
         sf = OUT + '/%s.script' % run
         with open(sf, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(script(chunk))
+            f.write(script(chunk, PRELUDE))
         limit = time_limit(chunk, times)
         if pair:
             cmd = "& '%s/onepair.ps1' -Local '%s' -Pair %d -Id %s -Dll '%s' -Scenarios (Get-Content -Raw '%s') -TimeoutMin %d" % (HERE, L, pair, run, dll, sf, limit)
