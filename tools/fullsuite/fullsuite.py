@@ -113,6 +113,27 @@ def script(chunk, prelude=()):
     return '\n'.join(lines)
 
 
+PAIR_COPIES = {1: 'ab', 2: 'cd', 3: 'ef'}
+
+
+def win(path):
+    """A path as Windows writes it (backslashes, no trailing one): the ps1 files compare it with Process.Path."""
+    return path.replace('/', '\\').rstrip('\\')
+
+
+def chunk_exes(local, pair=None, size=4):
+    """The game exes one chunk starts: its pair's two copies, or copies a.. of a table of `size`."""
+    names = PAIR_COPIES[pair] if pair else 'abcd'[:size]
+    return [win(local) + '\\kc-test-%s\\Kingmaker.exe' % n for n in names]
+
+
+def stop_cmd(exes):
+    """PowerShell that stops every game process started from one of `exes` (a chunk's leftovers), path compared in full."""
+    return ("$want = @(%s) | ForEach-Object { [IO.Path]::GetFullPath($_) }; "
+            "Get-Process Kingmaker -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ($want -contains [IO.Path]::GetFullPath($_.Path)) } | "
+            "ForEach-Object { 'stopped leftover ' + $_.Path; Stop-Process -Id $_.Id -Force }") % ', '.join("'%s'" % e for e in exes)
+
+
 def workers(pairs, max_copies, table=4):
     """(pairs that run beside the table, pairs that run after it) within max_copies game copies at once. The table
     uses copies a-d (pairs 1 and 2); another pair may run beside it only when the cap leaves room for it."""
@@ -343,6 +364,13 @@ def selftest():
     check(scenario_times('SCENARIOTIME abil: 75 s\nSCENARIOTIME pit: 12 s\n') == {'abil': 75, 'pit': 12}, 'SCENARIOTIME lines read')
     skip, tag, size = classify('n-x', '# needs: table of 3\n# fixture ch2-kingdom\nC2 ping\n', {'ch2-kingdom'})
     check(skip is None and tag == 'ch2-kingdom' and size == 3, 'classify: fixture tag and table size from the header')
+    check(win('D:/kc/local/') == 'D:\\kc\\local' and win('D:\\kc\\local') == 'D:\\kc\\local', 'paths go to the ps1 files with backslashes')
+    check(chunk_exes('D:/kc/local', 2) == ['D:\\kc\\local\\kc-test-c\\Kingmaker.exe', 'D:\\kc\\local\\kc-test-d\\Kingmaker.exe']
+          and [e[-15] for e in chunk_exes('D:/kc/local', None, 3)] == ['a', 'b', 'c'], 'a chunk stops only its own copies: pair 2 is c/d, a table of 3 is a-c')
+    check('/' not in stop_cmd(chunk_exes('D:/kc/local', 1)) and 'Stop-Process' in stop_cmd(['x']), 'leftover stop command uses Windows paths')
+    for ps1 in ('onepair.ps1', 'tablerun.ps1'):
+        t = open(os.path.join(HERE, ps1), encoding='utf-8').read()
+        check("$l = ($Local -replace '/', '\\')" in t and 'GetFullPath($x)' in t, ps1 + ': -Local is turned into backslashes and copies are matched by full path')
     check(script([('a', None, 2), ('b', None, 2)]).splitlines() == ['include a', 'H unpause', 'include b'], 'the host is unpaused between scenarios')
     check(script([('a', None, 2)], ['feature srwait on'])[:2] == 'fe' and script([('a', None, 2)], ['feature srwait on']).splitlines() == ['feature srwait on', 'include a'], 'prelude lines come first in a chunk')
     check(classify('box-x', '# players: 3\nH ping\n', set())[2] == 3 and classify('d-x', '# players: 4\n', set())[2] == 4, 'classify: "# players: N" makes a table of N (else the bot skips it on a pair)')
@@ -503,13 +531,17 @@ def main():
             f.write(script(chunk, PRELUDE))
         limit = time_limit(chunk, times)
         if pair:
-            cmd = "& '%s/onepair.ps1' -Local '%s' -Pair %d -Id %s -Dll '%s' -Scenarios (Get-Content -Raw '%s') -TimeoutMin %d" % (HERE, L, pair, run, dll, sf, limit)
+            cmd = "& '%s/onepair.ps1' -Local '%s' -Pair %d -Id %s -Dll '%s' -Scenarios (Get-Content -Raw '%s') -TimeoutMin %d" % (HERE, win(L), pair, run, dll, sf, limit)
             res = L + ('/autotest' if pair == 1 else '/autotest%d' % pair) + '/result-%s.txt' % run
         else:
-            cmd = "& '%s/tablerun.ps1' -Local '%s' -Id %s -Size %d -Fixtures -Dll '%s' -Scenarios (Get-Content -Raw '%s') -TimeoutMin %d" % (HERE, L, run, chunk[0][2], dll, sf, limit)
+            cmd = "& '%s/tablerun.ps1' -Local '%s' -Id %s -Size %d -Fixtures -Dll '%s' -Scenarios (Get-Content -Raw '%s') -TimeoutMin %d" % (HERE, win(L), run, chunk[0][2], dll, sf, limit)
             res = L + '/autotest/result-%s.txt' % run
         with open(OUT + '/%s.out' % run, 'w', encoding='utf-8') as f:
             subprocess.run(['pwsh', '-NoProfile', '-Command', cmd], stdout=f, stderr=subprocess.STDOUT)
+            # The ps1 stops its copies itself; this catches any it missed, so a chunk never leaves copies running
+            # past the copy cap (a path mismatch on 2026-12-09 left six running).
+            f.flush()
+            subprocess.run(['pwsh', '-NoProfile', '-Command', stop_cmd(chunk_exes(L, pair, chunk[0][2]))], stdout=f, stderr=subprocess.STDOUT)
         text = open(res, encoding='utf-8', errors='replace').read() if os.path.exists(res) else ''
         new_times = scenario_times(text)
         if new_times:

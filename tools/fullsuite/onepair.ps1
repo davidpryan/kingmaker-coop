@@ -4,10 +4,10 @@ param([string]$Local, [int]$Pair, [string]$Id, [string]$Dll, [string]$Scenarios,
 # other copies alone. Each copy gets the build, the master switches file and the built fixtures; afterwards the copies
 # are closed, lag.txt removed and, with -RestoreDll (or KC_RESTORE_DLL), the standing build put back.
 . "$PSScriptRoot\watchdog.ps1"
-$l = $Local
+$l = ($Local -replace '/', '\').TrimEnd('\')   # Process.Path has backslashes: a forward-slash -Local matched no copy (PC, 2026-12-09)
 $names = @{ 1 = 'a', 'b'; 2 = 'c', 'd'; 3 = 'e', 'f' }[$Pair]
 $dir = if ($Pair -eq 1) { "$l\autotest" } else { "$l\autotest$Pair" }
-function Copies { Get-Process Kingmaker -ErrorAction SilentlyContinue | Where-Object { $x = $_.Path; $names | Where-Object { $x -eq "$l\kc-test-$_\Kingmaker.exe" } } }
+function Copies { Get-Process Kingmaker -ErrorAction SilentlyContinue | Where-Object { $x = $_.Path; $names | Where-Object { $x -and ([IO.Path]::GetFullPath($x) -eq [IO.Path]::GetFullPath("$l\kc-test-$_\Kingmaker.exe")) } } }
 if ($Pair -eq 1 -and (Test-Path "$l\inject-run.ps1")) { & "$l\inject-run.ps1" }   # the PC's own jobs slipped in between runs
 if (Test-Path "$l\fixfx.py") { python "$l\fixfx.py" | Out-Null }
 try {
