@@ -182,7 +182,15 @@ namespace KingmakerCoop
             if (w.Length < 2 || (w.Length > 2 && (w[2] != "expect" || w.Length < 4))) return "fail: last-order <member> [expect <text>]";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
-            return _orderLog.Answer(unit.UniqueId, unit.CharacterName, w.Length > 3 ? string.Join(" ", w.Skip(3).ToArray()) : null, Time.realtimeSinceStartup);
+            string answer = _orderLog.Answer(unit.UniqueId, unit.CharacterName, w.Length > 3 ? string.Join(" ", w.Skip(3).ToArray()) : null, Time.realtimeSinceStartup);
+            // Full suite 2026-12-09 (party-ai-p2): whether this copy took the member's owner for away ("owneraway" needs it)
+            // tells "the host never learned the player was in a window" from "the brain gave no order while they were".
+            if (session != null && session.Mode != SessionMode.Offline)
+            {
+                int owner = session.OwnerOf(HostId(unit));
+                answer += " [owner " + session.PlayerName(owner) + ": " + Orderorigin.AwayWord(owner == session.LocalId ? session.LocalActivity : session.PlayerActivity(owner)) + " as this copy knows]";
+            }
+            return answer;
         }
 
 

@@ -20,6 +20,10 @@
 #   party lines agree without a save from the host (no "asked for a fresh save" line on the host after the first go).
 # 2026-12-08 (risk S9, "partysel"): the joined copy opens its screen with `party-screen open-ui` (the UI call), since a
 #   story's ShowPartySelection (`party-screen open`) no longer opens on a joined copy; see party-selection-gate.
+# 2026-12-09 (full suite, full029: "the host's party is back here" never came; no log read): the two party-ask-report
+#   steps say which side stopped: the host never refused (host-refused 0: it took the pick or never got it), the joined
+#   copy never got the answer (answer-refused 0), or it got it and did not put the party back (its last refusal says why
+#   after "here:", e.g. "this copy already has the host's party" when the confirm changed nothing here).
 # features: partyundo
 H backup-save partychange
 H companions
@@ -33,8 +37,12 @@ H party-screen open
 C party-screen open-ui
 H party-screen state
 C party-screen state
-C party-screen toggle {newcomer}
+H party-ask-mark
+C party-ask-mark
+C party-screen toggle {newcomer.name}
 C party-screen go
+retry 15 H party-ask-report host-refused
+retry 15 C party-ask-report answer-refused
 retry 15 C log-seen the host's party is back here
 wait 10
 H party-screen close
@@ -44,7 +52,7 @@ C party-print
 expect-same party 3
 wait 3
 C party-screen open-ui
-C party-screen toggle {newcomer}
+C party-screen toggle {newcomer.name}
 C party-screen go
 wait 10
 H party-print

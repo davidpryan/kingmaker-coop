@@ -171,6 +171,13 @@ namespace KingmakerCoop
             return IsAwayCode(ownerAct);
         }
 
+        /// <summary>The bot's "last-order" tail: "away (&lt;what&gt;)" when the code counts as away for step 6, else "present".</summary>
+        public static string AwayWord(string code)
+        {
+            code = Activity.Clean(code);
+            return IsAwayCode(code) ? "away (" + Activity.Describe(code) + ")" : code == "" ? "present" : "present (" + Activity.Describe(code) + ")";
+        }
+
         /// <summary>The order log line's type part: "UnitAttack [ai, control lost]" (or "UnitAttack" without a tag).</summary>
         public static string Typed(string type, string tag)
         {

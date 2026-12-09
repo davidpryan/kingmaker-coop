@@ -227,14 +227,20 @@ namespace KingmakerCoop
             {
                 // The game's AI still found nothing (PC runs: "8 possible advisors, 0 of 10 seats filled"). A fixture does not
                 // need the AI's choice: put each seat's first still-free possible leader in it with the seat's own setter.
+                // Full suite 2026-12-09 (advisor-row): a seat's own PossibleLeaders lists every blueprint the seat could ever hold,
+                // companions not yet recruited too (Storyteller, Ekundayo, Jaethal on the early save), which the host then showed
+                // in seats a joined copy did not agree on. Only the leaders the game itself offers now (KingdomState.PossibleLeaders:
+                // the recruited companions, each with its unit) are seated, by a clone of the game's own Leader.
+                LeaderState.Leader[] offered = k.PossibleLeaders(false);
                 var taken = new HashSet<BlueprintUnit>();
                 foreach (LeaderState seat in k.Leaders)
                 {
                     if (seat == null || seat.PossibleLeaders == null || seat.LeaderSelection != null && !seat.LeaderSelection.Empty) continue;
-                    foreach (BlueprintUnit bp in seat.PossibleLeaders)
+                    foreach (LeaderState.Leader cand in offered ?? new LeaderState.Leader[0])
                     {
-                        if (bp == null || !taken.Add(bp)) continue;
-                        try { seat.SetLeaderSelection(new LeaderState.Leader(bp)); direct++; }
+                        BlueprintUnit bp = cand == null ? null : cand.Blueprint;
+                        if (bp == null || !seat.PossibleLeaders.Contains(bp) || !taken.Add(bp)) continue;
+                        try { seat.SetLeaderSelection(cand.Clone()); direct++; }
                         catch (Exception ex) { Log("Co-op: test bot: kingdom advisors: seat " + seat.Type + " refused " + bp.name + ": " + ex.GetType().Name); taken.Remove(bp); continue; }
                         break;
                     }

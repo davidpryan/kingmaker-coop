@@ -95,10 +95,19 @@ namespace KingmakerCoop
             return guid == null ? kind + ":?" : kind + ":" + guid;
         }
 
+        /// <summary>UnitUISettings.Slots is null until the game first asks for a slot (UnitUISettings.GetSlot, IL: it
+        /// allocates 0x8c entries then); a member whose bar was never shown has none yet. Do what the game does.</summary>
+        static MechanicActionBarSlot[] OwnlayoutSlots(UnitUISettings ui)
+        {
+            if (ui == null) return null;
+            if (ui.Slots == null) ui.Slots = new MechanicActionBarSlot[0x8c];
+            return ui.Slots;
+        }
+
         static PartyMemory.LayoutBook.Unit OwnlayoutRead(UnitEntityData u)
         {
             UnitUISettings ui = u.Descriptor != null ? u.Descriptor.UISettings : null;
-            if (ui == null || ui.Slots == null) return null;
+            if (ui == null || OwnlayoutSlots(ui) == null) return null;
             var keys = new string[ui.Slots.Length];
             for (int i = 0; i < keys.Length; i++) keys[i] = OwnlayoutKey(ui.Slots[i]);
             return new PartyMemory.LayoutBook.Unit { Slots = keys, ShowHelm = ui.ShowHelm, ShowBackpack = ui.ShowBackpack };
@@ -112,7 +121,7 @@ namespace KingmakerCoop
                 if (u == null || session.OwnerOf(u.UniqueId) != session.LocalId) continue;
                 PartyMemory.LayoutBook.Unit want = _layouts.Find(u.UniqueId);
                 UnitUISettings ui = u.Descriptor != null ? u.Descriptor.UISettings : null;
-                if (want == null || ui == null || ui.Slots == null) continue;
+                if (want == null || OwnlayoutSlots(ui) == null) continue;
                 units++;
                 if (ui.ShowHelm != want.ShowHelm) ui.ShowHelm = want.ShowHelm;
                 if (ui.ShowBackpack != want.ShowBackpack) ui.ShowBackpack = want.ShowBackpack;
@@ -165,6 +174,7 @@ namespace KingmakerCoop
                     + "; formation " + Game.Instance.Player.CurrentFormationIndex;
             }
             int a, b;
+            OwnlayoutSlots(ui);
             if (w.Length < 4 || !int.TryParse(w[2], out a) || !int.TryParse(w[3], out b) || a < 0 || b < 0 || a >= ui.Slots.Length || b >= ui.Slots.Length || a == b) return "fail: layout-swap <member> <a> <b> (two different slot numbers below " + ui.Slots.Length + ")";
             if (OwnlayoutKey(ui.Slots[a]) == "" && OwnlayoutKey(ui.Slots[b]) == "") return "skip: slots " + a + " and " + b + " are both empty";
             MechanicActionBarSlot t = ui.Slots[a]; ui.Slots[a] = ui.Slots[b]; ui.Slots[b] = t;

@@ -207,6 +207,8 @@ static class OrderoriginTest {
         Check(Orderorigin.OwnerAwayFor(false, 2, 2, Activity.Away, ""), "P2's copy: its own window or background");
         Check(Orderorigin.OwnerAwayFor(false, 3, 2, "", Activity.Window), "U4: a joined copy knows a third player's activity from the host's records");
         Check(!Orderorigin.OwnerAwayFor(false, 3, 2, Activity.Window, ""), "U4: a joined copy's own window says nothing about a third player");
+        Check(Orderorigin.AwayWord("inventory").StartsWith("away (") && Orderorigin.AwayWord("") == "present" && Orderorigin.AwayWord(Activity.GameOver).StartsWith("present ("),
+            "the bot's last-order tail: away in a window, present with none or on the game-over screen (" + Orderorigin.AwayWord("inventory") + ")");
 
         var s = new RouteSwitches { OwnerAway = true };
         Check(R(new OrderFacts { AiAction = true, OwnerAway = true }, true, s) == OrderRoute.HostDecides, "#378: the party AI's attack for an away P2's character is the host's");
