@@ -17,9 +17,8 @@ retry 300 H map-ready road
 retry 120 C expect-with-host
 expect-instep 120
 H map-go far
-wait 3
+retry 10 C map-note expect host travelling yes
 H map-state
-C map-note expect host travelling yes
 retry 240 C enter-stats
 H unpause
 wait 5

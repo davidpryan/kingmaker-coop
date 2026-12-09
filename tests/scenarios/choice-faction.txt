@@ -17,6 +17,7 @@ H backup-save choicefaction
 wait 15
 H kingdom-advisors
 wait 5
+expect-instep 90
 H kingdom-state
 C kingdom-state
 expect-same day
@@ -30,6 +31,7 @@ H kingdom-day 7
 wait 5
 H kingdom-resolve
 wait 5
+expect-instep 90
 H choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
 C choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
 expect-same flags
@@ -40,6 +42,7 @@ H kingdom-day 7
 wait 5
 H kingdom-resolve
 wait 5
+expect-instep 90
 H kingdom-state
 C kingdom-state
 expect-same day

@@ -130,7 +130,7 @@ namespace KingmakerCoop
             if (unit == null) return "fail: no party member '" + w[1] + "'";
             UnitPartWeariness part = unit.Get<UnitPartWeariness>();
             if (part == null) return "skip: " + unit.CharacterName + " has no weariness part (nothing to set)";
-            part.AddWearinessHours((float)hours - part.FatigueHours);   // FatigueHours is read-only
+            part.AddWearinessHours(part.FatigueHours - (float)hours);   // FatigueHours = FatigueHoursPeriod - m_ExtraWearinessHours (IL), read-only: this leaves it at 'hours' (it was the opposite sign: 12 asked gave 58, PC 2026-12-09)
             if (stacks >= 0) typeof(UnitPartWeariness).GetProperty("WearinessStacks").SetValue(part, stacks, null);   // private setter
             return "ok: " + unit.CharacterName + " fatigue hours " + hours.ToString("0.#", CultureInfo.InvariantCulture) + (stacks >= 0 ? ", stacks " + stacks : "") + " on this copy (a rest should clear it)";
         }

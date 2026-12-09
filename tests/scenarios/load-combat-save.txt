@@ -23,11 +23,15 @@ H pick mine 0
 H assign {mine} C
 H protect all
 H unpause
-H spawn enemy near {mine} dist 6
-H spawn enemy near {mine} dist 8
+H spawn enemy near {mine} dist 6 hp 300
+H spawn enemy near {mine} dist 8 hp 300
 wait 3
 H unpause
 retry 20 H spawn-check
+retry 20 C spawn-check
+# 2026-12-09 (full suite): a spawned enemy does not start a fight by itself ("not in combat yet" for 60 s); player 2's member attacks, as in rng-gens.
+C attack {mine}
+wait 3
 retry 60 H own-save combatplain in-combat
 wait 10
 H pick killer 2|1|any owned H

@@ -174,6 +174,14 @@ namespace KingmakerCoop
         public static int KingdomDayFor(double clockTotalDays, int startDay) { return Math.Max(0, (int)Math.Floor(clockTotalDays) - startDay); }
 
         /// <summary>
+        /// Full suite 2026-12-09 (jaethal-news-day, deadline-ladder-late: "the day did not change"): the start day that makes
+        /// kingdom day <paramref name="day"/> agree with the clock, for "fixture-set kingdom-day" and "calendar-jump", which set
+        /// the day outright. Not clamped (unlike StartDayFor): a kingdom day past the clock's day needs a start day below 0, or
+        /// UpdateTimeline (which runs days while CurrentDay &lt; clock day - StartDay) passes no day until the clock catches up.
+        /// </summary>
+        public static int StartDayKeeping(double clockTotalDays, int day) { return (int)Math.Floor(clockTotalDays) - day; }
+
+        /// <summary>
         /// The answer of fixture-preset before the game loads: refuses a preset whose DLC campaign this copy does not have
         /// (the game's own Load menu refuses such a save too), else names what will load. <paramref name="dlc"/> is the
         /// preset's DlcCampaign ("None", "Varnhold", "Endless", ...), <paramref name="dlcOn"/> whether this copy has it.

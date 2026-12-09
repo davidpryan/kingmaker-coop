@@ -162,6 +162,18 @@ namespace KingmakerCoop
             if (controlsLocked && (int)kind < (int)KingmakerCoop.Net.CommandKind.AttackOfOpportunity) return "a scripted scene is playing on the host; try again when it ends";
             return null;
         }
+
+        /// <summary>
+        /// Full suite 2026-12-09 (companion-away), host: why an order from another player is not run for a character the
+        /// host's rules hold out of anyone's control (a quest scene's hold on PreventDirectControl, the game's "can't be
+        /// controlled for now"), or null to run it. UnitCommands.Run does not check the hold, so the host ran the order.
+        /// Orders the rules make the unit do (attack of opportunity, run away, self-harm, do nothing) still run.
+        /// </summary>
+        public static string ControlHoldWhy(string unitName, bool controlHeld, KingmakerCoop.Net.CommandKind kind)
+        {
+            if (!controlHeld || (int)kind >= (int)KingmakerCoop.Net.CommandKind.AttackOfOpportunity) return null;
+            return (string.IsNullOrEmpty(unitName) ? "that character" : unitName) + " cannot be controlled for now on the host (a scene or the story holds them); try again when it ends";
+        }
     }
 
     /// <summary>

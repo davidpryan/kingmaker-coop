@@ -131,6 +131,13 @@ namespace KingmakerCoop
             return string.Join(";", parts.ToArray());
         }
 
+        /// <summary>
+        /// The bot's calendar-print answer after "ok: ": the word "calendar" and then Word, so "expect-same calendar" finds
+        /// it. Full suite 2026-12-09: the answer was Word alone ("day=..;troll=.."), so every "expect-same calendar" read
+        /// "(no 'calendar')" on both copies (ch5-war-clock, deadline-ladder, deadline-ladder-ch3).
+        /// </summary>
+        public static string Answer(int day) { return "calendar " + Word(day); }
+
         /// <summary>A readable line for the log: where the day stands on the ladder nearest ahead.</summary>
         public static string Line(int day)
         {

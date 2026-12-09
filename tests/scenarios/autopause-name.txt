@@ -2,7 +2,10 @@
 #   line says so: "Paused by <player>'s auto-pause (<character>)" instead of "Paused by <player>".
 # spawn-check-paused: the client's auto-pause is what this scenario checks; an unpause before the checks would
 #   change who paused last.
-# features: whopaused, refusals, summonids, enternow
+# features: whopaused, refusals, summonids, enternow, autopausehost
+# 2026-12-09 (full suite): switch "autopausehost" (on by default) leaves a joined copy's fight auto-pauses to the host, so
+#   the client's auto-pause this scenario names never happened; it is switched off here on the client (autopause-damage
+#   covers the switch on).
 # Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does); not in
 #   turn-based mode (the game's auto-pause does nothing there). autopause-set changes each copy's own settings file;
 #   the last two lines put the options back.
@@ -15,6 +18,7 @@ C autopause-set engagement on
 C autopause-set attacked on
 C autopause-set enemyspotted on
 C autopause-set newenemy on
+C feature autopausehost off
 H unpause
 wait 2
 H spawn enemy near 0 dist 6
@@ -31,3 +35,4 @@ always C autopause-set restore
 always H autopause-set restore
 expect-instep 30
 always H cleanup
+always C feature autopausehost on

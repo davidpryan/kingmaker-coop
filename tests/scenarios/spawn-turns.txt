@@ -60,6 +60,8 @@ expect-instep 30
 always H tb-set restore
 always C tb-set restore
 wait 2
+# full suite 2026-12-09: "the party is in combat": the turn-based kill was not applied yet; the cleanup ends the fight and says why
+H cleanup fight
 H rest
 wait 4
 expect-instep 30

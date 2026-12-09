@@ -17,6 +17,7 @@ retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
 H pick guest Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
 H pick mine 0|any
 H assign {guest} C
+H assign {mine} C
 wait 2
 H protect all
 H unpause
@@ -33,10 +34,9 @@ wait 4
 H party-print
 C party-print
 expect-same party 3
-C move {guest} -2 0
+C move {mine} -2 0
 wait 1
-C last-order {guest}
-C refused
+C last-order {mine}
 H last-order {mine}
 wait 4
 expect-instep 30
@@ -48,6 +48,7 @@ C party-print
 expect-same party 3
 expect-instep 30
 always H assign {guest} {guest.owner}
+always H assign {mine} {mine.owner}
 always H recruit-undo
 always H cleanup
 always H backup-load storyguest

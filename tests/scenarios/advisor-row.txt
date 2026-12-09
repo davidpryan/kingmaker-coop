@@ -26,6 +26,7 @@ wait 20
 expect-instep 90
 H kingdom-advisors
 wait 5
+expect-instep 90
 H kingdom-stats
 C kingdom-stats
 expect-same seats

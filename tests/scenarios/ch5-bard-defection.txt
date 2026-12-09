@@ -37,7 +37,7 @@ wait 4
 H mid-state all
 C* mid-state all
 expect-same n
-expect-same fp
+expect-same fpi
 H spawn enemy near {mine} dist 10 enemy hp 20
 wait 3
 H unpause
@@ -49,7 +49,7 @@ wait 4
 H mid-state all
 C* mid-state all
 expect-same n
-expect-same fp
+expect-same fpi
 H spawn enemy near {mine} dist 10 enemy hp 20
 wait 3
 H unpause
@@ -60,7 +60,7 @@ wait 4
 H mid-state all
 C* mid-state all
 expect-same n
-expect-same fp
+expect-same fpi
 H crowd-count
 C* crowd-count
 expect-same living

@@ -46,6 +46,7 @@ retry 120 C expect-with-host
 H camp-chance always
 H camp-start
 retry 60 H camp-go 8
+retry 60 H camp-continue 8
 retry 300 C camp-note expect attacked
 wait 5
 retry 30 C rng-gens-expect camp would-hold differs

@@ -18,14 +18,16 @@ H unpause
 wait 1
 retry 20 C spawn-check
 retry 20 H spawn-check
+H refusals-mark
+C refusals-mark
 C attack {mine}
 wait 12
 H mid-state all
 C mid-state all
-expect-same fp
+expect-same fpi
 expect-instep 40
-H refusals-new
-C refusals-new
+H refusals-new 0
+C refusals-new 0
 always H kill-enemy {hosts} if-any
 always H clear-enemies 30
 always H assign {mine} {mine.owner}

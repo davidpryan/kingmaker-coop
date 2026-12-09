@@ -41,6 +41,7 @@ C* kingdom-state
 expect-same points
 C* expect-host-activity none-or-away
 H dialog-open Epilogues epilogueend
+retry 10 H dialog-state open
 wait 6
 H dialog-state
 C* dialog-state

@@ -31,6 +31,7 @@ wait 3
 H owner-is {p1} C1
 H owner-is {p2} C2
 H dialog-open Kalikke_TT_enter_dialog twinstaldor
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C* dialog-state

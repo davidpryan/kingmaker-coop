@@ -70,7 +70,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             try
             {
-                var selection = global::SelectionManagerBase.Instance;
+                var selection = Kingmaker.UI.Selection.SelectionManager.Instance;   // not SelectionManagerBase.Instance: nothing assigns that one (2.1.7b IL), so the player-click guess never held
                 var data = unit as Kingmaker.EntitySystem.Entities.UnitEntityData;
                 if (selection == null || data == null || !selection.IsSelected(data)) return;
                 bool input = Input.anyKeyDown || Input.GetMouseButtonUp(0) || Input.GetMouseButtonUp(1);

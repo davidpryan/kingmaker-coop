@@ -7,7 +7,10 @@
 # Not part of "all": the party travels and the host's clock moves by the journey.
 # Never run in the game (written 2026-12-07). The weather on the world map may be capped differently from an area's: a "skip:" from
 #   weather-set is fine, the arrival check still runs.
-# Passing: every step PASS or SKIP; "expect-same weather" and "day" PASS on arrival (the client's weather is the host's within 3 s).
+# Passing: every step PASS or SKIP; "C weather expect-host" and "expect-same day" PASS on arrival (the client's weather is the host's
+#   within 3 s, capped by the area part where the client's camera is). Full suite 2026-12-09: "expect-same weather" on rest-state
+#   compared the stored weather without the cap, so a copy whose camera stood under a lower cap than the host's failed although it
+#   held exactly what the mod writes (WeatherFollow.Target); `C weather expect-host` compares against the capped value.
 # 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
 H backup-save mapreturn
 wait 15
@@ -17,9 +20,6 @@ expect-instep 120
 H weather-set next
 wait 3
 C weather expect-host
-H rest-state
-C rest-state
-expect-same weather
 H map-go far
 wait 3
 H map-state
@@ -28,9 +28,9 @@ retry 300 H map-state arrived
 retry 20 C map-note expect host travelling no
 expect-instep 120
 wait 5
+C weather expect-host
 H rest-state
 C rest-state
-expect-same weather
 expect-same day
 expect-same meals
 always H weather-set 0

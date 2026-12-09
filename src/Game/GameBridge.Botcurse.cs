@@ -18,7 +18,7 @@ namespace KingmakerCoop
     //
     //   buff-apply <unit> <blueprint name>   host: gives the unit the buff of exactly that blueprint name (as the game's
     //                                        own AddBuff does, no caster, permanent), e.g. LanternKingCurseBuffStack1
-    //   buff-drop <unit> <name part>         host: removes the first buff whose name has that part
+    //   buff-drop <unit> <name part|guid>    host: removes the first buff whose name has that part (or of that guid)
     //   buff-list <unit> [name part]         THIS copy: the unit's buffs by name, sorted (only those with the part, if given)
     //
     // The wiki's chapter-7 curse (10-40% of your d20 rolls come up 1, tiers by objective) is the Lantern King's curse:
@@ -85,7 +85,12 @@ namespace KingmakerCoop
         sealed class BotcurseNamed
         {
             public string Part;
-            public bool Test(Buff b) { return b != null && b.Blueprint != null && b.Blueprint.name.IndexOf(Part, StringComparison.OrdinalIgnoreCase) >= 0; }
+            public bool Test(Buff b)
+            {
+                if (b == null || b.Blueprint == null) return false;
+                if (Part.Length == 32 && string.Equals(b.Blueprint.AssetGuid, Part, StringComparison.OrdinalIgnoreCase)) return true;   // a guid, as "buff" takes
+                return b.Blueprint.name.IndexOf(Part, StringComparison.OrdinalIgnoreCase) >= 0;
+            }
         }
 #endif
     }

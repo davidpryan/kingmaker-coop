@@ -9,7 +9,7 @@ static class GearownerTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[gearowner] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rules(); Flow(); WearerRules(); WearerRace(); WearerHostLater(); WearerOff(); }
+        try { Rules(); Flow(); AfterLoad(); WearerRules(); WearerRace(); WearerHostLater(); WearerOff(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.GearOwner, true); FeatureSwitches.Set(FeatureSwitches.Wearer, true); }
         Console.WriteLine(failed == 0 ? "GEAROWNER PASSED" : "GEAROWNER: " + failed + " FAILED");
@@ -124,6 +124,30 @@ static class GearownerTest {
     static string S(List<Wearer.Pick> picks) { return string.Join(" ", picks.Select(p => p.ToString()).ToArray()); }
 
     /// <summary>#382: the game-free rule (who keeps a contested item).</summary>
+    /// <summary>Full suite 2026-12-09 (gear-owner "put back 0"): after the client loads the host's save it still puts back
+    /// a change to the host's character (the host sends its lists again when the client is back in the game).</summary>
+    static void AfterLoad()
+    {
+        FeatureSwitches.Set(FeatureSwitches.GearOwner, true);
+        var r = new LifeRig();
+        r.H.ReadySaveMinutes = 0;
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 20);
+        Check(joined, "after a load: the client joined (" + r.C.Phase + ")");
+        r.HG.Worn["u-main"] = L("sword", "shield");
+        r.Until(() => r.CG.Worn.ContainsKey("u-main") && r.CG.Worn["u-main"][0] == "sword", 4);
+        r.Step(2);
+        int loaded = r.H.LoadedArrivals;
+        r.C.SendResync(byHand: true);   // straight to the save (RequestResync tries a live catch-up first)
+        bool back = r.Until(() => r.H.LoadedArrivals > loaded && r.C.Phase == SessionPhase.InStep, 90);
+        Check(back && r.CG.Logs.Any(l => l.StartsWith("Host's save received")), "after a load: the client loaded the host's save (" + r.C.Phase + ")");
+        r.Step(3);
+        int undone = r.C.GearUndone;
+        r.CG.Worn["u-main"] = L("club", "shield");
+        bool putBack = r.Until(() => r.CG.Worn["u-main"][0] == "sword", 5);
+        Check(putBack && r.C.GearUndone == undone + 1, "after a load: the client's change to the host's Baron is put back (put back " + (r.C.GearUndone - undone) + ", resends on the host " + r.H.EquipResends + ")");
+        r.Stop();
+    }
+
     static void WearerRules()
     {
         // the host: the owner's new list against what the host gives the others

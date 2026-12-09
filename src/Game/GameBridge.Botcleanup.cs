@@ -80,10 +80,23 @@ namespace KingmakerCoop
                 // #450: the deaths of the last cleanup the game has not applied yet. GameHelper.KillUnit only sets
                 // UnitState.ForceKill; UnitLifeController.TickOnUnit (unpaused ticks only) applies the death and sets
                 // ForceKill back to false.
-                int waiting = 0;
+                // Full suite 2026-12-09 (area-moving-target, spawn-vendor, tb-surprise): kills waited 15 s for nothing. Each
+                // look wakes a waiting unit again (a unit that falls asleep is never ticked) and says why each one waits.
+                int waiting = 0, asleep = 0, stale = 0;
+                var why = new List<string>();
                 foreach (UnitEntityData u in _botcleanupKilled)
-                    if (u != null && !u.Destroyed && u.Descriptor != null && u.IsInGame && u.Descriptor.State.ForceKill) waiting++;
-                return "ok: " + waiting + " of " + _botcleanupKilled.Count + " deaths not applied yet" + (game.IsPaused ? " (paused)" : "");
+                {
+                    if (u == null || u.Destroyed || u.Descriptor == null || !u.IsInGame || !u.Descriptor.State.ForceKill) continue;
+                    if (BotKillStale(u)) { stale++; continue; }
+                    if (u.IsSleeping) asleep++;
+                    if (why.Count < 4) why.Add(u.CharacterName + " life " + u.Descriptor.State.LifeState + (u.IsSleeping ? " asleep" : "") + (u.IsInFogOfWar ? " fog" : "") + (u.IsInCombat ? " in-combat" : ""));
+                    BotWakeForDeath(u);
+                    waiting++;
+                }
+                return "ok: " + waiting + " of " + _botcleanupKilled.Count + " deaths not applied yet"
+                    + (asleep > 0 ? ", " + asleep + " were asleep (woken)" : "") + (stale > 0 ? ", " + stale + " stale mark(s) on units dead for good cleared" : "")
+                    + (why.Count > 0 ? " (" + string.Join("; ", why.ToArray()) + ")" : "")
+                    + (InTurnBasedCombat() ? " (turn-based combat)" : "") + (game.IsPaused ? " (paused)" : "");
             }
             if (w[0] != "bot-cleanup") return null;
             bool fightOnly = w.Length > 1 && w[1] == "fight";
@@ -120,6 +133,8 @@ namespace KingmakerCoop
             {
                 if (u == null || !u.IsInGame || u.Destroyed || u.Descriptor == null || party.Contains(u) || _botcleanupKilled.Contains(u)) continue;
                 if (!u.Descriptor.State.ForceKill) continue;
+                if (BotKillStale(u)) continue;   // dead for good already: the mark can never be applied
+                BotWakeForDeath(u);   // full suite 2026-12-09: they were counted but never woken, so they never died
                 _botcleanupKilled.Add(u); earlier++;
             }
 
@@ -159,13 +174,33 @@ namespace KingmakerCoop
                 + (game.IsPaused ? " (game is paused)" : "");   // #450: the bot then lets it run until the deaths are applied and sent
         }
 
+        /// <summary>
+        /// Every bot kill (cleanup, kill-enemy, clear-enemies): keep the unit awake for a few seconds of game time so the
+        /// life controller applies its ForceKill. [IL 2.1.7b] GameHelper.KillUnit only sets ForceKill; UnitLifeController
+        /// ticks only State.AwakeUnits (BaseUnitController.Tick, TickSleeping false); SleepingUnitsController puts a unit to
+        /// sleep when AwakeTimer &lt; 0 (default -1) and it is in the fog of war, out of combat and without orders.
+        /// sleepdeath (2026-12-08) woke only units asleep at the kill; a unit that fell asleep after it (the cleanup's own
+        /// LeaveCombat, a clear-enemies kill out of sight) kept its mark for good (full suite 2026-12-09).
+        /// </summary>
+        static void BotWakeForDeath(UnitEntityData u)
+        {
+            if (u != null) u.AwakeTimer = Math.Max(u.AwakeTimer, 5f);
+        }
+
+        /// <summary>A ForceKill mark on a unit already dead for good is never applied ([IL] UnitLifeController.ShouldTickOnUnit
+        /// is !IsFinallyDead): cleared, true. Nothing to wait for.</summary>
+        static bool BotKillStale(UnitEntityData u)
+        {
+            if (!u.Descriptor.State.IsFinallyDead) return false;
+            u.Descriptor.State.ForceKill = false;
+            return true;
+        }
+
         /// <summary>kill-enemy hard: the game's own kill, and the outcome set now.</summary>
         static void BotcleanupKill(UnitEntityData u, UnitEntityData killer)
         {
             GameHelper.KillUnit(u, killer, false);
-            // sleepdeath (PC run 2026-12-08, sleep-death): the life controller ticks only awake units, so ForceKill on a
-            // unit asleep in the fog of war stayed set and the settle waited 15 s for nothing. Wake it for 2 s.
-            if (u.IsSleeping) u.AwakeTimer = Math.Max(u.AwakeTimer, 2f);
+            BotWakeForDeath(u);   // awake or not: the LeaveCombat below makes a unit in the fog of war fall asleep
             u.Damage = u.Damage + Math.Max(0, u.HPLeft) + 50;
             u.Descriptor.State.LifeState = UnitLifeState.Dead;
             if (u.CombatState != null && u.CombatState.IsInCombat) u.CombatState.LeaveCombat();

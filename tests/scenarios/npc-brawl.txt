@@ -11,10 +11,14 @@ H crowd-spawn 4 near {mine} dist 16 gap 2 enemy
 wait 4
 retry 20 C crowd-count at-least 8
 wait 20
+# full suite 2026-12-09: fp (positions, buff counts) moved between the two looks at a running fight; pause, compare fpi
+H pause
+wait 2
 H mid-state
 C mid-state
 expect-same n
-expect-same fp
+expect-same fpi
+H unpause
 expect-instep 40
 always H clear-enemies 60
 always H assign {mine} {mine.owner}

@@ -221,7 +221,7 @@ namespace KingmakerCoop
         static bool SelectedWithInputNow(object unit)
         {
 #if !COOP_STUBS
-            var selection = global::SelectionManagerBase.Instance;
+            var selection = Kingmaker.UI.Selection.SelectionManager.Instance;   // not SelectionManagerBase.Instance: nothing assigns that one (2.1.7b IL)
             var data = unit as UnitEntityData;
             if (selection == null || data == null || !selection.IsSelected(data)) return false;
             return Input.anyKeyDown || Input.GetMouseButtonUp(0) || Input.GetMouseButtonUp(1);

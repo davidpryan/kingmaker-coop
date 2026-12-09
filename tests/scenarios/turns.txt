@@ -26,6 +26,15 @@
 H pick mine 0
 H assign {mine} C
 wait 2
+H unpause
+wait 2
+H protect all
+H spawn enemy near {mine} dist 8 hp 2000
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
 H tb-set on
 C tb-set on
 wait 3
@@ -72,3 +81,5 @@ expect-instep 30
 always H tb-set restore
 always C tb-set restore
 always H assign {mine} {mine.owner}
+always H cleanup
+always H protect all off

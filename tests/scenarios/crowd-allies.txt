@@ -15,10 +15,14 @@ H crowd-spawn 20 near {mine} dist 12 gap 2.5 friend
 wait 3
 H crowd-waves 3 10 every 15 near {mine} dist 16 gap 2.5 enemy
 wait 40
+# full suite 2026-12-09: fp (positions, buff counts) moved between the two looks at a running fight; pause, compare fpi
+H pause
+wait 2
 H mid-state
 C mid-state
 expect-same n
-expect-same fp
+expect-same fpi
+H unpause
 H crowd-report
 C crowd-report
 expect-instep 60

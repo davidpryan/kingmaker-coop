@@ -120,7 +120,7 @@ namespace KingmakerCoop
                 if (!Game.Instance.Player.IsInCombat) return "fail: not in combat yet";
                 if (Dialogs.Dialog != null) return "fail: a conversation is open";
             }
-            else if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load)";
+            else if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; " + NotQuietWhy() + ")";
             // PC run on ce3c63d3: in combat the game's save routine returned without saving and never called back, so _fixtureWriting
             // stayed set and every later save and load of the run failed with "a save is being written". The game's own refusal
             // (IsSaveAllowed false, docs/game/README.md) is now asked first: no save is made and nothing is left set.

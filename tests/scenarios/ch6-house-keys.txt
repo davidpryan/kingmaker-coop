@@ -29,6 +29,7 @@ expect-same flags
 expect-same quests
 # The Knurly Witch: the host takes the first answer each time; the joined copies try another one first.
 H dialog-open KnurlyWitch_HATEOT housekeys
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
@@ -58,6 +59,7 @@ expect-same quests
 expect-instep 90
 # The Wriggling Man.
 H dialog-open WrigglingMan_HATEOT_dialog housekeys
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state

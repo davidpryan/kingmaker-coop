@@ -212,6 +212,8 @@ namespace KingmakerCoop
             Dictionary<ItemSlot, string> slotNames = null;
             Player player = Game.Instance.Player;
             ItemstateSignatureOf(ref sum, player.Inventory, ref slotNames, false);
+            ItemsCollection table = ItemstateSellTable();
+            if (table != null) ItemstateSignatureOf(ref sum, table, ref slotNames, false);   // sell-table: the same items as ItemstateGroups
             if (player.SharedStash != null) ItemstateSignatureOf(ref sum, player.SharedStash, ref slotNames, true);
             return sum.Value;
         }
@@ -254,13 +256,29 @@ namespace KingmakerCoop
             return name;
         }
 
-        /// <summary>Every item of the party inventory and the shared stash, by group "place|blueprint".</summary>
+        /// <summary>Full suite 2026-12-09 (sell-table): the items on this copy's sell table while the vendor window trades
+        /// (VendorLogic.ItemsForSell), else null. They stay the party's until the deal (SelltableCountInto counts them for
+        /// the inventory), so their states count as loose items ("inv"): before, an identified or charged item put on one
+        /// copy's table left that copy's items.state only.</summary>
+        static ItemsCollection ItemstateSellTable()
+        {
+            try
+            {
+                VendorLogic trade = Game.Instance.Vendor;
+                return trade != null && trade.IsTrading ? trade.ItemsForSell : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>Every item of the party inventory, the sell table and the shared stash, by group "place|blueprint".</summary>
         Dictionary<string, List<ItemEntity>> ItemstateGroups()
         {
             var groups = new Dictionary<string, List<ItemEntity>>(StringComparer.Ordinal);
             var slotNames = new Dictionary<ItemSlot, string>();
             Player player = Game.Instance.Player;
             ItemstateCollect(groups, player.Inventory, slotNames, false);
+            ItemsCollection table = ItemstateSellTable();
+            if (table != null) ItemstateCollect(groups, table, slotNames, false);   // HoldingSlot null: "inv"
             if (player.SharedStash != null) ItemstateCollect(groups, player.SharedStash, slotNames, true);
             return groups;
         }

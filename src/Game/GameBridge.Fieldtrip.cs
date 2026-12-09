@@ -268,6 +268,7 @@ namespace KingmakerCoop
                 if (enemy == null || !enemy.IsInGame || enemy.Descriptor.State.IsDead || party.Contains(enemy) || !main.IsEnemy(enemy)) continue;
                 if (!enemy.IsInCombat && !party.Any(p => (p.Position - enemy.Position).magnitude <= within)) continue;
                 GameHelper.KillUnit(enemy, main, false);   // the game's own kill (see kill-enemy): dies on the next tick
+                BotWakeForDeath(enemy);   // full suite 2026-12-09: a unit out of sight fell asleep and never died
                 names.Add(enemy.CharacterName);
             }
             return "ok: " + names.Count + " enemies marked to die" + (names.Count > 0 ? " (" + string.Join(", ", names.Take(12).ToArray()) + (names.Count > 12 ? ", ..." : "") + ")" : "")

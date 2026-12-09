@@ -26,6 +26,7 @@ C* choice-print Chapter7_Finale|NyrissaInAlliance|NyrissaAbsorbedBriar|NyrissaRo
 expect-same flags
 expect-same quests
 H dialog-open LK_FinalDungeon_FinalDialog prizechoice
+retry 10 H dialog-state open
 wait 5
 H dialog-state
 C* dialog-state

@@ -18,6 +18,7 @@ H backup-save choicealliance
 wait 15
 H pick mine 0
 H assign {mine} C
+H pick hosts 1|any owned H
 H people
 H choice-print Rage|Alliance|Brevoy|Natala|Jamandi|Aldori|Independ|Border|Trading|Customs|Garrison|Restov|Stetven
 C choice-print Rage|Alliance|Brevoy|Natala|Jamandi|Aldori|Independ|Border|Trading|Customs|Garrison|Restov|Stetven
@@ -26,8 +27,9 @@ expect-same align
 expect-same events
 # dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
 H feature dlgspeaker off
-H talk any now
+H talk {hosts} now
 wait 4
+retry 10 H dialog-state open
 H dialog-state
 C dialog-state
 expect-same cue

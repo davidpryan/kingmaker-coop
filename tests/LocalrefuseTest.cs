@@ -191,6 +191,18 @@ static class LocalrefuseTest {
             Check(ruleRun, "#308: controls locked: orders the rules make (attack of opportunity, run away, self-harm, do nothing) still run");
             Check(heldRefused, "#308: a character a cutscene holds: every order is refused, naming it");
             Check(LocalRefusals.SceneHoldWhy("", true, false, KingmakerCoop.Net.CommandKind.Move) == "that character is in a scripted scene on the host; try again when it ends", "#308: held, no name");
+            // full suite 2026-12-09 (companion-away): a character the host's rules hold (PreventDirectControl) takes no player's order
+            bool heldAll = true, ruleRuns = true;
+            foreach (KingmakerCoop.Net.CommandKind k in Enum.GetValues(typeof(KingmakerCoop.Net.CommandKind)))
+            {
+                bool rule = (int)k >= (int)KingmakerCoop.Net.CommandKind.AttackOfOpportunity;
+                if (LocalRefusals.ControlHoldWhy("Amiri", false, k) != null) heldAll = false;
+                if (!rule && LocalRefusals.ControlHoldWhy("Amiri", true, k) != "Amiri cannot be controlled for now on the host (a scene or the story holds them); try again when it ends") heldAll = false;
+                if (rule && LocalRefusals.ControlHoldWhy("Amiri", true, k) != null) ruleRuns = false;
+            }
+            Check(heldAll, "companion-away: a held character's player orders are refused, naming it; a free one's are not");
+            Check(ruleRuns, "companion-away: orders the rules make (attack of opportunity, run away, self-harm, do nothing) still run for a held character");
+            Check(LocalRefusals.ControlHoldWhy("", true, KingmakerCoop.Net.CommandKind.Move).StartsWith("that character cannot be controlled for now"), "companion-away: held, no name");
         }
 
         // The verdict text is the session's: if Session changes it, the game part would stop explaining cancelled orders.

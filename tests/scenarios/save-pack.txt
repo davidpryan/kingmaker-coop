@@ -12,6 +12,7 @@
 #   in <s> s", "<name> is back in the game after loading (<s> s after the save was sent, <s> s in all)"; joined copies
 #   "Host's save received: ... in <s> s" and "the host's save loaded in <s> s".
 # features: savepack
+# fixture: epilogue chapter 7
 H feature savedelta on
 C* feature savedelta on
 H feature saveworker on

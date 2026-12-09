@@ -1,8 +1,6 @@
 # Scenario: tb-join - a player who comes back in the middle of a turn-based fight gets the host's initiative order (#40).
 # features: turns, tbhost
-# Needs: a save where a fight is under way or starts by itself within the first 10 s (or start one with
-#   "H start-dialog <fight opener> <speaker>"; with the field trips of #140: scenarios: field-cave-go, tb-join,
-#   field-home), and nobody dying or delaying during the 20 s after the rejoin (so the order does not change on its
+# Needs: any save in an area, out of combat; the scenario spawns the enemy (full suite 2026-12-09), and nobody dying or delaying during the 20 s after the rejoin (so the order does not change on its
 #   own and the resend is what is tested). Turn-based mode is switched on by the scenario on both copies (tb-set,
 #   #143) and put back at the end.
 # Passing: every step PASS. After the rejoin, the client's "order" (name:initiative,...) is the host's (expect-same
@@ -12,7 +10,20 @@
 H tb-set on
 C tb-set on
 H pick mine 0
+H pick hosts 2|1|any owned H not-main
 H assign {mine} C
+# full suite 2026-12-09 ("no order"): the full suite runs on a quiet save; the scenario makes its own fight (as tb-surprise)
+H protect all
+H unpause
+wait 2
+H spawn enemy near {hosts} dist 10 hp 2000
+wait 3
+H unpause
+wait 1
+retry 20 H spawn-check
+retry 20 C spawn-check
+H attack {hosts}
+H unpause
 wait 10
 H tb-state
 C tb-state
@@ -26,3 +37,6 @@ expect-same setting 1
 always H tb-set restore
 always C tb-set restore
 always H assign {mine} {mine.owner}
+always H cleanup fight
+always H cleanup
+always H protect all off

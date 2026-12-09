@@ -36,6 +36,7 @@ H kingdom-state
 C kingdom-state
 expect-same points
 H dialog-open Dialogue_Jamandi_Official envoychoice
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
@@ -70,6 +71,7 @@ H kingdom-state
 C kingdom-state
 expect-same points
 H dialog-open Dialogue_Sellemius envoychoice
+retry 10 H dialog-state open
 wait 4
 H answer 0 if-open
 wait 4

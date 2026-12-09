@@ -34,6 +34,7 @@ expect-same flags
 expect-same roster
 # Harrim: comes back whatever his quest.
 H dialog-open HarrimTOS_dialog housecompanions
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
@@ -58,6 +59,7 @@ expect-same flags
 expect-same roster
 # Amiri: with the preset's flags she does not come back (CompanionDiedInTOF).
 H dialog-open AmiriTOS_dialog housecompanions
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
@@ -83,6 +85,7 @@ expect-same flags
 expect-same roster
 # Jubilost: the branch is picked by his quest flag on the host.
 H dialog-open JubilostTOS_dialog housecompanions
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
@@ -105,6 +108,7 @@ expect-same flags
 expect-same roster
 # Anoriel's hired replacements: up to four new units recruited by a conversation.
 H dialog-open Anoriel_HATEOT_dialog housecompanions
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state

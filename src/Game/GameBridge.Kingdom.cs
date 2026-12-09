@@ -23,7 +23,7 @@ namespace KingmakerCoop
         // The decision (which fingerprint parts may differ) is KingdomPatch.Plan in Session.cs, game-free and tested.
         // Checked against Assembly-CSharp 2.1.7b with the IL tools:
         // copied as values (each a plain field or an auto-property setter with no logic, unless noted):
-        //   CurrentTurn (field; only UpdateTimelineOneDay touches it), CurrentDay (set_CurrentDay: plain), BuildPoints
+        //   CurrentTurn (field; only UpdateTimelineOneDay touches it), CurrentDay (set_CurrentDay: plain), StartDay (plain), BuildPoints
         //   (set_BuildPoints raises IKingdomBPAmountChangedHandler, implemented only by three console-UI view models),
         //   Unrest (the private auto-setter, NOT SetUnrest: SetUnrest raises IKingdomUnrestHandler, which
         //   KingdomUnrestChangeTrigger, a kingdom-buff component that runs actions, implements), BPPerTurnTotal,
@@ -109,7 +109,6 @@ namespace KingmakerCoop
             if (turn == null || bp == null || unrest == null || day == null || start == null || bpTurn == null || bpPer == null || bpPrev == null || consum == null)
                 return KingdomRefuse("the host's kingdom detail is incomplete");
             if (!Enum.IsDefined(typeof(KingdomStatusType), unrest.Value)) return KingdomRefuse("unknown unrest level " + unrest.Value);
-            if (start.Value != k.StartDay) return KingdomRefuse("the kingdom's first day differs (host " + start.Value + ", here " + k.StartDay + ")");
             if (day.Value < k.CurrentDay) return KingdomRefuse("this copy's kingdom day (" + k.CurrentDay + ") is past the host's (" + day.Value + ")");
             if (turn.Value < k.CurrentTurn) return KingdomRefuse("this copy's kingdom turn (" + k.CurrentTurn + ") is past the host's (" + turn.Value + ")");
             string[] raven = Value(v, "k.raven").Split('|');
@@ -161,6 +160,11 @@ namespace KingmakerCoop
             string hostName = Value(v, "k.name");
             if ((k.KingdomName ?? "") != hostName) { said.Add("name"); k.KingdomName = hostName; }
             if (k.CurrentDay != day.Value) { said.Add("day " + k.CurrentDay + "->" + day.Value); k.CurrentDay = day.Value; }
+            // Full suite 2026-12-09: the first day is in the "kday" part, which Kingdomdeep.CopiedParts declares copied in place,
+            // but a difference used to refuse the whole correction. Only the bot's day jumps (calendar-jump, fixture-set
+            // kingdom-day) change it after founding; set_StartDay is a plain backing-field store (IL), read by UpdateTimeline,
+            // ToDate/ToDay, HasEventTriggered and QuestObjective.Start, none of which runs here because of the copy.
+            if (k.StartDay != start.Value) { said.Add("first day " + k.StartDay + "->" + start.Value); k.StartDay = start.Value; }
             k.BPPerTurnTotal = bpTurn.Value; k.BPPerTurn = bpPer.Value; k.BPPrevious = bpPrev.Value; k.ConsumableEventBonus = consum.Value;
             k.LastRavenVisitDay = ravenDay; k.BPOnLastRavenVisit = ravenBp; k.UnrestOnLastRavenVisit = (KingdomStatusType)ravenUnrest;
             int statsChanged = 0;

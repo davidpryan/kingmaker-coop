@@ -2,7 +2,7 @@
 #   party member owned by player 2 is taken out of anyone's control by script (a hold on PreventDirectControl, the one
 #   Confuse.cs reads), player 2's order is refused with a reason, and the hold is released.
 # shortcuts: control-hold (Botchange), last-order, refused.
-# features: orderorigin, confusionhost
+# features: orderorigin, confusionhost, orderhost
 # Needs: any save with a party of two or more, normal mode, out of combat, both bots running.
 # Passing: every step PASS. With the hold the host's "last-order" for the unit and player 2's both show the order refused or
 #   "host decides"; after "off" player 2's move is "run and sent" and the unit has moved; states in step throughout.

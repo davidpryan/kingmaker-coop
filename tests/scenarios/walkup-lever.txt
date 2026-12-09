@@ -11,7 +11,7 @@ H assign {mine} C
 wait 2
 H walkup pick device 30
 C walkup pick device 30
-expect-same last 2
+expect-same picked 1
 H clickhost-stats reset
 C clickhost-stats reset
 C walkup go {mine}
@@ -22,6 +22,6 @@ C clickhost-arrival left 1
 wait 3
 H walkup state
 C walkup state
-expect-same last 2
+expect-same ok: 4
 expect-instep 30
 always H assign {mine} {mine.owner}

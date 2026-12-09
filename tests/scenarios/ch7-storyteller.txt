@@ -21,6 +21,7 @@ C* choice-print AlliesInHub|Collector|Apology
 expect-same flags
 expect-same quests
 H dialog-open Collector_FinalDungeon_dialog storyteller
+retry 10 H dialog-state open
 wait 5
 H dialog-state
 C* dialog-state

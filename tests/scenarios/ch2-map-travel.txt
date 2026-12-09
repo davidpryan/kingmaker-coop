@@ -24,9 +24,8 @@ expect-instep 120
 H map-state
 C map-note
 H map-go far
-wait 3
+retry 10 C map-note expect host travelling yes
 H map-state
-C map-note expect host travelling yes
 C map-go
 wait 2
 C map-note expect clicks refused here 1

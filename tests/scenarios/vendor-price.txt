@@ -17,16 +17,16 @@ expect-instep 90
 H pick mine 0
 H assign {mine} C
 wait 2
-H vendor-price Oleg
-C vendor-price Oleg
+H vendor-price nearest
+C vendor-price nearest
 C buy
 wait 5
 expect-instep 30
-C vendor-price set 2 Oleg
+C vendor-price set 2 nearest
 C buy
 wait 5
 expect-instep 30
-always C vendor-price set 1 Oleg
+always C vendor-price set 1 nearest
 always H assign {mine} {mine.owner}
 always H backup-load vendorstage
 always wait 45

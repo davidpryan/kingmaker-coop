@@ -104,6 +104,9 @@ namespace KingmakerCoop
         /// <summary>"map.state" messages taken, and own map clicks refused here.</summary>
         public int Heard { get; private set; }
         public int ClicksRefused { get; private set; }
+        /// <summary>Journeys whose start was heard (a "travelling" after none). Full suite 2026-12-09: a journey shorter
+        /// than the bot's wait was over before "map-note" looked; this count still shows it.</summary>
+        public int Journeys { get; private set; }
 
         public MapTravelNotes() { To = ""; Last = ""; }
 
@@ -115,6 +118,7 @@ namespace KingmakerCoop
             to = to ?? "";
             Heard++;
             bool was = Travelling; string old = To;
+            if (travel && !was) Journeys++;
             _heardAt = now; Travelling = travel; To = travel ? to : "";
             if (travel && (!was || to != old))
                 return Say("The host is travelling" + (to == "" ? "" : " to " + to) + ": "

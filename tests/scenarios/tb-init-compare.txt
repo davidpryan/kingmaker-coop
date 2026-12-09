@@ -11,14 +11,18 @@
 H tb-set on
 C tb-set on
 H pick mine 0
+H pick hosts 2|1|any owned H not-main
 H protect all
 H unpause
 wait 2
-H spawn enemy near {mine} dist 15
+H spawn enemy near {hosts} dist 10 hp 2000
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
+# full suite 2026-12-09 ("no turn-based fight"): nobody attacked the enemy 15 m away; a host-owned member starts the fight (as tb-surprise)
+H attack {hosts}
+H unpause
 wait 6
 retry 30 H tb-init
 wait 3
@@ -29,7 +33,7 @@ H tb-state
 C tb-state
 expect-same order 6
 expect-instep 30
-H kill-enemy {mine} if-any
+H kill-enemy {hosts} if-any
 H cleanup fight
 always H tb-set restore
 always C tb-set restore

@@ -20,6 +20,7 @@ H backup-save choicecurse
 wait 15
 H kingdom-advisors
 wait 5
+expect-instep 90
 H kingdom-state
 C kingdom-state
 expect-same day
@@ -35,6 +36,7 @@ H kingdom-day 7
 wait 5
 H kingdom-resolve
 wait 5
+expect-instep 90
 H kingdom-state
 C kingdom-state
 expect-same day

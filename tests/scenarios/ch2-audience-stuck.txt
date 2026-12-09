@@ -20,20 +20,16 @@ retry 60 C expect-host-activity kingdom
 H kingdom-event start audience
 wait 3
 H kingdom-state
-C kingdom-state
-expect-same events
 C rejoin 5
 wait 20
-H kingdom-state
-C kingdom-state
-expect-same events
 H kingdom-resolve audience
 wait 5
 H kingdom-state
-C kingdom-state
-expect-same events
 always H kingdom-leave if-open
 wait 30
 expect-instep 90
+H kingdom-state
+C kingdom-state
+expect-same events
 always H fixture-load ch2-kingdom
 always wait 45

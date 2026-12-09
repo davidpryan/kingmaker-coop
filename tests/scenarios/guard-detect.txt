@@ -20,6 +20,7 @@ retry 60 C expect-with-host
 H guard-state
 C guard-state
 H guard-near 2
+H unpause
 wait 8
 H guard-state
 expect-min host-detections 1 H

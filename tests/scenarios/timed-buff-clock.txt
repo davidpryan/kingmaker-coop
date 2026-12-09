@@ -26,6 +26,11 @@ H ability-add {hosts} HoldPerson dc 60
 H unpause
 H ability-use {hosts} HoldPerson at spawned
 wait 4
+# full suite 2026-12-09 ("HoldPerson buff 0"): the first cast is often lost to the fight's start; cast again as buffparams does
+H ability-buffs spawned HoldPerson
+H unpause
+H ability-use {hosts} HoldPerson at spawned
+wait 4
 retry 20 H ability-buffs spawned HoldPerson expect on
 retry 20 C ability-buffs spawned HoldPerson expect on
 expect-instep 30

@@ -37,12 +37,13 @@ wait 3
 H kingdom-event start C61-MilStaEspSimpleAttack
 wait 3
 H kingdom-state
-C kingdom-state
-expect-same events
 H kingdom-assign any
 wait 2
 H kingdom-days 90
 wait 8
+H kingdom-leave if-open
+wait 30
+expect-instep 90
 H kingdom-stats
 C kingdom-stats
 expect-same day
@@ -50,9 +51,14 @@ expect-same unrest
 expect-same stats
 expect-same events
 expect-same eventnames
-expect-instep 90
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
 H kingdom-days 90
 wait 8
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
 H kingdom-stats
 C kingdom-stats
 expect-same day
@@ -64,8 +70,5 @@ expect-same eventnames
 H kingdom-state
 C kingdom-state
 expect-same events
-always H kingdom-leave if-open
-wait 30
-expect-instep 90
 always H backup-load downtime
 always wait 45

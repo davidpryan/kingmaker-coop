@@ -28,6 +28,7 @@ H choice-print Nyrissa|LanternKing|Chapter6_Finale|AchevementsFlag
 C choice-print Nyrissa|LanternKing|Chapter6_Finale|AchevementsFlag
 expect-same flags
 H dialog-open NyrissaFinal_HATEOT_dialog nyrissafinal
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
@@ -65,6 +66,7 @@ C chapter-print
 expect-same chapter
 # The Lantern King's conversation reads the branch the host took.
 H dialog-open LanternKing_HATEOT_dialog nyrissafinal
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state

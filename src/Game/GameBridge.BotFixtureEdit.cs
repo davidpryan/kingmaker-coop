@@ -18,7 +18,8 @@ namespace KingmakerCoop
     //   fixture-set chapter <n>              Player.Chapter = Max(Chapter, code of n); n 1..9 = start of chapter n = n*10+1 (the game numbers chapters 11, 21 .. 71): what the game's SwitchChapter action does, no more
     //   fixture-set day <n>                  Game.AdvanceGameTime to the start of game day n (forward only): the clock handlers run,
     //                                        so quest deadlines and the kingdom's time react as to real time passing
-    //   fixture-set kingdom-day <n>          KingdomState.CurrentDay = n (a plain field set, as the mod's own kingdom sync does)
+    //   fixture-set kingdom-day <n>          KingdomState.CurrentDay = n and StartDay = clock day - n (may be below 0), so the game's
+    //                                        relation holds and later kingdom days pass (full suite 2026-12-09)
     //   fixture-set kingdom-sync-day         CurrentDay = clock day - StartDay: the relation the game keeps while time passes
     //   fixture-set kingdom-age <n>          StartDay = clock day - n, CurrentDay = clock day - StartDay: kingdom day n with the relation kept
     //   fixture-set flag <name> [value]      unlockable flag: Unlock + SetFlagValue (default 1)
@@ -95,6 +96,7 @@ namespace KingmakerCoop
                     if (k == null || !Kingmaker.Kingdom.KingdomState.Founded) return "fail: no kingdom founded (`H kingdom-found` first)";
                     int before = k.CurrentDay;
                     if (edit.Kind == Fixtureedit.Kind.KingdomAge) k.StartDay = Fixtureedit.StartDayFor(player.GameTime.TotalDays, edit.Number);   // public set (IL)
+                    else if (edit.Kind == Fixtureedit.Kind.KingdomDay) k.StartDay = Fixtureedit.StartDayKeeping(player.GameTime.TotalDays, edit.Number);   // full suite 2026-12-09: keep the relation, or no later kingdom day passes
                     k.CurrentDay = edit.Kind == Fixtureedit.Kind.KingdomDay ? edit.Number : Fixtureedit.KingdomDayFor(player.GameTime.TotalDays, k.StartDay);
                     // The kingdom's daily update ends the game (KingdomIsDestroyed) when unrest is below Crumbling; the day jump
                     // lets days of a bare kingdom pass. A fixture is no test of that, so hold unrest at Stable.

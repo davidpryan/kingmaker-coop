@@ -256,7 +256,7 @@ namespace KingmakerCoop
         {
             if (w.Length != 2 || !BotgiveLib.NameOk(w[1])) return "fail: backup-save <name>   (letters and digits only, up to 24)";
             if (session.Mode != SessionMode.Host) return "fail: only the host makes the backup (its game is the one the others load)";
-            if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load)";
+            if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; " + NotQuietWhy() + ")";
             if (_saving || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds (" + SaveBusyWhy() + ")";
             string name = BotgiveBackupPrefix + w[1];
             SaveInfo save = Game.Instance.SaveManager.CreateNewSave(name);

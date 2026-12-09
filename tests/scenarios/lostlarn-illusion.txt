@@ -11,6 +11,8 @@
 # Passing: every step PASS: both copies made the same number of units, the joined copy keyed its picks by spawner
 #   (keyed at least 1), and "buffs" (a hash over each spawner's illusion buffs) is the same on both. Never run in the
 #   game (written 2026-12-08).
+# full suite 2026-12-09: an earlier scenario's fight made goto-area refuse ("the party is in combat")
+H cleanup fight
 H goto-area LostlarnKeep_Level2|LostlarnKeep_Level1 first try
 wait 5
 retry 120 C expect-with-host
@@ -29,4 +31,5 @@ expect-same buffs
 H script-rolls
 C script-rolls
 H clear-enemies 80
+always H cleanup
 always H protect all off

@@ -11,7 +11,7 @@ static class CalendarTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[calendar] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Table(); Jump(); RiverWar(); Verdicts(); Quests(); Chapter(); Files(); }
+        try { Table(); Jump(); RiverWar(); Verdicts(); Answer(); Quests(); Chapter(); Files(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CALENDAR PASSED" : "CALENDAR: " + failed + " FAILED");
         return failed;
@@ -89,6 +89,11 @@ static class CalendarTest {
         Check(Calendar.Compare(277, 278) == Calendar.Verdict.JoinedAhead && Calendar.Word(278).EndsWith("over=troll") && Calendar.Word(277).EndsWith("over=-"), "the game-over day shows in the word on the day it is reached");
         Check(Calendar.Word(217) == Calendar.Word(217) && Calendar.Word(217) != Calendar.Word(218) && !Calendar.Word(300).Contains(" "), "the word has no spaces and differs across a rung");
         Check(Calendar.Line(217).Contains("Troll Trouble") && Calendar.Line(217).Contains("1 day(s) away") && Calendar.Line(275).Contains("GAME OVER") && Calendar.Line(5000).Contains("behind"), "the log line names the next rung");
+    }
+
+    // Full suite 2026-12-09: calendar-print answered Word alone, so "expect-same calendar" found no word "calendar".
+    static void Answer() {
+        Check(Calendar.Answer(278) == "calendar " + Calendar.Word(278) && TestBot.WordsAfter("ok: " + Calendar.Answer(278), "calendar", 1) == Calendar.Word(278), "the answer carries the word 'calendar' and then the calendar word");
     }
 
     static void Quests() {

@@ -31,6 +31,7 @@ C* choice-print Phase|AdHock_WrongGnomeSupport|Gnome
 expect-same flags
 expect-same roster
 H dialog-open LKBattle_FinalDungeon_dialog wordbattle
+retry 10 H dialog-state open
 wait 5
 H dialog-state
 C* dialog-state

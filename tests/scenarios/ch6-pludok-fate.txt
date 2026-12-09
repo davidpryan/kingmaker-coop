@@ -24,6 +24,7 @@ H npc-fate Pludok
 C npc-fate Pludok
 expect-same fate
 H dialog-open Pludock_HATEOT_dialog pludokfate
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
