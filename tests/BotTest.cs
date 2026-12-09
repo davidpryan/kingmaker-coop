@@ -122,6 +122,7 @@ static class BotTest
         RetrySteps();
         StepsDuringARefusedSave();
         StepsWhileTheHostLoads();
+        WaitAfterLoadEndsWhenSettled();
         PickByNameAndOwner();
         CleanupAndVersions();
         CleanupWhilePaused();
@@ -320,6 +321,62 @@ static class BotTest
             Check(r2.Any(l => l.StartsWith("FAIL") && l.Contains("out of the game for 30 s")), "#252: a host out of the game past the limit fails the run (" + string.Join(" | ", r2.Where(l => !l.StartsWith("METRICS")).ToArray()) + ")");
         }
         finally { TestBot.HostLoadingHoldSeconds = keep; g1.InGame = true; }
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// Speed (2026-12-09): a "wait N" right after a host step that loads a save ends once every copy is back in step
+    /// (QuickSettle); any other wait, and every wait with autotest/fullwaits.txt, still runs its full length.
+    /// </summary>
+    static void WaitAfterLoadEndsWhenSettled()
+    {
+        string folder = TestTemp.New("botsettle");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        var g1 = new FakeGame("botsettle-1"); var g2 = new FakeGame("botsettle-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        double clock = 0;
+        Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
+        Action<double, Func<bool>> runUntil = (seconds, stop) =>
+        {
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; TW.Nap(2); }
+        };
+        try
+        {
+            // a load step, then a wait of 60: the host is loading for 6 s, then every copy is in step
+            g1.BotAnswer = w => { if (w[0] == "backup-load") g1.InGame = false; return null; };
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "q1\nH backup-load x\nwait 60\nH unpause\nwait 30\nH pause\n");
+            runUntil(90, () => g1.BotDid.Contains("backup-load x"));
+            double loadAt = clock;
+            runUntil(6, () => false);
+            g1.InGame = true;
+            runUntil(90, () => g1.BotDid.Contains("unpause"));
+            double settled = clock - loadAt;
+            Check(g1.BotDid.Contains("unpause") && settled >= TestBot.SettleMinSeconds && settled < 30, "settle: a wait 60 after backup-load ends once every copy is in step (next step " + settled.ToString("0.0") + " s after the load)");
+            Check(g1.Logs.Any(l => l.Contains("wait 60 after backup-load ended after")), "settle: the bot says that the wait ended early");
+            double unpauseAt = clock;
+            runUntil(90, () => g1.BotDid.Contains("pause"));
+            Check(clock - unpauseAt >= 29, "settle: a wait after any other step runs its full length (" + (clock - unpauseAt).ToString("0.0") + " s)");
+            runUntil(30, () => done("q1"));
+            string[] r = done("q1") ? File.ReadAllLines(Path.Combine(auto, "result-q1.txt")) : new string[0];
+            Check(r.Length > 0 && r[0].Contains("finished: 3 passed, 0 failed"), "settle: the run passes (" + (r.Length > 0 ? r[0] : "no result; " + b1.Status) + ")");
+
+            // with fullwaits.txt the wait after the load is the full 20 s
+            File.WriteAllText(Path.Combine(auto, TestBot.FullWaitsFile), "");
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "q2\nalways H backup-load y\nwait 20\nH unpause\n");
+            int before = g1.BotDid.Count;
+            runUntil(90, () => g1.BotDid.Contains("backup-load y"));
+            double at2 = clock;
+            g1.InGame = true;
+            runUntil(90, () => g1.BotDid.Count > before + 1);
+            Check(clock - at2 >= 19, "settle: with " + TestBot.FullWaitsFile + " the wait after a load runs its full length (" + (clock - at2).ToString("0.0") + " s)");
+        }
+        finally { g1.BotAnswer = null; g1.InGame = true; }
         s1.Stop(); s2.Stop();
     }
 

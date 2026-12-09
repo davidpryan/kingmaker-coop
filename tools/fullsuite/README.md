@@ -1,0 +1,92 @@
+# Full in-game suite on the Windows test PC
+
+`fullsuite.py` runs every scenario on `origin/main` in the game, on the PC's test copies (`docs/test-pairs.md`,
+`docs/test-tables.md`): pair chunks on pairs 1-3 (copies a/b, c/d, e/f), table scenarios on copies a-d. It came from the
+PC's own `local/fullsuite.py`, `onepair.ps1` and `tablerun.ps1` (first full run 2026-12-09) and is kept here so that
+changes to it are reviewed and tested like the rest.
+
+```
+python tools/fullsuite/fullsuite.py --selftest                     the planning and blame rules, no game (also in the cloud)
+python tools/fullsuite/fullsuite.py <dll> --plan                   what would run, in which chunks, and the estimated time
+python tools/fullsuite/fullsuite.py <dll>                          the run (results in local/fullsuite/)
+set KC_MAX_COPIES=6 & set KC_PAIRS=1,2,3 & python ...             six copies: pair 3 beside the table
+```
+
+```
+python3 tools/fullsuite/fullsuite.py --affected <base> [<ref>]   the scenarios a change needs (cloud or PC), or ALL
+python tools/fullsuite/fullsuite.py --seed-history / --stable     fill the pass history from old results / list the stable tier
+set KC_TIER=stable & python tools/fullsuite/fullsuite.py <dll>     leave out most stable scenarios (see below)
+set KC_SELECT=changed & python tools/fullsuite/fullsuite.py <dll> only those since the last full run (tested-ref.txt)
+set KC_TESTFX=fps 30;quality 0;shadows off;audio off           lighter graphics on every copy (autotest/testfx.txt)
+```
+
+Set `KC_RESTORE_DLL` to the standing build that the copies should get back after each chunk (the PC's old scripts
+put a fixed worktree build back). Without it the chunk's build stays installed.
+
+## Where the time went on 2026-12-09, and what changed
+
+The first full run (main 9b326b9, 423 scenarios, two pairs, then the tables) took 11.9 h from the first chunk to the
+last: 1334 chunk-minutes in 97 chunks. Measured from the chunk files' times and the copies' logs:
+
+| Loss | Chunk time | Change here |
+|---|---|---|
+| Chunks waiting out their time limit with a frozen host (log silent 3-8 min in, limit 32-52 min) | ~290 min | `watchdog.ps1`: stop when a copy's log is silent for 6 min, when a copy closes, or 60 s after a joined copy's bot gave up (`done-<id>-*.txt` says "stopped early") |
+| The same freeze blamed on the wrong scenario and run five times: reload-state froze the host each time, but with no result file the chunk's first scenario (rejoin-dialogue, rejoin-fight, ...) was marked hung and the rest requeued | (inside the line above) | `blame()`: without a result file the host's log names the scenario (`BOT scenario <name>`) and gives the steps that passed |
+| Fixed waits after loads: `fixture-load` + `wait 60` idle ~40 s, `backup-load` + `wait 45` ~25 s, ~285 such waits | ~120 min | the bot ends such a wait once every copy is back in step (`QuickSettle` in `src/TestBot.cs`, its own PR) |
+| 33 one-scenario chunks, because a new fixture started a new chunk; each chunk boots and closes its copies (~1.5 min) | ~50 min | one chunk loads several fixtures in turn (`chunks()`, `script()`) |
+| Pair 3 (e/f) idle all run; copies e/f also idle during the 59 min of tables at the end | ~1/3 of the wall clock | `KC_MAX_COPIES` (default 4, owner's cap 2026-12-09: two pairs, or the table alone); with 6 and `KC_PAIRS=1,2,3` pair 3 runs beside the table |
+| Long chunks started late (a 42 min chunk began 3 h before the end) | tail of the run | longest first, from `times.tsv` (the result files' `SCENARIOTIME` lines) |
+| 20 s pause after boot, 12 s before killing the copies | ~8 min | 10 s and 8 s |
+
+Expected with all of it, at the default cap of 4 copies (two pairs, the tables alone): about 8-8.5 h for the same 423
+scenarios (from 11.9 h): ~2 h from the watchdog and the right blame, ~1 h from the shorter waits, ~0.5 h from fewer
+restarts. With 6 copies (`KC_MAX_COPIES=6`, `KC_PAIRS=1,2,3`) about 5.5-6.5 h. Less again when the hangs and set-up
+faults of `fullsuite/full-suite-result-2026-12-09.md` are fixed. Not yet measured in a run: the first run on this
+runner should note its own total in its summary.
+
+## Selective runs (test impact analysis)
+
+`affected()` maps the files changed since a base to scenarios: a changed scenario (and those that include it); a
+rule or game file by the switches and threads it names (`switch "x"`, `Thread "x"`), its own name and the bot verbs it
+handles (`w[0] == "verb"`), against each scenario's `# features:` line, name and verbs. A core file (`Session.cs`,
+`TestBot.cs`, `Main.cs`, `GameBridge.cs`, `src/Net/`, ...) or a file that maps to nothing selects everything, and a
+smoke set (`precheck`, `hookcheck`, `save-load-cross`, `n-join`) always runs. Docs, tests, tools and the generated hook
+list select nothing beyond the smoke set. On the eight merges before 2026-12-09 21:00 it picked 4-5 scenarios for two of
+them and everything for six (core files or unmapped ones): it is a per-PR check, not a replacement for the nightly
+full run.
+
+## Stable tier (owner's ask, 2026-12-09)
+
+`KC_TIER=stable` leaves out most scenarios that keep passing. Every run appends each scenario's result to
+`local/test-history.tsv` (`--seed-history` fills it once from the result files already in `local/autotest*/`). A
+scenario is **stable** when its last `KC_STABLE_RUNS` (3) results are all a clean PASS: no failed and no skipped step.
+In a run with the tier on:
+
+- unstable, new, recently failed or skipping scenarios always run;
+- the 1/`KC_STABLE_EVERY` (1/3) of the stable ones that ran longest ago run, so each runs at least every third run;
+- a stable scenario that the change since the last full run touches (`affected()`) runs too;
+- one failure (or skip, hang, no steps) makes it unstable again, so it runs every time until three clean passes.
+
+`python tools/fullsuite/fullsuite.py --stable` lists the stable set. From the PC's results up to 2026-12-09 (435
+scenarios, most run once or twice) 26 are stable at 3 passes, ~25 scenario-minutes, so the tier saves ~10 min a run
+today. The full run of 2026-12-09 had 183 clean passes (~190 scenario-minutes); once those pass twice more, leaving
+out two thirds of them saves about 1-1.25 h of an 8 h run at four copies.
+
+Risk: a regression in a stable scenario is found up to two runs later (or at once when the change selection names
+its area, which it cannot for core files such as `Session.cs`). The weekly or pre-release run should be a full one
+(tier off).
+
+## Lighter graphics (to measure)
+
+`KC_TESTFX` writes `autotest/testfx.txt` before the copies start; a copy with the bot on caps its frame rate (vsync
+off), sets the quality level, turns shadows and sound off, and puts them back every 5 s if the game changes them
+(`src/Testfx.cs`, `src/Game/GameBridge.Testfx.cs`). In the 2026-12-09 logs each copy drew about 90 frames a second;
+six copies share one GPU. Not yet run in the game. A cheap A/B: `KC_TESTFX_PAIRS=2` gives it to pair 2 only, so one
+run compares the two pairs' minutes per scenario (`times.tsv`, the chunk `.out` times) before using it everywhere.
+
+## Rules
+
+- Never the owner's real install or saves: only the test copies under `local/` (AGENTS.md).
+- A chunk restarts its copies, so a scenario that leaves the game in a bad state harms only the rest of its chunk;
+  `switches-master.txt` is copied into every copy before each chunk for the same reason.
+- `LAST` scenarios (they end the game) and `LONG` ones run in chunks of their own.

@@ -20,6 +20,8 @@ namespace KingmakerCoop
     ///
     /// Script lines:  H|C <action> [args]   |   wait <seconds>   |   expect-instep <seconds>   |   retry <seconds> H|C <action> [args]
     ///                ({host} and {client} in a line become the two players' names as the session knows them)
+    ///                A "wait" right after an H step that loads a save (fixture-load, backup-load, load-save, handoff) ends as
+    ///                soon as every copy is back in step (QuickSettle; autotest/fullwaits.txt turns that off).
     /// An action that answers "skip: <reason>" (the save has nothing for it to act on) is listed as SKIP, counted
     /// apart from passed and failed, and the rest of its scenario is skipped with that reason.
     /// A scenario file may say what it needs from the save in a comment line "# needs: vendor 300; trap 40" (kinds:
@@ -454,6 +456,16 @@ namespace KingmakerCoop
         bool _saidRefused; float _saidHeldAt = -1000;
         /// <summary>#252: how long the steps wait for the host's own loading screen before the run fails (bot seconds).</summary>
         public static float HostLoadingHoldSeconds = 300f;
+        /// <summary>Speed (2026-12-09): a "wait N" right after a step that loads a save (SettleAfter) ends early once every
+        /// copy has settled: the host in the game, no save being made, sent or loaded, every joined player InStep, for
+        /// SettleQuietSeconds without a break and at least SettleMinSeconds after the wait began. N stays the ceiling. The
+        /// full-suite run of 2026-12-09 spent about 40 s of each "fixture-load + wait 60" and 25 s of each "backup-load +
+        /// wait 45" with every copy already back in step. A file autotest/fullwaits.txt (or QuickSettle = false) turns it off.</summary>
+        public static bool QuickSettle = true;
+        public const string FullWaitsFile = "fullwaits.txt";
+        public const float SettleMinSeconds = 8f, SettleQuietSeconds = 5f;
+        public static readonly string[] SettleAfter = { "fixture-load", "backup-load", "load-save", "handoff" };
+        float _settleCap, _settleFrom, _settleQuiet = -1; string _settleAfter;
         /// <summary>How long the steps wait for a save handoff or a loading player before going on (bot seconds), before scaling.</summary>
         public const float BusyHoldSeconds = 240f;
         /// <summary>#397: a hold limit scaled like the session's loading limits (twice the longest recent load on either
@@ -535,7 +547,8 @@ namespace KingmakerCoop
                 if (sinceLastSteps > 0 && sinceLastSteps < 5) { _nextAt += sinceLastSteps; if (_retryStep == _step) _retryUntil += sinceLastSteps; }
                 return;
             }
-            if (_clock < _nextAt) return;
+            if (_clock < _nextAt && !SettledEarly()) return;
+            _settleCap = 0;
             // Never act while a save is on its way to the client or being loaded there: the step would hit a loading screen.
             // The players' phases also cover a player still loading after the host stopped waiting for their Ready
             // (a 150 s loading screen was seen) and one loading for another reason (thread "phases").
@@ -617,6 +630,8 @@ namespace KingmakerCoop
             if (w[0] == "wait")
             {
                 _nextAt = _clock + Number(w, 1, 3) * _slow;   // audit T8
+                _settleAfter = QuickSettle && _role == Role.Host ? LoadStepBefore(_step) : null;
+                _settleCap = _settleAfter != null ? Number(w, 1, 3) * _slow : 0; _settleFrom = _clock; _settleQuiet = -1;
                 _step++;
             }
             else if (w[0] == "scenario")
@@ -1683,6 +1698,32 @@ namespace KingmakerCoop
             if (session.Mode == SessionMode.Host && session.LastPartsNote == "") return "fail: no save sent with the switch on yet; " + report;
             if (session.Mode != SessionMode.Host && session.PartsRebuilt + session.PartsRebuildMisses == 0 && w[1] == "parts") return "fail: no save came as parts yet; " + report;
             return (parts == (w[1] == "parts") ? "ok: " : "fail: expected the last save " + w[1] + "; ") + report;
+        }
+
+        // ---------------------------------------------------------------- settle (speed, 2026-12-09)
+
+        /// <summary>The load verb of the host step just before script line <paramref name="i"/> ("H backup-load x",
+        /// "always H fixture-load y"), or null when that step loads nothing or the wait is not right after it.</summary>
+        string LoadStepBefore(int i)
+        {
+            if (i <= 0 || i > _script.Count || File.Exists(Path.Combine(_folder, FullWaitsFile))) return null;
+            string[] p = _script[i - 1].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (p.Length > 0 && p[0] == "always") p = p.Skip(1).ToArray();
+            return p.Length > 1 && p[0] == "H" && SettleAfter.Contains(p[1]) ? p[1] : null;
+        }
+
+        /// <summary>True once a wait after a load may end: see QuickSettle. Says once how long the wait took.</summary>
+        bool SettledEarly()
+        {
+            if (_settleCap <= 0) return false;
+            bool quiet = _game.InGame && !_session.HandoffPending && !_session.AnyPlayerBusyLoading && _session.PlayerCount >= 2
+                && _session.PlayerPhases.Count >= _session.PlayerCount - 1 && _session.PlayerPhases.Values.All(ph => ph == SessionPhase.InStep);
+            if (!quiet) { _settleQuiet = -1; return false; }
+            if (_settleQuiet < 0) _settleQuiet = _clock;
+            if (_clock - _settleFrom < SettleMinSeconds || _clock - _settleQuiet < SettleQuietSeconds) return false;
+            Say("wait " + _settleCap.ToString("0") + " after " + _settleAfter + " ended after " + (_clock - _settleFrom).ToString("0") + " s: every copy is back in step");
+            _settleCap = 0; _nextAt = _clock;
+            return true;
         }
 
         // ---------------------------------------------------------------- end
