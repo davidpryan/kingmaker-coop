@@ -94,7 +94,8 @@ static class HostfreezeTest
         bool wrote = b1.WriteFrozenResult("the game finished no frame for 301 s (main thread outside the mod's frame part); last bot step: H negl-apply 0 1");
         string[] r = File.Exists(result) ? File.ReadAllLines(result) : new string[0];
         Check(wrote && r.Length > 0 && r[0].StartsWith("run fz1 stopped early: 1 passed, 1 failed"), "bot result: the host's bot writes the result of a frozen run (" + (r.Length > 0 ? r[0] : "no file") + ")");
-        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("H pause")) && r.Any(l => l.StartsWith("FAIL") && l.Contains("the host's game froze") && l.Contains("H negl-apply 0 1")),
+        // the copy letters may come out as recording aliases ("P" + hash) when another suite registered names (RecordingNames)
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains(" pause -> ")) && r.Any(l => l.StartsWith("FAIL") && l.Contains("the host's game froze") && l.Contains(" negl-apply 0 1")),
             "bot result: the steps so far and the freeze's reason (" + string.Join(" | ", r) + ")");
         Check(!b1.WriteFrozenResult("again"), "bot result: once per run");
         s1.Stop(); s2.Stop();
