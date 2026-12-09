@@ -21,8 +21,8 @@
 #   "vendor-talker" instead and read what its conversation holds in the answer first.
 #   WHAT IT SAYS is still not known beforehand: an answer may open the trade window on the host (a merchant's
 #   first answer usually does; "H end-dialog" and the next conversation close nothing there) or end the
-#   conversation, after which later answers FAIL with "no conversation is open here" and expect-same cue with
-#   "(no 'cue')": that is the content, as in dialog-check.
+#   conversation, after which later answers FAIL with "no conversation is open here" (expect-same cue then compares
+#   "none" with "none" and passes: closed on both copies agrees), as in dialog-check.
 #   THE TRADE WINDOW (#279): seen in the game, the conversation's trade put both copies in the vendor window (game
 #   mode FullScreenUi), and the next scenario could not spawn. The scenario now ends with "close-trade" on both
 #   copies (the window's own close, as its close button does; "ok: nothing to close" when none is open) and a

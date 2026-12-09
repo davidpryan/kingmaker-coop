@@ -42,3 +42,4 @@ always H assign {mine} {mine.owner}
 always H cleanup
 always H feature snapdelta off
 always C feature snapdelta off
+always H protect all off

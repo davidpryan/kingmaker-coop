@@ -34,3 +34,4 @@ H cleanup fight
 always H tb-set restore
 always C tb-set restore
 always H cleanup
+always H protect all off

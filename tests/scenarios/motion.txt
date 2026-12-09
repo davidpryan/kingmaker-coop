@@ -55,3 +55,4 @@ always H clear-enemies 60
 always H feature motion off
 always C feature motion off
 always H cleanup
+always H protect all off

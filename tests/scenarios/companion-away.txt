@@ -29,3 +29,4 @@ expect-instep 30
 always H control-hold {away} off
 always H assign {away} {away.owner}
 always H cleanup
+always H protect all off

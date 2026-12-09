@@ -154,3 +154,4 @@ wait 4
 expect-instep 30
 H cleanup fight
 always H cleanup
+always H protect all off

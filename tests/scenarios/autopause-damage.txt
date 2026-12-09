@@ -24,7 +24,7 @@ H assign {mine} C
 wait 2
 H unpause
 wait 2
-H spawn enemy near {mine} dist 6
+H spawn enemy near {mine} dist 6 hp 300
 wait 3
 H unpause
 retry 20 C spawn-check

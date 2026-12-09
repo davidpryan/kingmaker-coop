@@ -14,6 +14,8 @@ wait 2
 H combat-print {mine}
 C combat-print {mine}
 expect-same negl
+# full suite 2026-12-09: an earlier scenario's 'protect all' made the member immune; take it off here
+H protect {mine} off
 H negl-apply {mine} 1
 wait 5
 retry 15 C combat-print {mine}

@@ -28,3 +28,4 @@ expect-same negl
 expect-instep 30
 always H negl-clear {who}
 always H cleanup
+always H protect all off

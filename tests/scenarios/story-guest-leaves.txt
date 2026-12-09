@@ -51,3 +51,4 @@ always H assign {guest} {guest.owner}
 always H recruit-undo
 always H cleanup
 always H backup-load storyguest
+always H protect all off

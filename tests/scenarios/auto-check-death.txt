@@ -47,3 +47,4 @@ expect-same ok: 4
 C script-rolls
 expect-instep 30
 always H cleanup
+always H protect all off

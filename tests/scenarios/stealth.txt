@@ -49,3 +49,4 @@ always H assign {mine} {mine.owner}
 always H feature stealthhost off
 always C feature stealthhost off
 always H cleanup
+always H protect all off

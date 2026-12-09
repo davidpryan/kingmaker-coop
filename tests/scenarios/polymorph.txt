@@ -31,3 +31,4 @@ expect-instep 30
 always H ability-add {caster} BeastShapeI off
 always C ability-add {caster} BeastShapeI off
 always H cleanup
+always H protect all off

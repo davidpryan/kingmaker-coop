@@ -37,3 +37,4 @@ always H assign {mine} {mine.owner}
 always H feature pronehost off
 always C feature pronehost off
 always H cleanup
+always H protect all off

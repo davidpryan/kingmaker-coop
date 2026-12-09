@@ -6,3 +6,49 @@
 # Needs: any save with a party of two or more, normal mode, out of combat, both bots running.
 # Passing: every step PASS. While hostile the unit is "directly controllable no" on the host; player 2's order for it is refused
 #   or says "host decides" (look at "C last-order"); the state checks keep in step; after faction-set player the order runs again.
+# Steps written 2026-12-09 (the file had a header only: NO-STEPS in the full suite on the PC). Modelled on ch5-dominate-owned.
+#   NEVER RUN IN THE GAME. While hostile, player 2's move may be cancelled by the mod (the host decides): "may-cancel".
+H backup-save factionswap
+wait 15
+H feature orderhost on
+C feature orderhost on
+H pick victim 1|0|any not-main
+H assign {victim} C
+wait 2
+H party-print
+C party-print
+expect-same party 3
+H protect all
+H unpause
+wait 1
+H spawn enemy near {victim} dist 8
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H faction-set {victim} enemy
+wait 3
+H unpause
+wait 6
+H last-order {victim}
+C last-order {victim}
+C move {victim} 2 0 may-cancel
+wait 3
+C last-order {victim}
+expect-instep 30
+H faction-set {victim} player
+wait 3
+H owner-is {victim} C
+H clear-enemies 40
+H unpause
+wait 4
+C move {victim} 2 0
+wait 3
+C last-order {victim}
+expect-instep 30
+always H faction-set {victim} player
+always H assign {victim} {victim.owner}
+always H cleanup
+always H protect all off
+always H backup-load factionswap

@@ -13,7 +13,7 @@ H feature autobackup on
 H backup-now chapter
 retry 30 H backup-list 1
 wait 5
-H clock-ahead 3600
+H clock-ahead 3000
 wait 10
 H quest-print
 C quest-print

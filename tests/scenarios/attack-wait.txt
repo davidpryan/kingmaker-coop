@@ -46,3 +46,4 @@ always C feature attackhost off
 always C feature attackwait off
 always C feature visiblehold off
 always H cleanup
+always H protect all off

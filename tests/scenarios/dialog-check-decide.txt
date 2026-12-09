@@ -8,7 +8,7 @@
 #   first ("H backup-save dlgdecide") and goes back at the end; NOT part of "all" then. None found: the spawn
 #   answers "skip: ..." with the names of the kind, and the rest is SKIPped. The conversation picked is the nearest
 #   one (the spawned unit stands 5 m away); if it has no skill check, "answer seek check" skips. If the conversation ends early, later answers FAIL with
-#   "no conversation is open here" and expect-same cue FAILs with "(no 'cue')".
+#   "no conversation is open here" and expect-same cue compares "none" with "none" (closed on both copies agrees; closed on one copy only fails).
 # Same steps as dialog-check, with "dlgdecide" on on both copies: the check result goes on the host decision
 #   channel, keyed by conversation, cue and skill. By eye: "C decisions dlgcheck" shows used 1 or more, own 0,
 #   lateDiffers 0; the client log says "taking the host's result for run 0 of this cue".

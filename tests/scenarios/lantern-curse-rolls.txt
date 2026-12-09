@@ -57,3 +57,4 @@ always C feature visiblehold off
 always H feature d20chance off
 always C feature d20chance off
 always H cleanup
+always H protect all off

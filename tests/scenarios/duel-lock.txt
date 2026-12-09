@@ -30,3 +30,4 @@ always H kill-enemy {hosts} if-any
 always H clear-enemies 30
 always H assign {mine} {mine.owner}
 always H cleanup
+always H protect all off

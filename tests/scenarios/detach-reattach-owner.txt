@@ -32,6 +32,10 @@ H party-print
 C party-print
 expect-same party 3
 expect-instep 30
+# full suite 2026-12-09: the guest came back as the host's on both copies (the same owner on both is the pass above);
+#   give it to player 2 again so the order below tests that player 2 can order it after the return
+H assign {guest} C
+wait 2
 C move {guest} 2 0
 wait 1
 C last-order {guest}

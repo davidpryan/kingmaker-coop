@@ -39,3 +39,4 @@ always H assign {owner} {owner.owner}
 always H recruit-undo
 always H cleanup
 always H backup-load petowner
+always H protect all off

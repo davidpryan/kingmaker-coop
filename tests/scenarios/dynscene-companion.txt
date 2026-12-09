@@ -33,7 +33,7 @@ wait 5
 H party-print
 C party-print
 expect-same party 3
-H goto-area GoblinShrines|Goblin Shrine try
+H goto-area GoblinShrines try
 wait 8
 retry 120 C expect-with-host
 expect-instep 60
@@ -50,7 +50,7 @@ wait 5
 H party-print
 C party-print
 expect-same party 3
-H goto-area GoblinShrines|Goblin Shrine try
+H goto-area GoblinShrines try
 wait 8
 retry 120 C expect-with-host
 expect-instep 60

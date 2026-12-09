@@ -107,6 +107,7 @@ namespace KingmakerCoop
                     return "ok: the next player to leave is forgotten by this session; only the campaign's file remembers them";
                 case "activity":
                 {
+                    if (w.Length == 1) return null;   // bare "activity" is the report (src/Game/GameBridge.Activity.cs); full suite 2026-12-09
                     if (w.Length != 2) return "fail: activity <code>|off";
                     string code = w[1] == "off" ? "" : Activity.Clean(w[1]);
                     if (w[1] != "off" && code == "") return "fail: '" + w[1] + "' is not an activity code";

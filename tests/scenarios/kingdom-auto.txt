@@ -25,7 +25,7 @@ H kingdom-event start any
 wait 2
 H kingdom-event start any
 wait 2
-H kingdom-event start Plague
+H kingdom-event start C22-DiseaseCases
 wait 2
 H kingdom-auto
 H kingdom-day 1

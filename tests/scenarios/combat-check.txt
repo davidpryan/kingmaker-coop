@@ -73,3 +73,4 @@ always H ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off
 always C ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off
 always H assign {mine} {mine.owner}
 always H cleanup
+always H protect all off

@@ -20,8 +20,8 @@ expect-instep 120
 H unpause
 H objective-start Obj4_Heal
 expect-instep 90
-H objective-deadline 7200
-C objective-deadline 7200
+H objective-deadline 3600
+C objective-deadline 3600
 H quest-clock
 H camp-start
 retry 60 H camp-go 8
