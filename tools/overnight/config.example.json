@@ -25,6 +25,8 @@
   "maxCopies": 4,
   "startupSeconds": 150,
   "suiteTimeoutMinutes": 240,
+  "fullsuiteFullDay": "Sunday",
+  "fullsuiteEnv": { "KC_MAX_COPIES": "4", "KC_RESTORE_DLL": "D:\\kingmaker-coop\\local\\standing\\KingmakerCoop.dll" },
   "soakMinutes": 240,
   "soakOptions": "seed 1 lag-every 30 disconnect-every 60",
   "fuzzMinutes": 120,

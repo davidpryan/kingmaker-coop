@@ -8,14 +8,16 @@ changes to it are reviewed and tested like the rest.
 ```
 python tools/fullsuite/fullsuite.py --selftest                     the planning and blame rules, no game (also in the cloud)
 python tools/fullsuite/fullsuite.py <dll> --plan                   what would run, in which chunks, and the estimated time
-python tools/fullsuite/fullsuite.py <dll>                          the run (results in local/fullsuite/)
+python tools/fullsuite/fullsuite.py <dll>                          a fast run, the default (stable tier on; results in local/fullsuite/)
+python tools/fullsuite/fullsuite.py <dll> --full                   every scenario (before each release, and about weekly)
 set KC_MAX_COPIES=6 & set KC_PAIRS=1,2,3 & python ...             six copies: pair 3 beside the table
 ```
 
 ```
 python3 tools/fullsuite/fullsuite.py --affected <base> [<ref>]   the scenarios a change needs (cloud or PC), or ALL
 python tools/fullsuite/fullsuite.py --seed-history / --stable     fill the pass history from old results / list the stable tier
-set KC_TIER=stable & python tools/fullsuite/fullsuite.py <dll>     leave out most stable scenarios (see below)
+set KC_TIER=full & python tools/fullsuite/fullsuite.py <dll>       same as --full
+set KC_REF=origin/<branch> & set KC_ONLY=sr-roll,sr-wait & python ... <branch dll>   a PR's scenarios with its DLL (no history)
 set KC_SELECT=changed & python tools/fullsuite/fullsuite.py <dll> only those since the last full run (tested-ref.txt)
 set KC_TESTFX=fps 30;quality 0;shadows off;audio off           lighter graphics on every copy (autotest/testfx.txt)
 ```
@@ -57,7 +59,8 @@ full run.
 
 ## Stable tier (owner's ask, 2026-12-09)
 
-`KC_TIER=stable` leaves out most scenarios that keep passing. Every run appends each scenario's result to
+Fast runs are the default since 2026-12-09 (owner's ask): the tier is on unless `--full` or `KC_TIER=full` is given.
+It leaves out most scenarios that keep passing. Every run appends each scenario's result to
 `local/test-history.tsv` (`--seed-history` fills it once from the result files already in `local/autotest*/`). A
 scenario is **stable** when its last `KC_STABLE_RUNS` (3) results are all a clean PASS: no failed and no skipped step.
 In a run with the tier on:
@@ -73,8 +76,7 @@ today. The full run of 2026-12-09 had 183 clean passes (~190 scenario-minutes); 
 out two thirds of them saves about 1-1.25 h of an 8 h run at four copies.
 
 Risk: a regression in a stable scenario is found up to two runs later (or at once when the change selection names
-its area, which it cannot for core files such as `Session.cs`). The weekly or pre-release run should be a full one
-(tier off).
+its area, which it cannot for core files such as `Session.cs`). Run `--full` before each release and about weekly.
 
 ## Lighter graphics (to measure)
 
