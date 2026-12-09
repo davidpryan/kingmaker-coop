@@ -10,7 +10,7 @@ static class OrderoriginTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[orderorigin] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Classify(); Tags(); Counts(); Switch(); Scopes(); Routes(); FollowUps(); Away(); Summons(12997); }
+        try { Classify(); Tags(); Counts(); Switch(); Scopes(); Routes(); FollowUps(); RemoteQueued(); Away(); Summons(12997); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { OrderScopes.ResetForTests(); }
         Console.WriteLine(failed == 0 ? "ORDERORIGIN PASSED" : "ORDERORIGIN: " + failed + " FAILED");
@@ -157,6 +157,20 @@ static class OrderoriginTest {
         Check(info != null && info.OptIn && FeatureSwitches.On(FeatureSwitches.OrderHost) && info.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.OrderHost), "switch 'orderhost': opt-in, on by default, both copies, in BothCopies");
     }
     /// <summary>Step 5 (#443): follow-ups marked per order object, routed to run locally.</summary>
+    /// <summary>An order applied for another copy that the game queued starts later through the same hook: it must run, not be
+    /// cancelled as this copy's own (src/Game/GameBridge.Remotequeue.cs; PC run of sr-wait on 4 copies).</summary>
+    static void RemoteQueued()
+    {
+        string g = System.IO.File.ReadAllText(System.IO.Path.Combine("src", System.IO.Path.Combine("Game", "GameBridge.cs")));
+        string q = System.IO.File.ReadAllText(System.IO.Path.Combine("src", System.IO.Path.Combine("Game", "GameBridge.Remotequeue.cs")));
+        int run = g.IndexOf("public bool OnLocalRun(");
+        int mark = g.IndexOf("if (ApplyingRemote) { if (cmd != null) RemoteRunMark(cmd); return true; }", run);
+        int queued = g.IndexOf("if (RemoteRunQueued(cmd)) return true;", run);
+        int session = g.IndexOf("session.OnLocalCommand(", run);
+        Check(run >= 0 && mark > run && queued > mark && session > queued, "remote queued: OnLocalRun marks every order applied for another copy and lets a marked one through before the owner rule");
+        Check(q.Contains("ConditionalWeakTable<object, object> _remoteRun"), "remote queued: marks are weak, per order object (no game type in the field)");
+    }
+
     static void FollowUps()
     {
         var m = new FollowUpMarks();
