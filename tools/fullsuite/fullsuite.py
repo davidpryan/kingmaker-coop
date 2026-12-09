@@ -5,6 +5,8 @@
 # Environment:
 #   KC_ROOT     the repository checkout on the PC (default: two folders above this file)
 #   KC_LOCAL    the private folder with the copies, logs and fixtures (default: <KC_ROOT>/local)
+#   KC_MAX_COPIES  most game copies running at once (default 4, the owner's cap of 2026-12-09): two pairs, or the
+#               table of up to four alone. 6 lets pair 3 run beside the table.
 #   KC_PAIRS    pairs that take pair chunks, e.g. "1,2,3" (default "1,2"); pairs 1 and 2 also make the table a-d,
 #               so the tables run first on them while pair 3 (when listed) starts on pair chunks at once
 #   KC_OUT, KC_ONLY, KC_PREFIX   output folder name under KC_LOCAL, a comma list of scenarios, run-id prefix
@@ -28,6 +30,7 @@ OUT = L + '/' + os.environ.get('KC_OUT', 'fullsuite')
 ONLY = [x for x in os.environ.get('KC_ONLY', '').split(',') if x]
 PREFIX = os.environ.get('KC_PREFIX', 'full')
 PAIRS = [int(x) for x in os.environ.get('KC_PAIRS', '1,2').split(',') if x.strip()]
+MAX_COPIES = int(os.environ.get('KC_MAX_COPIES', '4'))
 CHUNK = int(os.environ.get('KC_CHUNK', '8'))
 REF = 'origin/main'
 
@@ -88,6 +91,15 @@ def script(chunk):
             lines += ['H fixture-load ' + tag, 'wait 60']   # the bot ends this wait once every copy is in step (QuickSettle)
         lines.append('include ' + n)
     return '\n'.join(lines)
+
+
+def workers(pairs, max_copies, table=4):
+    """(pairs that run beside the table, pairs that run after it) within max_copies game copies at once. The table
+    uses copies a-d (pairs 1 and 2); another pair may run beside it only when the cap leaves room for it."""
+    usable = pairs[:max(1, max_copies // 2)]
+    extras = [p for p in usable if p not in (1, 2)]
+    beside = extras if table + 2 * len(extras) <= max_copies else []
+    return beside, [p for p in usable if p not in beside]
 
 
 def estimate(chunk, times):
@@ -261,6 +273,10 @@ def selftest():
     check(affected(['src/Session.cs'], sc, srcs.get, set())[0] is None, 'affected: a core file runs everything')
     check(affected(['src/Odd.cs'], sc, srcs.get, set())[0] is None, 'affected: a file that maps to nothing runs everything')
     check(affected(['docs/a.md', 'tools/x.sh'], sc, srcs.get, set())[0] == ['precheck'], 'affected: docs and tools alone run the smoke set only')
+    check(workers([1, 2, 3], 4) == ([], [1, 2]), 'cap 4: two pairs, the table alone, no third pair')
+    check(workers([1, 2, 3], 6) == ([3], [1, 2]), 'cap 6: pair 3 beside the table')
+    check(workers([1, 2], 4) == ([], [1, 2]) and workers([1, 3], 4) == ([], [1, 3]), 'cap 4 with two pairs named')
+    check(workers([1, 2, 3], 2) == ([], [1]), 'cap 2: one pair')
     print('fullsuite selftest: %d failed' % len(bad))
     return 1 if bad else 0
 
@@ -316,7 +332,7 @@ def main():
     if '--plan' in sys.argv:
         est = sum(estimate(c, times) for c in pair_chunks) / 60
         print('%d pair scenarios in %d chunks (~%.0f chunk-min, ~%.0f min on %d pair(s)); %d table scenarios in %d chunks; %d left out'
-              % (len(pairs), len(pair_chunks), est, est / max(1, len(PAIRS)), len(PAIRS), len(tables), len(table_chunks), len(skipped)))
+              % (len(pairs), len(pair_chunks), est, est / max(1, len(workers(PAIRS, MAX_COPIES)[1])), len(workers(PAIRS, MAX_COPIES)[1]), len(tables), len(table_chunks), len(skipped)))
         for c in pair_chunks[:5]:
             print('  longest: ~%.0f min %s' % (estimate(c, times) / 60, ' '.join(x[0] for x in c)))
         print('tables: ' + ' '.join(x[0] for x in tables))
@@ -398,7 +414,7 @@ def main():
                 by[v[0]].append((n, v))
             total = len(pairs) + len(tables)
             lines = ['# Full suite', git('log', '--oneline', '-1', REF).strip(),
-                     '%d of %d scenarios run so far; %d left out; pairs %s' % (len(results), total, len(skipped), ','.join(map(str, PAIRS))),
+                     '%d of %d scenarios run so far; %d left out; pairs %s, at most %d copies' % (len(results), total, len(skipped), ','.join(map(str, PAIRS)), MAX_COPIES),
                      ', '.join('%s %d' % (k, len(v)) for k, v in sorted(by.items()))]
             for k in ('HUNG-OR-CRASHED', 'FAIL', 'NO-STEPS', 'SKIPPED'):
                 lines += ['', '## ' + k] + ['- %s [%s] %s' % (n, v[1], v[2]) for n, v in sorted(by.get(k, []))]
@@ -422,19 +438,20 @@ def main():
             summary()
 
     def tables_then_pairs():
-        # The table uses copies a-d (pairs 1 and 2). It runs first, so pair 3 is never idle while it does; then
-        # pairs 1 and 2 join the pair queue.
+        # The table uses copies a-d (pairs 1 and 2). It runs first, alone under a cap of 4 copies, or with pair 3
+        # beside it when the cap allows; then the other pairs join the pair queue.
         for c in table_chunks:
             while c:
                 c = run_chunk(c, next_id())
             summary()
-        inner = [threading.Thread(target=pair_worker, args=(p,)) for p in PAIRS if p in (1, 2)]
+        inner = [threading.Thread(target=pair_worker, args=(p,)) for p in after]
         for t in inner:
             t.start()
         for t in inner:
             t.join()
 
-    threads = [threading.Thread(target=tables_then_pairs)] + [threading.Thread(target=pair_worker, args=(p,)) for p in PAIRS if p not in (1, 2)]
+    beside, after = workers(PAIRS, MAX_COPIES)
+    threads = [threading.Thread(target=tables_then_pairs)] + [threading.Thread(target=pair_worker, args=(p,)) for p in beside]
     for t in threads:
         t.start()
     for t in threads:

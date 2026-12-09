@@ -1,7 +1,7 @@
 ## 2026-12-09 — Full-suite runner moved into the repo, with a hang watchdog, right blame and a third pair (speed)
 
 The PC's full-suite runner (`local/fullsuite.py`, `onepair.ps1`, `tablerun.ps1`) is now `tools/fullsuite/`, so it is
-reviewed and has a game-free self-test (`python3 tools/fullsuite/fullsuite.py --selftest`, 15 ok). Measured on the run
+reviewed and has a game-free self-test (`python3 tools/fullsuite/fullsuite.py --selftest`, 19 ok). Measured on the run
 of 2026-12-09 (11.9 h, 1334 chunk-minutes; table and numbers in `tools/fullsuite/README.md`):
 
 - Hangs cost ~290 chunk-minutes: the host's game froze and the chunk waited out a 32-52 min limit. New
@@ -10,10 +10,11 @@ of 2026-12-09 (11.9 h, 1334 chunk-minutes; table and numbers in `tools/fullsuite
   `H negl-apply 0 1`, then silence), but the runner blamed the chunk's first scenario because there was no result
   file, and requeued reload-state four more times. `blame()` now reads the host log's `BOT scenario` lines.
   rejoin-dialogue, rejoin-fight, rejoin-in-dungeon and reload-buffs are not known to hang.
-- Fixtures no longer split chunks (33 one-scenario chunks, ~1.5 min boot/close each); `KC_PAIRS=1,2,3` uses the idle
-  pair e/f; tables run first on a-d while pair 3 starts; chunks go longest first from `times.tsv`.
+- Fixtures no longer split chunks (33 one-scenario chunks, ~1.5 min boot/close each); chunks go longest first from
+  `times.tsv`. `KC_MAX_COPIES` (default 4, owner's cap of 2026-12-09) keeps at most four copies running: two pairs,
+  or the table alone; 6 with `KC_PAIRS=1,2,3` would put pair 3 beside the table.
 
-Expected: about 5.5-6.5 h for the same suite on three pairs with the QuickSettle change. Not run on the PC yet; the
+Expected: about 8-8.5 h for the same suite at four copies (5.5-6.5 h at six) with the QuickSettle change. Not run on the PC yet; the
 "Set up game testing on the Windows PC" thread switches to it after its current rerun.
 
 Added the same day after a wider look at practice elsewhere (test impact analysis, lighter test clients):

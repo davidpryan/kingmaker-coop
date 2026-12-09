@@ -8,7 +8,8 @@ changes to it are reviewed and tested like the rest.
 ```
 python tools/fullsuite/fullsuite.py --selftest                     the planning and blame rules, no game (also in the cloud)
 python tools/fullsuite/fullsuite.py <dll> --plan                   what would run, in which chunks, and the estimated time
-set KC_PAIRS=1,2,3 & python tools/fullsuite/fullsuite.py <dll>     the run (results in local/fullsuite/)
+python tools/fullsuite/fullsuite.py <dll>                          the run (results in local/fullsuite/)
+set KC_MAX_COPIES=6 & set KC_PAIRS=1,2,3 & python ...             six copies: pair 3 beside the table
 ```
 
 ```
@@ -31,13 +32,15 @@ last: 1334 chunk-minutes in 97 chunks. Measured from the chunk files' times and 
 | The same freeze blamed on the wrong scenario and run five times: reload-state froze the host each time, but with no result file the chunk's first scenario (rejoin-dialogue, rejoin-fight, ...) was marked hung and the rest requeued | (inside the line above) | `blame()`: without a result file the host's log names the scenario (`BOT scenario <name>`) and gives the steps that passed |
 | Fixed waits after loads: `fixture-load` + `wait 60` idle ~40 s, `backup-load` + `wait 45` ~25 s, ~285 such waits | ~120 min | the bot ends such a wait once every copy is back in step (`QuickSettle` in `src/TestBot.cs`, its own PR) |
 | 33 one-scenario chunks, because a new fixture started a new chunk; each chunk boots and closes its copies (~1.5 min) | ~50 min | one chunk loads several fixtures in turn (`chunks()`, `script()`) |
-| Pair 3 (e/f) idle all run; copies e/f also idle during the 59 min of tables at the end | ~1/3 of the wall clock | `KC_PAIRS=1,2,3`; the tables run first on a-d while pair 3 starts on pair chunks |
+| Pair 3 (e/f) idle all run; copies e/f also idle during the 59 min of tables at the end | ~1/3 of the wall clock | `KC_MAX_COPIES` (default 4, owner's cap 2026-12-09: two pairs, or the table alone); with 6 and `KC_PAIRS=1,2,3` pair 3 runs beside the table |
 | Long chunks started late (a 42 min chunk began 3 h before the end) | tail of the run | longest first, from `times.tsv` (the result files' `SCENARIOTIME` lines) |
 | 20 s pause after boot, 12 s before killing the copies | ~8 min | 10 s and 8 s |
 
-Expected with all of it: about 5.5-6.5 h of wall clock for the same 423 scenarios on three pairs (from 11.9 h), and
-less when the hangs and the setup faults in `fullsuite/full-suite-result-2026-12-09.md` are fixed. Not yet measured
-in a run: the first run on this runner should note its own total in its summary.
+Expected with all of it, at the default cap of 4 copies (two pairs, the tables alone): about 8-8.5 h for the same 423
+scenarios (from 11.9 h): ~2 h from the watchdog and the right blame, ~1 h from the shorter waits, ~0.5 h from fewer
+restarts. With 6 copies (`KC_MAX_COPIES=6`, `KC_PAIRS=1,2,3`) about 5.5-6.5 h. Less again when the hangs and set-up
+faults of `fullsuite/full-suite-result-2026-12-09.md` are fixed. Not yet measured in a run: the first run on this
+runner should note its own total in its summary.
 
 ## Selective runs (test impact analysis)
 
