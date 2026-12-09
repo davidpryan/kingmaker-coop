@@ -20,7 +20,7 @@ namespace KingmakerCoop
     ///                             until "activity off" (holds an exit the way an open level-up window does)
     ///   menu-hold on|off          joined copy: the host's saves are not loaded while on (the newest waits, no Ready
     ///                             is sent), so after "to-menu" the copy stays at the main menu like a long loader;
-    ///                             off loads the save that waited
+    ///                             off loads the save that waited, or at the menu with none asks the host for its save
     ///   refused-mark / refused-new [n|none]
     ///                             joined copy: the host's refusals that reached this copy (Session.RefusalsReceived;
     ///                             "refusals-new" counts only refusals made on this copy), since the mark: ok when at
@@ -139,7 +139,7 @@ namespace KingmakerCoop
                     if (session.Mode != SessionMode.Client) return "skip: menu-hold is for a joined copy";
                     bool held = session.BotHeldSave != null;
                     session.BotHoldLoad = w[1] == "on";
-                    return "ok: " + (session.BotHoldLoad ? "the host's saves wait here until 'menu-hold off'" : held ? "loading the host's save that waited" : "the host's saves load as usual (none waited)");
+                    return "ok: " + (session.BotHoldLoad ? "the host's saves wait here until 'menu-hold off'" : held ? "loading the host's save that waited" : "the host's saves load as usual (none waited; a copy out of the game asks the host for its save)");
                 case "notices":
                 {
                     var lines = session.Notices.Recent(session.Now);

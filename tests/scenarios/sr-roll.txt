@@ -2,15 +2,19 @@
 #   through is the host's, so the spell's buff is on the target on both copies or on neither, every time.
 # features: srhost
 # The caster stays the host's (an order for a character the joined player owns is cancelled on the host: PC run 2026-12-08).
-# Why not Hold Person: it needs a humanoid target (AbilityTargetHasFact); Ray of Enfeeblement is a single-target ray with spell resistance and no such limit.
+# Why not Hold Person: it needs a humanoid target (AbilityTargetHasFact). Magic Missile has spell resistance, no such limit and no attack roll.
 # Needs: any save where the party stands in an area in the normal mode, out of combat, the party member 0 owned by the
 #   host. Self-sufficient: srhost on at both copies and off again at the end. The enemy is a unit that carries the feature SpellResistance11plusCR (205205053a2915d4782cf48dc0cc3c09, an AddSpellResistance feature; "spawn-fact" picks the lowest-CR such unit), else CR3_DryadStandard (spell
-#   resistance 16; guid 20660a3d7ef5ec54a9c1f08b0b58d753 from the blueprint dump) and the spell is RayOfEnfeeblement
-#   (450af0402422b0b4980d9c2175869612), added to the caster as an own ability on both copies. NOT RUN IN THE GAME: if
+#   resistance 16; guid 20660a3d7ef5ec54a9c1f08b0b58d753 from the blueprint dump) and the spell is MagicMissile
+#   (4ac47ddb9fa1eaf43a1b6809980cfbd2), added to the caster as an own ability on both copies. NOT RUN IN THE GAME: if
 #   "spawn" or "ability-use" answers fail, use `find-unit-bp` / `ability-add` output for another SR creature or a
-#   single-target spell with spell resistance (RayOfEnfeeblement's name is "RayOfEnfeeblement").
+#   single-target spell with spell resistance (MagicMissile).
 # The enemy gets 2000 hit points ("hp 2000"): the first PC run (PR 761) had the party kill it on the first cast, so
 #   every later step skipped with "no living enemy within 60 m".
+# The spell is Magic Missile (4ac47ddb9fa1eaf43a1b6809980cfbd2: spell resistance, no attack roll, damage only). The
+#   second PC run used Ray of Enfeeblement, whose ranged touch attack can miss on one copy and hit on the other before
+#   the spell resistance check: the host sent no spell resistance result for the joined player's casts (sr-wait), and
+#   one joined check waited for a result the host never made (sr-roll).
 # Passing: every step PASS. After each cast `H buffs <enemy-less>` is not needed: the check is "expect-instep" (the enemy's
 #   buffs are part of the state check) and "rolls-stats" on the host shows "sr sent" 1 or more (nothing sent = the target
 #   had no resistance or the spell never reached the rule); on the joined copy "sr forced" counts the casts where its own
@@ -19,8 +23,8 @@ H feature srhost on
 C feature srhost on
 H pick caster 0
 H assign {caster} H
-H ability-add {caster} 450af0402422b0b4980d9c2175869612
-C ability-add {caster} 450af0402422b0b4980d9c2175869612
+H ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2
+C ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2
 H protect all
 H unpause
 wait 2
@@ -31,22 +35,22 @@ retry 20 H spawn-check
 # The spawn starts combat and the game pauses itself; a paused game does not run the ordered cast (PC run r687g).
 H unpause
 H unpause
-H ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+H ability-use {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2 at enemy
 wait 4
 expect-instep 30
 H unpause
-H ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+H ability-use {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2 at enemy
 wait 4
 expect-instep 30
 H unpause
-H ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+H ability-use {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2 at enemy
 wait 4
 expect-instep 30
 H rolls-stats expect-sent
 C rolls-stats expect-sent
 always H feature srhost off
 always C feature srhost off
-always H ability-add {caster} 450af0402422b0b4980d9c2175869612 off
-always C ability-add {caster} 450af0402422b0b4980d9c2175869612 off
+always H ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2 off
+always C ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2 off
 always H cleanup
 always H assign {caster} {caster.owner}

@@ -16,7 +16,7 @@ static class SrwaitTest
 
     public static int Run()
     {
-        try { Rule(); Holds(); Order(); Pause(); Full(); Flow(false); Flow(true); FourPlayers(); Wiring(); }
+        try { Rule(); Holds(); Order(); Pause(); Full(); Flow(false); Flow(true); FourPlayers(); Extra(false); Extra(true); Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "SRWAIT PASSED" : "SRWAIT: " + failed + " FAILED");
         return failed;
@@ -178,6 +178,49 @@ static class SrwaitTest
             if (a.Verdict == DecisionVerdict.Use && Areadecide.Parse(a.Value) == false) agree++;
         }
         Check(agree == 3, "all three joined copies resisted the spell as the host did (" + agree + " of 3)");
+    }
+
+    /// <summary>
+    /// Second PC run (2026-12-09): the joined copy made one spell resistance check the host never made (a ray that hit
+    /// here and missed there), then both make the same checks, the host a trip later. Without the "sr" domain's drift rule
+    /// every later effect waits the full time and rolls its own; with it (Session.DecideReset) the waiting effect takes
+    /// the host's result after <see cref="AttackWait.DriftRun"/> such checks and the pair is in step from then on.
+    /// </summary>
+    static void Extra(bool rule)
+    {
+        string tag = rule ? "one extra check, drift rule on: " : "one extra check, drift rule off: ";
+        var host = new DecisionHost(); var store = new DecisionStore();
+        if (rule) store.SetDrift(Spellres.Domain, AttackWait.DriftRun, true);
+        var w = new SrWait();
+        string S = Spellres.Subject("p2char", "dryad", "missile");
+        const int N = 10; const double Every = 3, Trip = 0.15, Dt = 1.0 / 60;
+        var inflight = new List<KeyValuePair<double, DecisionItem>>();
+        int right = 0, wrong = 0, own = 0; bool lastRight = true;
+        for (int i = 0; i < N; i++)
+        {
+            double start = i * Every; object token = i; bool asked = false, acted = false, hostRan = i == 0;   // check 0: the host never makes it
+            for (double t = start; t < start + Every - 1e-9; t += Dt)
+            {
+                if (!hostRan && t >= start + Trip) { host.Decide(Spellres.Domain, S, Areadecide.Value(i % 2 == 0), t); hostRan = true; }
+                long e; List<DecisionItem> got;
+                foreach (var m in host.Flush(t, int.MaxValue)) { Decisions.Decode(m, out e, out got); foreach (var x in got) inflight.Add(new KeyValuePair<double, DecisionItem>(t + Trip, x)); }
+                for (int k = 0; k < inflight.Count; k++) if (inflight[k].Key <= t) { store.Arrive(inflight[k].Value); inflight.RemoveAt(k); k--; }
+                bool go = false;
+                if (!asked) { asked = true; go = !w.Defer(S, store.Ready(Spellres.Domain, S), token, t); }
+                else if (!acted) foreach (var en in w.Due(x => store.Ready(Spellres.Domain, x), t)) if (en.Payload.Equals(token)) go = true;
+                if (!go || acted) continue;
+                acted = true;
+                DecisionAnswer a = store.Ask(Spellres.Domain, S, false, 0, t);
+                // this copy's own result differs from the host's result that the shifted count pairs it with (the drift rule
+                // counts only late results that differ; with "1"/"0" values a run can be broken by a chance agreement)
+                if (a.Verdict != DecisionVerdict.Use) { own++; store.Own(Spellres.Domain, S, a.Occ, Areadecide.Value(i % 2 == 0)); if (i == N - 1) lastRight = false; }
+                else if (Areadecide.Parse(a.Value) == (i % 2 == 0)) right++;
+                else { wrong++; if (i == N - 1) lastRight = false; }
+            }
+        }
+        if (!rule) Check(right == 0 && own == N, tag + "the bug: every later check times out and rolls its own (right " + right + ", own " + own + ")");
+        else Check(right >= N - AttackWait.DriftRun - 1 && lastRight && store.Counters(Spellres.Domain).Rebased == 1,
+            tag + "after a few checks the waiting effect takes the host's result and the pair stays in step (right " + right + ", wrong " + wrong + ", own " + own + ")");
     }
 
     static void Wiring()

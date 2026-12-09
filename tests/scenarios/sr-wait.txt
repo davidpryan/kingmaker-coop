@@ -5,10 +5,14 @@
 #   spell got through is the host's on every copy.
 # features: srhost, srwait
 # Needs: as sr-roll (same enemy and spell: SpellResistance11plusCR feature 205205053a2915d4782cf48dc0cc3c09, else
-#   CR3_DryadStandard 20660a3d7ef5ec54a9c1f08b0b58d753; RayOfEnfeeblement 450af0402422b0b4980d9c2175869612), but the
+#   CR3_DryadStandard 20660a3d7ef5ec54a9c1f08b0b58d753; MagicMissile 4ac47ddb9fa1eaf43a1b6809980cfbd2), but the
 #   caster is party member 1 owned by player 2 (C), who gives the order. NOT RUN IN THE GAME.
 # The enemy gets 2000 hit points ("hp 2000"): the first PC run (PR 761) had the party kill it on the first cast, so
 #   every later step skipped with "no living enemy within 60 m".
+# The spell is Magic Missile (4ac47ddb9fa1eaf43a1b6809980cfbd2: spell resistance, no attack roll, damage only). The
+#   second PC run used Ray of Enfeeblement, whose ranged touch attack can miss on one copy and hit on the other before
+#   the spell resistance check: the host sent no spell resistance result for the joined player's casts (sr-wait), and
+#   one joined check waited for a result the host never made (sr-roll).
 # Passing: every step PASS. "C rolls-stats expect-sr-own 0" fails when a check on player 2's copy still rolled its own;
 #   its line shows "srwait ... held N (result came R, timed out T)": held should be 1 or more (the casts reached a
 #   target with spell resistance before the host's result), timed out 0 on a normal link. "expect-instep" compares the
@@ -18,8 +22,8 @@ C* feature srhost on
 C* feature srwait on
 H pick caster 1|any
 H assign {caster} C
-H ability-add {caster} 450af0402422b0b4980d9c2175869612
-C* ability-add {caster} 450af0402422b0b4980d9c2175869612
+H ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2
+C* ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2
 H protect all
 H unpause
 wait 2
@@ -30,22 +34,22 @@ retry 20 H spawn-check
 # The spawn starts combat and the game pauses itself; a paused game does not run the ordered cast (PC run r687g).
 H unpause
 H unpause
-C ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+C ability-use {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2 at enemy
 wait 5
 expect-instep 30
 H unpause
-C ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+C ability-use {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2 at enemy
 wait 5
 expect-instep 30
 H unpause
-C ability-use {caster} 450af0402422b0b4980d9c2175869612 at enemy
+C ability-use {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2 at enemy
 wait 5
 expect-instep 30
 H rolls-stats expect-sent
 C rolls-stats expect-sr-own 0
 always H feature srhost off
 always C* feature srhost off
-always H ability-add {caster} 450af0402422b0b4980d9c2175869612 off
-always C* ability-add {caster} 450af0402422b0b4980d9c2175869612 off
+always H ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2 off
+always C* ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2 off
 always H cleanup
 always H assign {caster} {caster.owner}
