@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -382,7 +383,7 @@ namespace KingmakerCoop
     /// </summary>
     public sealed class DecisionStore
     {
-        sealed class Res { public string Value; public bool Skip; public long Epoch, Seq; }
+        sealed class Res { public string Value; public bool Skip; public long Epoch, Seq; public bool Timed; }   // Timed: its delay was measured on arrival (src/Hostlag.cs)
         sealed class Subj
         {
             public string Domain, Subject;
@@ -396,6 +397,31 @@ namespace KingmakerCoop
             public long WaitingFor = -1;
             public readonly SortedDictionary<long, Res> Early = new SortedDictionary<long, Res>();
             public readonly SortedDictionary<long, string> Own = new SortedDictionary<long, string>();   // null: rolled own, value not told
+            /// <summary>When this copy first asked for an occurrence (<see cref="DecisionStore.Clock"/>), for the host's delay (src/Hostlag.cs).</summary>
+            public readonly SortedDictionary<long, double> AskedAt = new SortedDictionary<long, double>();
+        }
+
+        /// <summary>The clock of the host's delay (src/Hostlag.cs): the session's seconds. Null: nothing is measured.</summary>
+        public Func<double> Clock;
+        /// <summary>How far behind this copy the host's results come, per domain (src/Hostlag.cs).</summary>
+        public readonly HostLag Lag = new HostLag();
+
+        /// <summary>This copy asks for occurrence <paramref name="occ"/> of a subject: the first ask's time is kept.</summary>
+        void NoteAsked(Subj s, long occ)
+        {
+            if (Clock == null || s.AskedAt.ContainsKey(occ)) return;
+            s.AskedAt[occ] = Clock();
+            while (s.AskedAt.Count > 16) { foreach (long k in s.AskedAt.Keys) { s.AskedAt.Remove(k); break; } }
+        }
+
+        /// <summary>The host's result for an occurrence arrived (or was found here at the first ask): its delay is measured.</summary>
+        bool NoteArrived(Subj s, long occ, bool alreadyHere)
+        {
+            if (Clock == null) return false;
+            double at;
+            if (s.AskedAt.TryGetValue(occ, out at)) { Lag.Record(s.Domain, Clock() - at); s.AskedAt.Remove(occ); return true; }
+            if (alreadyHere) { Lag.Record(s.Domain, 0); return true; }
+            return false;
         }
         readonly Dictionary<string, Subj> _s = new Dictionary<string, Subj>();
         readonly Dictionary<string, DecisionCounters> _c = new Dictionary<string, DecisionCounters>();
@@ -525,6 +551,7 @@ namespace KingmakerCoop
                 if (s.Own.TryGetValue(x.Occ, out mine))
                 {
                     s.Own.Remove(x.Occ); Add(_owns, x.Domain, -1);
+                    if (!x.Skip) NoteArrived(s, x.Occ, false);   // src/Hostlag.cs: how late it came
 #if COOP_MUT
                     if (Mut.On("decide_late_reused") && !x.Skip) { Keep(s, c, s.Next, x); return; }
 #endif
@@ -584,7 +611,8 @@ namespace KingmakerCoop
         void Keep(Subj s, DecisionCounters c, long occ, DecisionItem x)
         {
             if (s.Early.ContainsKey(occ)) { c.Dup++; return; }
-            s.Early[occ] = new Res { Value = x.Value, Skip = x.Skip, Epoch = x.Epoch, Seq = x.Seq };
+            bool timed = !x.Skip && NoteArrived(s, occ, false);   // src/Hostlag.cs: an event that asked already waited this long
+            s.Early[occ] = new Res { Value = x.Value, Skip = x.Skip, Epoch = x.Epoch, Seq = x.Seq, Timed = timed };
             Add(_waiting, s.Domain, 1);
             c.Early++;
             if (Waiting(s.Domain) > _cap) Evict(s.Domain, c);
@@ -644,6 +672,7 @@ namespace KingmakerCoop
             if (r != null)
             {
                 s.Early.Remove(at); Add(_waiting, domain, -1);
+                if (!r.Skip && !r.Timed) NoteArrived(s, at, true);   // src/Hostlag.cs: here before the first ask counts 0
                 s.Next++; s.HeldOcc = -1;
                 if (r.Skip)
                 {
@@ -655,6 +684,7 @@ namespace KingmakerCoop
                 c.Used++;
                 return new DecisionAnswer { Verdict = DecisionVerdict.Use, Value = r.Value, Occ = occ };
             }
+            NoteAsked(s, occ);   // src/Hostlag.cs
             if (canWait && waitSeconds > 0)
             {
                 // A hold whose site stopped asking for longer than the wait (the event went away and came back) starts afresh.
@@ -684,8 +714,13 @@ namespace KingmakerCoop
         {
             if (Unsynced) return true;
             Subj s; Res r;
-            if (!_s.TryGetValue(Decisions.TableKey(domain, subject), out s)) return false;
+            if (!_s.TryGetValue(Decisions.TableKey(domain, subject), out s))
+            {
+                if (Clock == null) return false;
+                s = Get(domain, subject);   // src/Hostlag.cs: the first event of a subject is timed from its first ask too
+            }
             if (s.Early.TryGetValue(s.Next, out r) && Usable(r)) return true;
+            NoteAsked(s, s.Next);   // src/Hostlag.cs
             s.WaitingFor = s.Next;   // an event waits for this occurrence (the drift rule of a waiting domain, SetDrift)
             return false;
         }

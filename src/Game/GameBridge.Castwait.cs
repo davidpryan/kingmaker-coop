@@ -140,7 +140,7 @@ namespace KingmakerCoop
             if (_castWait.Waiting == 0 && _castWait.HeldEffects == 0) return;
             if (!CastwaitJoined) { foreach (object p in _castWait.TakeAll(false)) CastwaitRun(p, false); return; }
             if (Game.Instance == null || Game.Instance.IsPaused) return;   // the wait stands still (CastWait.PauseGap)
-            _castWait.Limit = Session.LagAllowance(CastWait.MaxSeconds, 2, CastWait.MaxLimitSeconds);
+            _castWait.Limit = Session.HostWait(CastWait.Domain, CastWait.MaxSeconds, CastWait.MaxLimitSeconds);
             DecisionStore store = Session.DecideStore;
             double now = Time.realtimeSinceStartup;
             List<object> run = _castWait.Settle(s => store.Ready(CastWait.Domain, s), s => { DecisionAnswer a = store.Ask(CastWait.Domain, s, false, 0, now); return a.Verdict == DecisionVerdict.Use ? a.Value : null; }, now);
