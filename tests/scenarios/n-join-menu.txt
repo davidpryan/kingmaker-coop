@@ -8,7 +8,9 @@
 # Passing: every step PASS. "retry 300 H load-pause after 240 s" is the step for the cap; C1's move after it shows the
 #   others play on. If "C3 to-menu" ends C3's session in this build, the pause never starts and the first retry fails:
 #   that is the scenario, not the fix (report it).
-# Not run in the game (written 2026-12-08 against the fake game; menu-hold and load-pause are new bot words).
+# First PC run (2026-12-09, ce3c63d3): the 240 s part passed, then the run hung: no save was sent while C3 sat at the
+#   menu, so "menu-hold off" had nothing to load and "C3 rejoin" waited for ever. Now "menu-hold off" at the menu asks
+#   the host for its save, and the scenario waits for every copy with expect-instep 240 instead of a rejoin.
 H pick p1 1
 H assign {p1} C1
 wait 3
@@ -24,6 +26,6 @@ wait 3
 H load-pause
 C3 menu-hold off
 wait 10
+expect-instep 240
 always C3 menu-hold off
-always C3 rejoin 5
 always H assign {p1} {p1.owner}
