@@ -30,3 +30,4 @@ expect-same life
 expect-instep 40
 always H revive {fallen}
 always H cleanup
+always H protect all off

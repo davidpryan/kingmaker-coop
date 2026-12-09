@@ -81,3 +81,4 @@ always H pet-buff {owner} PetrifiedBuff off
 always C feature repairlevels off
 always H recruit-undo
 always H cleanup
+always H protect all off

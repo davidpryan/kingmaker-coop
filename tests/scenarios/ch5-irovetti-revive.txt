@@ -76,3 +76,4 @@ always H cleanup fight
 always H cleanup
 always H fixture-load irovetti-synth
 always wait 45
+always H protect all off

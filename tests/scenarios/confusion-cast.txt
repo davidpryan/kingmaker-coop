@@ -83,3 +83,4 @@ always H assign {victim} {victim.owner}
 always H feature confusionhost off
 always C feature confusionhost off
 always H cleanup
+always H protect all off

@@ -69,3 +69,4 @@ always C feature orderhost off
 always H feature roundsavehost off
 always C feature roundsavehost off
 always H cleanup
+always H protect all off

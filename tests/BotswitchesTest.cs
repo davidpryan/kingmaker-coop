@@ -31,7 +31,7 @@ static class BotswitchesTest
             s.LocalActivity = "";   // the game layer's frame: nothing open
             Check(s.LocalActivity == "levelup", "the game layer's own code does not replace the bot's until 'activity off'");
             Check(Do(s, "activity off").StartsWith("ok") && s.LocalActivity == "levelup" && (s.LocalActivity = "") == "" && s.LocalActivity == "", "activity off: the next frame's real code counts again");
-            Check(Do(s, "activity").StartsWith("fail"), "activity needs a code or off");
+            Check(Do(s, "activity") == null && Do(s, "activity a b").StartsWith("fail"), "bare activity is left to the game's report (full suite 2026-12-09: it was refused); two words fail");
             Check(Do(s, "notices").StartsWith("ok: no notice lines") && Do(s, "notices 1 left").StartsWith("fail") && Do(s, "notices x").StartsWith("fail"), "notices: none yet; a count that is not met fails; the count is a number");
             Check(Do(s, "notices 0 left").StartsWith("ok"), "notices 0: ok with none");
             s.Notices.Add("leave", "Client bot 2 left the session (crash)", s.Now); s.Notices.Add("leave", "Client bot 3 left the session (crash)", s.Now);

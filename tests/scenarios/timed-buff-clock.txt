@@ -40,3 +40,4 @@ C ability-buffs spawned HoldPerson expect off
 expect-instep 30
 always H ability-add {hosts} HoldPerson off
 always H cleanup
+always H protect all off

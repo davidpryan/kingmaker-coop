@@ -39,3 +39,4 @@ expect-instep 30
 always C fullscreen off if-open
 always H assign {mine} {mine.owner}
 always H cleanup
+always H protect all off

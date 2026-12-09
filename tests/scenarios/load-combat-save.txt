@@ -71,3 +71,4 @@ always H assign {mine} {mine.owner}
 always H cleanup
 always H backup-load loadexisting
 always wait 60
+always H protect all off

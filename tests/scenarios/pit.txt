@@ -50,3 +50,4 @@ expect-instep 30
 always H feature pithost off
 always C feature pithost off
 always H cleanup
+always H protect all off

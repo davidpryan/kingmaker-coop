@@ -41,3 +41,4 @@ always C tb-set restore
 always H assign {mine} {mine.owner}
 always H cleanup fight
 always H cleanup
+always H protect all off

@@ -15,6 +15,9 @@
 #   recruit; the member is "lost" on both copies in between and in the party (or the reserve) again at the end.
 H backup-save choiceunrecruit
 wait 15
+H kingdom-found
+wait 30
+expect-instep 90
 H pick member 1 not-main
 H assign {member} C
 wait 7

@@ -34,3 +34,4 @@ expect-same lists
 expect-instep 30
 always H assign {caster} {caster.owner}
 always H cleanup
+always H protect all off

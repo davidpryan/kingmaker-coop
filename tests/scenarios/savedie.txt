@@ -47,3 +47,4 @@ expect-instep 30
 always H ability-add {hosts} PhantasmalKiller off
 always C ability-add {hosts} PhantasmalKiller off
 always H cleanup
+always H protect all off

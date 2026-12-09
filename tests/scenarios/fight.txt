@@ -21,7 +21,7 @@ H pick killer 2|any owned H
 wait 2
 H unpause
 wait 2
-H spawn enemy near {mine} dist 8 hp 200
+H spawn enemy near {mine} dist 8 hp 2000
 wait 3
 H unpause
 wait 1

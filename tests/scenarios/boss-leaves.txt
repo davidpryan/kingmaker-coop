@@ -33,3 +33,4 @@ always H mid-vanish show
 always H kill-enemy {hosts} if-any
 always H assign {mine} {mine.owner}
 always H cleanup
+always H protect all off

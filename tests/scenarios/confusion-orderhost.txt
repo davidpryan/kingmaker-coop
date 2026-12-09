@@ -47,3 +47,4 @@ always C feature confusionhost off
 always H feature orderhost off
 always C feature orderhost off
 always H cleanup
+always H protect all off

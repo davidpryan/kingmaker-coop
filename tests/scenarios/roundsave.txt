@@ -44,3 +44,4 @@ expect-instep 30
 always H ability-add {hosts} HoldPerson off
 always H clear-enemies 40
 always H cleanup
+always H protect all off

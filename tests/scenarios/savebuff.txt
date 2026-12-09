@@ -57,3 +57,4 @@ always H ability-add {hosts} Sleep off
 always C ability-add {hosts} Sleep off
 always C feature savebuffhost off
 always H cleanup
+always H protect all off

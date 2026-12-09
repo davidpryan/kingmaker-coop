@@ -63,3 +63,4 @@ always H buff-end {who} UnbreakableHeart 0
 always H ability-add {who} 15ba44b3fcf48ce418dc72fadac6408a off
 always C ability-add {who} 15ba44b3fcf48ce418dc72fadac6408a off
 always H cleanup
+always H protect all off

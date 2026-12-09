@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using KingmakerCoop;
 using KingmakerCoop.Net;
@@ -712,14 +713,16 @@ static class BotTest
             new[] { "tb-set", "tb-set restore" }, new[] { "tb-toggle", "tb-set restore" }, new[] { "autopause-set", "autopause-set restore" }, new[] { "fullscreen", "fullscreen off if-open" },
             new[] { "kingdom-enter", "kingdom-leave if-open" }, new[] { "sell-put", "close-trade" }, new[] { "mirror-give", "mirror-give" },
             new[] { "ability-add", "ability-add" }, new[] { "stealth-set", "stealth-set" },   // #354 E
-            new[] { "crowd-waves", "crowd-stop" } };   // crowd stress test
+            new[] { "crowd-waves", "crowd-stop" },   // crowd stress test
+            new[] { "protect", "protect all off" } };   // full suite 2026-12-09: a protect left on made the next scenarios' members immune
+        // (field-* scenarios are a trip of their own that keeps the party protected until field-home; FieldtripTest pins their steps)
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
         {
             string name = Path.GetFileNameWithoutExtension(f);
             string[] lines = File.ReadAllLines(f).Where(l => !l.StartsWith("#") && l.Trim().Length > 0).Select(l => l.Trim()).ToArray();
             foreach (string[] pair in closers)
                 foreach (string side in new[] { "H", "C" })
-                    if (lines.Any(l => l.StartsWith(side + " " + pair[0] + " ")) && !lines.Any(l => l.StartsWith("always " + side + " " + pair[1])))
+                    if (lines.Any(l => l.StartsWith(side + " " + pair[0] + " ") && !(pair[0] == "protect" && (l.EndsWith(" off") || name.StartsWith("field-")))) && !lines.Any(l => l.StartsWith("always " + side + " " + pair[1])))
                         leftOpen.Add(name + ": '" + side + " " + pair[0] + "' without 'always " + side + " " + pair[1] + "'");
             // #427: a scenario that spawns, downs or brings on a fight ends with "always H cleanup" (kills what is left,
             // ends the fight, clears the death's door marks, gives members back)
@@ -744,6 +747,33 @@ static class BotTest
                 int n;
                 if (w.Length > 3 && w[0] == "H" && w[1] == "need" && w[2] != "trip" && int.TryParse(w[3], out n) && n > 9) needBad.Add(Path.GetFileNameWithoutExtension(f) + ": '" + l + "'");
             }
+        // full suite 2026-12-09 (PC, main 1ff2dec): set-up faults the game refused, caught here before a run.
+        //   clock-ahead takes 1-3000 s and objective-deadline 1-3600 s (src/Game/GameBridge.Time.cs, src/Questclock.cs);
+        //   goto-area takes one-word names joined with | and then only first/try/force; a kingdom day or event needs a
+        //   kingdom: "H kingdom-found" in the scenario (after a backup-save), a "# fixture:" header or a fixture-load line
+        //   (the suite runs most scenarios on the early save, which has none). Soak-only files (fuzz-*) get one from the soak.
+        var setupBad = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string name = Path.GetFileNameWithoutExtension(f);
+            string[] all = File.ReadAllLines(f).Select(x => x.Trim()).ToArray();
+            string[] lines = all.Where(l => !l.StartsWith("#") && l.Length > 0).ToArray();
+            bool kingdomMade = all.Any(l => l.StartsWith("# fixture:")) || lines.Any(l => l.StartsWith("include ")) || name.StartsWith("fuzz-")
+                || lines.Any(l => Regex.IsMatch(l, @"^(always |retry \d+ )?H (kingdom-found|fixture-load)\b"));
+            foreach (string l in lines)
+            {
+                string[] w = Regex.Replace(l, @"^(always |retry \d+ )", "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (w.Length < 2) continue;
+                int n;
+                if (w[1] == "clock-ahead" && w.Length > 2 && int.TryParse(w[2], out n) && (n < 1 || n > 3000)) setupBad.Add(name + ": '" + l + "' (1-3000 s)");
+                if (w[1] == "objective-deadline" && w.Length > 2 && int.TryParse(w[2], out n) && (n < 1 || n > 3600)) setupBad.Add(name + ": '" + l + "' (1-3600 s)");
+                if (w[1] == "goto-area" && w.Length > 2 && w[2] != "list" && w[2] != "home" && w.Skip(3).Any(x => x != "first" && x != "try" && x != "force"))
+                    setupBad.Add(name + ": '" + l + "' (one-word names joined with |, then first/try/force)");
+                if (w[0] == "H" && (w[1] == "kingdom-day" || w[1] == "kingdom-days" || w[1] == "kingdom-enter" || w[1] == "kingdom-event" && w.Length > 2 && w[2] == "start") && !kingdomMade)
+                    setupBad.Add(name + ": '" + l + "' with no kingdom made (kingdom-found, '# fixture:' or fixture-load)");
+            }
+        }
+        Check(setupBad.Count == 0, "full suite 2026-12-09: scenario set-up the game would refuse (argument ranges, goto-area words, a kingdom for kingdom days)" + (setupBad.Count > 0 ? "; found: " + string.Join(", ", setupBad.ToArray()) : ""));
         Check(needBad.Count == 0, "'H need <kind> <member>' names a party member, not a radius" + (needBad.Count > 0 ? "; found: " + string.Join(", ", needBad.ToArray()) : ""));
         Check(leftOpen.Count == 0, "#323: scenarios put back what they open or change with 'always' lines, and wait for a travel with a condition" + (leftOpen.Count > 0 ? "; found: " + string.Join(", ", leftOpen.ToArray()) : ""));
         var open = NoScenarioYet.Where(kv => FeatureSwitches.Find(kv.Key) != null).ToList();

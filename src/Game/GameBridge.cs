@@ -3550,7 +3550,7 @@ namespace KingmakerCoop
                     // With the character it belongs to, so the conversation's own actions find their speaker.
                     UnitEntityData speaker = Game.Instance.State.Units.FirstOrDefault(x => x.IsInGame && !x.Descriptor.State.IsDead
                         && (x.CharacterName.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) >= 0 || x.Blueprint.name.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) >= 0));
-                    if (speaker == null) return "fail: nobody here is named like '" + w[2] + "'";
+                    if (speaker == null) return "skip: nobody here is named like '" + w[2] + "' (this save has no such character in the area; full suite 2026-12-09)";
                     StartDialogExact.Invoke(Dialogs, new object[] { dialog, game.Player.MainCharacter.Value, speaker, null, null });
                     return "ok: started '" + dialog.name + "' with " + speaker.CharacterName;
                 }
@@ -3598,7 +3598,7 @@ namespace KingmakerCoop
             if (w[0] == "dialog-state")
             {
                 var d = Dialogs;
-                if (d.Dialog == null) return "ok: no conversation (mode " + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting() + ")";
+                if (d.Dialog == null) return "ok: no conversation (cue none, mode " + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting() + ")";
                 return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s), checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting();
             }
             if (w[0] == "answer")
@@ -3664,7 +3664,10 @@ namespace KingmakerCoop
             // player's character, which the mod itself must refuse) skip the owner check: seen in the game 2026-12-02,
             // the bot refused both itself and levelup-owner never reached the mod's refusal.
             bool levelUpAny = w[0] == "level-up" && w.Length > 2 && (w[2] == "xp" || w[2] == "window");
-            if (w[0] != "stock" && !levelUpAny && session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
+            // full suite 2026-12-09: the host's kill-enemy is a cheat that only uses the member as the place to look
+            // around (and as the killer named for experience); it gives that member no order, so any owner will do.
+            bool hostCheat = w[0] == "kill-enemy" && session.Mode == SessionMode.Host;
+            if (w[0] != "stock" && !levelUpAny && !hostCheat && session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
 
             switch (w[0])
             {

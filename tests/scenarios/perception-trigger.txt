@@ -42,3 +42,4 @@ C sees {caster} summon:{caster}
 expect-same visible
 expect-instep 30
 always H cleanup
+always H protect all off

@@ -37,3 +37,4 @@ C* npc-fate LanternKing_2_add
 expect-same fate
 always H cleanup fight
 always H cleanup
+always H protect all off

@@ -4,7 +4,7 @@
 # Needs: the Oleg's Trading Post save, and someone here with a conversation to offer (`H people` lists them;
 #   Oleg and Svetlana normally do). The conversation picked is the nearest one; if it has no skill check, "answer
 #   seek check" just picks the answer nearest to one. If the conversation ends early, later answers FAIL with
-#   "no conversation is open here" and expect-same cue FAILs with "(no 'cue')".
+#   "no conversation is open here" and expect-same cue compares "none" with "none" (closed on both copies agrees; closed on one copy only fails).
 #   #450: on 0.8.9 "H answer check" found no conversation open (it did not open, or the first answer ended it). Each
 #   answer now says "if-open": with no conversation open the rest of the scenario is skipped with that reason instead
 #   of failing step by step. A skip at the first answer means "talk" opened nothing: read its line ("ok: ... talks

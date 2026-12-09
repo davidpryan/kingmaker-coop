@@ -10,6 +10,8 @@
 H pick mine 0
 H assign {mine} C
 wait 2
+# full suite 2026-12-09: an earlier scenario's 'protect all' made the member immune; take it off here
+H protect {mine} off
 H abil {mine}
 H abil-damage {mine} Strength 3
 wait 3

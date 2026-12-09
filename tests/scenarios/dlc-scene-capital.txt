@@ -30,7 +30,7 @@ C dlc-off Arcane
 C dlc-print
 wait 3
 H scenes-print
-H goto-area CapitalSquare|Capital Square try
+H goto-area CapitalSquare try
 wait 8
 retry 120 C expect-with-host
 expect-instep 60

@@ -38,3 +38,4 @@ expect-instep 30
 always H assign {owner2} {owner2.owner}
 always H recruit-undo
 always H cleanup
+always H protect all off
