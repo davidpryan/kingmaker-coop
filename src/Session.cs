@@ -3321,9 +3321,19 @@ namespace KingmakerCoop
             set
             {
                 _botHoldLoad = value;
-                if (value || _botHeldTarget == null) return;
-                string target = _botHeldTarget; _botHeldTarget = null;
-                if (Mode == SessionMode.Client && _welcomed) { _game.Log("Co-op: menu-hold off; loading the host's save that waited"); LoadHostSaveNow(target, false); }
+                if (value || Mode != SessionMode.Client || !_welcomed) return;
+                if (_botHeldTarget != null)
+                {
+                    string target = _botHeldTarget; _botHeldTarget = null;
+                    _game.Log("Co-op: menu-hold off; loading the host's save that waited");
+                    LoadHostSaveNow(target, false);
+                    return;
+                }
+                // PC run 2026-12-09: with no save sent meanwhile, a copy left at the menu stayed there for good (the
+                // host kept it as loading). It cannot play on from the menu: ask for the host's save as a stuck copy.
+                bool inGame = true;
+                try { inGame = _game.InGame; } catch (Exception) { }
+                if (!inGame) { _game.Log("Co-op: menu-hold off at the menu with no save waiting; asking the host for its save"); SendResync(true, false, "bot-menu-hold"); }
             }
         }
         bool _botHoldLoad;
@@ -10458,6 +10468,7 @@ namespace KingmakerCoop
                 why = "connected; the host has not let this player in yet"; return SessionPhase.AwaitingWelcome;
             }
             if (ReceivingSave) { why = "the host's save is arriving"; return SessionPhase.ReceivingSave; }
+            if (_botHeldTarget != null) { why = "the host's save is here and waits for the test bot's 'menu-hold off'"; return SessionPhase.ReceivingSave; }   // received, not handed to the game yet
             if (_loadingHostSave) { why = "the host's save was handed to the game to load"; return SessionPhase.LoadingHostSave; }
             if (!_wasInGame) { why = "not in a game (main menu or loading screen); waiting for the host's save"; return SessionPhase.AtMenuWaitingForSave; }
             if (HostArea != "")

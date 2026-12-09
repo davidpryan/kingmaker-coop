@@ -350,6 +350,18 @@ static class NedgeTest
             Check(!r.HG.Paused && r.H.LoadPauseNotice.Contains("after 240 s"), "hold: with Ann and Bo in the game the host plays on after 240 s (" + r.H.LoadPauseNotice + ")");
             string off = BotSwitches.Action(new[] { "menu-hold", "off" }, d.S);
             Check(off.Contains("waited") && d.G.Loads == dl + 1 && d.S.BotHeldSave == null, "hold: menu-hold off loads the save that waited (" + off + ")");
+            // PC run 2026-12-09: no save was sent while C3 sat at the menu, so "menu-hold off" had nothing to load and
+            // the copy stayed out for good. Now it asks the host for its save.
+            r.Until(() => d.G.InGame, 20); r.Step(40);
+            BotSwitches.Action(new[] { "menu-hold", "on" }, d.S);
+            d.G.InGame = false;
+            r.Step(30);
+            int dl2 = d.G.Loads;
+            Check(d.S.BotHeldSave == null, "hold: no save was sent while Dee sat at the menu this time");
+            d.G.OnLoad = () => d.G.InGame = true;
+            BotSwitches.Action(new[] { "menu-hold", "off" }, d.S);
+            bool back = r.Until(() => d.G.Loads > dl2 && d.G.InGame, 60);
+            Check(back, "hold: menu-hold off at the menu with no save waiting asks the host for one, and Dee is back in the game (loads " + (d.G.Loads - dl2) + ", save notice '" + d.S.SaveNotice + "')");
         }
         finally { r.Stop(); }
     }
