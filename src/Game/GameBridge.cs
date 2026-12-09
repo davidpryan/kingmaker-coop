@@ -911,6 +911,7 @@ namespace KingmakerCoop
 
             PairSummons(units, local);
             AuditNoteHostUnits(units);
+            try { HostgoneLook(units, local); } catch (Exception ex) { Once("hostgone-look", "Co-op: following units the host's game took out failed: " + ex.Message); }   // boss-leaves
 
             var stillPending = new HashSet<string>();
 
