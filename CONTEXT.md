@@ -7,7 +7,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 ## The mod in ten lines
 
 - A Unity Mod Manager mod (C#, .NET 4.x, Harmony) that adds co-op to **Pathfinder: Kingmaker 2.1.7b** (Steam, macOS
-  and Windows). Version in `Info.json` (0.9.5 when this page was last changed, 2026-12-08; 0.9.4 was the last cut).
+  and Windows). Version in `Info.json` (0.9.6 as of 2026-12-09; 0.9.5 was the last cut before it).
 - One player hosts; **the host's game is the truth**. Each player owns the party members the host assigns and their
   orders are relayed. A joined copy skips its own outcomes (damage, rolls, AI, travel, kingdom day, ...) and is
   corrected towards the host's snapshots, story keys and decisions; when story state differs it loads the host's save.

@@ -3,6 +3,10 @@
 Newest first. Each release lists what merged into `main` since the one before. A release is cut (tagged and published) only after
 the game run named in its notes passes on the owner's Mac; until then the version in `Info.json` is the one in the pull request.
 
+## 0.9.6 (cut 2026-12-09)
+
+65 pull requests merged after the 0.9.5 build (#808 to #873). Summary and known issues: `docs/release-notes-0.9.6.md`.
+
 ## 0.9.5 (prepared 2026-12-07, not yet cut)
 
 Everything below merged into `main` after 0.9.4 (commit `55b5ca1`), up to #577 (`c1d93ec`). Nothing in this list has been seen working in the game
