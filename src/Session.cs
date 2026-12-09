@@ -4384,6 +4384,18 @@ namespace KingmakerCoop
                     continue;
                 }
 #if COOP_MUT
+                if (!Mut.On("digest_menu_pause_judged"))   // twin: the menu pause counts as a paused difference
+#endif
+                if (kv.Key == "paused" && _menuPauseOwned)
+                {
+                    // #251: this copy paused itself because the host's world stands still in a full-screen window (the rest
+                    // camp, the inventory, ...), which the host's game does not count as paused. Not a difference: on the
+                    // PC (2026-12-08, camp-ask) it failed the state check, asked for catch-ups and wrote difference reports.
+                    if (!mine.TryGetValue(kv.Key, out here)) here = "(none)";
+                    if (here != kv.Value) notes.Add(kv.Key + ": host=" + kv.Value + " here=" + here + " (paused with the host's window)");
+                    continue;
+                }
+#if COOP_MUT
                 if (!Mut.On("digest_unsettled_judged"))   // twin: a value that just changed is judged at once
 #endif
                 if (unsettled.Contains(kv.Key)) continue;   // changed too recently on one side to judge (see UnsettledKeys)

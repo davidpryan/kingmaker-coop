@@ -11,7 +11,7 @@ static class ActivityTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[activity] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Words(); Expect(); Flow(); MenuPause(); ThirdPlayers(); }
+        try { Words(); Expect(); Flow(); MenuPause(); MenuPauseStateCheck(); ThirdPlayers(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.HostWindows, true); FeatureSwitches.Set(FeatureSwitches.MenuPause, true); }
         Console.WriteLine(failed == 0 ? "ACTIVITY PASSED" : "ACTIVITY: " + failed + " FAILED");
@@ -198,6 +198,26 @@ static class ActivityTest {
     }
 
     static bool Paused(LifeRig r) { return r.CG.Paused; }
+
+    // PC run 2026-12-08 (camp-ask): the host's rest camp window stayed open, player 2 was paused with it (#251), and every state
+    // check counted "paused: host=False here=True" as a difference (catch-ups, difference reports, expect-instep failed).
+    static void MenuPauseStateCheck()
+    {
+        FeatureSwitches.Set(FeatureSwitches.HostWindows, true);
+        FeatureSwitches.Set(FeatureSwitches.MenuPause, true);
+        var r = MenuRig();
+        Action pausedInDigest = () => { r.HG.Digest["paused"] = r.HG.Paused.ToString(); r.CG.Digest["paused"] = r.CG.Paused.ToString(); };
+        Action before = r.EachTick;
+        r.EachTick = () => { before(); pausedInDigest(); };
+        hostWin = "rest";
+        Check(r.Until(() => r.C.MenuPauseActive, 2), "menu pause and state check: the host's rest camp window pauses player 2");
+        int done = r.C.StateChecksDone, differing = r.C.StateChecksDiffering;
+        r.Step(16);
+        Check(r.C.StateChecksDone > done && r.C.StateChecksDiffering == differing && r.C.Phase == SessionPhase.InStep,
+            "menu pause and state check: player 2 paused with the host's window is in step (checks " + (r.C.StateChecksDone - done) + ", differing " + (r.C.StateChecksDiffering - differing) + ", phase " + r.C.Phase + ")");
+        hostWin = ""; r.Until(() => !Paused(r), 2); r.Step(1);
+        r.EachTick = before; r.Step(1);
+    }
 
     static void MenuPause()
     {
