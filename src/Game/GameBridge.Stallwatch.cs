@@ -11,6 +11,9 @@ namespace KingmakerCoop
     {
         public static readonly Stallwatch Stalls = new Stallwatch();
         static Thread _stallThread;
+        /// <summary>Thread "hostfreeze": set by Main to the test bot's WriteFrozenResult (cleared on unload); called on the
+        /// watch's thread when the game finished no frame for Hostfreeze.ResultSeconds. True when a result was written.</summary>
+        public static Func<string, bool> FrozenRun;
 
         /// <summary>Main thread, once a frame: the beat, and the watch's thread on the first one.</summary>
         public static void StallBeat()
@@ -33,6 +36,14 @@ namespace KingmakerCoop
                 {
                     Thread.Sleep(1000);
                     string line = Stalls.Check();
+                    string frozen = Stalls.FrozenCheck();   // thread "hostfreeze": a run that cannot end by itself gets its result now
+                    if (frozen != null)
+                    {
+                        bool wrote = false;
+                        try { Func<string, bool> run = FrozenRun; wrote = run != null && run(frozen); } catch (Exception) { }
+                        Logfile flog = _logfile;
+                        if (flog != null) { flog.Write(LogScrub.Clean("Co-op: stall watch: " + frozen + (wrote ? "; this copy's test run was written as stopped (result file)" : ""))); flog.Flush(); }
+                    }
                     if (line == null) continue;
                     Logfile log = _logfile;
                     if (log == null) continue;

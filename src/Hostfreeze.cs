@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// Thread "hostfreeze" (PC full suite 2026-12-09 on 9b326b9): reload-state froze the host's game for good right after
+    /// "negl-apply" (as on ce3c63d3 the day before). The joined copy did what it should (counted the host as lost after
+    /// 30 s of silence, wrote its rescue save, kept reconnecting), but the run left no result file, so the runner blamed
+    /// the first scenario of each chunk (rejoin-dialogue, rejoin-fight, rejoin-in-dungeon, reload-buffs) and ran the
+    /// chunk again into the same freeze. Three rules for the test bot; none touches play:
+    /// - a host whose game finished no frame for ResultSeconds gets its run's result file written from the stall watch's
+    ///   thread (the main thread cannot), with the freeze charged to the scenario it happened in;
+    /// - the joined copy's bot says how long it really waited and why its session stopped reconnecting;
+    /// - a busy hold (a player loading, a save on its way) is capped from when it began: the host's own save or load
+    ///   during the hold pauses its clock and never starts it again (n-join-menu held one step for 15 min).
+    /// </summary>
+    public static class Hostfreeze
+    {
+        /// <summary>No frame for this long: the host's run is written as stopped. The joined copies' bots give up on a
+        /// silent host at 300 s too (TestBot, HoldLimit(300)), so both ends of a frozen table stop at about the same time.</summary>
+        public const double ResultSeconds = 300;
+
+        /// <summary>Joined copy's bot, when it stops waiting for a lost host: whether the wait ran out (the session still
+        /// reconnecting in the background) or the session itself stopped reconnecting, and after how long.</summary>
+        public static string LostHostEnd(double lostFor, double limit, bool stillRejoining, string notice)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            if (stillRejoining)
+                return "the session ended for this run: no reconnect within " + limit.ToString("0", inv) + " s (the session is still trying in the background;"
+                    + " a host silent for this long is most likely frozen: see the host's 'stall watch' line)";
+            return "the session ended after " + Math.Max(0, lostFor).ToString("0", inv) + " s without the host: the session stopped trying to reconnect ("
+                + (string.IsNullOrEmpty(notice) ? "no reason given" : notice) + ")";
+        }
+
+        /// <summary>Host bot: the start of the busy hold after the host itself was out of the game from
+        /// <paramref name="hostOutSince"/> until <paramref name="now"/>. With a hold under way the host's own time out only
+        /// moves the start on by that time; with none, the hold clock starts now (the old rule: players load after the host).</summary>
+        public static float BusySinceAfterHostBack(bool holding, float busySince, float hostOutSince, float now)
+        {
+#if COOP_MUT
+            if (Mut.On("busyhold_restarts")) return now;   // twin: the host's own save restarts the hold (n-join-menu, 2026-12-09)
+#endif
+            return holding ? busySince + Math.Max(0f, now - hostOutSince) : now;
+        }
+
+        /// <summary>The result file of a run whose host froze: the run line with the freeze counted as one failure, a
+        /// SCENARIO line per scenario seen (the freeze charged to <paramref name="scenario"/>; "main" left out as Finish
+        /// does), the steps recorded so far, and a FAIL line with the stall watch's reason.</summary>
+        public static List<string> FrozenResult(string runId, int passed, int failed, int skipped, int step, string scenario, string why,
+            IEnumerable<KeyValuePair<string, int[]>> scenarios, IEnumerable<string> results)
+        {
+            var lines = new List<string>();
+            lines.Add("run " + runId + " stopped early: " + passed + " passed, " + (failed + 1) + " failed" + (skipped > 0 ? ", " + skipped + " skipped" : ""));
+            bool seen = false;
+            foreach (KeyValuePair<string, int[]> kv in scenarios ?? Enumerable.Empty<KeyValuePair<string, int[]>>())
+            {
+                if (kv.Key == "main") continue;
+                int[] c = kv.Value != null && kv.Value.Length >= 3 ? kv.Value : new int[3];
+                bool here = kv.Key == scenario; seen |= here;
+                lines.Add("SCENARIO " + kv.Key + ": " + c[0] + " passed, " + (c[1] + (here ? 1 : 0)) + " failed" + (c[2] > 0 ? ", " + c[2] + " skipped" : ""));
+            }
+            if (!seen && !string.IsNullOrEmpty(scenario) && scenario != "main") lines.Add("SCENARIO " + scenario + ": 0 passed, 1 failed");
+            if (results != null) lines.AddRange(results);
+            lines.Add("FAIL step " + step + " [" + (scenario ?? "main") + ":-1]: the host's game froze: " + (why ?? "") + " (written by the stall watch; the run cannot go on)");
+            return lines;
+        }
+    }
+}
