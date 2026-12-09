@@ -1,5 +1,5 @@
 param([string]$Local, [int]$Pair, [string]$Id, [string]$Dll, [string]$Scenarios, [string]$Lag = '', [int]$TimeoutMin = 9,
-      [string]$RestoreDll = $env:KC_RESTORE_DLL, [int]$SilentMin = 6, [string]$Testfx = $env:KC_TESTFX)
+      [string]$RestoreDll = $env:KC_RESTORE_DLL, [int]$SilentMin = 6, [string]$Testfx = $env:KC_TESTFX, [string]$TestfxPairs = $env:KC_TESTFX_PAIRS)
 # Runs scenarios on one test pair only (1: copies a/b, autotest; 2: c/d, autotest2; 3: e/f, autotest3) and leaves the
 # other copies alone. Each copy gets the build, the master switches file and the built fixtures; afterwards the copies
 # are closed, lag.txt removed and, with -RestoreDll (or KC_RESTORE_DLL), the standing build put back.
@@ -15,6 +15,8 @@ try {
     foreach ($f in 'run.txt', 'host.txt') { if (Test-Path "$dir\$f") { Remove-Item -LiteralPath "$dir\$f" } }
     if ($Lag) { Set-Content "$dir\lag.txt" $Lag }
     # lighter graphics for the test copies (src/Testfx.cs): KC_TESTFX='fps 30;quality 0;shadows off;audio off'; none: the game's own
+    # KC_TESTFX_PAIRS=2: only those pairs get it, so one run compares chunk minutes with and without (an A/B)
+    if ($TestfxPairs -and (($TestfxPairs -split ',') -notcontains "$Pair")) { $Testfx = '' }
     if ($Testfx) { Set-Content "$dir\testfx.txt" ($Testfx -split ';' | ForEach-Object { $_.Trim() }) } elseif (Test-Path "$dir\testfx.txt") { Remove-Item -LiteralPath "$dir\testfx.txt" }
     foreach ($n in $names) {
         $g = "$l\kc-test-$n"

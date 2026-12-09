@@ -81,8 +81,8 @@ its area, which it cannot for core files such as `Session.cs`). The weekly or pr
 `KC_TESTFX` writes `autotest/testfx.txt` before the copies start; a copy with the bot on caps its frame rate (vsync
 off), sets the quality level, turns shadows and sound off, and puts them back every 5 s if the game changes them
 (`src/Testfx.cs`, `src/Game/GameBridge.Testfx.cs`). In the 2026-12-09 logs each copy drew about 90 frames a second;
-six copies share one GPU. Not yet run in the game: compare a chunk's minutes with and without it before using it
-for the whole suite.
+six copies share one GPU. Not yet run in the game. A cheap A/B: `KC_TESTFX_PAIRS=2` gives it to pair 2 only, so one
+run compares the two pairs' minutes per scenario (`times.tsv`, the chunk `.out` times) before using it everywhere.
 
 ## Rules
 
