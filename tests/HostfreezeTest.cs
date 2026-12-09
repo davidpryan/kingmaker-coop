@@ -1,0 +1,181 @@
+// Thread "hostfreeze" (src/Hostfreeze.cs; PC full suite 2026-12-09 on 9b326b9): reload-state froze the host's game for
+// good after "negl-apply"; the run left no result file and the runner blamed four innocent scenarios. Game-free.
+//   rules      the joined copy's lost-host line, the busy hold's start after the host's own load, the frozen result's lines
+//   watch      Stallwatch.FrozenCheck: once per stall past Hostfreeze.ResultSeconds, with the part and the step
+//   botresult  the host's bot writes result-<id>.txt for a frozen game, once, with the steps so far; a joined copy's does not
+//   busyhold   a busy hold ends after about BusyHoldSeconds although the host saved every 50 s meanwhile (n-join-menu)
+//   longfreeze a host frozen for 330 s (past the 20 s hold and the bot's 300 s): all three joined copies are still
+//              reconnecting, and all are back with their own characters once the host runs again
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using KingmakerCoop;
+using KingmakerCoop.Net;
+
+static class HostfreezeTest
+{
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[hostfreeze] " + what); if (!ok) failed++; }
+
+    public static int Run()
+    {
+        failed = 0;
+        try { Rules(); Watch(); BotResult(); BusyHold(); LongFreeze(); }
+        catch (Exception ex) { Check(false, "no exception: " + ex); }
+        Console.WriteLine(failed == 0 ? "HOSTFREEZE PASSED" : "HOSTFREEZE " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Rules()
+    {
+        string still = Hostfreeze.LostHostEnd(300, 300, true, "Waiting for the host to come back");
+        string early = Hostfreeze.LostHostEnd(12.4, 300, false, "The host refused: the table is full");
+        Check(still.Contains("no reconnect within 300 s") && still.Contains("still trying"), "lost host, wait used up: says so, and that the session keeps trying (" + still + ")");
+        Check(early.Contains("after 12 s") && early.Contains("stopped trying") && early.Contains("the table is full") && !early.Contains("within 300"),
+            "lost host, reconnecting ended early: the real time and the session's reason, not the 300 s line (" + early + ")");
+        Check(Hostfreeze.LostHostEnd(5, 300, false, null).Contains("no reason given"), "lost host, no notice: says none was given");
+        Check(Hostfreeze.BusySinceAfterHostBack(false, 10f, 100f, 130f) == 130f, "busy hold: none under way, the host's return starts its clock now (as before)");
+        Check(Hostfreeze.BusySinceAfterHostBack(true, 10f, 200f, 202f) == 12f, "busy hold: one under way, the host's own 2 s out moves its start by 2 s, never to now");
+        List<string> lines = Hostfreeze.FrozenResult("r9", 3, 1, 2, 12, "reload-state", "the game finished no frame for 301 s; last bot step: H negl-apply 0 1",
+            new[] { new KeyValuePair<string, int[]>("main", new[] { 1, 0, 0 }), new KeyValuePair<string, int[]>("reload-buffs", new[] { 2, 1, 2 }) },
+            new[] { "PASS step 1 [main:0]: x" });
+        Check(lines[0] == "run r9 stopped early: 3 passed, 2 failed, 2 skipped", "frozen result: the run line counts the freeze as one failure (" + lines[0] + ")");
+        Check(lines.Contains("SCENARIO reload-buffs: 2 passed, 1 failed, 2 skipped") && lines.Contains("SCENARIO reload-state: 0 passed, 1 failed") && !lines.Any(l => l.StartsWith("SCENARIO main")),
+            "frozen result: the freeze is charged to the scenario it happened in, not to the chunk's first (" + string.Join(" | ", lines.Where(l => l.StartsWith("SCENARIO")).ToArray()) + ")");
+        Check(lines.Contains("PASS step 1 [main:0]: x") && lines.Last().StartsWith("FAIL step 12 [reload-state:-1]: the host's game froze: ") && lines.Last().Contains("H negl-apply 0 1"),
+            "frozen result: the steps so far, then a FAIL line with the stall watch's reason (" + lines.Last() + ")");
+    }
+
+    static void Watch()
+    {
+        double now = 100;
+        var w = new Stallwatch { Seconds = () => now };
+        Check(w.FrozenCheck() == null, "watch: nothing before the first beat");
+        w.Beat(); w.Part("bridge"); w.Step("H negl-apply 0 1");
+        now += Hostfreeze.ResultSeconds - 1; w.Check();
+        Check(w.FrozenCheck() == null, "watch: nothing before " + Hostfreeze.ResultSeconds + " s without a frame");
+        now += 2;
+        string f = w.FrozenCheck();
+        Check(f != null && f.Contains("301 s") && f.Contains("\"bridge\"") && f.Contains("H negl-apply 0 1"), "watch: past the limit, once, with the time, the part and the step (" + f + ")");
+        now += 60;
+        Check(w.FrozenCheck() == null, "watch: once per stall");
+        w.Beat(); now += 1;
+        Check(w.FrozenCheck() == null, "watch: frames again: nothing");
+        now += Hostfreeze.ResultSeconds + 1;
+        Check(w.FrozenCheck() != null, "watch: a second long stall is reported again");
+    }
+
+    static void Pair(string tag, out string auto, out FakeGame g1, out FakeGame g2, out Session s1, out Session s2, out TestBot b1, out TestBot b2)
+    {
+        string folder = TestTemp.New(tag);
+        auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        g1 = new FakeGame(tag + "-1"); g2 = new FakeGame(tag + "-2");
+        s1 = new Session(g1); s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        b1 = new TestBot(folder, null, s1, g1, 101);
+        b2 = new TestBot(folder, null, s2, g2, 202);
+    }
+
+    static void BotResult()
+    {
+        string auto; FakeGame g1, g2; Session s1, s2; TestBot b1, b2;
+        Pair("hostfreeze-bot", out auto, out g1, out g2, out s1, out s2, out b1, out b2);
+        string result = Path.Combine(auto, "result-fz1.txt");
+        Check(!b1.WriteFrozenResult("x"), "bot result: no run, nothing written");
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "fz1\nH pause\nwait 600\nH unpause\n");
+        for (double t = 0; t < 90 && g1.BotDid.Count < 1; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(8); }
+        for (double t = 0; t < 2; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(8); }
+        Check(g1.BotDid.Count == 1 && !File.Exists(result), "bot result: a run is under way, in its long wait (host steps " + g1.BotDid.Count + ")");
+        Check(!b2.WriteFrozenResult("the game finished no frame for 301 s"), "bot result: a joined copy's bot writes none (its own wait ends its run)");
+        bool wrote = b1.WriteFrozenResult("the game finished no frame for 301 s (main thread outside the mod's frame part); last bot step: H negl-apply 0 1");
+        string[] r = File.Exists(result) ? File.ReadAllLines(result) : new string[0];
+        Check(wrote && r.Length > 0 && r[0].StartsWith("run fz1 stopped early: 1 passed, 1 failed"), "bot result: the host's bot writes the result of a frozen run (" + (r.Length > 0 ? r[0] : "no file") + ")");
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("H pause")) && r.Any(l => l.StartsWith("FAIL") && l.Contains("the host's game froze") && l.Contains("H negl-apply 0 1")),
+            "bot result: the steps so far and the freeze's reason (" + string.Join(" | ", r) + ")");
+        Check(!b1.WriteFrozenResult("again"), "bot result: once per run");
+        s1.Stop(); s2.Stop();
+    }
+
+    static void BusyHold()
+    {
+        string auto; FakeGame g1, g2; Session s1, s2; TestBot b1, b2;
+        Pair("hostfreeze-hold", out auto, out g1, out g2, out s1, out s2, out b1, out b2);
+        double clock = 0;
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "hb1\nH pause\nH unpause\n");
+        for (double t = 0; t < 90 && g1.BotDid.Count < 1; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; TW.Nap(2); }
+        Check(g1.BotDid.Count == 1, "busy hold: the run's first step ran (" + g1.BotDid.Count + ")");
+        g2.InGame = false;   // the joined copy goes into a loading screen and stays there
+        for (double t = 0; t < 10 && !s1.AnyPlayerBusyLoading; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; TW.Nap(2); }
+        Check(s1.AnyPlayerBusyLoading, "busy hold, set-up: the host sees the joined copy as loading (" + s1.PhaseSummary() + ")");
+        double began = clock;
+        // the host saves for 1 s every 50 s meanwhile (its own saves run as a loading process: not in the game)
+        for (double t = 0; t < 420 && g1.BotDid.Count < 2; t += 0.25)
+        {
+            double m = t % 50;
+            g1.InGame = !(m >= 25 && m < 26);
+            s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; TW.Nap(2);
+        }
+        g1.InGame = true;
+        double held = clock - began;
+        int outs = g1.Logs.Count(l => l.Contains("the host is back in the game after"));
+        Check(outs >= 3, "busy hold, set-up: the host was out of the game several times during the hold (" + outs + ")");
+        Check(g1.BotDid.Count >= 2 && held < TestBot.BusyHoldSeconds + 30,
+            "busy hold: ends after about " + TestBot.BusyHoldSeconds + " s although the host saved every 50 s (held " + held.ToString("0") + " s, host steps " + g1.BotDid.Count + ")");
+        g2.InGame = true;
+        s1.Stop(); s2.Stop();
+    }
+
+    sealed class Joined { public string Name; public RecoverFakeGame G; public Session S; public PartyHubEnd End; }
+
+    static void LongFreeze()
+    {
+        bool was = FeatureSwitches.On(FeatureSwitches.RejoinHold);
+        FeatureSwitches.Set(FeatureSwitches.RejoinHold, true);
+        var host = (Session)null; var players = new List<Joined>();
+        try
+        {
+            var hg = new RecoverFakeGame("hf-host"); hg.Digest["area"] = "Oleg";
+            var hub = new PartyHub();
+            host = new Session(hg) { ReadySaveMinutes = 0 };
+            host.StartHost(hub, "Host", "hosting");
+            foreach (string name in new[] { "Ann", "Bo", "Cy" })
+            {
+                var p = new Joined { Name = name, G = new RecoverFakeGame("hf-" + name) };
+                p.G.Digest["area"] = "Oleg";
+                p.S = new Session(p.G) { PlayerKey = "key-" + name };
+                Joined me = p;
+                Func<ITransport> connect = () => { me.End = hub.Connect(); return me.End; };
+                p.S.Join(connect(), name, "joining", connect, "mem:" + name);
+                players.Add(p);
+            }
+            bool frozen = false;
+            Session h = host;
+            Action<double> step = seconds => { for (double e = 0; e < seconds; e += 0.05) { if (!frozen) h.Update(0.05f); foreach (Joined p in players) p.S.Update(0.05f); } };
+            Func<Func<bool>, double, bool> until = (done, seconds) => { for (double e = 0; e < seconds && !done(); e += 0.05) step(0.05); return done(); };
+            until(() => players.All(p => p.S.Welcomed), 10); step(2);
+            host.Assign("u-amiri", players[0].S.LocalId); host.Assign("u-linzi", players[1].S.LocalId); host.Assign("u-main", players[2].S.LocalId);
+            step(2);
+            Check(players.All(p => p.S.Welcomed) && host.Players.Count == 4, "long freeze, set-up: a host and three joined players (" + host.Players.Count + ")");
+            frozen = true; step(330);
+            Check(players.All(p => !p.S.Welcomed && p.S.Rejoining), "long freeze: after 330 s every joined copy has lost the host and is still reconnecting ("
+                + string.Join(" | ", players.Select(p => p.Name + " welcomed " + p.S.Welcomed + " rejoining " + p.S.Rejoining + " attempts " + p.S.RejoinAttempts).ToArray()) + ")");
+            frozen = false;
+            host.Update(1f);   // the frozen frame: Main caps it at 1 s
+            bool back = until(() => players.All(p => p.S.Welcomed) && host.Players.Count == 4, 90);
+            step(3);
+            Check(back && host.Players.Count == 4, "long freeze: once the host runs again all three are back within 90 s, and the host lists exactly three players ("
+                + host.Players.Count + "; " + string.Join(" | ", players.Select(p => p.Name + ": " + p.S.LeaveNotice).ToArray()) + ")");
+            Check(host.OwnerOf("u-amiri") == players[0].S.LocalId && host.OwnerOf("u-linzi") == players[1].S.LocalId && host.OwnerOf("u-main") == players[2].S.LocalId,
+                "long freeze: everyone has their own character back");
+        }
+        finally
+        {
+            FeatureSwitches.Set(FeatureSwitches.RejoinHold, was);
+            try { if (host != null) host.Stop(); foreach (Joined p in players) p.S.Stop(); } catch (Exception) { }
+        }
+    }
+}
