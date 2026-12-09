@@ -105,6 +105,8 @@ def script(chunk, prelude=()):
     lines = list(prelude)
     for i, (n, tag, _) in enumerate(chunk):
         prev = chunk[i - 1][1] if i else None
+        if i:
+            lines.append('H unpause')   # a scenario that ends paused (sr-wait) must not stall the next; harmless when not paused
         if tag and (i == 0 or tag != prev or (tag == 'ch1-olegs' and i % 4 == 0)):
             lines += ['H fixture-load ' + tag, 'wait 60']   # the bot ends this wait once every copy is in step (QuickSettle)
         lines.append('include ' + n)
@@ -326,8 +328,8 @@ def selftest():
     items = [('a', 'ch1-olegs', 2), ('b', 'ch1-olegs', 2), ('c', 'ch2-kingdom', 2), ('kingdom-long', 'ch1-olegs', 2), ('d', 'x', 2)]
     cs = list(chunks(items))
     check([[i[0] for i in c] for c in cs] == [['a', 'b', 'c'], ['kingdom-long'], ['d']], 'chunks: fixtures share a chunk, LONG runs alone')
-    check(script(cs[0]).splitlines() == ['H fixture-load ch1-olegs', 'wait 60', 'include a', 'include b',
-                                         'H fixture-load ch2-kingdom', 'wait 60', 'include c'], 'script: a fixture load where the tag changes')
+    check(script(cs[0]).splitlines() == ['H fixture-load ch1-olegs', 'wait 60', 'include a', 'H unpause', 'include b',
+                                         'H unpause', 'H fixture-load ch2-kingdom', 'wait 60', 'include c'], 'script: a fixture load where the tag changes')
     order = longest_first([[('s', 't', 2)], [('l', 't', 2), ('m', 't', 2)]], {'s': 900, 'l': 60, 'm': 60})
     check(order[0][0][0] == 's', 'longest first by known times')
     host = 'BOT scenario rejoin-dialogue\nBOT PASS step 3 [rejoin-dialogue:1]: x\nBOT scenario reload-state\nBOT PASS step 9 [reload-state:4]: H negl-apply\n'
@@ -341,6 +343,7 @@ def selftest():
     check(scenario_times('SCENARIOTIME abil: 75 s\nSCENARIOTIME pit: 12 s\n') == {'abil': 75, 'pit': 12}, 'SCENARIOTIME lines read')
     skip, tag, size = classify('n-x', '# needs: table of 3\n# fixture ch2-kingdom\nC2 ping\n', {'ch2-kingdom'})
     check(skip is None and tag == 'ch2-kingdom' and size == 3, 'classify: fixture tag and table size from the header')
+    check(script([('a', None, 2), ('b', None, 2)]).splitlines() == ['include a', 'H unpause', 'include b'], 'the host is unpaused between scenarios')
     check(script([('a', None, 2)], ['feature srwait on'])[:2] == 'fe' and script([('a', None, 2)], ['feature srwait on']).splitlines() == ['feature srwait on', 'include a'], 'prelude lines come first in a chunk')
     check(classify('box-x', '# players: 3\nH ping\n', set())[2] == 3 and classify('d-x', '# players: 4\n', set())[2] == 4, 'classify: "# players: N" makes a table of N (else the bot skips it on a pair)')
     check(time_limit([('a', 't', 2)], {'a': 1200}) == 50 and time_limit([('a', 't', 2)], {}) == 17, 'time limit grows with known times')
@@ -443,7 +446,7 @@ def main():
         if n == 'all' or n.startswith('build-') or (ONLY and n not in ONLY):
             continue
         why, tag, size = classify(n, git('show', '%s:tests/scenarios/%s.txt' % (REF, n)), tags)
-        if why:
+        if why and not (ONLY and n in ONLY and why == 'run by the soak, not the suite'):   # named in KC_ONLY: run it
             skipped[n] = why
             continue
         if TABLE > 2:
