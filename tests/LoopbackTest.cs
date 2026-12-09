@@ -852,6 +852,16 @@ static class LoopbackTest {
                 "repair: corrections that take do not use up the tries (" + (sc.StoryRepairsAsked - asked) + " asks, " + (rc.Loads - rloads) + " loads)");
             Fast(20, sh, sc);
 
+            // kingdom-long on main 40daf6a: a host that moves on every second (kingdom days passing) made each correction
+            // look failed against its next summary; the tries ran out and the copy stopped correcting. A correction that
+            // equals what the host sent took, however far the host has gone since.
+            asked = sc.StoryRepairsAsked; rloads = rc.Loads;
+            for (int i = 0; i < 60; i++) { rh.StoryFlag = "moving " + i; for (int j = 0; j < 3; j++) { sh.Update(0.5f); sc.Update(0.5f); TW.Nap(6); } }
+            rh.StoryFlag = "stopped moving"; Fast(30, sh, sc);
+            Check(rc.Loads == rloads && rc.StoryFlag == "stopped moving" && sc.StoryRepairsAsked - asked >= 5,
+                "repair: a host that keeps moving on is followed by corrections in place, with no save (" + (sc.StoryRepairsAsked - asked) + " asks, " + (rc.Loads - rloads) + " loads)");
+            Fast(20, sh, sc);
+
             // a stuck client is never held up by a repair in progress
             rh.CanSave = false; File.WriteAllBytes(Path.Combine(rh.SaveFolder, "older.zks"), new byte[] { 4, 4, 4 });
             asked = sc.StoryRepairsAsked; rloads = rc.Loads; int savesNow = rh.SavesStarted;

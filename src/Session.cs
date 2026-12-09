@@ -4613,6 +4613,9 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: answer one client's repair.ask with the detail behind the keys it names, to that client only.</summary>
+        /// <summary>In a repair answer: "was.&lt;key&gt;" is the host's own value of that key when the detail was taken.</summary>
+        public const string RepairWasPrefix = "was.";
+
         void AnswerRepair(int conn, PlayerInfo player, Dictionary<string, string> v)
         {
             List<string> keys = RepairKeys(v);
@@ -4640,6 +4643,17 @@ namespace KingmakerCoop
             }
             answer["keys"] = string.Join(",", keys.ToArray());
             _game.Log("Co-op: " + player.Name + " asked for story detail (" + answer["keys"] + "); " + (answer.ContainsKey("none") ? "none to give" : answer.ContainsKey("busy") ? "busy, try again later" : "sent " + (answer.Count - 1) + " values"));
+            // kingdom-long on main 40daf6a: the asker judged a correction against the host's next summary; a host that had
+            // passed a kingdom day meanwhile made every correction look failed, the tries ran out and the kingdom stayed
+            // apart. The value this detail was taken at goes with it, so "took" means equal to what was sent.
+            if (!answer.ContainsKey("none") && !answer.ContainsKey("busy"))
+                try
+                {
+                    Dictionary<string, string> digest = _game.GetDigest();
+                    string was;
+                    if (digest != null) foreach (string key in keys) if (digest.TryGetValue(key, out was)) answer[RepairWasPrefix + key] = was;
+                }
+                catch (Exception ex) { _game.Log("Co-op: could not add the story values to the detail: " + ex.Message); }
             NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = RepairDataTopic, Values = answer }));
         }
 
@@ -4683,10 +4697,13 @@ namespace KingmakerCoop
             foreach (string k in applied)
             {
                 string hv, mv;
+                string sent;
+                bool tookSent = now != null && v.TryGetValue(RepairWasPrefix + k, out sent) && now.TryGetValue(k, out mv) && (mv == sent || CloseEnough(k, sent, mv));   // equal to what the host sent: it took, even if the host moved on since
+                if (tookSent) _repairTries.Remove(k);
                 if (now != null && _repairHostDigest != null && _repairHostDigest.TryGetValue(k, out hv) && now.TryGetValue(k, out mv) && (mv == hv || CloseEnough(k, hv, mv))) { inStep.Add(k); _repairVerify.Remove(k); _repairTries.Remove(k); }   // a correction that took: the key is not stubborn (PR 749: a kingdom corrected every day spent its tries without a clean check)
                 else { notYet.Add(k); _repairVerify.Add(k); }
             }
-            if (inStep.Count > 0 && notYet.Count == 0 && _repairVerify.Count == 0) _repairFirstAt = -1;   // all took: the 30 s give-up starts again with the next difference
+            if (applied.Length > 0 && applied.All(k => !_repairTries.ContainsKey(k)) && _repairVerify.All(k => !_repairTries.ContainsKey(k))) _repairFirstAt = -1;   // all took: the 30 s give-up starts again with the next difference
             StoryFixes.Done(inStep);
             _game.Log("Co-op: story corrected in place from the host's detail: " + (inStep.Count == 0 ? "nothing" : string.Join(", ", inStep.ToArray()))
                 + (notYet.Count == 0 ? "" : "; applied but not yet in step: " + string.Join(", ", notYet.Select(k => k + " (host=" + Val(_repairHostDigest, k) + " here=" + Val(now, k) + ")").ToArray()) + ", looked at again at the next check")
