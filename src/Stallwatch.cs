@@ -103,5 +103,26 @@ namespace KingmakerCoop
             }
             return null;
         }
+
+        bool _frozenSaid;
+
+        /// <summary>
+        /// Thread "hostfreeze" (src/Hostfreeze.cs): the watch's thread, about once a second. Once per stall, when no frame
+        /// finished for Hostfreeze.ResultSeconds, the reason a test run is ended with (how long, the part, the last bot
+        /// step, the marks); else null. A frame since then re-arms it.
+        /// </summary>
+        public string FrozenCheck()
+        {
+            long bits = Interlocked.Read(ref _beatTicks);
+            if (bits == 0) return null;
+            double silent = Seconds() - BitConverter.Int64BitsToDouble(bits);
+            if (silent < Hostfreeze.ResultSeconds) { _frozenSaid = false; return null; }
+            if (_frozenSaid) return null;
+            _frozenSaid = true;
+            string part = _part;
+            return "the game finished no frame for " + silent.ToString("0", CultureInfo.InvariantCulture) + " s (main thread "
+                + (part.Length > 0 ? "inside the mod's frame part \"" + part + "\"" : "outside the mod's frame part") + ")"
+                + (_step.Length > 0 ? "; last bot step: " + _step : "") + MarksPart();
+        }
     }
 }

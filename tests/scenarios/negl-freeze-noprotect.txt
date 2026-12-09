@@ -1,0 +1,18 @@
+# Scenario: negl-freeze-noprotect - bisects the host freeze after "negl-apply" (see negl-freeze-paused): reload-state's
+#   order (unpause, then the level on a host-owned member) but WITHOUT the "protect" cheat buff on the rest of the party.
+# shortcuts: negl-apply / negl-clear (Botchange), combat-print.
+# features: combatcheck
+# Needs: any save out of combat in the normal mode, a party of two or more, both bots running. Run it ALONE.
+# Reading it: no freeze here but a freeze in negl-freeze-paused/reload-state points at the invulnerability cheat buff
+#   (test-only; then not a player bug); a freeze here as well is a candidate player bug (energy drain in ch3/ch4).
+H pick who 0|any owned H
+H protect all off
+H unpause
+H negl-apply {who} 1
+wait 15
+H combat-print {who}
+C combat-print {who}
+expect-same negl
+always H negl-clear {who}
+always H cleanup
+always H protect all off

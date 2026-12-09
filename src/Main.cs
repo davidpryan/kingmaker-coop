@@ -942,6 +942,7 @@ namespace KingmakerCoop
             catch (Exception ex) { UmmLog(modEntry, "Could not read autotest/port.txt: " + ex.Message); }
             _bot.Steam = new BotSteam();   // the bot's Steam mode (autotest/steam.txt) hosts and joins through SteamGlue
             TestBot bot = _bot; _bridge.LogTap = bot.Heard;   // log-seen, marker-seen
+            GameBridge.FrozenRun = why => bot.WriteFrozenResult(why);   // thread "hostfreeze": a frozen host's run gets a result file
             GameBridge.BotRunning = () => _bot != null && _bot.Running;   // thread "botspawn" (#141): a client makes the host bot's test units only then
             _bridge.CloudoffTick(modEntry.Path, 99f);   // #351: a test copy's saves stay out of the Steam account's cloud (first check at once)
             _enabled = true;
@@ -1064,6 +1065,7 @@ namespace KingmakerCoop
             try
             {
                 _bridge.Log("Unloading for a reload");
+                GameBridge.FrozenRun = null;   // thread "hostfreeze": the old build's watch thread keeps running and would see a stall forever
                 Application.quitting -= OnQuitting;
                 try { _bridge.PlayreportMarkerEnd(); GameBridge.PlayreportUntap(); AppDomain.CurrentDomain.UnhandledException -= OnUnhandled; } catch (Exception) { }   // thread "playreport": a reload is a clean end
                 // Audit R7: each step on its own, so a failing Stop can never leave this build's hooks in for the next one.

@@ -110,6 +110,8 @@ namespace KingmakerCoop
         readonly Dictionary<string, string> _skipScenarios = new Dictionary<string, string>();   // scenario -> why the rest of it is skipped
         float _phaseSince, _nextAt, _replyDeadline, _lastNudge, _lastInGame, _busySince, _quietSince, _rejoinAt;
         float _lostSince = -1;   // client: when the session dropped and began reconnecting by itself (-1: not now)
+        bool _busyHeld;          // host: a busy hold (a player loading, a save on its way) is under way for this step (thread "hostfreeze")
+        string _frozenWritten;   // host: the run whose result the stall watch wrote (thread "hostfreeze")
         string _rejoinStep, _seenRun;
         // #396 "H turn-end": the host ends the session with a hand-over, then hosts again; the client waits for the end,
         // notes what it kept, and rejoins (its answer comes once it is back).
@@ -522,7 +524,7 @@ namespace KingmakerCoop
             // the run fails and ends as before.
             if (_game.InGame)
             {
-                if (_hostOutSince >= 0) { Say("the host is back in the game after " + (_clock - _hostOutSince).ToString("0") + " s; step " + _step + " goes on"); _busySince = _clock; _quietSince = _clock; }
+                if (_hostOutSince >= 0) { Say("the host is back in the game after " + (_clock - _hostOutSince).ToString("0") + " s; step " + _step + " goes on"); _busySince = Hostfreeze.BusySinceAfterHostBack(_busyHeld, _busySince, _hostOutSince, _clock); _quietSince = _clock; }
                 _hostOutSince = -1; _lastInGame = _clock;
             }
             else
@@ -546,12 +548,12 @@ namespace KingmakerCoop
             float busyHold = HoldLimit(BusyHoldSeconds);   // #397
             if (!refused && (_session.HandoffPending || _session.AnyPlayerBusyLoading) && _clock - _busySince < busyHold)
             {
-                _quietSince = _clock;
+                _quietSince = _clock; _busyHeld = true;   // thread "hostfreeze": the host's own save or load pauses this hold's clock, never restarts it
                 if (_clock - _busySince > 20 && _clock - _saidHeldAt > 60) { _saidHeldAt = _clock; Say("holding step " + _step + " (at most " + busyHold.ToString("0") + " s): " + (_session.AnyPlayerBusyLoading ? "a player is joining, getting a save or loading" : "a save for the others is being made, sent or loaded") + "; " + _session.PhaseSummary()); }
                 return;
             }
             if (_clock - _quietSince < 3) return;
-            _busySince = _clock;
+            _busySince = _clock; _busyHeld = false;
             if (_step >= _script.Count && !SoakRefill()) { _finishing = true; BeginMark(null); return; }
             if (_session.PlayerCount < 2 && !ClientAwayAllowed) { Record(false, "the client left before step " + _step); Finish(false); return; }
 
@@ -1454,7 +1456,7 @@ namespace KingmakerCoop
                     if (_lostSince < 0) { _lostSince = _clock; Say("lost the host; waiting up to " + HoldLimit(300).ToString("0") + " s for the automatic reconnect"); }
                     return;
                 }
-                Say(_lostSince >= 0 ? "the session ended (no automatic reconnect within " + HoldLimit(300).ToString("0") + " s)" : "the session ended"); Finish(false);
+                Say(_lostSince >= 0 ? Hostfreeze.LostHostEnd(_clock - _lostSince, HoldLimit(300), _session.Rejoining, _session.LeaveNotice) : "the session ended"); Finish(false);
             }
             else if (_lostSince >= 0 && _session.Mode == SessionMode.Client && _session.Welcomed) { Say("back with the host after " + (_clock - _lostSince).ToString("0") + " s (automatic reconnect); going on"); _lostSince = -1; }
         }
@@ -1719,6 +1721,29 @@ namespace KingmakerCoop
             try { File.WriteAllText(Path.Combine(_folder, "done-" + _runId + "-" + _pid + ".txt"), LogScrub.Clean(summary)); } catch (Exception) { }
             _runId = null; _role = Role.None; _phase = ""; _markScenario = null; _finishing = false; _away = null;
             if (soakRun) SoakClear();
+        }
+
+        /// <summary>
+        /// Thread "hostfreeze" (src/Hostfreeze.cs): called on the stall watch's thread when this copy's game finished no
+        /// frame for Hostfreeze.ResultSeconds. The main thread is stuck, so the run can never end by itself and the runner
+        /// would see only "no result file" and blame the chunk's first scenario. Host only, once per run, not in a soak;
+        /// the main thread is not running, so reading the run's lists here does not race it. If the game wakes up later,
+        /// the run goes on and its own Finish writes the file again. True when the file was written.
+        /// </summary>
+        public bool WriteFrozenResult(string why)
+        {
+            string run = _runId;
+            if (run == null || _role != Role.Host || _soakPlan != null || _frozenWritten == run) return false;
+            _frozenWritten = run;
+            try
+            {
+                var scenarios = _scenarioOrder.ToArray().Where(n => _scenarioCounts.ContainsKey(n)).Select(n => new KeyValuePair<string, int[]>(n, _scenarioCounts[n])).ToList();
+                List<string> lines = Hostfreeze.FrozenResult(run, _passed, _failed, _skipped, _step, ScenarioOf(_step), why, scenarios, _results.ToArray());
+                Directory.CreateDirectory(_folder);
+                File.WriteAllLines(Path.Combine(_folder, "result-" + run + ".txt"), LogScrub.CleanLines(lines));
+                return true;
+            }
+            catch (Exception) { return false; }
         }
 
         // ---------------------------------------------------------------- scenarios
