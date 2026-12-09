@@ -313,6 +313,7 @@ namespace KingmakerCoop
 #endif
             VholdExpire();
             if (_atkWait.Waiting > 0 && AtkRole != "client") _atkWait.Clear();
+            if (_spellAtkWait.Waiting > 0 && AtkRole != "client") _spellAtkWait.Clear();
         }
 
         // Bot actions:
@@ -328,7 +329,7 @@ namespace KingmakerCoop
             if (w[0] == "attack-state")
                 return "ok: attackhost " + (FeatureSwitches.On(FeatureSwitches.AttackHost) ? "on" : "off") + ", visiblehold " + (FeatureSwitches.On(FeatureSwitches.VisibleHold) ? "on" : "off")
                     + "; " + (client ? _atk.Report() + "; " + session.DecisionsReport(Attackroll.Domain) : session != null ? session.DecisionsReport(Attackroll.Domain) : "no session")
-                    + "; hold " + _vhold.Report() + "; wait " + (FeatureSwitches.On(FeatureSwitches.AttackWait) ? "on " : "off ") + _atkWait.Report();
+                    + "; hold " + _vhold.Report() + "; wait " + (FeatureSwitches.On(FeatureSwitches.AttackWait) ? "on " : "off ") + _atkWait.Report() + "; spells " + _spellAtkWait.Report();
             if (w[0] == "attack-wait")
             {
                 // attack-wait expect [maxLate]: on a joined copy, host results that came after this copy rolled its own are at most maxLate (default 0)
