@@ -18,6 +18,7 @@ python3 tools/fullsuite/fullsuite.py --affected <base> [<ref>]   the scenarios a
 python tools/fullsuite/fullsuite.py --seed-history / --stable     fill the pass history from old results / list the stable tier
 set KC_TIER=full & python tools/fullsuite/fullsuite.py <dll>       same as --full
 set KC_REF=origin/<branch> & set KC_ONLY=sr-roll,sr-wait & python ... <branch dll>   a PR's scenarios with its DLL (no history)
+set KC_TABLE=4 & set KC_PRELUDE=feature srwait on & ...          every KC_ONLY scenario as a table of 4, after those lines
 set KC_SELECT=changed & python tools/fullsuite/fullsuite.py <dll> only those since the last full run (tested-ref.txt)
 set KC_TESTFX=fps 30;quality 0;shadows off;audio off           lighter graphics on every copy (autotest/testfx.txt)
 ```
