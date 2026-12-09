@@ -5,7 +5,7 @@ the game run named in its notes passes on the owner's Mac; until then the versio
 
 ## 0.9.6 (cut 2026-12-09)
 
-65 pull requests merged after the 0.9.5 build (#808 to #873). Summary and known issues: `docs/release-notes-0.9.6.md`.
+66 pull requests merged after the 0.9.5 build (#808 to #874). Summary and known issues: `docs/release-notes-0.9.6.md`.
 
 ## 0.9.5 (prepared 2026-12-07, not yet cut)
 
