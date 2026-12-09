@@ -53,10 +53,18 @@ namespace KingmakerCoop
             return true;
         }
 
+        long _roundsaveMark;
+
         string RoundsaveBotAction(string[] w, Session session)
         {
             if (w.Length == 0 || w[0] != "roundsave-state") return null;
-            return "ok: round saves left to the host: " + RoundsaveRule.SkippedStatus + " condition(s), " + RoundsaveRule.SkippedPoison + " poison(s), " + RoundsaveRule.SkippedDie + " save-or-die; units covered " + RoundsaveRule.Count
+            long left = RoundsaveRule.SkippedStatus + RoundsaveRule.SkippedPoison + RoundsaveRule.SkippedDie;
+            // "mark", then "expect left": a round save was left to the host on this copy since the mark (counted every
+            // time; the log line is said once per session, so a scenario after another one may never see it)
+            if (w.Length > 1 && w[1] == "mark") { _roundsaveMark = left; return "ok: marked at " + left + " round save(s) left to the host"; }
+            bool expectLeft = w.Length > 2 && w[1] == "expect" && w[2] == "left";
+            if (w.Length > 1 && !expectLeft) return "fail: roundsave-state [mark | expect left]";
+            return (expectLeft && left <= _roundsaveMark ? "fail: none left to the host since the mark (" + _roundsaveMark + "); " : "ok: ") + "round saves left to the host: " + RoundsaveRule.SkippedStatus + " condition(s), " + RoundsaveRule.SkippedPoison + " poison(s), " + RoundsaveRule.SkippedDie + " save-or-die; units covered " + RoundsaveRule.Count
                 + "; switch " + (FeatureSwitches.On(FeatureSwitches.RoundsaveHost) ? "on" : "off")
                 + "; asked " + RoundsaveRule.Asked + " time(s), kept here " + RoundsaveRule.KeptHere + (RoundsaveRule.LastKept != "" ? " (latest: " + RoundsaveRule.LastKept + ")" : "");
         }

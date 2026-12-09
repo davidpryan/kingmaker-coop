@@ -1,12 +1,14 @@
 # Scenario: save-carry (thread "savecarry") - a joined copy that leaves and comes back keeps the host's saves it had,
 #   and the host remembers what the saves it sent were made of, so the first handoff after the rejoin goes as parts
 #   (only what changed) instead of the whole save.
-# Needs: any save in the normal mode, outside combat. Lasting state: two more co-op saves; the joined copy's mod folder
+# Needs: a save with several areas, outside combat (the epilogue fixture; on an early save the changed parts are nearly
+#   the whole save, which goes whole by design: PC full suite 2026-12-09, "the changed parts are 535 KB of 549 KB"). Lasting state: two more co-op saves; the joined copy's mod folder
 #   keeps up to three host saves in "session" and the host's a small sent-save-dirs.bin.
 # Passing: every step PASS. By eye: after the rejoin the joined copy's log has "Co-op: save carry: <n> host save(s)
 #   kept from before are offered to the host" and the host's "Co-op: save carry: player <id> keeps <n> earlier save(s),
 #   <n> of them sent by this host; the next save goes as parts", then "Co-op: save parts: sending only the changed
 #   parts" (or "Co-op: save pack: sending ..."), never "could not be rebuilt".
+# fixture: epilogue chapter 7
 # features: savecarry
 H feature savedelta on
 C feature savedelta on

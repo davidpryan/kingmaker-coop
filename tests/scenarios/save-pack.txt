@@ -16,6 +16,7 @@
 H feature savedelta on
 C* feature savedelta on
 H feature saveworker on
+H save-delta pack-always on
 C* feature saveworker on
 H handoff
 wait 45
@@ -27,3 +28,4 @@ wait 45
 expect-instep 60
 H save-delta
 C* save-delta
+always H save-delta pack-always off
