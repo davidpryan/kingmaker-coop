@@ -27,7 +27,8 @@ namespace KingmakerCoop
     //                                  set by the bot (the real spells' flag was not read), 4 m in front of them; default blueprint
     //                                  "enemy" (the game's own test unit, always there), default 100 rounds. "cleanup" kills it.
     //   summon-side <member>           run F: the summon takes its summoner's faction on this copy (the test enemy is a mob, and
-    //                                  a mob is not directly controllable); run on both copies, retry on the joined one
+    //                                  a mob is not directly controllable); run on both copies, retry on the joined one. Fails
+    //                                  unless the mod links the summon to the member (src/Summonlink.cs) and it has the member's owner here
     //   summon-counts <member>          "party <n> levels <n> roster <n> print <hash>": what the state check (story.party, story.levels,
     //                                  story.roster) is made of on this copy, with summons left out (Realparty); for "expect-same party"
     //                                  and to see that the member's own owner is unchanged ("owner <player>")
@@ -154,9 +155,17 @@ namespace KingmakerCoop
             UnitEntityData summon = BotsummonFindAny(member);
             if (summon == null) return "fail: " + member.CharacterName + " has no summon on this copy yet";
             if (summon.Descriptor.Faction != member.Descriptor.Faction) summon.Descriptor.SwitchFactions(member.Descriptor.Faction, true);
-            bool seen = OrderoriginSummonerOfUnit(summon) == member;
-            return (seen ? "ok: " : "fail: ") + summon.CharacterName + " (" + summon.UniqueId + ") is on " + member.CharacterName + "'s side, controllable " + (summon.IsDirectlyControllable ? "yes" : "no")
-                + ", summoner seen by the mod " + (seen ? "yes" : "no");
+            // 2026-12-09 (src/Summonlink.cs): the game's own summon spells make summons its AI runs ("controllable no" is the
+            // game's answer, not a fault); what must hold on every copy is that the mod links it to its summoner and that it
+            // belongs to the summoner's player. On a joined copy the link comes with the host's table (it may take a moment: retry).
+            Session session = Session;
+            string sid = HostId(summon), mid = HostId(member);
+            bool seen = SummonlinkOfUnit(summon) == member;
+            bool linked = session != null && session.SummonerOf(sid) == mid;
+            int owner = session != null ? session.OwnerOf(sid) : -1, memberOwner = session != null ? session.OwnerOf(mid) : -2;
+            bool good = seen && linked && owner == memberOwner;
+            return (good ? "ok: " : "fail: ") + summon.CharacterName + " (" + summon.UniqueId + ") is on " + member.CharacterName + "'s side, controllable " + (summon.IsDirectlyControllable ? "yes" : "no")
+                + ", summoner seen by the mod " + (seen ? "yes" : "no") + ", linked here " + (linked ? "yes" : "no") + ", owner " + owner + " (summoner's " + memberOwner + ")";
         }
 
         /// <summary>

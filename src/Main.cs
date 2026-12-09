@@ -914,7 +914,7 @@ namespace KingmakerCoop
             _session.MemReader = GameBridge.ReadMemory;   // #424
             _session.LocalBuildSource = _bridge.BuildFingerprint;   // told to the host at join
             _session.LocalOs = GameBridge.OsWord();   // #471: told to the host at join
-            _session.SummonerLookup = _bridge.OrderoriginSummonerOf;   // #445: a summon the host did not see made (design #436 step 7)
+            _session.SummonerLookup = _bridge.SummonlinkOf;   // #445: a summon or pet the host did not see linked (design #436 step 7, src/Summonlink.cs)
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             _bridge.BlackboxStart(modEntry.Path);   // thread "blackbox": session recordings in logs/recordings
             GameBridge.LogPruneStart();   // #392: old logs, bundles and reports out of logs/, on a worker thread

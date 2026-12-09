@@ -279,6 +279,7 @@ namespace KingmakerCoop
             if (tsOn) TickSample.End(TsMaptravel, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
             if (tsOn) TickSample.End(TsCampnote, _ts);
+            try { SummonlinkTick(session); } catch (Exception ex) { Once("summonlink-tick", "Co-op: summons and pets are not linked to their summoner or master: " + ex.Message); }   // src/Summonlink.cs
             _ts = tsOn ? TickSample.Begin() : 0; try { PartywatchTick(session); } catch (Exception ex) { Once("partywatch-tick", "Co-op: party change notices failed: " + ex.Message); }   // #311
             if (tsOn) TickSample.End(TsPartywatch, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { OwnlayoutTick(session); } catch (Exception ex) { Once("ownlayout-tick", "Co-op: own action bar layout is not put back: " + ex.Message); }   // #383
@@ -1199,7 +1200,10 @@ namespace KingmakerCoop
                 { "control", rule.IsDirectlyControllable ? "1" : "0" },
                 { "area", AreaId }
             };
-            if (rule.IsDirectlyControllable) Session.NoteSummoner(HostId(made), HostId(rule.Initiator));   // design #436 step 7 (#445): before its first order arrives
+            // design #436 step 7 (#445): before its first order arrives. Every summon of the player's characters, not only a
+            // controllable one: the game's own summon spells make summons its AI runs (src/Summonlink.cs, PC soak 2026-12-08).
+            if (rule.IsDirectlyControllable) Session.NoteSummoner(HostId(made), HostId(rule.Initiator));
+            else { UnitEntityData up = SummonlinkOfUnit(made); if (up != null) Session.NoteSummoner(HostId(made), HostId(up)); }
             if (!ConfirmFirstSummonAnnounce(made.UniqueId)) return;
             Session.SendGame("summon", v);
             RejoinunitsNote(made, "summon", v);   // switch "rejoinunits": sent again to a player who comes back in this area

@@ -13,6 +13,11 @@
 #   ("needs C2" skips the rest of the scenario, and the "always" lines still clean up).
 # PC soak 2026-12-08: "summon-check" failed on both copies ("no controllable summon"), cast "at self"; the cast now aims at
 #   the enemies (a point under the nearest) and "summon-side" finds the summon controllable or not and says which.
+# PC soak 2026-12-08 on main 7f64f946: "summon-side" failed on the host and C1: "Summoned Dog ... controllable no, summoner
+#   seen by the mod no". The game's own summon spells make summons its AI runs (192 of 193 spawn actions in the 2.1.7b
+#   ability data have IsDirectlyControllable false), and the mod linked only controllable summons. Now every summon and
+#   pet of the player's characters is linked (src/Summonlink.cs); summon-side passes when the summon is linked to {sum}
+#   on this copy and has {sum}'s owner, whatever "controllable" says.
 # Passing: every step PASS. The summon exists on C1 and the host (summon-side) and the lists agree on every copy
 #   (expect-same lists); the cloud's buff is on as many enemies on every copy (expect-same with-buff). Never run in the game
 #   (written 2026-12-08 for the overnight 4-player soak).
