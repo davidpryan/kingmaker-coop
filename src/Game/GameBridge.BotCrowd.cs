@@ -161,11 +161,15 @@ namespace KingmakerCoop
                 made++; _crowdMade++; last = unit;
                 BotcleanupSpawned(unit);   // #427: "cleanup" kills it if still alive
                 if (session.Mode == SessionMode.Host)
-                    Session.SendGame("botspawn", new Dictionary<string, string>
+                {
+                    var spawned = new Dictionary<string, string>
                     {
                         { "id", unit.UniqueId }, { "bp", bp.AssetGuid }, { "side", side }, { "area", AreaId },
                         { "x", pos.x.ToString("R", inv) }, { "y", pos.y.ToString("R", inv) }, { "z", pos.z.ToString("R", inv) }
-                    });
+                    };
+                    Session.SendGame("botspawn", spawned);
+                    RejoinunitsNote(unit, "botspawn", spawned);   // switch "rejoinunits"
+                }
             }
             float took = Time.realtimeSinceStartup - started;
             if (last != null) { _botspawnPrevId = _botspawnLastId; _botspawnLastId = last.UniqueId; _botspawnMade++; BotspawnWatch(last, last.UniqueId); }

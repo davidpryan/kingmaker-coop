@@ -919,6 +919,8 @@ static class QuickReconnectTest
                 r.Step(0.3);
                 heldOrder &= r.H.HeldWhileSavingCount == 1;
             }
+            var inArea = new List<int>();
+            r.H.JoinedInArea += id => inArea.Add(id);   // switch "rejoinunits": the game layer sends the units made meanwhile
             int wc = c.WelcomeCount;
             link().Drop();
             r.Step(1);
@@ -939,6 +941,7 @@ static class QuickReconnectTest
             }
             Check(r.Games[c].Loads == loadsBefore && r.HG.SavesStarted == savesBefore && r.HG.Logs.Count(l => l.Contains("joined, already in this area")) == sameAreaBefore + 1 && !r.H.HandoffPending,
                 tag + "#162: back from the same area, the player is sent no save and loads nothing (" + (r.Games[c].Loads - loadsBefore) + " loads, " + (r.HG.SavesStarted - savesBefore) + " extra saves, save asked for: " + r.H.HandoffPending + "; rescue saves on the client " + c.RescueSavesMade + (c.RescueBusy ? " and one being written" : "") + ")");
+            Check(inArea.Count == 1 && inArea[0] == c.LocalId, tag + "the host's game layer is told once that this player came back in its area (" + string.Join(",", inArea.Select(x => x.ToString()).ToArray()) + ", player " + c.LocalId + ")");
             r.HG.Executed.Clear();
             bool ordered = c.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 99 });
             r.Step(8);

@@ -117,6 +117,7 @@ namespace KingmakerCoop
                 Session.SendGame("script.units", v);   // ScriptMatch.Topic
                 _scriptAnnounced += list.Count;
             }
+            if (makeable) RejoinunitsNoteList(units);   // switch "rejoinunits"
             IdsNote("scriptunits-sent", "Co-op: a script (" + via + ") made " + units.Count + " unit(s) here; the joined players were told their ids", 10f);
         }
 

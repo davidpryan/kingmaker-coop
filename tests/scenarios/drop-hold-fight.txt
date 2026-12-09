@@ -1,7 +1,7 @@
 # Scenario: drop-hold-fight - player 2's connection closes in the middle of a fight, without a goodbye, as a network
 #   blip would. With "rejoinhold" the client pauses and holds its orders, reconnects within a second or two and picks
 #   up from the host's state with no loading screen; the host pauses the fight until player 2 is back.
-# features: rejoinhold, refusals, summonids, enternow, hpgap
+# features: rejoinhold, refusals, summonids, enternow, hpgap, rejoinunits
 # The enemy has 2000 hp (PC run 2026-12-08: a late-game party killed the plain test kobold in the few seconds before
 #   the drop, so there was no fight to pause and "C attack" found no enemy). Until the "hpgap" fix the 2000 hp were the
 #   host's only: the joined copy's enemy died of the host's damage (units.dead +1 here, "no living enemy within 120 m").
@@ -11,7 +11,9 @@
 #   game-free (tests/RejoinholdTest.cs).
 # Passing: every step PASS. The host's log has "Paused: <player 2> lost the connection" and "<player 2> is back;
 #   unpaused"; the client's log has "rejoin hold: back with the host after ... s"; rejoinhold-expect resumed and
-#   noload pass on the client (back within the hold, no save loaded since the mark); pauses 1 passes on the host
+#   noload pass on the client; with "rejoinunits" the host's log has "a player came back while in this area; sent them
+#   again 1 unit(s)" (the client already has the enemy, so it makes nothing), and the expectations below
+#   hold (back within the hold, no save loaded since the mark); pauses 1 passes on the host
 #   (it paused the fight for them); the client's move after the return is accepted and the state check is in step.
 #   NEVER RUN IN THE GAME: written from link-cut-fight.txt; steps may need adjusting.
 H pick mine 0
