@@ -1687,13 +1687,20 @@ namespace KingmakerCoop
             if (!FeatureSwitches.On(FeatureSwitches.SaveParts)) return "skip: switch savedelta is off on this copy";
             string report = session.PartsReport();
             if (w.Length < 2) return "ok: " + report;
+            if (w[1] == "pack-always")   // savepack, tests: a fast link (TCP on one machine) never pays for packing; this packs anyway
+            {
+                if (session.Mode != SessionMode.Host) return "ok: only the host decides whether to pack";
+                if (w.Length < 3 || (w[2] != "on" && w[2] != "off")) return "fail: save-delta pack-always on|off";
+                session.PackAlways = w[2] == "on";
+                return "ok: the host packs " + (session.PackAlways ? "whatever the link's speed" : "only when it pays") + "; " + report;
+            }
             if (w[1] == "packed")   // savepack: the last save went (host) or came (joined copy) packed
             {
                 if (!FeatureSwitches.On(FeatureSwitches.SavePack)) return "skip: switch savepack is off on this copy";
                 bool packed = session.Mode == SessionMode.Host ? session.LastPartsNote.Contains(": packed") : session.LastReceivedPacked;
                 return (packed ? "ok: " : "fail: expected the last save packed; ") + report;
             }
-            if (w[1] != "parts" && w[1] != "whole") return "fail: save-delta takes 'parts', 'whole' or 'packed', not '" + w[1] + "'";
+            if (w[1] != "parts" && w[1] != "whole") return "fail: save-delta takes 'parts', 'whole', 'packed' or 'pack-always on|off', not '" + w[1] + "'";
             bool parts = session.Mode == SessionMode.Host ? session.LastPartsNote.StartsWith("parts:", StringComparison.Ordinal) : session.LastReceivedAsParts;
             if (session.Mode == SessionMode.Host && session.LastPartsNote == "") return "fail: no save sent with the switch on yet; " + report;
             if (session.Mode != SessionMode.Host && session.PartsRebuilt + session.PartsRebuildMisses == 0 && w[1] == "parts") return "fail: no save came as parts yet; " + report;

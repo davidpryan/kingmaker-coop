@@ -270,6 +270,7 @@ static class SavepackTest
             pack.On = false;
             bool third = t.Send();
             Check(third && t.Host.PackSends == 2 && t.Host.LastPartsNote.StartsWith("parts:") && !t.Host.LastPartsNote.Contains("packed") && t.Joined.All(j => !j.LastReceivedPacked), "switch off on the host: parts as before, not packed (" + t.Host.LastPartsNote + ")");
+            Check(t.Host.LastPackWhy == "switch savepack off here" && t.Host.PartsReport().Contains("; last not packed: switch savepack off here"), "the bot's save-delta answer says why the last save was not packed (" + t.Host.PartsReport() + ")");
             pack.On = true;
             t.Stop();
         }

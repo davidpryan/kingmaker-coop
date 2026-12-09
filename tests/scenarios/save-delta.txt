@@ -1,7 +1,9 @@
 # Scenario: save-delta (#25 step 2) - with "savedelta" on both copies the host sends a joined player only the parts of
 #   a save that changed since the save that player keeps, and the joined copy rebuilds the whole save from its kept
 #   copy plus those parts, checked by the full file's SHA-256.
-# Needs: any save in the normal mode, outside combat (the Oleg's Trading Post save does). Lasting state: three more
+# Needs: a save with several areas, outside combat (the epilogue fixture). On an early save almost every byte is in the
+#   entries that change (PC full suite 2026-12-09, Oleg's: "the changed parts are 533 KB of 547 KB"), so the host
+#   rightly sends it whole and the "parts" steps cannot pass there. Lasting state: three more
 #   co-op saves; the switch is turned off again at the end.
 # The first handoff after the switch goes on is whole (the joined copy keeps no copy the host knows of yet); the
 #   second and third go as parts. "save-parts" gives the zip-entry breakdown of each (step 1) to compare with.
@@ -11,14 +13,17 @@
 #   parts and the copy kept here; its SHA-256 is the host's" twice and no "could not be rebuilt". The last
 #   "H save-delta" line gives the bytes sent and saved; compare the handoff times ("save sent to player <id>: ...")
 #   with the first, whole one. "expect-instep" after each handoff shows the rebuilt save loaded and play went on.
+# 2026-12-09: "savedelta" is on by default, so the copy already keeps the save the fixture load handed over and the first
+#   handoff may go as parts: its step only reports.
+# fixture: epilogue chapter 7
 # features: savedelta
 H feature savedelta on
 C feature savedelta on
 H handoff
 wait 45
 expect-instep 45
-H save-delta whole
-C save-delta whole
+H save-delta
+C save-delta
 H save-parts
 H handoff
 wait 45

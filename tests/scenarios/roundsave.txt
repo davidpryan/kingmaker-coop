@@ -1,5 +1,8 @@
 # Scenario: roundsave - the joined copy rolls no saving throw of its own for a condition that ends on a save each
 #   round (switch "roundsavehost", on the joined copy).
+# 2026-12-09: the held enemy is immortal on the host (`area-immortal`) so the attack cannot end it before a round passes, and
+#   the check is the counter since a mark (`roundsave-state mark` / `expect left`), not the log line, which is said once per
+#   session (a full-suite chunk that had a round save earlier never says it again).
 # features: roundsavehost
 # Needs: any save where the party stands in an area in the normal mode, out of combat, with two or more in the party.
 #   Self-sufficient: the host's character is given Hold Person as an own ability ("HoldPerson": BlueprintAbility c7104f7526c4c524f91474614054547e,
@@ -21,6 +24,8 @@ H unpause
 wait 1
 retry 20 C spawn-check
 retry 20 H spawn-check
+H area-immortal spawned
+C roundsave-state mark
 H ability-add {hosts} HoldPerson dc 60
 H unpause
 H ability-use {hosts} HoldPerson at spawned
@@ -37,11 +42,12 @@ retry 20 H ability-buffs spawned HoldPerson expect on
 H attack {hosts}
 H unpause
 wait 8
-retry 30 C log-seen a per-round saving throw
+retry 30 C roundsave-state expect left
 C roundsave-state
 H roundsave-state
 expect-instep 30
 always H ability-add {hosts} HoldPerson off
+always H area-immortal spawned off
 always H clear-enemies 40
 always H cleanup
 always H protect all off

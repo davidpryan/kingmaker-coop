@@ -1,4 +1,6 @@
 # Scenario: savedie (issue #367) - a save-or-die spell kills a unit on the joined copy only when it died on the host.
+# 2026-12-09: the spawned enemy is made immortal on the host (`area-immortal`) for the first half: in the full suite it was
+#   dead on both copies before the first look (the party fought it), not killed by the spell. Off again before the DC 60 half.
 # features: killhost
 # Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat, and
 #   both copies' test bots running. The host's character is given Phantasmal Killer as an own ability on both copies
@@ -22,6 +24,7 @@ wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
+H area-immortal spawned
 H ability-add {hosts} PhantasmalKiller dc 1
 C ability-add {hosts} PhantasmalKiller dc 60
 H ability-use {hosts} PhantasmalKiller at enemy
@@ -36,6 +39,7 @@ wait 6
 C killhost-state expect alive
 H killhost-state
 C killhost-state
+H area-immortal spawned off
 H ability-add {hosts} PhantasmalKiller dc 60
 H unpause
 H ability-use {hosts} PhantasmalKiller at enemy

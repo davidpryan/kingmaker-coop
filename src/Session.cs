@@ -1785,7 +1785,7 @@ namespace KingmakerCoop
             PartsSends = PartsFallbacks = PartsMisses = PartsRebuilt = PartsRebuildMisses = 0; PartsBytesSent = PartsBytesSaved = 0;
             PackSends = PacksUnpacked = 0; LastReceivedPacked = false; _packCan.Clear(); _packRefused.Clear(); _linkKBps.Clear(); _packSecondsPerMB = 0;   // savepack
             _carriedKnown.Clear(); _sentDirs = null;   // savecarry: read again from the file
-            LastPartsNote = ""; LastReceivedAsParts = false;
+            LastPartsNote = ""; LastPackWhy = ""; LastReceivedAsParts = false;
             if (CarryOn && SaveBaseFolder != null)   // savecarry: kept for the next session
             {
                 try { Savecarry.Carry(SaveBaseFolder, SaveBaseFile, _partsBaseShas); _partsBaseShas = new List<byte[]>(); }
@@ -1992,7 +1992,7 @@ namespace KingmakerCoop
             if (j.Payload == null) return PartsWhole(new MemoryStream(j.Bytes, false), j.Size, to, j.Why, out line);
             long size = j.Size; byte[] payload = j.Payload; SaveDelta.PartsStats st = j.Stats;
             if (j.Packed) return PackApply(j, to, out sendSize, out line);
-            if (j.PackWhy != null) _game.Log("Co-op: save pack: not packed (" + j.PackWhy + ")");
+            if (j.PackWhy != null) { LastPackWhy = j.PackWhy; _game.Log("Co-op: save pack: not packed (" + j.PackWhy + ")"); }
             PartsSends++;
             PartsBytesSent += (long)payload.Length * to.Count;
             PartsBytesSaved += (size - payload.Length) * to.Count;
@@ -2025,8 +2025,10 @@ namespace KingmakerCoop
         /// <summary>Host: each player's link speed on the last save sent (KB/s), and this copy's last packing time per MB.</summary>
         readonly Dictionary<int, double> _linkKBps = new Dictionary<int, double>();
         double _packSecondsPerMB;
-        /// <summary>Tests: pack whatever the link's speed.</summary>
+        /// <summary>Tests (bot "save-delta pack-always on"): pack whatever the link's speed.</summary>
         public bool PackAlways;
+        /// <summary>Host: why the last save sent was not packed ("" when it was, or when none was sent with "savepack" on).</summary>
+        public string LastPackWhy { get; private set; } = "";
         /// <summary>Host: saves sent packed (whole or parts).</summary>
         public int PackSends { get; private set; }
         public const string PackFactKey = "pack";
@@ -2050,13 +2052,14 @@ namespace KingmakerCoop
         /// <summary>Host, main thread: pack this save when the switch is on here and every recipient can unpack.</summary>
         void PackChoose(PartsJob j)
         {
-            if (Savepack.Codec == null || !FeatureSwitches.On(FeatureSwitches.SavePack)) return;
+            if (Savepack.Codec == null || !FeatureSwitches.On(FeatureSwitches.SavePack)) { LastPackWhy = Savepack.Codec == null ? "no zip library here" : "switch savepack off here"; return; }
             List<int> cannots = j.To.Where(id => !_packCan.Contains(id) || _packRefused.Contains(id)).ToList();
-            if (cannots.Count > 0) { int cannot = cannots[0]; _game.Log("Co-op: save pack: not packed (player " + cannot + (_packRefused.Contains(cannot) ? " could not unpack an earlier one" : "'s copy did not say it can unpack") + ")"); return; }
+            if (cannots.Count > 0) { int cannot = cannots[0]; LastPackWhy = "player " + cannot + (_packRefused.Contains(cannot) ? " could not unpack an earlier one" : "'s copy did not say it can unpack"); _game.Log("Co-op: save pack: not packed (player " + cannot + (_packRefused.Contains(cannot) ? " could not unpack an earlier one" : "'s copy did not say it can unpack") + ")"); return; }
             double slowest = j.To.Select(id => { double r; return _linkKBps.TryGetValue(id, out r) ? r : 0; }).DefaultIfEmpty(0).Min();
             if (j.To.Any(id => !_linkKBps.ContainsKey(id))) slowest = 0;   // one not measured yet: pack (the first save after a join)
             string why;
-            if (!PackAlways && !Savepack.Pays(j.Size, slowest, _packSecondsPerMB, out why)) { _game.Log("Co-op: save pack: not packed, it does not pay (" + why + ")"); return; }
+            if (!PackAlways && !Savepack.Pays(j.Size, slowest, _packSecondsPerMB, out why)) { LastPackWhy = "it does not pay: " + why; _game.Log("Co-op: save pack: not packed, it does not pay (" + why + ")"); return; }
+            LastPackWhy = "";
             j.Pack = Savepack.Codec;
         }
 
@@ -2206,7 +2209,7 @@ namespace KingmakerCoop
             var ci = System.Globalization.CultureInfo.InvariantCulture;
             if (Mode == SessionMode.Host)
                 return "host: " + PartsSends.ToString(ci) + " sent as parts, " + PartsFallbacks.ToString(ci) + " whole (fallbacks), " + PartsMisses.ToString(ci) + " rebuild misses; "
-                    + PackSends.ToString(ci) + " packed; " + Kb(PartsBytesSent) + " KB sent, " + Kb(PartsBytesSaved) + " KB saved" + (LastPartsNote != "" ? "; last " + LastPartsNote : "");
+                    + PackSends.ToString(ci) + " packed; " + Kb(PartsBytesSent) + " KB sent, " + Kb(PartsBytesSaved) + " KB saved" + (LastPartsNote != "" ? "; last " + LastPartsNote : "") + (LastPackWhy != "" ? "; last not packed: " + LastPackWhy : "");
             return "joined: " + PartsRebuilt.ToString(ci) + " rebuilt from parts, " + PacksUnpacked.ToString(ci) + " unpacked, " + PartsRebuildMisses.ToString(ci) + " misses; last save " + (LastReceivedAsParts ? "came as parts" : "came whole")
                 + (LastReceivedPacked ? " (packed)" : "") + "; kept copy " + (HasPartsBase ? "yes" : "no");
         }

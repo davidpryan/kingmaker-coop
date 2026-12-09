@@ -2,8 +2,9 @@
 #   a save. The ask used to go straight to the game part and the pick was lost; now "players.party" is held while the
 #   host saves and answered once the save is written, so the pick is taken late and both copies end with the same party,
 #   with no whole save asked for.
-# How it runs: the host arms its quicksave to start 3 s later; the joined copy's confirm (`later`) runs 4.5 s after
-#   that line, inside the save. `game-save-report held` is what proves the ask landed inside the save: if it fails with
+# How it runs: the host arms its quicksave to start 3 s later; the joined copy's confirm (`when host-busy`) runs on the
+#   first frame it hears the host is saving, inside the save (2026-12-09: a fixed `later 4.5` came after the PC's 1.5 s
+#   quick save). `game-save-report held` is what proves the ask landed inside the save: if it fails with
 #   "no request was held", the save was too short for the timing (raise the later delay or the save's delay), which is
 #   a scenario problem, not a co-op one.
 # Passing: every step PASS: the host held a request while it saved, took the pick (host-took), sent its party
@@ -32,7 +33,7 @@ C party-ask-mark
 C party-screen open-ui
 C party-screen toggle {newcomer}
 H game-save quick 3
-C later 4.5 party-screen go
+C when host-busy 12 party-screen go
 wait 12
 retry 60 H game-save-report held
 retry 30 C later-report
