@@ -14,6 +14,8 @@ set KC_MAX_COPIES=6 & set KC_PAIRS=1,2,3 & python ...             six copies: pa
 
 ```
 python3 tools/fullsuite/fullsuite.py --affected <base> [<ref>]   the scenarios a change needs (cloud or PC), or ALL
+python tools/fullsuite/fullsuite.py --seed-history / --stable     fill the pass history from old results / list the stable tier
+set KC_TIER=stable & python tools/fullsuite/fullsuite.py <dll>     leave out most stable scenarios (see below)
 set KC_SELECT=changed & python tools/fullsuite/fullsuite.py <dll> only those since the last full run (tested-ref.txt)
 set KC_TESTFX=fps 30;quality 0;shadows off;audio off           lighter graphics on every copy (autotest/testfx.txt)
 ```
@@ -52,6 +54,27 @@ smoke set (`precheck`, `hookcheck`, `save-load-cross`, `n-join`) always runs. Do
 list select nothing beyond the smoke set. On the eight merges before 2026-12-09 21:00 it picked 4-5 scenarios for two of
 them and everything for six (core files or unmapped ones): it is a per-PR check, not a replacement for the nightly
 full run.
+
+## Stable tier (owner's ask, 2026-12-09)
+
+`KC_TIER=stable` leaves out most scenarios that keep passing. Every run appends each scenario's result to
+`local/test-history.tsv` (`--seed-history` fills it once from the result files already in `local/autotest*/`). A
+scenario is **stable** when its last `KC_STABLE_RUNS` (3) results are all a clean PASS: no failed and no skipped step.
+In a run with the tier on:
+
+- unstable, new, recently failed or skipping scenarios always run;
+- the 1/`KC_STABLE_EVERY` (1/3) of the stable ones that ran longest ago run, so each runs at least every third run;
+- a stable scenario that the change since the last full run touches (`affected()`) runs too;
+- one failure (or skip, hang, no steps) makes it unstable again, so it runs every time until three clean passes.
+
+`python tools/fullsuite/fullsuite.py --stable` lists the stable set. From the PC's results up to 2026-12-09 (435
+scenarios, most run once or twice) 26 are stable at 3 passes, ~25 scenario-minutes, so the tier saves ~10 min a run
+today. The full run of 2026-12-09 had 183 clean passes (~190 scenario-minutes); once those pass twice more, leaving
+out two thirds of them saves about 1-1.25 h of an 8 h run at four copies.
+
+Risk: a regression in a stable scenario is found up to two runs later (or at once when the change selection names
+its area, which it cannot for core files such as `Session.cs`). The weekly or pre-release run should be a full one
+(tier off).
 
 ## Lighter graphics (to measure)
 

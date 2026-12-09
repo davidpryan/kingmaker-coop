@@ -11,6 +11,10 @@
 #               so the tables run first on them while pair 3 (when listed) starts on pair chunks at once
 #   KC_OUT, KC_ONLY, KC_PREFIX   output folder name under KC_LOCAL, a comma list of scenarios, run-id prefix
 #   KC_CHUNK    scenarios per pair chunk (default 8)
+#   KC_TIER     "stable": scenarios with a clean pass history run only in turn (tier rules: stable_plan());
+#               KC_STABLE_RUNS (default 3) clean passes in a row make a scenario stable, KC_STABLE_EVERY (default 3)
+#               spreads the stable ones over that many runs. History: <KC_LOCAL>/test-history.tsv (--seed-history
+#               fills it from the autotest folders' result files).
 #
 # Results: <KC_LOCAL>/<KC_OUT>/ (done.tsv, summary.md, times.tsv, one .out per chunk). times.tsv keeps each scenario's
 # seconds (the result files' SCENARIOTIME lines) for the next run's longest-first order. Design notes and the
@@ -233,6 +237,70 @@ def affected(changed, scenarios, read, switch_names):
     return sorted(chosen | (set(SMOKE) & set(scenarios))), why
 
 
+# ------------------------------------------------------------------ stable tier (owner's ask, 2026-12-09)
+
+HISTORY = L + '/test-history.tsv'   # when, ref, scenario, state, run id; one line per scenario per run
+
+
+def read_history(path=HISTORY):
+    hist = collections.defaultdict(list)
+    if os.path.exists(path):
+        for line in open(path, encoding='utf-8'):
+            p = line.rstrip('\n').split('\t')
+            if len(p) >= 4:
+                hist[p[2]].append((p[0], p[3]))
+    for v in hist.values():
+        v.sort()
+    return hist
+
+
+def clean_state(state, counts):
+    """PASS only for a pass with no skipped step: a scenario that skips steps has not shown what it checks."""
+    if state != 'PASS':
+        return state
+    m = re.match(r'(\d+)/(\d+)/(\d+)', counts or '')
+    return 'PASS' if m and m.group(3) == '0' else 'PASS-SKIPS'
+
+
+def stable_plan(names, hist, runs=3, every=3, touched=None):
+    """(scenarios to leave out of this run, the stable set). A scenario is stable when its last `runs` results are all
+    a clean PASS. A failure, skip, hang or no-steps result makes it unstable at once, so it runs every time again until
+    it has `runs` clean passes. Each run still takes the 1/every of the stable ones that ran longest ago (so each runs
+    at least every `every` runs), and every stable scenario that `touched` names (the change selection since the last
+    full run) runs too. New scenarios have no history and always run."""
+    stable = [n for n in names if len(hist.get(n, [])) >= runs and all(s == 'PASS' for _, s in hist[n][-runs:])]
+    if not stable:
+        return set(), set()
+    oldest = sorted(stable, key=lambda n: (hist[n][-1][0], n))
+    take = set(oldest[:-(-len(oldest) // max(1, every))])
+    take |= set(touched or ()) & set(stable)
+    return set(stable) - take, set(stable)
+
+
+def seed_history(local=L, path=HISTORY):
+    """Fill test-history.tsv from the result files already in <local>/autotest*/ (SCENARIO lines, file times)."""
+    import datetime
+    rows = []
+    for d in sorted(os.listdir(local)):
+        if not d.startswith('autotest') or not os.path.isdir(os.path.join(local, d)):
+            continue
+        for f in sorted(os.listdir(os.path.join(local, d))):
+            if not (f.startswith('result-') and f.endswith('.txt')) or f.startswith(('result-soak-', 'result-fx')):
+                continue
+            full = os.path.join(local, d, f)
+            when = datetime.datetime.fromtimestamp(os.path.getmtime(full)).strftime('%Y-%m-%dT%H:%M:%S')
+            text = open(full, encoding='utf-8', errors='replace').read()
+            for m in re.finditer(r'^SCENARIO ([a-z0-9-]+): (\d+) passed, (\d+) failed(?:, (\d+) skipped)?', text, re.M):
+                n, p, fl, sk = m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4) or 0)
+                if n == 'main':
+                    continue
+                state = 'FAIL' if fl else ('PASS' if p and not sk else ('PASS-SKIPS' if p else 'SKIPPED'))
+                rows.append((when, '?', n, state, f[len('result-'):-4]))
+    with open(path, 'w', encoding='utf-8') as out:
+        out.write(''.join('\t'.join(r) + '\n' for r in sorted(rows)))
+    return len(rows)
+
+
 def selftest():
     bad = []
 
@@ -277,6 +345,16 @@ def selftest():
     check(workers([1, 2, 3], 6) == ([3], [1, 2]), 'cap 6: pair 3 beside the table')
     check(workers([1, 2], 4) == ([], [1, 2]) and workers([1, 3], 4) == ([], [1, 3]), 'cap 4 with two pairs named')
     check(workers([1, 2, 3], 2) == ([], [1]), 'cap 2: one pair')
+    h = {'a': [('1', 'PASS'), ('2', 'PASS'), ('3', 'PASS')], 'b': [('1', 'PASS'), ('2', 'FAIL'), ('4', 'PASS')],
+         'c': [('1', 'PASS'), ('2', 'PASS'), ('5', 'PASS')], 'd': [('0', 'PASS'), ('1', 'PASS'), ('2', 'PASS')],
+         'e': [('1', 'PASS'), ('2', 'PASS'), ('3', 'PASS-SKIPS')]}
+    left, st = stable_plan(['a', 'b', 'c', 'd', 'e', 'new'], h, runs=3, every=3)
+    check(st == {'a', 'c', 'd'}, 'stable: three clean passes in a row; a failure or skips in the last three is not (%s)' % sorted(st))
+    check(left == {'a', 'c'}, 'stable: the one that ran longest ago runs this time, the rest wait their turn (%s)' % sorted(left))
+    left, st = stable_plan(['a', 'c', 'd'], h, runs=3, every=3, touched=['c'])
+    check(left == {'a'}, 'stable: a stable scenario the change touches runs (%s)' % sorted(left))
+    check(stable_plan(['a'], {}, 3, 3) == (set(), set()) and stable_plan(['a', 'c', 'd'], h, 3, 1)[0] == set(), 'stable: no history, or every=1, leaves nothing out')
+    check(clean_state('PASS', '4/0/0') == 'PASS' and clean_state('PASS', '4/0/2') == 'PASS-SKIPS' and clean_state('FAIL', '1/1/0') == 'FAIL', 'history keeps a pass with skips apart')
     print('fullsuite selftest: %d failed' % len(bad))
     return 1 if bad else 0
 
@@ -314,7 +392,18 @@ def main():
             ONLY.extend(picked)
             print('selective run since %s: %d scenario(s)' % (base, len(picked)))
     skipped, pairs, tables = {}, [], []
+    hist = read_history()
+    if os.environ.get('KC_TIER') == 'stable' and not ONLY:
+        touched = None
+        if os.path.exists(OUT + '/tested-ref.txt'):
+            touched, why = affected_since(open(OUT + '/tested-ref.txt').read().strip())
+        left, stable = stable_plan(names, hist, int(os.environ.get('KC_STABLE_RUNS', '3')), int(os.environ.get('KC_STABLE_EVERY', '3')), touched)
+        for n in left:
+            skipped[n] = 'stable tier: %d clean passes in a row, last %s; runs in turn' % (int(os.environ.get('KC_STABLE_RUNS', '3')), hist[n][-1][0])
+        print('stable tier: %d stable, %d left out this run, %d of them run in turn or as touched' % (len(stable), len(left), len(stable) - len(left)))
     for n in names:
+        if n in skipped:
+            continue
         if n == 'all' or n.startswith('build-') or (ONLY and n not in ONLY):
             continue
         why, tag, size = classify(n, git('show', '%s:tests/scenarios/%s.txt' % (REF, n)), tags)
@@ -339,6 +428,7 @@ def main():
         return 0
 
     lock = threading.Lock()
+    ref_now = git('rev-parse', '--short', REF).strip()
     results = {}
     counter = [0]
 
@@ -347,6 +437,11 @@ def main():
             results[name] = (state, run, detail)
             with open(OUT + '/done.tsv', 'a', encoding='utf-8') as f:
                 f.write('\t'.join((name, state, run, detail)) + '\n')
+            if state != 'RERUN':
+                import datetime
+                with open(HISTORY, 'a', encoding='utf-8') as f:
+                    f.write('\t'.join((datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), ref_now, name,
+                                       clean_state(state, detail.split(' ')[0]), run)) + '\n')
 
     def next_id():
         with lock:
@@ -464,6 +559,15 @@ def main():
 
 
 if __name__ == '__main__':
+    if '--seed-history' in sys.argv:
+        print('test-history.tsv: %d scenario results from the result files' % seed_history())
+        sys.exit(0)
+    if '--stable' in sys.argv:
+        hist = read_history()
+        left, stable = stable_plan(sorted(hist), hist, int(os.environ.get('KC_STABLE_RUNS', '3')), int(os.environ.get('KC_STABLE_EVERY', '3')))
+        print('%d stable (of %d with history); the next run would leave out %d:' % (len(stable), len(hist), len(left)))
+        print(' '.join(sorted(stable)))
+        sys.exit(0)
     if '--affected' in sys.argv:
         # python tools/fullsuite/fullsuite.py --affected <base> [<ref>]: the scenarios a change needs (works in the cloud)
         i = sys.argv.index('--affected')
