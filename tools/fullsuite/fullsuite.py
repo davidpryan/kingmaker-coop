@@ -1,7 +1,9 @@
 # The full in-game suite on the Windows test PC: every scenario on origin/main, in chunks on test pairs, the table
 # scenarios on copies a-d. A chunk that hangs or crashes loses only the scenario it was in; the rest run again.
 #
-# Usage (from the PC, Windows Python):  python tools/fullsuite/fullsuite.py <dll> [--plan]
+# Usage (from the PC, Windows Python):  python tools/fullsuite/fullsuite.py <dll> [--plan] [--full]
+# Fast runs are the default (owner, 2026-12-09): the stable tier below is on unless --full or KC_TIER=full is given.
+# Run --full before each release and about weekly.
 # Environment:
 #   KC_ROOT     the repository checkout on the PC (default: two folders above this file)
 #   KC_LOCAL    the private folder with the copies, logs and fixtures (default: <KC_ROOT>/local)
@@ -11,10 +13,12 @@
 #               so the tables run first on them while pair 3 (when listed) starts on pair chunks at once
 #   KC_OUT, KC_ONLY, KC_PREFIX   output folder name under KC_LOCAL, a comma list of scenarios, run-id prefix
 #   KC_CHUNK    scenarios per pair chunk (default 8)
-#   KC_TIER     "stable": scenarios with a clean pass history run only in turn (tier rules: stable_plan());
+#   KC_REF      the ref whose scenario files are planned (default origin/main), e.g. origin/<branch> for a job that tests
+#               a PR's DLL with that branch's scenarios; such a run leaves the pass history and tested-ref.txt alone
+#   KC_TIER     "stable" (the default): scenarios with a clean pass history run only in turn (tier rules: stable_plan());
 #               KC_STABLE_RUNS (default 3) clean passes in a row make a scenario stable, KC_STABLE_EVERY (default 3)
 #               spreads the stable ones over that many runs. History: <KC_LOCAL>/test-history.tsv (--seed-history
-#               fills it from the autotest folders' result files).
+#               fills it from the autotest folders' result files). "full" (or --full) runs every scenario.
 #
 # Results: <KC_LOCAL>/<KC_OUT>/ (done.tsv, summary.md, times.tsv, one .out per chunk). times.tsv keeps each scenario's
 # seconds (the result files' SCENARIOTIME lines) for the next run's longest-first order. Design notes and the
@@ -36,7 +40,8 @@ PREFIX = os.environ.get('KC_PREFIX', 'full')
 PAIRS = [int(x) for x in os.environ.get('KC_PAIRS', '1,2').split(',') if x.strip()]
 MAX_COPIES = int(os.environ.get('KC_MAX_COPIES', '4'))
 CHUNK = int(os.environ.get('KC_CHUNK', '8'))
-REF = 'origin/main'
+REF = os.environ.get('KC_REF', 'origin/main')   # another ref (a PR's branch) for a job that tests that branch's DLL
+MAIN_RUN = REF == 'origin/main'                   # only main's runs go into the pass history and tested-ref.txt
 
 LAST = ('epilogue-end', 'dungeon-run-end', 'kingdom-gameover', 'party-wipe')
 LONG = ('kingdom-long', 'kingdom-weeks', 'save-stress', 'crowd-100')
@@ -66,6 +71,9 @@ def classify(name, text, tags):
             return 'needs fixture ch7-house, which does not build yet', None, 2
     m = re.search(r'table of (\d)', head)
     size = int(m.group(1)) if m and re.search(r'^C[23] ', body, re.M) else 2
+    p = re.search(r'^# *players: *(\d)', head, re.M)   # the bot skips a scenario on a table smaller than "# players: N"
+    if p:
+        size = max(size, int(p.group(1)))
     return None, tag, min(size, 4)
 
 
@@ -327,6 +335,7 @@ def selftest():
     check(scenario_times('SCENARIOTIME abil: 75 s\nSCENARIOTIME pit: 12 s\n') == {'abil': 75, 'pit': 12}, 'SCENARIOTIME lines read')
     skip, tag, size = classify('n-x', '# needs: table of 3\n# fixture ch2-kingdom\nC2 ping\n', {'ch2-kingdom'})
     check(skip is None and tag == 'ch2-kingdom' and size == 3, 'classify: fixture tag and table size from the header')
+    check(classify('box-x', '# players: 3\nH ping\n', set())[2] == 3 and classify('d-x', '# players: 4\n', set())[2] == 4, 'classify: "# players: N" makes a table of N (else the bot skips it on a pair)')
     check(time_limit([('a', 't', 2)], {'a': 1200}) == 50 and time_limit([('a', 't', 2)], {}) == 17, 'time limit grows with known times')
     sc = {'pit': '# features: pithost\nH pit-cast 0\n', 'abil': '# features: abil\nH abil-damage 0\n', 'precheck': 'H precheck\n',
           'combo': 'include pit\n', 'fx': 'H fixture-load ch1\nC fixture-check x\n'}
@@ -354,6 +363,18 @@ def selftest():
     left, st = stable_plan(['a', 'c', 'd'], h, runs=3, every=3, touched=['c'])
     check(left == {'a'}, 'stable: a stable scenario the change touches runs (%s)' % sorted(left))
     check(stable_plan(['a'], {}, 3, 3) == (set(), set()) and stable_plan(['a', 'c', 'd'], h, 3, 1)[0] == set(), 'stable: no history, or every=1, leaves nothing out')
+    saved, argv = os.environ.pop('KC_TIER', None), list(sys.argv)
+    sys.argv[:] = ['fullsuite.py', 'x.dll']
+    fast = tier()
+    os.environ['KC_TIER'] = 'full'
+    full_env = tier()
+    del os.environ['KC_TIER']
+    sys.argv.append('--full')
+    full_flag = tier()
+    sys.argv[:] = argv
+    if saved is not None:
+        os.environ['KC_TIER'] = saved
+    check((fast, full_env, full_flag) == ('stable', 'full', 'full'), 'tier: fast by default, full with KC_TIER=full or --full (%s %s %s)' % (fast, full_env, full_flag))
     check(clean_state('PASS', '4/0/0') == 'PASS' and clean_state('PASS', '4/0/2') == 'PASS-SKIPS' and clean_state('FAIL', '1/1/0') == 'FAIL', 'history keeps a pass with skips apart')
     print('fullsuite selftest: %d failed' % len(bad))
     return 1 if bad else 0
@@ -377,6 +398,13 @@ def affected_since(base, ref=REF):
     return affected(changed, scen, lambda p: git('show', '%s:%s' % (ref, p)), switch_names)
 
 
+def tier():
+    """'stable' (fast run, the default since 2026-12-09) or 'full' (--full or KC_TIER=full: every scenario)."""
+    if '--full' in sys.argv:
+        return 'full'
+    return 'full' if os.environ.get('KC_TIER', 'stable').strip().lower() in ('full', 'all', 'off', '') else 'stable'
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     dll = sys.argv[1]
@@ -393,7 +421,7 @@ def main():
             print('selective run since %s: %d scenario(s)' % (base, len(picked)))
     skipped, pairs, tables = {}, [], []
     hist = read_history()
-    if os.environ.get('KC_TIER') == 'stable' and not ONLY:
+    if tier() == 'stable' and not ONLY:
         touched = None
         if os.path.exists(OUT + '/tested-ref.txt'):
             touched, why = affected_since(open(OUT + '/tested-ref.txt').read().strip())
@@ -401,6 +429,7 @@ def main():
         for n in left:
             skipped[n] = 'stable tier: %d clean passes in a row, last %s; runs in turn' % (int(os.environ.get('KC_STABLE_RUNS', '3')), hist[n][-1][0])
         print('stable tier: %d stable, %d left out this run, %d of them run in turn or as touched' % (len(stable), len(left), len(stable) - len(left)))
+    print('run: %s' % ('full (every scenario)' if tier() == 'full' or ONLY else 'fast (stable tier on; --full for every scenario)'))
     for n in names:
         if n in skipped:
             continue
@@ -437,7 +466,7 @@ def main():
             results[name] = (state, run, detail)
             with open(OUT + '/done.tsv', 'a', encoding='utf-8') as f:
                 f.write('\t'.join((name, state, run, detail)) + '\n')
-            if state != 'RERUN':
+            if state != 'RERUN' and MAIN_RUN:
                 import datetime
                 with open(HISTORY, 'a', encoding='utf-8') as f:
                     f.write('\t'.join((datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), ref_now, name,
@@ -553,7 +582,7 @@ def main():
         t.join()
     summary()
     open(OUT + '/finished.txt', 'w').write('done\n')
-    if not ONLY:
+    if not ONLY and MAIN_RUN:
         open(OUT + '/tested-ref.txt', 'w').write(git('rev-parse', REF).strip() + '\n')   # the base of the next selective run
     return 0
 

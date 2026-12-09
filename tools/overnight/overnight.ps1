@@ -1,11 +1,13 @@
 <#
 Nightly run on the Windows test PC (docs/overnight.md). Meant to be started by Task Scheduler (register-task.ps1),
 also fine by hand. Steps: pull main into its own worktree, build with the real game dlls, run the game-free suite,
-start as many test copies as free memory allows (2 to 4), run the full scenario suite on that table, then a soak on
-the same table, and write a summary to <repo>\local\overnight\<date>\summary.md (copied to local\overnight\latest.md
+run the scenarios through tools/fullsuite/fullsuite.py (a fast run with the stable tier; a full run on the config's
+fullsuiteFullDay, default Sunday, or with -Full), then start as many test copies as free memory allows (2 to 4) for a
+soak on that table, and write a summary to <repo>\local\overnight\<date>\summary.md (copied to local\overnight\latest.md
 and latest.json). The summary is written whatever fails; its first line says GREEN, RED or SKIPPED.
 
-  overnight.ps1 [-Config path] [-DryRun] [-Force] [-NoGame]
+  overnight.ps1 [-Config path] [-DryRun] [-Force] [-NoGame] [-Full]
+    -Full    run every scenario tonight (fullsuite.py --full) whatever the day
     -DryRun  read the config, check every path, say how many copies memory allows, do nothing else
     -Force   run although a game process is already running (never use while a soak runs: it would be disturbed)
     -NoGame  only pull, build and run the game-free suite
@@ -14,7 +16,7 @@ It never touches the real game install or saves: only the test copies in the con
 #>
 param(
   [string]$Config = "D:\kingmaker-coop\local\overnight\config.json",
-  [switch]$DryRun, [switch]$Force, [switch]$NoGame
+  [switch]$DryRun, [switch]$Force, [switch]$NoGame, [switch]$Full
 )
 $ErrorActionPreference = "Continue"
 $cfg = Get-Content -Raw $Config | ConvertFrom-Json
@@ -118,6 +120,40 @@ try {
   if ($code -ne 0) { Red "game-free suite failed (exit $code)" }
   if ($NoGame) { Write-Summary $(if ($script:red.Count) { "RED" } else { "GREEN" }); exit 0 }
 
+  # --- scenario suite through the runner (owner, 2026-12-09: fast runs by default) -------------------------------
+  # fullsuite.py starts and stops its own pairs and tables, so it runs before the soak's table is started. Config:
+  # "suite": "table" keeps the old "include all" on the soak table instead; "fullsuiteFullDay" (default Sunday) is the
+  # weekday of the full run; "fullsuiteEnv" ({"KC_RESTORE_DLL": "...", "KC_TESTFX": "..."}) is passed to the runner.
+  # times.tsv and tested-ref.txt carry over from night to night in local\overnight\fullsuite-state.
+  $useRunner = $cfg.suite -ne "table"
+  if ($useRunner) {
+    $fullDay = if ($cfg.fullsuiteFullDay) { $cfg.fullsuiteFullDay } else { "Sunday" }
+    $isFull = $Full -or ((Get-Date).DayOfWeek.ToString() -eq $fullDay)
+    $kind = if ($isFull) { "full" } else { "fast" }
+    $state = Join-Path $root "fullsuite-state"
+    $fsOut = Join-Path $out "fullsuite"
+    New-Item -ItemType Directory -Force $state, $fsOut | Out-Null
+    foreach ($f in "times.tsv", "tested-ref.txt") { if (Test-Path (Join-Path $state $f)) { Copy-Item (Join-Path $state $f) $fsOut -Force } }
+    $env:KC_ROOT = $cfg.repo
+    $env:KC_LOCAL = Join-Path $cfg.repo "local"
+    $env:KC_OUT = "overnight\$stamp\fullsuite"
+    $env:KC_PREFIX = "night"
+    $env:KC_TIER = if ($isFull) { "full" } else { "stable" }
+    if ($cfg.fullsuiteEnv) { foreach ($p in $cfg.fullsuiteEnv.PSObject.Properties) { Set-Item -Path ("env:" + $p.Name) -Value ([string]$p.Value) } }
+    Log "scenario suite: $kind run through fullsuite.py"
+    & $py (Join-Path $work "tools\fullsuite\fullsuite.py") $dll *> (Join-Path $out "fullsuite.log")
+    foreach ($f in "times.tsv", "tested-ref.txt") { if (Test-Path (Join-Path $fsOut $f)) { Copy-Item (Join-Path $fsOut $f) $state -Force } }
+    $sum = Join-Path $fsOut "summary.md"
+    if (-not (Test-Path (Join-Path $fsOut "finished.txt"))) { Red "scenario suite ($kind): the runner did not finish (see fullsuite.log)" }
+    if (Test-Path $sum) {
+      $text = Get-Content $sum
+      $sec = ""; $bad = 0
+      foreach ($l in $text) { if ($l -match '^## ') { $sec = $l } elseif ($l -match '^- ' -and ($sec -eq '## FAIL' -or $sec -eq '## HUNG-OR-CRASHED')) { $bad++ } }
+      $script:sections["Scenario suite ($kind run)"] = ($text | Select-Object -First 40) -join "`r`n"
+      if ($bad) { Red "scenario suite ($kind): $bad scenario(s) failed, hung or crashed (see fullsuite\summary.md)" }
+    } else { $script:sections["Scenario suite ($kind run)"] = Tail (Join-Path $out "fullsuite.log") 20 }
+  }
+
   # --- the table ---------------------------------------------------------------------------------------------------
   $n = CopiesWanted
   Log "table of $n copies (free memory $(FreeGB) GB)"
@@ -148,7 +184,8 @@ try {
   Start-Sleep -Seconds $cfg.startupSeconds
   $script:sections["Table"] = "$n copies; main $sha"
 
-  # --- scenario suite ----------------------------------------------------------------------------------------------
+  # --- scenario suite on the soak table (only with "suite": "table") ------------------------------------------------
+  if (-not $useRunner) {
   $t0 = Get-Date
   $id = "night" + (Get-Date -Format "MMddHHmm")
   Set-Content (Join-Path $cfg.tableDir "run.txt") ("$id`ninclude all")
@@ -163,6 +200,7 @@ try {
     $code = Bash "tools/gamerun.sh summary `"$($copyTo -replace '\\','/')`" $oldArg" "scenario-summary.txt"
     $script:sections["Scenario suite"] = (Tail $sumFile 40)
     if ($code -ne 0) { Red "scenario suite has failed steps or regressions (see summary)" }
+  }
   }
 
   # --- soak --------------------------------------------------------------------------------------------------------

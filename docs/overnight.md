@@ -3,8 +3,12 @@
 `tools/overnight/overnight.ps1` makes the night repeatable. Task Scheduler starts it (`register-task.ps1`, default
 01:00). It pulls `origin/main` into its own worktree (`local/overnight/main-checkout`, never the owner's checkout),
 builds with the real game dlls (`tools/build-mcs.sh`, coretypes included), runs the game-free suite, starts as many
-test copies as free memory allows (`reserveGB`, `perCopyGB`; 2 to 4), runs `include all` on that table, then a soak
-(`soakMinutes`, `soakOptions`) on the same table. It stops the copies it started when done.
+scenarios through `tools/fullsuite/fullsuite.py` (since 2026-12-09, owner's ask: a fast run with the stable tier
+every night, a full run on `fullsuiteFullDay`, default Sunday, or with `-Full`; `fullsuiteEnv` passes `KC_*` settings
+such as `KC_RESTORE_DLL` and `KC_TESTFX`; results in `<date>/fullsuite/`, times and tested-ref carried over in
+`fullsuite-state/`), then starts as many test copies as free memory allows (`reserveGB`, `perCopyGB`; 2 to 4) for a soak
+(`soakMinutes`, `soakOptions`) on that table. `"suite": "table"` in the config brings back the old `include all` on the
+soak table instead of the runner. It stops the copies it started when done.
 
 Output: `local/overnight/<date>/` (`summary.md`, `run.log`, `build.log`, `suite.log`, the result files, the soak report),
 `local/overnight/latest.md` and `latest.json` (the newest summary; first line `GREEN`, `RED` or `SKIPPED`). A night
