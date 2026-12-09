@@ -30,7 +30,8 @@ H fixture-set flag PitaxFate 2
 H goto-area RushlightFestivalCamp_Enter
 wait 5
 retry 120 C expect-with-host
-wait 8
+wait 30
+# 2026-12-08 PC run: the host closed the welcome conversation before the joined copy had started its own side of the scene; that copy then stayed in cutscene mode for the rest of the run (no state check). More time before the close, so both copies are in the scene first.
 H fixture-dialog-close
 wait 4
 H fixture-dialog-close
