@@ -160,7 +160,7 @@ namespace KingmakerCoop
                 {
                     UnitEntityData local = Game.Instance.State.Units.FirstOrDefault(x => x.UniqueId == s.LocalId);
                     if (local == null || _aliasToHost.ContainsKey(local.UniqueId)) continue;   // gone, or paired meanwhile (PairSummons)
-                    if (AreaId != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasArea = AreaId; }
+                    if (AreaId != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasMadeAt.Clear(); _aliasArea = AreaId; }
                     _aliasToLocal[s.HostId] = local;
                     _aliasToHost[local.UniqueId] = s.HostId;
                     Log("Co-op: the host's " + local.Blueprint.name + " from " + s.Via + " (" + s.HostId + ") is paired with the one this copy's script made (" + local.UniqueId + ")");
