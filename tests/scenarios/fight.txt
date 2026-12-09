@@ -1,10 +1,11 @@
 # Scenario: fight - a client's attack order, a kill on the host, a body looted, a party member down and revived,
 #   a client-only change corrected.
-# features: refusals, clog
-# Needs: the Oleg's Trading Post save, and for the attack, kill and loot-body steps a living enemy within 120 m
-#   of the party (`H units` lists who is here; ENEMY marks enemies). Without an enemy those steps FAIL with "no
-#   living enemy" / "no body" / "nobody dead here": that is the save, not the mod. A save at the bandit attack on
-#   Oleg's (or the Old Sycamore kobolds) has enemies.
+# features: refusals, clog, hpgap
+# Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does). The
+#   scenario makes its own enemy with the bot's spawn (the game's test enemy, 200 hp so the client's swing does not
+#   kill it before kill-enemy; "skip: ..." from spawn skips the rest), so it no longer needs a save with enemies
+#   (2026-12-09 nightly on the starting save: 4 FAILs "no living enemy within 120 m" before this). Both copies' test
+#   bots running. loot-body skips when the body carries nothing.
 # Passing: every step PASS. After kill-enemy the client shows the enemy dead (state check in step; client METRICS
 #   corr.killed > 0 when the client had not seen it itself); the host refuses the client's attack on a dead enemy
 #   and the client sees the refusal (C refused); C hurt changes only the client's copy and the host's hit points
@@ -18,6 +19,14 @@ H assign {mine} C
 H pick fallen 1|any owned H
 H pick killer 2|any owned H
 wait 2
+H unpause
+wait 2
+H spawn enemy near {mine} dist 8 hp 200
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
 H units
 C attack {mine}
 wait 8
