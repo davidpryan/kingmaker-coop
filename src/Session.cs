@@ -4935,6 +4935,7 @@ namespace KingmakerCoop
             DecideHost = new DecisionHost();
             DecideStore = new DecisionStore { Log = line => _game.Log(line) };
             DecideStore.SetDrift(Attackroll.Domain, AttackWait.DriftRun, true);   // review M5: a swing the host never ran (src/Attackwait.cs)
+            DecideStore.SetDrift(Spellres.Domain, AttackWait.DriftRun, true);   // srwait: a spell resistance check only one copy made (a ray that hit here, missed on the host) must not leave the pair a step apart for good
             _decideSummaryLast.Clear(); _decideSummaryAt = _now;
         }
 
