@@ -153,13 +153,17 @@ namespace KingmakerCoop
         int _summonlinkSwept;
 
         /// <summary>
-        /// Host, every Summonlink.SweepSeconds: links every summon and pet among the player's characters to its summoner or
-        /// master (pets are never made by a rule the mod sees; a summon in a loaded save neither). NoteSummoner does nothing
+        /// Every copy, every Summonlink.SweepSeconds: links every summon and pet among the player's characters to its summoner
+        /// or master (pets are never made by a rule the mod sees; a summon in a loaded save neither). NoteSummoner does nothing
         /// for a link already there, so the table changes only when something new is found.
+        /// A joined copy links in its own table too (PC 2026-12-09, tables of 3 and 4: C1's copy answered "linked here no,
+        /// owner 0" for the soak's dog that the host had linked): a summon or pet has the same summoner or master on every
+        /// copy, so the owner it resolves to (the summoner's, from the party list) is the host's answer without waiting for,
+        /// or depending on, the host's table.
         /// </summary>
         void SummonlinkTick(Session session)
         {
-            if (session == null || session.Mode != SessionMode.Host || !SummonOwnerOn || !InGame) return;
+            if (session == null || session.Mode == SessionMode.Offline || !SummonOwnerOn || !InGame) return;
             float now = Time.realtimeSinceStartup;
             if (now - _summonlinkAt < Summonlink.SweepSeconds) return;
             _summonlinkAt = now;
@@ -169,7 +173,7 @@ namespace KingmakerCoop
                 UnitEntityData up = SummonlinkOfUnit(u);
                 if (up == null) continue;
                 session.NoteSummoner(HostId(u), HostId(up));
-                if (_summonlinkSwept++ < 20) Log("Co-op: " + u.CharacterName + " (" + u.UniqueId + ") follows " + up.CharacterName + "'s player now (" + (u.Descriptor.IsPet ? "pet" : "summon") + ", controllable " + (u.IsDirectlyControllable ? "yes" : "no") + ")");
+                if (_summonlinkSwept++ < 20) Log("Co-op: " + (session.Mode == SessionMode.Host ? "" : "(joined copy) ") + u.CharacterName + " (" + u.UniqueId + ") follows " + up.CharacterName + "'s player now (" + (u.Descriptor.IsPet ? "pet" : "summon") + ", controllable " + (u.IsDirectlyControllable ? "yes" : "no") + ")");
             }
         }
 #else

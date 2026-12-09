@@ -401,7 +401,7 @@ namespace KingmakerCoop
             finally { SpawningForHost = false; IdsSpawnDone(); }
             if (made == null) { why = "the game made no unit for the host's unit " + bp.name; return null; }
 
-            if (AreaId != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasArea = AreaId; }
+            if (AreaId != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasMadeAt.Clear(); _aliasArea = AreaId; }
             IdsMadeWithHostId(made, hostId, bp.name);   // counts "made with the host's id" (ids-expect-same) or notes the alias
             _aliasToLocal[hostId] = made;
             _aliasToHost[made.UniqueId] = hostId;

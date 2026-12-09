@@ -71,6 +71,8 @@ namespace KingmakerCoop
         readonly Dictionary<string, UnitEntityData> _aliasToLocal = new Dictionary<string, UnitEntityData>(); // host id -> local unit
         readonly Dictionary<string, string> _aliasToHost = new Dictionary<string, string>();                 // local id -> host id
         string _aliasArea = "";
+        readonly Dictionary<string, float> _aliasMadeAt = new Dictionary<string, float>();   // host id -> when OnHostSummon made its unit here
+        const float SummonPairGraceSeconds = 30f;
 
         public GameBridge(Action<string> log) { _log = log; }
 
@@ -1263,10 +1265,11 @@ namespace KingmakerCoop
 
             UnitEntityData made = rule.SummonedUnit;
             if (made == null) { Log("The game made no unit for the host's summon " + blueprint.name); return; }
-            if (AreaId != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasArea = AreaId; }
+            if (AreaId != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasMadeAt.Clear(); _aliasArea = AreaId; }
             IdsMadeWithHostId(made, hostId, blueprint.name);   // with the same id this is an identity pair, kept while the unit waits to enter
             _aliasToLocal[hostId] = made;
             _aliasToHost[made.UniqueId] = hostId;
+            _aliasMadeAt[hostId] = Time.realtimeSinceStartup;
             _summonsMade++;
             ConfirmSummonMade(made, blueprint.name);
             Log("Made the host's summon " + blueprint.name + " for " + caster.CharacterName + " (host id " + hostId + ", here " + made.UniqueId + ")");
@@ -1325,11 +1328,22 @@ namespace KingmakerCoop
         void PairSummons(List<UnitSnapshot> units, Dictionary<string, UnitEntityData> local)
         {
             string area = AreaId;
-            if (area != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasArea = area; }
+            if (area != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasMadeAt.Clear(); _aliasArea = area; }
 
-            // Forget pairs whose local unit has gone.
+            // Forget pairs whose local unit has gone. A summon made for the host in the last SummonPairGraceSeconds is kept
+            // even when it is in neither the area's units nor the creation queue yet (PC 2026-12-09, tables of 3 and 4: the
+            // casting player's copy made the host's dog under its own id and lost the pair, so every later order for it was
+            // "for unknown unit" there and the dog was never linked to its summoner).
+            float nowPair = Time.realtimeSinceStartup;
             foreach (string hostId in _aliasToLocal.Where(kv => !local.ContainsKey(kv.Value.UniqueId) && !ConfirmWaitingToEnter(kv.Value)).Select(kv => kv.Key).ToList())
             {
+                float madeAt;
+                if (_aliasMadeAt.TryGetValue(hostId, out madeAt) && nowPair - madeAt < SummonPairGraceSeconds)
+                {
+                    Once("summon-pair-grace", "Co-op: kept the pair of the host's summon " + hostId + " (here " + _aliasToLocal[hostId].UniqueId + "), not in this area's units yet (first time)");
+                    continue;
+                }
+                _aliasMadeAt.Remove(hostId);
                 _aliasToHost.Remove(_aliasToLocal[hostId].UniqueId);
                 _aliasToLocal.Remove(hostId);
             }
@@ -1746,7 +1760,7 @@ namespace KingmakerCoop
                 SaveInfo save = Game.Instance.SaveManager.LoadZipSave(path);
                 if (save == null) { _loadSaveWhy = "the game read no save from " + Path.GetFileName(path ?? ""); Log("Co-op: telemetry: load refused: " + _loadSaveWhy); return false; }
                 if (!DlcsaveMayLoad(save)) { _loadSaveWhy = "a DLC campaign this copy does not have"; Log("Co-op: telemetry: load refused: " + _loadSaveWhy + " (" + Path.GetFileName(path ?? "") + ")"); return false; }   // a DLC campaign this copy does not have: the game's own rule
-                _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
+                _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasMadeAt.Clear(); _pendingBuffChanges.Clear();
                 _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
                 SrWaitForget();   // switch "srwait": effects held in the area before the load go
                 CastwaitForget();   // switch "castwait"

@@ -1151,6 +1151,10 @@ namespace KingmakerCoop
             if (SummonersLookedUp++ == 0) _game.Log("Co-op: a player's order for a summon nobody had noted here; its summoner was read from the game (" + unitId + ", summoner " + summoner + ")");
         }
 
+        /// <summary>Joined copy: the host's link for the unit as last sent (null when none or not sent yet), and that table's version (-1: none yet). Bot diagnostics.</summary>
+        public string HostTableParentOf(string unitId) { return _hostTableVersion >= 0 ? _hostTable.ParentOf(unitId) : null; }
+        public int HostTableVersion { get { return _hostTableVersion; } }
+
         /// <summary>The party member a summon belongs to (host id), or null.</summary>
         public string SummonerOf(string unitId)
         {
