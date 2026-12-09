@@ -20,7 +20,8 @@ namespace KingmakerCoop
                 + "; dcue sent " + DcSent + " used " + DcUsed + " own " + DcOwn
                 + "; " + SrWaitReport()
                 + "; " + TriggerholdStats()
-                + "; poison skipped " + RoundsaveRule.SkippedPoison;
+                + "; poison skipped " + RoundsaveRule.SkippedPoison
+                + (session.DecideStore != null ? "; " + session.DecideStore.Lag.Report() : "");
             // "rolls-stats expect-sr-own N" (joined copy, switch "srwait"): at most N spell resistance checks rolled their own
             // (the host's result was late even though the effect waited for it).
             if (w.Length > 2 && w[1] == "expect-sr-own")

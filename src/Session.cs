@@ -433,6 +433,7 @@ namespace KingmakerCoop
         const long MaxGoldPerReport = 1000000;
         float _sinceInventorySent;
         double _now;
+        double _runNow;   // _now without the paused time (the clock DecisionStore measures the host's delay with)
         InventoryState _hostInventory;      // client: latest from host; host: last sent
         InventoryState _prevLocal;          // client: local totals after the last apply
         readonly Dictionary<string, double> _lootGrace = new Dictionary<string, double>();
@@ -1295,6 +1296,7 @@ namespace KingmakerCoop
             try { LoadMeasureTick(); } catch (Exception) { _ownOutSince = -1; }   // #397: after SyncPause, which times the host's save (#259)
 
             _now += dt;
+            if (!_lastPaused) _runNow += dt;   // HostLag: a pause is not the host being late
             LeaveTick(dt);
             if (Mode == SessionMode.Offline || _net == null) return;
             if (_turnStopDue) { TurnStop(); return; }   // #396
@@ -4941,7 +4943,7 @@ namespace KingmakerCoop
         void DecideReset()
         {
             DecideHost = new DecisionHost();
-            DecideStore = new DecisionStore { Log = line => _game.Log(line) };
+            DecideStore = new DecisionStore { Log = line => _game.Log(line), Clock = () => _runNow };
             DecideStore.SetDrift(Attackroll.Domain, AttackWait.DriftRun, true);   // review M5: a swing the host never ran (src/Attackwait.cs)
             DecideStore.SetDrift(Spellres.Domain, AttackWait.DriftRun, true);   // srwait: a spell resistance check only one copy made (a ray that hit here, missed on the host) must not leave the pair a step apart for good
             _decideSummaryLast.Clear(); _decideSummaryAt = _now;
@@ -10136,6 +10138,15 @@ namespace KingmakerCoop
         public double LagAllowance(double baseValue, double perRoundTrip, double max)
         {
             return Math.Max(baseValue, Math.Min(max, baseValue + perRoundTrip * RoundTripSeconds));
+        }
+
+        /// <summary>How long a joined copy waits for the host's result in a decision domain: the network allowance, or longer when
+        /// the host's results have been measured to come later than that (HostLag: the host's game runs events later on a
+        /// crowded machine), at most <see cref="HostLag.MaxWaitSeconds"/>.</summary>
+        public double HostWait(string domain, double baseSeconds, double lagMax)
+        {
+            double w = LagAllowance(baseSeconds, 2, lagMax);
+            return DecideStore == null ? w : Math.Max(w, DecideStore.Lag.WaitFor(domain, baseSeconds, HostLag.MaxWaitSeconds));
         }
 
         double LootGrace { get { return LagAllowance(LootGraceSeconds, 2, 8); } }
