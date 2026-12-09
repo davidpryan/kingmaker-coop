@@ -68,7 +68,6 @@ H kill-enemy {killer} if-any
 wait 4
 expect-instep 30
 always H buff-drop {main} LanternKingCurse
-always H buff-drop {mine} LanternKingCurse
 always H cleanup fight
 wait 10
 H buff-list {mine} LanternKingCurse
