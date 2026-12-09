@@ -20,7 +20,8 @@ namespace KingmakerCoop
     /// arrival of the host's result for it; a result that was already here counts 0. A result that never comes is never
     /// counted (an event the host did not have must not make every wait longer). The wait is the 90th percentile of the
     /// last <see cref="Window"/> delays plus <see cref="Margin"/>, never below the caller's base wait, never above
-    /// <see cref="MaxWaitSeconds"/>.
+    /// <see cref="MaxWaitSeconds"/>. A domain with fewer than <see cref="MinSamples"/> delays of its own uses all domains'
+    /// together (PC run after PR 878: sr-wait casts 3 times, so "sr" never had enough of its own while "attack" had dozens).
     /// </summary>
     public sealed class HostLag
     {
@@ -63,10 +64,24 @@ namespace KingmakerCoop
             return v[i];
         }
 
+        /// <summary>The <see cref="Quantile"/> of every domain's delays together (the host's game is late for all of them alike), or -1 with fewer than <see cref="MinSamples"/>.</summary>
+        public double DelayAll()
+        {
+            var v = new List<double>();
+            foreach (var l in _d.Values) v.AddRange(l);
+            if (v.Count < MinSamples) return -1;
+            v.Sort();
+            int i = (int)Math.Ceiling(Quantile * v.Count) - 1;
+            if (i < 0) i = 0;
+            if (i >= v.Count) i = v.Count - 1;
+            return v[i];
+        }
+
         /// <summary>How long an event of the domain should wait for the host's result: at least <paramref name="baseSeconds"/>, at most <paramref name="cap"/>.</summary>
         public double WaitFor(string domain, double baseSeconds, double cap = MaxWaitSeconds)
         {
             double d = Delay(domain);
+            if (d < 0) d = DelayAll();   // a domain with few events (3 casts) borrows the host's delay seen in the others
             if (d < 0) return baseSeconds;
             double w = d + Margin;
             if (w < baseSeconds) w = baseSeconds;
