@@ -165,7 +165,34 @@ namespace KingmakerCoop
             int owner = session != null ? session.OwnerOf(sid) : -1, memberOwner = session != null ? session.OwnerOf(mid) : -2;
             bool good = seen && linked && owner == memberOwner;
             return (good ? "ok: " : "fail: ") + summon.CharacterName + " (" + summon.UniqueId + ") is on " + member.CharacterName + "'s side, controllable " + (summon.IsDirectlyControllable ? "yes" : "no")
-                + ", summoner seen by the mod " + (seen ? "yes" : "no") + ", linked here " + (linked ? "yes" : "no") + ", owner " + owner + " (summoner's " + memberOwner + ")";
+                + ", summoner seen by the mod " + (seen ? "yes" : "no") + ", linked here " + (linked ? "yes" : "no") + ", owner " + owner + " (summoner's " + memberOwner + ")"
+                + BotsummonWhy(session, summon, member, sid);
+        }
+
+        /// <summary>
+        /// PC 2026-12-09 (tables of 3 and 4, joined copy "linked here no"): the facts that tell the causes apart. The host id
+        /// next to the id here (a summon not paired with the host's), how many living summons of the member this copy has
+        /// (a second, local one), and on a joined copy whether the host's table as last received has the link and its version.
+        /// </summary>
+        string BotsummonWhy(Session session, UnitEntityData summon, UnitEntityData member, string sid)
+        {
+            int living = 0;
+            foreach (UnitEntityData u in Game.Instance.State.Units)
+            {
+                if (u == null || !u.IsInGame || u.Descriptor.State.IsDead) continue;
+                var part = u.Get<Kingmaker.UnitLogic.Parts.UnitPartSummonedMonster>();
+                if (part != null && part.Summoner == member) living++;
+            }
+            string text = " [host id " + sid + (sid == summon.UniqueId ? " (same)" : " (differs)") + ", living summons of " + member.CharacterName + " here " + living;
+            if (session != null && session.Mode == SessionMode.Client)
+            {
+                string hp = session.HostTableParentOf(sid);
+                text += ", host's table v" + session.HostTableVersion + " " + (hp == null ? "has no link" : hp == HostId(member) ? "links it" : "links it to " + hp);
+                UnitEntityData paired;
+                text += ", pair " + (_aliasToHost.ContainsKey(summon.UniqueId) ? "kept" : "none") + (sid != summon.UniqueId && _aliasToLocal.TryGetValue(sid, out paired) && paired == summon ? "" : sid != summon.UniqueId ? " (host id not paired back)" : "")
+                    + ", in units " + (Game.Instance.State.Units.Contains(summon) ? "yes" : "no") + ", waiting to enter " + (ConfirmWaitingToEnter(summon) ? "yes" : "no");
+            }
+            return text + "]";
         }
 
         /// <summary>

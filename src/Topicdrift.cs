@@ -183,7 +183,6 @@ namespace KingmakerCoop
             T("log.mark", TopicKind.Diag),
             T("loot.all", TopicKind.Answer),   // fourth review pass: bulk-lane topics were not scanned
             T("loot.ask", TopicKind.Request),
-            T("loot.closed", TopicKind.Request),
             T("loot.contents", TopicKind.Answer),
             T("lootwin.ask", TopicKind.Request),
             T("lootwin.bags", TopicKind.Answer),

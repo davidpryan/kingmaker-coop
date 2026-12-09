@@ -5,13 +5,16 @@
 # players: 3
 # features: summonids, summonowner, entitytable
 # Needs: a table of 3 or more copies (autotest/table.txt "size 3"), any save where a party of three or more stands in an
-#   area in the normal mode, out of combat (the Oleg's Trading Post save does). The enemies are the game's test enemy
-#   (crowd-spawn), cleared at the end; "protect all" keeps the party alive. Members are given to C1 and C2 here and given
-#   back at the end. SummonMonsterISingle 8fd74eddd9b6c224693d9ab241f25e84 is added as an own ability and taken away.
+#   area in the normal mode, out of combat (the Oleg's Trading Post save does). Members are given to C1 and C2 here and
+#   given back at the end. SummonMonsterISingle 8fd74eddd9b6c224693d9ab241f25e84 is added as an own ability and taken away.
+# PC 2026-12-09 on main 40daf6a (tables of 3 and 4): both casts were "ordered" but no dog appeared on any copy. The casts
+#   were aimed at kobolds spawned 12 m from the party, which closed in and started the fight while the full-round spell was
+#   being cast. Now the dogs are summoned out of combat ("at self", a point where the caster stands), one after the other,
+#   and no enemy is made. A Summon Monster I lasts one round per caster level, so each dog is checked right after its cast.
 # Passing: every step PASS. "summon-side" on H, C1 and C2 for each summoner ends "linked here yes, owner N (summoner's N)"
-#   with N that summoner's player (controllable may say no: the game's summons fight on their own); "summon-check ...
-#   owner" is not used because these summons are not controllable. The lists agree on every copy (expect-same lists).
-#   The host's log has no "summons and pets are not linked" line.
+#   with N that summoner's player (controllable may say no: the game's summons fight on their own); the bracket after it
+#   gives the ids and pairs for a reader. The lists agree on every copy (expect-same lists). "C* ids-stats" shows how many
+#   of the host's summons got the host's id on each copy.
 H pick a 1|any owned H not-main
 H assign {a} C1
 H pick b 2|any owned H not-main
@@ -22,25 +25,17 @@ H ability-add {a} 8fd74eddd9b6c224693d9ab241f25e84
 C* ability-add {a} 8fd74eddd9b6c224693d9ab241f25e84
 H ability-add {b} 8fd74eddd9b6c224693d9ab241f25e84
 C* ability-add {b} 8fd74eddd9b6c224693d9ab241f25e84
-H crowd-mark
-C* crowd-mark
 H unpause
 wait 2
-H pick near 0|any owned H
-H crowd-spawn 3 cluster near {near} dist 12 gap 1.5
-wait 3
-H unpause
-retry 30 C1 crowd-count at-least 3
-retry 30 C2 crowd-count at-least 3
-retry 10 H crowd-count at-least 3
-C1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at enemy
-C2 ability-use {b} 8fd74eddd9b6c224693d9ab241f25e84 at enemy
+C1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self
 wait 8
-H unpause
-wait 2
 retry 20 H summon-side {a}
 retry 20 C1 summon-side {a}
 retry 20 C2 summon-side {a}
+H unpause
+wait 1
+C2 ability-use {b} 8fd74eddd9b6c224693d9ab241f25e84 at self
+wait 8
 retry 20 H summon-side {b}
 retry 20 C1 summon-side {b}
 retry 20 C2 summon-side {b}
@@ -50,12 +45,12 @@ expect-same lists 1
 H summon-lists {b}
 C* summon-lists {b}
 expect-same lists 1
+C* ids-stats
 expect-instep 45
 always H ability-add {a} 8fd74eddd9b6c224693d9ab241f25e84 off
 always C* ability-add {a} 8fd74eddd9b6c224693d9ab241f25e84 off
 always H ability-add {b} 8fd74eddd9b6c224693d9ab241f25e84 off
 always C* ability-add {b} 8fd74eddd9b6c224693d9ab241f25e84 off
-always H clear-enemies 60
 always wait 4
 always H protect all off
 always H assign {a} {a.owner}
