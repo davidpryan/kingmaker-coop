@@ -162,7 +162,9 @@ namespace KingmakerCoop
         /// </summary>
         public bool OnLocalRun(Session session, UnitCommands commands, UnitCommand cmd)
         {
-            if (ApplyingRemote || session.Mode == SessionMode.Offline || cmd == null || !InGame) return true;
+            if (ApplyingRemote) { if (cmd != null) RemoteRunMark(cmd); return true; }
+            if (session.Mode == SessionMode.Offline || cmd == null || !InGame) return true;
+            if (RemoteRunQueued(cmd)) return true;   // an order from another copy that the game queued and starts now
 #if !COOP_STUBS
             if (session.HostDecidesOutcomes && RelayExit(cmd)) return false;
             if (session.Mode == SessionMode.Host && HostExitHeld(cmd)) return false;   // n-edge E7, fourth review pass O1: the host's own exit too
