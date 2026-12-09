@@ -3,8 +3,9 @@
 #   summon, area or buff that is left behind on one copy, or a list that grows, shows as a state check that differs.
 # features: summonids, enternow, areahost, areafollow, summonowner
 # Needs: any save where the party stands in an area in the normal mode, out of combat (the soak's "Coop soak" save at
-#   Oleg's Trading Post does); a soak preamble or an "H assign" that gave party member 0 to C1 (and on a table of three
-#   or more one member to C2). Real blueprints, read from the game's data (bp-dump, 2026-12-07):
+#   Oleg's Trading Post does), a party of three or more. The scenario gives a member to C1 (and on a table of three or
+#   more one to C2) itself and gives them back at the end (PC 2026-12-09 on a table of 3: "no party member like '0|any'
+#   controlled by C1" skipped 34 steps when it relied on a preamble). Real blueprints, read from the game's data (bp-dump, 2026-12-07):
 #   SummonMonsterISingle 8fd74eddd9b6c224693d9ab241f25e84, StinkingCloud 68a9e6d7256f1354289a39003a46d826,
 #   Grease 95851f6e85fe87d4190675db0419d112. Each is given as an own ability on every copy (ability-add) and taken away
 #   at the end. The enemies are the game's test enemy (crowd-spawn), cleared at the end; "protect all" keeps the party
@@ -21,8 +22,10 @@
 # Passing: every step PASS. The summon exists on C1 and the host (summon-side) and the lists agree on every copy
 #   (expect-same lists); the cloud's buff is on as many enemies on every copy (expect-same with-buff). Never run in the game
 #   (written 2026-12-08 for the overnight 4-player soak).
-H pick sum 0|any owned C1
-H pick fire any owned H
+H pick sum 1|any owned H not-main
+H assign {sum} C1
+wait 2
+H pick fire any owned H not-main
 H protect all
 H ability-add {sum} 8fd74eddd9b6c224693d9ab241f25e84
 C* ability-add {sum} 8fd74eddd9b6c224693d9ab241f25e84
@@ -55,7 +58,10 @@ H crowd-count from 68a9e6d7256f1354289a39003a46d826
 C* crowd-count from 68a9e6d7256f1354289a39003a46d826
 expect-same with-buff 1
 expect-instep 45
-H pick slick any owned C2
+C2 crowd-count
+H pick slick 2|any owned H not-main
+H assign {slick} C2
+wait 2
 H ability-add {slick} 95851f6e85fe87d4190675db0419d112
 C* ability-add {slick} 95851f6e85fe87d4190675db0419d112
 C2 ability-use {slick} 95851f6e85fe87d4190675db0419d112 at enemy
@@ -73,4 +79,6 @@ always C* ability-add {slick} 95851f6e85fe87d4190675db0419d112 off
 always H clear-enemies 60
 always wait 4
 always H protect all off
+always H assign {sum} {sum.owner}
+always H assign {slick} {slick.owner}
 always H cleanup
