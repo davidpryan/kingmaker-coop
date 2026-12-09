@@ -4,6 +4,7 @@ using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.Parts;
+using System.Linq;
 #endif
 using UnityEngine;
 
@@ -49,6 +50,10 @@ namespace KingmakerCoop
     // of a party member is treated like a party member owned by the summoner's player (Session.OwnerOf follows
     // Session.NoteSummoner), so that player's clicks run on their copy and reach the host, other players' clicks are
     // refused, and its AI follows the same rules as a party member's (steps 3-6).
+    // 2026-12-09 (src/Summonlink.cs): every summon of the player's characters and every pet is linked, controllable or
+    // not (the game's own summon spells make uncontrollable summons, whose AI orders steps 3 and the host decide), by
+    // AfterSummonRule and by the host's sweep (SummonlinkTick); OrderoriginSummonerOfUnit still says which summons a
+    // player may click.
     public partial class GameBridge
     {
         /// <summary>From the hooks (Main.cs): enter or leave a scope. Never throws.</summary>
@@ -102,30 +107,75 @@ namespace KingmakerCoop
         }
 
         /// <summary>
-        /// Step 7 (#445), Session.SummonerLookup (set by Main): the summoner's host id of the unit with this host id when
-        /// it is a directly controllable summon of a party member, else null. The host asks it when a player's order for
-        /// a summon it never noted comes in (a summon already there when a save was loaded, or one forgotten when the
-        /// list was full). Never throws.
-        /// Why not from the scripts (Spawnwatch, "scriptunits"): in 2.1.7b only RuleSummonUnit.OnTrigger calls
-        /// UnitPartSummonedMonster.Init with a caster and a controllable flag (IL: its only other caller, the story
-        /// action Summon.RunAction with AddSummonMechanics, passes the summoned unit itself as summoner and false), and
-        /// the host's AfterSummonRule already notes every summon that rule makes, whether a spell or a script ran it.
-        /// So a script never makes a summon a player can order; what was left open is a summon the host did not see made.
+        /// 2026-12-09 (src/Summonlink.cs): the party member this unit follows for ownership, controllable or not: the
+        /// summoner of a summon (the game's own summon spells make summons its AI runs, IsDirectlyControllable false) or
+        /// the master of a pet; null for anything else. Never throws.
         /// </summary>
-        public string OrderoriginSummonerOf(string hostId)
+        UnitEntityData SummonlinkOfUnit(UnitEntityData unit)
+        {
+            try
+            {
+                if (unit == null || unit.Descriptor == null) return null;
+                var players = Kingmaker.Game.Instance.Player.ControllableCharacters;
+                UnitPartSummonedMonster part = unit.Get<UnitPartSummonedMonster>();
+                UnitEntityData summoner = part != null ? part.Summoner : null;
+                UnitEntityData master = unit.Descriptor.IsPet ? unit.Descriptor.Master.Value : null;
+                string up = Summonlink.Parent(unit.UniqueId, part != null, summoner != null ? summoner.UniqueId : null, summoner != null && players.Contains(summoner),
+                    unit.Descriptor.IsPet, master != null ? master.UniqueId : null, master != null && players.Contains(master));
+                return up == null ? null : (summoner != null && summoner.UniqueId == up ? summoner : master);
+            }
+            catch (Exception ex) { Once("summonlink-of", "Co-op: could not tell whose summon or pet a unit is; it stays the host's: " + ex.Message); return null; }
+        }
+
+        /// <summary>
+        /// Step 7 (#445), Session.SummonerLookup (set by Main): the host id of the party member the unit with this host id
+        /// follows (SummonlinkOfUnit), or null. The host asks it when a player's order for a unit it never linked comes in
+        /// (a summon already there when a save was loaded, or one forgotten when the list was full). Never throws.
+        /// Why not from the scripts (Spawnwatch, "scriptunits"): in 2.1.7b only RuleSummonUnit.OnTrigger calls
+        /// UnitPartSummonedMonster.Init with a caster (IL: its only other caller, the story action Summon.RunAction with
+        /// AddSummonMechanics, passes the summoned unit itself as summoner), and the host's AfterSummonRule already links
+        /// every summon that rule makes, whether a spell or a script ran it.
+        /// </summary>
+        public string SummonlinkOf(string hostId)
         {
             if (!SummonOwnerOn || string.IsNullOrEmpty(hostId) || !InGame) return null;
             try
             {
                 UnitEntityData unit = FindUnit(hostId);
-                UnitEntityData summoner = unit != null ? OrderoriginSummonerOfUnit(unit) : null;
-                return summoner != null ? HostId(summoner) : null;
+                UnitEntityData up = unit != null ? SummonlinkOfUnit(unit) : null;
+                return up != null ? HostId(up) : null;
             }
-            catch (Exception ex) { Once("orderorigin-summon-lookup", "Co-op: could not look up a summon's summoner; its orders stay the host's: " + ex.Message); return null; }
+            catch (Exception ex) { Once("summonlink-lookup", "Co-op: could not look up whose summon or pet a unit is; its orders stay the host's: " + ex.Message); return null; }
+        }
+
+        float _summonlinkAt = -100f;
+        /// <summary>Summons and pets the host's sweep linked (log and bot "owners").</summary>
+        int _summonlinkSwept;
+
+        /// <summary>
+        /// Host, every Summonlink.SweepSeconds: links every summon and pet among the player's characters to its summoner or
+        /// master (pets are never made by a rule the mod sees; a summon in a loaded save neither). NoteSummoner does nothing
+        /// for a link already there, so the table changes only when something new is found.
+        /// </summary>
+        void SummonlinkTick(Session session)
+        {
+            if (session == null || session.Mode != SessionMode.Host || !SummonOwnerOn || !InGame) return;
+            float now = Time.realtimeSinceStartup;
+            if (now - _summonlinkAt < Summonlink.SweepSeconds) return;
+            _summonlinkAt = now;
+            foreach (UnitEntityData u in Kingmaker.Game.Instance.Player.ControllableCharacters.ToList())
+            {
+                if (u == null || session.SummonerOf(HostId(u)) != null) continue;
+                UnitEntityData up = SummonlinkOfUnit(u);
+                if (up == null) continue;
+                session.NoteSummoner(HostId(u), HostId(up));
+                if (_summonlinkSwept++ < 20) Log("Co-op: " + u.CharacterName + " (" + u.UniqueId + ") follows " + up.CharacterName + "'s player now (" + (u.Descriptor.IsPet ? "pet" : "summon") + ", controllable " + (u.IsDirectlyControllable ? "yes" : "no") + ")");
+            }
         }
 #else
         bool OrderoriginPartySummon(object unit, Session session) { return false; }
-        public string OrderoriginSummonerOf(string hostId) { return null; }
+        public string SummonlinkOf(string hostId) { return null; }
+        void SummonlinkTick(Session session) { }
 #endif
 
         /// <summary>Prefix on UnitCommands.AddToQueueFirst (via Hooks, step 5): marks the order as a follow-up.</summary>

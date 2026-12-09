@@ -821,3 +821,21 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
   recipes now run `fixture-dialog-close` first.
 - [run] `twins-link` in a party of six: Kalikke went to the reserve, so the switch changed no party member and the
   follow rule (which needs the incoming twin in the party) did nothing. `twins-link` now makes room first.
+
+## Observed on the Windows PC (soak, main 7f64f946, 2026-12-08) and read from the 2.1.7b IL and data on 2026-12-09: real summons are not controllable
+
+- [run] soak-fight on four copies: C1's character cast the game's SummonMonsterISingle; every joined copy made the host's
+  DogSummoned with the host's id, and `summon-side` answered "controllable no, summoner seen by the mod no" on the host and C1.
+- [IL] `UnitEntityData.IsDirectlyControllable` is false for a unit with `UnitPartSummonedMonster` whose own
+  `IsDirectlyControllable` is false (after the faction, dead, panicked, detached, PreventDirectControl and ex-companion
+  checks; in the capital only the main character and its pet). `ContextActionSpawnMonster.RunAction` copies its own
+  `IsDirectlyControllable` field into `RuleSummonUnit`, and `RuleSummonUnit.OnTrigger` into `UnitPartSummonedMonster.Init`.
+- [data] blueprint dump (bpdump-out2/abilities): 192 of the 193 `ContextActionSpawnMonster` actions have
+  `IsDirectlyControllable` false (SummonMonsterISingle among them). So in 2.1.7b the game's summons fight on their own;
+  only the test bot's `summon-make` (which sets the flag) made a controllable one.
+- [IL] `Player.AddCharacterToLists` puts every unit of the cross-scene state into `ControllableCharacters` when it is in
+  game, not detached and not an ex-companion: no `IsDirectlyControllable` test. So such a summon is "party" for the order
+  hook, and its AI orders classify as game AI with control lost (host-decided with "orderhost").
+- Consequence (fixed 2026-12-09, src/Summonlink.cs): the mod linked only controllable summons to their summoner, and never
+  pets to their master, so a real summon and an animal companion stayed the host's on every copy. Now both are linked
+  (summon rule + the host's sweep every 2 s). Not yet seen in a game run with the fix.

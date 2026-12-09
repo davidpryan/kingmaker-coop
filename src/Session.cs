@@ -737,7 +737,10 @@ namespace KingmakerCoop
         {
             bool follow = FeatureSwitches.On(FeatureSwitches.SummonOwner);
             int a = _entities.AuthorityOf(unitId, HostId, follow);
-            if (a != HostId || !follow || unitId == null || Mode != SessionMode.Client || _hostTableVersion < 0 || _entities.ParentOf(unitId) != null) return a;
+            int own;
+            // A unit the party list names the host for (a pet the host kept: src/Summonlink.cs) is the host's; only a unit
+            // this copy has no word on is looked up through the host's summon links.
+            if (a != HostId || !follow || unitId == null || Mode != SessionMode.Client || _hostTableVersion < 0 || _entities.ParentOf(unitId) != null || _entities.TryOwner(unitId, out own)) return a;
             string at = unitId;
             for (int i = 0; i < EntityTable.MaxDepth; i++)
             {
@@ -1097,14 +1100,19 @@ namespace KingmakerCoop
         public const int MaxSummoners = 256;
 
         /// <summary>
-        /// Step 7 (#445): the game layer says that summonId (host id) is a directly controllable summon of the party
-        /// member summonerId (host id). Only with switch "summonowner" on; the host notes it when its summon rule
-        /// runs and every copy when the summon is given an order.
+        /// Step 7 (#445): the game layer says that summonId (host id) follows the party member summonerId (host id): a
+        /// summon of that member (controllable or not, src/Summonlink.cs) or a pet of it. Only with switch "summonowner"
+        /// on; the host notes it when its summon rule runs and in its sweep of the player's characters, every copy when a
+        /// controllable summon is given an order. A unit with an owner of its own (one the host assigned) keeps it.
         /// </summary>
         public void NoteSummoner(string summonId, string summonerId)
         {
             if (string.IsNullOrEmpty(summonId) || string.IsNullOrEmpty(summonerId) || summonId == summonerId || !FeatureSwitches.On(FeatureSwitches.SummonOwner)) return;
-            _entities.NoteParent(summonId, summonerId);
+            string before = _entities.ParentOf(summonId);
+            if (!_entities.NoteParent(summonId, summonerId) || before == summonerId) return;
+            // A pet is a party slot: the party list carries each slot's controller (OwnerOf) to the joined copies, so a
+            // new link is told to them now, not at the next unrelated lobby change.
+            if (Mode == SessionMode.Host && Party.Any(s => s.UnitId == summonId)) _lobbyDirty = true;
         }
 
         /// <summary>
@@ -12453,7 +12461,7 @@ namespace KingmakerCoop
             O(LoadQuietSwitch, "Quiet loads", "both", "while your copy loads a save (the host's, or the host's own), the mod does less: the host's position corrections that arrive are dropped unread (only the newest would be used, and none during a load), and its own background work (the 5-minute client-autonomy log write, portrait hashing) waits until the load is over; memory before, during and after each load is logged either way; off: everything runs during the load as before; never run in the game yet"),
             O(MotionFollow, "Host's enemies walk on your copy", "both", "the host sends where each enemy, neutral and summon it runs is walking to; your copy gives the unit its own move order there, so the game walks and animates it instead of sliding it in short glides with pauses; position corrections only step in when it drifts beyond the allowance; never an attack or spell on your copy; not in turn-based fights; switch it on on both copies (the host sends, your copy follows); off: glides as before; never run in the game yet").MustMatch(),
             O(OrderHost, "Host runs the game's orders for characters it took over", "both", "when the rules take a party member away from its player (confused, charmed, dominated, frightened: not directly controllable), every order the game gives it is run by the host's game and sent to the others, and the other copies cancel their own, whoever owns the character; the same for orders a story script or a cutscene gives a party member; needs it on on both copies; off: such orders follow the owner like a click (only confusion's own forced order is the host's); never run in the game yet").MustMatch(),
-            O(SummonOwner, "Summons obey their summoner's player", "both", "a creature a party member summoned (one the game lets you control) obeys the player who controls the summoner: that player's clicks move it and make it attack, the host's game runs them, and other players' clicks for it are refused like clicks for another player's character; its own AI follows the same player (and the host while that player is away); needs it on on both copies; off: summons are the host's, and a joined player's clicks on their own summon are cancelled; never run in the game yet").MustMatch(),
+            O(SummonOwner, "Summons and pets belong to their summoner's or master's player", "both", "a creature a party member summoned, and an animal companion, belongs to the player who controls that party member (unless the host gave it to someone else): every copy agrees whose it is, and a player who leaves takes nobody's summons with them (the host plays them with their characters); a summon the game lets you control, and a pet, obey that player's clicks (the host's game runs them; other players' clicks are refused), and their AI follows the same player (the host while that player is away); the game's own summon spells make summons that fight on their own, which the host's game runs; needs it on on both copies; off: summons and pets are the host's unless assigned, and a joined player's clicks on their own summon are cancelled").MustMatch(),
             O(Entitytable, "Every copy knows whose characters are whose", "both", "the host keeps one table of who owns, summoned and controls each character (step S2 of docs/research/players-architecture.md) and sends it to every copy when it changes: a player who leaves keeps their characters in it while the host plays them, and every copy knows the host's summons before anyone clicks them; who may give orders is unchanged; off: a player who leaves hands their characters to the host outright, as before; never run in the game yet"),
             O(VerbGate, "The host checks every request about a character once", "host", "requests a joined copy sends about one character (toggles, stealth, spell preparation, using an object, ending a turn, ...; list in src/Verbs.cs) are checked in one place on the host before anything is done: the character must be under the asker's control now, and a refused one tells the player why and ends the wait at once (step S3 of docs/research/players-architecture.md); requests with their own refusal (item use, scroll copy, level-up, turn delay) are only counted; off: each request's own check, most of them silent; never run in the game yet"),
             O(RecStream, "One stream for state every copy keeps", "both", "the host sends state that every copy keeps (first the table of who owns and controls each character) as records: each player gets only what changed since the last frame it confirmed, a whole set every 30 s or when one went missing, and players on the same frame share one message (step S4 of docs/research/players-architecture.md); needs it the same on every copy; off: the table goes whole every time it changes and every 10 s; never run in the game yet").MustMatch(),
