@@ -93,6 +93,7 @@ namespace KingmakerCoop
             if (subject == null) return;
             _castwaitDecided[hostId] = cast;
             Session.DecideHost.Decide(CastWait.Domain, subject, CastWait.Lost, Time.realtimeSinceStartup);
+            _castwaitAnswered++;   // PC run 2026-12-08: the stat counted only answers from RuleCastSpell ("answered 4" for 4 went + 1 lost)
         }
 
         /// <summary>Joined copy, from FizzleMark: the host's "cast.fizzle" lost this cast here before its cast point, so it never reaches RuleCastSpell; it still takes the host's answer.</summary>
@@ -170,7 +171,7 @@ namespace KingmakerCoop
         {
             if (w.Length == 0 || w[0] != "castwait-stats") return null;
             if (!CastwaitOn) return "skip: 'castwait' (or 'fizzlehost') is switched off on this copy";
-            return "ok: " + (session != null && session.Mode == SessionMode.Host ? "answered " + _castwaitAnswered + " | " : "") + _castWait.Report();
+            return "ok: " + (session != null && session.Mode == SessionMode.Host ? "answered " + _castwaitAnswered + " (went and lost) | " : "") + _castWait.Report();
         }
     }
 }
