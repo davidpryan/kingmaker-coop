@@ -329,7 +329,8 @@ namespace KingmakerCoop
             if (w[0] == "attack-state")
                 return "ok: attackhost " + (FeatureSwitches.On(FeatureSwitches.AttackHost) ? "on" : "off") + ", visiblehold " + (FeatureSwitches.On(FeatureSwitches.VisibleHold) ? "on" : "off")
                     + "; " + (client ? _atk.Report() + "; " + session.DecisionsReport(Attackroll.Domain) : session != null ? session.DecisionsReport(Attackroll.Domain) : "no session")
-                    + "; hold " + _vhold.Report() + "; wait " + (FeatureSwitches.On(FeatureSwitches.AttackWait) ? "on " : "off ") + _atkWait.Report() + "; spells " + _spellAtkWait.Report();
+                    + "; hold " + _vhold.Report() + "; wait " + (FeatureSwitches.On(FeatureSwitches.AttackWait) ? "on " : "off ") + _atkWait.Report() + "; spells " + _spellAtkWait.Report()
+                    + (session != null && session.DecideStore != null ? "; " + session.DecideStore.Lag.Report() : "");
             if (w[0] == "attack-wait")
             {
                 // attack-wait expect [maxLate]: on a joined copy, host results that came after this copy rolled its own are at most maxLate (default 0)
@@ -340,7 +341,7 @@ namespace KingmakerCoop
                 int late = dc.LateDiffers + dc.LateSame + dc.LateUnseen;
                 bool ok = _atkWait.Swings > 0 && late <= maxLate;
                 return (ok ? "ok: " : "fail: ") + (_atkWait.Swings == 0 ? "no swing was held (is the lag on? needs attackwait on)" : late + " host results came after this copy rolled its own (allowed " + maxLate + ")")
-                    + "; wait " + _atkWait.Report() + "; used " + dc.Used + " own " + dc.Own + " lateDiffers " + dc.LateDiffers + " lateSame " + dc.LateSame + " lateUnseen " + dc.LateUnseen;
+                    + "; wait " + _atkWait.Report() + "; used " + dc.Used + " own " + dc.Own + " lateDiffers " + dc.LateDiffers + " lateSame " + dc.LateSame + " lateUnseen " + dc.LateUnseen + "; " + session.DecideStore.Lag.Report();
             }
             if (w.Length > 1 && w[1] == "reset") { _atkCompare.Reset(); return "ok: attack comparison reset"; }
             if (w.Length > 1 && w[1] == "expect-agree")

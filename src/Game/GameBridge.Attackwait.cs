@@ -41,7 +41,7 @@ namespace KingmakerCoop
             if (from == null || to == null || to.Descriptor == null || to.Descriptor.State.IsDead) return false;
             GameBridge b = Main.Bridge;
             if (b == null || b.Session == null) return false;
-            _atkWait.Limit = b.Session.LagAllowance(AttackWait.MaxSeconds, 2, AttackWait.MaxLimitSeconds);   // review M5: the wait grows with the link
+            _atkWait.Limit = b.Session.HostWait(Attackroll.Domain, AttackWait.MaxSeconds, AttackWait.MaxLimitSeconds);   // review M5: the wait grows with the link
             string subject = Attackroll.Subject(b.HostId(from), b.HostId(to));
             bool ready = b.Session.DecideStore.Ready(Attackroll.Domain, subject);
             int timedOut = _atkWait.TimedOut;
@@ -80,7 +80,7 @@ namespace KingmakerCoop
             if (from == null || to == null || to == from || to.Descriptor == null || to.Descriptor.State.IsDead) { SpellAttackLetGo(p); return false; }
             GameBridge b = Main.Bridge;
             if (b == null || b.Session == null || b.Session.DecideStore == null) { SpellAttackLetGo(p); return false; }
-            _spellAtkWait.Limit = b.Session.LagAllowance(AttackWait.MaxSeconds, 2, AttackWait.MaxLimitSeconds);
+            _spellAtkWait.Limit = b.Session.HostWait(Attackroll.Domain, AttackWait.MaxSeconds, AttackWait.MaxLimitSeconds);
             string subject = Attackroll.Subject(b.HostId(from), b.HostId(to));
             bool ready = b.Session.DecideStore.Ready(Attackroll.Domain, subject);
             int timedOut = _spellAtkWait.TimedOut;

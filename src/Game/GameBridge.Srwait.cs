@@ -66,7 +66,7 @@ namespace KingmakerCoop
             var source = context.SourceAbility;
             string subject = dispelKey ?? Spellres.Subject(b.HostId(caster), b.HostId(unit), source != null ? source.AssetGuid : null);
             if (subject == null) return false;
-            _srWait.Limit = b.Session.LagAllowance(SrWait.MaxSeconds, 2, SrWait.MaxLimitSeconds);
+            _srWait.Limit = b.Session.HostWait(Spellres.Domain, SrWait.MaxSeconds, SrWait.MaxLimitSeconds);
             bool ready = SrWaitReady(b.Session.DecideStore, subject);
             var call = new SrWaitCall { Context = context, Target = target, Apply = applyEffect, Caster = caster.CharacterName, Victim = unit.CharacterName, Spell = source != null ? source.name : "?" };
             if (!_srWait.Defer(subject, ready, call, Time.realtimeSinceStartup)) return false;

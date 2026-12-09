@@ -223,7 +223,7 @@ static class AttackwaitTest
         Check(m.Contains("static bool AttackWaitPrefix") && m.Contains("GameBridge.AttackWaitHolds"), "wiring: the patch calls the bridge and never throws into the game");
         Check(g.Contains("FeatureSwitches.On(FeatureSwitches.AttackWait)") && g.Contains("FeatureSwitches.On(FeatureSwitches.AttackHost)") && g.Contains("AtkRole != \"client\""), "wiring: the hold needs both switches and a joined copy");
         Check(g.Contains("DecideStore.Ready(Attackroll.Domain") && !g.Contains("DecideStore.Ask("), "wiring: the hold only peeks (Ready); the attack roll alone takes the result");
-        Check(g.Contains("_atkWait.Limit = b.Session.LagAllowance(AttackWait.MaxSeconds"), "wiring: the wait is scaled with the link each frame");
+        Check(g.Contains("_atkWait.Limit = b.Session.HostWait(Attackroll.Domain, AttackWait.MaxSeconds"), "wiring: the wait is scaled with the link and the host's measured delay each frame");
         Check(g.Contains("IsActed") && g.Contains("m_IsAnimationActHandled"), "wiring: only a swing whose animation has acted and not yet been handled is held");
         Check(a.Contains("DecideStore.Ask(Attackroll.Domain, subject, false, 0,"), "wiring: the attack roll itself still never holds");
         Check(m.Contains("typeof(Kingmaker.Controllers.AbilityExecutionProcess), \"Tick\", new Type[0], \"SpellAttackWaitPrefix\"") && m.Contains("!GameBridge.SpellAttackWaitHolds(__instance)"),
