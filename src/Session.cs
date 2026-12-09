@@ -12812,9 +12812,58 @@ namespace KingmakerCoop
             }
             catch (Exception ex) { FileProblem = "could not read " + path + ": " + ex.Message; return "Co-op: feature switches: all on (" + FileProblem + ")"; }
             FileProblem = problems.Count > 0 ? string.Join("; ", problems.ToArray()) : "";
-            return "Co-op: feature switches read from " + Path.GetFileName(path) + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray()))
+            string putBack = RestoreBefore();
+            return "Co-op: feature switches read from " + Path.GetFileName(path) + putBack + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray()))
                 + (OptInOnNames().Count > 0 ? "; diagnostics on: " + string.Join(", ", OptInOnNames().ToArray()) : "")
                 + (problems.Count > 0 ? " (ignored: " + FileProblem + ")" : "") + migrated;
+        }
+
+        /// <summary>
+        /// Full suite 2026-12-09 (PC): the "switches" scenario stopped before its closing lines and the bot's memory of the
+        /// switches it had changed (TestBot.RememberSwitches) went with the game, so two test copies kept safe mode in
+        /// switches.txt and about 85 later scenarios ran with every switch off. The bot now writes what a scenario changed,
+        /// as it was before, to switches.txt.before (WriteBefore) and deletes it once it put them back (ClearBefore); a copy
+        /// that starts with the file there puts those switches back first (RestoreBefore, from Load).
+        /// </summary>
+        public static string BeforePath { get { return string.IsNullOrEmpty(FilePath) ? null : FilePath + ".before"; } }
+
+        public static void WriteBefore(IDictionary<string, bool> before)
+        {
+            string p = BeforePath;
+            if (p == null || before == null) return;
+            try { File.WriteAllText(p, string.Join("\n", before.Select(kv => kv.Key + "=" + (kv.Value ? "on" : "off")).ToArray()) + "\n"); }
+            catch (Exception ex) { FileProblem = "could not write " + p + ": " + ex.Message; }
+        }
+
+        public static void ClearBefore()
+        {
+            string p = BeforePath;
+            try { if (p != null && File.Exists(p)) File.Delete(p); } catch (Exception) { }
+        }
+
+        /// <summary>Load: the switches a test scenario changed and never put back, as they were before it ("" when none).</summary>
+        static string RestoreBefore()
+        {
+            string p = BeforePath;
+            if (p == null || !File.Exists(p)) return "";
+            var back = new List<string>();
+            try
+            {
+                foreach (string raw in File.ReadAllLines(p))
+                {
+                    int eq = raw.IndexOf('=');
+                    if (eq <= 0) continue;
+                    FeatureInfo f = Find(raw.Substring(0, eq).Trim());
+                    bool? v = ParseValue(raw.Substring(eq + 1).Trim());
+                    if (f == null || v == null || f.On == v.Value) continue;
+                    f.On = v.Value;
+                    back.Add(f.Name + "=" + (v.Value ? "on" : "off"));
+                }
+                if (back.Count > 0) Save();
+                File.Delete(p);
+            }
+            catch (Exception ex) { return " (could not put back the switches a test scenario left: " + ex.Message + ")"; }
+            return back.Count == 0 ? "" : " (put back " + back.Count + " switch(es) a test scenario changed and never put back: " + string.Join(", ", back.ToArray()) + ")";
         }
 
         public static List<string> OffNames() { return _all.Where(f => !f.On || f.Blocked != null).Select(f => f.Name).ToList(); }

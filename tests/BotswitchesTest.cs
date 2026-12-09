@@ -1,6 +1,8 @@
 // The game-free bot actions of src/Botswitches.cs (disk-free, disk-notice, ack-mute, memory-*, owner-is): their answers
 // on a copy that is not in a session. The scenarios that use them (diskroom, requestwait, partymemory) run in the game only.
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using KingmakerCoop;
 
@@ -43,7 +45,34 @@ static class BotswitchesTest
             Check(Do(s, "unknown-thing") == null, "any other action is left to the others");
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
+        try { SwitchesLeftBehind(); }
+        catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "BOTSWITCHES PASSED" : "BOTSWITCHES " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>Full suite 2026-12-09: a scenario's switches as they were before survive a game that stopped mid-scenario.</summary>
+    static void SwitchesLeftBehind()
+    {
+        string saved = FeatureSwitches.FilePath;
+        try
+        {
+            string dir = TestTemp.New("switches-before"); Directory.CreateDirectory(dir);
+            string file = Path.Combine(dir, "switches.txt");
+            FeatureSwitches.ResetToDefaults();
+            FeatureSwitches.Load(file);
+            FeatureSwitches.WriteBefore(new Dictionary<string, bool> { { "glide", true }, { "motion", true } });
+            FeatureSwitches.SetAll(false);   // safe mode, written to switches.txt; then the game stops
+            Check(!FeatureSwitches.On("glide") && File.Exists(FeatureSwitches.BeforePath), "safe mode is in the file and the before-file is there");
+            string line = FeatureSwitches.Load(file);
+            Check(FeatureSwitches.On("glide") && FeatureSwitches.On("motion") && line.Contains("put back 2 switch(es)") && !File.Exists(FeatureSwitches.BeforePath),
+                "the next start puts the remembered switches back, says so, and deletes the before-file (" + line + ")");
+            line = FeatureSwitches.Load(file);
+            Check(FeatureSwitches.On("glide") && !line.Contains("put back"), "and they are in switches.txt itself: read again, nothing to put back");
+            FeatureSwitches.WriteBefore(new Dictionary<string, bool> { { "glide", true } });
+            FeatureSwitches.ClearBefore();
+            Check(!File.Exists(FeatureSwitches.BeforePath), "ClearBefore deletes it once the bot put them back itself");
+        }
+        finally { FeatureSwitches.ResetToDefaults(); FeatureSwitches.FilePath = saved; }
     }
 }

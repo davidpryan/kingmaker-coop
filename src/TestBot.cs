@@ -1600,10 +1600,11 @@ namespace KingmakerCoop
                     FeatureInfo f = FeatureSwitches.Find(line.Substring(0, eq).Trim());
                     if (f != null && !_switchesBefore.ContainsKey(f.Name)) _switchesBefore[f.Name] = f.On;
                 }
+                FeatureSwitches.WriteBefore(_switchesBefore);   // full suite 2026-12-09: survives a game that stops mid-scenario
                 return;
             }
             FeatureInfo one = FeatureSwitches.Find(w[1]);
-            if (one != null && !_switchesBefore.ContainsKey(one.Name)) _switchesBefore[one.Name] = one.On;
+            if (one != null && !_switchesBefore.ContainsKey(one.Name)) { _switchesBefore[one.Name] = one.On; FeatureSwitches.WriteBefore(_switchesBefore); }
         }
 
         /// <summary>Puts back every switch a scenario changed (see RememberSwitches), one log line each; then forgets them.</summary>
@@ -1619,6 +1620,7 @@ namespace KingmakerCoop
                 back.Add(kv.Key + "=" + (kv.Value ? "on" : "off") + (r.StartsWith("ok") ? "" : " (" + r + ")"));
             }
             _switchesBefore.Clear();
+            FeatureSwitches.ClearBefore();
             if (back.Count > 0) Say("switches put back as the scenario found them: " + string.Join(", ", back.ToArray()));
         }
 

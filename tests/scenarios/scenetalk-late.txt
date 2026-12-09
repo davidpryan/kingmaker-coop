@@ -57,3 +57,4 @@ always C* cutscene-stop
 always H cutscene-stop
 always retry 120 H backup-load scenetalk
 always wait 45
+always C2 feature scenetalk on

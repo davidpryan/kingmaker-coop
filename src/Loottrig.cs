@@ -112,10 +112,4 @@ namespace KingmakerCoop
                 + " actions ran on the host" + (player >= 0 ? " for player " + player.ToString(CultureInfo.InvariantCulture) : "");
         }
     }
-
-    public static partial class Topicdrift
-    {
-        static readonly TopicPart LoottrigTopics = new TopicPart("src/Loottrig.cs").Add(
-            T(Loottrig.Topic, TopicKind.Request).Because("a joined copy asks the host to run the container's close list once; the host's own list runs under its state, so nothing is compared"));
-    }
 }

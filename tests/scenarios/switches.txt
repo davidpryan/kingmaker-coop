@@ -41,3 +41,5 @@ C features
 H features
 expect-instep 30
 always H assign {mine} {mine.owner}
+always C feature all on
+always H feature all on

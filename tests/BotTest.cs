@@ -861,6 +861,27 @@ static class BotTest
                 setupBad2.Add(name + ": a joined copy's auto-pause is expected without 'C feature autopausehost off'");
         }
         Check(setupBad2.Count == 0, "full suite 2026-12-09: refusal counts start at a mark, map-go starts on the world map, a named pause starts unpaused, a joined copy's auto-pause needs autopausehost off" + (setupBad2.Count > 0 ? "; found: " + string.Join(", ", setupBad2.ToArray()) : ""));
+        // full suite 2026-12-09 (PC): "switches" stopped before its plain closing lines and left safe mode in two copies'
+        // switches.txt for ~85 scenarios. A scenario that turns a switch off (or safe mode on) turns it back with an
+        // "always" line for the same copy ("feature <name> on", "feature all on" or "feature safe off").
+        var switchLeft = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string name = Path.GetFileNameWithoutExtension(f);
+            string[] sl = File.ReadAllLines(f).Select(t => t.Trim()).Where(t => t.Length > 0 && !t.StartsWith("#")).ToArray();
+            foreach (string l in sl)
+            {
+                Match m = Regex.Match(l, @"^(retry \d+ )?(H|C\d?\*?) feature (\S+) (on|off)$");
+                if (!m.Success) continue;
+                string who = m.Groups[2].Value, sw = m.Groups[3].Value, val = m.Groups[4].Value;
+                if (sw == "safe" ? val != "on" : val != "off") continue;
+                FeatureInfo fi = FeatureSwitches.Find(sw);
+                if (sw != "safe" && sw != "all" && (fi == null || !fi.Default)) continue;   // an opt-in off is its default
+                string[] swClosers = { "always " + who + " feature " + (sw == "safe" ? "safe off" : sw + " on"), "always " + who + " feature all on", "always " + who + " feature safe off" };
+                if (!sl.Any(x => swClosers.Contains(x))) switchLeft.Add(name + ": '" + l + "'");
+            }
+        }
+        Check(switchLeft.Count == 0, "full suite 2026-12-09: a switch a scenario turns off (or safe mode) is turned back by an 'always' line for the same copy" + (switchLeft.Count > 0 ? "; found: " + string.Join(", ", switchLeft.ToArray()) : ""));
         // full suite 2026-12-09 (group kingdom-calendar): kingdom comparisons the mod's own design makes lag.
         //  (a) While the host is in the kingdom screens a joined copy holds every kingdom difference (switch "kingdomhold",
         //      Session.KingdomHold: no save, no correction in place). An expect-same or expect-instep after a host kingdom
