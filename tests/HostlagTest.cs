@@ -45,6 +45,12 @@ public static class HostlagTest
         for (int i = 0; i < 10; i++) l.Record("sr", 30);
         Check(l.WaitFor("sr", 1.5) == HostLag.MaxWaitSeconds, "never above the cap (" + l.WaitFor("sr", 1.5) + ")");
         Check(l.WaitFor("sr", 7, 5) == 7, "a base above the cap stays the base");
+        l.Clear();
+        for (int i = 0; i < 20; i++) l.Record("attack", 2.0);
+        l.Record("sr", 0.1);
+        Check(Math.Abs(l.WaitFor("sr", 1.5) - (2.0 + HostLag.Margin)) < 1e-9, "a domain with too few delays borrows the others' (" + l.WaitFor("sr", 1.5) + ")");
+        for (int i = 0; i < 5; i++) l.Record("sr", 0.1);
+        Check(l.WaitFor("sr", 1.5) == 1.5, "once it has its own, its own count");
     }
 
     static void Window()

@@ -169,6 +169,8 @@ static class OrderoriginTest {
         int session = g.IndexOf("session.OnLocalCommand(", run);
         Check(run >= 0 && mark > run && queued > mark && session > queued, "remote queued: OnLocalRun marks every order applied for another copy and lets a marked one through before the owner rule");
         Check(q.Contains("ConditionalWeakTable<object, object> _remoteRun"), "remote queued: marks are weak, per order object (no game type in the field)");
+        Check(g.Contains("try { RemoteRun(unit, cmd); }") && !g.Contains("try { unit.Commands.Run(cmd); }"), "remote queued: a remote order goes through RemoteRun");
+        Check(q.Contains("new object[] { cmd, false, true }") && q.Contains("RemoteQueueHeld(commands)"), "remote queued: with an earlier remote order queued, the new one keeps the queue (doNotClearQueue)");
     }
 
     static void FollowUps()
