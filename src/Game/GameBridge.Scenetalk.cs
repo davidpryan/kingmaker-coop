@@ -1,0 +1,142 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+#if !COOP_STUBS
+using Kingmaker;
+using Kingmaker.AreaLogic.Cutscenes;
+using Kingmaker.AreaLogic.Cutscenes.Commands;
+using Kingmaker.GameModes;
+#endif
+using UnityEngine;
+
+namespace KingmakerCoop
+{
+    // Part of GameBridge: the "scenetalk" part (switch "scenetalk"; rule and reasons in src/Scenetalk.cs). Checked in the
+    // 2.1.7b IL (Assembly-CSharp of the test copy, read with Mono.Cecil 2026-12-09):
+    // - CommandStartDialog.OnRun(player) starts the conversation (StartDialogWithUnit or StartDialogWithoutTarget, both
+    //   through the private DialogController.StartDialog our prefix cancels on a joined copy), THEN takes its private
+    //   nested Finisher from player.GetCommandData and calls Subscribe(dialog, cutscene), which sets Finished = false and
+    //   subscribes it to the EventBus. IsFinished(player) is that Finisher's Finished.
+    // - Finisher implements the public Kingmaker.PubSubSystem.IDialogFinishHandler: HandleDialogFinished(success) sets
+    //   Finished = true (logs an error when success is false) and unsubscribes. The only other implementer is
+    //   GlobalMapRules (clears a world-map encounter), so this part never raises the event on the bus: it calls the one
+    //   Finisher waiting for the conversation, found in CutscenePlayerData.m_CommandData (as scenestep reads it).
+    // What this part does, joined copy only, switch on:
+    // - OnDialogStart's cancel notes the ask (SceneTalk.LocalAsked).
+    // - The host's dialog.start / dialog.end are noted on arrival (before they wait in _dialogSteps).
+    // - DialogTick lets the host's start run while a cutscene is on screen when this copy's cutscene asked for it.
+    // - Every frame (from DialogTick) the asks SceneTalk.Due names are released: the waiting Finisher is told
+    //   HandleDialogFinished(true), next frame or later (never inside OnRun, whose Subscribe would undo it).
+    // Never run in the game when written.
+    public partial class GameBridge
+    {
+        readonly SceneTalk _sceneTalk = new SceneTalk();
+        static FieldInfo _talkFinisherDialog;
+        static bool _talkLookupsTried;
+
+        bool SceneTalkOn { get { return FeatureSwitches.On(FeatureSwitches.SceneTalk) && Session != null && Session.Mode == SessionMode.Client; } }
+
+        /// <summary>From OnDialogStart, a joined copy's cancel: this copy's game asked for the conversation.</summary>
+        void SceneTalkAsked(string guid, string name)
+        {
+            if (!SceneTalkOn) return;
+            _sceneTalk.LocalAsked(guid, name, Time.realtimeSinceStartup);
+        }
+
+        /// <summary>From OnGameMessage, a joined copy: the host's dialog.start / dialog.end as they arrive.</summary>
+        void SceneTalkHeard(string topic, Dictionary<string, string> v)
+        {
+            if (Session == null || Session.Mode != SessionMode.Client) return;
+            if (topic == "dialog.start") _sceneTalk.HostStarted(Value(v, "dialog"), Time.realtimeSinceStartup);
+            else if (topic == "dialog.end") _sceneTalk.HostEnded(Time.realtimeSinceStartup);
+        }
+
+        /// <summary>DialogTick: may the host's start for this conversation run while a cutscene is on screen here?</summary>
+        bool SceneTalkMayStart(string guid)
+        {
+            if (!SceneTalkOn || !_sceneTalk.MayStartInCutscene(guid)) return false;
+            Log("Co-op: scene talk: the host's conversation starts here inside the cutscene that asked for it");
+            return true;
+        }
+
+        /// <summary>DialogTick: the host's start for this conversation was played here.</summary>
+        void SceneTalkStartedHere(string guid) { _sceneTalk.StartedHere(guid); }
+
+        bool SceneTalkStartQueued(string guid)
+        {
+            foreach (DialogStep s in _dialogSteps) if (s.Kind == "dialog.start" && Value(s.Values, "dialog") == guid) return true;
+            return false;
+        }
+
+        /// <summary>Every frame on a joined copy (from DialogTick), in game: release the asks whose host conversation is over.</summary>
+        void SceneTalkTick()
+        {
+            if (!SceneTalkOn) { if (_sceneTalk.WaitingCount > 0) _sceneTalk.Reset(); return; }
+            if (_sceneTalk.WaitingCount == 0) return;
+            string open = Dialogs.Dialog != null ? Dialogs.Dialog.AssetGuid : "";
+            foreach (SceneTalk.Release r in _sceneTalk.Due(SceneTalkStartQueued, open, Time.realtimeSinceStartup))
+            {
+                int n = SceneTalkFinish(r.Guid);
+                Log("Co-op: scene talk: '" + r.Name + "': " + r.Why + "; " + (n > 0 ? "the cutscene waiting for it goes on (" + n + " command(s))" : "no cutscene here waits for it"));
+            }
+            foreach (string l in _sceneTalk.TakeSaid()) Log(l);
+        }
+
+        /// <summary>Bot "scene-talk [released|settled]".</summary>
+        string SceneTalkBot(string[] w)
+        {
+            return _sceneTalk.BotAnswer(w.Length > 1 ? w[1] : "", FeatureSwitches.On(FeatureSwitches.SceneTalk), Session != null && Session.Mode == SessionMode.Client);
+        }
+
+#if !COOP_STUBS
+        /// <summary>Tells every cutscene command here that waits for this conversation that it is over. Returns how many.</summary>
+        int SceneTalkFinish(string guid)
+        {
+            SceneLookups();
+            if (_sceneCommandDataField == null) { Once("scenetalk-field", "Co-op: scene talk: CutscenePlayerData.m_CommandData not found; a cutscene here may keep waiting"); return 0; }
+            int finished = 0;
+            var players = new List<CutscenePlayerData>();
+            foreach (CutscenePlayerData p in Game.Instance.State.Cutscenes) players.Add(p);
+            foreach (CutscenePlayerData p in players)
+            {
+                if (p == null || p.IsFinished) continue;
+                var data = _sceneCommandDataField.GetValue(p) as IDictionary;
+                if (data == null) continue;
+                var waiting = new List<Kingmaker.PubSubSystem.IDialogFinishHandler>();
+                foreach (DictionaryEntry e in data)
+                {
+                    var command = e.Key as CommandStartDialog;
+                    var finisher = e.Value as Kingmaker.PubSubSystem.IDialogFinishHandler;
+                    if (command == null || finisher == null || TalkFinished(finisher)) continue;
+                    if (TalkDialogGuid(finisher, command) != guid) continue;
+                    waiting.Add(finisher);
+                }
+                foreach (var f in waiting) { f.HandleDialogFinished(true); finished++; }
+            }
+            return finished;
+        }
+
+        static bool TalkFinished(object finisher)
+        {
+            PropertyInfo p = finisher.GetType().GetProperty("Finished", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            return p != null && p.GetValue(finisher, null) is bool && (bool)p.GetValue(finisher, null);
+        }
+
+        /// <summary>The conversation a Finisher waits for (its m_Dialog, set by Subscribe), else the command's own Dialog.</summary>
+        static string TalkDialogGuid(object finisher, CommandStartDialog command)
+        {
+            if (!_talkLookupsTried)
+            {
+                _talkLookupsTried = true;
+                _talkFinisherDialog = finisher.GetType().GetField("m_Dialog", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            }
+            var d = _talkFinisherDialog != null ? _talkFinisherDialog.GetValue(finisher) as Kingmaker.Blueprints.BlueprintScriptableObject : null;
+            if (d == null) d = command.Dialog;
+            return d != null ? d.AssetGuid : "";
+        }
+#else
+        int SceneTalkFinish(string guid) { return 0; }
+#endif
+    }
+}

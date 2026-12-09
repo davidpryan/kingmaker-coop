@@ -52,6 +52,10 @@ namespace KingmakerCoop
     //                                 (matched, held, skipped, host values used, let go, steps heard and sent); "synced"
     //                                 is a check for "retry" on a joined copy: ok once a cutscene here was matched to the
     //                                 host's and took a step at the host's word with none let go (Scenestep.BotAnswer); "reset" clears the counters.
+    //   scene-talk [released|settled|reset] part "scenetalk": conversations this joined copy's cutscenes asked for, the host's
+    //                                 starts played inside a cutscene, asks released because the host had ended the
+    //                                 conversation, asks still waiting. "released": ok once one was released or started
+    //                                 in a cutscene; "settled": ok while none waits; "reset" clears the counters; "skip:" on the host (SceneTalk.BotAnswer).
     //   cutscene-catchup on|off|done  (#364) switches CutsceneCatchUp on this copy (off by default; for one round, with
     //                                 "always ... off"); "done" is a check for "retry": ok once a catch-up since "on"
     //                                 found the host's finished cutscene still playing here, fail if it ran and found
@@ -131,6 +135,7 @@ namespace KingmakerCoop
                 case "cutscene-stop": return BotsceneStop(w);
                 case "cutscene-catchup": return BotsceneCatchUp(w);
                 case "cutscene-steps": return ScenestepBot(w);   // part "scenestep"
+                case "scene-talk": return SceneTalkBot(w);   // part "scenetalk"
                 case "list-dialogs": return BotsceneListDialogs(w);
                 case "book-start": return BotsceneBookStart(w, session);
                 case "book-state": return BotsceneBookState();

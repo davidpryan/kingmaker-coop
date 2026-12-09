@@ -388,7 +388,7 @@ namespace KingmakerCoop
             try { ClickfeelTick(session); } catch (Exception ex) { Once("clickfeel-tick", "Co-op: click-to-start measurement failed: " + ex.Message); }   // #472
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); } Framecost.Lap(FcFeedback, ref _fc);
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
-            if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); ScriptForget(); try { DlgspeakerTick(); } catch (Exception ex) { Once("dlgspeaker-tick", "Co-op: conversation speaker step failed: " + ex.Message); } }   // thread "dlgspeaker"
+            if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); ScriptForget(); if (_sceneTalk.WaitingCount > 0) _sceneTalk.Reset(); try { DlgspeakerTick(); } catch (Exception ex) { Once("dlgspeaker-tick", "Co-op: conversation speaker step failed: " + ex.Message); } }   // thread "dlgspeaker"
             else try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
             Framecost.Lap(FcDialog, ref _fc);
             try { TimeTick(session); } catch (Exception ex) { _clockSeenValid = false; TimeSay("clock-failed", "Co-op: game clock follow failed: " + ex.Message); } Framecost.Lap(FcTime, ref _fc);
@@ -1838,6 +1838,7 @@ namespace KingmakerCoop
             if (Session.HostDecidesOutcomes)   // a joined client; one still joining has no host to wait for
             {
                 Log("Conversation '" + dialog.name + "' wanted to start here; waiting for the host to start it");
+                SceneTalkAsked(dialog.AssetGuid, dialog.name);   // switch "scenetalk": a cutscene's command may wait on it
                 return false;
             }
             // The host tells the others once the conversation has really begun (AfterDialogBegan): StartDialog only
@@ -2055,6 +2056,7 @@ namespace KingmakerCoop
             }
 
             if (Session.Mode != SessionMode.Client) return;
+            SceneTalkHeard(topic, v);   // switch "scenetalk": which host conversations are over, as they arrive
             // Everything in arrival order. A new conversation's start must not drop the last answers of the previous one
             // (they arrive together and are played 0.4 s later), and that one's end must not drop the new one's checks.
             _dialogSteps.Add(new DialogStep { Kind = topic, Values = v, Due = topic == "dialog.check" ? 0f : _dialogClock + DialogStepDelay });
@@ -2077,6 +2079,7 @@ namespace KingmakerCoop
         {
             _dialogClock += dt;
             TakeHostChecks();
+            if (InGame) SceneTalkTick();   // switch "scenetalk": a cutscene waiting for a conversation the host has ended goes on
             if (_dialogSteps.Count == 0 || !InGame) return;
             DialogStep step = _dialogSteps[0];
             if (Guard.IsPaused("dialog.outofstep")) { _dialogSteps.Clear(); _hostChecks.Clear(); return; }   // guard: not mirrored while paused
@@ -2097,7 +2100,7 @@ namespace KingmakerCoop
                     StopLocalDialog();
                     return;   // start on a later tick, once this one has closed
                 }
-                if (dialogs.Dialog != null || Game.Instance.CurrentMode == GameModeType.Cutscene)
+                if (dialogs.Dialog != null || (Game.Instance.CurrentMode == GameModeType.Cutscene && !SceneTalkMayStart(dialog.AssetGuid)))
                 {
                     if (!waitedTooLong) return;   // something else is on screen; give it time to finish
                     OutOfStep("still busy with something else when '" + dialog.name + "' should start"); return;
@@ -2118,6 +2121,7 @@ namespace KingmakerCoop
                     if (mapObject != null) IdsUsedPosition("dialog", Value(step.Values, "mo"), mapObject.name, best);
                 }
                 _dialogSteps.RemoveAt(0);
+                SceneTalkStartedHere(dialog.AssetGuid);   // switch "scenetalk": its own end finishes a cutscene command waiting on it
                 TakeHostChecks();   // checks in its first lines
                 Log("Conversation '" + dialog.name + "' started by the host; starting it here");
                 DialogsMirrored++;
