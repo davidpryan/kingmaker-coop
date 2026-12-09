@@ -100,6 +100,13 @@ Where to go next:
   with `GateData.Activate()` and keep one track with `StopExtraTracksOnStart()` (FirstTrack/RandomTrack). Random per
   copy: `CommandDelay` waits, `CommandUnitPlayCutsceneAnimation` loop times, the RandomTrack pick. "scenestep" hooks
   these three (details at the top of `src/Game/GameBridge.Scenestep.cs`). [IL, compiler; not run]
+- Conversations in cutscenes: `CommandStartDialog.OnRun` starts the conversation (`StartDialogWithUnit` /
+  `StartDialogWithoutTarget`), then subscribes a private nested `Finisher` (`IDialogFinishHandler`) and the track waits
+  until it is Finished. `HandleDialogFinished` is raised by `DialogController.Stop()` (any conversation ending) and by
+  `StartScheduledDialogImmediately` when a scheduled one cannot start; the only other handler is `GlobalMapRules` (clears
+  a world-map encounter). So a cancelled start leaves the cutscene waiting until some conversation ends. `CurrentMode`
+  is the top of the mode stack: Cutscene while a locking cutscene plays, Dialog once a conversation is open. [IL]
+  ("scenetalk", `src/Scenetalk.cs`)
 - Scripted actions (`ActionList.Run`) run on every copy whose trigger fires; the mod does not skip lists as a whole.
   Script-made units (`Spawn`, `Summon`, `RecruitInactive`, ...) get random ids per copy (#389, `scriptunits`); script
   area changes (`TeleportParty`, `EnterKingdomArea`, dungeon actions) call `Game.LoadArea` on whichever copy runs

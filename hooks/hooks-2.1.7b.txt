@@ -2,7 +2,7 @@
 # Made by tools/hook-inventory (do not edit by hand). At load the mod compares each line with the running game.
 format	1
 game	2.1.7b
-made	2026-12-08 by tools/hook-inventory
+made	2026-12-09 by tools/hook-inventory
 il	normalized: opcodes, operands that are tokens written as the names they stand for, locals; SHA-1, first 16 hex digits
 asm	Assembly-CSharp	3e9e31ac-0a2a-4a4f-aaff-18be5a4ce5be
 asm	Assembly-CSharp-firstpass	f2685bce-296a-447d-bce5-f5782a32c830
@@ -421,3 +421,5 @@ S	lookup field ::OnlyTriggerWhenEmpty	the receiver is not a type the source name
 S	lookup field ::TriggerOnSpecificItem	the receiver is not a type the source names (dynamic)
 S	lookup property ::SpecificItem	the receiver is not a type the source names (dynamic)
 S	lookup field ::m_IsBoonApplied	the receiver is not a type the source names (dynamic)
+S	lookup property ::Finished	the receiver is not a type the source names (dynamic)
+S	lookup field ::m_Dialog	the receiver is not a type the source names (dynamic)

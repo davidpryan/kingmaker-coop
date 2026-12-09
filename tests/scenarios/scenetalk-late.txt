@@ -1,0 +1,59 @@
+# Scenario: scenetalk-late (switch "scenetalk") - the host plays a cutscene whose conversation it ends before the joined
+#   copies get there; each joined copy then plays the same cutscene. Its CommandStartDialog asks for the conversation,
+#   the joined copy cancels it and waits for the host's start, which came and went (PC run of build-ch5-rushlight,
+#   2026-12-08: the joined copy stayed in game mode Cutscene to the end of the run). In play: a host who closes or skips
+#   a scene while another player is still loading or behind.
+# players: 3
+# features: scenetalk
+# Cutscene: AfterFightDialogue (bae770b3b781f4d43ab29ae26b5f018f, bpdump-out2 2026-12-08): one track, CommandDelay 2 s then
+#   CommandStartDialog Valerie_afterJudgement_dialogue with no speaker evaluator; that conversation has no start, finish or
+#   replace actions and no conditions; its first cue (Valerie, ShowOnce, no actions) has no answers. Played out of its
+#   story place with "force" (CommandStartDialog is not on Scenepick.SafeCommands); the always lines load the backup.
+#   If the host's conversation never opens (Valerie not near, no cue to show), "retry 20 H answer 0" fails: pick another
+#   scene from tools' scan of cutscenes.jsonl.gz (a CommandStartDialog and only safe commands) before calling it a bug.
+# Needs: a table of 3 or 4 copies (autotest/table.txt "size 3"), the early save (Valerie in the party) loaded by every
+#   copy, outside combat. Never run in the game (written 2026-12-09).
+# Passing: every step PASS. Round 1 (control, scenetalk off on C2 only): C2's cutscene is still playing 25 s after it
+#   started (the old fault: no start is coming), C1 (switch on) goes on, "scene-talk released" passes on C1. Round 2
+#   (all on): every joined copy's cutscene ends, "released" and "settled" pass on each, all copies in step.
+H backup-save scenetalk
+wait 15
+# round 1: C2 shows the fault, C1 the fix
+C2 feature scenetalk off
+H play-cutscene bae770b3b781f4d43ab29ae26b5f018f force
+retry 20 H answer 0
+retry 20 H answer 0 until-closed
+retry 20 H cutscene-state none
+wait 3
+C1 play-cutscene bae770b3b781f4d43ab29ae26b5f018f here force
+C2 play-cutscene bae770b3b781f4d43ab29ae26b5f018f here force
+wait 25
+C2 cutscene-state playing
+C2 scene-talk
+retry 20 C1 cutscene-state none
+C1 scene-talk released
+C1 scene-talk settled
+C2 cutscene-stop
+C2 feature scenetalk on
+# back to the backup: the conversation's first cue is ShowOnce, so a second playing would open at another cue
+retry 120 H backup-load scenetalk
+wait 45
+# round 2: every joined copy has the fix
+C* scene-talk reset
+H play-cutscene bae770b3b781f4d43ab29ae26b5f018f force
+retry 20 H answer 0
+retry 20 H answer 0 until-closed
+retry 20 H cutscene-state none
+wait 3
+C* play-cutscene bae770b3b781f4d43ab29ae26b5f018f here force
+wait 10
+retry 30 C* cutscene-state none
+C* scene-talk released
+C* scene-talk settled
+C* dialog-state
+expect-instep 90
+always H close-trade
+always C* cutscene-stop
+always H cutscene-stop
+always retry 120 H backup-load scenetalk
+always wait 45
