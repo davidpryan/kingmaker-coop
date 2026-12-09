@@ -80,6 +80,12 @@ static class SummonlinkTest {
             host.NoteSummoner("s-pup", "s-dog");
             Until(() => c2.OwnerOf("s-pup") == c1.LocalId, 10, host, c1, c2);
             Check(c2.OwnerOf("s-pup") == c1.LocalId, "a summon of the summon follows the chain up");
+            // PC 2026-12-09 (tables of 3 and 4): a joined copy that has not got the host's link (yet) links the summon in
+            // its own table from the game (its sweep), and answers the summoner's player as the host does.
+            c2.NoteSummoner("s-local", "u-amiri");
+            Check(c2.SummonerOf("s-local") == "u-amiri" && c2.OwnerOf("s-local") == c1.LocalId && c2.HostTableParentOf("s-local") == null,
+                "a joined copy's own link (not in the host's table) gives the summoner's player (" + c2.OwnerOf("s-local") + ")");
+            Check(c2.HostTableVersion >= 0 && c2.HostTableParentOf("s-dog") == "u-amiri", "the diagnostics read the host's table as received");
             host.NoteSummoner("s-bandit-dog", "bandit");   // never happens (the game part links only to the player's characters); a stranger stays the host's
             Check(host.OwnerOf("s-boar") == Session.HostId, "a summon nobody linked (an enemy's) is the host's");
 
