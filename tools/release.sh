@@ -7,8 +7,9 @@
 #   --installer <folder> Unity Mod Manager's installer download (needed for the Windows and Mac zips; see
 #                        tools/windows-installer/README.md). Without it only the mod-only zip is made.
 #   --doorstop <file>    libdoorstop.dylib for the Mac zip when the installer folder has none (it is in the manager's Mac
-#                        download, or in Doorstop's own 4.x macOS release zip). Without it the pinned official 4.5.0 is fetched
-#                        (tools/mac-installer/fetch-doorstop.sh); if that fails the Mac zip is skipped with a warning.
+#                        download, or in Doorstop's own 4.x macOS release zip). Without it the Mac zip is skipped with a warning.
+#   --fetch-doorstop     download the pinned official Doorstop 4.5.0 dylib (tools/mac-installer/fetch-doorstop.sh, hash-checked)
+#                        when none is given; never downloads without this option.
 #   --allow-dirty        build from a tree with uncommitted changes (the files then say so; do not publish them)
 # Writes into <out folder>: KingmakerCoop-<version>-ModOnly.zip (Unity Mod Manager mod format: drop the KingmakerCoop
 # folder into Mods/), and with --installer the -Windows.zip and -Mac.zip, plus SHA256SUMS.txt and RELEASE-NOTES.md
@@ -20,11 +21,11 @@ set -euo pipefail
 CALLER="$PWD"; REPO="$(cd "$(dirname "$0")/.." && pwd)"
 [ $# -ge 1 ] || { sed -n '2,10p' "$0" >&2; exit 2; }
 OUT="$1"; shift
-MANAGED=""; HARMONY=""; UMMDLL=""; INSTALLER=""; DIRTY=0; DOORSTOP=""; MAC=0
+MANAGED=""; HARMONY=""; UMMDLL=""; INSTALLER=""; DIRTY=0; DOORSTOP=""; MAC=0; FETCH=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --managed) MANAGED="$2"; shift 2;; --harmony) HARMONY="$2"; shift 2;; --umm-dll) UMMDLL="$2"; shift 2;;
-    --installer) INSTALLER="$2"; shift 2;; --doorstop) DOORSTOP="$2"; shift 2;; --allow-dirty) DIRTY=1; shift;;
+    --installer) INSTALLER="$2"; shift 2;; --doorstop) DOORSTOP="$2"; shift 2;; --fetch-doorstop) FETCH=1; shift;; --allow-dirty) DIRTY=1; shift;;
     *) echo "release: unknown option $1" >&2; exit 2;;
   esac
 done
@@ -59,8 +60,8 @@ cp PLAYING.md FIRST-SESSION.md "$W/KingmakerCoop/"
 rm -rf "$W"
 if [ -n "$INSTALLER" ]; then
   tools/windows-installer/make-bundle.sh "$INSTALLER" "$OUT/KingmakerCoop-$VERSION-Windows.zip"
-  # no dylib given and none in the installer folder: take the pinned official Doorstop 4.5.0 (hash-checked)
-  if [ -z "$DOORSTOP" ] && [ ! -f "$INSTALLER/libdoorstop.dylib" ]; then
+  # only with --fetch-doorstop (a download), when no dylib is given or in the installer folder: take the pinned official Doorstop 4.5.0 (hash-checked)
+  if [ "$FETCH" = 1 ] && [ -z "$DOORSTOP" ] && [ ! -f "$INSTALLER/libdoorstop.dylib" ]; then
     DOORSTOP="$OUT/.libdoorstop.dylib"
     tools/mac-installer/fetch-doorstop.sh "$DOORSTOP" || { echo "release: WARNING: could not fetch libdoorstop.dylib" >&2; DOORSTOP=""; }
   fi
