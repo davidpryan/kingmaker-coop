@@ -1,0 +1,40 @@
+param([string]$Local, [int]$Pair, [string]$Id, [string]$Dll, [string]$Scenarios, [string]$Lag = '', [int]$TimeoutMin = 9,
+      [string]$RestoreDll = $env:KC_RESTORE_DLL, [int]$SilentMin = 6)
+# Runs scenarios on one test pair only (1: copies a/b, autotest; 2: c/d, autotest2; 3: e/f, autotest3) and leaves the
+# other copies alone. Each copy gets the build, the master switches file and the built fixtures; afterwards the copies
+# are closed, lag.txt removed and, with -RestoreDll (or KC_RESTORE_DLL), the standing build put back.
+. "$PSScriptRoot\watchdog.ps1"
+$l = $Local
+$names = @{ 1 = 'a', 'b'; 2 = 'c', 'd'; 3 = 'e', 'f' }[$Pair]
+$dir = if ($Pair -eq 1) { "$l\autotest" } else { "$l\autotest$Pair" }
+function Copies { Get-Process Kingmaker -ErrorAction SilentlyContinue | Where-Object { $x = $_.Path; $names | Where-Object { $x -eq "$l\kc-test-$_\Kingmaker.exe" } } }
+if ($Pair -eq 1 -and (Test-Path "$l\inject-run.ps1")) { & "$l\inject-run.ps1" }   # the PC's own jobs slipped in between runs
+if (Test-Path "$l\fixfx.py") { python "$l\fixfx.py" | Out-Null }
+try {
+    Copies | Stop-Process -Force; Start-Sleep 3
+    foreach ($f in 'run.txt', 'host.txt') { if (Test-Path "$dir\$f") { Remove-Item -LiteralPath "$dir\$f" } }
+    if ($Lag) { Set-Content "$dir\lag.txt" $Lag }
+    foreach ($n in $names) {
+        $g = "$l\kc-test-$n"
+        Copy-Item $Dll "$g\Mods\KingmakerCoop\KingmakerCoop.dll" -Force
+        Copy-Item "$l\switches-master.txt" "$g\Mods\KingmakerCoop\switches.txt" -Force   # a scenario that stops half-way must not leave the next run with every switch off
+        New-Item -ItemType Directory -Force "$l\old-saves\$Id\$n" | Out-Null
+        Get-ChildItem -LiteralPath "$g\KcSaves-$Pair" -File | Where-Object Name -ne 'Manual_11_Coop_sync_party.zks' | Move-Item -Destination "$l\old-saves\$Id\$n" -Force
+        Get-ChildItem "$l\fixtures\built\*.zks" -ErrorAction SilentlyContinue | Copy-Item -Destination "$g\KcSaves-$Pair" -Force
+        Start-Process "$g\Kingmaker.exe" -WorkingDirectory $g -ArgumentList '-logFile', "$l\logs\$n-$Id.log"
+    }
+    $end = (Get-Date).AddMinutes(5)
+    do { Start-Sleep 3; $r = @($names | Where-Object { Select-String -Path "$l\logs\$_-$Id.log" -SimpleMatch 'Not in a game' -Quiet -ErrorAction SilentlyContinue }).Count } until ($r -eq 2 -or (Get-Date) -gt $end)
+    "booted $r"; Start-Sleep 10
+    Set-Content "$dir\run.txt" $(if ($Scenarios -match "`n") { "$Id`n$Scenarios" } else { "$Id`nscenarios: $Scenarios" })
+    $res = "$dir\result-$Id.txt"
+    $how = Wait-BotRun -Result $res -AutoDir $dir -Id $Id -Logs ($names | ForEach-Object { "$l\logs\$_-$Id.log" }) -TimeoutMin $TimeoutMin -Copies 2 -Alive { Copies } -SilentMin $SilentMin
+    $how | Where-Object { $_ -notin 'result', 'limit', 'closed', 'gaveup', 'frozen' }
+    "alive $(@(Copies).Count)"
+    if (Test-Path $res) { Get-Content $res -TotalCount 1; Select-String -Path $res -Pattern '^SCENARIO |^FAIL' | ForEach-Object { $_.Line } } else { 'no result file' }
+    foreach ($n in $names) { if (Select-String -Path "$l\logs\$n-$Id.log" -SimpleMatch 'Crash!!!' -Quiet) { "$n CRASHED" } }
+} finally {
+    Copies | ForEach-Object { [void]$_.CloseMainWindow() }; Start-Sleep 8; Copies | Stop-Process -Force
+    if (Test-Path "$dir\lag.txt") { Remove-Item -LiteralPath "$dir\lag.txt" }
+    if ($RestoreDll -and (Test-Path $RestoreDll)) { foreach ($n in $names) { Copy-Item $RestoreDll "$l\kc-test-$n\Mods\KingmakerCoop\KingmakerCoop.dll" -Force } }
+}

@@ -1,0 +1,39 @@
+param([string]$Local, [string]$Id, [string]$Dll, [string]$Scenarios = 'n-join,n-drop,n-pause', [int]$TimeoutMin = 8, [int]$Size = 4,
+      [switch]$Fixtures, [string]$RestoreDll = $env:KC_RESTORE_DLL, [int]$SilentMin = 6)
+# One table of up to four (copies a-d, one shared autotest folder, port 7777). Copies c and d are pointed at the shared
+# folder through their autotest junction for the run and back at autotest2 afterwards; table.txt is removed again.
+. "$PSScriptRoot\watchdog.ps1"
+$l = $Local; $names = @('a','b','c','d')[0..($Size - 1)]
+function Set-Bot($n, $target) { $j = "$l\kc-test-$n\Mods\KingmakerCoop\autotest"; if ((Get-Item -LiteralPath $j).LinkType -ne 'Junction') { throw "$j is not a junction" }; [IO.Directory]::Delete($j, $false); New-Item -ItemType Junction -Path $j -Target $target | Out-Null }
+function Copies { Get-Process Kingmaker -ea 0 | Where-Object { $x = $_.Path; $names | Where-Object { $x -eq "$l\kc-test-$_\Kingmaker.exe" } } }
+if (Test-Path "$l\fixfx.py") { python "$l\fixfx.py" | Out-Null }
+if (Test-Path "$l\inject-run.ps1") { & "$l\inject-run.ps1" }
+try {
+  Copies | Stop-Process -Force; Start-Sleep 3
+  foreach ($f in 'run.txt','host.txt') { if (Test-Path "$l\autotest\$f") { Remove-Item -LiteralPath "$l\autotest\$f" } }
+  if ($Size -ge 3) { Set-Bot c "$l\autotest" }; if ($Size -ge 4) { Set-Bot d "$l\autotest" }
+  Set-Content "$l\autotest\table.txt" "size $Size"
+  foreach ($n in $names) {
+    $g = "$l\kc-test-$n"; $p = (Get-Content "$g\Mods\KingmakerCoop\pair.txt").Trim()
+    Copy-Item $Dll "$g\Mods\KingmakerCoop\KingmakerCoop.dll" -Force
+    Copy-Item "$l\switches-master.txt" "$g\Mods\KingmakerCoop\switches.txt" -Force
+    New-Item -ItemType Directory -Force "$l\old-saves\$Id\$n" | Out-Null
+    Get-ChildItem -LiteralPath "$g\KcSaves-$p" -File | Where-Object Name -ne 'Manual_11_Coop_sync_party.zks' | Move-Item -Destination "$l\old-saves\$Id\$n" -Force
+    if ($Fixtures) { Get-ChildItem "$l\fixtures\built\*.zks" -ea 0 | Copy-Item -Destination "$g\KcSaves-$p" -Force }
+    Start-Process "$g\Kingmaker.exe" -WorkingDirectory $g -ArgumentList '-logFile', "$l\logs\$n-$Id.log"
+  }
+  $end = (Get-Date).AddMinutes(5)
+  do { Start-Sleep 3; $r = @($names | Where-Object { Select-String -Path "$l\logs\$_-$Id.log" -SimpleMatch 'Not in a game' -Quiet -ea 0 }).Count } until ($r -eq $Size -or (Get-Date) -gt $end)
+  "booted $r"; Start-Sleep 10
+  Set-Content "$l\autotest\run.txt" $(if ($Scenarios -match "`n") { "$Id`n$Scenarios" } else { "$Id`nscenarios: $Scenarios" })
+  $res = "$l\autotest\result-$Id.txt"
+  $how = Wait-BotRun -Result $res -AutoDir "$l\autotest" -Id $Id -Logs ($names | ForEach-Object { "$l\logs\$_-$Id.log" }) -TimeoutMin $TimeoutMin -Copies $Size -Alive { Copies } -SilentMin $SilentMin
+  $how | Where-Object { $_ -notin 'result', 'limit', 'closed', 'gaveup', 'frozen' }
+  if (Test-Path $res) { Get-Content $res -TotalCount 1; Select-String -Path $res -Pattern '^SCENARIO |^TABLE|^FAIL|^SKIP' | ForEach-Object { $_.Line } } else { 'no result file' }
+} finally {
+  Copies | ForEach-Object { [void]$_.CloseMainWindow() }; Start-Sleep 8; Copies | Stop-Process -Force; Start-Sleep 2
+  foreach ($f in 'table.txt','run.txt') { if (Test-Path "$l\autotest\$f") { Remove-Item -LiteralPath "$l\autotest\$f" } }
+  if ($Size -ge 3) { Set-Bot c "$l\autotest2" }; if ($Size -ge 4) { Set-Bot d "$l\autotest2" }
+  if ($RestoreDll -and (Test-Path $RestoreDll)) { foreach ($n in $names) { Copy-Item $RestoreDll "$l\kc-test-$n\Mods\KingmakerCoop\" -Force } }
+  "restored; table.txt present: $(Test-Path "$l\autotest\table.txt")"
+}
