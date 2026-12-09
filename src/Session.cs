@@ -10444,6 +10444,7 @@ namespace KingmakerCoop
                 why = "connected; the host has not let this player in yet"; return SessionPhase.AwaitingWelcome;
             }
             if (ReceivingSave) { why = "the host's save is arriving"; return SessionPhase.ReceivingSave; }
+            if (_botHeldTarget != null) { why = "the host's save is here and waits for the test bot's 'menu-hold off'"; return SessionPhase.ReceivingSave; }   // received, not handed to the game yet
             if (_loadingHostSave) { why = "the host's save was handed to the game to load"; return SessionPhase.LoadingHostSave; }
             if (!_wasInGame) { why = "not in a game (main menu or loading screen); waiting for the host's save"; return SessionPhase.AtMenuWaitingForSave; }
             if (HostArea != "")
