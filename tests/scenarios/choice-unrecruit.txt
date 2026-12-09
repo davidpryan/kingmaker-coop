@@ -40,6 +40,7 @@ H kingdom-day 7
 wait 5
 H kingdom-day 1
 wait 5
+expect-instep 90
 H choice-print
 C choice-print
 expect-same roster

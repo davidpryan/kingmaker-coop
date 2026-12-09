@@ -19,6 +19,8 @@ H assign {mine} C
 wait 2
 expect-instep 30
 C rescue-mark
+# 2026-12-09 (full suite): with "rejoinhold" on, the copy reconnects 0.5 s after its own drop, before any quiet moment, so no rescue save was made. solo-gap makes the host unreachable for 30 s, as after a crash: the 20 s hold runs out, the rescue save is made, then it reconnects.
+C solo-gap 30
 C soak-drop
 wait 5
 retry 60 C rescue-report

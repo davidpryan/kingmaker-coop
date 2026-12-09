@@ -116,7 +116,7 @@ static class RejoinholdTest
         try
         {
             FeatureSwitches.Set(FeatureSwitches.RejoinHold, true);
-            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Silent(); RejoinFirst(); PauseWish(); SharedName(); SharedNameBoth(); Off(); Bot();
+            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Silent(); RejoinFirst(); PauseWish(); SharedName(); SharedNameBoth(); Block(); Off(); Bot();
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.RejoinHold, was); }
@@ -204,6 +204,29 @@ static class RejoinholdTest
         bool back = r.Until(() => a.S.Welcomed && r.H.OwnerOf("u-amiri") == a.S.LocalId, 15);
         Check(back && a.S.RejoinHoldsResumed == 0, "expiry: she is back later at the usual pace and gets Amiri (" + a.S.LeaveNotice + ")");
         Check(a.G.Loads == loads, "expiry: same area, no save loaded on the way back (" + (a.G.Loads - loads) + ")");
+        r.Stop();
+    }
+
+    /// <summary>Full suite 2026-12-09 (save-rescue, solo-backup): the bot's "solo-gap" makes the next lost host unreachable for a while, so the
+    /// hold runs out as after a real crash and the copy plays alone; it is used once.</summary>
+    static void Block()
+    {
+        P a, b, c; Rig r = Three(out a, out b, out c);
+        a.S.RejoinBlockSeconds = 30;
+        r.Cut(a);
+        r.Step(5);
+        Check(a.S.RejoinHolding && a.S.RejoinAttempts == 0 && !a.S.Welcomed, "block: Ann holds but tries no reconnect while the host counts as unreachable (" + a.S.RejoinAttempts + " attempts)");
+        r.Step(17);
+        Check(!a.S.RejoinHolding && !a.S.Welcomed && a.S.Rejoining, "block: the hold runs out after 20 s, as after a host crash; reconnecting goes on (" + a.S.LeaveNotice + ")");
+        bool back = r.Until(() => a.S.Welcomed && r.H.OwnerOf("u-amiri") == a.S.LocalId, 20);
+        Check(back && a.S.RejoinHoldsResumed == 0, "block: after the gap she reconnects by herself and has Amiri (" + a.S.LeaveNotice + ")");
+        Check(a.S.RejoinBlockSeconds == 0, "block: the gap is used once");
+        r.Step(2);
+        r.Cut(a);
+        r.Step(0.2);
+        bool held = a.S.RejoinHolding;
+        bool quick = r.Until(() => a.S.Welcomed && !a.S.RejoinHolding, 4);
+        Check(held && quick && a.S.RejoinHoldsResumed == 1, "block: the next drop holds and reconnects at once again (the hold's quick tries; held " + held + ", back " + quick + ", resumed " + a.S.RejoinHoldsResumed + ")");
         r.Stop();
     }
 

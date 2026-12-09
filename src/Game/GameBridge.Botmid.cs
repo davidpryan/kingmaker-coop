@@ -33,8 +33,10 @@ namespace KingmakerCoop
     //   mid-vanish [show]        host: the unit last spawned leaves the game as the HideUnit script action does (IsInGame
     //                            false); "show" puts it back. The joined copy must follow the host, not its own script.
     //   mid-state [all]          this copy: every living unit that is not in the party (hostile and friendly): count, then
-    //                            "fp <hash>" over id, hit points, position to 0.5 m, side and buff count. Compare with
-    //                            "expect-same fp"; "all" also lists each unit
+    //                            "fp <hash>" over id, hit points, position to 0.5 m, side and buff count, then "fpi <hash>"
+    //                            over id, hit points and side only (positions and transient buffs move between the two
+    //                            copies' looks in a running fight: pause, then compare fpi; full suite 2026-12-09).
+    //                            Compare with "expect-same fp" / "expect-same fpi"; "all" also lists each unit
     //   mid-arena <dx> <dz>      host: the whole party moved by that offset the way a script teleport inside the area does
     //   mid-pick-name <n>        this copy: the game's RandomPartyUnit evaluator n times ("a random party member blurts a
     //                            name"); answers "names A,B,..." (the joined copy must give the host's picks)
@@ -143,7 +145,7 @@ namespace KingmakerCoop
             var party = new HashSet<UnitEntityData>(Game.Instance.Player.AllCharacters);
             List<UnitEntityData> units = Game.Instance.State.Units.Where(u => u != null && u.IsInGame && !party.Contains(u) && u.Descriptor != null && !u.Descriptor.State.IsDead).OrderBy(u => u.UniqueId, StringComparer.Ordinal).ToList();
             UnitEntityData me = Game.Instance.Player.MainCharacter.Value;
-            long hash = 17;
+            long hash = 17, still = 17;
             var lines = new List<string>();
             int hostile = 0;
             foreach (UnitEntityData u in units)
@@ -154,9 +156,10 @@ namespace KingmakerCoop
                 string side = u.Descriptor.Faction == null ? "none" : u.Descriptor.Faction.name;
                 string line = u.UniqueId + " hp" + u.HPLeft + " @" + Math.Round(u.Position.x * 2) / 2 + "," + Math.Round(u.Position.z * 2) / 2 + " " + side + " b" + buffs;
                 foreach (char c in line) hash = (hash * 31 + c) & 0x7fffffffL;
+                foreach (char c in u.UniqueId + " hp" + u.HPLeft + " " + side) still = (still * 31 + c) & 0x7fffffffL;
                 lines.Add(u.CharacterName + " " + line);
             }
-            return "ok: n " + units.Count + " hostile " + hostile + " fp " + hash + (w.Length > 1 && w[1] == "all" ? " | " + string.Join("; ", lines.ToArray()) : "");
+            return "ok: n " + units.Count + " hostile " + hostile + " fp " + hash + " fpi " + still + (w.Length > 1 && w[1] == "all" ? " | " + string.Join("; ", lines.ToArray()) : "");
         }
 
         string BotmidArena(string[] w, Session session)
@@ -180,6 +183,9 @@ namespace KingmakerCoop
             if (w.Length > 1 && (!int.TryParse(w[1], out n) || n < 1 || n > 50)) return "fail: mid-pick-name [n 1-50]";
             var pick = ScriptableObject.CreateInstance<RandomPartyUnit>();
             pick.name = "coopbot-name";
+            // 2.1.7b IL: GetValue runs Enumerable.Contains(ForbiddenBlueprints, ...), which throws "Value cannot be null" on a
+            // null array; a serialized evaluator always has one, a fresh instance does not (full suite 2026-12-09).
+            pick.ForbiddenBlueprints = new Kingmaker.Blueprints.BlueprintUnit[0];
             var names = new List<string>();
             for (int i = 0; i < n; i++)
             {

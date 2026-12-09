@@ -91,7 +91,10 @@ namespace KingmakerCoop
             string role = AtkRole;
             if (role == null) return null;
             GameBridge b = Main.Bridge;
-            string subject = Attackroll.Subject(b.HostId(rule.Initiator), b.HostId(rule.Target));
+            // [IL 2.1.7b] RuleAttackRoll.RuleAttackWithWeapon (public get) is set before the roll is triggered;
+            // RuleAttackWithWeapon.IsAttackOfOpportunity (public get) is set by UnitAttackOfOpportunity.OnAction.
+            bool opportunity = rule.RuleAttackWithWeapon != null && rule.RuleAttackWithWeapon.IsAttackOfOpportunity;
+            string subject = Attackroll.Subject(b.HostId(rule.Initiator), b.HostId(rule.Target), opportunity);
             AttackTape tape;
             if (!FeatureSwitches.On(FeatureSwitches.AttackHost))
             {

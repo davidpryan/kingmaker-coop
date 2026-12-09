@@ -44,6 +44,7 @@ C castwait-stats
 H fizzle-stats
 C fizzle-stats
 expect-same lost
+always H buff-drop {caster} EntangleBuff
 always H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
 always C* ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
 always H cleanup

@@ -24,6 +24,7 @@ H backup-save allianceprojects
 wait 15
 H pick mine 0
 H assign {mine} C
+H pick hosts 1|any owned H
 H people
 H project-list
 C project-list
@@ -32,8 +33,9 @@ expect-same started
 H choice-print Alliance|Allied|Brevoy|Surtova|Aldori|Independ
 C choice-print Alliance|Allied|Brevoy|Surtova|Aldori|Independ
 expect-same flags
-H talk any now
+H talk {hosts} now
 wait 4
+retry 10 H dialog-state open
 H dialog-state
 C dialog-state
 expect-same cue

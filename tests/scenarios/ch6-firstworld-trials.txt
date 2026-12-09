@@ -32,6 +32,7 @@ H choice-print Suramgamin|Crown|Shyka
 C choice-print Suramgamin|Crown|Shyka
 expect-same flags
 H dialog-open Dialogue_Vidya fwtrials
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
@@ -62,6 +63,7 @@ H end-dialog
 wait 6
 expect-instep 60
 H dialog-open Dialogue_Kamala_Trial fwtrials
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state

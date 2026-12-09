@@ -9,10 +9,25 @@ static class KingdomPatchTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[kingdompatch] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rules(); BreakIt(); }
+        try { Rules(); BreakIt(); Reload(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "KINGDOMPATCH PASSED" : "KINGDOMPATCH: " + failed + " FAILED");
         return failed;
+    }
+
+    // Full suite 2026-12-09: a reload of the host's save brought the kingdom when only parts copied in place still differ
+    // (KingdomState.BPPerTurnTotal is not in the save, so "kecon" differs after every load until the next correction).
+    static void Reload() {
+        string a = "founded=True;turn=30;bp=1220;unrest=Worried;name#1f;resources=0;finished=44;events=2:aa;regions=3:rr;kday=3#d1;kecon=8#11;kstats=10#s1;deep=ab;leaders=5:ll";
+        Check(KingdomPatch.OnlyCopyable(a, a), "the same fingerprint");
+        Check(KingdomPatch.OnlyCopyable(a, a.Replace("kecon=8#11", "kecon=8#22").Replace("bp=1220", "bp=1000").Replace("kday=3#d1", "kday=3#d2")), "econ, day and build points are copied in place: the reload brought the rest");
+        foreach (string part in new[] { "events=3:ab", "regions=3:rs", "leaders=5:lm", "deep=cd", "finished=45", "resources=1" })
+        {
+            string key = part.Substring(0, part.IndexOf('='));
+            string here = System.Text.RegularExpressions.Regex.Replace(a, "(^|;)" + key + "=[^;]*", "$1" + part);
+            Check(!KingdomPatch.OnlyCopyable(a, here), "a difference in " + key + " is not brought by copying: the reload did not bring it");
+        }
+        Check(KingdomPatch.OnlyCopyable("none", "none") && !KingdomPatch.OnlyCopyable(a, "none") && !KingdomPatch.OnlyCopyable(a, ""), "no kingdom on one copy is not copyable");
     }
 
     static void Rules() {

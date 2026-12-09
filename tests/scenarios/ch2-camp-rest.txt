@@ -33,6 +33,7 @@ wait 3
 H camp-jobs
 C camp-jobs
 retry 30 C camp-note expect jobs 'Camp:
+retry 60 H camp-continue 8
 retry 300 C camp-note expect attacked
 H camp-check
 C camp-check
@@ -41,6 +42,7 @@ C ids-stats
 expect-instep 60
 H clear-enemies 60
 wait 6
+always H cleanup
 always H camp-end
 always H camp-chance restore
 retry 120 C camp-note expect host camping no

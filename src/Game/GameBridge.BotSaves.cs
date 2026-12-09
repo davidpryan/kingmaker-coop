@@ -37,8 +37,8 @@ namespace KingmakerCoop
     //   rescue-mark / rescue-report         client: a rescue save (#24) made since the mark, and its file there
     //   rescue-share                        client: copy that save into the shared autotest folder (rescue-save.zks)
     //   rescue-load                         host, test copy only: load the shared rescue save (players follow)
-    //   solo-gap <seconds>                  client: wait this long before the first reconnect after a lost host (default 2), so
-    //                                       a "C soak-drop" leaves this copy playing alone that long
+    //   solo-gap <seconds>                  client: the next lost host counts as unreachable this long (no reconnect, the
+    //                                       rejoin hold runs out as after a crash), so a "C soak-drop" leaves this copy alone
     //   solo-mark / solo-report             client: the backup save made before the host's save replaced solo play (switch
     //                                       "solobackup"), and its file there
     //
@@ -194,8 +194,9 @@ namespace KingmakerCoop
                 {
                     double gap;
                     if (w.Length < 2 || !double.TryParse(w[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out gap) || gap < 1 || gap > 120) return "fail: solo-gap <seconds 1..120>";
-                    session.RejoinFirstSeconds = gap;
-                    return "ok: the first reconnect after a lost host waits " + w[1] + " s";
+                    // full suite 2026-12-09: RejoinFirstSeconds was overridden by the rejoin hold's quick tries (0.5 s) and stayed set for later scenarios
+                    session.RejoinBlockSeconds = gap;
+                    return "ok: the next lost host counts as unreachable for " + w[1] + " s (no reconnect before; a rejoin hold of " + (int)session.RejoinHoldSeconds + " s runs out as after a crash)";
                 }
                 case "solo-mark":
                     if (session.Mode != SessionMode.Client) return "fail: only a client makes solo backups";

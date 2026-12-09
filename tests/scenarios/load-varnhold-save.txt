@@ -22,6 +22,11 @@ retry 60 H fixture-preset VarnholdDLC2_Enter_Preset
 wait 20
 retry 300 H fixture-check area VarnholdDLC2
 wait 10
+# 2026-12-09 (full suite): the preset's area opens a conversation on arrival, which holds the save; build-varnhold-lot closes it the same way.
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+wait 4
 retry 60 H own-save varnholdplain
 wait 15
 retry 120 H backup-load loadexisting

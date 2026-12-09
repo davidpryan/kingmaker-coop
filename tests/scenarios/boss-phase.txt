@@ -21,19 +21,29 @@ H unpause
 wait 1
 retry 20 C spawn-check
 retry 20 H spawn-check
+# full suite 2026-12-09: the boss fights the party, so fp (positions, buff counts) moved between the looks; pause, compare fpi
+H pause
+wait 2
 H mid-state all
 C mid-state all
-expect-same fp
+expect-same fpi
+H unpause
 H mid-hp half
 wait 3
+H pause
+wait 2
 H mid-state
 C mid-state
-expect-same fp
+expect-same fpi
+H unpause
 H mid-hp 5
 wait 3
+H pause
+wait 2
 H mid-state
 C mid-state
-expect-same fp
+expect-same fpi
+H unpause
 H healthtrig-hit half
 H healthtrig-state sent
 C healthtrig-state received

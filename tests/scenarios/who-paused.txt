@@ -4,6 +4,8 @@
 #   with the names the two copies joined with (the bot's own are "Host bot" and "Client bot").
 # Passing: every step PASS; each copy also shows "Co-op: Paused by ..." once on screen and in the combat log.
 expect-instep 30
+H unpause
+wait 2
 H pause
 wait 2
 C expect-paused-by {host}

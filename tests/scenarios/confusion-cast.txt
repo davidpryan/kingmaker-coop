@@ -79,6 +79,7 @@ expect-instep 30
 always H ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 off
 always C ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 off
 always H ability-buffs {victim} cf6c901fb7acc904e85c63b342e9c949
+always H buff-drop {victim} 886c7407dc629dc499b9f1465ff382df
 always H assign {victim} {victim.owner}
 always H feature confusionhost off
 always C feature confusionhost off

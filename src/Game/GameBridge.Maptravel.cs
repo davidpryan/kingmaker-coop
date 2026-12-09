@@ -193,7 +193,7 @@ namespace KingmakerCoop
             if (w.Length == 0 || w[0] != "map-note") return null;
             if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
             string state = "host travelling " + (_mapTravel.Travelling ? "yes" : "no") + (_mapTravel.To != "" ? " to " + _mapTravel.To : "") + ", states heard " + _mapTravel.Heard
-                + ", clicks refused here " + _mapTravel.ClicksRefused + ", marker moved " + _mapPawnMoves + (_mapTravel.Last != "" ? ", line '" + _mapTravel.Last + "'" : "")
+                + ", journeys heard " + _mapTravel.Journeys + ", clicks refused here " + _mapTravel.ClicksRefused + ", marker moved " + _mapPawnMoves + (_mapTravel.Last != "" ? ", line '" + _mapTravel.Last + "'" : "")
                 + (_mapAnswerShown != "" ? ", answer shown '" + _mapAnswerShown + "'" : "") + ", light '" + session.SyncLight.Text + "'";
             if (w.Length < 3 || w[1] != "expect") return "ok: " + state;
             string want = string.Join(" ", w, 2, w.Length - 2);

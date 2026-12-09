@@ -16,7 +16,8 @@ H assign {mine} C
 wait 3
 expect-instep 30
 C solo-mark
-C solo-gap 30
+# 2026-12-09 (full suite): the rejoin hold (20 s) counts as no solo play and used to reconnect at once; 50 s unreachable = 20 s hold + 30 s alone (20 s needed).
+C solo-gap 50
 C soak-drop
 wait 40
 retry 60 C expect-with-host

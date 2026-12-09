@@ -26,6 +26,7 @@ H choice-print Raven
 C choice-print Raven
 expect-same flags
 H dialog-open Dialogue_Raven_FirstTalk ravenname
+retry 10 H dialog-state open
 wait 4
 H book-state
 C book-state

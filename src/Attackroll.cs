@@ -28,6 +28,20 @@ namespace KingmakerCoop
             return s.Length <= Decisions.MaxSubject ? s : s.Substring(s.Length - Decisions.MaxSubject);
         }
 
+        /// <summary>Marks an attack of opportunity's subject (kept when a long subject is cut from the left).</summary>
+        public const string OpportunityMark = "#aoo";
+
+        /// <summary>
+        /// The subject of one attack: attacks of opportunity are counted apart from swings (full suite 2026-12-09,
+        /// attack-wait). Each copy decides an attack of opportunity from its own positions, so one copy can make one the
+        /// other does not; counted with the swings, that one extra occurrence put every later swing of the pair one step
+        /// apart (it waited for a result the host sent a swing later, timed out and rolled its own).
+        /// </summary>
+        public static string Subject(string attacker, string target, bool opportunity)
+        {
+            return opportunity ? Subject(attacker, (target ?? "") + OpportunityMark) : Subject(attacker, target);
+        }
+
         /// <summary>One die drawn: the game's die kind (the DiceType number), how many dice, and the total.</summary>
         public struct Draw
         {

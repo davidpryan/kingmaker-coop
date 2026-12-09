@@ -13,6 +13,7 @@ H backup-save beforeclaim
 wait 15
 H kingdom-advisors
 wait 5
+expect-instep 90
 H kingdom-state
 C kingdom-state
 expect-same day
@@ -25,22 +26,20 @@ retry 60 C expect-host-activity kingdom
 H kingdom-claim now
 wait 8
 H kingdom-state
-C kingdom-state
-expect-same day
-expect-same points
-expect-same claimed
-expect-same events
 H kingdom-day 1
 wait 5
 H kingdom-state
-C kingdom-state
-expect-same day
-expect-same events
 C kingdom-loads at-most 0
 always H kingdom-leave if-open
 wait 30
 expect-instep 90
 C kingdom-loads at-most 1
+H kingdom-state
+C kingdom-state
+expect-same day
+expect-same points
+expect-same claimed
+expect-same events
 H kingdom-print
 C kingdom-print
 expect-same print

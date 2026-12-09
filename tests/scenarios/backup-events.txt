@@ -2,6 +2,7 @@
 #   boss area, a kingdom day two days before a game-over day. The moment itself is made by a bot step; the backup follows at the
 #   first quiet moment, without a "backup-now".
 # features: autobackup
+# fixture: ch2-kingdom chapter 2
 # Needs: a save with a kingdom (chapter 2 or later), out of combat, both copies joined. Not part of "all": it moves the kingdom
 #   day and the chapter number (the storyfix scenarios do the same), so BACKUP FIRST ("always" loads it back).
 # Not run in the game (written 2026-12-08 against the fake game). "chapter-set" and "calendar-jump" are the bot's own risk actions

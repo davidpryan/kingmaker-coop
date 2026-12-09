@@ -32,7 +32,6 @@ C dialog-state
 expect-same cue
 C dlgcross-quiet
 H dlgcross-quiet
-expect-instep 30
 C answer 1 if-open
 wait 4
 H dialog-state

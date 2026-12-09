@@ -12,12 +12,12 @@ H assign {mine} C
 wait 2
 H keychest pick 30
 C keychest pick 30
-expect-same last 2
+expect-same picked 1
 H keychest give
 wait 4
 H keychest state locked
 C keychest state locked
-expect-same last 2
+expect-same tag 3
 H clickhost-stats reset
 C clickhost-stats reset
 C keychest open {mine}
@@ -28,6 +28,6 @@ H clickhost-ran 1
 H keychest state unlocked
 wait 3
 C keychest state unlocked
-expect-same last 2
+expect-same tag 3
 expect-instep 30
 always H assign {mine} {mine.owner}

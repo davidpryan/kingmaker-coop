@@ -23,6 +23,8 @@ namespace KingmakerCoop
             Check(P("fixture-set kingdom-age 500", out e).Kind == Fixtureedit.Kind.KingdomAge && P("fixture-set kingdom-age 500", out e).Number == 500 && P("fixture-set kingdom-age", out e) == null && P("fixture-set kingdom-age -3", out e) == null, "kingdom-age reads a number");
             Check(Fixtureedit.StartDayFor(500.4, 500) == 0 && Fixtureedit.StartDayFor(1000.9, 300) == 700 && Fixtureedit.KingdomDayFor(1000.9, Fixtureedit.StartDayFor(1000.9, 300)) == 300 && Fixtureedit.StartDayFor(10, 50) == 0,
                 "kingdom-age keeps the game's relation: day n with start day = clock day - n (not below 0)");
+            Check(Fixtureedit.StartDayKeeping(1000.9, 300) == 700 && Fixtureedit.StartDayKeeping(100.2, 723) == -623 && 100 - Fixtureedit.StartDayKeeping(100.2, 723) == 723,
+                "full suite 2026-12-09: kingdom-day and calendar-jump keep the relation (clock day - start day = the day), below 0 when the day is past the clock");
             Check(P("fixture-set kingdom-sync-day", out e).Kind == Fixtureedit.Kind.KingdomSyncDay && P("fixture-set kingdom-sync-day 3", out e) == null, "kingdom-sync-day takes no number");
             var f = P("fixture-set flag Some_Flag", out e);
             Check(f != null && f.Name == "Some_Flag" && f.Number == 1, "flag defaults to 1");

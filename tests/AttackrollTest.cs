@@ -39,6 +39,17 @@ static class AttackrollTest {
         for (int i = 0; i < 20; i++) lots.Add(new Attackroll.Draw(100, 1, 99));
         Check(Attackroll.Encode(lots, "hit") == null, "encode: a tape longer than one decision value is null (the host then sends a skip)");
         Check(Attackroll.Subject("a", "b") == "a>b" && Attackroll.Subject(new string('x', 300), "t").Length == Decisions.MaxSubject, "subject: attacker>target, cut to the channel's limit");
+        Check(Attackroll.Subject("a", "b", false) == "a>b" && Attackroll.Subject("a", "b", true) == "a>b" + Attackroll.OpportunityMark
+            && Attackroll.Subject(new string('x', 300), "t", true).EndsWith(Attackroll.OpportunityMark) && Attackroll.Subject(new string('x', 300), "t", true).Length == Decisions.MaxSubject,
+            "subject: an attack of opportunity is counted apart from the swings, its mark survives the cut");
+        // full suite 2026-12-09: an attack of opportunity only this copy made no longer shifts the pair's swings
+        var aooStore = new DecisionStore();
+        string swing = Attackroll.Subject("P2", "E", false), aoo = Attackroll.Subject("E", "P2", true), aooBack = Attackroll.Subject("E", "P2", false);
+        aooStore.Arrive(new DecisionItem { Domain = Attackroll.Domain, Subject = aooBack, Occ = 0, Value = "20=11|hit", Seq = 0 });
+        DecisionAnswer extra = aooStore.Ask(Attackroll.Domain, aoo, false, 0, 0);   // the joined copy's own AoO: nothing from the host
+        DecisionAnswer next = aooStore.Ask(Attackroll.Domain, aooBack, false, 0, 0);
+        Check(extra.Verdict == DecisionVerdict.RollOwn && next.Verdict == DecisionVerdict.Use && next.Value == "20=11|hit" && swing != aooBack,
+            "subject: a one-sided attack of opportunity rolls its own and the enemy's next swing still takes the host's first result");
         Check(Attackroll.Agree("hit", "hit") && Attackroll.Agree("mirror", "hit") && Attackroll.Agree("crit", "mirror") && !Attackroll.Agree("hit", "miss") && !Attackroll.Agree("concealment", "hit") && !Attackroll.Agree("mirror", "miss"),
             "agree: same outcome, or a mirror image against a landed hit (the image is mirrorhost's)");
     }

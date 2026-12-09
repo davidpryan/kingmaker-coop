@@ -331,6 +331,10 @@ namespace KingmakerCoop
             if (hidden != null) s.Append('h').Append(hidden.Checked ? '1' : '0').Append(hidden.Opened ? '1' : '0');
             var check = data as SkillCheckData;
             if (check != null) s.Append('s').Append(check.AlreadyUsed ? '1' : '0').Append(check.CheckPassed ? '1' : '0');
+            // Full suite 2026-12-09 (loot-trigger-p2): a container's own take/close lists run once, on the host (switch
+            // "loottrig"); their "once" flags travel with the object's state. Only when set, so other states stay as they were.
+            var loot = data as LootComponent.LootPersistentData;
+            if (loot != null && (loot.TriggeredTake || loot.TriggeredClose)) s.Append('l').Append(loot.TriggeredTake ? '1' : '0').Append(loot.TriggeredClose ? '1' : '0');
             return s.ToString();
         }
 
@@ -532,7 +536,7 @@ namespace KingmakerCoop
         bool ApplyComponent(MapObjectEntityData d, InteractionComponent c, string flags)
         {
             bool unlocked = false, disabled = false, open = false, hasDoor = false, hasDevice = false, hasHidden = false, hasCheck = false;
-            bool hiddenChecked = false, hiddenOpened = false, checkUsed = false, checkPassed = false;
+            bool hiddenChecked = false, hiddenOpened = false, checkUsed = false, checkPassed = false, hasLoot = false, lootTake = false, lootClose = false;
             int deviceState = 0;
             for (int i = 0; i < flags.Length; i++)
             {
@@ -547,10 +551,10 @@ namespace KingmakerCoop
                     hasDevice = int.TryParse(flags.Substring(i + 1, j - i - 1), out deviceState);
                     i = j - 1;
                 }
-                else if ((f == 'h' || f == 's') && i + 2 < flags.Length)
+                else if ((f == 'h' || f == 's' || f == 'l') && i + 2 < flags.Length)
                 {
                     bool a = flags[i + 1] == '1', b = flags[i + 2] == '1';
-                    if (f == 'h') { hasHidden = true; hiddenChecked = a; hiddenOpened = b; } else { hasCheck = true; checkUsed = a; checkPassed = b; }
+                    if (f == 'h') { hasHidden = true; hiddenChecked = a; hiddenOpened = b; } else if (f == 's') { hasCheck = true; checkUsed = a; checkPassed = b; } else { hasLoot = true; lootTake = a; lootClose = b; }
                     i += 2;
                 }
             }
@@ -588,6 +592,13 @@ namespace KingmakerCoop
                 check.AlreadyUsed = checkUsed;
                 check.CheckPassed = checkPassed;
                 Corrected(d, "skill check " + (checkPassed ? "passed" : "failed") + " on the host");
+            }
+            var loot = data as LootComponent.LootPersistentData;
+            if (loot != null && hasLoot && ((lootTake && !loot.TriggeredTake) || (lootClose && !loot.TriggeredClose)))
+            {
+                if (lootTake) loot.TriggeredTake = true;   // only ever set: the host ran the list, so it must not run here later
+                if (lootClose) loot.TriggeredClose = true;
+                Corrected(d, "loot scripts marked as run (take " + (lootTake ? "yes" : "no") + ", close " + (lootClose ? "yes" : "no") + ")");
             }
             if (c is InteractionSkillCheck && disabled && c.Enabled) { c.Enabled = false; Corrected(d, "used up"); }
             return !waiting;

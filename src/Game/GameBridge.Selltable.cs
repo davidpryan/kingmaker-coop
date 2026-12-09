@@ -83,16 +83,56 @@ namespace KingmakerCoop
         }
 
 #if !COOP_STUBS
+        /// <summary>The worn item with a price that has the lowest blueprint id (sell-put worn, sell-dup-worn): the same on every copy.</summary>
+        static string SelltableWornName(Game game)
+        {
+            string name = null, guid = null;
+            foreach (ItemEntity i in game.Player.Inventory.Items)
+            {
+                if (i == null || i.Blueprint == null || i.HoldingSlot == null || i.Wielder == null || LooksLikeCoins(i) || i.Blueprint.Cost <= 0) continue;
+                if (guid == null || string.CompareOrdinal(i.Blueprint.AssetGuid, guid) < 0) { name = i.Blueprint.name; guid = i.Blueprint.AssetGuid; }
+            }
+            return name;
+        }
+
         /// <summary>
         /// Bot: "sell-put" begins trading with the nearest vendor and puts one sellable item on the sell table, leaving the
         /// window's trade open (as a player does for a while); "sell-end deal|cancel" closes it with or without the deal.
         /// </summary>
         string SelltableBotAction(string[] w)
         {
-            if (w[0] != "sell-put" && w[0] != "sell-end" && w[0] != "sell-expect-worn" && w[0] != "close-trade") return null;
+            if (w[0] != "sell-put" && w[0] != "sell-end" && w[0] != "sell-expect-worn" && w[0] != "sell-dup-worn" && w[0] != "close-trade") return null;
             Game game = Game.Instance;
             VendorLogic trade = game.Vendor;
             if (w[0] == "close-trade") return BotCloseTrade(trade, w.Length > 1 && w[1] == "force");
+            // Full suite 2026-12-09: "worn" stands for the item a character wears that has the lowest blueprint id (the same on
+            // every copy), so a scenario needs no save that happens to hold a worn Dagger.
+            if (w.Length > 1 && w[1] == "worn" && (w[0] == "sell-put" || w[0] == "sell-expect-worn"))
+            {
+                string wornName = SelltableWornName(game);
+                if (wornName == null) return "skip: nobody wears an item that has a price";
+                w = new[] { w[0], wornName }.Concat(w.Skip(2)).ToArray();
+            }
+            if (w[0] == "sell-dup-worn")
+            {
+                // host: one loose copy of the worn item (if no loose copy lies with the party yet); the joined copy gets it with the belongings copy
+                if (Session == null || Session.Mode != SessionMode.Host) return "fail: sell-dup-worn is the host's";
+                string wornName = SelltableWornName(game);
+                if (wornName == null) return "skip: nobody wears an item that has a price";
+                int looseNow = 0;
+                Kingmaker.Blueprints.Items.BlueprintItem wornBp = null;
+                foreach (ItemEntity i in game.Player.Inventory.Items)
+                {
+                    if (i == null || i.Blueprint == null || i.Blueprint.name != wornName) continue;
+                    if (wornBp == null) wornBp = i.Blueprint;
+                    if (i.HoldingSlot == null) looseNow += i.Count;
+                }
+                if (looseNow > 0) return "ok: " + looseNow + " loose " + wornName + " already lie with the party; nothing added";
+                game.Player.Inventory.Add(wornBp, 1);
+                int looseAfter = 0;
+                foreach (ItemEntity i in game.Player.Inventory.Items) if (i != null && i.Blueprint == wornBp && i.HoldingSlot == null) looseAfter += i.Count;
+                return looseAfter > 0 ? "ok: one loose " + wornName + " added next to the worn one" : "fail: the game's Add put the " + wornName + " somewhere else than loose in the inventory";
+            }
             if (w[0] == "sell-expect-worn")
             {
                 // #111: some character still wears an item named like this, and how many copies lie where.

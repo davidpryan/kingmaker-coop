@@ -685,6 +685,19 @@ namespace KingmakerCoop
                     FeedbackRefuse(msg, sceneWhy, true);
                     return;
                 }
+                // Full suite 2026-12-09 (companion-away): a character the host's rules hold out of anyone's control
+                // (PreventDirectControl retained by a scene; confusion's forced rounds keep their own rule, #428) took a
+                // joined player's order, because UnitCommands.Run does not check the hold. Switch "orderhost" (design #436
+                // step 3: control the rules took away is the host's). Rule and wording: LocalRefusals.ControlHoldWhy.
+                bool controlHeld = FeatureSwitches.On(FeatureSwitches.OrderHost) && unit.PreventDirectControl != null && unit.PreventDirectControl.Count > 0 && !ConfuseHas(unit);
+                string holdWhy = LocalRefusals.ControlHoldWhy(unit.CharacterName, controlHeld, msg.Kind);
+                if (holdWhy != null)
+                {
+                    _remoteFailed++;
+                    Once("controlhold-" + unit.UniqueId, "Order for " + unit.CharacterName + " from " + Session.PlayerName(Session.OwnerOf(msg.UnitId)) + " - refused " + msg.Kind + ": the host's rules hold this character (PreventDirectControl " + unit.PreventDirectControl.Count + ")");
+                    FeedbackRefuse(msg, holdWhy, true);
+                    return;
+                }
             }
             if (Stophold.IsStopOrHold(msg.Kind)) { StopholdExecute(unit, msg); return; }   // #377: no UnitCommand to run
 #endif
@@ -3158,8 +3171,8 @@ namespace KingmakerCoop
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
 
-            if (w[0] == "pause") { game.IsPaused = true; return "ok: paused"; }
-            if (w[0] == "unpause") { game.IsPaused = false; return "ok: unpaused"; }
+            if (w[0] == "pause") { bool was = game.IsPaused; game.IsPaused = true; return "ok: paused" + (was ? " (it was paused already: no pause change goes to the others)" : ""); }
+            if (w[0] == "unpause") { bool was = game.IsPaused; game.IsPaused = false; return "ok: unpaused" + (!was ? " (it was not paused: no pause change goes to the others)" : ""); }
             { string recover = BotRecover(w, session); if (recover != null) return recover; }
             string lanes = LanesBotAction(w, session); if (lanes != null) return lanes;
             { string ids = IdsBotAction(w); if (ids != null) return ids; }
@@ -3612,7 +3625,7 @@ namespace KingmakerCoop
             if (w[0] == "dialog-state")
             {
                 var d = Dialogs;
-                if (d.Dialog == null) return "ok: no conversation (cue none, mode " + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting() + ")";
+                if (d.Dialog == null) return (w.Length > 1 && w[1] == "open" ? "fail: no conversation is open here (it ended at once or never began; cue none, mode " : "ok: no conversation (cue none, mode ") + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting() + ")";
                 return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s), checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting();
             }
             if (w[0] == "answer")
@@ -3822,8 +3835,9 @@ namespace KingmakerCoop
                     // the killer). The life controller then raises Damage to at least HP+Con, sets LifeState Dead,
                     // gives experience, sets IsFinallyDead and raises the death events on its next tick.
                     GameHelper.KillUnit(enemy, unit, false);
-                    // A sleeping unit is not ticked by the life controller, so ForceKill would wait for it to wake (sleepdeath).
-                    if (wasAsleep) enemy.AwakeTimer = Math.Max(enemy.AwakeTimer, 2f);
+                    // A sleeping unit is not ticked by the life controller, so ForceKill would wait for it to wake (sleepdeath);
+                    // a unit awake now can fall asleep before the next tick (full suite 2026-12-09): wake it either way.
+                    BotWakeForDeath(enemy);
                     if (w.Skip(2).Contains("hard"))
                     {
                         // For units the life controller leaves standing (seen: a kobold leader with a conversation):

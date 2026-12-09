@@ -28,7 +28,9 @@ retry 20 C spawn-check
 H attack {killer}
 H unpause
 wait 3
-H down {fallen} dead
+# full suite 2026-12-09: "dead" (MarkedForDeath) downs a party member with the death's door mark on normal difficulty
+# ("Conscious, death's door yes"); "final" is the game's kill, dead for good (refused for an essential unit)
+H down {fallen} final
 H unpause
 retry 20 H life {fallen} expect Dead
 H life {fallen}

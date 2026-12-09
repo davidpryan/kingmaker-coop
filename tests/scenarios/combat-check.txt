@@ -74,3 +74,7 @@ always C ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off
 always H assign {mine} {mine.owner}
 always H cleanup
 always H protect all off
+always H feature stealthhost on
+always C feature stealthhost on
+always H feature pithost on
+always C feature pithost on

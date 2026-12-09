@@ -31,20 +31,26 @@ wait 15
 H kingdom-finish
 wait 5
 H kingdom-state
-C kingdom-state
-expect-same day
 always H kingdom-leave if-open
-wait 15
-H backup-load prefinish
-wait 45
-retry 60 C expect-host-activity kingdom
-H kingdom-enter
-wait 5
-H kingdom-finish
-wait 5
+wait 30
+expect-instep 90
 H kingdom-state
 C kingdom-state
 expect-same day
+H backup-load prefinish
+wait 45
+expect-instep 90
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-finish
+wait 5
+H kingdom-state
 always H kingdom-leave if-open
+wait 30
+expect-instep 90
+H kingdom-state
+C kingdom-state
+expect-same day
 always H fixture-load ch2-kingdom
 always wait 45

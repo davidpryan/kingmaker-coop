@@ -28,6 +28,7 @@ wait 2
 H camp-chance always
 H camp-start
 retry 60 H camp-go 8
+retry 60 H camp-continue 8
 retry 300 C camp-note expect attacked
 H camp-check
 C camp-check
@@ -36,6 +37,7 @@ C ids-stats
 expect-instep 60
 H clear-enemies 60
 wait 6
+always H cleanup
 always H camp-end
 always H camp-chance restore
 retry 120 C expect-with-host

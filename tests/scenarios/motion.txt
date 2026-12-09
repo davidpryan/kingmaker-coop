@@ -52,7 +52,7 @@ H crowd-count
 C crowd-count
 expect-same living 1
 always H clear-enemies 60
-always H feature motion off
-always C feature motion off
+always H feature motion on
+always C feature motion on
 always H cleanup
 always H protect all off

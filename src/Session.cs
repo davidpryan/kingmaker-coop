@@ -104,6 +104,20 @@ namespace KingmakerCoop
         public static readonly string[] PlainParts = { "turn", "bp", "unrest", "name" };
         public const string FinishedPart = "finished";
 
+        /// <summary>
+        /// Full suite 2026-12-09 (kingdom-long, kingdom-table): true when the two fingerprints differ only in parts this copy
+        /// corrects in place (the plain values and Kingdomdeep.CopiedParts), so a loaded save brought everything only a save
+        /// can bring. The game does not save KingdomState.BPPerTurnTotal (no JsonProperty; the game's resolver is opt-in) and
+        /// sets it only in KingdomTimelineManager.UpdateTimeline, which a joined copy skips (also when KingdomStarter.
+        /// OnAreaDidLoad calls it), so right after every load of the host's save "kecon" differs until the next correction in
+        /// place. That load must not count as a fruitless reload (three of those stop automatic reloads for good).
+        /// </summary>
+        public static bool OnlyCopyable(string hostPrint, string herePrint)
+        {
+            if (string.IsNullOrEmpty(hostPrint) || string.IsNullOrEmpty(herePrint) || hostPrint == "none" || herePrint == "none") return hostPrint == herePrint;
+            return Differing(hostPrint, herePrint).All(p => Array.IndexOf(PlainParts, p) >= 0 || Kingdomdeep.IsCopiedPrintPart(p));
+        }
+
         /// <summary>The fingerprint's parts by name ("bp", "events", ...). The name part is "name#hash".</summary>
         public static Dictionary<string, string> Parts(string print)
         {
@@ -702,7 +716,7 @@ namespace KingmakerCoop
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; Rearms = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
-            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
+            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _equipBackstop.Reset(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             ResetKingdomScreens();   // #268
@@ -4339,6 +4353,13 @@ namespace KingmakerCoop
             _game.Log(text);
         }
 
+        /// <summary>Full suite 2026-12-09: a reload brought an asked story value when what still differs is only what this copy
+        /// corrects in place afterwards (story.kingdom: KingdomPatch.OnlyCopyable; the save cannot carry BPPerTurnTotal).</summary>
+        static bool ReloadBrought(string key, string asked, string now)
+        {
+            return key == "story.kingdom" && KingdomPatch.OnlyCopyable(asked, now);
+        }
+
         /// <summary>Client: log where this game's state differs from the host's summary. Says so again only when the picture changes.</summary>
         void CompareDigest(Dictionary<string, string> host, bool urgent, Message from = null)
         {
@@ -4378,7 +4399,7 @@ namespace KingmakerCoop
                 if (Mut.On("digest_missing_key_ignored") && !mine.ContainsKey(kv.Key)) continue;   // twin: a value missing here is not a difference
 #endif
                 if (!mine.TryGetValue(kv.Key, out here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
-                else if (here != kv.Value && !CloseEnough(kv.Key, kv.Value, here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
+                else if (here != kv.Value && !CloseEnough(kv.Key, kv.Value, here)) differences.Add(kv.Key + ": " + Diffparts.Lead(kv.Key, kv.Value, here) + "host=" + kv.Value + " here=" + here);
                 else continue;
                 if (kv.Key.StartsWith(StoryPrefix)) { storyDiffers = true; storyKeys.Add(kv.Key); }
             }
@@ -4397,7 +4418,7 @@ namespace KingmakerCoop
 #if COOP_MUT
                 && !Mut.On("digest_progress_fruitless")   // twin: a reload that brought what was asked still counts as fruitless
 #endif
-                && _askedStory.All(kv => { string now; return mine.TryGetValue(kv.Key, out now) && now == kv.Value; }))
+                && _askedStory.All(kv => { string now; return mine.TryGetValue(kv.Key, out now) && (now == kv.Value || ReloadBrought(kv.Key, kv.Value, now)); }))
             { _fruitlessReloads = 0; _askedStory = null; }
             if (!storyDiffers) { _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
             // Thread "catch up after time skips" (switch "rearm", src/Rearm.cs): a story key that differs now and was not
@@ -4754,6 +4775,18 @@ namespace KingmakerCoop
         public void SendDigestNow() { _digestUrgent = false; _digestTimer = DigestInterval; }
 
         public bool Welcomed { get { return _welcomed; } }
+
+        /// <summary>Full suite 2026-12-09 ("no state check arrived"): why the host's state checks are not judged on this copy
+        /// now ("" when nothing holds them), for the bot's expect-instep answer (src/Checkwait.cs).</summary>
+        public string DigestWaitWhy
+        {
+            get
+            {
+                bool busy;
+                try { busy = _game.StoryBusy; } catch (Exception) { busy = false; }
+                return Checkwait.Why(Mode == SessionMode.Client, _heldDigest != null, busy, ReceivingSave, _welcomed && AreaMismatch);
+            }
+        }
         /// <summary>How many Welcomes this copy has had since it started: a rejoin counts one more, even when seats give it its old id back.</summary>
         public int WelcomeCount { get; private set; }
         public int PlayerCount { get { return Players.Count; } }
@@ -5818,8 +5851,26 @@ namespace KingmakerCoop
 
         static int Count(InventoryState inv, string guid) { int n; inv.Items.TryGetValue(guid, out n); return n; }
 
+        /// <summary>
+        /// Lesson 1 (src/Backstop.cs), full suite 2026-12-09 (gear-owner "put back 0"): a joined copy forgets every owner's
+        /// equipment list when the host's save arrives (SaveStored), and an owner sends its list only when it changes, so
+        /// after any load another player's gear changed on that copy was never put back. The host sends every list again
+        /// (its own characters' and the joined players' it relays) when a player arrived or finished loading, and every
+        /// EquipResendSeconds. An owner ignores a list for its own character, so all players can get them.
+        /// </summary>
+        public const double EquipResendSeconds = 30;
+        readonly Backstop _equipBackstop = new Backstop(EquipResendSeconds);
+        public int EquipResends { get; private set; }
+
         void SyncEquipment()
         {
+            if (Mode == SessionMode.Host && PlayerCount > 1 && _equipBackstop.Due(_now, ResendPoint))
+            {
+                _sentEquip.Clear();   // this copy's own characters: sent again in the loop below
+                foreach (KeyValuePair<string, List<string>> kv in _wantedEquip.ToList())
+                    if (OwnerOf(kv.Key) != LocalId) ToPlayers(Protocol.Encode(new Message { Type = MsgType.Equip, UnitId = kv.Key, Slots = kv.Value }));
+                EquipResends++;
+            }
             foreach (PartySlot slot in Party)
             {
                 if (OwnerOf(slot.UnitId) == LocalId)
@@ -6959,6 +7010,11 @@ namespace KingmakerCoop
         public double PlayerLostSeconds = 45, PlayerLostLoadingSeconds = 300;
         /// <summary>Client, after losing the host: first try after, time between tries, for how long, and how long one try may take.</summary>
         public double RejoinFirstSeconds = 2, RejoinEverySeconds = 10, RejoinForSeconds = 180, RejoinAttemptSeconds = 40;
+        /// <summary>Test bot ("solo-gap"): the next lost host counts as unreachable for this long, so no reconnect is tried and a
+        /// rejoin hold runs out as after a real host crash. Used once, then 0. The bot's own drop otherwise reconnects in 0.5 s
+        /// (full suite 2026-12-09: save-rescue, solo-backup).</summary>
+        public double RejoinBlockSeconds;
+        double _rejoinBlockedUntil = -1000;
         /// <summary>Client (#31): after RejoinForSeconds, keep trying every RejoinSlowEverySeconds until RejoinSlowForSeconds
         /// after the first try (a host restarting its game and loading a save takes longer than 3 minutes). 0 = no slow tries.</summary>
         public double RejoinSlowEverySeconds = 30, RejoinSlowForSeconds = 900;
@@ -7029,7 +7085,7 @@ namespace KingmakerCoop
             Rejoining = true;
             RejoinAttempts = 0;
             _rejoinUntil = _now + RejoinForSeconds; _rejoinSlowUntil = _now + Math.Max(RejoinForSeconds, RejoinSlowForSeconds);
-            _nextRejoinAt = _now;
+            _nextRejoinAt = _now; _rejoinBlockedUntil = -1000;   // the player's own Rejoin tries at once
             LeaveNotice = "Rejoining " + RejoinTarget + "...";
             RejoinTick();
             RefreshPhase();
@@ -7108,6 +7164,7 @@ namespace KingmakerCoop
             RejoinAttempts = 0;
             _rejoinUntil = _now + RejoinForSeconds; _rejoinSlowUntil = _now + Math.Max(RejoinForSeconds, RejoinSlowForSeconds);
             _nextRejoinAt = _now + RejoinFirstSeconds;
+            _rejoinBlockedUntil = RejoinBlockSeconds > 0 ? _now + RejoinBlockSeconds : -1000; RejoinBlockSeconds = 0;   // test bot: unreachable for a while, once
             if (Rejoinhold.HoldWanted(FeatureSwitches.On(FeatureSwitches.RejoinHold), clean, wasJoined, _rejoinFactory != null, RejoinHoldSeconds)) HoldBegin();
             RefreshPhase();
         }
@@ -8857,7 +8914,7 @@ namespace KingmakerCoop
                 _game.Log("Co-op: " + LeaveNotice);
                 return;
             }
-            if (_now < _nextRejoinAt) return;
+            if (_now < _nextRejoinAt || _now < _rejoinBlockedUntil) return;
             _nextRejoinAt = _now + (slow ? RejoinSlowEverySeconds : RejoinEverySeconds);
             RejoinAttempts++;
             if (_holdActive) _nextRejoinAt = Math.Max(_now + 0.25, _holdStart + Rejoinhold.TryAt(RejoinAttempts + 1));   // switch "rejoinhold": quick tries while holding
@@ -12776,9 +12833,58 @@ namespace KingmakerCoop
             }
             catch (Exception ex) { FileProblem = "could not read " + path + ": " + ex.Message; return "Co-op: feature switches: all on (" + FileProblem + ")"; }
             FileProblem = problems.Count > 0 ? string.Join("; ", problems.ToArray()) : "";
-            return "Co-op: feature switches read from " + Path.GetFileName(path) + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray()))
+            string putBack = RestoreBefore();
+            return "Co-op: feature switches read from " + Path.GetFileName(path) + putBack + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray()))
                 + (OptInOnNames().Count > 0 ? "; diagnostics on: " + string.Join(", ", OptInOnNames().ToArray()) : "")
                 + (problems.Count > 0 ? " (ignored: " + FileProblem + ")" : "") + migrated;
+        }
+
+        /// <summary>
+        /// Full suite 2026-12-09 (PC): the "switches" scenario stopped before its closing lines and the bot's memory of the
+        /// switches it had changed (TestBot.RememberSwitches) went with the game, so two test copies kept safe mode in
+        /// switches.txt and about 85 later scenarios ran with every switch off. The bot now writes what a scenario changed,
+        /// as it was before, to switches.txt.before (WriteBefore) and deletes it once it put them back (ClearBefore); a copy
+        /// that starts with the file there puts those switches back first (RestoreBefore, from Load).
+        /// </summary>
+        public static string BeforePath { get { return string.IsNullOrEmpty(FilePath) ? null : FilePath + ".before"; } }
+
+        public static void WriteBefore(IDictionary<string, bool> before)
+        {
+            string p = BeforePath;
+            if (p == null || before == null) return;
+            try { File.WriteAllText(p, string.Join("\n", before.Select(kv => kv.Key + "=" + (kv.Value ? "on" : "off")).ToArray()) + "\n"); }
+            catch (Exception ex) { FileProblem = "could not write " + p + ": " + ex.Message; }
+        }
+
+        public static void ClearBefore()
+        {
+            string p = BeforePath;
+            try { if (p != null && File.Exists(p)) File.Delete(p); } catch (Exception) { }
+        }
+
+        /// <summary>Load: the switches a test scenario changed and never put back, as they were before it ("" when none).</summary>
+        static string RestoreBefore()
+        {
+            string p = BeforePath;
+            if (p == null || !File.Exists(p)) return "";
+            var back = new List<string>();
+            try
+            {
+                foreach (string raw in File.ReadAllLines(p))
+                {
+                    int eq = raw.IndexOf('=');
+                    if (eq <= 0) continue;
+                    FeatureInfo f = Find(raw.Substring(0, eq).Trim());
+                    bool? v = ParseValue(raw.Substring(eq + 1).Trim());
+                    if (f == null || v == null || f.On == v.Value) continue;
+                    f.On = v.Value;
+                    back.Add(f.Name + "=" + (v.Value ? "on" : "off"));
+                }
+                if (back.Count > 0) Save();
+                File.Delete(p);
+            }
+            catch (Exception ex) { return " (could not put back the switches a test scenario left: " + ex.Message + ")"; }
+            return back.Count == 0 ? "" : " (put back " + back.Count + " switch(es) a test scenario changed and never put back: " + string.Join(", ", back.ToArray()) + ")";
         }
 
         public static List<string> OffNames() { return _all.Where(f => !f.On || f.Blocked != null).Select(f => f.Name).ToList(); }

@@ -32,6 +32,7 @@ H check-memory
 C check-memory
 expect-same checks
 H dialog-open Dialogue_StrenghtCheck checkmemory
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
@@ -54,6 +55,7 @@ expect-same selected
 expect-same dialogs
 # Second run of the same conversation: the game's memory is the player's, not the unit's, so the check is the one remembered.
 H dialog-open Dialogue_StrenghtCheck checkmemory
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state

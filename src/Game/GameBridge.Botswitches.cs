@@ -156,7 +156,8 @@ namespace KingmakerCoop
             if (!InGame) return "fail: not in a game";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
-            SelectionManagerBase selection = SelectionManagerBase.Instance;
+            // 2.1.7b IL: nothing ever assigns SelectionManagerBase.Instance; the game reads Kingmaker.UI.Selection.SelectionManager.Instance
+            SelectionManagerBase selection = Kingmaker.UI.Selection.SelectionManager.Instance;
             if (selection == null || selection.SelectedUnits == null) return "fail: the game has no selection manager here";
             List<UnitEntityData> before = selection.SelectedUnits.ToList();
             try

@@ -89,6 +89,7 @@ static class MaptravelTest {
         Check(c.OnState(false, "", true, 12) == "The host's party stopped on the world map" && !c.Travelling && c.LightNote == "" && c.RefuseClick(true, "location") == null, "the stop is said, the light is free, clicks are sent again");
         line = c.OnState(true, "", true, 20);
         Check(line != null && line.StartsWith("The host is travelling: ") && c.LightNote == "the host is travelling" && c.RefuseClick(true, "position") == "the party is already travelling; stop the journey first", "a journey to a point on a road reads well without a name");
+        Check(c.Journeys == 2, "journeys heard: a start counts, a new destination on the way does not (" + c.Journeys + ")");
         Check(!c.Tick(20 + MapTravelNotes.StaleSeconds - 1) && c.Tick(20 + MapTravelNotes.StaleSeconds + 1) && !c.Travelling && !c.Tick(100) && c.RefuseClick(true, "location") == null, "no word for " + MapTravelNotes.StaleSeconds + " s: the journey is taken as over, once, and clicks are sent again");
         c.OnState(true, "X", true, 200); c.Forget();
         Check(!c.Travelling && c.To == "", "leaving the session forgets the journey");

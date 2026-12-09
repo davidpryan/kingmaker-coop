@@ -50,16 +50,25 @@ namespace KingmakerCoop
             return "ok: ended the conversation '" + name + "'";
         }
 
+        /// <summary>Bot answers (full suite 2026-12-09): why the game cannot be saved now, so a FAIL names the cause (a fight or a
+        /// conversation the last scenario left, the world map while travelling, a load), not only "cannot be saved now".</summary>
+        string NotQuietWhy()
+        {
+            if (!InGame) return "not in a game";
+            string why = "game mode " + Game.Instance.CurrentMode + ", the game's own save check says " + (Game.Instance.SaveManager.IsSaveAllowed() ? "allowed" : "not allowed")
+                + "; in combat " + Game.Instance.Player.IsInCombat + ", cutscene mode " + Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Cutscene) + ", dialog mode " + Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog) + ", encounter " + (Game.Instance.Player.GlobalMap.CurrentEncounterData != null) + ", game over " + Game.Instance.Player.GameOverReason.HasValue;
+#if !COOP_STUBS
+            var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
+            if (rules != null) why += ", travelling on the world map " + rules.PartyInTravel;
+#endif
+            return why;
+        }
+
         string BotFixtureSave(string[] w, Session session)
         {
             if (w.Length != 2 || !Fixture.TagOk(w[1])) return "fail: fixture-save <tag>   (letters, digits and '-', up to " + Fixture.MaxTag + ")";
             if (session.Mode != SessionMode.Host) return "fail: only the host makes the fixture (its game is the one the others load)";
-            if (!QuietMoment)
-            {
-                string why = !InGame ? "not in a game" : "game mode " + Game.Instance.CurrentMode + ", the game's own save check says " + (Game.Instance.SaveManager.IsSaveAllowed() ? "allowed" : "not allowed")
-                    + (InGame ? "; in combat " + Game.Instance.Player.IsInCombat + ", cutscene mode " + Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Cutscene) + ", dialog mode " + Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog) + ", encounter " + (Game.Instance.Player.GlobalMap.CurrentEncounterData != null) + ", game over " + Game.Instance.Player.GameOverReason.HasValue : "");
-                return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; " + why + ")";
-            }
+            if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; " + NotQuietWhy() + ")";
             if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds (" + SaveBusyWhy() + ")";
             // The game names a second save of the same name "<name> 1", so loading the tag would still give the OLD fixture (PC, 2026-12-08):
             // an earlier fixture of this tag is deleted first, through the game's own delete.

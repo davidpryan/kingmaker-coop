@@ -22,6 +22,9 @@
 H pick mine 0
 H assign {mine} C
 wait 2
+H reward gold 3000
+wait 4
+expect-instep 30
 H find-unit-bp any vendor
 H spawn-first Merchant|GoblinTrader|KoboldTrader|Bokken|Capital_Oleg|any vendor except Book near {mine} dist 5 neutral
 wait 4

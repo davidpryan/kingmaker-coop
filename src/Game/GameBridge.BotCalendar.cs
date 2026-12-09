@@ -60,7 +60,7 @@ namespace KingmakerCoop
             if (!KingdomState.Founded) return (session != null && session.Mode == SessionMode.Client ? "fail: no kingdom founded on this joined copy" : "skip: no kingdom founded on this copy") + " (the calendar is the kingdom's day)";
             int day = KingdomState.Instance.CurrentDay;
             Log("Co-op: test bot: " + Calendar.Line(day));
-            return "ok: " + Calendar.Word(day);
+            return "ok: " + Calendar.Answer(day);   // "calendar day=..;..." (full suite 2026-12-09: the word "calendar" was missing)
         }
 
         string BotCalendarJump(string[] w, Session session)
@@ -74,9 +74,14 @@ namespace KingmakerCoop
             int was = k.CurrentDay;
             if (day <= was) return "skip: the kingdom day is " + was + " already (the jump to " + day + " would go back)";
             k.CurrentDay = day;
+            // Full suite 2026-12-09 (deadline-ladder-late "the day did not change"): KingdomTimelineManager.UpdateTimeline runs
+            // a day only while CurrentDay < (int)GameTime.TotalDays - StartDay (IL), so a kingdom day set ahead of the clock
+            // froze every later kingdom-day step. Keep the game's relation by moving the kingdom's first day instead (it may go
+            // below 0; KingdomState.ToDate adds StartDay + day to the calendar's start, so the kingdom's date is still today's).
+            k.StartDay = Fixtureedit.StartDayKeeping(Game.Instance.Player.GameTime.TotalDays, day);   // public plain setter (IL)
             Session.MarkStoryChanged();
             string line = "kingdom day " + was + " -> " + day + " (" + ladder.Title + "); " + Calendar.Line(day);
-            Log("Co-op: test bot: " + line + "; no kingdom day was run in between");
+            Log("Co-op: test bot: " + line + "; no kingdom day was run in between; the kingdom's first day is now " + k.StartDay + " so later days pass");
             return "ok: " + line + " " + Calendar.Word(day);
         }
 

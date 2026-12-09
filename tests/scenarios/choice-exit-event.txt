@@ -24,9 +24,7 @@ expect-same events
 H dlc-import-state
 C dlc-import-state
 expect-same imported 1
-H map-state
-H map-go
-wait 3
+retry 300 H map-ready
 retry 180 H map-state arrived
 expect-instep 120
 wait 10
@@ -37,6 +35,7 @@ expect-same quests
 expect-same events
 H kingdom-day 3
 wait 5
+expect-instep 90
 H choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle
 C choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle
 expect-same quests

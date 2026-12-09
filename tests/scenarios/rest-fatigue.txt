@@ -21,6 +21,9 @@ expect-instep 120
 H pick member 1
 H fatigue-set {member} 12 1
 wait 3
+# 2026-12-09 (full suite): fatigue-set changes the host only and no live path carries weariness (its state-check key is report-only); the host's save brings it to every copy, as a camp's end does in play.
+H handoff
+wait 45
 expect-instep 120
 H rest-state
 C rest-state

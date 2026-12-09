@@ -31,18 +31,26 @@ namespace KingmakerCoop
         public static bool AttackWaitHolds(Kingmaker.UnitLogic.Commands.Base.UnitCommand cmd)
         {
             var attack = cmd as Kingmaker.UnitLogic.Commands.UnitAttack;
-            if (attack == null || AtkRole != "client" || !FeatureSwitches.On(FeatureSwitches.AttackHost) || !FeatureSwitches.On(FeatureSwitches.AttackWait)) return false;
+            // Full suite 2026-12-09 (attack-wait: 5 late results, 3 timed out): an attack of opportunity is a UnitCommand of
+            // its own, not a UnitAttack, and was never held. [IL 2.1.7b] It starts no command animation (OnRun plays one
+            // through AnimationManager.ExecuteIfIdle), so UnitCommand.Tick acts on its first tick (HasAnimation false):
+            // it is held before that act, the same way and as long as a swing.
+            var opportunity = attack == null ? cmd as Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity : null;
+            if ((attack == null && opportunity == null) || AtkRole != "client" || !FeatureSwitches.On(FeatureSwitches.AttackHost) || !FeatureSwitches.On(FeatureSwitches.AttackWait)) return false;
             if (!cmd.IsRunning) return false;
-            var anim = cmd.Animation;
-            if (anim == null || !anim.IsActed) return false;
+            if (attack != null)
+            {
+                var anim = cmd.Animation;
+                if (anim == null || !anim.IsActed) return false;
+            }
             if (_atkWaitHandled == null) _atkWaitHandled = typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand).GetField("m_IsAnimationActHandled", BindingFlags.Instance | BindingFlags.NonPublic);
             if (_atkWaitHandled == null || (bool)_atkWaitHandled.GetValue(cmd)) return false;
-            UnitEntityData from = cmd.Executor, to = attack.Target;
+            UnitEntityData from = cmd.Executor, to = attack != null ? attack.Target : opportunity.Target;
             if (from == null || to == null || to.Descriptor == null || to.Descriptor.State.IsDead) return false;
             GameBridge b = Main.Bridge;
             if (b == null || b.Session == null) return false;
             _atkWait.Limit = b.Session.HostWait(Attackroll.Domain, AttackWait.MaxSeconds, AttackWait.MaxLimitSeconds);   // review M5: the wait grows with the link
-            string subject = Attackroll.Subject(b.HostId(from), b.HostId(to));
+            string subject = Attackroll.Subject(b.HostId(from), b.HostId(to), opportunity != null);
             bool ready = b.Session.DecideStore.Ready(Attackroll.Domain, subject);
             int timedOut = _atkWait.TimedOut;
             bool hold = _atkWait.Hold(cmd, ready, AtkNow);

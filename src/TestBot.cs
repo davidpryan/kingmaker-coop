@@ -1366,7 +1366,7 @@ namespace KingmakerCoop
 
             if (_checkStep >= 0 && _clock > _checkDeadline)
             {
-                _session.SendBot("state|" + Mine(_checkStep.ToString()) + "|differs|" + _lastReport + DiffDetail(_lastReport));
+                _session.SendBot("state|" + Mine(_checkStep.ToString()) + "|differs|" + _lastReport + Checkwait.Note(_lastReport, _session.DigestWaitWhy) + DiffDetail(_lastReport));
                 _checkStep = -1;
             }
 
@@ -1432,7 +1432,7 @@ namespace KingmakerCoop
                     int n; float limit;
                     int.TryParse(p[1], out n);
                     float.TryParse(p[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out limit);
-                    _checkStep = n; _checkDeadline = _clock + limit; _lastReport = "(no state check arrived)";
+                    _checkStep = n; _checkDeadline = _clock + limit; _lastReport = Checkwait.NoCheck;
                 }
                 else if (p[0] == "end")
                 {
@@ -1600,10 +1600,11 @@ namespace KingmakerCoop
                     FeatureInfo f = FeatureSwitches.Find(line.Substring(0, eq).Trim());
                     if (f != null && !_switchesBefore.ContainsKey(f.Name)) _switchesBefore[f.Name] = f.On;
                 }
+                FeatureSwitches.WriteBefore(_switchesBefore);   // full suite 2026-12-09: survives a game that stops mid-scenario
                 return;
             }
             FeatureInfo one = FeatureSwitches.Find(w[1]);
-            if (one != null && !_switchesBefore.ContainsKey(one.Name)) _switchesBefore[one.Name] = one.On;
+            if (one != null && !_switchesBefore.ContainsKey(one.Name)) { _switchesBefore[one.Name] = one.On; FeatureSwitches.WriteBefore(_switchesBefore); }
         }
 
         /// <summary>Puts back every switch a scenario changed (see RememberSwitches), one log line each; then forgets them.</summary>
@@ -1619,6 +1620,7 @@ namespace KingmakerCoop
                 back.Add(kv.Key + "=" + (kv.Value ? "on" : "off") + (r.StartsWith("ok") ? "" : " (" + r + ")"));
             }
             _switchesBefore.Clear();
+            FeatureSwitches.ClearBefore();
             if (back.Count > 0) Say("switches put back as the scenario found them: " + string.Join(", ", back.ToArray()));
         }
 
@@ -1698,7 +1700,7 @@ namespace KingmakerCoop
                 bool scenarios = _scenarioOrder.Count > 1 || _lineScenario.Any(s => s != "main");
                 var heads = scenarios ? _scenarioOrder.Select(n => "SCENARIO " + n + ": " + _scenarioCounts[n][0] + " passed, " + _scenarioCounts[n][1] + " failed"
                     + (_scenarioCounts[n][2] > 0 ? ", " + _scenarioCounts[n][2] + " skipped" + (_skipScenarios.ContainsKey(n) ? " (" + _skipScenarios[n] + ")" : "") : "")
-                    + (_scenarioCounts[n][0] + _scenarioCounts[n][1] == 0 ? " -- NOT TESTED" : "")) : Enumerable.Empty<string>();
+                    + NotTestedSuffix(_scenarioCounts[n][0], _scenarioCounts[n][1], _wrappers.Contains(n))) : Enumerable.Empty<string>();
                 // Audit 2026-12-08: a scenario that recorded no step at all (a file of comments only) used to leave no line,
                 // and one whose steps were all skipped read like a quiet pass. Both are listed by name.
                 if (scenarios) heads = heads.Concat(NotTestedLines(_lineScenario.Where(n => n != "main" && !_wrappers.Contains(n)).Distinct(), _scenarioCounts)).ToList();
@@ -1920,6 +1922,14 @@ namespace KingmakerCoop
             double v;
             if (!double.TryParse(after, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) v = 0;
             return v >= least;
+        }
+
+        /// <summary>The end of a scenario's SCENARIO line: " -- NOT TESTED" when it passed and failed nothing, unless it only includes other scenarios (lag-heavy, lag-moderate):
+        /// their steps count under the included ones, so 0 and 0 is how a wrapper looks (full suite 2026-12-09 listed both as "no steps").</summary>
+        public static string NotTestedSuffix(int passed, int failed, bool wrapper)
+        {
+            if (passed + failed > 0) return "";
+            return wrapper ? " (a wrapper: its steps count under the scenarios it includes)" : " -- NOT TESTED";
         }
 
         /// <summary>Lines for the result file: scenarios of the run that passed and failed no step (all skipped, or no

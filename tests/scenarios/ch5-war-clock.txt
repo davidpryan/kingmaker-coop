@@ -30,6 +30,7 @@ H backup-save warclock
 wait 15
 H kingdom-advisors
 wait 5
+expect-instep 90
 H calendar-print
 C* calendar-print
 expect-same calendar

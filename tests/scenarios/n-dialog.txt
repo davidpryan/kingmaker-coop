@@ -19,8 +19,7 @@ H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-pla
 wait 4
 H need talker {p1}
 C1 talk {p1}
-wait 15
-H dialog-state
+retry 30 H dialog-state open
 H dlgspeaker expect other
 C1 dlgspeaker expect me
 C2 dlgspeaker expect other

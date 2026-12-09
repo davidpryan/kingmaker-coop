@@ -726,8 +726,21 @@ static class BotTest
                         leftOpen.Add(name + ": '" + side + " " + pair[0] + "' without 'always " + side + " " + pair[1] + "'");
             // #427: a scenario that spawns, downs or brings on a fight ends with "always H cleanup" (kills what is left,
             // ends the fight, clears the death's door marks, gives members back)
-            var makers = new[] { "spawn", "spawn-first", "spawn-fact", "crowd-spawn", "crowd-waves", "camp-ambush", "map-encounter", "down" };
+            var makers = new[] { "spawn", "spawn-first", "spawn-fact", "spawnpick-run", "crowd-spawn", "crowd-waves", "camp-ambush", "map-encounter", "down" };   // spawnpick-run: lostlarn-illusion leaked its fight (full suite 2026-12-09)
+            // Full suite 2026-12-09 (confusion -> confusion-cast): a buff the bot put on outlived the scenario and the next
+            // one's first order for that member was the host's. "H buff <member> <buff>" needs an "always" line taking it off.
+            if (lines.Any(l => l.StartsWith("H buff ") && !l.StartsWith("H buff list ")) && !lines.Any(l => l.StartsWith("always H buff-drop ") || l.StartsWith("always H buff-end ")))
+                leftOpen.Add(name + ": 'H buff' without 'always H buff-drop' (or 'always H buff-end')");
+            // Full suite 2026-12-09 (crowd-allies, npc-brawl, boss-phase): "fp" hashes positions and buff counts, which move
+            // between two copies' looks at a running fight; with fighting units spawned, compare "fpi" (pause first).
+            bool fighters = lines.Select(l => l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                .Any(w => w.Length > 1 && w[0] == "H" && (w[1] == "spawn" || w[1] == "crowd-spawn" || w[1] == "crowd-waves") && !w.Contains("neutral") && (w.Contains("enemy") || w.Contains("friend")));
+            if (fighters && lines.Contains("expect-same fp")) leftOpen.Add(name + ": 'expect-same fp' with fighting units spawned (positions and buffs move between the looks): pause and compare 'fpi'");
             string maker = lines.Select(l => l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)).Where(w => w.Length > 1 && w[0] == "H" && makers.Contains(w[1])).Select(w => w[1]).FirstOrDefault();
+            // full suite 2026-12-09: lostlarn-illusion's spawnpick fight went on into map-catchup ("cannot be saved now"); a scenario that
+            // clears enemies had a fight too (rest-encounter, ch2-camp-rest). Field trips and soak files are cleaned up by their own runs.
+            if (maker == null && !name.StartsWith("field-") && !name.StartsWith("soak-"))
+                maker = lines.Select(l => l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)).Where(w => w.Length > 1 && w[0] == "H" && (w[1] == "clear-enemies" || w[1] == "spawnpick-run")).Select(w => w[1]).FirstOrDefault();
             if (maker != null && !lines.Contains("always H cleanup")) leftOpen.Add(name + ": 'H " + maker + "' without 'always H cleanup'");
             for (int i = 0; i < lines.Length; i++)
             {
@@ -769,11 +782,216 @@ static class BotTest
                 if (w[1] == "objective-deadline" && w.Length > 2 && int.TryParse(w[2], out n) && (n < 1 || n > 3600)) setupBad.Add(name + ": '" + l + "' (1-3600 s)");
                 if (w[1] == "goto-area" && w.Length > 2 && w[2] != "list" && w[2] != "home" && w.Skip(3).Any(x => x != "first" && x != "try" && x != "force"))
                     setupBad.Add(name + ": '" + l + "' (one-word names joined with |, then first/try/force)");
-                if (w[0] == "H" && (w[1] == "kingdom-day" || w[1] == "kingdom-days" || w[1] == "kingdom-enter" || w[1] == "kingdom-event" && w.Length > 2 && w[2] == "start") && !kingdomMade)
+                if (w[0] == "H" && (w[1] == "kingdom-day" || w[1] == "kingdom-days" || w[1] == "kingdom-enter" || w[1] == "calendar-jump" || w[1] == "kingdom-event" && w.Length > 2 && w[2] == "start") && !kingdomMade)
                     setupBad.Add(name + ": '" + l + "' with no kingdom made (kingdom-found, '# fixture:' or fixture-load)");
+                // savepack packs only saves of Session.SaveWorkerMinBytes (2 MB) or more; the early save is smaller (save-pack, 2026-12-09)
+                if (w[1] == "save-delta" && w.Length > 2 && w[2] == "packed" && !all.Any(x => x.StartsWith("# fixture:")))
+                    setupBad.Add(name + ": '" + l + "' needs a '# fixture:' with a save of " + (Session.SaveWorkerMinBytes >> 20) + " MB or more (the early save is never packed)");
+            }
+            // camp-watch, rest-encounter, rng-gens, ch2-camp-rest (2026-12-09): after camp-go the game waits in phase Camp for the results
+            // window's rest button; the night and its encounter roll (RestController.StartSleepPhase) come only after camp-continue
+            // (camp-jobs over and camp-leave press it too). A night step before that waits for ever.
+            int campGo = Array.FindIndex(lines, x => Regex.IsMatch(x, @"^(retry \d+ )?H camp-go\b"));
+            if (campGo >= 0)
+            {
+                int press = Array.FindIndex(lines, campGo + 1, x => Regex.IsMatch(x, @"^(always )?(retry \d+ )?H (camp-continue|camp-leave|camp-jobs over)\b"));
+                int night = Array.FindIndex(lines, campGo + 1, x => x.Contains("expect attacked") || Regex.IsMatch(x, @" (camp-check|rng-gens-expect camp)\b"));
+                if (press < 0) setupBad.Add(name + ": 'camp-go' with no camp-continue / camp-jobs over / camp-leave after it (the camp stays in phase Camp)");
+                else if (night >= 0 && press > night) setupBad.Add(name + ": '" + lines[night] + "' comes before the camp-continue that starts the night");
+            }
+            // rest-fatigue (2026-12-09): fatigue-set changes the host only; weariness reaches the others with the host's save
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (!Regex.IsMatch(lines[i], @"^(retry \d+ )?H fatigue-set\b")) continue;
+                int next = Array.FindIndex(lines, i + 1, x => x.StartsWith("expect-same"));
+                if (next < 0) next = lines.Length;
+                if (!lines.Skip(i + 1).Take(next - i - 1).Any(x => Regex.IsMatch(x, @"^(retry \d+ )?H handoff\b")))
+                    setupBad.Add(name + ": '" + lines[i] + "' is compared before an 'H handoff' (the joined copy keeps its own weariness)");
+            }
+            // save-rescue, solo-backup (2026-12-09): with rejoinhold the copy is back 0.5 s after its own drop; a rescue save needs the host
+            // unreachable past the hold, a solo backup past the hold plus the minimum time alone
+            bool rescue = lines.Any(x => x.Contains(" rescue-report")), solo = lines.Any(x => x.Contains(" solo-report"));
+            if ((rescue || solo) && lines.Any(x => Regex.IsMatch(x, @"^C\d* soak-drop\b")))
+            {
+                double need = Rejoinhold.HoldSeconds + (solo ? Solobackup.MinSoloSeconds : 0) + 5, gap = 0;
+                foreach (string sl in lines) { Match m = Regex.Match(sl, @"^C\d* solo-gap (\d+)"); if (m.Success) gap = double.Parse(m.Groups[1].Value); }
+                if (gap < need) setupBad.Add(name + ": a rescue or solo backup after 'C soak-drop' needs 'C solo-gap " + need + "' or more before it (found " + gap + ")");
             }
         }
-        Check(setupBad.Count == 0, "full suite 2026-12-09: scenario set-up the game would refuse (argument ranges, goto-area words, a kingdom for kingdom days)" + (setupBad.Count > 0 ? "; found: " + string.Join(", ", setupBad.ToArray()) : ""));
+        Check(setupBad.Count == 0, "full suite 2026-12-09: scenario set-up the game would refuse (argument ranges, goto-area words, a kingdom for kingdom days, a big save for packing, camp-continue before the night, a handoff after fatigue-set, solo-gap past the rejoin hold)" + (setupBad.Count > 0 ? "; found: " + string.Join(", ", setupBad.ToArray()) : ""));
+        // full suite 2026-12-09, group map-world: more set-up faults of the same kind.
+        //   - "refusals-new" / "refused-new" count from a mark: the same copy (or C* for a joined one) marks first (duel-lock).
+        //   - "H map-go" needs the world map: an earlier "map-ready" / "to-map", or a "# mode:" header with GlobalMap (choice-exit-event).
+        //   - a scenario naming who paused ("expect-paused-by <name>") unpauses on the host before its first pause step: the
+        //     bot's pause changes nothing on a game already paused, so no line is made (who-paused).
+        //   - "expect-paused-by {client} auto" needs "C feature autopausehost off": with the switch on (the default) a joined
+        //     copy leaves its fight auto-pauses to the host (autopause-name).
+        var setupBad2 = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string name = Path.GetFileNameWithoutExtension(f);
+            string[] all = File.ReadAllLines(f).Select(x => x.Trim()).ToArray();
+            string[] lines = all.Where(l => !l.StartsWith("#") && l.Length > 0).Select(l => Regex.Replace(l, @"^(always |retry \d+ )", "")).ToArray();
+            bool onMap = all.Any(l => Regex.IsMatch(l, @"^# mode:.*GlobalMap"));
+            bool namesPauser = lines.Any(l => l.Contains(" expect-paused-by ") && !l.EndsWith(" expect-paused-by none"));
+            bool unpaused = false, paused = false;
+            var marked = new HashSet<string>();
+            foreach (string l in lines)
+            {
+                string[] w = l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (w.Length < 2) continue;
+                string side = w[0], act = w[1];
+                if (act == "refusals-mark" || act == "refused-mark") marked.Add(side + " " + act.Substring(0, act.IndexOf('-')));
+                if (act == "refusals-new" || act == "refused-new")
+                {
+                    string kind = act.Substring(0, act.IndexOf('-'));
+                    if (!marked.Contains(side + " " + kind) && !(side.StartsWith("C") && marked.Contains("C* " + kind)))
+                        setupBad2.Add(name + ": '" + l + "' with no '" + side + " " + kind + "-mark' before it");
+                }
+                if (side == "H" && (act == "map-ready" || act == "to-map")) onMap = true;
+                if (side == "H" && act == "map-go" && !onMap) setupBad2.Add(name + ": '" + l + "' before the party is on the world map (map-ready, to-map or '# mode: GlobalMap')");
+                if (side == "H" && act == "unpause" && !paused) unpaused = true;
+                if (act == "pause" && namesPauser && !paused)
+                {
+                    paused = true;
+                    if (!unpaused) setupBad2.Add(name + ": '" + l + "' with no 'H unpause' before it (a pause that changes nothing names nobody)");
+                }
+            }
+            if (lines.Any(l => Regex.IsMatch(l, @" expect-paused-by \{client\}.* auto$")) && !lines.Any(l => Regex.IsMatch(l, @"^C\*? feature autopausehost off$")))
+                setupBad2.Add(name + ": a joined copy's auto-pause is expected without 'C feature autopausehost off'");
+        }
+        Check(setupBad2.Count == 0, "full suite 2026-12-09: refusal counts start at a mark, map-go starts on the world map, a named pause starts unpaused, a joined copy's auto-pause needs autopausehost off" + (setupBad2.Count > 0 ? "; found: " + string.Join(", ", setupBad2.ToArray()) : ""));
+        // full suite 2026-12-09 (PC): "switches" stopped before its plain closing lines and left safe mode in two copies'
+        // switches.txt for ~85 scenarios. A scenario that turns a switch off (or safe mode on) turns it back with an
+        // "always" line for the same copy ("feature <name> on", "feature all on" or "feature safe off").
+        var switchLeft = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string name = Path.GetFileNameWithoutExtension(f);
+            string[] sl = File.ReadAllLines(f).Select(t => t.Trim()).Where(t => t.Length > 0 && !t.StartsWith("#")).ToArray();
+            foreach (string l in sl)
+            {
+                Match m = Regex.Match(l, @"^(retry \d+ )?(H|C\d?\*?) feature (\S+) (on|off)$");
+                if (!m.Success) continue;
+                string who = m.Groups[2].Value, sw = m.Groups[3].Value, val = m.Groups[4].Value;
+                if (sw == "safe" ? val != "on" : val != "off") continue;
+                FeatureInfo fi = FeatureSwitches.Find(sw);
+                if (sw != "safe" && sw != "all" && (fi == null || !fi.Default)) continue;   // an opt-in off is its default
+                string[] swClosers = { "always " + who + " feature " + (sw == "safe" ? "safe off" : sw + " on"), "always " + who + " feature all on", "always " + who + " feature safe off" };
+                if (!sl.Any(x => swClosers.Contains(x))) switchLeft.Add(name + ": '" + l + "'");
+            }
+        }
+        Check(switchLeft.Count == 0, "full suite 2026-12-09: a switch a scenario turns off (or safe mode) is turned back by an 'always' line for the same copy" + (switchLeft.Count > 0 ? "; found: " + string.Join(", ", switchLeft.ToArray()) : ""));
+        // full suite 2026-12-09 (group kingdom-calendar): kingdom comparisons the mod's own design makes lag.
+        //  (a) While the host is in the kingdom screens a joined copy holds every kingdom difference (switch "kingdomhold",
+        //      Session.KingdomHold: no save, no correction in place). An expect-same or expect-instep after a host kingdom
+        //      change and before "H kingdom-leave" compares a copy that is behind by design (ch6-downtime-kingdom "events").
+        //  (b) After such a change outside the screens, or a screen visit that changed something, a joined copy is behind
+        //      until a state check has corrected it in place or brought the host's save: an expect-instep comes before the
+        //      next expect-same (advisor-row "seats"). Conversation cues are mirrored live and are not held. A visit after
+        //      a "calendar-jump ... over" is left alone (the host may be on the game-over screen, which sends no checks).
+        //  (c) "C expect-host-activity kingdom" needs an "H kingdom-enter" since the last leave or load (kingdom-finish).
+        var kingdomLag = new List<string>();
+        var kingdomChange = new Regex(@"^H (kingdom-(advisors|found|setup|stat|unrest|event start|assign|day|days|roll|resolve|build|quit|auto|buff|capital|artisan-gift|claim|finish)|calendar-jump|fixture-set kingdom)\b");
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string name = Path.GetFileNameWithoutExtension(f);
+            bool screen = false, entered = false, changedInside = false, overJump = false;
+            string pending = null;
+            foreach (string raw in File.ReadAllLines(f))
+            {
+                string l = raw.Trim();
+                if (l.Length == 0 || l.StartsWith("#")) continue;
+                string s = Regex.Replace(l, @"^(always |retry \d+ )", "");
+                if (s.StartsWith("H kingdom-enter")) { screen = true; entered = true; changedInside = false; continue; }
+                if (s.StartsWith("H kingdom-leave")) { if (screen && changedInside && !overJump) pending = "a kingdom screen visit that changed the kingdom"; screen = false; entered = false; continue; }
+                if (s.StartsWith("H backup-load") || s.StartsWith("H fixture-load")) { screen = false; entered = false; pending = null; overJump = false; continue; }
+                if (Regex.IsMatch(s, @"^H calendar-jump .*\bover\b")) overJump = true;
+                if (s.StartsWith("C") && s.Contains(" expect-host-activity kingdom") && !entered) kingdomLag.Add(name + ": '" + l + "' with no 'H kingdom-enter' before it");
+                if (kingdomChange.IsMatch(s)) { if (screen) changedInside = true; else pending = "'" + s + "'"; continue; }
+                if (l.StartsWith("expect-instep"))
+                {
+                    if (screen && changedInside) kingdomLag.Add(name + ": '" + l + "' while the host is in the kingdom screens after a change");
+                    else if (!screen) pending = null;
+                    continue;
+                }
+                if (!l.StartsWith("expect-same") || l.StartsWith("expect-same cue")) continue;
+                if (screen && changedInside) kingdomLag.Add(name + ": '" + l + "' while the host is in the kingdom screens after a change (kingdomhold holds it)");
+                else if (!screen && pending != null) { kingdomLag.Add(name + ": '" + l + "' after " + pending + " with no expect-instep between"); pending = null; }
+            }
+        }
+        Check(kingdomLag.Count == 0, "full suite 2026-12-09: kingdom comparisons wait for the joined copy (none in the kingdom screens after a change, an expect-instep after one, a kingdom-enter before expect-host-activity kingdom)" + (kingdomLag.Count > 0 ? "; found: " + string.Join(", ", kingdomLag.ToArray()) : ""));
+        // full suite 2026-12-09: an expect-same word must be one the step's answer carries ("calendar-print" answered
+        // "day=..;troll=.." with no word "calendar", so ch5-war-clock and the deadline ladders failed on both copies). The
+        // words of the answers below are fixed by game-free code (Calendar.Answer, Strand.Word) or by the bot part's own text.
+        var answerWords = new Dictionary<string, string[]>
+        {
+            { "calendar-print", new[] { "calendar" } }, { "quest-print", new[] { "quests", "count" } }, { "map-key", new[] { "key", "switch" } },
+            { "kingdom-print", new[] { "print" } },
+            { "kingdom-stats", new[] { "stats", "unrest", "bp", "day", "seats", "events", "finished", "eventnames" } },
+        };
+        var wordBad = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string name = Path.GetFileNameWithoutExtension(f);
+            string lastH = null, lastC = null;
+            foreach (string raw in File.ReadAllLines(f))
+            {
+                string l = raw.Trim();
+                if (l.Length == 0 || l.StartsWith("#")) continue;
+                string[] w = Regex.Replace(l, @"^(always |retry \d+ )", "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (w.Length > 1 && w[0] == "H") lastH = w[1];
+                else if (w.Length > 1 && w[0].StartsWith("C")) lastC = w[1];
+                else if (w.Length > 1 && w[0] == "expect-same")
+                    foreach (string action in new[] { lastH, lastC })
+                    {
+                        string[] words;
+                        if (action != null && answerWords.TryGetValue(action, out words) && !words.Contains(w[1])) wordBad.Add(name + ": '" + l + "' after '" + action + "' (its answer has " + string.Join(", ", words) + ")");
+                    }
+            }
+        }
+        Check(wordBad.Count == 0, "full suite 2026-12-09: expect-same compares a word the steps' answers carry" + (wordBad.Count > 0 ? "; found: " + string.Join(", ", wordBad.Distinct().ToArray()) : ""));
+        Check(Calendar.Answer(278).StartsWith("calendar ") && TestBot.WordsAfter("ok: " + Calendar.Answer(278), "calendar", 1) == Calendar.Word(278), "calendar-print's answer carries the word 'calendar' before the calendar word");
+        // full suite 2026-12-09 (PC, main 9b326b9), set-up faults of the scenarios themselves:
+        //   "H talk any now": talk takes a party member ({name} of a pick, or its index); "any" is a word of pick only;
+        //   a joined copy's order for a member nobody gave it ("does not belong to this player": the bot's own guard);
+        //   "expect-same last" after something other than clickhost-last (the walk-up and key-chest answers have no 'last');
+        //   "H dialog-open" answers ok once the game is asked to start the conversation; the next line must show that one
+        //   stands ("retry N H dialog-state open"), or two copies with no conversation compare 'cue none' and pass or fail on nothing.
+        var setup2Bad = new List<string>();
+        foreach (string sf in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(t => t, StringComparer.Ordinal))
+        {
+            string sname = Path.GetFileNameWithoutExtension(sf);
+            string[] sl = File.ReadAllLines(sf).Select(t => t.Trim()).Where(t => t.Length > 0 && !t.StartsWith("#")).Select(t => Regex.Replace(t, @"^(always |retry \d+ )", "")).ToArray();
+            var cOwned = new HashSet<string>();
+            foreach (string sline in sl)
+            {
+                string[] sv = sline.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (sv.Length > 3 && sv[0] == "H" && sv[1] == "assign" && Regex.IsMatch(sv[3], @"^C\d?\*?$")) cOwned.Add(sv[2]);
+                if (sv.Length >= 6 && sv[0] == "H" && sv[1] == "pick" && sv[4] == "owned" && sv[5].StartsWith("C", StringComparison.Ordinal)) cOwned.Add("{" + sv[2] + "}");
+            }
+            for (int si = 0; si < sl.Length; si++)
+            {
+                string[] sw = sl[si].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (sl[si].StartsWith("H dialog-open ", StringComparison.Ordinal) && !(si + 1 < sl.Length && sl[si + 1] == "H dialog-state open"))
+                    setup2Bad.Add(sname + ": '" + sl[si] + "' is not followed by 'retry N H dialog-state open'");
+                if (sw.Length > 2 && Regex.IsMatch(sw[0], @"^(H|C\d?\*?)$") && sw[1] == "talk" && !Regex.IsMatch(sw[2], @"^(\{[a-z0-9_.]+\}|\d+)$"))
+                    setup2Bad.Add(sname + ": '" + sl[si] + "' (talk takes a party member: {name} of a pick, or an index)");
+                if (sw.Length > 2 && Regex.IsMatch(sw[0], @"^C\d?\*?$") && (sw[1] == "move" || sw[1] == "attack" || sw[1] == "loot-body" || sw[1] == "talk" || sw[1] == "cast")
+                    && Regex.IsMatch(sw[2], @"^\{[a-z0-9_]+\}$") && !cOwned.Contains(sw[2]))
+                    setup2Bad.Add(sname + ": '" + sl[si] + "' (" + sw[2] + " was never given to a joined copy: 'H assign " + sw[2] + " C' or 'H pick ... owned C')");
+                if (sw.Length > 1 && sw[0] == "expect-same" && sw[1] == "last")
+                {
+                    int sj = si - 1;
+                    while (sj >= 0 && (sl[sj].StartsWith("wait ", StringComparison.Ordinal) || sl[sj].StartsWith("expect-", StringComparison.Ordinal))) sj--;
+                    if (sj < 0 || !Regex.IsMatch(sl[sj], @"^(H|C\d?\*?) clickhost-last\b"))
+                        setup2Bad.Add(sname + ": 'expect-same last' after '" + (sj < 0 ? "(nothing)" : sl[sj]) + "' (only clickhost-last answers 'last'; walkup and keychest say 'picked', 'ok:' or 'tag')");
+                }
+            }
+        }
+        Check(setup2Bad.Count == 0, "full suite 2026-12-09: scenario set-up the bot refuses or that compares nothing (talk member, order for a member not given away, expect-same last, dialog-open shown)" + (setup2Bad.Count > 0 ? "; found: " + string.Join(", ", setup2Bad.ToArray()) : ""));
+        Check(TestBot.NotTestedSuffix(0, 0, true).Contains("wrapper") && !TestBot.NotTestedSuffix(0, 0, true).Contains("NOT TESTED") && TestBot.NotTestedSuffix(0, 0, false) == " -- NOT TESTED" && TestBot.NotTestedSuffix(1, 0, false) == "" && TestBot.NotTestedSuffix(0, 2, true) == "",
+            "a scenario that only includes others (lag-heavy) is not called NOT TESTED; an empty ordinary one still is");
         Check(needBad.Count == 0, "'H need <kind> <member>' names a party member, not a radius" + (needBad.Count > 0 ? "; found: " + string.Join(", ", needBad.ToArray()) : ""));
         Check(leftOpen.Count == 0, "#323: scenarios put back what they open or change with 'always' lines, and wait for a travel with a condition" + (leftOpen.Count > 0 ? "; found: " + string.Join(", ", leftOpen.ToArray()) : ""));
         var open = NoScenarioYet.Where(kv => FeatureSwitches.Find(kv.Key) != null).ToList();

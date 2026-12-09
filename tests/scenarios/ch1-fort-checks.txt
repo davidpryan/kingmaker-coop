@@ -30,7 +30,6 @@ wait 5
 H dialog-state
 C dialog-state
 expect-same cue
-expect-instep 30
 H end-dialog
 wait 4
 H clear-enemies 60

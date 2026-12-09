@@ -22,14 +22,16 @@ H backup-save souljar
 wait 15
 H pick mine 0
 H assign {mine} C
+H pick hosts 1|any owned H
 H people
 H soul-jar
 C soul-jar
 expect-same flags
 expect-same dialogs
 expect-same offered
-H talk any now
+H talk {hosts} now
 wait 4
+retry 10 H dialog-state open
 H dialog-state
 C dialog-state
 expect-same cue
