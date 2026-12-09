@@ -118,7 +118,7 @@ namespace KingmakerCoop
 
         static void PlayreportUnityLog(string condition, string stackTrace, LogType type)
         {
-            if (type == LogType.Exception) System.Threading.Interlocked.Increment(ref _playreportErrors);
+            if (type == LogType.Exception) { System.Threading.Interlocked.Increment(ref _playreportErrors); TelemetryUnityException(condition, stackTrace); }
         }
 
         // ---- the crash marker

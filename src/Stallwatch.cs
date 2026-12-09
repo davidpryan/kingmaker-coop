@@ -36,10 +36,51 @@ namespace KingmakerCoop
         /// <summary>Main thread: the bot step that starts now.</summary>
         public void Step(string text) { _step = text ?? ""; }
 
+        // Telemetry (PC run 2026-12-08: the reload-state host froze after a zone change and the log gave no clue which
+        // zone or load stage it was in): the last MarkCount breadcrumbs the game side drops at cheap, rare points (a
+        // zone's enter/exit actions begin and end, a load starts and ends, a save starts and calls back). A stall line
+        // lists them with their age, so a "begin" with no "end" after it names where the main thread stopped.
+        public const int MarkCount = 8;
+        readonly string[] _marks = new string[MarkCount];
+        readonly double[] _markAt = new double[MarkCount];
+        int _markNext;
+        readonly object _markLock = new object();
+
+        /// <summary>Main thread: a breadcrumb (keep it short; it is only formatted when a stall or an exception is written).</summary>
+        public void Mark(string text)
+        {
+            double now = Seconds();
+            lock (_markLock) { _marks[_markNext] = text ?? ""; _markAt[_markNext] = now; _markNext = (_markNext + 1) % MarkCount; }
+        }
+
+        /// <summary>Any thread: the breadcrumbs, newest first, with their age ("" when none).</summary>
+        public string Marks()
+        {
+            double now = Seconds();
+            var inv = CultureInfo.InvariantCulture;
+            var b = new System.Text.StringBuilder();
+            lock (_markLock)
+            {
+                for (int k = 1; k <= MarkCount; k++)
+                {
+                    int i = (_markNext - k + MarkCount) % MarkCount;
+                    if (_marks[i] == null) break;
+                    if (b.Length > 0) b.Append(" | ");
+                    b.Append((now - _markAt[i]).ToString("0.0", inv)).Append(" s ago: ").Append(_marks[i]);
+                }
+            }
+            return b.ToString();
+        }
+
+        /// <summary>The last bot step begun ("" when none).</summary>
+        public string LastStep { get { return _step; } }
+
         /// <summary>
         /// The watch's thread, about once a second: a line to write and flush when a stall begins or ends, else null.
         /// Before the first beat nothing is watched (the game is starting).
         /// </summary>
+        string MarksPart() { string m = Marks(); return m.Length > 0 ? "; recent marks (newest first): " + m : ""; }
+
         public string Check()
         {
             long bits = Interlocked.Read(ref _beatTicks);
@@ -53,7 +94,7 @@ namespace KingmakerCoop
                 string part = _part;
                 return "Co-op: stall watch: no frame finished for " + silent.ToString("0", inv) + " s; the main thread is "
                     + (part.Length > 0 ? "inside the mod's frame part \"" + part + "\"" : "outside the mod's frame part (the game's own code, or a mod hook called from it)")
-                    + (_step.Length > 0 ? "; last bot step: " + _step : "") + " (log flushed; one more line when frames come back)";
+                    + (_step.Length > 0 ? "; last bot step: " + _step : "") + MarksPart() + " (log flushed; one more line when frames come back)";
             }
             if (_stalled && silent < StallSeconds)
             {

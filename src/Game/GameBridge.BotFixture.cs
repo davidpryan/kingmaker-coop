@@ -60,7 +60,7 @@ namespace KingmakerCoop
                     + (InGame ? "; in combat " + Game.Instance.Player.IsInCombat + ", cutscene mode " + Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Cutscene) + ", dialog mode " + Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog) + ", encounter " + (Game.Instance.Player.GlobalMap.CurrentEncounterData != null) + ", game over " + Game.Instance.Player.GameOverReason.HasValue : "");
                 return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; " + why + ")";
             }
-            if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds";
+            if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds (" + SaveBusyWhy() + ")";
             // The game names a second save of the same name "<name> 1", so loading the tag would still give the OLD fixture (PC, 2026-12-08):
             // an earlier fixture of this tag is deleted first, through the game's own delete.
             int replaced = 0;
@@ -69,7 +69,7 @@ namespace KingmakerCoop
             foreach (SaveInfo existing in old) { try { Game.Instance.SaveManager.DeleteSave(existing); replaced++; } catch (Exception ex) { Log("Co-op: test bot: the old fixture '" + existing.Name + "' could not be deleted: " + ex.GetType().Name); } }
             if (replaced > 0) Log("Co-op: test bot: " + replaced + " earlier fixture save(s) '" + Fixture.SaveName(w[1]) + "' deleted, to be replaced");
             SaveInfo save = Game.Instance.SaveManager.CreateNewSave(Fixture.SaveName(w[1]));
-            _fixtureWriting = w[1];
+            _fixtureWriting = w[1]; _fixtureWritingSince = UnityEngine.Time.realtimeSinceStartup;
             try { Game.Instance.SaveGame(save, () => { _fixtureWriting = null; FixtureEternalKingdom(false); Log("Co-op: test bot: fixture save '" + Fixture.SaveName(w[1]) + "' written"); }); }
             catch (Exception ex) { _fixtureWriting = null; return "fail: the game could not save: " + ex.Message; }
             return "ok: writing the save '" + Fixture.SaveName(w[1]) + "' at chapter " + Game.Instance.Player.Chapter + " (keep it in this test copy's save folder; never commit it)";
@@ -79,12 +79,18 @@ namespace KingmakerCoop
         {
             if (w.Length != 2 || !Fixture.TagOk(w[1])) return "fail: fixture-load <tag>";
             if (session.Mode != SessionMode.Host) return "fail: only the host loads the fixture (the others follow with its next co-op save)";
-            if (LoadingProcess.Instance.IsLoadingInProcess || _fixtureWriting != null) return "fail: still loading or saving";
+            if (LoadingProcess.Instance.IsLoadingInProcess || _fixtureWriting != null) return "fail: still loading or saving (" + SaveBusyWhy() + ")";
             var dir = new DirectoryInfo(SaveFolder);
             var files = dir.Exists ? dir.GetFiles("*.zks").Select(f => new KeyValuePair<string, DateTime>(f.Name, f.LastWriteTimeUtc)).ToList() : new List<KeyValuePair<string, DateTime>>();
             string name = Fixture.Newest(files, w[1]);
-            if (name == null) return "skip: no save named '" + Fixture.SaveName(w[1]) + "' in this copy's save folder (make one with `H fixture-save " + w[1] + "` at that point of a test copy's game)";
-            return LoadSave(Path.Combine(SaveFolder, name)) ? "ok: loading the fixture " + name + "; the other players get the host's next co-op save" : "fail: could not load " + name;
+            if (name == null)
+            {
+                string miss = Fixture.MissDetail(files, w[1]);   // telemetry: say what the folder holds instead
+                Log("Co-op: telemetry: fixture-load " + w[1] + " found no save; " + miss);
+                return "skip: no save named '" + Fixture.SaveName(w[1]) + "' in this copy's save folder (make one with `H fixture-save " + w[1] + "` at that point of a test copy's game); " + miss;
+            }
+            if (LoadSave(Path.Combine(SaveFolder, name))) return "ok: loading the fixture " + name + "; the other players get the host's next co-op save";
+            return "fail: could not load " + name + (_loadSaveWhy != null ? " (" + _loadSaveWhy + ")" : "");
         }
 
         string BotFixtureList()

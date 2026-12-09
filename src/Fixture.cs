@@ -61,6 +61,37 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Telemetry (PC runs 2026-12-08: fixture loads that found nothing by a name mismatch said only "no save named"):
+        /// what the folder holds instead. The number of save files, the fixture tags found (up to 20, sorted), and the
+        /// files whose name holds the tag when case, '-', '_' and spaces are ignored but that are not this fixture (up to 5).
+        /// </summary>
+        public static string MissDetail(IEnumerable<KeyValuePair<string, DateTime>> files, string tag)
+        {
+            int all = 0;
+            var tags = new SortedSet<string>(StringComparer.Ordinal);
+            var loose = new List<string>();
+            string flat = Flat(tag);
+            foreach (var f in files)
+            {
+                all++;
+                string t = FileTag(f.Key);
+                if (t != null) tags.Add(t);
+                if (t != tag && flat.Length > 0 && Flat(f.Key).Contains(flat) && loose.Count < 5) loose.Add(f.Key);
+            }
+            var shown = tags.Take(20).ToList();
+            return all + " save file(s) in the folder; fixture tags there: " + (shown.Count == 0 ? "none" : string.Join(", ", shown.ToArray()) + (tags.Count > shown.Count ? ", ... (" + tags.Count + ")" : ""))
+                + (loose.Count > 0 ? "; near misses (case, '-', '_' ignored): " + string.Join(", ", loose.ToArray()) : "");
+        }
+
+        static string Flat(string s)
+        {
+            if (s == null) return "";
+            var b = new System.Text.StringBuilder(s.Length);
+            foreach (char c in s) if (char.IsLetterOrDigit(c)) b.Append(char.ToLowerInvariant(c));
+            return b.ToString();
+        }
+
+        /// <summary>
         /// The chapter of the game's Player.Chapter value. The game keeps chapter x 10 + part: the story's SwitchChapter
         /// actions write 11, 21, ... 71 and its CurrentChapter conditions and banter MinChapter/MaxChapter compare against
         /// the same numbers (game data dump, 2026-12-08). A value under 10 (the prologue, or an old save) is taken as is.

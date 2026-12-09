@@ -304,7 +304,7 @@ namespace KingmakerCoop
         {
             if (session.Mode != SessionMode.Host) return "fail: only the host loads the rescue save (the others follow with its next co-op save)";
             if (SaveFolderOverride == null) return "fail: only on a test copy (savefolder.txt): this loads another copy's save";
-            if (Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.IsLoadingInProcess || _saving) return "fail: still loading or saving";
+            if (Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.IsLoadingInProcess || _saving) return "fail: still loading or saving (" + SaveBusyWhy() + ")";
             string shared = BotsavesSharedPath();
             if (shared == null || !File.Exists(shared)) return "fail: no " + BotsavesShared + " in the shared autotest folder (C rescue-share first)";
             string local = Path.Combine(SaveFolder, BotsavesLocal);
