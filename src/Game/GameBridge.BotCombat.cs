@@ -9,6 +9,7 @@ using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Parts;
 using Kingmaker.Utility;
@@ -232,13 +233,46 @@ namespace KingmakerCoop
             BlueprintAbility bp = BotgiveLib.Spell(w[2], out why);
             if (bp == null) return why;
             var names = new List<string>();
+            // A joined copy's buffs are copies of the host's (MatchBuffs / BuffparamsAdd): their context is the target's own,
+            // with no SourceAbility. There a buff counts when its blueprint is one the ability applies (round 2, 2026-12-10:
+            // timed-buff-clock's "C ability-buffs spawned HoldPerson expect on" failed with HoldPersonBuff copied at once).
+            HashSet<BlueprintBuff> applied = Session != null && Session.Mode == SessionMode.Client ? AbilityAppliedBuffs(bp) : null;
             foreach (Buff buff in unit.Descriptor.Buffs.Enumerable)
-                if (buff != null && buff.Blueprint != null && buff.Context != null && buff.Context.SourceAbility == bp) names.Add(buff.Blueprint.name + " " + buff.Blueprint.AssetGuid);
+            {
+                if (buff == null || buff.Blueprint == null) continue;
+                bool fromIt = buff.Context != null && buff.Context.SourceAbility == bp;
+                bool copied = !fromIt && applied != null && applied.Contains(buff.Blueprint) && (buff.Context == null || buff.Context.SourceAbility == null);
+                if (fromIt || copied) names.Add(buff.Blueprint.name + " " + buff.Blueprint.AssetGuid + (copied ? " (the host's, copied)" : ""));
+            }
             string text = unit.CharacterName + " has " + names.Count + " buff(s) from " + bp.name + " here" + (names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "");
             // Run D: "0 buffs" for Sleep could not be told from a cast that never ran; the state it was asked in goes with the answer.
             text += " [" + (unit.Descriptor.State.IsDead ? "dead" : "alive") + (unit.IsSleeping ? ", asleep" : "") + ", hp " + unit.Descriptor.HPLeft + ", " + (Game.Instance.IsPaused ? "game paused" : "game running") + ", mode " + Game.Instance.CurrentMode + ", " + unit.Descriptor.Buffs.Enumerable.Count() + " buff(s) of all kinds]";
             if (w.Length == 3) return "ok: " + text;
             return (Botcombat.CountOk(names.Count, w[4] == "on" ? 1 : 0) ? "ok: " : "fail: ") + text;
+        }
+
+        /// <summary>The buffs an ability's effect applies (ContextActionApplyBuff anywhere in its AbilityEffectRunAction action lists,
+        /// nested ones too: ContextActionConditionalSaved.Failed and the like are found by their ActionList fields).</summary>
+        static HashSet<BlueprintBuff> AbilityAppliedBuffs(BlueprintAbility bp)
+        {
+            var found = new HashSet<BlueprintBuff>();
+            var seen = new HashSet<object>();
+            foreach (var run in bp.GetComponents<Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction>())
+                if (run != null) AbilityBuffsWalk(run.Actions, found, seen, 0);
+            return found;
+        }
+
+        static void AbilityBuffsWalk(Kingmaker.ElementsSystem.ActionList list, HashSet<BlueprintBuff> found, HashSet<object> seen, int depth)
+        {
+            if (list == null || list.Actions == null || depth > 8) return;
+            foreach (Kingmaker.ElementsSystem.GameAction a in list.Actions)
+            {
+                if (a == null || !seen.Add(a)) continue;
+                var apply = a as Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff;
+                if (apply != null && apply.Buff != null) found.Add(apply.Buff);
+                foreach (System.Reflection.FieldInfo f in a.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+                    if (f.FieldType == typeof(Kingmaker.ElementsSystem.ActionList)) AbilityBuffsWalk(f.GetValue(a) as Kingmaker.ElementsSystem.ActionList, found, seen, depth + 1);
+            }
         }
 
         string BotcombatPit(string[] w)
