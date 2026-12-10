@@ -375,7 +375,13 @@ namespace KingmakerCoop
             if (data != null && data.IsDismember) { v[p + "dm"] = "1"; v[p + "bt"] = LootwinNum((int)data.BloodType); }
             if (bag.IsDroppedByPlayer) v[p + "pl"] = "1";
             string unit;
-            if (_lootwinBagUnit.TryGetValue(id, out unit)) v[p + "u"] = unit;
+            if (_lootwinBagUnit.TryGetValue(id, out unit))
+            {
+                v[p + "u"] = unit;
+                // Thread "deathloot": the unit is gone on the host (a dismembering death effect destroys it after the drop).
+                UnitEntityData from = FindUnit(unit);
+                if (from == null || from.Destroyed || from.ShouldBeDestroyed || !from.IsInGame) v[p + "ud"] = "1";
+            }
             try
             {
                 var unitBp = lc != null && LootwinUnitField != null ? LootwinUnitField.GetValue(lc.Data) as BlueprintUnit : null;
@@ -487,6 +493,7 @@ namespace KingmakerCoop
             string id = Value(v, p + "id"), tag = Value(v, p + "tag");
             if (id == "" || area != AreaId) return;
             if (_lootwinGoneHere.Contains(id)) return;   // a list made before the bag vanished on the host
+            if (Value(v, p + "ud") == "1") DeathlootOnBagGone(Value(v, p + "u"), area);   // thread "deathloot": the body was taken apart on the host
             Dictionary<string, int> counts = LootwinCounts(v, p);
             bool knew = _lootwinBagPrint.ContainsKey(id);
             _lootwinBagPrint[id] = LootPrint(counts);
@@ -612,6 +619,7 @@ namespace KingmakerCoop
         void LootwinTick(float dt)
         {
             if (Session == null || !InGame) return;
+            DeathlootTick(dt);   // thread "deathloot" (src/Deathloot.cs)
             if (Session.Mode == SessionMode.Host)
             {
                 _lootwinArea = ""; _lootwinMade.Clear(); _lootwinGoneHere.Clear();

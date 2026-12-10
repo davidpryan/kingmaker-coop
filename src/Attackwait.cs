@@ -77,6 +77,21 @@ namespace KingmakerCoop
             if (lag == null) return hostWait;
             return System.Math.Max(hostWait, lag.WaitForLate(Attackroll.Domain, baseSeconds, HostLag.MaxWaitSeconds));
         }
+
+        /// <summary>
+        /// Whether the game's UnitCommand.Tick acts this tick ([IL 2.1.7b]: it calls OnAction and sets m_IsAnimationActHandled
+        /// when any of these holds): the animation handle has acted, or it finished without acting (logged as an error and
+        /// acted anyway), or the command is a one-frame command, or there is no animation handle and m_PretendActTime (above 0)
+        /// is reached (<paramref name="timeSinceStart"/> as it will be in this tick), or the command's HasAnimation flag is off.
+        /// PC round h (q940x002): the swing hold looked only at the first, so swings that act another way were never held.
+        /// </summary>
+        public static bool ActsThisTick(bool hasAnimationFlag, bool animHandle, bool animActed, bool animFinished, bool oneFrame, float pretendActTime, float timeSinceStart)
+        {
+            if (!hasAnimationFlag || oneFrame) return true;
+            if (animHandle) return animActed || animFinished;
+            return pretendActTime > 0f && timeSinceStart >= pretendActTime;
+        }
+
         /// <summary>Late results in a row that differ before the attack domain's drift rule puts a pair back in step.</summary>
         public const int DriftRun = 3;
 

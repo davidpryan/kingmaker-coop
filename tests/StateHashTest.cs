@@ -75,8 +75,28 @@ static class StateHashTest {
         Check(r.Clone().NullIsEmpty.Contains("PersistentModifierList"), "run q930: Clone keeps the null-is-empty keys");
     }
 
+
+    // round h (q940x002, reports, 2026-12-10): 3 area items differed. A bag's m_SavedPosition (host 19.03,-5.83,23.22, here 0):
+    // [IL] DroppedLoot.EntityData.PreSave writes it from the view, and only CreateViewForData reads it (a load); the host had
+    // saved (rolling backup) since the bag was made, the joined copy cannot save. The same field of CampPlaceData and
+    // DynamicMapObjectView.EntityData is written only by PreSave too. A dead kobold's m_IsDeathRevealed (host false, here
+    // true): [IL] set by UnitEntityView.HandleDeath and OnVisibilityChanged, the view's own record of a death shown. And its
+    // GiveExperienceOnDeath (host true, here false): the joined copy clears it on purpose before a correction can kill the
+    // unit (GameBridge.ApplySnapshot: experience comes from the host's totals).
+    static void RunQ940() {
+        var r = StateHashRules.Default();
+        string bag = "{\"$type\":\"Kingmaker.View.MapObjects.DroppedLoot+EntityData, Assembly-CSharp\",\"m_SavedPosition\":{\"x\":19.03,\"y\":-5.83,\"z\":23.22},\"IsDismember\":true}";
+        string bagHere = bag.Replace("19.03", "0").Replace("-5.83", "0").Replace("23.22", "0");
+        Check(StateHash.NormalizeText(bag, r) == StateHash.NormalizeText(bagHere, r), "run q940: a map object's m_SavedPosition (written only when that copy saves) is not compared");
+        Check(StateHash.NormalizeText(bag, r) != StateHash.NormalizeText(bag.Replace("true", "false"), r), "run q940: the rest of the bag still is");
+        string unit = "{\"$type\":\"Kingmaker.EntitySystem.Entities.UnitEntityData, Assembly-CSharp\",\"GiveExperienceOnDeath\":true,\"m_IsDeathRevealed\":false,\"State\":{\"IsDead\":true}}";
+        string unitHere = unit.Replace("\"GiveExperienceOnDeath\":true", "\"GiveExperienceOnDeath\":false").Replace("\"m_IsDeathRevealed\":false", "\"m_IsDeathRevealed\":true");
+        Check(StateHash.NormalizeText(unit, r) == StateHash.NormalizeText(unitHere, r), "run q940: a unit's m_IsDeathRevealed (view) and GiveExperienceOnDeath (cleared on a joined copy on purpose) are not compared");
+        Check(StateHash.NormalizeText(unit, r) != StateHash.NormalizeText(unit.Replace("\"IsDead\":true", "\"IsDead\":false"), r), "run q940: whether it is dead still is");
+    }
+
     public static int Run() {
-        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); RunE(); RunQ886(); RunQ930(); }
+        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); RunE(); RunQ886(); RunQ930(); RunQ940(); }
         catch (Exception ex) { Check(false, "statehash: unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "STATEHASH PASSED" : "STATEHASH: " + failed + " FAILED");
         return failed;

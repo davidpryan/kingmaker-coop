@@ -23,7 +23,7 @@ namespace KingmakerCoop
     {
         static readonly AttackWait _atkWait = new AttackWait();
         static readonly AttackWait _spellAtkWait = new AttackWait();   // rays and touch spells (below)
-        static FieldInfo _atkWaitHandled;
+        static FieldInfo _atkWaitHandled, _atkWaitPretend, _atkWaitHasAnim;   // HasAnimation is protected, m_PretendActTime private (IL 2.1.7b)
         static bool _atkWaitSaid;
 
 #if !COOP_STUBS
@@ -38,13 +38,21 @@ namespace KingmakerCoop
             var opportunity = attack == null ? cmd as Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity : null;
             if ((attack == null && opportunity == null) || AtkRole != "client" || !FeatureSwitches.On(FeatureSwitches.AttackHost) || !FeatureSwitches.On(FeatureSwitches.AttackWait)) return false;
             if (!cmd.IsRunning) return false;
-            if (attack != null)
-            {
-                var anim = cmd.Animation;
-                if (anim == null || !anim.IsActed) return false;
-            }
             if (_atkWaitHandled == null) _atkWaitHandled = typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand).GetField("m_IsAnimationActHandled", BindingFlags.Instance | BindingFlags.NonPublic);
             if (_atkWaitHandled == null || (bool)_atkWaitHandled.GetValue(cmd)) return false;
+            if (attack != null)
+            {
+                // PC round h (q940x002): a swing that acts without its animation's act (no animation, the pretend act time, a
+                // finished animation, a one-frame command) was never held and rolled its own dice at once. The same five ways
+                // as UnitCommand.Tick (src/Attackwait.cs, ActsThisTick); the time is as it will be in this tick.
+                var anim = cmd.Animation;
+                if (_atkWaitPretend == null) _atkWaitPretend = typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand).GetField("m_PretendActTime", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (_atkWaitHasAnim == null) _atkWaitHasAnim = typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand).GetField("HasAnimation", BindingFlags.Instance | BindingFlags.NonPublic);
+                float pretend = _atkWaitPretend != null ? (float)_atkWaitPretend.GetValue(cmd) : 0f;
+                bool hasAnim = _atkWaitHasAnim == null || (bool)_atkWaitHasAnim.GetValue(cmd);   // not found: as before (animation only)
+                float dt = Game.Instance != null && Game.Instance.TimeController != null ? Game.Instance.TimeController.DeltaTime : 0f;
+                if (!AttackWait.ActsThisTick(hasAnim, anim != null, anim != null && anim.IsActed, anim != null && anim.IsFinished, cmd.IsOneFrameCommand, pretend, cmd.TimeSinceStart + dt)) return false;
+            }
             UnitEntityData from = cmd.Executor, to = attack != null ? attack.Target : opportunity.Target;
             if (from == null || to == null || to.Descriptor == null || to.Descriptor.State.IsDead) return false;
             GameBridge b = Main.Bridge;
