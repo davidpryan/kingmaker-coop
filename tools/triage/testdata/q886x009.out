@@ -1,0 +1,15 @@
+booted 2
+alive 2
+run q886x009 finished: 209 passed, 3 failed, 17 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO dialog-crossed: 10 passed, 0 failed, 17 skipped (nobody here is named like 'Oleg' (this save has no such character in the area; full suite 2026-12-09))
+SCENARIO dlc-scene-capital: 25 passed, 1 failed
+SCENARIO duel-lock: 23 passed, 0 failed
+SCENARIO dynscene-companion: 38 passed, 1 failed
+SCENARIO faction-swap: 32 passed, 1 failed
+SCENARIO fight: 33 passed, 0 failed
+SCENARIO forced-party-two: 37 passed, 0 failed
+SCENARIO gear-owner: 9 passed, 0 failed
+FAIL step 53 [dlc-scene-capital:11]: H goto-area CapitalSquare try -> fail: 80 enter points match 'CapitalSquare' (give one exact name, or add the word first): CapitalSquarePrisonIndoor_EnterPoint (CapitalSquare), CapitalSquarePrison_EnterPoint (CapitalSquare), CapitalSquare_Darwen (CapitalSquare), CapitalSquare_EntranceFromGlobalMap (CapitalSquare), CapitalSquare_FromCapitalLibrary (CapitalSquare), CapitalSquare_FromPalace (CapitalSquare), CapitalSquare_FromTavernIndoor (CapitalSquare), CapitalSquare_Hellknights (CapitalSquare), CapitalSquare_LargeHouse1 (CapitalSquare), CapitalSquare_LargeHouse2 (CapitalSquare), ... and 70 more
+FAIL step 130 [dynscene-companion:24]: H dismiss 7 -> fail: no party member 7
+FAIL step 193 [faction-swap:35]: C move {victim} 2 0 -> fail: Valerie ordered to 23.1,4.4; but the order was cancelled on this copy (cancelled here: the host decides this), so nothing ran (add may-cancel to the step if that is the point)

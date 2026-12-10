@@ -1,0 +1,15 @@
+booted 3
+run q886x002 finished: 50 passed, 8 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 1 passed, 0 failed
+SCENARIO n-standin: 18 passed, 5 failed
+SCENARIO n-twins-switch: 31 passed, 3 failed
+FAIL step 19 [n-standin:12]: H owner-is 1 C2 -> fail: Valerie is controlled by Pe01780a4, not C2
+FAIL step 20 [n-standin:13]: C2 move {p1} 2 0 -> fail: Valerie does not belong to this player
+FAIL step 22 [n-standin:15]: C* standin-line plays -> C1: fail: wanted 'plays' in the stand-in line, it is ''
+FAIL step 22 [n-standin:15]: C* standin-line plays -> C2: fail: wanted 'plays' in the stand-in line, it is ''
+FAIL step 28 [n-standin:21]: C1 standin-line back -> fail: wanted 'back' in the stand-in line, it is ''
+FAIL step 65 [n-twins-switch:26]: H ability-add Kalikke SwitchTo_Kanerah_Ability off -> fail: no party member 'Kalikke'
+FAIL step 66 [n-twins-switch:27]: always C* ability-add Kalikke SwitchTo_Kanerah_Ability off -> C1: fail: no party member 'Kalikke'
+FAIL step 66 [n-twins-switch:27]: always C* ability-add Kalikke SwitchTo_Kanerah_Ability off -> C2: fail: no party member 'Kalikke'
+restored; table.txt present: False

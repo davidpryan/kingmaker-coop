@@ -133,6 +133,7 @@ static class BotTest
         s1.Stop(); s2.Stop();
         RolesAndNewerRuns();
         RetrySteps();
+        FailFast();
         PipeInClientAnswer();
         StepsDuringARefusedSave();
         StepsWhileTheHostLoads();
@@ -196,6 +197,71 @@ static class BotTest
         runUntil(20, () => !b1.Running && !b2.Running);
         Check(!b1.Running && !b2.Running, "after the run ended neither bot says Running (" + b1.Running + "/" + b2.Running + ")");
 
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// Fail fast (thread "triage", 2026-12-10; each rule is a q886 failure): a retry whose answer can never turn ok ends at once;
+    /// a failure that leaves nothing to run on (the wrong fixture, a missing party member, the game over) skips the rest of its scenario.
+    /// </summary>
+    static void FailFast()
+    {
+        string last = null; int rep = 0;
+        Check(TestBot.RetryNever("retry 300 C camp-note expect attacked", "fail: 'attacked' is not in: host camping no, line 'Camp is over; loading the host's save'", 1, ref last, ref rep) != null,
+            "fail fast: a camp-note wait for an attack gives up when the camp is over (q886 camp-watch, rest-encounter, rng-gens)");
+        last = null; rep = 0;
+        Check(TestBot.RetryNever("retry 300 C camp-note expect rations", "fail: 'rations' is not in: line 'Camp is over'", 1, ref last, ref rep) != null
+            && TestBot.RetryNever("retry 20 C spawn-check", "fail: state none: nothing was spawned on this copy in this area", 1, ref last, ref rep) == null,
+            "fail fast: other answers keep retrying");
+        last = null; rep = 0;
+        Check(TestBot.RetryNever("retry 40 H goto-area X", "fail: not now (combat, a conversation; mode GameOver)", 1, ref last, ref rep) != null, "fail fast: mode GameOver ends a retry at once");
+        last = null; rep = 0;
+        string got = null;
+        for (int i = 1; i <= TestBot.StuckTries + 1 && got == null; i++) got = TestBot.RetryNever("retry 120 H spawn x", "fail: cannot spawn in mode EscMode (" + (i * 2) + " s)", i, ref last, ref rep);
+        Check(got != null && got.Contains("EscMode") && rep == TestBot.StuckTries, "fail fast: the same answer in a stuck mode " + TestBot.StuckTries + " tries in a row gives up (" + got + ")");
+        last = null; rep = 0;
+        bool early = false;
+        for (int i = 1; i <= 20; i++) early |= TestBot.RetryNever("retry 120 H spawn x", i % 2 == 0 ? "fail: cannot spawn in mode EscMode" : "fail: cannot spawn in mode Default", i, ref last, ref rep) != null;
+        Check(!early, "fail fast: a mode that changes between tries is not stuck");
+        Check(TestBot.DeadEnd("retry 120 H fixture-check dlc Varnhold -> fail: fixture does not hold: dlc varnhold (has dlc None)") != null
+            && TestBot.DeadEnd("H ability-add Kalikke X off -> fail: no party member 'Kalikke'") != null
+            && TestBot.DeadEnd("H kingdom-resolve -> fail: not now (mode GameOver)") != null
+            && TestBot.DeadEnd("C attack-log expect-agree 5 -> fail: only 3 attacks paired") == null
+            && TestBot.DeadEnd("H dismiss 7 -> fail: no party member 7") == null && TestBot.DeadEnd(null) == null,
+            "fail fast: the wrong fixture, a named missing party member and a game over are dead ends; an ordinary failure is not");
+
+        // end to end: a scenario whose second step fails with a dead end skips its other steps, runs its "always" step, and the next scenario is untouched
+        string folder = TestTemp.New("botfast");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "f1.txt"), "H fine\nretry 300 H camp-note expect attacked\nH after\nC after\nalways H tidy\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "f2.txt"), "H fixture-check x\nH after\nC after\nalways H tidy\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "f3.txt"), "H fine\nH after\n");
+        var g1 = new FakeGame("botfast-1"); var g2 = new FakeGame("botfast-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        g1.BotAnswer = w => w[0] == "camp-note" ? "fail: 'attacked' is not in: host camping no, line 'Camp is over; loading the host's save'"
+            : w[0] == "fixture-check" ? "fail: fixture does not hold: area X (has area Y)" : null;
+        Func<bool> done = () => Directory.GetFiles(auto, "result-scenarios-*.txt").Length > 0;
+        float keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
+        double took = 0;
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: f1, f2, f3\n");
+            for (double t = 0; t < 200 && !done(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); took = t; }
+        }
+        finally { TestBot.ScenarioSettleSeconds = keep; }
+        string[] r = done() ? File.ReadAllLines(Directory.GetFiles(auto, "result-scenarios-*.txt")[0]).Where(l => !l.StartsWith("METRICS")).ToArray() : new string[0];
+        string all = string.Join(" | ", r);
+        Check(r.Length > 0 && took < 150, "fail fast: the run with a camp wait of 300 s finished in seconds (" + took + " s of bot time; " + (r.Length > 0 ? r[0] : "no result; " + b1.Status) + ")");
+        Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("retry 300 H camp-note expect attacked") && l.Contains("gave up early: the camp is over")), "fail fast: the FAIL line says the retry gave up and why (" + all + ")");
+        Check(g1.BotDid.Count(d => d == "after") == 2 && g2.BotDid.Count(d => d == "after") == 1, "fail fast: f2's steps after the dead end are not run (host 'after' in f1 and f3 only; client in f1 only) (" + string.Join(",", g1.BotDid.ToArray()) + " / " + string.Join(",", g2.BotDid.ToArray()) + ")");
+        Check(r.Any(l => l.StartsWith("SKIP") && l.Contains("[f2:") && l.Contains("not run: the save is not the fixture this scenario needs")), "fail fast: after a wrong fixture the scenario's other steps are skipped with the reason (" + all + ")");
+        Check(g1.BotDid.Count(d => d == "tidy") == 2 && g1.BotDid.Contains("fine"), "fail fast: 'always' steps still run, and a later scenario runs as before (" + string.Join(",", g1.BotDid.ToArray()) + ")");
         s1.Stop(); s2.Stop();
     }
 

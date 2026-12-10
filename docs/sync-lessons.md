@@ -90,6 +90,13 @@ alone. A set of recipients is made when the action starts. Test every new rule w
 - [ ] A failing game run: compare the copies' state dumps first (`Mods/KingmakerCoop/logs/state/<run>-<scenario>-*`,
       `tools/savemodel/run.sh <Managed> digest <host folder> <joined folder>`); the differing fields name the drift.
 
+- [ ] **Every mistake becomes a check.** A failure that was a test or set-up fault (not the mod) leaves behind the
+      cheapest check that would have caught it: a rule in `tools/scenariolint/lint.py` (order of steps, with a selftest
+      case), `tools/preflight` (words, log lines, fixtures), `tools/datacheck` (game data), a fail-fast rule in the bot
+      (`TestBot.RetryNever` / `DeadEnd`), and a label in `tools/triage/triage.py` (with the chunk's `.out` in
+      `tools/triage/testdata/`). Say in the progress file which one was added, or why none fits.
+- [ ] After a PC run: `python3 -I tools/triage/triage.py <run folder>` first; read only what it lists as UNKNOWN.
+
 ## Known gaps (follow-up work)
 
 These are the `Gap(...)` entries of `src/Topicdrift.cs`. The suite prints them as a note line, and fixing one means

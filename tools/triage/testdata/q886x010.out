@@ -1,0 +1,22 @@
+booted 2
+alive 2
+run q886x010 finished: 243 passed, 6 failed, 133 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO kingdom-screen: 21 passed, 0 failed
+SCENARIO join-handoff-rejoin: 32 passed, 0 failed
+SCENARIO vendor: 0 passed, 0 failed, 27 skipped (no vendor with goods within 300 m of the party) -- NOT TESTED
+SCENARIO stash-put: 6 passed, 0 failed, 18 skipped (no container (not even an empty one) within 40 m of Vyleen; containers that are destroyed when emptied are gone)
+SCENARIO fight: 66 passed, 0 failed
+SCENARIO pause-load: 22 passed, 0 failed
+SCENARIO dialog-check: 4 passed, 0 failed, 23 skipped (no one with a conversation to offer within 300 m of the party)
+SCENARIO layout-keep: 4 passed, 0 failed, 9 skipped (slots 0 and 1 are both empty)
+SCENARIO load-combat-save: 16 passed, 0 failed, 32 skipped (the game refuses to save in combat (SaveManager.IsSaveAllowed is false); no combat save was made and nothing is left waiting)
+SCENARIO load-varnhold-save: 14 passed, 1 failed, 21 skipped (no manual save of the player's own in the Varnhold campaign (0 found) (make one in this test copy: play and quicksave, wait for an autosave, or save by hand under a name that does not start with 'Coop '))
+SCENARIO loot-trigger-p2: 30 passed, 2 failed, 3 skipped (nothing of 'closes-sent' in this save)
+SCENARIO lootwin: 26 passed, 3 failed
+FAIL step 418 [load-varnhold-save:11]: retry 60 H own-save varnholdplain -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Dialog, the game's own save check says not allowed; in combat False, cutscene mode False, dialog mode True, encounter False, game over False) (try 30)
+FAIL step 489 [loot-trigger-p2:28]: retry 20 C spawn-check -> fail: state none: nothing was spawned on this copy in this area (try 10)
+FAIL step 490 [loot-trigger-p2:29]: H spawn-check -> fail: state none: nothing was spawned on this copy in this area
+FAIL step 515 [lootwin:10]: retry 40 C lootwin-window open -> fail: no loot window open (UI loot window hidden; the container ordered open holds 3 stack(s); the container is the one loot-chest chose, so the unit has not reached it or the interaction was refused) (try 20)
+FAIL step 519 [lootwin:14]: C lootwin-expect-refreshed 1 -> fail: the open loot window was refreshed 0 time(s) and closed 0 time(s) for the host's changes (wanted at least 1 refreshes, no closes)
+FAIL step 525 [lootwin:20]: C lootwin-take bag any -> fail: no container 'bag' here

@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Dry run of scenarios without the game: walks each scenario's steps through a small model of what the bot and the game
+can do, and reports steps that can never happen (no Claude, no game files; CI runs it on every pull request).
+
+  python3 -I tools/scenariolint/lint.py [--changed [base]] [scenario.txt ...]   default: all of tests/scenarios
+  python3 -I tools/scenariolint/lint.py --selftest
+
+Findings are `file:line: [rule] text`, exit 1 when there is one. Known, not yet fixed ones go in known.txt as
+`<scenario>:<line>: <rule>`; a stale entry is an error. Each rule is one mistake a PC run once paid for (q886,
+2026-12-09/10); add a rule and a selftest case whenever a run shows a new kind (CONTEXT.md, "Every mistake becomes a check").
+Complements: preflight (words and sides), preflight --static (log lines, fixtures), fullsuite --budget (time), datacheck (game data).
+"""
+import os, re, sys, subprocess
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+SCEN = os.path.join(ROOT, 'tests', 'scenarios')
+
+def steps_of(text):
+    """-> [(lineno, always, role, words)]; role H, C or '' (bot words: wait, expect-*, include ...)."""
+    out = []
+    for i, raw in enumerate(text.splitlines(), 1):
+        t = raw.strip()
+        if not t or t.startswith('#'): continue
+        w = t.split()
+        always = False
+        if w[0] == 'always': always = True; w = w[1:]
+        if w and w[0] == 'retry' and len(w) > 2: w = w[2:]
+        if not w: continue
+        role = ''
+        if w[0] == 'H' or re.fullmatch(r'C(\d|\*|\d-\d)?', w[0]): role = w[0][0]; w = w[1:]
+        if w: out.append((i, always, role, w))
+    return out
+
+OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk')
+
+def lint_text(name, text):
+    f = []
+    st = steps_of(text)
+    strict = None          # like dialog, but only steps that open a real conversation
+    dialog = None          # line where a conversation was opened by a step of this scenario
+    camp = None            # 'started' after camp-start, 'ended' after camp-end
+    picked = set(['host', 'client', 'c1', 'c2', 'c3', 'c4'])
+    last_h = last_c = False
+    def add(line, rule, msg): f.append((name, line, rule, msg))
+    for line, always, role, w in st:
+        v = w[0]
+        rest = w[1:]
+        # [dialog-order] a conversation step with no step of this scenario that opens one before it
+        if role and v in ('answer', 'dlgspeaker') and not always and dialog is None and 'if-open' not in rest and 'until-closed' not in rest:
+            add(line, 'dialog-order', "'%s %s' with no talk/dialog-open before it in this scenario (use 'if-open', or open one first)" % (role, v))
+        if role and v == 'dialog-state' and rest[:1] == ['open'] and dialog is None and not always:
+            add(line, 'dialog-order', "'dialog-state open' with no talk/dialog-open before it in this scenario")
+        if role and v in OPENERS and not always:
+            dialog = line
+            if v != 'play-cutscene': strict = line
+        if role and v == 'answer' and 'until-closed' in rest: dialog = strict = None
+        if role == 'H' and v in ('end-dialog', 'fixture-dialog-close'): dialog = strict = None
+        # [camp-order] camp-note expect needs a camp that was started and is not ended
+        if v in ('camp-start', 'camp-area') and role == 'H': camp = 'started' if v == 'camp-start' else camp
+        if v == 'camp-end' and role == 'H': camp = 'ended'
+        if v == 'camp-note' and rest[:2] == ['expect', 'attacked'] and not always and camp != 'started':
+            add(line, 'camp-order', "'camp-note expect attacked' while no camp is running (camp-start is missing, or camp-end came before)")
+        # [var-unpicked] {name} that no pick/need filled in this scenario: the runner leaves the line out silently
+        if v == 'pick' and role == 'H' and rest: picked.add(rest[0])
+        if v == 'need' and role == 'H': picked.add('talker'); picked.add('vendor')
+        for m in re.findall(r'\{([A-Za-z0-9_]+)(?:\.[a-z]+)?\}', ' '.join(w)):
+            if m.lower() not in picked and not always:
+                add(line, 'var-unpicked', "{%s} is used but no 'H pick %s' came before it in this scenario" % (m, m))
+        # [expect-same-side] compares a host and a client answer: both must have been asked
+        if role == 'H' and v not in ('assign',): last_h = True
+        if role == 'C': last_c = True
+        if not role and v == 'expect-same' and not (last_h and last_c):
+            add(line, 'expect-same-side', "'expect-same' with no %s step before it in this scenario" % ('H' if not last_h else 'C'))
+    # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
+    if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
+        add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
+    return f
+
+def load_known():
+    p = os.path.join(HERE, 'known.txt')
+    return set(l.strip() for l in open(p, encoding='utf-8') if l.strip() and not l.startswith('#')) if os.path.exists(p) else set()
+
+def main(argv):
+    if '--selftest' in argv: return selftest()
+    files = [a for a in argv if a.endswith('.txt')]
+    if '--changed' in argv:
+        i = argv.index('--changed'); base = argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith('-') and not argv[i + 1].endswith('.txt') else 'origin/main'
+        d = subprocess.run(['git', '-C', ROOT, 'diff', '--name-only', base, '--', 'tests/scenarios'], capture_output=True, text=True).stdout.split()
+        files = [os.path.join(ROOT, x) for x in d if x.endswith('.txt') and os.path.exists(os.path.join(ROOT, x))]
+        if not files: print('scenariolint: no changed scenario'); return 0
+    if not files: files = sorted(os.path.join(SCEN, x) for x in os.listdir(SCEN) if x.endswith('.txt'))
+    known = load_known(); used = set(); bad = 0
+    for p in files:
+        name = os.path.basename(p)[:-4]
+        for n, line, rule, msg in lint_text(name, open(p, encoding='utf-8').read()):
+            key = '%s:%d: %s' % (n, line, rule)
+            if key in known: used.add(key); continue
+            print('%s:%d: [%s] %s' % (name, line, rule, msg)); bad += 1
+    if len(argv) == 0 or all(not a.endswith('.txt') for a in argv):
+        if '--changed' not in argv:
+            for k in sorted(known - used):
+                print('known.txt: stale entry (no longer found): ' + k); bad += 1
+    print('scenariolint: %d file(s), %d finding(s)' % (len(files), bad))
+    return 1 if bad else 0
+
+def selftest():
+    cases = [
+        ('answer-first', 'H answer 0\n', ['dialog-order']),
+        ('answer-ifopen', 'H answer 0 if-open\n', []),
+        ('talk-then', 'H talk {hosts} now\nH answer 0\nH end-dialog\n'.replace('{hosts}', '1'), []),
+        ('left-open', 'H dialog-open X y\nH answer 0\n', ['dialog-left-open']),
+        ('closed-always', 'H dialog-open X y\nH answer 0\nalways H end-dialog\n', []),
+        ('camp-before', 'retry 300 C camp-note expect attacked\n', ['camp-order']),
+        ('camp-ok', 'H camp-start\nretry 300 C camp-note expect attacked\nH camp-end\n', []),
+        ('camp-after-end', 'H camp-start\nH camp-end\nC camp-note expect attacked\n', ['camp-order']),
+        ('camp-state-after-end', 'H camp-start\nH camp-end\nC camp-note expect host camping no\n', []),
+        ('unpicked', 'H assign {mine} C\n', ['var-unpicked']),
+        ('picked', 'H pick mine 0\nH assign {mine} C\n', []),
+        ('same-no-client', 'H x\nexpect-same y\n', ['expect-same-side']),
+        ('same-ok', 'H x\nC x\nexpect-same y\n', []),
+    ]
+    bad = 0
+    for name, text, want in cases:
+        got = sorted(set(r for _, _, r, _ in lint_text(name, text)))
+        if got != sorted(want): print('selftest FAIL %s: want %s got %s' % (name, want, got)); bad += 1
+    print('scenariolint selftest: %d case(s), %d wrong' % (len(cases), bad))
+    return 1 if bad else 0
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

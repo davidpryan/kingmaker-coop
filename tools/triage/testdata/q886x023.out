@@ -1,0 +1,21 @@
+booted 2
+alive 2
+run q886x023 finished: 235 passed, 9 failed, 92 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 3 passed, 0 failed
+SCENARIO coronation-stats: 16 passed, 0 failed, 15 skipped (KTC41-Coronation needs no advisor)
+SCENARIO jaethal-news-day: 20 passed, 0 failed, 16 skipped (KTC41-JaethalQ2 cannot start in any claimed region now (the game's own check))
+SCENARIO ch5-bard-defection: 49 passed, 3 failed
+SCENARIO ch7-curse-aura: 52 passed, 1 failed
+SCENARIO ch7-curse-deadline: 28 passed, 0 failed
+SCENARIO ch7-prize-choice: 26 passed, 1 failed, 18 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch7-storyteller: 19 passed, 2 failed, 12 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch7-word-battle: 22 passed, 2 failed, 31 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+FAIL step 124 [ch5-bard-defection:23]: expect-same fpi -> host '178604932', client '404158845'
+FAIL step 137 [ch5-bard-defection:36]: H spawn enemy near 0 dist 10 enemy hp 20 -> fail: cannot spawn in mode EscMode
+FAIL step 162 [ch5-bard-defection:61]: H cleanup -> fail: killed 5 (Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel); fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.2 s: 4 deaths still not applied by the host's game (last look: ok: 4 of 5 deaths not applied yet (Kobold Sentinel life Dead; Kobold Sentinel life Dead; Kobold Sentinel life Dead; Kobold Sentinel life Dead))
+FAIL step 217 [ch7-curse-aura:46]: retry 5 C attack-log expect-agree 5 -> fail: only 0 attacks from the host's dice paired (want 5); attacks from the host's dice agreed 0 of 0 (differs 0); own attack results agreed with the host's 0 of 0; host lines 0, here 0, unpaired host 0, unpaired here 0 (try 3)
+FAIL step 299 [ch7-prize-choice:21]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'
+FAIL step 345 [ch7-storyteller:10]: retry 10 H dialog-state open -> fail: no conversation is open here (it ended at once or never began; cue none, mode Default, mirrored 0, out of step 0, checks sent 0 forced 0, in combat False, trading False) (try 5)
+FAIL step 349 [ch7-storyteller:14]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'
+FAIL step 392 [ch7-word-battle:13]: retry 10 H dialog-state open -> fail: no conversation is open here (it ended at once or never began; cue none, mode Default, mirrored 0, out of step 0, checks sent 0 forced 0, in combat False, trading False) (try 5)
+FAIL step 396 [ch7-word-battle:17]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'

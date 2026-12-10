@@ -1,0 +1,17 @@
+booted 3
+run q886x001 finished: 50 passed, 4 failed, 6 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 1 passed, 0 failed
+SCENARIO n-dialog: 31 passed, 4 failed, 6 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO n-exit-hold: 18 passed, 0 failed
+FAIL step 32 [n-dialog:25]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'
+FAIL step 33 [n-dialog:26]: C1 dlgspeaker hand {c2} -> fail: no conversation is open; speaker none; suggestions heard 1
+FAIL step 35 [n-dialog:28]: C2 dlgspeaker expect me -> fail: expected me; speaker none; suggestions heard 1
+FAIL step 36 [n-dialog:29]: C1 dlgspeaker expect other -> fail: expected other; speaker none; suggestions heard 1
+SKIP step 37 [n-dialog:30]: C2 answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+SKIP step 39 [n-dialog:32]: H dialog-state -> not run: no conversation is open here (an earlier answer ended it or opened the trade window)
+SKIP step 40 [n-dialog:33]: C1 dialog-state -> not run: no conversation is open here (an earlier answer ended it or opened the trade window)
+SKIP step 41 [n-dialog:34]: expect-same cue -> not run: no conversation is open here (an earlier answer ended it or opened the trade window)
+SKIP step 42 [n-dialog:35]: H end-dialog -> not run: no conversation is open here (an earlier answer ended it or opened the trade window)
+SKIP step 44 [n-dialog:37]: expect-instep 30 -> not run: no conversation is open here (an earlier answer ended it or opened the trade window)
+restored; table.txt present: False

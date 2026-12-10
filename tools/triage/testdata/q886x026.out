@@ -1,0 +1,12 @@
+booted 2
+alive 2
+run q886x026 finished: 59 passed, 5 failed, 23 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 3 passed, 0 failed
+SCENARIO dlc2-lostlarn-traps: 37 passed, 1 failed
+SCENARIO check-varnhold-lot: 8 passed, 2 failed
+SCENARIO dlc2-centaur-check: 11 passed, 2 failed, 23 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+FAIL step 36 [dlc2-lostlarn-traps:27]: H goto-area LostlarnKeep_Level1_C1fromLevel2_Portal -> fail: the party is in combat
+FAIL step 58 [check-varnhold-lot:0]: retry 120 H fixture-check dlc Varnhold area VarnholdDLC2 objective Obj_1_GoHome started kingdom no -> fail: fixture does not hold: dlc varnhold (has dlc None); area VarnholdDLC2 (has area JamandisMansionThroneroom); objective Obj_1_GoHome started (has none) [chapter 0, area JamandisMansionThroneroom, dlc None] (try 60)
+FAIL step 59 [check-varnhold-lot:1]: retry 180 C fixture-check dlc Varnhold area VarnholdDLC2 objective Obj_1_GoHome started kingdom no -> fail: fixture does not hold: dlc varnhold (has dlc None); area VarnholdDLC2 (has area JamandisMansionThroneroom); objective Obj_1_GoHome started (has none) [chapter 0, area JamandisMansionThroneroom, dlc None] (try 86)
+FAIL step 80 [dlc2-centaur-check:4]: retry 10 H dialog-state open -> fail: no conversation is open here (it ended at once or never began; cue none, mode Default, mirrored 0, out of step 0, checks sent 0 forced 0, in combat False, trading False) (try 5)
+FAIL step 84 [dlc2-centaur-check:8]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'
