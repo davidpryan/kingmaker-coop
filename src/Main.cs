@@ -1295,6 +1295,7 @@ namespace KingmakerCoop
             if (!_enabled) return;
             GameBridge.StallBeat();   // thread "stallwatch": a frame finished; a stall of 10 s is logged from another thread
             _bridge.TestfxTick(modEntry.Path, dt);   // speed: lighter graphics on test copies (autotest/testfx.txt)
+            _bridge.BotTutorialTick(dt);   // q886: the game's tutorial windows closed while the test bot runs (they hold the game in EscMode)
 
             if (_steam == SteamState.Waiting)
             {

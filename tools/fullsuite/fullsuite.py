@@ -67,6 +67,8 @@ def classify(name, text, tags):
         return 'run by the soak, not the suite', None, 2
     if name.startswith('steam-'):
         return 'needs Steam with a second account', None, 2
+    if re.search(r'Needs: ONE copy', head):   # scene-tour: a dump tool for one copy, hours long (q886: the host was "out" 300 s)
+        return 'needs one copy and hours (a dump tool, run by hand)', None, 2
     if re.search(r'fixture-load \S+', body):
         tag = None
     else:
@@ -83,13 +85,26 @@ def classify(name, text, tags):
     return None, tag, min(size, 4)
 
 
+LAG = {}   # scenario -> its lag.txt line (lag_of); filled by main(). Such a scenario runs alone, with lag.txt written
+
+
+def lag_of(text):
+    """The lag.txt line a scenario's header asks for ("BEFORE writing run.txt, put a file autotest/lag.txt on both copies
+    containing:   400 150 10 256"), or None. The q886 rerun ran lag-heavy and lag-moderate in a normal chunk, without
+    lag.txt, so they tested nothing under lag and were listed as "no steps" (their steps count under the included ones)."""
+    m = re.search(r'^#.*lag\.txt on (?:both|every) cop(?:y|ies) containing:\s+(\S.*?)\s*$', text, re.M)
+    if not m:
+        return None
+    return m.group(1).strip().strip('"')
+
+
 def chunks(items, size_of=CHUNK):
     """Cut sorted (name, tag, size) items into chunks. One chunk may hold several fixtures (script() loads each where
     it changes): every chunk boots its copies, and the run of 2026-12-09 had 33 one-scenario chunks, each paying ~1.5
     min of boot and shutdown, because a new fixture used to start a new chunk. LAST and LONG scenarios run alone."""
     cur = []
     for it in items:
-        alone = it[0] in LAST or it[0] in LONG
+        alone = it[0] in LAST or it[0] in LONG or it[0] in LAG
         if cur and (alone or len(cur) >= size_of or it[2] != cur[-1][2]):
             yield cur
             cur = []
@@ -180,6 +195,8 @@ def time_limit(chunk, times):
     abandoned chunk much sooner; this is the ceiling for a chunk that keeps logging but never finishes."""
     if chunk[0][0] in LONG:
         return 90
+    if chunk[0][0] in LAG:
+        return 40   # several scenarios under a slow link
     known = sum(times.get(n, DEFAULT_SECONDS) for n, _, _ in chunk)
     return max(12 + 5 * len(chunk), int(known * 2 / 60) + 10)
 
@@ -205,6 +222,10 @@ def blame(chunk, result_text, host_log_text):
         m = re.search(r'BOT scenario ([a-z0-9-]+)\s*$', line)
         if m and m.group(1) in names:
             current = m.group(1)
+    if len(chunk) == 1:
+        own = chunk[0][0]
+        for n in [k for k in steps if k not in (own, 'main')]:
+            steps[own].update(steps.pop(n))
     if finished:
         return steps, True, None
     if current is None:
@@ -447,6 +468,20 @@ def selftest():
         kept = sorted(os.listdir(tmp + '/out/kc-test-a')) if os.path.isdir(tmp + '/out/kc-test-a') else []
         check(got == 2 and kept == ['rec-new-host-2.s000.bbx', 'rec-new-host-2.s001.bbx'], 'recordings: the chunk\'s own segments are kept, older ones and other files not (%d %s)' % (got, kept))
     check(clean_state('PASS', '4/0/0') == 'PASS' and clean_state('PASS', '4/0/2') == 'PASS-SKIPS' and clean_state('FAIL', '1/1/0') == 'FAIL', 'history keeps a pass with skips apart')
+    here = os.path.normpath(os.path.join(HERE, '..', '..', 'tests', 'scenarios'))
+    rd = lambda n: open(os.path.join(here, n + '.txt'), encoding='utf-8').read()
+    check(lag_of(rd('lag-heavy')) == '400 150 10 256' and lag_of(rd('lag-moderate')) == '150 50 5' and lag_of(rd('gaze-random-pick')) == 'bad-link'
+          and lag_of(rd('fight')) is None, 'lag: the lag.txt line comes from the header (q886: lag-heavy ran without it)')
+    check(classify('scene-tour', rd('scene-tour'), set())[0] is not None, 'classify: scene-tour (one copy, hours) is left out of the suite (q886: hung a chunk)')
+    LAG['lag-x'] = '150 50 5'
+    cs = list(chunks([('a', 't', 2), ('lag-x', 't', 2), ('b', 't', 2)]))
+    check([[i[0] for i in c] for c in cs] == [['a'], ['lag-x'], ['b']], 'chunks: a lag scenario runs alone (lag.txt is for the whole session)')
+    check(time_limit([('lag-x', 't', 2)], {}) == 40, 'time limit: a lag chunk gets 40 min')
+    del LAG['lag-x']
+    res = 'run x finished: 9 passed\nPASS step 0 [main:0]: H fixture-load\nPASS step 7 [join-handoff-rejoin:0]: a\nFAIL step 9 [fight:3]: b\n'
+    steps, fin, _ = blame([('lag-heavy', 't', 2)], res, '')
+    check(fin and steps['lag-heavy']['PASS'] == 1 and steps['lag-heavy']['FAIL'] == 1 and steps['main']['PASS'] == 1,
+          'blame: a wrapper alone in its chunk gets its included scenarios\' steps (q886: listed as no steps)')
     print('fullsuite selftest: %d failed' % len(bad))
     return 1 if bad else 0
 
@@ -506,7 +541,10 @@ def main():
             continue
         if n == 'all' or n.startswith('build-') or (ONLY and n not in ONLY):
             continue
-        why, tag, size = classify(n, git('show', '%s:tests/scenarios/%s.txt' % (REF, n)), tags)
+        text = git('show', '%s:tests/scenarios/%s.txt' % (REF, n))
+        why, tag, size = classify(n, text, tags)
+        if lag_of(text) and not why:
+            LAG[n] = lag_of(text)
         if why and not (ONLY and n in ONLY and why == 'run by the soak, not the suite'):   # named in KC_ONLY: run it
             skipped[n] = why
             continue
@@ -567,6 +605,8 @@ def main():
         limit = time_limit(chunk, times)
         if pair:
             cmd = "& '%s/onepair.ps1' -Local '%s' -Pair %d -Id %s -Dll '%s' -Scenarios (Get-Content -Raw '%s') -TimeoutMin %d" % (HERE, win(L), pair, run, dll, sf, limit)
+            if len(chunk) == 1 and chunk[0][0] in LAG:
+                cmd += " -Lag '%s'" % LAG[chunk[0][0]].replace("'", "''")
             res = L + ('/autotest' if pair == 1 else '/autotest%d' % pair) + '/result-%s.txt' % run
         else:
             cmd = "& '%s/tablerun.ps1' -Local '%s' -Id %s -Size %d -Fixtures -Dll '%s' -Scenarios (Get-Content -Raw '%s') -TimeoutMin %d" % (HERE, win(L), run, chunk[0][2], dll, sf, limit)

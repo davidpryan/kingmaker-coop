@@ -93,6 +93,11 @@ run compares the two pairs' minutes per scenario (`times.tsv`, the chunk `.out` 
 - A chunk restarts its copies, so a scenario that leaves the game in a bad state harms only the rest of its chunk;
   `switches-master.txt` is copied into every copy before each chunk for the same reason.
 - `LAST` scenarios (they end the game) and `LONG` ones run in chunks of their own.
+- A scenario whose header asks for `autotest/lag.txt` ("... lag.txt on both copies containing: 400 150 10 256":
+  lag-heavy, lag-moderate, gaze-random-pick) runs alone on a pair with that lag.txt written (`onepair.ps1 -Lag`), and
+  the steps of the scenarios it includes count under its own name. Before 2026-12-10 (q886) they ran in normal chunks
+  without lag and were listed as "no steps".
+- `# Needs: ONE copy` (scene-tour, a dump tool of several hours) is left out of the suite; run it by hand.
 
 ## Recordings of failing chunks (2026-12-10)
 
