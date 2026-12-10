@@ -16,7 +16,7 @@ import os, re, sys, glob, collections
 # (label, class, regex over the first FAIL's text, hint)
 RULES = [
     ("settings-drift", "setup", r"settings drift", "an option differs from the baseline (tools: bot 'settings-guard'): 'did not take' = the reset failed, fix the copy by hand; else read which scenario before left it changed"),
-    ("wrong-fixture", "setup", r"fixture does not hold:|fixture-chapter \d+ -> \d+", "the loaded save is not the fixture the scenario names (area/chapter/DLC differs): rebuild or fix the header"),
+    ("wrong-fixture", "setup", r"fixture does not hold:|fixture-chapter \d+ -> (fail: chapter )?\d+", "the loaded save is not the fixture the scenario names (area/chapter/DLC differs): rebuild or fix the header"),
     ("fixture-missing-member", "setup", r"no party member '[^']+'|nobody here is named like|does not belong to this player", "the fixture lacks a character the scenario names"),
     ("fixture-no-talker", "setup", r"nobody (in this area|within \d+ m of \S+ in \S+) has a conversation to offer", "the fixture does not stand at the person who talks: add 'H need talker' (SKIP)"),
     ("no-conversation", "setup", r"no conversation is open|expect-same cue -> host '\(no 'cue'\)'|dialog-state open", "the conversation never opened (wrong area/fixture, or it ended at once): open-or-skip, check the fixture"),
@@ -61,7 +61,7 @@ def parse_out(path):
         if m:
             sc[m.group(1)] = dict(passed=int(m.group(2)), failed=int(m.group(3)), skipped=int(m.group(4) or 0), first_fail=None, fails=0, first_skip=None)
             continue
-        m = re.match(r'(FAIL|SKIP) step (\d+) \[(.+?):(\d+)\]: (.*)', line)
+        m = re.match(r'(FAIL|SKIP) step (\d+) \[(.+?):(-?\d+)\]: (.*)', line)   # line -1: the header's checks (fixture, mode) before line 0
         if m:
             kind, step, name, ln, msg = m.groups()
             d = sc.setdefault(name, dict(passed=0, failed=0, skipped=0, first_fail=None, fails=0, first_skip=None))
@@ -86,6 +86,8 @@ def judge(c):
         if d['first_fail']:
             label, cls, hint = classify(d['first_fail'])
             out.append((name, 'FAIL', label or 'unknown', cls or 'unknown', hint or '', d['first_fail']))
+        elif d['failed'] > 0:
+            out.append((name, 'FAIL', 'fail-line-missing', 'unknown', 'the scenario counts a failure but the chunk has no FAIL line for it: read the copy log', ''))
         elif d['first_skip'] and re.search(r'was not in the mode this scenario starts in|cannot start: the', d['first_skip']):
             out.append((name, 'NOT-RUN', 'not-run', 'cascade', 'the scenario never started (a window or conversation left open by the one before); counted as passed by older runners: rerun it', d['first_skip']))
         elif d['passed'] == 0 and d['failed'] == 0 and d['skipped'] == 0 and name != 'main':
@@ -121,6 +123,7 @@ def log_context(folder, chunk):
             if re.search(r'turn-based combat setting is the same.*\(on\)', l): facts['turn-based setting (on)'] += 1
             if 'bot settings guard:' in l: facts['settings drift reset/failed (bot settings guard)'] += 1
             if 'switch off' in l.lower(): facts['switch off lines'] += 1
+            if re.search(r"must change: 1\) switch '", l): facts['copies have different switches (switches.txt)'] += 1
     return ', '.join('%s x%d' % kv for kv in facts.items())
 
 TB_OWN = re.compile(r'^(tb-|spawn-turns|turns$|time-weather-leg)')
