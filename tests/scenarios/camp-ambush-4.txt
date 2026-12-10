@@ -1,0 +1,53 @@
+# Scenario: camp-ambush-4 - camp-ambush on a table of four (N-player goal): a night ambush at a camp inside an area:
+#   the attackers the host's game makes are made on all three joined copies too, under the host's ids, and each joined
+#   player gives an attack order with their own member, all three orders at once, which the host carries out. Port of
+#   camp-ambush.txt (read its header for the areas and the shortcut "camp-area ambush").
+# players: 4
+# features: campunits
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line), a save where the party stands outside combat in a wilderness area whose data has camp encounters (else
+#   "camp-ambush" answers "skip: ..." and the rest is SKIPped, as in camp-ambush.txt), a party of four or more (a
+#   smaller party SKIPs at the pick lines). A member is given to each of C1, C2, C3 and back at the end.
+#   Not part of "all". Never run in the game (written 2026-12-10).
+# Passing: every step PASS. "C* camp-check" on each of C1, C2, C3 says every announced unit is here "under the host's
+#   id" (0 missing; "under an own id" is tolerated: the alias carries it). The three attack orders are carried out by
+#   the host and all four copies are in step while the fight goes on and after the host has killed an attacker.
+H goto-area OldSycamoreOutdoor_Enter try
+wait 8
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 120
+retry 300 H camp-area ambush
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 150
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+H pick hosts 4|any owned H
+wait 3
+H camp-ambush near {a}
+wait 4
+H camp-check
+C* camp-check
+C* camp-stats
+C* ids-stats
+C1 attack {a}
+C2 attack {b}
+C3 attack {c}
+wait 10
+expect-instep 90
+H kill-enemy {hosts} if-any
+wait 5
+expect-instep 45
+H camp-stats
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H cleanup
+always H goto-area home
