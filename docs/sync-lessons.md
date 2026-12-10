@@ -78,6 +78,10 @@ alone. A set of recipients is made when the action starts. Test every new rule w
 - [ ] New unit or id: owner set on purpose (lesson 4).
 - [ ] A removal, death or end: a live path on every copy (lessons 5 and 6).
 - [ ] Tested with a host and three joined players (lesson 8).
+- [ ] A fix for a bug seen in a game run: a fake-game test that fails without the fix came first, and the run's kept
+      recordings were replayed against the fix (`tools/replay/corpus.sh <KC_OUT>/rec/<chunk>`; docs/fast-verification.md).
+- [ ] The replay corpus still matches, or its changed outputs are the fix's intended effect (`tools/replay/corpus.sh
+      /mnt/project-files/replay-corpus`, then `--update` once reviewed).
 
 ## Known gaps (follow-up work)
 

@@ -81,6 +81,8 @@ tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real b
 tools/mutants/run.sh                   mutation twins (README there)
 COOP_TEST_NET=full tools/test-quiet.sh Netprofile   network tier: flows under the named lag profiles, 5 seeds + Steam (~10 s)
 tools/preflight/run.sh /mnt/project-files/gamelibs [--changed]   scenario lines the bot fails on in any save, no game (~3 s; docs/fast-verification.md)
+tools/replay/corpus.sh <folder> [--check|--update]   replay recordings against today's code; corpus: /mnt/project-files/replay-corpus (~2 s)
+tools/savediff/run.sh <host.zks> <other.zks>   two saves compared with the state check's rules (game-free)
 ```
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in

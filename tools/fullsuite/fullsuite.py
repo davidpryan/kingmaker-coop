@@ -190,15 +190,67 @@ def longest_first(chunk_list, times):
     return sorted(chunk_list, key=lambda c: -estimate(c, times))
 
 
+WORST = {}   # scenario -> its worst-case seconds (worst_seconds); filled by main(), read by time_limit()
+
+
+def worst_seconds(text, read=lambda name: '', _seen=()):
+    """Seconds a scenario takes when every wait runs out: its waits, each retry's whole window, each expect-instep
+    limit, half a second per other step, and the same for every scenario it includes (read(name) gives that text).
+    A FAILing scenario usually spends its retries in full, so a chunk limit below this kills a chunk that is only
+    failing slowly, and the runner then blames a hang (budget check, 2026-12-10, after the hangs thread's PR 899)."""
+    def num(x, d=0.0):
+        try:
+            return float(x)
+        except ValueError:
+            return d
+    t = 0.0
+    for line in text.splitlines():
+        w = line.split()
+        if w and w[0] == 'always':
+            w = w[1:]
+        if not w or w[0].startswith('#'):
+            continue
+        if w[0] == 'wait' and len(w) > 1:
+            t += num(w[1])
+        elif w[0] == 'retry' and len(w) > 1:
+            t += num(w[1])
+        elif w[0] == 'expect-instep':
+            t += num(w[1], 20) if len(w) > 1 else 20
+        elif w[0] == 'include' and len(w) > 1 and w[1] not in _seen:
+            t += worst_seconds(read(w[1]) or '', read, _seen + (w[1],))
+        else:
+            t += 0.5
+    return t
+
+
 def time_limit(chunk, times):
     """Minutes before the runner gives up on a chunk. The watchdog (onepair.ps1/tablerun.ps1) ends a frozen or
-    abandoned chunk much sooner; this is the ceiling for a chunk that keeps logging but never finishes."""
+    abandoned chunk much sooner; this is the ceiling for a chunk that keeps logging but never finishes. It covers at
+    least the chunk's slowest scenario failing in full (WORST) beside the others' known times (at most 90 min)."""
     if chunk[0][0] in LONG:
         return 90
     if chunk[0][0] in LAG:
         return 40   # several scenarios under a slow link
     known = sum(times.get(n, DEFAULT_SECONDS) for n, _, _ in chunk)
-    return max(12 + 5 * len(chunk), int(known * 2 / 60) + 10)
+    limit = max(12 + 5 * len(chunk), int(known * 2 / 60) + 10)
+    worst = [(WORST[n], n) for n, _, _ in chunk if n in WORST]
+    if worst:
+        w, slow = max(worst)
+        need = int((w + known - times.get(slow, DEFAULT_SECONDS)) / 60) + 5
+        limit = max(limit, min(90, need))
+    return limit
+
+
+def budget(names, read, times):
+    """Scenarios whose worst case is longer than the limit they would get alone without WORST (the old rule): the ones
+    whose failing run could be cut off and blamed as a hang. [(minutes worst, minutes limit, name)], longest first."""
+    out = []
+    for n in names:
+        w = worst_seconds(read(n) or '', read)
+        old = max(17, int(times.get(n, DEFAULT_SECONDS) * 2 / 60) + 10)
+        if w / 60 > old:
+            out.append((w / 60, old, n))
+    return sorted(out, reverse=True)
 
 
 STEP = re.compile(r'(?:BOT )?(PASS|FAIL|SKIP) step \d+ \[([a-z0-9-]+):\d+\]')
@@ -477,6 +529,16 @@ def selftest():
     cs = list(chunks([('a', 't', 2), ('lag-x', 't', 2), ('b', 't', 2)]))
     check([[i[0] for i in c] for c in cs] == [['a'], ['lag-x'], ['b']], 'chunks: a lag scenario runs alone (lag.txt is for the whole session)')
     check(time_limit([('lag-x', 't', 2)], {}) == 40, 'time limit: a lag chunk gets 40 min')
+    texts = {'a': 'wait 60\nretry 120 C x\nalways H y\ninclude b\n# wait 999', 'b': 'expect-instep 90\nexpect-instep', 'c': 'wait $stay\nretry 30 H z', 'd': 'wait 1\ninclude d'}
+    check(worst_seconds(texts['a'], texts.get) == 60 + 120 + 0.5 + 90 + 20 and worst_seconds(texts['c'], texts.get) == 30 and worst_seconds(texts['d'], texts.get) == 2.5,
+          'worst case: waits, retry windows, expect-instep, includes, a scenario that includes itself counted twice at most, comments and $templates skipped (%s)' % worst_seconds(texts['a'], texts.get))
+    WORST['slowfail'] = 40 * 60
+    check(time_limit([('slowfail', 't', 2)], {}) == 45 and time_limit([('slowfail', 't', 2), ('b2', 't', 2)], {'b2': 600}) == 55,
+          'time limit covers the slowest scenario failing in full beside the others (%d %d)' % (time_limit([('slowfail', 't', 2)], {}), time_limit([('slowfail', 't', 2), ('b2', 't', 2)], {'b2': 600})))
+    WORST['huge'] = 500 * 60
+    check(time_limit([('huge', 't', 2)], {}) == 90, 'time limit: at most 90 min from the worst case')
+    WORST.clear()
+    check(budget(['a', 'c'], {'a': 'retry 1500 H x', 'c': 'wait 5'}.get, {}) == [(25.0, 17, 'a')], 'budget lists only the scenario whose worst case passes its old limit')
     del LAG['lag-x']
     res = 'run x finished: 9 passed\nPASS step 0 [main:0]: H fixture-load\nPASS step 7 [join-handoff-rejoin:0]: a\nFAIL step 9 [fight:3]: b\n'
     steps, fin, _ = blame([('lag-heavy', 't', 2)], res, '')
@@ -512,6 +574,16 @@ def tier():
 
 
 def main():
+    if '--budget' in sys.argv:
+        # no game, no PC: python3 tools/fullsuite/fullsuite.py --budget [<ref>]
+        ref = next((a for a in sys.argv[1:] if not a.startswith('--')), REF)
+        names = [os.path.basename(f)[:-4] for f in git('ls-tree', '--name-only', ref, 'tests/scenarios/').split() if f.endswith('.txt')]
+        read = lambda m: git('show', '%s:tests/scenarios/%s.txt' % (ref, m))
+        over = budget([n for n in names if n not in LONG and n != 'all' and not n.startswith('build-') and n != 'scene-tour'], read, read_times(OUT + '/times.tsv'))
+        for w, old, n in over:
+            print('%5.0f min worst case, %3d min limit alone before 2026-12-10: %s' % (w, old, n))
+        print('budget: %d scenario(s) could fail slower than their old chunk limit; time_limit() now covers them (up to 90 min)' % len(over))
+        return 0
     os.makedirs(OUT, exist_ok=True)
     dll = sys.argv[1]
     names = [os.path.basename(f)[:-4] for f in git('ls-tree', '--name-only', REF, 'tests/scenarios/').split() if f.endswith('.txt')]
@@ -542,6 +614,7 @@ def main():
         if n == 'all' or n.startswith('build-') or (ONLY and n not in ONLY):
             continue
         text = git('show', '%s:tests/scenarios/%s.txt' % (REF, n))
+        WORST[n] = worst_seconds(text, lambda m: git('show', '%s:tests/scenarios/%s.txt' % (REF, m)))
         why, tag, size = classify(n, text, tags)
         if lag_of(text) and not why:
             LAG[n] = lag_of(text)

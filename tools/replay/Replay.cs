@@ -20,6 +20,18 @@ static class ReplayTool
         return 2;
     }
 
+    /// <summary>The replayed copy reports the recorded copy's game, mod, DLC and other-mod lists (header), so a replayed host
+    /// does not refuse the recorded players for a version the fake game made up (2026-12-10: every host recording from
+    /// the PC was refused, "game version differs (2.1.7b, the host has 2.1.7)", and replayed 1 message of thousands).</summary>
+    static void LikeRecorded(ReplayFakeGame game, Recording rec)
+    {
+        string v;
+        if (rec.Header.TryGetValue("game", out v) && v != "") game.GameVersion = v;
+        if (rec.Header.TryGetValue("mod", out v) && v != "") game.ModVersion = v;
+        if (rec.Header.TryGetValue("dlcs", out v)) game.Dlcs = v.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (rec.Header.TryGetValue("mods", out v)) game.OtherMods = v.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+    }
+
     static int Main(string[] args)
     {
         if (args.Length < 2) return Usage();
@@ -60,6 +72,7 @@ static class ReplayTool
                     return 0;
                 case "replay":
                     var game = new ReplayFakeGame("replay");
+                    LikeRecorded(game, rec);
                     game.Feed = BlackboxReplay.FeedFor(rec);
                     if (!opts.ContainsKey("no-track")) game.Track = rec.GameTrack();   // #56: the game states the recording saw
                     var res = BlackboxReplay.Run(rec, game, one("role"), game.Feed, s => s.AutoSendSaves = false, num("step", BlackboxReplay.MaxStep), game.Track);

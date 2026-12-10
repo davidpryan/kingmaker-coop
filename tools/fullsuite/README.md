@@ -105,3 +105,11 @@ A chunk with a FAIL or a hang keeps its copies' session recordings: `save_record
 `Mods/KingmakerCoop/logs/recordings/rec-*.bbx` written during the chunk into `<KC_OUT>/rec/<chunk>/<copy>/` (the copies
 keep only their newest five, so the next chunks would push them out). Replay them in the cloud with `tools/replay`
 (`docs/fast-verification.md`, item 2). Checked by `--selftest`; not yet seen in a PC run.
+
+## Time budget (2026-12-10)
+
+`worst_seconds()` adds up a scenario's waits, whole retry windows and `expect-instep` limits (and those of what it
+includes): how long it runs when it fails slowly. `time_limit()` now gives a chunk at least its slowest scenario's worst
+case beside the others' known times (at most 90 min), so a chunk that is only failing slowly is not cut off and blamed
+as a hang. `python3 tools/fullsuite/fullsuite.py --budget [<ref>]` (cloud or PC, no game) lists the scenarios the old
+limit did not cover (26 on 2026-12-10).
