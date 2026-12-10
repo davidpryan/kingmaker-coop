@@ -2,7 +2,7 @@
 #   find, Trickery DC 10 to disarm; a trap that goes off hits whoever stands there): the host's party walks to a trap, the trap
 #   goes off once on the host, and both copies show the same trap state and the same hit points, with player 2's character
 #   standing in the corridor and giving its own orders.
-# fixture: prologue-hall chapter 1
+# fixture: prologue-hall chapter 0
 # features: traps
 # Needs: a save named "Coop fixture prologue-hall" in the HOST test copy's save folder: the prologue, saved in the hallway
 #   with the trap corridor ahead (any armed trap within 40 m of the party will do: "H need trap {mine}" says skip otherwise).

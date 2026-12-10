@@ -1,7 +1,7 @@
 # Scenario: prologue-join (risk walkthrough-early item 1) - a companion joins the party by the story's own dialogue, not by the
 #   bot's "recruit" shortcut: the host answers the conversation that recruits them (the prologue's accusation scene is the first),
 #   and both copies end with the same party, the same reserve and the same owners.
-# fixture: prologue chapter 1
+# fixture: prologue chapter 0
 # features: partyask, repairparty, repairroster
 # Needs: a save named "Coop fixture prologue" in the HOST test copy's save folder: a new game, saved before the first
 #   conversation that recruits someone (the start of the prologue is enough), party of one or more, nobody in a fight. Make it

@@ -9,6 +9,7 @@
 # 3. replay corpus, when tools/replay/corpus.sh and /mnt/project-files/replay-corpus exist (golden master of sync rules)
 # 4. savemodel: every fixture save loaded with the game's own code and the mod's statehash run on it twice, when the
 #    state check, its rules or the save model changed since <base> (always with --all)
+# 5. fixture audit: each fixture save is the point src/FixtureManifest.cs names (tools/fixtures/audit.py; q886)
 # Steps 2 and 4 need the game dlls (/mnt/project-files/gamelibs, or $KC_MANAGED); without them they are left out and
 # say so. Mono: in a cloud container install it without asking (apt-get install mono-mcs mono-devel). Exit 1 if a step failed.
 set -uo pipefail
@@ -21,24 +22,33 @@ step() { echo; echo "== cloud-check: $1"; }
 have_game() { [ -f "$M/Assembly-CSharp.dll" ]; }
 changed() { git diff --name-only "$BASE" -- "$@" 2>/dev/null; git ls-files --others --exclude-standard -- "$@"; }
 
-step "1/4 whole test suite"
+step "1/5 whole test suite"
 tools/test-quiet.sh || FAILED+=("test suite")
 
-step "2/4 scenario preflight"
+step "2/5 scenario preflight"
 if ! have_game; then SKIPPED+=("preflight (no game dlls at $M)")
 elif [ -n "$ALL" ]; then tools/preflight/run.sh "$M" || FAILED+=("preflight")
 else tools/preflight/run.sh "$M" --changed "$BASE" || FAILED+=("preflight"); fi
 
-step "3/4 replay corpus"
+step "3/5 replay corpus"
 if [ -x tools/replay/corpus.sh ] && [ -d /mnt/project-files/replay-corpus ]; then
     tools/replay/corpus.sh /mnt/project-files/replay-corpus --check || FAILED+=("replay corpus")
 else SKIPPED+=("replay corpus (tools/replay/corpus.sh or /mnt/project-files/replay-corpus missing)"); fi
 
-step "4/4 savemodel on the fixture saves"
+step "4/5 savemodel on the fixture saves"
 if ! have_game || [ ! -d /mnt/project-files/fixtures ]; then SKIPPED+=("savemodel (no game dlls or no /mnt/project-files/fixtures)")
 elif [ -n "$ALL" ] || [ -n "$(changed src/StateHash.cs src/Statetier.cs src/Game/GameBridge.StateHash.cs tools/savemodel)" ]; then
     tools/savemodel/run.sh "$M" check /mnt/project-files/fixtures || FAILED+=("savemodel")
 else SKIPPED+=("savemodel (the state check did not change since $BASE; --all runs it)"); fi
+
+step "5/5 fixture audit: every fixture save against src/FixtureManifest.cs (area, chapter, campaign, flags)"
+if [ ! -d /mnt/project-files/fixtures ]; then SKIPPED+=("fixture audit (no /mnt/project-files/fixtures)")
+elif ! python3 -I tools/fixtures/audit.py /mnt/project-files/fixtures --quiet; then
+    # the cloud copies come from the PC and can be older than its rebuilt fixtures: a wrong one fails the check only when
+    # this change touches the manifest, the audit or a build script; otherwise it is reported (queue its rebuild on the PC)
+    if [ -n "$ALL" ] || [ -n "$(changed src/FixtureManifest.cs tools/fixtures 'tests/scenarios/build-*.txt')" ]; then FAILED+=("fixture audit")
+    else SKIPPED+=("fixture audit failed on the cloud copies, which this change does not touch: rebuild those fixtures on the PC (see above)"); fi
+fi
 
 echo; echo "== cloud-check summary"
 for s in "${SKIPPED[@]+"${SKIPPED[@]}"}"; do echo "left out: $s"; done

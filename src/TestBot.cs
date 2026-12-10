@@ -167,6 +167,25 @@ namespace KingmakerCoop
         readonly Dictionary<string, bool> _switchesBefore = new Dictionary<string, bool>(StringComparer.Ordinal);   // 2026-12-08 review: switches a scenario changed, as they were before
         string _lastH, _lastC;         // newest result of a host step and of a client step (for expect-same)
         string _fixtureCheckFailedIn, _fixtureCheckFailedWhy;   // the scenario whose newest "H fixture-check" failed, and its answer
+        readonly Dictionary<string, string> _badFixtures = new Dictionary<string, string>(StringComparer.Ordinal);   // q886: fixture tag -> why fixture-verify found it wrong in this run
+        string _runFixture;   // q886: the fixture the run's own lines (a full-suite chunk: "H fixture-load T", "include x") loaded last
+
+        /// <summary>
+        /// q886 (2026-12-10): every load of "ch1-olegs" landed in the prologue throne room and each of its scenarios then failed
+        /// in its own confusing way (tutorials, party wipes, chapter checks). After a "# fixture:" header's load the bot checks
+        /// the fixture against src/FixtureManifest.cs ("fixture-verify"); when it is wrong that step fails with a message that
+        /// names the fixture, the rest of the scenario is not run, and a later scenario's header load of the same fixture in
+        /// this run fails at once without loading it. Null when the load may run; otherwise the failure text.
+        /// </summary>
+        public static string FixtureLoadBlocked(IDictionary<string, string> bad, string tag)
+        {
+            string why;
+            if (tag == null || bad == null || !bad.TryGetValue(tag, out why)) return null;
+            return "fail: not loaded: fixture " + tag + " was found wrong earlier in this run (" + (why ?? "no answer") + ")";
+        }
+
+        /// <summary>The reason the rest of a scenario is skipped after its fixture was found wrong.</summary>
+        public static string BadFixtureSkip(string tag) { return "fixture " + tag + " is not the save it should be (see the failed fixture-verify)"; }
 
         /// <summary>
         /// rerun q886x005 (2026-12-09): the PC's "Coop fixture varnhold-lot" held the main campaign (JamandisMansionThroneroom,
@@ -341,7 +360,7 @@ namespace KingmakerCoop
             if (soak) SoakAppend(SoakGenerator.Preamble(ReadTableSize()));   // tables: a character for each joined copy
             _scenarioOrder.Clear(); _scenarioCounts.Clear(); _scenarioClock.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
             _hostCopy = null; _clientCopy = null; _letterOfCopy.Clear(); _playerOfLetter.Clear(); _clientCopies.Clear(); _awaitLetters.Clear(); _stepReplies.Clear(); _lastCs.Clear(); _tableSize = ReadTableSize(); _ownersAtStart = null; _turnEndStep = -1; _turnAwait = false; _turnSeen = null;   // #396
-            _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
+            _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _badFixtures.Clear(); _runFixture = null; _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
             SteamModeForRun();   // Steam or TCP (autotest/steam.txt); a session of the other kind is left first
 
             if (_session.Mode == SessionMode.Host)
@@ -723,6 +742,14 @@ namespace KingmakerCoop
                 bool fresh = _marks.Count == 0 || _marks[_marks.Count - 1].Scenario != name || _results.Count != _resultsAtMark;
                 _step++;
                 if (fresh) { Say("scenario " + name); BeginMark(name); }
+                // q886: a full-suite chunk loads one fixture in its own lines, then includes the scenarios that run on it. When
+                // that fixture was found wrong, each of them fails once with the reason instead of running in the wrong place.
+                string badWhy;
+                if (fresh && _runFixture != null && _badFixtures.TryGetValue(_runFixture, out badWhy) && !_skipScenarios.ContainsKey(name))
+                {
+                    _skipScenarios[name] = BadFixtureSkip(_runFixture);
+                    Record(false, "scenario " + name + " not run: it runs on the fixture " + _runFixture + " this run loaded, which is wrong (" + badWhy + ")");
+                }
             }
             else if (w[0] == "mode-check")
             {
@@ -828,8 +855,15 @@ namespace KingmakerCoop
                 string result;
                 RememberSwitches(w.Skip(1).ToArray());
                 string blocked = w[1] == "fixture-save" ? FixtureSaveBlocked(_fixtureCheckFailedIn, ScenarioOf(_step), _fixtureCheckFailedWhy) : null;
-                if (blocked != null) { Record(false, line + " -> " + blocked); _step++; _nextAt = _clock + 0.5f; return; }
-                try { result = HostAction(w.Skip(1).ToArray()); }
+                if (w[1] == "fixture-load" && !always && w.Length > 2 && ScenarioOf(_step) == "main") _runFixture = w[2];
+                if (blocked == null && w[1] == "fixture-load" && !always && w.Length > 2) blocked = FixtureLoadBlocked(_badFixtures, w[2]);
+                if (blocked != null)
+                {
+                    Record(false, line + " -> " + blocked);
+                    if (w[1] == "fixture-load") { string sc = ScenarioOf(_step); if (sc != "main" && !_skipScenarios.ContainsKey(sc)) _skipScenarios[sc] = BadFixtureSkip(w[2]); }
+                    _step++; _nextAt = _clock + 0.5f; return;
+                }
+                try { result = FixtureSaveVerify(w) ?? HostAction(w.Skip(1).ToArray()); }
                 catch (Exception ex) { result = "fail: " + ex.GetType().Name + ": " + ex.Message; _game.Log("BOT action failed: " + ex); }
                 if (w[1] == "needs")
                 {
@@ -846,6 +880,15 @@ namespace KingmakerCoop
                 if (RetryAgain(retry, result)) return;
                 _lastH = result;
                 if (w[1] == "fixture-check") { bool held = result != null && result.StartsWith("ok"); _fixtureCheckFailedIn = held ? null : ScenarioOf(_step); _fixtureCheckFailedWhy = held ? null : result; }
+                if (w[1] == "fixture-verify" && w.Length > 2 && result != null && !result.StartsWith("ok") && !IsSkip(result))
+                {
+                    // q886: a wrong fixture fails here, once, and its scenario stops (see FixtureLoadBlocked)
+                    if (result.StartsWith("wait")) result = "fail: the game did not settle to check fixture " + w[2] + ": " + result;
+                    _badFixtures[w[2]] = result;
+                    string sc = ScenarioOf(_step);
+                    if (sc != "main" && !_skipScenarios.ContainsKey(sc)) _skipScenarios[sc] = BadFixtureSkip(w[2]);
+                }
+                if (w[1] == "fixture-save" && w.Length > 2 && result != null && result.StartsWith("ok")) _badFixtures.Remove(w[2]);
                 if (IsSkip(result)) RecordSkip(line + " -> " + result, SkipReason(result));
                 else Record(result.StartsWith("ok"), line + " -> " + result + RetryNote(retry));
                 _step++; _nextAt = _clock + 0.5f;
@@ -854,8 +897,21 @@ namespace KingmakerCoop
             else { Record(false, "cannot read script line: " + line); _step++; }
         }
 
+        /// <summary>
+        /// q886 (2026-12-10): before "H fixture-save TAG" writes a fixture that is in the manifest, the game is checked against
+        /// it, so a build that did not reach its point (ch1-olegs saved in the prologue throne room) writes nothing and fails.
+        /// Null when the save may go ahead (or the tag has no entry); otherwise the failure.
+        /// </summary>
+        string FixtureSaveVerify(string[] w)
+        {
+            if (w.Length < 3 || w[1] != "fixture-save" || FixtureManifest.Find(w[2]) == null) return null;
+            string v = FixtureManifest.Verify(w[2], a => _game.BotAction(a, _session));
+            return v.StartsWith("ok") ? null : "fail: not written: " + (v.StartsWith("fail: ") ? v.Substring(6) : v);
+        }
+
         string HostAction(string[] w)
         {
+            if (w[0] == "fixture-verify") return w.Length == 2 ? FixtureManifest.Verify(w[1], a => _game.BotAction(a, _session)) : "fail: fixture-verify <tag>";
             if (w[0] == "assign" && w.Length >= 3)
             {
                 Net.PartySlot slot = SlotFor(w[1]);

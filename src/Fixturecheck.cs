@@ -15,7 +15,7 @@ namespace KingmakerCoop
     ///
     /// Line: <c>fixture-check &lt;what&gt; &lt;value&gt; [&lt;what&gt; &lt;value&gt; ...]</c>, every pair must hold:
     ///   chapter N        1..9: any part of chapter N (code N1..N9); 11..99: that code exactly
-    ///   area PART        the loaded area's blueprint name holds PART (any case)
+    ///   area PART        the loaded area's blueprint name holds PART (any case); "area =NAME": is NAME (any case)
     ///   dlc NAME         the campaign the game was started as: none, Varnhold, Endless (Player.StartPreset.DlcCampaign)
     ///   kingdom yes|no   a kingdom is founded
     ///   kingdom-day N    N exactly, N+ at least
@@ -36,13 +36,14 @@ namespace KingmakerCoop
             public string State;      // quest/objective state, flag "set"/"unset", kingdom yes/no
             public int Number;        // chapter, day, party size, flag value
             public bool AtLeast;      // "N+"
+            public bool Exact;        // area: the whole name ("area =Name")
             public override string ToString()
             {
                 string n = Number.ToString(CultureInfo.InvariantCulture) + (AtLeast ? "+" : "");
                 switch (What)
                 {
                     case What.Chapter: return "chapter " + n;
-                    case What.Area: return "area " + Name;
+                    case What.Area: return "area " + (Exact ? "=" : "") + Name;
                     case What.Dlc: return "dlc " + Name;
                     case What.Kingdom: return "kingdom " + State;
                     case What.KingdomDay: return "kingdom-day " + n;
@@ -104,8 +105,14 @@ namespace KingmakerCoop
                         list.Add(new Expect { What = What.Chapter, Number = n }); i += 2; break;
                     case "area":
                     case "companion":
-                        if (!Fixtureedit.NameOk(v)) { error = k + " needs a name part (letters, digits, _ - .)"; return null; }
-                        list.Add(new Expect { What = k == "area" ? What.Area : What.Companion, Name = v }); i += 2; break;
+                    {
+                        // "area =Name": the whole name, not a part (the fixture manifest, src/FixtureManifest.cs: "JamandisMansion"
+                        // is also a part of "JamandisMansionThroneroom")
+                        bool exact = k == "area" && v.Length > 1 && v[0] == '=';
+                        string name = exact ? v.Substring(1) : v;
+                        if (!Fixtureedit.NameOk(name)) { error = k + " needs a name part (letters, digits, _ - .), or for area =the whole name"; return null; }
+                        list.Add(new Expect { What = k == "area" ? What.Area : What.Companion, Name = name, Exact = exact }); i += 2; break;
+                    }
                     case "dlc":
                         if (Array.IndexOf(DlcNames, v.ToLowerInvariant()) < 0) { error = "dlc none|Varnhold|Endless"; return null; }
                         list.Add(new Expect { What = What.Dlc, Name = v.ToLowerInvariant() }); i += 2; break;
@@ -160,7 +167,7 @@ namespace KingmakerCoop
                 switch (e.What)
                 {
                     case What.Chapter: ok = ChapterHolds(f.Chapter, e.Number); have = "chapter " + f.Chapter; break;
-                    case What.Area: ok = (f.Area ?? "").IndexOf(e.Name, StringComparison.OrdinalIgnoreCase) >= 0; have = "area " + f.Area; break;
+                    case What.Area: ok = e.Exact ? string.Equals(f.Area ?? "", e.Name, StringComparison.OrdinalIgnoreCase) : (f.Area ?? "").IndexOf(e.Name, StringComparison.OrdinalIgnoreCase) >= 0; have = "area " + f.Area; break;
                     case What.Dlc: ok = string.Equals(f.Dlc ?? "None", e.Name, StringComparison.OrdinalIgnoreCase); have = "dlc " + f.Dlc; break;
                     case What.Kingdom: ok = f.Kingdom == (e.State == "yes"); have = "kingdom " + (f.Kingdom ? "yes" : "no"); break;
                     case What.KingdomDay: ok = f.Kingdom && NumberHolds(f.KingdomDay, e); have = f.Kingdom ? "kingdom day " + f.KingdomDay : "no kingdom"; break;
