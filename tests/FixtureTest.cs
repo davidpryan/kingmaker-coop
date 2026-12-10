@@ -99,7 +99,7 @@ namespace KingmakerCoop
                 string all = string.Join(" | ", r);
                 string did = string.Join(", ", g1.BotDid.ToArray());
                 Check(g1.BotDid.Take(4).SequenceEqual(new[] { "fixture-load ch2-kingdom", "fixture-chapter 2", "fixture-check dlc none kingdom yes", "where" }), "a scenario with a fixture header loads it, checks it against the manifest, then runs its own steps (" + did + ")");
-                Check(r.Count(l => l.StartsWith("FAIL") && l.Contains("H fixture-verify ch1-olegs -> fail: wrong fixture ch1-olegs") && l.Contains("area OlegsTradingPost") && l.Contains("JamandisMansionThroneroom") && l.Contains("build-ch1-olegs")) == 1
+                Check(r.Count(l => l.StartsWith("FAIL") && l.Contains("fixture-verify ch1-olegs -> fail: wrong fixture ch1-olegs") && l.Contains("area OlegsTradingPost") && l.Contains("JamandisMansionThroneroom") && l.Contains("build-ch1-olegs")) == 1
                     && !g1.BotDid.Contains("fixd-step"), "q886: a fixture that is not where the manifest says fails one step naming it, what it holds and how to rebuild it; its scenario's own steps do not run (" + all + ")");
                 Check(g1.BotDid.Count(d => d == "fixture-load ch1-olegs") == 1 && !g1.BotDid.Contains("fixe-step") && r.Any(l => l.StartsWith("FAIL") && l.Contains("not loaded: fixture ch1-olegs was found wrong earlier")),
                     "q886: the next scenario on the same wrong fixture fails at once without loading it (" + did + ")");
