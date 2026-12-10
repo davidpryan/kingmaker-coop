@@ -4,8 +4,8 @@
 # fixture: ch2-kingdom chapter 2
 # features: kingdom, kingdomhold, hostwindows
 # Needs: the fixture of ch2-kingdom-day, advisors seated (the scenario seats them), both copies joined. Without it SKIPPED. The
-#   event is picked with "kingdom-event start audience": if the game has no blueprint of that name part, the step answers
-#   "fail:" and its list line ("kingdom-event list audience") says what there is: use a name part from that.
+#   event is picked with "kingdom-event start ArcaneRankUpto2": if the game has no blueprint of that name part, the step answers
+#   "fail:" and its list line ("kingdom-event list RankUpto") says what there is: use a name part from that.
 #   IT CHANGES THE STORY STATE: "always" lines load the fixture again. Not part of "all". Never run in the game (written 2026-12-07).
 # Passing: every step PASS; the active events line is the same on both copies before the rejoin, right after it and after the
 #   host resolved the card; the joined copy's load count is within one; both in step.
@@ -13,16 +13,16 @@ H backup-save beforeaudience
 wait 15
 H kingdom-advisors
 wait 5
-H kingdom-event list audience
+H kingdom-event list RankUpto
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
-H kingdom-event start audience
+H kingdom-event start ArcaneRankUpto2
 wait 3
 H kingdom-state
 C rejoin 5
 wait 20
-H kingdom-resolve audience
+H kingdom-resolve ArcaneRankUpto2
 wait 5
 H kingdom-state
 always H kingdom-leave if-open
