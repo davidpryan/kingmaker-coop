@@ -4,6 +4,8 @@
 //   watch      Stallwatch.FrozenCheck: once per stall past Hostfreeze.ResultSeconds, with the part and the step
 //   botresult  the host's bot writes result-<id>.txt for a frozen game, once, with the steps so far; a joined copy's does not
 //   busyhold   a busy hold ends after about BusyHoldSeconds although the host saved every 50 s meanwhile (n-join-menu)
+//   holdonce   a player who stays loading costs one hold, not one per step (q886 rerun: n-join-menu held 240 s a step and
+//              ran past the runner's 17 min); a new busy state holds again; the key and spent rules on their own
 //   longfreeze a host frozen for 330 s (past the 20 s hold and the bot's 300 s): all three joined copies are still
 //              reconnecting, and all are back with their own characters once the host runs again
 using System;
@@ -21,7 +23,7 @@ static class HostfreezeTest
     public static int Run()
     {
         failed = 0;
-        try { Rules(); Watch(); BotResult(); BusyHold(); LongFreeze(); }
+        try { Rules(); Watch(); BotResult(); BusyHold(); BusyHoldOnce(); LongFreeze(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "HOSTFREEZE PASSED" : "HOSTFREEZE " + failed + " FAILED");
         return failed;
@@ -126,6 +128,35 @@ static class HostfreezeTest
         Check(outs >= 3, "busy hold, set-up: the host was out of the game several times during the hold (" + outs + ")");
         Check(g1.BotDid.Count >= 2 && held < TestBot.BusyHoldSeconds + 30,
             "busy hold: ends after about " + TestBot.BusyHoldSeconds + " s although the host saved every 50 s (held " + held.ToString("0") + " s, host steps " + g1.BotDid.Count + ")");
+        g2.InGame = true;
+        s1.Stop(); s2.Stop();
+    }
+
+    static void BusyHoldOnce()
+    {
+        var phases = new Dictionary<int, SessionPhase> { { 3, SessionPhase.InStep }, { 2, SessionPhase.PlayerLoading } };
+        string key = Hostfreeze.BusyKey(phases, false);
+        Check(key == "2:PlayerLoading", "hold once: the key names the busy player and its phase, not the ones in step (" + key + ")");
+        Check(Hostfreeze.BusyKey(new Dictionary<int, SessionPhase> { { 2, SessionPhase.InStep } }, false) == "", "hold once: nothing busy is an empty key");
+        Check(Hostfreeze.BusyKey(phases, true) == "2:PlayerLoading,save", "hold once: a save on its way is part of the key");
+        Check(Hostfreeze.HoldSpent(key, key) && !Hostfreeze.HoldSpent(key, null) && !Hostfreeze.HoldSpent("", ""),
+            "hold once: spent only for the same non-empty state");
+        Check(!Hostfreeze.HoldSpent(Hostfreeze.BusyKey(new Dictionary<int, SessionPhase> { { 2, SessionPhase.SendingSave } }, false), key),
+            "hold once: the parked player getting a save (another phase) holds again");
+
+        string auto; FakeGame g1, g2; Session s1, s2; TestBot b1, b2;
+        Pair("hostfreeze-once", out auto, out g1, out g2, out s1, out s2, out b1, out b2);
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "ho1\nH pause\nH unpause\nH pause\nH unpause\nH pause\n");
+        for (double t = 0; t < 90 && g1.BotDid.Count < 1; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+        Check(g1.BotDid.Count == 1, "hold once: the run's first step ran (" + g1.BotDid.Count + ")");
+        g2.InGame = false;   // the joined copy stays out of the game (as C3 parked at the menu with menu-hold on)
+        for (double t = 0; t < 10 && !s1.AnyPlayerBusyLoading; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+        Check(s1.AnyPlayerBusyLoading, "hold once, set-up: the host sees the joined copy as loading (" + s1.PhaseSummary() + ")");
+        double clock = 0;
+        for (double t = 0; t < 900 && g1.BotDid.Count < 5; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; TW.Nap(1); }
+        Check(g1.BotDid.Count >= 5 && clock < TestBot.BusyHoldSeconds + 60,
+            "hold once: the four steps after the first ran within one hold (" + clock.ToString("0") + " s, host steps " + g1.BotDid.Count + "; the old rule took about 4 x " + TestBot.BusyHoldSeconds + " s)");
+        Check(g1.Logs.Count(l => l.Contains("ran out after")) == 1, "hold once: the bot says once that the hold ran out");
         g2.InGame = true;
         s1.Stop(); s2.Stop();
     }
