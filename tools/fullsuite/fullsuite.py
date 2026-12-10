@@ -142,6 +142,28 @@ def chunk_exes(local, pair=None, size=4):
     return [win(local) + '\\kc-test-%s\\Kingmaker.exe' % n for n in names]
 
 
+def save_recordings(exes, dest, since):
+    """Copies each copy's session recordings (Mods/KingmakerCoop/logs/recordings/rec-*.bbx, thread "blackbox") written
+    since `since` (epoch seconds) into dest/<copy>/, so that a failing chunk keeps what the copies sent and received:
+    tools/replay replays them against changed session code in the cloud, without the game (docs/fast-verification.md).
+    The copies keep only their newest few recordings, so a later chunk would push these out. Returns the count."""
+    import shutil
+    n = 0
+    for exe in exes:
+        game = os.path.dirname(exe.replace('\\', '/'))
+        folder = game + '/Mods/KingmakerCoop/logs/recordings'
+        if not os.path.isdir(folder):
+            continue
+        for f in sorted(os.listdir(folder)):
+            path = folder + '/' + f
+            if f.startswith('rec-') and f.endswith('.bbx') and os.path.getmtime(path) >= since:
+                to = dest + '/' + os.path.basename(game)
+                os.makedirs(to, exist_ok=True)
+                shutil.copy2(path, to + '/' + f)
+                n += 1
+    return n
+
+
 def stop_cmd(exes):
     """PowerShell that stops every game process started from one of `exes` (a chunk's leftovers), path compared in full."""
     return ("$want = @(%s) | ForEach-Object { [IO.Path]::GetFullPath($_) }; "
@@ -434,6 +456,17 @@ def selftest():
     if saved is not None:
         os.environ['KC_TIER'] = saved
     check((fast, full_env, full_flag) == ('stable', 'full', 'full'), 'tier: fast by default, full with KC_TIER=full or --full (%s %s %s)' % (fast, full_env, full_flag))
+    import tempfile
+    import time
+    with tempfile.TemporaryDirectory() as tmp:
+        rec = tmp + '/kc-test-a/Mods/KingmakerCoop/logs/recordings'
+        os.makedirs(rec)
+        for name, age in (('rec-old-host-1.s000.bbx', 600), ('rec-new-host-2.s000.bbx', 0), ('rec-new-host-2.s001.bbx', 0), ('notes.txt', 0)):
+            open(rec + '/' + name, 'w').close()
+            os.utime(rec + '/' + name, (time.time() - age, time.time() - age))
+        got = save_recordings([win(tmp) + '\\kc-test-a\\Kingmaker.exe', win(tmp) + '\\kc-test-b\\Kingmaker.exe'], tmp + '/out', time.time() - 60)
+        kept = sorted(os.listdir(tmp + '/out/kc-test-a')) if os.path.isdir(tmp + '/out/kc-test-a') else []
+        check(got == 2 and kept == ['rec-new-host-2.s000.bbx', 'rec-new-host-2.s001.bbx'], 'recordings: the chunk\'s own segments are kept, older ones and other files not (%d %s)' % (got, kept))
     check(clean_state('PASS', '4/0/0') == 'PASS' and clean_state('PASS', '4/0/2') == 'PASS-SKIPS' and clean_state('FAIL', '1/1/0') == 'FAIL', 'history keeps a pass with skips apart')
     here = os.path.normpath(os.path.join(HERE, '..', '..', 'tests', 'scenarios'))
     rd = lambda n: open(os.path.join(here, n + '.txt'), encoding='utf-8').read()
@@ -564,6 +597,8 @@ def main():
         return ''
 
     def run_chunk(chunk, run, pair=None):
+        import time
+        started = time.time()
         sf = OUT + '/%s.script' % run
         with open(sf, 'w', encoding='utf-8', newline='\n') as f:
             f.write(script(chunk, PRELUDE))
@@ -595,6 +630,11 @@ def main():
             m = STEP.search(line)
             if m and m.group(1) != 'PASS':
                 first.setdefault((m.group(2), m.group(1)), line[line.find(m.group(1)):][:400])
+        if not finished or any(not s or s['FAIL'] for s in (steps.get(n) for n, tag, size in chunk)):
+            got = save_recordings(chunk_exes(L, pair, chunk[0][2]), OUT + '/rec/' + run, started)
+            if got:
+                with open(OUT + '/%s.out' % run, 'a', encoding='utf-8') as f:
+                    f.write('kept %d recording segment(s) in %s/rec/%s\n' % (got, OUT, run))
         rest = []
         past = False
         for n, tag, size in chunk:
