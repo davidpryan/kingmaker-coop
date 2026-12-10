@@ -1,0 +1,75 @@
+# Scenario: dlc2-lostlarn-traps-4 - dlc2-lostlarn-traps on a table of four (N-player goal): Lostlarn Keep's trap and portal flags, then the host leads
+#   the party through the tower portal to level 2 and back while three joined players each own a party member: every copy
+#   reads each flag as the host set it and every joined copy follows each travel by itself.
+# players: 4
+# fixture: varnhold-lostlarn
+# features: zonecheck, zonehost, npccheck, scripttravel
+# synthetic: the flags are set with set-flag (as the traps' and panels' own actions do), not by walking into them; the level
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line) and a party of four or more; C1 owns the main character, C2 and C3 a companion each, the host the rest.
+# Ported 2026-12-10 from dlc2-lostlarn-traps (passed on the PC as 2 copies); the original's header has the background, the fixture's
+#   recipe and its notes. IT CHANGES THE STORY STATE like the original; the always lines undo it. Not part of "all".
+#   Never run in the game.
+# Passing: every step PASS; each flag reads as the host set it on all four copies; zones and npc reports agree; after each
+#   travel C1, C2 and C3 are each with the host, the owner digest is the same, every copy in step.
+H backup-save dlc2lostlarn
+wait 15
+H pick mine 0
+H assign {mine} C1
+H pick hosts 1|any owned H
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H zones-print
+C* zones-print
+expect-same offsum
+H set-flag LostlarnKeep_TrapI_disabled 1
+H set-flag Trigger_Blue_disabled 1
+H set-flag TowerPortalActivated 1
+wait 6
+H get-flag LostlarnKeep_TrapI_disabled
+C* get-flag LostlarnKeep_TrapI_disabled
+expect-same = 1
+H get-flag Trigger_Blue_disabled
+C* get-flag Trigger_Blue_disabled
+expect-same = 1
+H get-flag TowerPortalActivated
+C* get-flag TowerPortalActivated
+expect-same = 1
+C* zones-noted no
+H goto-area list LostlarnKeep_Level2
+H goto-area LostlarnKeep_Level2_FWPart_TowerPortal
+retry 120 C1 expect-with-host
+retry 90 C2 expect-with-host
+retry 90 C3 expect-with-host
+H owners
+C* owners
+expect-same party
+expect-instep 120
+H npc-print
+C* npc-print
+expect-same out
+expect-same side
+H cleanup fight
+H goto-area LostlarnKeep_Level1_C1fromLevel2_Portal
+retry 120 C1 expect-with-host
+retry 90 C2 expect-with-host
+retry 90 C3 expect-with-host
+H owners
+C* owners
+expect-same party
+expect-instep 120
+H zones-print
+C* zones-print
+expect-same offsum
+C* zones-noted no
+always H assign {mine} {mine.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H set-flag LostlarnKeep_TrapI_disabled 0
+always H set-flag Trigger_Blue_disabled 0
+always H set-flag TowerPortalActivated 0
+always H backup-load dlc2lostlarn
+always wait 45
