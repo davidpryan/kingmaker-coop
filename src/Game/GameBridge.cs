@@ -3717,8 +3717,12 @@ namespace KingmakerCoop
                     // reaches a named answer without knowing how many lines come first (Oleg's OlegDialog_OTPnormal).
                     if (pick < 0 && w.Length > 2 && w[2] == "walk")
                     {
-                        if (answers.Count > 0) return "fail: not yet: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + ")";
-                        d.SelectAnswer(BlueprintRoot.Instance.Dialog.ContinueAnswer, null);
+                        // PC batch 2 (2026-12-10): a line with a Continue offers the game's continue answer as the one
+                        // answer (Oleg's Cue_0045: "1 offered"), not an empty list; that one is taken as a Continue too.
+                        var cont = BlueprintRoot.Instance.Dialog.ContinueAnswer;
+                        bool onlyContinue = answers.Count == 0 || (answers.Count == 1 && answers[0] != null && (answers[0] == cont || answers[0].name.IndexOf("Continue", StringComparison.Ordinal) >= 0));
+                        if (!onlyContinue) return "fail: not yet: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + ": " + string.Join(", ", answers.Where(a => a != null).Select(a => a.name).ToArray()) + ")";
+                        d.SelectAnswer(answers.Count == 1 ? answers[0] : cont, null);
                         return "fail: not yet: continued in '" + d.Dialog.name + "', waiting for answer '" + w[1] + "'";
                     }
                     if (pick < 0) return "skip: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "')";
