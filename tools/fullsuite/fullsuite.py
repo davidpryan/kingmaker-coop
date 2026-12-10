@@ -85,6 +85,8 @@ def classify(name, text, tags):
         return 'needs Steam with a second account', None, 2
     if re.search(r'Needs: ONE copy', head):   # scene-tour: a dump tool for one copy, hours long (q886: the host was "out" 300 s)
         return 'needs one copy and hours (a dump tool, run by hand)', None, 2
+    if re.search(r'Run it ALONE', head):   # negl-freeze-*: bisect runs that may freeze the host for good (2026-12-10)
+        return 'a bisect run, by hand and alone (it may freeze the host)', None, 2
     if re.search(r'fixture-load \S+', body):
         tag = None
     else:
@@ -581,6 +583,8 @@ def selftest():
     check(lag_of(rd('lag-heavy')) == '400 150 10 256' and lag_of(rd('lag-moderate')) == '150 50 5' and lag_of(rd('gaze-random-pick')) == 'bad-link'
           and lag_of(rd('fight')) is None, 'lag: the lag.txt line comes from the header (q886: lag-heavy ran without it)')
     check(classify('scene-tour', rd('scene-tour'), set())[0] is not None, 'classify: scene-tour (one copy, hours) is left out of the suite (q886: hung a chunk)')
+    check(all(classify(n, rd(n), set())[0] is not None for n in ('negl-freeze-paused', 'negl-freeze-noprotect', 'negl-freeze-temporary', 'negl-freeze-incombat'))
+          and classify('reload-state', rd('reload-state'), set())[0] is None, 'classify: the negl-freeze bisect runs ("Run it ALONE") are left out of the suite; reload-state is not')
     LAG['lag-x'] = '150 50 5'
     cs = list(chunks([('a', 't', 2), ('lag-x', 't', 2), ('b', 't', 2)]))
     check([[i[0] for i in c] for c in cs] == [['a'], ['lag-x'], ['b']], 'chunks: a lag scenario runs alone (lag.txt is for the whole session)')

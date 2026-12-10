@@ -16,7 +16,8 @@ C combat-print {mine}
 expect-same negl
 # full suite 2026-12-09: an earlier scenario's 'protect all' made the member immune; take it off here
 H protect {mine} off
-H negl-apply {mine} 1
+# 2026-12-10: "safe" (see reload-state): a level-1 member would die of it and hang the host's game out of combat.
+H negl-apply {mine} 1 safe
 wait 5
 retry 15 C combat-print {mine}
 H combat-print {mine}

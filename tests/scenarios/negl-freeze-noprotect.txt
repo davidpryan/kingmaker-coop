@@ -5,7 +5,14 @@
 # Needs: any save out of combat in the normal mode, a party of two or more, both bots running. Run it ALONE.
 # Reading it: no freeze here but a freeze in negl-freeze-paused/reload-state points at the invulnerability cheat buff
 #   (test-only; then not a player bug); a freeze here as well is a candidate player bug (energy drain in ch3/ch4).
+# 2026-12-10: cause found in the IL (docs/progress/2026-12-10-negl-freeze.md): a permanent level that reaches a level-1
+#   member's level kills them, and out of combat MakeUnitConscious then loops for ever. "negl-apply" now goes through the
+#   game's RuleDrainEnergy (still permanent), so this run should still freeze a level-1 member; left out of the full suite.
+# 2026-12-10: the guard "drainwake" (on by default) now takes the level before the game's loop; this bisect run turns
+#   it off on both copies to see the game's own behaviour (the bot puts the switch back after the scenario).
 H pick who 0|any owned H
+H feature drainwake off
+C feature drainwake off
 H protect all off
 H unpause
 H negl-apply {who} 1
@@ -16,3 +23,5 @@ expect-same negl
 always H negl-clear {who}
 always H cleanup
 always H protect all off
+always H feature drainwake on
+always C feature drainwake on

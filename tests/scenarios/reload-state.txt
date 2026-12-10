@@ -14,7 +14,9 @@ H protect all
 # PC run 2026-12-08: the invulnerability cheat buff refuses the negative-levels buff; {who} goes without it.
 H protect {who} off
 H unpause
-H negl-apply {who} 1
+# 2026-12-10: "safe" skips a member whose level the drain would reach (a level-1 member dies of it, and out of combat
+#   the game then hangs in UnitReturnToConsciousController.MakeUnitConscious: docs/progress/2026-12-10-negl-freeze.md).
+H negl-apply {who} 1 safe
 wait 4
 H combat-print {who}
 C combat-print {who}

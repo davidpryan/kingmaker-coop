@@ -7,7 +7,14 @@
 # Reading it: a freeze at step "negl-apply" = the apply itself; a freeze right after "unpause" = something the game or a
 #   hook does on its next ticks with the level on; no freeze = reload-state's order (unpause, then apply) matters.
 #   Keep the host's "Co-op: stall watch" lines (part, last bot step, recent marks).
+# 2026-12-10: cause found in the IL (docs/progress/2026-12-10-negl-freeze.md): a permanent level that reaches a level-1
+#   member's level kills them, and out of combat MakeUnitConscious then loops for ever. "negl-apply" now goes through the
+#   game's RuleDrainEnergy (still permanent), so this run should still freeze a level-1 member; left out of the full suite.
+# 2026-12-10: the guard "drainwake" (on by default) now takes the level before the game's loop; this bisect run turns
+#   it off on both copies to see the game's own behaviour (the bot puts the switch back after the scenario).
 H pick who 0|any owned H
+H feature drainwake off
+C feature drainwake off
 H protect all
 H protect {who} off
 H pause
@@ -22,3 +29,5 @@ expect-same negl
 always H negl-clear {who}
 always H cleanup
 always H protect all off
+always H feature drainwake on
+always C feature drainwake on
