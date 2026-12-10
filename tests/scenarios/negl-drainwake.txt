@@ -1,0 +1,23 @@
+# Scenario: negl-drainwake - the guard of switch "drainwake" (src/Drainwake.cs): a member killed by a PERMANENT negative
+#   level (member 0, level 1 in the prologue and early Oleg's saves) is stood up again out of combat by the game's
+#   UnitReturnToConsciousController.MakeUnitConscious, whose own loop never ends on permanent levels (the host froze,
+#   docs/progress/2026-12-10-negl-freeze.md). With the guard on (default) the mod takes the level first and the game goes on.
+# shortcuts: negl-apply / negl-clear (Botchange), life, combat-print.
+# features: drainwake, combatcheck
+# Needs: any save out of combat in the normal mode, a party of two or more, both bots running. Run it ALONE until it has
+#   passed once in the game: if the guard does not act, the host freezes for good (as negl-freeze-noprotect).
+# Reading it: {who} Conscious again with negl 0 and the host's log line "Co-op: drainwake: ... 1 permanent level(s) were
+#   taken first, 0 left" = the guard works; a freeze = it did not act (read the stall line, then the hook list).
+H pick who 0|any owned H
+H feature drainwake on
+C feature drainwake on
+H protect all off
+H unpause
+H negl-apply {who} 1
+wait 5
+retry 30 H life {who} expect Conscious
+H combat-print {who}
+C combat-print {who}
+always H negl-clear {who}
+always H cleanup
+always H protect all off

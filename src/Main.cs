@@ -350,6 +350,14 @@ namespace KingmakerCoop
             Hook(harmony, "game saves, their errors (named in the mod's log; the game keeps them in its own log only)", typeof(UberDebug), "LogException", new[] { typeof(Exception), typeof(UnityEngine.Object) }, "SavekeepExceptionPrefix", true);
         }
 
+        static void InstallDrainwakeHooks(HarmonyInstance harmony)
+        {
+            // Thread "drainwake" (switch "drainwake"), checked in 2.1.7b: public static void
+            // UnitReturnToConsciousController.MakeUnitConscious(UnitEntityData unit) (554 IL bytes). Its loop over the unit's
+            // negative levels never ends when only permanent ones are left (the game hangs); the prefix takes them down first.
+            Hook(harmony, "standing up a unit killed by negative levels (the game's own loop hangs on permanent levels)", typeof(Kingmaker.Controllers.Units.UnitReturnToConsciousController), "MakeUnitConscious", new[] { typeof(UnitEntityData) }, "DrainwakePrefix");
+        }
+
         static void InstallPartyselHooks(HarmonyInstance harmony)
         {
             // Risk S9 (switch "partysel"), checked in 2.1.7b: public override void ShowPartySelection.RunAction().
@@ -989,6 +997,7 @@ namespace KingmakerCoop
             Safely("InstallSpawnpickHooks", () => InstallSpawnpickHooks(harmony));   // scene scan row 3
             Safely("InstallLoottrigHooks", () => InstallLoottrigHooks(harmony));   // scene scan High risk
             Safely("InstallSavekeepHooks", () => InstallSavekeepHooks(harmony));   // kingdom autosave crash to the menu (PR 749 run)
+            Safely("InstallDrainwakeHooks", () => InstallDrainwakeHooks(harmony));   // the game's MakeUnitConscious hang on permanent negative levels
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
@@ -3421,6 +3430,12 @@ namespace KingmakerCoop
         static void SavekeepExceptionPrefix(Exception __0)
         {
             try { GameBridge.SavekeepReported(__0); } catch (Exception) { }
+        }
+
+        // Thread "drainwake": the game's MakeUnitConscious must not loop for ever on permanent negative levels.
+        static void DrainwakePrefix(UnitEntityData __0)
+        {
+            try { GameBridge.DrainwakeBefore(__0); } catch (Exception) { }
         }
 
         // Thread "scenesets": the loader asks one area scene's condition; the joined copy's answer becomes the host's.

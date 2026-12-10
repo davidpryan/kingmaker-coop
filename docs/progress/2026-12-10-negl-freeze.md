@@ -89,3 +89,38 @@ kills and hangs the same way; it only adds the immunities, the combat-log/overti
 (`COOP_TEST_PORT_OFFSET=2000 tools/test-quiet.sh`): 9423 ok, 0 failed, 242 suites. `tools/build-mcs.sh` on the 2.1.7b libraries:
 built, `coretypes: ok`; no hook list change. `tools/preflight/run.sh` on the five changed negl scenarios: 0 findings;
 scenariolint 515 files, 0 findings; `fullsuite.py --selftest` 0 failed. Not run in the game.
+
+### Later the same day: the guard for players, switch "drainwake"
+
+The "next job" above, as a feature of its own: `src/Drainwake.cs` (rule, `OwnerPart`), `tests/DrainwakeTest.cs`,
+`src/Game/GameBridge.Drainwake.cs`, `InstallDrainwakeHooks` + `DrainwakePrefix` in `src/Main.cs` (in `Safely(...)`), plain
+switch `drainwake` in `FeatureSwitches` (side "both", on by default, not `.MustMatch()`).
+
+- A Harmony prefix on `UnitReturnToConsciousController.MakeUnitConscious(UnitEntityData)` (public static, 554 IL bytes).
+  When the unit has `UnitPartNegativeLevels` and `Count >= Progression.CharacterLevel` (the loop's own condition), it
+  takes levels the way the loop means to: `RemoveTemporary(false)` while it returns 1, else `RemovePermanent(false)`,
+  until the count is below the level (or 0), at most 64 steps, and stops at once if a step takes nothing or the count
+  does not fall. The game's loop then finds its condition false (it reads `Get<>` again after the prefix; the part
+  removes itself from its owner at 0). One log line per unit ("Co-op: drainwake: ..."), counts after that.
+- Read in the IL for this (acs.il ~351005..351830): `RemoveTemporary(false)`'s Aggregate picks a non-Permanent level
+  (Temporary or SaveOrBecamePermanent) when there is one and takes nothing when the pick is Permanent; `RemovePermanent(false)`
+  picks a Permanent level first, else any, and always takes one while the list is not empty; both return 0 or 1;
+  `Data` and `m_LevelsData` are private, so "are there temporary levels" is answered by RemoveTemporary's return value.
+  `UnitPart.op_Implicit` is a null check. EnergyDrainType: Temporary 0, SaveOrBecamePermanent 1, Permanent 2.
+  `UnitDescriptor.Progression` is a field. The real build compiled against the 2.1.7b libraries (all members found).
+- Same on host and joined copies, nothing sent, no topic (so no Topicdrift declaration): it only replaces a hang with
+  the outcome the game's loop intends, and with temporary levels only it does exactly what the game would. Not known:
+  whether a joined copy reaches MakeUnitConscious for a unit the host stands up (if it does not, the host's lower count
+  reaches it the way any negative-level change does today).
+- Scenarios: new `negl-drainwake` (`# features: drainwake, combatcheck`; "Run it ALONE" until it has passed once in the
+  game, since a guard that does not act freezes the host). The bisect runs `negl-freeze-paused`, `-noprotect` and
+  `-incombat` now turn `drainwake` off on both copies (and back on in `always` lines), so they still show the game's own
+  behaviour; `negl-freeze-temporary` is unchanged (the guard does the same as the game there).
+- PC run that would confirm it: `negl-drainwake` alone on the prologue or early Oleg's save with a level-1 member 0:
+  predicted no freeze, `H life {who}` Conscious, negl 0, and the host's drainwake line saying 1 permanent level taken.
+
+Ran: `COOP_TEST_PORT_OFFSET=1000 tools/test-quiet.sh Drainwake Bot Botswitches Wiring Hookcheck Testfiles Topicdrift Switches`:
+464 ok, 0 failed. `tools/build-mcs.sh` on the 2.1.7b libraries: built, `coretypes: ok`; hook list regenerated (one new
+line, drainwake). The whole suite (`COOP_TEST_PORT_OFFSET=2000 tools/test-quiet.sh`): 9452 ok, 0 failed, 243 suites.
+scenariolint 516 files 0 findings; `tools/preflight/run.sh --static` 0 findings; full preflight
+`--changed` 7 scenarios 0 findings; `fullsuite.py --selftest` 0 failed. Not run in the game.
