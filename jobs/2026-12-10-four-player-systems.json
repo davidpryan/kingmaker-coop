@@ -1,0 +1,18 @@
+{
+ "id": "2026-12-10-four-player-systems",
+ "kind": "scenarios",
+ "min_sha_after": "ed84136132c08ea9794de8364d1972660bcfbe7f",
+ "scenarios": [
+  "turns-4",
+  "camp-ambush-4",
+  "rest-encounter-4",
+  "kingdom-screen-4",
+  "save-game-quick-4",
+  "party-ask-4",
+  "map-encounter-4",
+  "vendor-buyers-4"
+ ],
+ "submitted": "2026-12-10T23:37:54Z",
+ "table": 4,
+ "title": "4-player system ports (PR 957)"
+}
