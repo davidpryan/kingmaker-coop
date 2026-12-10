@@ -13,3 +13,9 @@ play-cutscene before it), `dialog-left-open` (a conversation opened and never cl
 Main at 2026-12-10: 0 findings in 513 scenarios. `known.txt` lists unfixed findings; a stale entry is an error.
 Add a rule + a selftest case whenever a run shows a new kind of scenario mistake (CONTEXT.md, "Every mistake becomes a check").
 Other static checks: preflight (words, sides; `--static`: log lines, fixtures), `fullsuite.py --budget` (time), datacheck (game data).
+
+## Fixture rules (read `src/FixtureManifest.cs`, PR 919; skipped when the file is absent)
+`fixture-unknown` (a `# fixture:` tag the manifest does not list) and `fixture-no-kingdom` (kingdom verbs on a fixture whose
+manifest says `kingdom no`, with no step that founds one first). The manifest is the same list `tools/fixtures/audit.py`
+checks the real saves against, so scenario, manifest and save are three agreeing views. More rules from the manifest's
+`more` facts (party size, flags, companions) go here when a run shows one.
