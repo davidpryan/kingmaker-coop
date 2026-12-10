@@ -102,7 +102,8 @@ namespace KingmakerCoop
                         default: result = "miss"; break;
                     }
                     Bridge.ClogAdd(new ClogEntry { Kind = Clog.Attack, From = Bridge.ClogId(evt.Initiator), To = Bridge.ClogId(evt.Target),
-                        Roll = evt.Roll, Bonus = evt.AttackBonus, Against = evt.TargetAC, Result = result });
+                        Roll = evt.Roll, Bonus = evt.AttackBonus, Against = evt.TargetAC, Result = result,
+                        Stat = evt.RuleAttackWithWeapon != null && evt.RuleAttackWithWeapon.IsAttackOfOpportunity ? Attackroll.OpportunityStat : "" });   // q930005: the comparison pairs these apart
                 }
                 catch (Exception ex) { Bridge.ClogFailed(ex); }
             }

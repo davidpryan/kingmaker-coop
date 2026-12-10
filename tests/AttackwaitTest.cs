@@ -18,10 +18,74 @@ static class AttackwaitTest
 
     public static int Run()
     {
-        try { Rule(); Pause(); Delay(); MarkSince(); Ready(); Extra(false); Extra(true); Lag(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
+        try { Rule(); Pause(); Delay(); MarkSince(); Ready(); Extra(false); Extra(true); Lag(); Q930005(false); Q930005(true); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "ATTACKWAIT PASSED" : "ATTACKWAIT: " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>
+    /// Replay of PC run q930005's attack-wait (2026-12-10, logs in the project's rerun886/triage2/logs, client clock in
+    /// seconds after 23:58:00): 47 host results; most of the host's characters' swings found the host's dice already here
+    /// or got them within 1.4 s; Dog's first swing waited from 19.38 and the dice came at 22.19; the joined player's own
+    /// Vyleen swung at 23.99, 32.36 and 40.42 and the host's dice came at 27.62, 35.43 and 43.50. The run's wait (1.5 s,
+    /// grown by the 90th percentile of every result's delay) timed all four out ("5 host results came after this copy
+    /// rolled its own", "timedOut 4"); the fixed wait (3 s, 4 s for this player's own character, grown by the late results'
+    /// delay) takes every one of the host's results. Each swing is driven through AttackWait.Hold and the store as the game
+    /// part does it, one frame every 1/60 s.
+    /// </summary>
+    static void Q930005(bool fixedWait)
+    {
+        double t = 0;
+        var st = new DecisionStore { Clock = () => t };
+        // (ask time, arrival time, subject, own character)
+        var ev = new List<Tuple<double, double, string, bool>>();
+        var rnd = new Random(930005);
+        for (int i = 0; i < 30; i++) { double at = 18.7 + i * 0.9; ev.Add(Tuple.Create(at, at - 0.4, "H" + (i % 6) + ">E", false)); }   // here before the ask
+        double[] held = { 0.3, 0.5, 0.6, 0.8, 0.9, 1.1, 1.2, 1.37, 0.4, 0.7 };
+        for (int i = 0; i < held.Length; i++) { double at = 19.0 + i * 2.6; ev.Add(Tuple.Create(at, at + held[i], "G" + i + ">E", false)); }   // held, released
+        ev.Add(Tuple.Create(19.384, 22.188, "Dog>K", false));
+        ev.Add(Tuple.Create(23.987, 27.616, "Vyleen>E", true));
+        ev.Add(Tuple.Create(32.360, 35.433, "Vyleen>E", true));
+        ev.Add(Tuple.Create(40.415, 43.502, "Vyleen>E", true));
+        var occ = new Dictionary<string, long>();
+        var items = new List<Tuple<double, DecisionItem>>();
+        long seq = 0;
+        foreach (var e in ev.OrderBy(x => x.Item2))
+        {
+            long o; occ.TryGetValue(e.Item3, out o); occ[e.Item3] = o + 1;
+            items.Add(Tuple.Create(e.Item2, new DecisionItem { Domain = Attackroll.Domain, Subject = e.Item3, Value = "20=" + (o + 5) + "|hit", Occ = o, Seq = seq++, Epoch = 0 }));
+        }
+        var w = new AttackWait();
+        var swings = ev.Select(e => new { Ask = e.Item1, Subject = e.Item3, Own = e.Item4, Key = new object() }).OrderBy(x => x.Ask).ToList();
+        var open = new List<int>();
+        int next = 0, arrived = 0, timedOutOwn = 0;
+        for (int frame = 0; frame <= 60 * 60; frame++)
+        {
+            t = 15 + frame / 60.0;
+            while (arrived < items.Count && items[arrived].Item1 <= t) st.Arrive(items[arrived++].Item2);
+            while (next < swings.Count && swings[next].Ask <= t) open.Add(next++);
+            for (int k = 0; k < open.Count; k++)
+            {
+                var sw = swings[open[k]];
+                double b = fixedWait ? AttackWait.BaseFor(sw.Own) : AttackWait.MaxSeconds;
+                w.Limit = fixedWait ? AttackWait.LimitOf(Math.Max(b, st.Lag.WaitFor(Attackroll.Domain, b, HostLag.MaxWaitSeconds)), st.Lag, b)
+                    : Math.Max(b, st.Lag.WaitFor(Attackroll.Domain, b, HostLag.MaxWaitSeconds));
+                bool ready = st.Ready(Attackroll.Domain, sw.Subject);
+                int before = w.TimedOut;
+                if (w.Hold(sw.Key, ready, t)) continue;
+                DecisionAnswer a = st.Ask(Attackroll.Domain, sw.Subject, false, 0, t);
+                if (a.Verdict == DecisionVerdict.RollOwn) st.Own(Attackroll.Domain, sw.Subject, a.Occ, "20=1|miss");
+                if (w.TimedOut != before && sw.Subject != "Dog>K" && !sw.Own) timedOutOwn += 100;   // a swing of the early kind timed out: the replay is wrong
+                open.RemoveAt(k--);
+            }
+        }
+        DecisionCounters c = st.Counters(Attackroll.Domain);
+        int late = c.LateDiffers + c.LateSame + c.LateUnseen;
+        string tag = "q930005 replay (" + (fixedWait ? "3 s / own 4 s, grown by the late results" : "the run's 1.5 s, grown by all results") + "): ";
+        Check(c.Received == 44 && timedOutOwn < 100, tag + "44 results arrived, the early kind never timed out (received " + c.Received + ")");
+        if (fixedWait) Check(w.TimedOut == 0 && late == 0 && c.Own == 0 && c.Used == 44, tag + "every swing takes the host's dice (timedOut " + w.TimedOut + ", late " + late + ", own " + c.Own + ", used " + c.Used + ")");
+        else Check(w.TimedOut == 4 && late == 4, tag + "the run's failure: 4 swings time out and their host results come late (timedOut " + w.TimedOut + ", late " + late + ")");
     }
 
     static void Rule()
@@ -238,7 +302,8 @@ static class AttackwaitTest
         Check(m.Contains("static bool AttackWaitPrefix") && m.Contains("GameBridge.AttackWaitHolds"), "wiring: the patch calls the bridge and never throws into the game");
         Check(g.Contains("FeatureSwitches.On(FeatureSwitches.AttackWait)") && g.Contains("FeatureSwitches.On(FeatureSwitches.AttackHost)") && g.Contains("AtkRole != \"client\""), "wiring: the hold needs both switches and a joined copy");
         Check(g.Contains("DecideStore.Ready(Attackroll.Domain") && !g.Contains("DecideStore.Ask("), "wiring: the hold only peeks (Ready); the attack roll alone takes the result");
-        Check(g.Contains("_atkWait.Limit = b.Session.HostWait(Attackroll.Domain, AttackWait.MaxSeconds"), "wiring: the wait is scaled with the link and the host's measured delay each frame");
+        Check(g.Contains("_atkWait.Limit = AttackWait.LimitFor(b.Session, b.Session.AuthorityOf(b.HostId(from)) == b.Session.LocalId)")
+            && g.Contains("_spellAtkWait.Limit = AttackWait.LimitFor(b.Session, "), "wiring: the wait is scaled with the link and the host's measured delay each frame, longer for this player's own character");
         Check(g.Contains("IsActed") && g.Contains("m_IsAnimationActHandled"), "wiring: only a swing whose animation has acted and not yet been handled is held");
         Check(a.Contains("DecideStore.Ask(Attackroll.Domain, subject, false, 0,"), "wiring: the attack roll itself still never holds");
         Check(m.Contains("typeof(Kingmaker.Controllers.AbilityExecutionProcess), \"Tick\", new Type[0], \"SpellAttackWaitPrefix\"") && m.Contains("!GameBridge.SpellAttackWaitHolds(__instance)"),
