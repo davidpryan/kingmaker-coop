@@ -1,0 +1,17 @@
+booted 4
+run q886x005 finished: 48 passed, 11 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 4 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18); C3 0.9.5 (protocol 18)
+SCENARIO main: 1 passed, 0 failed
+SCENARIO dlc2-hire-4: 47 passed, 11 failed
+FAIL step 14 [dlc2-hire-4:4]: H fixture-check dlc Varnhold -> fail: fixture does not hold: dlc varnhold (has dlc None) [chapter 0, area JamandisMansionThroneroom, dlc None]
+FAIL step 41 [dlc2-hire-4:31]: H owner-is Dlc2c1 C1 -> fail: no such party member
+FAIL step 42 [dlc2-hire-4:32]: H owner-is Dlc2c2 C2 -> fail: no such party member
+FAIL step 43 [dlc2-hire-4:33]: H owner-is Dlc2c3 C3 -> fail: no such party member
+FAIL step 47 [dlc2-hire-4:37]: H level-print Dlc2c1 -> fail: no party member Dlc2c1
+FAIL step 48 [dlc2-hire-4:38]: C* level-print Dlc2c1 -> C1: fail: no party member Dlc2c1
+FAIL step 48 [dlc2-hire-4:38]: C* level-print Dlc2c1 -> C2: fail: no party member Dlc2c1
+FAIL step 48 [dlc2-hire-4:38]: C* level-print Dlc2c1 -> C3: fail: no party member Dlc2c1
+FAIL step 49 [dlc2-hire-4:39]: expect-same level 3 -> host '(no 'level')', C1 '(no 'level')'
+FAIL step 49 [dlc2-hire-4:39]: expect-same level 3 -> host '(no 'level')', C2 '(no 'level')'
+FAIL step 49 [dlc2-hire-4:39]: expect-same level 3 -> host '(no 'level')', C3 '(no 'level')'
+restored; table.txt present: False

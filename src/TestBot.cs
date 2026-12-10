@@ -456,14 +456,69 @@ namespace KingmakerCoop
         bool RetryAgain(bool retry, string result)
         {
             if (!retry) return false;
-            if (_retryStep != _step) { _retryStep = _step; _retryTries = 0; _retryUntil = _clock + _retryFor; }
+            if (_retryStep != _step) { _retryStep = _step; _retryTries = 0; _retryLast = null; _retryRepeats = 0; _retryUntil = _clock + _retryFor; }
             _retryTries++;
             if ((result != null && result.StartsWith("ok")) || _clock + RetryEverySeconds > _retryUntil) { _retryStep = -1; return false; }
+            // Fail fast (thread "triage", 2026-12-10): an answer that can never turn "ok" ends the retry now, with the reason in
+            // the FAIL line, instead of waiting the window out (q886: camp-watch, rest-encounter, rng-gens waited 300 s each
+            // for an attack on a camp that was already over).
+            string never = RetryNever(_script[_step], result, _retryTries, ref _retryLast, ref _retryRepeats);
+            if (never != null) { _retryGaveUp = never; _retryStep = -1; return false; }
             _nextAt = _clock + RetryEverySeconds;
             return true;
         }
 
-        string RetryNote(bool retry) { return retry && _retryTries > 1 ? " (try " + _retryTries + ")" : ""; }
+        string _retryLast, _retryGaveUp; int _retryRepeats;
+
+        /// <summary>How many tries in a row may give the same answer with the game stuck in a mode no step of a scenario leaves.</summary>
+        public const int StuckTries = 6;
+
+        /// <summary>Game modes in which a copy does not leave by itself: a retry that keeps being told so is not going to be answered.</summary>
+        public static readonly string[] StuckModes = { "GameOver", "EscMode", "BugReport" };
+
+        /// <summary>
+        /// Null while a retry may still succeed; else why it cannot (it is given up at once, and the FAIL line says why).
+        /// <paramref name="lastAnswer"/> and <paramref name="repeats"/> are the caller's memory of the previous try.
+        /// Rules, each from a q886 failure: the answer says the game is over; a camp-note wait for an attack
+        /// after the camp has ended; the same answer on <see cref="StuckTries"/> tries in a row while the answer names a
+        /// stuck mode (the tutorial's Esc menu, the bug report window).
+        /// </summary>
+        public static string RetryNever(string step, string result, int tries, ref string lastAnswer, ref int repeats)
+        {
+            string r = result ?? "";
+            string norm = System.Text.RegularExpressions.Regex.Replace(r, @"[0-9]+(\.[0-9]+)?", "#");
+            repeats = norm == lastAnswer ? repeats + 1 : 1;
+            lastAnswer = norm;
+            if (r.IndexOf("mode GameOver", StringComparison.Ordinal) >= 0) return "the game is over (mode GameOver); nothing a step does can change that";
+            if (step.IndexOf("camp-note", StringComparison.Ordinal) >= 0 && step.IndexOf(" expect ", StringComparison.Ordinal) >= 0 && r.IndexOf("Camp is over", StringComparison.Ordinal) >= 0)
+                return "the camp is over (the host's camp ended before the wanted line came); no later try can see it";
+            if (repeats >= StuckTries)
+                foreach (string m in StuckModes)
+                    if (r.IndexOf("mode " + m, StringComparison.Ordinal) >= 0) return "the game stayed in mode " + m + " for " + repeats + " tries in a row with the same answer";
+            return null;
+        }
+
+        /// <summary>
+        /// Null when a failed step leaves the rest of its scenario able to run; else why it cannot: the save is not the one
+        /// the scenario needs, a named party member is not in it, or the game is over. The caller skips the scenario's other
+        /// steps (the "always" ones still run), so one set-up fault is one FAIL and not a cascade of them (q886: dlc2-hire-4
+        /// 11 FAILs after a Varnhold fixture that was not one, tb-scripted, party-wipe).
+        /// </summary>
+        public static string DeadEnd(string failText)
+        {
+            string t = failText ?? "";
+            if (t.IndexOf("fixture does not hold:", StringComparison.Ordinal) >= 0) return "the save is not the fixture this scenario needs";
+            if (t.IndexOf("no party member '", StringComparison.Ordinal) >= 0) return "a party member this scenario needs is not in the save";
+            if (t.IndexOf("mode GameOver", StringComparison.Ordinal) >= 0) return "the game is over";
+            return null;
+        }
+
+        string RetryNote(bool retry)
+        {
+            string gave = _retryGaveUp; _retryGaveUp = null;
+            if (!retry || (_retryTries <= 1 && gave == null)) return "";
+            return " (try " + _retryTries + (gave != null ? "; gave up early: " + gave : "") + ")";
+        }
         /// <summary>#233: how long a refused save for the others holds the steps before they go on (real seconds).</summary>
         public const float SaveRefusedGraceSeconds = 15f;
         bool _saidRefused; float _saidHeldAt = -1000;
@@ -1228,6 +1283,7 @@ namespace KingmakerCoop
             int[] counts;
             if (!_scenarioCounts.TryGetValue(scenario, out counts)) { counts = new int[3]; _scenarioCounts[scenario] = counts; _scenarioOrder.Add(scenario); }
             counts[verdict]++;
+            if (verdict == 1 && _soakPlan == null && scenario != "main" && !_skipScenarios.ContainsKey(scenario)) { string dead = DeadEnd(text); if (dead != null) _skipScenarios[scenario] = dead + " (an earlier FAIL: " + (text.Length > 70 ? text.Substring(0, 70) + "..." : text) + ")"; }
             float[] clock;
             if (!_scenarioClock.TryGetValue(scenario, out clock)) { clock = new float[] { _clock, _clock }; _scenarioClock[scenario] = clock; }
             clock[1] = _clock;

@@ -43,11 +43,14 @@ jobs:
           tools/savediff/run.sh --selftest
           python3 -I tools/datacheck/selftest.py
           python3 -I tools/scorecard/scorecard.py --selftest
+          python3 -I tools/triage/triage.py --selftest
           python3 -I tools/pcqueue/pcqueue.py --selftest
       - name: Scenario checks without the game (log lines waited for, fixture build/check agreement, time budget)
         if: matrix.shard == 0
         run: |
           tools/preflight/run.sh --static
+          python3 -I tools/scenariolint/lint.py --selftest
+          python3 -I tools/scenariolint/lint.py
           python3 tools/fullsuite/fullsuite.py --budget HEAD --strict
       - name: Run the suites of this shard
         env:

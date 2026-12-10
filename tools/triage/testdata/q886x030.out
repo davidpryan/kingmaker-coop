@@ -1,0 +1,5 @@
+booted 2
+alive 2
+run q886x030 finished: 0 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO include dungeon-run-end: 0 passed, 1 failed
+FAIL step 2 [include dungeon-run-end:0]: no scenario named 'include' built into the mod, and no file 'include.txt' in D:\kingmaker-coop\local\kc-test-d\Mods\KingmakerCoop\autotest\scenarios or D:\kingmaker-coop\local\kc-test-d\Mods\KingmakerCoop\scenarios

@@ -1,0 +1,9 @@
+booted 2
+alive 2
+run q886x016 finished: 24 passed, 1 failed, 23 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 1 passed, 0 failed
+SCENARIO sell-table: 2 passed, 0 failed, 11 skipped (no vendor with goods within 300 m of the party)
+SCENARIO sell-table-worn: 2 passed, 0 failed, 12 skipped (no vendor with goods within 300 m of the party)
+SCENARIO skip-catchup: 7 passed, 1 failed
+SCENARIO solo-backup: 12 passed, 0 failed
+FAIL step 61 [skip-catchup:8]: expect-same key -> host 'offmap|revealed:0:811c9dc5|opened:0:811c9dc5|closed:0:811c9dc5', client 'offmap'

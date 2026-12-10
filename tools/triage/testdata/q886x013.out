@@ -1,0 +1,7 @@
+booted 2
+alive 2
+run q886x013 stopped early: 71 passed, 1 failed, 2 skipped
+SCENARIO rejoin-in-dungeon: 18 passed, 0 failed, 2 skipped
+SCENARIO reload-buffs: 47 passed, 0 failed
+SCENARIO reload-state: 5 passed, 1 failed
+FAIL step 95 [reload-state:-1]: the host's game froze: the game finished no frame for 300 s (main thread outside the mod's frame part); last bot step: negl-apply 0 1; recent marks (newest first): 300.3 s ago: zone remove ff1a063f-569a-4e63-a73e-8541e7b22adb sent | 335.7 s ago: load end, area JamandisMansionThroneroom | 335.7 s ago: co-op save called back | 337.6 s ago: load begin | 337.6 s ago: co-op save begin | 368.5 s ago: load end, area JamandisMansionThroneroom | 368.5 s ago: co-op save called back | 370.3 s ago: load begin (written by the stall watch; the run cannot go on)

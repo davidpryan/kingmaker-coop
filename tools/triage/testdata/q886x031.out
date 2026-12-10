@@ -1,0 +1,8 @@
+booted 2
+alive 2
+run q886x031 stopped early: 24 passed, 3 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 1 passed, 0 failed
+SCENARIO epilogue-end: 23 passed, 3 failed
+FAIL step 25 [epilogue-end:15]: retry 10 H dialog-state open -> fail: no conversation is open here (it ended at once or never began; cue none, mode Default, mirrored 0, out of step 0, checks sent 0 forced 0, in combat False, trading False) (try 5)
+FAIL step 29 [epilogue-end:19]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'
+FAIL step 36 [epilogue-end:26]: the host has been out of the game for 300 s before step 36
