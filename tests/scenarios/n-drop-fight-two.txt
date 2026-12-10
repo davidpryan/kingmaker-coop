@@ -1,0 +1,59 @@
+# Scenario: n-drop-fight-two - tables of 3 copies (owner's list 2026-12-10, "drops and rejoins with 4 players"): both
+#   joined players lose their connection at the same moment in the middle of a fight, as a network blip at the host's
+#   end would do. With "rejoinhold" each joined copy pauses, holds its orders and reconnects by itself; the host pauses
+#   the fight until both are back; each gets their own character back on their own seat; nobody loads a save.
+# players: 3
+# features: rejoinhold, seats, entitytable, refusals, summonids, enternow, hpgap, rejoinunits
+# Needs: a table of 3 copies (autotest/table.txt "size 3"; with fewer the whole scenario is SKIPPED by the players
+#   line), any save where a party of three or more stands in an area in the normal mode (the Oleg's Trading Post save
+#   does; a smaller party SKIPs at the pick lines), the game's test enemy (2000 hp, so the swings do not kill it before
+#   the drop, as drop-hold-fight). Never run in the game (written 2026-12-10 from drop-hold-fight and fight-4; the same
+#   cases are checked game-free in tests/DroprejoinTest.cs, "fight, two drop at once").
+# Passing: every step PASS. "C* soak-drop" drops both joined copies in the same step; each answers once it is back
+#   ("rejoinhold-expect resumed" and "noload" on both); the host's log has "Paused: ... lost the connection" for each and
+#   one unpause when the last is back. owner-is after the return shows each character with its own player (not
+#   swapped); each joined player's move after the return runs and every copy is in step.
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick killer 0|any owned H
+wait 2
+H unpause
+wait 2
+H spawn enemy near {a} dist 8 hp 2000
+wait 3
+H unpause
+wait 1
+retry 20 C1 spawn-check
+retry 20 C2 spawn-check
+retry 20 H spawn-check
+expect-same state
+H rejoinhold-mark
+C* rejoinhold-mark
+C1 attack {a}
+C2 attack {b}
+wait 3
+C* soak-drop
+C* rejoinhold-expect resumed
+C* rejoinhold-expect noload
+H rejoinhold
+wait 3
+expect-instep 45
+H owner-is {a} C1
+H owner-is {b} C2
+C1 move {a} 2 0
+C2 move {b} 2 0
+wait 5
+expect-instep 30
+H kill-enemy {killer} if-any
+wait 4
+expect-instep 45
+H cleanup fight
+H rest
+wait 4
+expect-instep 30
+always H unpause
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H cleanup
