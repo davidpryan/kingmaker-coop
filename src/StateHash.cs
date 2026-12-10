@@ -346,6 +346,16 @@ namespace KingmakerCoop
             // while m_ModifierList has no key and [] once a key was added and its modifiers removed again; the setter reads
             // null as empty (EmptyIfNull). Both load the same, so the two are compared as one.
             r.NullAsEmpty("PersistentModifierList");
+            // Observed in PC round h (q940x002, reports, 2026-12-10): a dropped bag's m_SavedPosition (host 19.03,-5.83,23.22,
+            // here 0). IL (2.1.7b): DroppedLoot.EntityData, CampPlaceView.CampPlaceData and DynamicMapObjectView.EntityData write
+            // it only in PreSave (from the view's transform) and read it only when making the view on a load; the host had
+            // saved since the bag was made, a joined copy never saves. Where the object is shows in its view, not here.
+            r.Drop("m_SavedPosition");
+            // Same run, a dead kobold: m_IsDeathRevealed (host false, here true). IL: set only by UnitEntityView.HandleDeath and
+            // OnVisibilityChanged, the view's record that this copy showed the death. And GiveExperienceOnDeath (host true,
+            // here false): a joined copy clears it on purpose before a correction may kill the unit, so the game does not give
+            // experience twice (GameBridge.ApplySnapshot); experience is compared as the party's own totals.
+            r.Drop("m_IsDeathRevealed", "GiveExperienceOnDeath");
             return r;
         }
     }

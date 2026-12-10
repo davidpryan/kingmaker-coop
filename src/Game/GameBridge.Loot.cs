@@ -504,6 +504,9 @@ namespace KingmakerCoop
                 case "loot.contents":
                     if (Session.Mode == SessionMode.Client && Session.Welcomed && InGame) LootOnContents(v);
                     return true;
+                case "loot.body":   // Deathloot.Topic; thread "deathloot": a body's contents after the death
+                    if (Session.Mode == SessionMode.Client && Session.Welcomed && InGame && FeatureSwitches.On(FeatureSwitches.LootLists)) DeathlootOnBody(v);
+                    return true;
                 case "loot.all":
                     if (Session.Mode == SessionMode.Client && Session.Welcomed && InGame && FeatureSwitches.On(FeatureSwitches.LootLists)) LootOnAll(v);
                     return true;

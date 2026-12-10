@@ -18,7 +18,7 @@ static class AttackwaitTest
 
     public static int Run()
     {
-        try { Rule(); Pause(); Delay(); MarkSince(); Ready(); Extra(false); Extra(true); Lag(); Q930005(false); Q930005(true); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
+        try { Rule(); Pause(); Delay(); MarkSince(); Ready(); Extra(false); Extra(true); Lag(); Q930005(false); Q930005(true); Q940x002(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "ATTACKWAIT PASSED" : "ATTACKWAIT: " + failed + " FAILED");
         return failed;
@@ -289,6 +289,33 @@ static class AttackwaitTest
         Check(joined && slow > AttackWait.MaxSeconds && slow <= AttackWait.MaxLimitSeconds,
             "the wait is more than 1.5 s on " + NetProfile.All.Last().Name + " (" + slow.ToString("0.00") + " s), at most " + AttackWait.MaxLimitSeconds + " s");
         r.Stop();
+    }
+
+
+    /// <summary>
+    /// PC round h (q940x002, attack-wait, 2026-12-10): "3 host results came after this copy rolled its own", all three the
+    /// joined player's own Vyleen at the 300 hp kobold (#0, #1, #2). Each time the joined copy logged "no host result yet:
+    /// this copy rolls its own" and only then its next order for Vyleen; the host's results came 2.5, 1.6 and about 2 s
+    /// after that order, well inside the 4 s wait, so those swings were never held at all. [IL 2.1.7b] UnitCommand.Tick
+    /// acts (m_IsAnimationActHandled, OnAction) when the command's animation has acted, OR it is a one-frame command, OR
+    /// its animation finished without acting, OR it has no animation handle and its m_PretendActTime has passed, OR its
+    /// HasAnimation flag is off. The hold only looked at the first ("anim == null || !anim.IsActed: not held"), so a swing
+    /// that acts by any other way rolled at once. Now the hold asks AttackWait.ActsThisTick, the same five ways.
+    /// </summary>
+    static void Q940x002()
+    {
+        Check(AttackWait.ActsThisTick(true, true, true, false, false, 0f, 0f), "acts: the swing's animation reached its act (as before)");
+        Check(!AttackWait.ActsThisTick(true, true, false, false, false, 0f, 0f), "waits: the animation runs and has not acted yet");
+        Check(AttackWait.ActsThisTick(false, true, false, false, false, 0f, 0f), "q940x002: a command without animation (HasAnimation off) acts on its first tick, so it is held there");
+        Check(AttackWait.ActsThisTick(true, false, false, false, false, 0.5f, 0.6f), "q940x002: no animation handle and the pretend act time passed: it acts now, so it is held");
+        Check(!AttackWait.ActsThisTick(true, false, false, false, false, 0.5f, 0.3f), "no animation handle, pretend act time not reached: not yet");
+        Check(!AttackWait.ActsThisTick(true, false, false, false, false, 0f, 3f), "no animation handle and no pretend act time: it never acts by itself");
+        Check(AttackWait.ActsThisTick(true, true, false, true, false, 0f, 0f), "the animation finished without acting: the game acts anyway, so it is held");
+        Check(AttackWait.ActsThisTick(true, true, false, false, true, 0f, 0f), "a one-frame command acts at once");
+        string dir = FindRoot();
+        if (dir == null) return;
+        string g = File.ReadAllText(Path.Combine(dir, "src", "Game", "GameBridge.Attackwait.cs"));
+        Check(g.Contains("AttackWait.ActsThisTick(") && !g.Contains("if (anim == null || !anim.IsActed) return false;"), "q940x002 wiring: the swing hold asks ActsThisTick, not only the animation's act");
     }
 
     static void Wiring()
