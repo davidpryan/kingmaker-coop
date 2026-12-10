@@ -1,0 +1,16 @@
+{
+  "_note": "Copy to local\\pcqueue\\config.json (git ignores local/). Everything on D:. No game files or user names are committed.",
+  "repo": "D:\\kingmaker-coop",
+  "bash": "D:\\Git\\bin\\bash.exe",
+  "monoBin": "D:\\Mono\\bin",
+  "python": "python",
+  "managed": "D:\\kc\\copy-a\\Kingmaker_Data\\Managed",
+  "harmony": "D:\\kc\\UnityModManager\\0Harmony12.dll",
+  "umm": "D:\\kc\\UnityModManager\\UnityModManager.dll",
+  "data": "D:\\kingmaker-coop\\local\\data",
+  "maxCopies": 4,
+  "maxAttempts": 2,
+  "minFreeGB": 20,
+  "fullsuiteEnv": { "KC_RESTORE_DLL": "D:\\kingmaker-coop\\local\\standing\\KingmakerCoop.dll" },
+  "logGlobs": []
+}
