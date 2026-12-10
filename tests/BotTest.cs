@@ -796,6 +796,36 @@ static class BotTest
                 if (needsHeader && (cmd == "goto-area" || cmd == "map-enter" || cmd == "camp-area")) { chapterFaults.Add(file + ":" + (i + 1) + " a '# needs:' header is checked before this " + cmd + " (write 'H needs ...' after it)"); needsHeader = false; }
             }
         }
+        // q886x021 ch5-irovetti-revive: its header asked for chapter 6 while the builder of its fixture writes chapter 5. A
+        // "# fixture: <tag> chapter N" header must match the "fixture-set chapter" of the build-*.txt that saves that tag.
+        var builtChapter = new Dictionary<string, int>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "build-*.txt"))
+        {
+            int chapter = -1; var tags = new List<string>();
+            foreach (string raw in File.ReadAllLines(f))
+            {
+                string l = raw.Trim();
+                string step = l.StartsWith("retry ") ? string.Join(" ", l.Split(' ').Skip(2).ToArray()) : l;
+                string[] w = step.Split(' ');
+                int n;
+                if (w.Length == 4 && w[0] == "H" && w[1] == "fixture-set" && w[2] == "chapter" && int.TryParse(w[3], out n)) chapter = Math.Max(chapter, n >= 10 ? n / 10 : n);
+                if (w.Length == 3 && w[0] == "H" && w[1] == "fixture-save") tags.Add(w[2]);
+            }
+            if (chapter > 0) foreach (string t in tags) builtChapter[t] = chapter;
+        }
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+            foreach (string l in File.ReadAllLines(f))
+            {
+                List<string> items = TestBot.HeaderList(l.Trim(), "fixture");
+                if (items == null) continue;
+                foreach (string item in items)
+                {
+                    var p = Fixture.ParseHeader(item);
+                    int built;
+                    if (p != null && p.Item2 > 0 && builtChapter.TryGetValue(p.Item1, out built) && built != p.Item2)
+                        chapterFaults.Add(Path.GetFileNameWithoutExtension(f) + " asks " + p.Item1 + " at chapter " + p.Item2 + ", its builder writes chapter " + built);
+                }
+            }
         Check(chapterFaults.Count == 0, "q886 chapter group: waves brought before the client counts them, a backup before the kingdom shortcuts, no header need before the scenario moves" + (chapterFaults.Count > 0 ? "; not: " + string.Join(", ", chapterFaults.ToArray()) : ""));
         Check(TestBot.SeekPick(new[] { int.MaxValue, 3, 1, 1 }) == 2 && TestBot.SeekPick(new[] { int.MaxValue, int.MaxValue }) == -1 && TestBot.SeekPick(new int[0]) == -1 && TestBot.SeekPick(new[] { 0 }) == 0,
             "run A: 'answer seek' takes the nearest answer, and none (skip) when no answer leads there, not answer 0");
@@ -1104,7 +1134,7 @@ static class BotTest
             for (int si = 0; si < sl.Length; si++)
             {
                 string[] sw = sl[si].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                if (sl[si].StartsWith("H dialog-open ", StringComparison.Ordinal) && !(si + 1 < sl.Length && sl[si + 1] == "H dialog-state open"))
+                if (sl[si].StartsWith("H dialog-open ", StringComparison.Ordinal) && !(si + 1 < sl.Length && (sl[si + 1] == "H dialog-state open" || sl[si + 1] == "H dialog-state open-or-skip")))
                     setup2Bad.Add(sname + ": '" + sl[si] + "' is not followed by 'retry N H dialog-state open'");
                 if (sw.Length > 2 && Regex.IsMatch(sw[0], @"^(H|C\d?\*?)$") && sw[1] == "talk" && !Regex.IsMatch(sw[2], @"^(\{[a-z0-9_.]+\}|\d+)$"))
                     setup2Bad.Add(sname + ": '" + sl[si] + "' (talk takes a party member: {name} of a pick, or an index)");

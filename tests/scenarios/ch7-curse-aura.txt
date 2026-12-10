@@ -16,6 +16,8 @@
 #   "buffs" lines of members 0 and 1 are the same on every copy and name the stage's party effect (not the old one);
 #   spell-slots and stat-look of member 1 agree; after the fight "C attack-log expect-agree 5" finds no attack whose
 #   outcome differs from the host's; after the aura is taken away no curse effect is left on any copy.
+# 2026-12-10 (q886): the spawned kobold stayed asleep on the ch6 fixture (kill-enemy: "it was asleep"), so no attack happened
+#   and "attack-log expect-agree 5" paired 0. Members 0 and 1 now attack it.
 H pick main 0
 H pick mine 1|any
 H assign {mine} C
@@ -58,6 +60,8 @@ wait 1
 retry 20 C* spawn-check
 retry 20 H spawn-check
 H unpause
+C attack {mine}
+H attack {main}
 wait 25
 H d20chance-state
 C* d20chance-state

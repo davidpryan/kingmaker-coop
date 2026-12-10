@@ -5,7 +5,8 @@
 #   blueprint spawns on the joined copy under the host's id, whatever its brain is (their brains are not read yet).
 #   What is NOT tested: the story script that swaps one form for the next, and the dialogue contest; those need the late fixture
 #   (PR 642's build-irovetti recipe) and a script hook.
-# fixture: irovetti-synth chapter 6
+# fixture: irovetti-synth chapter 5
+# 2026-12-10 (q886): was "chapter 6"; the builder makes chapter 5 (code 51) since 2026-12-08: Irovetti is chapter 5.
 # Needs: the fixture "Coop fixture irovetti-synth" (build it with `scenarios: build-irovetti`, PR 642); without it the scenario is SKIPPED. Both bots running,
 #   party out of combat. A blueprint name the game does not know makes that spawn answer "skip: ..." and the part is SKIPPED, not failed.
 #   WRITTEN, NOT RUN in the game.

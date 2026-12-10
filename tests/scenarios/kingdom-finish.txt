@@ -13,6 +13,9 @@
 #   `H kingdom-finish` the line says "rolled ...; finished true; build points a -> b"; the two kingdom-state lines match
 #   (expect-same day) after the finish and after the reload and second roll. The two rolls may differ: that is the game's
 #   reload-until-good rule, and what matters is that the copies agree afterwards.
+# 2026-12-10 (q886): "start any" took the first event by name, AbadarPriest, which no seated advisor of the PC fixture can
+#   take (it seats GrandDiplomat, Magister, Warden, Curator), so the rest skipped. C22-ModerateMonsterAttacks has no trigger
+#   condition and a General or a Warden solves it (kingdom dump 2026-12-08), as in ch2-kingdom-events.
 H backup-save beforefinish
 wait 15
 H kingdom-advisors
@@ -20,7 +23,7 @@ wait 5
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
-H kingdom-event start any
+H kingdom-event start C22-ModerateMonsterAttacks
 wait 3
 H kingdom-assign
 wait 3

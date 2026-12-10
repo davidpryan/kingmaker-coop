@@ -14,6 +14,9 @@
 # Not run in the game (written 2026-12-07 against the fake game).
 # Passing: every step PASS or SKIP; after the exit the sections agree on both copies. The first lines name what DLC flags exist
 #   ("choice-print DLC|Varnhold|Wildcards|Lot"): an empty list on the host is fine (no DLC flag in that save).
+# 2026-12-10 (q886): on reaching the world map the game opens the chapter's book event (c3_after on the PC fixture); nobody
+#   answered it, so the state checks waited and the kingdom day refused ("mode Dialog"). The host now clicks through it
+#   ("answer 0 until-closed") before the checks.
 H backup-save choiceexit
 wait 15
 H choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle|Varnhold|Wildcards|DLC
@@ -26,6 +29,9 @@ C dlc-import-state
 expect-same imported 1
 retry 300 H map-ready
 retry 180 H map-state arrived
+wait 5
+retry 300 H answer 0 until-closed
+wait 5
 expect-instep 120
 wait 10
 H choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle|Varnhold|Wildcards|DLC
@@ -41,4 +47,6 @@ C choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Vis
 expect-same quests
 expect-same events
 expect-instep 30
+always H end-dialog
+always H close-trade
 always H backup-load choiceexit

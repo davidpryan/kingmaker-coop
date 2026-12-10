@@ -20,6 +20,9 @@
 # Passing: every step PASS or SKIP: "expect-same offered" agrees before and after the answer on both copies and "flags" agrees;
 #   the host's offered list AFTER the answer differs from BEFORE (read the two log lines: the names that appeared are the
 #   projects the answer unlocked, and they must match the flag the answer set); a client's wrong click changes neither.
+# 2026-12-10 (q886): "need talker" first: the synthetic ch4-rage-end fixture does not stand at the person who asks the
+#   alliance question (docs/fixtures/BUILDING.md), so "talk" found only barks and FAILED; now the scenario SKIPS with that
+#   reason until a fixture stands there.
 H backup-save allianceprojects
 wait 15
 H pick mine 0
@@ -33,6 +36,7 @@ expect-same started
 H choice-print Alliance|Allied|Brevoy|Surtova|Aldori|Independ
 C choice-print Alliance|Allied|Brevoy|Surtova|Aldori|Independ
 expect-same flags
+H need talker {hosts}
 H talk {hosts} now
 wait 4
 retry 10 H dialog-state open

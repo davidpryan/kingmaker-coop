@@ -14,6 +14,9 @@
 # Passing: every step PASS or SKIP. dialog-state and every choice-print section agree after the answer; the client's wrong click
 #   ("C answer 1 if-open") leaves no flag the host does not have. A difference is a finding: both "choice-print <section>" lines go
 #   into the issue.
+# 2026-12-10 (q886): "need talker" first: the synthetic ch4-rage-end fixture does not stand at the person who asks the
+#   alliance question (docs/fixtures/BUILDING.md), so "talk" found only barks and FAILED; now the scenario SKIPS with that
+#   reason until a fixture stands there.
 H backup-save choicealliance
 wait 15
 H pick mine 0
@@ -27,6 +30,7 @@ expect-same align
 expect-same events
 # dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
 H feature dlgspeaker off
+H need talker {hosts}
 H talk {hosts} now
 wait 4
 retry 10 H dialog-state open
