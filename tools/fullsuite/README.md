@@ -75,21 +75,20 @@ full run.
 Fast runs are the default since 2026-12-09 (owner's ask): the tier is on unless `--full` or `KC_TIER=full` is given.
 It leaves out most scenarios that keep passing. Every run appends each scenario's result to
 `local/test-history.tsv` (`--seed-history` fills it once from the result files already in `local/autotest*/`). A
-scenario is **stable** when its last `KC_STABLE_RUNS` (3) results are all a clean PASS: no failed and no skipped step.
-In a run with the tier on:
+scenario is **stable** when its last `KC_STABLE_RUNS` (1 since 2026-12-10, owner's rule: "don't rerun ones that pass
+in the previous round"; it was 3) results are all a clean PASS: no failed and no skipped step. In a run with the tier on:
 
-- unstable, new, recently failed or skipping scenarios always run;
-- the 1/`KC_STABLE_EVERY` (1/3) of the stable ones that ran longest ago run, so each runs at least every third run;
-- a stable scenario that the change since the last full run touches (`affected()`) runs too;
-- one failure (or skip, hang, no steps) makes it unstable again, so it runs every time until three clean passes.
+- failed, hung, no-steps, skipping and new scenarios always run, so a default run is mostly a rerun of the failures;
+- the 1/`KC_STABLE_EVERY` (1/5) of the passed ones that ran longest ago run, so each comes back at least every fifth run;
+- drift guards: a passed scenario that the change since the last full run touches (`affected()`) runs, and so does one
+  whose last result is older than `KC_STABLE_DAYS` (7) days. A core-file change (`Session.cs`, ...) selects no extra
+  ones (it would select all of them every time); the rotation and the age limit cover it.
 
-`python tools/fullsuite/fullsuite.py --stable` lists the stable set. From the PC's results up to 2026-12-09 (435
-scenarios, most run once or twice) 26 are stable at 3 passes, ~25 scenario-minutes, so the tier saves ~10 min a run
-today. The full run of 2026-12-09 had 183 clean passes (~190 scenario-minutes); once those pass twice more, leaving
-out two thirds of them saves about 1-1.25 h of an 8 h run at four copies.
+`python tools/fullsuite/fullsuite.py --stable` lists the passed set. With 183 clean passes in the run of 2026-12-09
+(~190 scenario-minutes), the next default run leaves out about four fifths of them (~150 scenario-minutes).
 
-Risk: a regression in a stable scenario is found up to two runs later (or at once when the change selection names
-its area, which it cannot for core files such as `Session.cs`). Run `--full` before each release and about weekly.
+Risk: a regression in a passed scenario that no change selection names (a core file) is found up to four runs or seven
+days later. Run `--full` before each release and about weekly.
 
 ## Lighter graphics (to measure)
 

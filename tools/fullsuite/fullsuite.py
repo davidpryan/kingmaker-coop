@@ -27,8 +27,10 @@
 #               each scenario in a chunk of its own after its fixture (cascades from a neighbour do not repeat), into
 #               <KC_OUT>-rerun; minutes, not hours, to check a fix
 #   KC_TIER     "stable" (the default): scenarios with a clean pass history run only in turn (tier rules: stable_plan());
-#               KC_STABLE_RUNS (default 3) clean passes in a row make a scenario stable, KC_STABLE_EVERY (default 3)
-#               spreads the stable ones over that many runs. History: <KC_LOCAL>/test-history.tsv (--seed-history
+#               KC_STABLE_RUNS (default 1, owner 2026-12-10: a scenario that passed last round is not rerun) clean
+#               passes make a scenario stable, KC_STABLE_EVERY (default 5) spreads the stable ones over that many runs,
+#               KC_STABLE_DAYS (default 7) brings back one whose last result is older; one a change touches runs too.
+#               History: <KC_LOCAL>/test-history.tsv (--seed-history
 #               fills it from the autotest folders' result files). "full" (or --full) runs every scenario.
 #
 # Results: <KC_LOCAL>/<KC_OUT>/ (done.tsv, summary.md, times.tsv, one .out per chunk). times.tsv keeps each scenario's
@@ -54,6 +56,9 @@ CHUNK = int(os.environ.get('KC_CHUNK', '8'))
 REF = os.environ.get('KC_REF', 'origin/main')   # another ref (a PR's branch) for a job that tests that branch's DLL
 TABLE = int(os.environ.get('KC_TABLE', '0') or 0)   # every selected scenario as a table of this size (3 or 4)
 PRELUDE = [x.strip() for x in os.environ.get('KC_PRELUDE', '').split(';') if x.strip()]   # lines put before each chunk's script
+STABLE_RUNS = int(os.environ.get('KC_STABLE_RUNS', '1'))    # clean passes in a row that leave a scenario out (owner, 2026-12-10: 1)
+STABLE_EVERY = int(os.environ.get('KC_STABLE_EVERY', '5'))  # a passed scenario comes back at least every this many runs
+STABLE_DAYS = int(os.environ.get('KC_STABLE_DAYS', '7'))    # ... and when its last result is older than this (drift guard)
 MAIN_RUN = REF == 'origin/main' and not PRELUDE     # only plain runs of main go into the pass history and tested-ref.txt
 
 LAST = ('epilogue-end', 'dungeon-run-end', 'kingdom-gameover', 'party-wipe')
@@ -401,18 +406,24 @@ def clean_state(state, counts):
     return 'PASS' if m and m.group(3) == '0' else 'PASS-SKIPS'
 
 
-def stable_plan(names, hist, runs=3, every=3, touched=None):
+def stable_plan(names, hist, runs=1, every=5, touched=None, max_days=None, now=None):
     """(scenarios to leave out of this run, the stable set). A scenario is stable when its last `runs` results are all
-    a clean PASS. A failure, skip, hang or no-steps result makes it unstable at once, so it runs every time again until
-    it has `runs` clean passes. Each run still takes the 1/every of the stable ones that ran longest ago (so each runs
-    at least every `every` runs), and every stable scenario that `touched` names (the change selection since the last
-    full run) runs too. New scenarios have no history and always run."""
+    a clean PASS (owner, 2026-12-10: one is enough, "don't rerun ones that pass in the previous round"). A failure, skip,
+    hang or no-steps result makes it unstable at once, so it runs every time again until it passes. Each run still takes
+    the 1/every of the stable ones that ran longest ago (so each runs at least every `every` runs, 5 by default). Drift
+    guards: every stable scenario that `touched` names (the change selection since the last full run; a core-file change
+    selects no extra ones, the rotation covers it) runs, and so does one whose last result is older than `max_days`.
+    New scenarios have no history and always run."""
+    import datetime
     stable = [n for n in names if len(hist.get(n, [])) >= runs and all(s == 'PASS' for _, s in hist[n][-runs:])]
     if not stable:
         return set(), set()
     oldest = sorted(stable, key=lambda n: (hist[n][-1][0], n))
     take = set(oldest[:-(-len(oldest) // max(1, every))])
     take |= set(touched or ()) & set(stable)
+    if max_days:
+        cut = ((now or datetime.datetime.now()) - datetime.timedelta(days=max_days)).strftime('%Y-%m-%dT%H:%M:%S')
+        take |= {n for n in stable if hist[n][-1][0] < cut}
     return set(stable) - take, set(stable)
 
 
@@ -502,6 +513,13 @@ def selftest():
     check(left == {'a', 'c'}, 'stable: the one that ran longest ago runs this time, the rest wait their turn (%s)' % sorted(left))
     left, st = stable_plan(['a', 'c', 'd'], h, runs=3, every=3, touched=['c'])
     check(left == {'a'}, 'stable: a stable scenario the change touches runs (%s)' % sorted(left))
+    import datetime
+    h1 = {'p1': [('2026-12-09T10:00:00', 'PASS')], 'p2': [('2026-12-09T11:00:00', 'PASS')], 'p3': [('2026-12-09T12:00:00', 'PASS')],
+          'p4': [('2026-12-09T13:00:00', 'PASS')], 'p5': [('2026-12-09T14:00:00', 'PASS')], 'old': [('2026-11-20T10:00:00', 'FAIL'), ('2026-11-30T10:00:00', 'PASS')],
+          'f': [('2026-12-09T10:00:00', 'PASS'), ('2026-12-09T15:00:00', 'FAIL')], 'ps': [('2026-12-09T10:00:00', 'PASS-SKIPS')]}
+    left, st = stable_plan(sorted(h1) + ['new'], h1, touched=['p5'], max_days=7, now=datetime.datetime(2026, 12, 10))
+    check(st == {'p1', 'p2', 'p3', 'p4', 'p5', 'old'} and left == {'p2', 'p3', 'p4'},
+          'stable (owner 2026-12-10): one pass leaves it out; 1 in 5 rotates back (oldest), touched and older than 7 days run; failed, skipped and new run (%s)' % sorted(left))
     check(stable_plan(['a'], {}, 3, 3) == (set(), set()) and stable_plan(['a', 'c', 'd'], h, 3, 1)[0] == set(), 'stable: no history, or every=1, leaves nothing out')
     saved, argv = os.environ.pop('KC_TIER', None), list(sys.argv)
     sys.argv[:] = ['fullsuite.py', 'x.dll']
@@ -686,9 +704,9 @@ def main():
         touched = None
         if os.path.exists(OUT + '/tested-ref.txt'):
             touched, why = affected_since(open(OUT + '/tested-ref.txt').read().strip())
-        left, stable = stable_plan(names, hist, int(os.environ.get('KC_STABLE_RUNS', '3')), int(os.environ.get('KC_STABLE_EVERY', '3')), touched)
+        left, stable = stable_plan(names, hist, STABLE_RUNS, STABLE_EVERY, touched, STABLE_DAYS)
         for n in left:
-            skipped[n] = 'stable tier: %d clean passes in a row, last %s; runs in turn' % (int(os.environ.get('KC_STABLE_RUNS', '3')), hist[n][-1][0])
+            skipped[n] = 'stable tier: passed last time (%s); back every %d runs, when a change touches it, or after %d days' % (hist[n][-1][0], STABLE_EVERY, STABLE_DAYS)
         print('stable tier: %d stable, %d left out this run, %d of them run in turn or as touched' % (len(stable), len(left), len(stable) - len(left)))
     print('run: %s' % ('full (every scenario)' if tier() == 'full' or ONLY else 'fast (stable tier on; --full for every scenario)'))
     for n in names:
@@ -873,7 +891,7 @@ if __name__ == '__main__':
         sys.exit(0)
     if '--stable' in sys.argv:
         hist = read_history()
-        left, stable = stable_plan(sorted(hist), hist, int(os.environ.get('KC_STABLE_RUNS', '3')), int(os.environ.get('KC_STABLE_EVERY', '3')))
+        left, stable = stable_plan(sorted(hist), hist, STABLE_RUNS, STABLE_EVERY, None, STABLE_DAYS)
         print('%d stable (of %d with history); the next run would leave out %d:' % (len(stable), len(hist), len(left)))
         print(' '.join(sorted(stable)))
         sys.exit(0)

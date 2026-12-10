@@ -92,7 +92,8 @@ python tools/fullsuite/fullsuite.py <dll> --rerun-failed   PC: only last run's f
 the whole suite; `tools/preflight/run.sh --static` (CI runs it too) and, in a cloud session with the project's game
 dlls, the full preflight on changed scenarios; a replay of the run's kept recordings and of the corpus for a sync fix;
 `tools/savediff/run.sh` on two copies' saves when a run left them. On the PC: `fullsuite.py` (stable tier and the
-preflight gate are on by default), then `--rerun-failed` to check fixes in minutes; a full run before a release only.
+preflight gate are on by default; owner's rule 2026-12-10: a scenario that passed last round is not rerun, except 1 in 5
+runs by rotation, when a change touches it, or after 7 days), then `--rerun-failed` to check fixes in minutes; a full run before a release only.
 Details and measured savings: `docs/fast-verification.md`.
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in
