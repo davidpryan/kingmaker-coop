@@ -1,0 +1,68 @@
+# Scenario: jaethal-news-day-4 - jaethal-news-day on a table of four (N-player goal): the dated kingdom event "Jaethal Has
+#   News" (KTC41-JaethalQ2, day 725 [web, unverified], quest Q2_Follow_My_Shadow, deadline objective Obj00_JaethalQ2_TimeFail;
+#   risk row "Addendum 6" and item 32 of docs/risks/walkthrough-middle.md). Only the host runs the kingdom day ("kingdomhold"),
+#   so the event can only start on the host. The host passes the days in the kingdom screen while each of the three joined
+#   copies tries a kingdom change of its own (a day, an advisor, a task: refused or nothing to act on), then starts the event
+#   and resolves it as a failure; every joined copy (C1, C2, C3) must end with the host's events, quest and flag state, no
+#   deadline failed on a joined copy by itself, and at most one save load each.
+# players: 4
+# features: kingdomhold, kingdom, questclock, repair
+# fixture: ch4-synth chapter 4
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line), a save
+#   named "Coop fixture ch4-synth" in the HOST test copy's save folder (build-ch4.txt). Without it the scenario is SKIPPED. IT
+#   CHANGES THE KINGDOM FOR GOOD: test copies only; the "always" lines go back with `H backup-load jaethalnews4`. Not part of
+#   "all". Never run in the game (written 2026-12-10). On the synthetic fixture the game's own timeline may not start the event:
+#   the "kingdom-event start" step then stands for it; a SKIP there is the fixture's limit, not a sync bug. The joined copies'
+#   pokes end in "or-ok" (an advisor or a task may not exist on the synthetic kingdom).
+# Passing: every step PASS or SKIP; expect-same eventnames, finished, quests and flags agree for C1, C2 and C3; "C* kingdom-loads
+#   at-most 1"; "C* quest-clock expect-fails 0".
+H backup-save jaethalnews4
+wait 15
+C* kingdom-loads mark
+H fixture-set kingdom-day 723
+wait 10
+expect-instep 90
+H kingdom-enter
+wait 5
+retry 60 C1 expect-host-activity kingdom
+retry 30 C2 expect-host-activity kingdom
+retry 30 C3 expect-host-activity kingdom
+C1 kingdom-poke day or-ok
+C2 kingdom-poke advisor or-ok
+C3 kingdom-poke start or-ok
+H kingdom-day 3
+wait 5
+H kingdom-stats
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+H kingdom-stats
+C* kingdom-stats
+expect-same day
+expect-same eventnames
+H kingdom-enter
+wait 5
+retry 60 C1 expect-host-activity kingdom
+retry 30 C2 expect-host-activity kingdom
+retry 30 C3 expect-host-activity kingdom
+H kingdom-event start KTC41-JaethalQ2
+wait 3
+H kingdom-resolve KTC41-JaethalQ2 fail
+wait 5
+H kingdom-leave if-open
+wait 30
+expect-instep 90
+H kingdom-stats
+C* kingdom-stats
+expect-same eventnames
+expect-same finished
+H quest-print Follow_My_Shadow
+C* quest-print Follow_My_Shadow
+expect-same quests
+H flags-print JaethalQ2
+C* flags-print JaethalQ2
+expect-same flags
+C* kingdom-loads at-most 1
+C* quest-clock expect-fails 0
+always H backup-load jaethalnews4
+always wait 45

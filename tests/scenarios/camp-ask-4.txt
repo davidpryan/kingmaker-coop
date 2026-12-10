@@ -1,0 +1,51 @@
+# Scenario: camp-ask-4 (issue #212) - camp-ask on a table of four (N-player goal): one joined player (C2) asks to camp;
+#   the host's camp is said on every joined copy (screen line, light), an order given meanwhile by each of the three
+#   joined players waits on its own copy, and the end of the camp is said on every joined copy. Port of camp-ask.txt.
+# players: 4
+# features: campnote
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line), a save in an area where camping is allowed (or the "camp-area" shortcut finds one, see camp-ask.txt),
+#   outside combat, a party of four or more (a smaller party SKIPs at the pick lines); a member is given to each of
+#   C1, C2, C3 and back to its owner at the end; "Camp answers and notices" on (default) and the host's auto-camp on.
+#   Not part of "all": the host's camp window opens and the night passes on the host (clock, rations). Like camp-ask it
+#   backs up first and loads the backup at the end (it would leave the game on the world map or in a camp).
+#   Never run in the game (written 2026-12-10).
+# Passing: every step PASS. C2 (who asked) shows "camp fire placed"; C1, C2 and C3 each show "host camping yes", one
+#   held order of their own ("orders held 1" on each: an order is held on the copy that gave it, not counted on the
+#   others), and "Camp is over" after camp-stop; every copy is in step after the host's save loads.
+H backup-save mapreturn
+wait 15
+retry 300 H camp-area
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 120
+expect-instep 30
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 2
+C* camp-note
+C2 camp-here
+wait 3
+C2 camp-note expect camp fire placed
+wait 20
+C* camp-note expect host camping yes
+C1 move {a} 1 0
+C2 move {b} 1 0
+C3 move {c} 1 0
+wait 1
+C* camp-note expect orders held 1
+always H camp-stop
+wait 5
+C* camp-note expect Camp is over
+expect-instep 120
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always retry 60 H camp-leave
+always H backup-load mapreturn
+always wait 45
