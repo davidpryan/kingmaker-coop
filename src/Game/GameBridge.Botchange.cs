@@ -25,9 +25,12 @@ namespace KingmakerCoop
     //   control-hold <member> on|off   host: Retain/Release one hold on UnitEntityData.PreventDirectControl (the field
     //                                  Confuse.cs reads), the "can't be controlled for now" of a quest scene; "off" releases only
     //                                  the hold this action took
-    //   negl-apply <member> [n]        host: n (default 1) negative levels on the member, by UnitPartNegativeLevels (reflection:
-    //                                  a method named Add, then RuleDrainEnergy's own constructor); "skip:" when neither fits
-    //   negl-clear <member>            host: takes back every negative level this action gave (a method named Remove/Clear)
+    //   negl-apply <member> [n] [safe|direct|temporary]   host: n (default 1) permanent negative levels on the member through
+    //                                  the game's RuleDrainEnergy with a real context (as a monster's drain does); "safe" skips
+    //                                  when the count would reach the member's level (that kills, and out of combat the game then
+    //                                  hangs: see BotchangeNegl); "direct" is the old UnitPartNegativeLevels.Add with no context;
+    //                                  "temporary" a one-hour temporary level by the same rule
+    //   negl-clear <member>            host: takes back every negative level (UnitPartNegativeLevels.RemoveAll)
     //   pet-print <member>             this copy: "pet <blueprint> id <id> master <name> level <n> size <s> hp <h>/<max> at <x>,<z>"
     //                                  for every pet of the member (animal companions), or "pets 0"; for "expect-same pet"
     //   formation-set <n> | formation-print   host / this copy: Player.CurrentFormationIndex (public get/set, FormationSetCount,
@@ -111,10 +114,27 @@ namespace KingmakerCoop
             return "ok: " + unit.CharacterName + " control hold " + unit.PreventDirectControl.Count + " (this action's holds " + _botchangeHolds[unit.UniqueId] + "), directly controllable " + (unit.IsDirectlyControllable ? "yes" : "no");
         }
 
+        // negl-apply <member> [n] [safe|direct|temporary] (2026-12-10, docs/progress/2026-12-10-negl-freeze.md):
+        //   (none)     the game's own route, as ContextActionDealDamage.DrainEnergy does it: a RuleDrainEnergy (initiator and
+        //              target the member, Permanent, no dice, DrainValue n, Maximize so nothing is rolled) with a real
+        //              MechanicsContext as ParentContext, triggered by MechanicsContext.TriggerRule. The rule's own refusals
+        //              (CommandTargetUntargetable, IsAttackingGreenNPC, story-mode immunity, TargetIsImmune) answer "skip:".
+        //   safe       the same, but "skip:" when the new count would reach the member's character level. The game kills a
+        //              unit at negative levels >= CharacterLevel (UnitLifeController.TickOnUnit IL_001f) and then, out of
+        //              combat, UnitReturnToConsciousController.MakeUnitConscious loops for ever on PERMANENT levels >= level
+        //              (IL_0110..IL_015d: RemoveTemporary(false) returns 0, never equal to the count, so it never reaches
+        //              RemovePermanent and the count never drops): the host's freeze of 2026-12-08/09. Scenarios use "safe".
+        //   direct     the old call, UnitPartNegativeLevels.Add(Permanent, n, null parentContext, null, Fortitude), no rule.
+        //   temporary  the game's route with EnergyDrainType.Temporary for one game hour: a level that the same loop can take
+        //              away (RemoveTemporary), so a death from it is stood up again instead of hanging (bisect scenario).
         string BotchangeNegl(UnitEntityData unit, string[] w, bool apply)
         {
             int n = 1;
-            if (w.Length > 2 && (!int.TryParse(w[2], out n) || n < 1 || n > 9)) return "fail: " + w[0] + " <member>" + (apply ? " [1-9]" : "");
+            string mode = "";
+            int at = 2;
+            if (apply && w.Length > at && int.TryParse(w[at], out n)) at++; else n = 1;
+            if (apply && w.Length > at && (w[at] == "safe" || w[at] == "direct" || w[at] == "temporary")) { mode = w[at]; at++; }
+            if (w.Length > at || n < 1 || n > 9) return "fail: " + w[0] + " <member>" + (apply ? " [1-9] [safe|direct|temporary]" : "");
             UnitPartNegativeLevels part = apply ? unit.Ensure<UnitPartNegativeLevels>() : unit.Get<UnitPartNegativeLevels>();
             if (part == null) return apply ? "skip: no negative-levels part" : "ok: " + unit.CharacterName + " has none";
             int before = part.Count;
@@ -123,6 +143,34 @@ namespace KingmakerCoop
             {
                 if (unit.Descriptor.State.IsDead) return "skip: " + unit.CharacterName + " is dead (a dead unit takes no buff)";
                 if (BlueprintRoot.Instance.SystemMechanics.NegativeLevelsBuff == null) return "skip: the game names no negative-levels buff";
+                int level = unit.Descriptor.Progression != null ? unit.Descriptor.Progression.CharacterLevel : 0;
+                if (mode == "safe" && before + n >= level)
+                    return "skip: " + unit.CharacterName + " is level " + level + "; " + (before + n) + " negative level(s) would kill them, and out of combat the game's "
+                        + "MakeUnitConscious then loops for ever on permanent levels (the host froze, 2026-12-09); pick a member of level " + (before + n + 1) + " or more";
+                if (mode != "direct")
+                {
+                    bool temporary = mode == "temporary";
+                    var context = new Kingmaker.UnitLogic.Mechanics.MechanicsContext(unit, unit.Descriptor, BlueprintRoot.Instance.SystemMechanics.NegativeLevelsBuff, null, new TargetWrapper(unit));
+                    var rule = new Kingmaker.RuleSystem.Rules.RuleDrainEnergy(unit, unit,
+                        temporary ? Kingmaker.RuleSystem.Rules.EnergyDrainType.Temporary : Kingmaker.RuleSystem.Rules.EnergyDrainType.Permanent,
+                        temporary ? (TimeSpan?)TimeSpan.FromHours(1) : null,
+                        new Kingmaker.RuleSystem.DiceFormula(0, Kingmaker.RuleSystem.DiceType.Zero), n);
+                    rule.Maximize = true;   // OnTrigger IL_00db: Maximize takes Rolls * Sides (0) instead of a RuleRollDice
+                    rule.ParentContext = context;
+                    rule.SavingThrowType = Kingmaker.EntitySystem.Stats.SavingThrowType.Fortitude;
+                    try { context.TriggerRule(rule); }
+                    catch (NullReferenceException ex) { return "fail: the game's drain rule threw on " + unit.CharacterName + " (count " + before + " -> " + part.Count + "): " + ex.Message + " (an immunity or a held buff? 'protect <member> off' first)"; }
+                    UnitPartNegativeLevels after = unit.Get<UnitPartNegativeLevels>();
+                    int now = after != null ? after.Count : 0;
+                    if (rule.TargetIsImmune || now == before)
+                    {
+                        Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff cheat = BlueprintRoot.Instance.Cheats != null ? BlueprintRoot.Instance.Cheats.Iddqd : null;
+                        bool shield = cheat != null && unit.Descriptor.Buffs.GetBuff(cheat) != null;
+                        return "skip: the game's drain rule gave " + unit.CharacterName + " no level (immune " + (rule.TargetIsImmune ? "yes" : "no") + ", story-mode immunity "
+                            + (rule.StoryModeImmunity ? "yes" : "no") + ", count " + before + " -> " + now + ")" + (shield ? "; they carry the invulnerability cheat buff ('protect'): take it off them first ('protect <member> off')" : "");
+                    }
+                    return "ok: " + unit.CharacterName + " negative levels " + before + " -> " + now + " (" + (temporary ? "temporary, 1 h" : "permanent") + ", by the game's drain rule; level " + level + ")";
+                }
                 // Fortitude, not Unknown: Add logs "Saving throw type is missing" and uses Fortitude for a permanent drain anyway.
                 try { part.Add(Kingmaker.RuleSystem.Rules.EnergyDrainType.Permanent, n, null, null, Kingmaker.EntitySystem.Stats.SavingThrowType.Fortitude); }
                 catch (NullReferenceException)

@@ -464,6 +464,16 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   invulnerability cheat buff (`BlueprintRoot.Cheats.Iddqd`, "protect") is what refused it; not confirmed.
 - `Add` with `EnergyDrainType.Permanent` and `SavingThrowType.Unknown` logs "Saving throw type is missing" and uses the
   next value (Fortitude).
+- 2026-12-10 (IL, ikdasm of 2.1.7b; not run): `UnitReturnToConsciousController.MakeUnitConscious` (called every tick, out
+  of combat, for every unit that is not conscious and not finally dead, so also a dead party member) has
+  `while (part && part.Count >= CharacterLevel) { c = part.Count; if (part.RemoveTemporary(false) != c) continue;
+  if (part.RemovePermanent(false) != c) continue; LogError(...); break; }` (IL_0110..IL_015d). Both removes return how
+  many levels they took (0 or 1), so with only PERMANENT levels >= level the loop never ends: the main thread hangs.
+  A unit dies at negative levels >= CharacterLevel (`UnitLifeController.TickOnUnit` IL_001f, the controller registered
+  just before this one in `GameModesFactory.Initialize`). Guess, strongly backed: this is the host freeze after
+  "negl-apply" on a level-1 Vyleen (2026-12-08/09); a player whose character dies of permanent drain hits it too, when
+  the fight ends. The game's own drain (`ContextActionDealDamage.DrainEnergy`) builds `RuleDrainEnergy` with
+  `ParentContext` = the action's context and triggers it by `MechanicsContext.TriggerRule`; it ends in the same `Add`.
 
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 

@@ -1,0 +1,20 @@
+# Scenario: negl-freeze-temporary - confirms the cause of the host freeze after "negl-apply" (2026-12-10,
+#   docs/progress/2026-12-10-negl-freeze.md): reload-state's order (unpause, then the level on member 0, level 1 in the
+#   prologue and early Oleg's saves) but the level is TEMPORARY. The member still dies of it (negative levels >= level,
+#   UnitLifeController.TickOnUnit), and out of combat UnitReturnToConsciousController.MakeUnitConscious stands them up:
+#   its loop takes temporary levels away (RemoveTemporary), so it ends; with a PERMANENT level it never does (the freeze).
+# shortcuts: negl-apply ... temporary / negl-clear (Botchange), combat-print, life.
+# features: combatcheck
+# Needs: any save out of combat in the normal mode, a party of two or more, both bots running. Run it ALONE.
+# Reading it: no freeze, {who} Conscious again with negl 0 = the cause is the permanent-level loop (MakeUnitConscious
+#   IL_0110..IL_015d); a freeze here too = the cause is elsewhere in the death (read the stall line and the minidump).
+H pick who 0|any owned H
+H protect all off
+H unpause
+H negl-apply {who} 1 temporary
+wait 10
+H life {who}
+H combat-print {who}
+C combat-print {who}
+always H negl-clear {who}
+always H cleanup

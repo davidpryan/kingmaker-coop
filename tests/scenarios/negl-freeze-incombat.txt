@@ -1,0 +1,33 @@
+# Scenario: negl-freeze-incombat - confirms the cause of the host freeze after "negl-apply" (2026-12-10,
+#   docs/progress/2026-12-10-negl-freeze.md) by WHEN it comes: the permanent level that kills member 0 (level 1 in the
+#   prologue and early Oleg's saves) is given during a fight. UnitReturnToConsciousController.Tick returns at once while
+#   Player.IsInCombat (IL_000a), so the endless loop in MakeUnitConscious can only start when the fight ends.
+# shortcuts: spawn / spawn-check / attack / kill-enemy (as raise-after-death), negl-apply (Botchange), life, combat-print.
+# features: combatcheck
+# Needs: any save out of combat in the normal mode, a party of two or more, both bots running. Run it ALONE; it is
+#   expected to FREEZE the host (keep the host's "Co-op: stall watch" lines and the minidump).
+# Reading it: frames go on while the fight runs ("H life {who}" answers Dead, "H combat-print" answers), then the stall
+#   watch fires right after "kill-enemy" ends the fight = MakeUnitConscious's loop. A freeze at "negl-apply" or during the
+#   fight = the death's own event chain (then the loop is not the cause).
+H pick who 0|any owned H
+H pick killer 2|1|any owned H not-main
+H protect all off
+H unpause
+wait 2
+H spawn enemy near {killer} dist 8
+wait 3
+H unpause
+retry 20 H spawn-check
+H attack {killer}
+H unpause
+wait 3
+H negl-apply {who} 1
+wait 10
+retry 10 H life {who} expect Dead
+H combat-print {who}
+H kill-enemy {killer} if-any
+wait 20
+H life {who}
+always H cleanup fight
+always H negl-clear {who}
+always H cleanup
