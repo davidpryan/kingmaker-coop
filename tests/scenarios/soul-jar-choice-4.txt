@@ -1,0 +1,74 @@
+# Scenario: soul-jar-choice-4 - soul-jar-choice on a table of four (N-player goal): Vordakai's soul jars (end of Vordakai's
+#   Tomb, chapter 3): release them or sell them (SoulJars_bookevent / VordakaiTombLevel2_VordakaiSoulJars; flags SoulJarsReleased
+#   and SoulJarsSold, the kingdom project SellingSoulJars). One click, not undoable. Three joined players each own a party member
+#   and click at the same moment as the host, two of them the other answer: only one answer may take effect, and all four copies
+#   must agree on the flags, the answers, the dialogs and the project list afterwards.
+#   Bot action "soul-jar" (src/Game/GameBridge.Botmemory.cs). Risk items: docs/risks/walkthrough-middle.md 8 and Addendum 12.
+# players: 4
+# fixture: ch3-soul-jars chapter 3
+# features: dlgdecide, dlgcross, kingdom
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line), a save
+#   named "Coop fixture ch3-soul-jars" in the HOST test copy's save folder: chapter 3, Vordakai defeated, the party at the soul
+#   jars' book event, a party of four or more. Without it the scenario is SKIPPED. If the choice is a book event and not a
+#   conversation, "dialog-state" answers "no conversation" and the answers skip (as in soul-jar-choice). IT CHANGES THE STORY
+#   STATE: backup first, "always" loads it back. Not part of "all".
+# Not run in the game (written 2026-12-10; which answer is release and which sells is not known: read the cue text in the log).
+# Passing: every step PASS or SKIP: "expect-same flags", "answers", "dialogs", "offered", "started", "finished" agree for C1, C2
+#   and C3 after the answer; the "cue" agrees on every copy before and after the clicks; the joined copies' clicks ("C2 answer 1
+#   if-open", "C3 answer 1 if-open") leave nothing the host lacks.
+H backup-save souljar
+wait 15
+H pick mine 0
+H assign {mine} C1
+H pick hosts 1|any owned H
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H people
+H soul-jar
+C* soul-jar
+expect-same flags
+expect-same dialogs
+expect-same offered
+H talk {hosts} now
+wait 4
+retry 10 H dialog-state open
+H dialog-state
+C* dialog-state
+expect-same cue
+C2 answer 1 if-open
+C3 answer 1 if-open
+H answer 0 if-open
+wait 4
+C1 answer 0 if-open
+wait 3
+H dialog-state
+C* dialog-state
+expect-same cue
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 4
+expect-instep 30
+H soul-jar
+C* soul-jar
+expect-same flags
+expect-same answers
+expect-same dialogs
+expect-same offered
+expect-same started
+expect-same finished
+H choice-print SoulJar|Vordakai
+C* choice-print SoulJar|Vordakai
+expect-same flags
+expect-same quests
+expect-same events
+always H assign {mine} {mine.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H end-dialog
+always H close-trade
+always C* close-trade
+always H backup-load souljar

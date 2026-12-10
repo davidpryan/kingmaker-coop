@@ -84,7 +84,7 @@ static class PartybotTest {
             if (changes)
             {
                 int backup = Array.FindIndex(lines, l => l.StartsWith("H backup-save "));
-                int first = Array.FindIndex(lines, l => l.StartsWith("H recruit ") || l.StartsWith("H dismiss ") || l.StartsWith("H give-xp ") || l.StartsWith("H level-up ") || l.StartsWith("C level-up "));
+                int first = Array.FindIndex(lines, l => l.StartsWith("H recruit ") || l.StartsWith("H dismiss ") || l.StartsWith("H give-xp ") || l.StartsWith("H level-up ") || System.Text.RegularExpressions.Regex.IsMatch(l, @"^C[1-3*]? level-up "));
                 if (backup < 0 || backup > first) bad.Add(name + ": changes the party or levels without 'H backup-save <name>' before");
             }
             if (recruits.Count > 0 && !lines.Contains("always H recruit-undo")) bad.Add(name + ": recruits without 'always H recruit-undo'");
@@ -95,7 +95,8 @@ static class PartybotTest {
                 // the pick that follows names the same alternatives first (an index may follow as the last resort)
                 string picked = lines.Where(l => l.StartsWith("H pick ")).Select(l => l.Split(' ')).Where(p => p.Length > 3).Select(p => p[3]).FirstOrDefault(p => p == w[2] || p.StartsWith(w[2] + "|"));
                 if (picked == null) bad.Add(name + ": no 'H pick <var> " + w[2] + "[|...]' line after '" + r + "'");
-                if (!lines.Any(l => l.StartsWith("retry ") && l.Contains(" C party-has " + w[2]))) bad.Add(name + ": no 'retry <s> C party-has " + w[2] + "' after '" + r + "' (the client gets the companion with the host's save)");
+                // any joined copy counts (C, C1-C3, C*): a table of four checks each of its copies (4-player ports, 2026-12-10)
+                if (!lines.Any(l => l.StartsWith("retry ") && System.Text.RegularExpressions.Regex.IsMatch(l, @" C[1-3*]? party-has " + System.Text.RegularExpressions.Regex.Escape(w[2]) + "$"))) bad.Add(name + ": no 'retry <s> C|C1-C3 party-has " + w[2] + "' after '" + r + "' (the client gets the companion with the host's save)");
             }
         }
         Check(bad.Count == 0, "#354 scenarios that recruit, dismiss or level: backup first, recruit-undo and party-screen close as 'always', pick and party-has name the recruit's alternatives"

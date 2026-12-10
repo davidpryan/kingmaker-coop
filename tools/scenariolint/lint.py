@@ -34,7 +34,34 @@ def steps_of(text):
 
 OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk')
 
-def lint_text(name, text):
+MANIFEST = os.path.join(ROOT, 'src', 'FixtureManifest.cs')
+ENTRY = re.compile(r'^\s*E\("([^"]*)", "([^"]*)", (-?\d+), "([^"]*)", "([^"]*)", "([^"]*)", "((?:[^"\\]|\\.)*)"\),\s*$')
+KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter', 'kingdom-stat', 'kingdom-stats', 'kingdom-loads', 'kingdom-resolve', 'kingdom-leave')
+KINGDOM_MAKERS = ('kingdom-found', 'kingdom-setup', 'fixture-set', 'fixture-load', 'backup-load', 'load-save', 'fixture-save')
+
+def read_manifest(text=None):
+    """src/FixtureManifest.cs (PR 919): tag -> {chapter, area, dlc, more}. {} when the file is not there."""
+    if text is None:
+        if not os.path.exists(MANIFEST): return {}
+        text = open(MANIFEST, encoding='utf-8').read()
+    out = {}
+    for line in text.splitlines():
+        m = ENTRY.match(line)
+        if m: out[m.group(1)] = dict(chapter=int(m.group(3)), area=m.group(4), dlc=m.group(5), more=m.group(6))
+    return out
+
+def fixture_tags(text):
+    tags = []
+    for line in text.splitlines():
+        m = re.match(r'#\s*fixture:\s*(.*)', line)
+        if m:
+            for item in re.split(r'[;,]', m.group(1)):
+                w = item.split()
+                if w: tags.append(w[0])
+    return tags
+
+def lint_text(name, text, manifest=None):
+    manifest = read_manifest() if manifest is None else manifest
     f = []
     st = steps_of(text)
     strict = None          # like dialog, but only steps that open a real conversation
@@ -42,6 +69,7 @@ def lint_text(name, text):
     camp = None            # 'started' after camp-start, 'ended' after camp-end
     picked = set(['host', 'client', 'c1', 'c2', 'c3', 'c4'])
     last_h = last_c = False
+    gold = False           # a step of this scenario gave gold before any buy
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
@@ -67,11 +95,36 @@ def lint_text(name, text):
         for m in re.findall(r'\{([A-Za-z0-9_]+)(?:\.[a-z]+)?\}', ' '.join(w)):
             if m.lower() not in picked and not always:
                 add(line, 'var-unpicked', "{%s} is used but no 'H pick %s' came before it in this scenario" % (m, m))
+        # [buy-no-gold] a buy with no 'reward gold' before it: fixtures hold almost no gold (run 906b spawn-vendor: gold 0)
+        if role == 'H' and v == 'reward' and 'gold' in rest: gold = True
+        if role and v == 'buy' and not always and not gold:
+            add(line, 'buy-no-gold', "'%s buy' with no 'H reward gold <n>' before it in this scenario (a fixture may hold no gold; run 906b spawn-vendor)" % role)
         # [expect-same-side] compares a host and a client answer: both must have been asked
         if role == 'H' and v not in ('assign',): last_h = True
         if role == 'C': last_c = True
         if not role and v == 'expect-same' and not (last_h and last_c):
             add(line, 'expect-same-side', "'expect-same' with no %s step before it in this scenario" % ('H' if not last_h else 'C'))
+    # [option-not-restored] an option a scenario sets stays set in the copy's settings file for good (q886: turn-based combat
+    # left on made every later fight turn-based): a 'tb-set on|toggle' needs an 'always <same role> tb-set restore' after it
+    for role in ('H', 'C'):
+        sets = [l for l, a, r, w in st if r == role and w[0] == 'tb-set' and w[1:2] in (['on'], ['toggle'])]
+        back = [l for l, a, r, w in st if r == role and a and w[0] == 'tb-set' and w[1:2] == ['restore']]
+        if sets and not back:
+            add(sets[0], 'option-not-restored', "'%s tb-set %s' with no 'always %s tb-set restore': the option stays on in this copy for every later scenario" % (role, 'on', role))
+    # fixture rules, from the manifest of the fixtures (src/FixtureManifest.cs): what the save holds, before it is loaded
+    tags = fixture_tags(text)
+    for tag in tags:
+        if manifest and tag not in manifest and not name.startswith('build-'):
+            add(1, 'fixture-unknown', "'# fixture: %s' names no entry of src/FixtureManifest.cs" % tag)
+    held = [manifest[t] for t in tags if t in manifest]
+    if held and all('kingdom no' in e['more'] and 'kingdom yes' not in e['more'] for e in held) and not name.startswith('build-'):
+        made = False
+        for line, always, role, w in st:
+            if w[0] in KINGDOM_MAKERS and not (w[0] == 'fixture-load'): made = True
+            if w[0] == 'fixture-set' and 'kingdom' in w: made = True
+            if w[0] in KINGDOM_VERBS and not made and not always:
+                add(line, 'fixture-no-kingdom', "'%s' on fixture %s, which holds no kingdom (manifest: kingdom no) and no step founded one first" % (w[0], '/'.join(tags)))
+                break
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -105,7 +158,16 @@ def main(argv):
     return 1 if bad else 0
 
 def selftest():
+    mf = read_manifest('E("fx-nok", "b", 1, "A", "none", "kingdom no", "w"),\nE("fx-yes", "b", 3, "A", "none", "kingdom yes", "w"),')
+    mcases = [
+        ('# fixture: fx-nok chapter 1\nH kingdom-day 1\n', ['fixture-no-kingdom']),
+        ('# fixture: fx-nok chapter 1\nH kingdom-found x\nH kingdom-day 1\n', []),
+        ('# fixture: fx-yes chapter 3\nH kingdom-day 1\n', []),
+        ('# fixture: nope chapter 3\nH wait\n', ['fixture-unknown']),
+    ]
     cases = [
+        ('tb-no-restore', 'H tb-set on\nC tb-set on\nalways H tb-set restore\n', ['option-not-restored']),
+        ('tb-restored', 'H tb-set on\nC tb-set on\nalways H tb-set restore\nalways C tb-set restore\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
         ('answer-ifopen', 'H answer 0 if-open\n', []),
         ('talk-then', 'H talk {hosts} now\nH answer 0\nH end-dialog\n'.replace('{hosts}', '1'), []),
@@ -119,12 +181,17 @@ def selftest():
         ('picked', 'H pick mine 0\nH assign {mine} C\n', []),
         ('same-no-client', 'H x\nexpect-same y\n', ['expect-same-side']),
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
+        ('buy-no-gold', 'C buy\n', ['buy-no-gold']),
+        ('buy-gold', 'H reward gold 500\nC buy\n', []),
     ]
     bad = 0
+    for i, (text, want) in enumerate(mcases):
+        got = sorted(set(r for _, _, r, _ in lint_text('m%d' % i, text, mf)))
+        if got != sorted(want): print('selftest FAIL m%d: want %s got %s' % (i, want, got)); bad += 1
     for name, text, want in cases:
-        got = sorted(set(r for _, _, r, _ in lint_text(name, text)))
+        got = sorted(set(r for _, _, r, _ in lint_text(name, text, {})))
         if got != sorted(want): print('selftest FAIL %s: want %s got %s' % (name, want, got)); bad += 1
-    print('scenariolint selftest: %d case(s), %d wrong' % (len(cases), bad))
+    print('scenariolint selftest: %d case(s), %d wrong' % (len(cases) + len(mcases), bad))
     return 1 if bad else 0
 
 if __name__ == '__main__':

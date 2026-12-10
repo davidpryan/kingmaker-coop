@@ -70,7 +70,12 @@ class LifeGame : RecoverFakeGame, IGame, ITravelGame, IKingdomScreenGame, Dungeo
     public bool IsKingdomScreenArea(string area) { return KingdomAreas.Contains(area); }
     // #187: what the game layer does for travel. ArrivalSaves: a save is written in the loading screen of an area change.
     public bool ArrivalSaves, PointKnown = true;
+    /// <summary>The game layer before the load-list fix (run 906b, load-varnhold-save): a loaded save did not forget the
+    /// save made in the loading screen of an earlier area change, so ArrivalSavePath gave it again once the host was back in that area.</summary>
+    public bool KeepArrivalOverLoads;
     public int ArrivalSavesMade, Follows;
+    /// <summary>The save ArrivalSavePath would give in its area (null when none), for a test that rewrites it.</summary>
+    public string ArrivalFile { get { return _arrivalPath; } }
     string _arrivalPath, _arrivalSaveArea, _arrivalArea;
     bool _travelling;
     public string ArrivalSavePath { get { Finish(); return _arrivalPath != null && _arrivalSaveArea == base.AreaId ? _arrivalPath : null; } }
@@ -122,7 +127,7 @@ class LifeGame : RecoverFakeGame, IGame, ITravelGame, IKingdomScreenGame, Dungeo
                     File.WriteAllBytes(_arrivalPath, System.Text.Encoding.UTF8.GetBytes("area:" + _pendingArea));
                 }
             }
-            else if (_pendingArea != null) { _arrivalArea = null; _arrivalPath = null; }   // a loaded save: no point to follow by
+            else if (_pendingArea != null) { _arrivalArea = null; if (!KeepArrivalOverLoads) _arrivalPath = null; }   // a loaded save: no point to follow by
             _travelling = false; _pendingArea = null;
         }
     }

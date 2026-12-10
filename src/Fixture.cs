@@ -129,7 +129,8 @@ namespace KingmakerCoop
             return null;
         }
 
-        /// <summary>The bot lines that stand for a "# fixture:" header item: load, wait for the load, check the chapter. Empty when it does not read.</summary>
+        /// <summary>The bot lines that stand for a "# fixture:" header item: load, wait for the load, check it against the fixture
+        /// manifest (or, for a tag not in it, the header's chapter). Empty when it does not read.</summary>
         public static List<string> Steps(string item)
         {
             var p = ParseHeader(item);
@@ -138,7 +139,10 @@ namespace KingmakerCoop
             list.Add("H fixture-load " + p.Item1);
             list.Add("wait 45");
             list.Add("expect-instep 90");
-            if (p.Item2 > 0) list.Add("retry 60 H fixture-chapter " + p.Item2);
+            // q886 (2026-12-10): a fixture in the manifest is checked whole (chapter, area, campaign, key flags) right after
+            // the load; a wrong one stops its scenario at once (TestBot, "fixture-verify"). Others: the header's chapter only.
+            if (FixtureManifest.Find(p.Item1) != null) list.Add("retry 30 H fixture-verify " + p.Item1);
+            else if (p.Item2 > 0) list.Add("retry 60 H fixture-chapter " + p.Item2);
             return list;
         }
 

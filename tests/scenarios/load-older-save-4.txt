@@ -1,0 +1,73 @@
+# Scenario: load-older-save-4 - load-older-save on a table of four (N-player goal): the host loads the SECOND newest of
+#   its own manual saves, a game behind the current one in story and time; all three joined copies move back to it,
+#   then each joined player orders their own character and the mod's backup is made and restored on all four copies.
+#   Thread "saveload" (loading existing saves into co-op; COVERAGE, save compatibility). Port of load-older-save.txt.
+# players: 4
+# features: autobackup
+# Shortcuts: save-kinds, load-save, loaded-save (src/Game/GameBridge.Botloadsave.cs; the rule is src/Saveload.cs). 'older'
+#   picks the second newest; every joined copy's story is AHEAD of it until the load, so the mod must not treat a joined
+#   copy's newer state as the truth.
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line), every copy joined and in step in the normal mode, out of combat, a party of four or more (a smaller party
+#   SKIPs at the pick lines). Makes its own two saves first. Not part of "all": it loads a save on every copy; the first
+#   steps write "Coop backup loadexisting" and the last one goes back to it. Never run in the game (written 2026-12-10).
+# Passing: every step PASS. "loaded-save manual" on the host (a FAIL naming "the mod's own" means a co-op save replaced
+#   the load); C1, C2 and C3 each log "the host's save loaded in", follow within 120 s and show the host's flags
+#   (expect-same flags on all three); each joined player's own move is run by the host (expect-instep); the backup is
+#   made and "backup-restore" takes all four copies back to it, every joined copy with the host again.
+H save-kinds
+H own-save Loadolda
+wait 15
+H clock-ahead 600
+wait 5
+H own-save Loadoldb
+wait 15
+H backup-save loadexisting
+wait 15
+H quest-print
+C* quest-print
+H choice-print flags
+H load-save manual older
+wait 45
+retry 60 H loaded-save manual
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 120
+retry 60 C1 log-seen the host's save loaded in
+retry 60 C2 log-seen the host's save loaded in
+retry 60 C3 log-seen the host's save loaded in
+H quest-print
+C* quest-print
+expect-same quests
+H choice-print flags
+C* choice-print flags
+expect-same flags
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+expect-instep 30
+C1 move {a} 2 0
+C2 move {b} 0 2
+C3 move {c} -2 0
+wait 5
+expect-instep 30
+H feature autobackup on
+H backup-now chapter
+retry 60 H backup-list 1
+wait 5
+H backup-restore
+wait 20
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 120
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H backup-load loadexisting
+always wait 60

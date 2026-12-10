@@ -181,6 +181,28 @@ namespace KingmakerCoop
             Log("Trading with " + vendor.CharacterName + " opened here; asking the host for its goods");
         }
 
+        /// <summary>
+        /// Host, a player opened trading with this vendor (vendor.ask). VendorLogic.BeginTrading identifies the vendor's
+        /// goods and, when the vendor's UnitPartVendor.AutoIdentifyPlayersInventory is set, every item of the party's
+        /// inventory (read from the IL of 2.1.7b; not seen in a run yet). That happened on the player's copy only, and
+        /// an identified item cannot be made unidentified again (run 906b, spawn-vendor: "AmiriSword is identified here
+        /// but not on the host"). The host's game does the same identification now, without opening a trade window of
+        /// its own (that would end the host's trading and clean up the store); the item states then reach every player.
+        /// </summary>
+        void VendorIdentifyAsPlayer(UnitEntityData vendor, int fromPlayer)
+        {
+            Kingmaker.UnitLogic.Parts.UnitPartVendor part = VendorPart(vendor);
+            if (part == null || !part.AutoIdentifyPlayersInventory) return;
+            int identified = 0;
+            foreach (ItemEntity item in Game.Instance.Player.Inventory.Items.ToList())
+            {
+                if (item == null || item.IsIdentified) continue;
+                try { item.Identify(); identified++; }
+                catch (Exception ex) { VendorSay("identify-failed", "could not identify " + (item.Blueprint != null ? item.Blueprint.name : "?") + " as " + vendor.CharacterName + " does: " + ex.Message); }
+            }
+            if (identified > 0) VendorSay("identify", Session.PlayerName(fromPlayer) + " traded with " + vendor.CharacterName + ", who identifies the party's items: " + identified + " item(s) identified here too, as on their copy");
+        }
+
         /// <summary>Hook, postfix on VendorLogic.Deal(): after the host's own deal, every client gets the vendor's new list.</summary>
         public void VendorAfterDeal(VendorLogic trade)
         {
@@ -197,6 +219,7 @@ namespace KingmakerCoop
                 UnitEntityData unit = FindUnit(Value(v, "vendor"));
                 if (unit == null || VendorPart(unit) == null) { VendorSay("ask-missing", Session.PlayerName(fromPlayer) + " asked for the goods of a vendor not here (" + Value(v, "vendor") + ")"); return; }
                 SendVendorStock(unit, "asked by " + Session.PlayerName(fromPlayer), true);
+                VendorIdentifyAsPlayer(unit, fromPlayer);
                 return;
             }
             if (topic == "vendor.stock") { if (Session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.VendorStock)) OnVendorStock(v); return; }

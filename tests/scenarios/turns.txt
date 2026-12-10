@@ -11,7 +11,7 @@
 #   combat yes" with the same order (expect-same order; a name with a space splits the list into more words: raise
 #   the count then); "tb-end-mine" on the copy whose member's turn it is answers "ended ...'s turn" (the other
 #   copy, or both during an enemy's turn, answer "nothing to end here": not a failure) and the copies are in step
-#   afterwards; "H tb-set restore" answers "(as before the run)".
+#   afterwards; "H tb-set restore" answers "(back to the default, off)".
 #   #379 (switch tbhost, on by default): the host's setting wins on the joined copy. "C tb-set ..." answers "not
 #   changed: the host decides turn-based mode" (the joined copy takes the host's value by itself, within a frame or
 #   two of hearing it). Player 2's button ("C tb-toggle", the same refusal as the HUD button and the SwitchTBM key)

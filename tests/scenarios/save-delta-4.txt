@@ -1,0 +1,45 @@
+# Scenario: save-delta-4 - save-delta on a table of four (N-player goal, #25 step 2): with "savedelta" on every copy the host
+#   sends the joined players only the parts of a save that changed since the newest earlier save ALL of them keep
+#   (Session.PartsChoose: one plan for every recipient), and each joined copy (C1, C2, C3) rebuilds the whole save from its own
+#   kept copy plus those parts, checked by the full file's SHA-256. With three recipients a copy that keeps a different
+#   earlier save makes the host send the save whole ("the players keep different earlier saves"); after the first handoff
+#   every copy keeps the same one, so the second and third go as parts to all three.
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line), a save
+#   with several areas, outside combat (the epilogue fixture; on an early save almost every byte changes and the host rightly
+#   sends it whole). Lasting state: three more co-op saves; the switch is turned off again at the end. Not part of "all".
+#   Never run in the game (written 2026-12-10).
+# The first handoff after the switch goes on may be whole (a joined copy keeps no copy the host knows of yet): its step only
+#   reports. "save-parts" gives the zip-entry breakdown of each handoff.
+# Passing: every step PASS. By eye: the host's log has "Co-op: save parts: sending only the changed parts: <KB> KB instead of
+#   <KB> KB" for the last two handoffs; each joined copy's log has "Co-op: save parts: the host's save (<KB> KB) rebuilt from
+#   <KB> KB of changed parts and the copy kept here; its SHA-256 is the host's" and no "could not be rebuilt". The last two
+#   handoffs' "C* save-delta parts" must pass on C1, C2 and C3 (one answer each); "expect-instep" after each handoff shows
+#   every rebuilt save loaded and play went on.
+# players: 4
+# fixture: epilogue chapter 7
+# features: savedelta
+H feature savedelta on
+C* feature savedelta on
+H handoff
+wait 45
+expect-instep 45
+H save-delta
+C* save-delta
+H save-parts
+H handoff
+wait 45
+expect-instep 45
+H save-delta parts
+C* save-delta parts
+H save-parts
+H handoff
+wait 45
+expect-instep 45
+H save-delta parts
+C* save-delta parts
+H save-parts
+H owners
+C* owners
+expect-same party
+always H feature savedelta off
+always C* feature savedelta off

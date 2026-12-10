@@ -55,6 +55,10 @@ MAX_COPIES = int(os.environ.get('KC_MAX_COPIES', '4'))
 CHUNK = int(os.environ.get('KC_CHUNK', '8'))
 REF = os.environ.get('KC_REF', 'origin/main')   # another ref (a PR's branch) for a job that tests that branch's DLL
 TABLE = int(os.environ.get('KC_TABLE', '0') or 0)   # every selected scenario as a table of this size (3 or 4)
+# Options a scenario can change and a run may leave changed (the game keeps them in the copy's settings file for good). Put back
+# first in every chunk, before any scenario: q886 rerun, turn-based combat was left ON by a tb-* scenario that never reached its
+# restore, and every later fight on that copy ran turn-based. Add a line here for every option a scenario can set (CONTEXT.md).
+OPTION_RESET = ['H tb-set off', 'C* tb-set off']
 PRELUDE = [x.strip() for x in os.environ.get('KC_PRELUDE', '').split(';') if x.strip()]   # lines put before each chunk's script
 STABLE_RUNS = int(os.environ.get('KC_STABLE_RUNS', '1'))    # clean passes in a row that leave a scenario out (owner, 2026-12-10: 1)
 STABLE_EVERY = int(os.environ.get('KC_STABLE_EVERY', '5'))  # a passed scenario comes back at least every this many runs
@@ -156,6 +160,8 @@ def script(chunk, prelude=()):
             lines.append('H unpause')   # a scenario that ends paused (sr-wait) must not stall the next; harmless when not paused
         if tag and (i == 0 or tag != prev or (tag == 'ch1-olegs' and i % 4 == 0)):
             lines += ['H fixture-load ' + tag, 'wait 60']   # the bot ends this wait once every copy is in step (QuickSettle)
+            # q886: the fixture against src/FixtureManifest.cs; when it is wrong the scenarios of this chunk fail at once, naming it
+            lines.append('retry 30 H fixture-verify ' + tag)
         lines.append('include ' + n)
     return '\n'.join(lines) + '\n'   # never one line: the ps1 files would read it as a scenario list (q886x030)
 
@@ -482,8 +488,8 @@ def selftest():
     items = [('a', 'ch1-olegs', 2), ('b', 'ch1-olegs', 2), ('c', 'ch2-kingdom', 2), ('kingdom-long', 'ch1-olegs', 2), ('d', 'x', 2)]
     cs = list(chunks(items))
     check([[i[0] for i in c] for c in cs] == [['a', 'b', 'c'], ['kingdom-long'], ['d']], 'chunks: fixtures share a chunk, LONG runs alone')
-    check(script(cs[0]).splitlines() == ['H fixture-load ch1-olegs', 'wait 60', 'include a', 'H unpause', 'include b',
-                                         'H unpause', 'H fixture-load ch2-kingdom', 'wait 60', 'include c'], 'script: a fixture load where the tag changes')
+    check(script(cs[0]).splitlines() == ['H fixture-load ch1-olegs', 'wait 60', 'retry 30 H fixture-verify ch1-olegs', 'include a', 'H unpause', 'include b',
+                                         'H unpause', 'H fixture-load ch2-kingdom', 'wait 60', 'retry 30 H fixture-verify ch2-kingdom', 'include c'], 'script: a fixture load where the tag changes, verified against the manifest')
     order = longest_first([[('s', 't', 2)], [('l', 't', 2), ('m', 't', 2)]], {'s': 900, 'l': 60, 'm': 60})
     check(order[0][0][0] == 's', 'longest first by known times')
     host = 'BOT scenario rejoin-dialogue\nBOT PASS step 3 [rejoin-dialogue:1]: x\nBOT scenario reload-state\nBOT PASS step 9 [reload-state:4]: H negl-apply\n'
@@ -608,6 +614,13 @@ def selftest():
     check(sorted(f) == ['backup-restore', 'x-y'] and f['x-y'].startswith('preflight: line 3 [log-line]'), 'preflight gate: findings by scenario, the first one kept')
     f = preflight_findings('FINDING goto-x:12: area-name no area Foo in the dump\nknown  y:1: rule z\n')
     check(list(f) == ['goto-x'] and 'area-name' in f['goto-x'], 'preflight gate: datacheck FINDING lines, known entries not')
+    import tempfile, zipfile, json as _json
+    fd = tempfile.mkdtemp()
+    with zipfile.ZipFile(fd + '/Manual_80_Coop_fixture_ch1_olegs.zks', 'w') as z:   # q886: the prologue, chapter 0 is fine for ch1 but not Varnhold
+        z.writestr('header.json', _json.dumps({'Area': 'x', 'CampaignDLC': 'Varnhold'}))
+        z.writestr('player.json', _json.dumps({'Chapter': 0, 'Kingdom': None, 'PartyCharacters': [1]}))
+    g = fixture_gate(fd)
+    check(list(g) == ['ch1-olegs'] and 'dlc Varnhold (should be none)' in g['ch1-olegs'] and 'build-ch1-olegs' in g['ch1-olegs'], 'fixture gate: a fixture that is not its manifest entry is named with the reason (%s)' % g)
     print('fullsuite selftest: %d failed' % len(bad))
     return 1 if bad else 0
 
@@ -665,6 +678,29 @@ def preflight_gate():
         for n, why in f.items():
             found.setdefault(n, why)
     return found
+
+
+def fixture_gate(folder=None):
+    """q886 (2026-12-10): every save in <KC_LOCAL>/fixtures/built against src/FixtureManifest.cs (tools/fixtures/audit.py,
+    the save files only) before any copy starts. {tag: reason} for each fixture that is not the point it names; the
+    scenarios on it are left out with that reason instead of failing one by one in the wrong place (21 loads of a
+    ch1-olegs that held the prologue throne room). Blueprint names: KC_DATA/blueprint-names.tsv or
+    <KC_LOCAL>/blueprint-names.tsv; without them the area is not checked (chapter, campaign, kingdom and party are)."""
+    if os.environ.get('KC_PREFLIGHT', 'on').strip().lower() in ('off', '0', 'no'):
+        return {}
+    folder = folder or L + '/fixtures/built'
+    sys.path.insert(0, R + '/tools/fixtures')
+    try:
+        import audit
+    except Exception as ex:
+        print('fixture audit: not run (%s)' % ex)
+        return {}
+    finally:
+        sys.path.pop(0)
+    names = next((p for p in [os.path.join(os.environ.get('KC_DATA', ''), 'blueprint-names.tsv') if os.environ.get('KC_DATA') else '',
+                              L + '/blueprint-names.tsv', L + '/blueprint-names.tsv.gz'] if p and os.path.exists(p)), '')
+    code, rep = audit.audit([folder], names, quiet=True)
+    return {tag: 'fixture %s is wrong: %s' % (tag, text[:300]) for kind, tag, text in rep if kind == 'BAD'}
 
 
 def git(*a):
@@ -732,10 +768,14 @@ def main():
             ONLY.extend(picked)
             print('selective run since %s: %d scenario(s)' % (base, len(picked)))
     skipped, pairs, tables = {}, [], []
+    bad_fixtures = {}
     if '--plan' not in sys.argv:
         for n, why in preflight_gate().items():
             if n in names:
                 skipped[n] = why
+        bad_fixtures = fixture_gate()
+        for t, why in sorted(bad_fixtures.items()):
+            print('FIXTURE ' + why)
     hist = read_history()
     if tier() == 'stable' and not ONLY:
         touched = None
@@ -754,6 +794,8 @@ def main():
         text = git('show', '%s:tests/scenarios/%s.txt' % (REF, n))
         WORST[n] = worst_seconds(text, lambda m: git('show', '%s:tests/scenarios/%s.txt' % (REF, m)))
         why, tag, size = classify(n, text, tags)
+        if not why and tag in bad_fixtures:
+            why = bad_fixtures[tag]   # q886: recorded as FAIL below, so --rerun-failed runs them once the fixture is rebuilt
         if lag_of(text) and not why:
             LAG[n] = lag_of(text)
         if why and not (ONLY and n in ONLY and why == 'run by the soak, not the suite'):   # named in KC_ONLY: run it
@@ -770,7 +812,7 @@ def main():
     table_chunks = longest_first(list(chunks(tables, 5)), times)
 
     if '--plan' in sys.argv:
-        probs = [(c[0][0], script_problem(script(c, PRELUDE))) for c in pair_chunks + table_chunks]
+        probs = [(c[0][0], script_problem(script(c, OPTION_RESET + PRELUDE))) for c in pair_chunks + table_chunks]
         probs = [p for p in probs if p[1]]
         for first, why in probs:
             print('SCRIPT: chunk starting with %s: %s' % (first, why))
@@ -804,6 +846,11 @@ def main():
             counter[0] += 1
             return PREFIX + '%03d' % counter[0]
 
+    # q886: scenarios left out for a wrong fixture count as FAIL in done.tsv, so --rerun-failed runs them once it is rebuilt
+    for n, why in sorted(skipped.items()):
+        if why.startswith('fixture ') and ' is wrong: ' in why:
+            record(n, 'FAIL', '-', why)
+
     def host_log(run):
         for f in sorted(os.listdir(L + '/logs')):
             if f.endswith('-%s.log' % run):
@@ -816,7 +863,7 @@ def main():
         import time
         started = time.time()
         sf = OUT + '/%s.script' % run
-        text = script(chunk, PRELUDE)
+        text = script(chunk, OPTION_RESET + PRELUDE)
         bad = script_problem(text)
         if bad:   # never sent: the bot would run something else than the chunk
             for n, tag, size in chunk:
