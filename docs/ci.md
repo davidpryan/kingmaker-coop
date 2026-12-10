@@ -3,8 +3,16 @@
 `.github/workflows/tests.yml` runs on every pull request and every push to `main`.
 
 - **Suite**: seven hosted Ubuntu jobs (`suite 0/7` ... `suite 6/7`) install Mono and run `tools/test-quiet.sh` with
-  `COOP_TEST_SHARD=i/7`: shard 0 runs only LoopbackTest's own checks, shards 1-6 each every sixth suite. Suites on separate
-  machines cannot clash on ports. The whole suite takes the time of the slowest shard instead of ~11 minutes.
+  `COOP_TEST_SHARD=i/7`: shard 0 runs only LoopbackTest's own checks; shards 1-6 share the other suites by weight
+  (`Suites.AssignShards` in tests/LoopbackTest.cs: heaviest first, each to the lightest shard; weights are rough CI seconds
+  in `ShardWeights`, unnamed suites count 3 s). Every shard computes the same split, so each suite runs exactly once.
+  Suites on separate machines cannot clash on ports. The slowest suite sets the floor: P2PTest was ten minutes on its
+  shard, so its lobby half is its own suite (P2PLobbyTest). When a shard's time drifts, check its `info [suites] slowest:`
+  line in the log and update `ShardWeights`.
+- **Mono**: `.github/actions/setup-mono` installs it. The downloaded .deb files are cached per runner image
+  (`actions/cache`); on a hit they go in with `dpkg`, no network. On a miss apt runs with `Acquire::Retries`, a timeout per
+  attempt and four attempts with a pause (before, one shard failed on `Unable to locate package mono-mcs` and another
+  sat twenty minutes in apt).
 - **Required check**: the job named `tests` passes only when all seven shards passed. Require that one name in branch
   protection / the merge queue. The full log of each shard is kept 7 days as an artifact.
 - **Game build + coretypes** (`game-build`): needs the game's dlls, which are never put on GitHub (the repository is
