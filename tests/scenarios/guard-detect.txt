@@ -8,8 +8,8 @@
 # Needs: a save from which goto-area can load one of the areas below (a gated entrance may refuse: the rest is then
 #   skipped), both copies' test bots running. guard-near answers "skip:" when the area has no guard.
 # Passing: every step PASS: far from the guard nothing is detected; put next to it, the host's guard detects (at least
-#   1), the joined copy's guards skipped their own ticks (skipped-here at least 1) and both copies end in step
-#   (expect-instep: positions, HP, combat, conversation). Never run in the game (written 2026-12-08).
+#   1), the joined copy's guards skipped their own ticks (skipped-here at least 1), the joined copy opens the
+#   host's conversation, and once the party has left and it is closed both copies end in step (expect-instep). Never run in the game (written 2026-12-08).
 H goto-area RushlightFestivalCamp|AxiomiteLair|ShrineOfLamashtuFW|LostlarnKeep_Level1 first try
 wait 5
 retry 120 C expect-with-host
@@ -31,8 +31,21 @@ expect-min host-detections 1 H
 C guard-state
 expect-min skipped-here 1 C
 H dialog-state
-C dialog-state
+# 2026-12-10 (verify round 1, q930005): the host's guard conversation must open on every joined copy too. It did not
+#   (the game refused the start silently while a cutscene ended; now replayed, src/Dlgbegin.cs).
+retry 20 C* dialog-state open
+# The host holds its state checks while a conversation is open, so the in-step check comes after it has closed. The
+#   guard detects each party member in range separately and starts its conversation again for each one, so the party
+#   leaves its range first; otherwise end-dialog only lets the next one open (q930005: the host stayed in Dialog and
+#   host-stall could not start).
+H guard-near 30
+wait 2
+H end-dialog
+wait 2
+retry 20 H mode-check
+retry 20 C* mode-check
 expect-instep 60
+always H guard-near 30
 always H end-dialog
 always wait 2
 always H end-dialog
