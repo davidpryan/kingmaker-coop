@@ -9,7 +9,7 @@ static class BotmapTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[botmap] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Road(); CampArea(); Stage(); Jobs(); RestTime(); }
+        try { Road(); RoadStops(); CampArea(); Stage(); Jobs(); RestTime(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "BOTMAP PASSED" : "BOTMAP: " + failed + " FAILED");
         return failed;
@@ -55,6 +55,57 @@ static class BotmapTest {
         Check(path == null, "the party's own location is not a target");
         path = BotMap.RoadTo(1, new List<KeyValuePair<int, int>>(), new List<bool> { true }, new List<string> { null }, 0, null, out used, out why);
         Check(path == null && why.Contains("the party's location"), "a nameless start is said in words, not thrown on");
+    }
+
+
+    // Run 906b ch2-map-travel: the host's "far" journey (Capital - SouthernCrossroads - ToKamelandsSafariLodge2 -
+    // Crossing19) ended at the first waypoint after a second, before the joined copy's click. A walk of the journey
+    // through the game's stop rule (BotMap.StopsAt): where does the party stop, with the roads explored as given?
+    static int Walk(int start, List<int> path, List<KeyValuePair<int, int>> edges, float[] e1, float[] e2, float[] need)
+    {
+        var stops = new List<int> { start }; stops.AddRange(path);
+        for (int i = 1; i < stops.Count; i++)
+        {
+            int at = stops[i], next = i + 1 < stops.Count ? stops[i + 1] : -1;
+            if (BotMap.StopsAt(at, next, edges, e1, e2, need)) return at;
+            // what the game does on arrival when it does not stop: explores the stretch near this end (OpenOutgoingEdges)
+        }
+        return -1;
+    }
+
+    static void RoadStops()
+    {
+        // 0 Capital - 1 SouthernCrossroads (edge 0, stored 0->1); 1 - 2 Lodge (edge 1, stored 2->1: from 1 it is direction -1);
+        // 2 - 3 Crossing19 (edge 2); 1 - 4 Side (edge 3, a side road at the first waypoint); 0 - 5 Other (edge 4)
+        string[] names = { "Location_Capital", "Location_SouthernCrossroads_Waypoint", "Location_ToKamelandsSafariLodge2_Waypoint", "Location_Crossing19_Waypoint", "Side", "Other" };
+        var edges = new List<KeyValuePair<int, int>> { E(0, 1), E(2, 1), E(2, 3), E(1, 4), E(0, 5) };
+        var all = new List<bool> { true, true, true, true, true, true };
+        List<int> used; string why;
+        List<int> path = BotMap.RoadTo(6, edges, all, names, 0, "far", out used, out why);
+        Check(path != null && path.SequenceEqual(new[] { 1, 2, 3 }), "906b: the far road goes through both waypoints (" + Show(path) + ")");
+        var need = new[] { 0.3f, 0.3f, 0.3f, 0.3f, 0.3f };
+        // as the bot did before: each used road explored whole, from its Location1 end only (UpdateExplored(1, 1))
+        var e1 = new float[5]; var e2 = new float[5];
+        foreach (int e in used) e1[e] = 1f;
+        Check(Walk(0, path, edges, e1, e2, need) == 1, "906b, the bug as it was: the journey stops at the first waypoint (the road on and the side road are new there)");
+        // with RoadExplore applied
+        e1 = new float[5]; e2 = new float[5];
+        List<BotMap.Explore> ex = BotMap.RoadExplore(0, path, used, edges);
+        foreach (BotMap.Explore x in ex)
+        {
+            float v = x.Full ? 1f : need[x.Edge];
+            if (x.Dir > 0) e1[x.Edge] = Math.Max(e1[x.Edge], v); else e2[x.Edge] = Math.Max(e2[x.Edge], v);
+        }
+        Check(Walk(0, path, edges, e1, e2, need) == 3, "906b: with RoadExplore the journey runs to the far end without a stop on the way");
+        Check(ex.Count(x => x.Edge == 3 && x.Dir == 1 && !x.Full) == 1 && !ex.Any(x => x.Edge == 3 && x.Dir == -1), "the side road is explored only its first stretch, from the waypoint's end (" + ex.Count + " ends)");
+        Check(ex.Count(x => x.Edge == 1 && x.Full) == 2 && ex.Count(x => x.Edge == 1) == 2, "a used road: both ends, whole, once each");
+        Check(ex.Any(x => x.Edge == 4 && x.Dir == 1 && !x.Full), "the start's other road too (the game's check runs where a journey begins)");
+        Check(!ex.Any(x => x.Edge == 2 && !x.Full), "nothing at the far end but the road used to get there");
+        // the rule itself
+        Check(BotMap.StopsAt(3, -1, edges, e1, e2, need), "the game stops at the end of a journey");
+        // at the first waypoint (1): edge 0 and edge 1 are seen from their Location2 end (explored2), edge 3 from its Location1 end
+        Check(BotMap.StopsAt(1, 2, edges, new float[] { 0, 0, 0, 0.3f, 0 }, new float[5], need), "two roads new at a waypoint (the way back and the way on): a stop");
+        Check(!BotMap.StopsAt(1, 2, edges, new float[] { 0, 0, 0, 0.3f, 0 }, new float[] { 0.3f, 0, 0, 0, 0 }, need), "one new road only (the one on): no stop");
     }
 
     static void CampArea()
