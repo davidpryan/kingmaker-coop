@@ -42,6 +42,7 @@ def lint_text(name, text):
     camp = None            # 'started' after camp-start, 'ended' after camp-end
     picked = set(['host', 'client', 'c1', 'c2', 'c3', 'c4'])
     last_h = last_c = False
+    gold = False           # a step of this scenario gave gold before any buy
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
@@ -67,6 +68,10 @@ def lint_text(name, text):
         for m in re.findall(r'\{([A-Za-z0-9_]+)(?:\.[a-z]+)?\}', ' '.join(w)):
             if m.lower() not in picked and not always:
                 add(line, 'var-unpicked', "{%s} is used but no 'H pick %s' came before it in this scenario" % (m, m))
+        # [buy-no-gold] a buy with no 'reward gold' before it: fixtures hold almost no gold (run 906b spawn-vendor: gold 0)
+        if role == 'H' and v == 'reward' and 'gold' in rest: gold = True
+        if role and v == 'buy' and not always and not gold:
+            add(line, 'buy-no-gold', "'%s buy' with no 'H reward gold <n>' before it in this scenario (a fixture may hold no gold; run 906b spawn-vendor)" % role)
         # [expect-same-side] compares a host and a client answer: both must have been asked
         if role == 'H' and v not in ('assign',): last_h = True
         if role == 'C': last_c = True
@@ -119,6 +124,8 @@ def selftest():
         ('picked', 'H pick mine 0\nH assign {mine} C\n', []),
         ('same-no-client', 'H x\nexpect-same y\n', ['expect-same-side']),
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
+        ('buy-no-gold', 'C buy\n', ['buy-no-gold']),
+        ('buy-gold', 'H reward gold 500\nC buy\n', []),
     ]
     bad = 0
     for name, text, want in cases:

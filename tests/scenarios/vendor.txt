@@ -19,6 +19,10 @@ H needs vendor 300
 H pick mine 0
 H assign {mine} C
 wait 2
+# run 906b: the rebuilt fixtures hold almost no gold, and buy needs the cheapest item's price (scenariolint buy-no-gold)
+H reward gold 500
+wait 4
+expect-instep 30
 H people
 H vendor-stock nearest
 C vendor-stock nearest

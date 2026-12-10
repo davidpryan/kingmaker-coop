@@ -140,6 +140,11 @@ Where to go next:
 
 ## Areas, travel, world map, dungeon
 
+- A save load also runs the private `Game.LoadArea(..., saveInfo)` with `saveInfo` set; the travel save's prefix treats
+  that as no travel. Before run 906b it kept the save made in an earlier area change's loading screen, and
+  `ArrivalSavePath` gave it again once the host was back in that area (load-varnhold-save); a load now forgets it, and
+  the session never uses a loading-screen save for an area change that came with a host's load (`Session.HostLoadStarted`). [IL] [run 906b for the bug]
+
 - An exit click runs `AreaTransitionGroupCommand` plus one `UnitAreaTransition` per member; it starts when all are
   within 6 m and ends in `Game.LoadArea(BlueprintAreaEnterPoint, AutoSaveMode)`. [IL 2026-11-28]
 - Stairs are not a load: `LoadArea` with an enter point of the current area calls `Game.Teleport`, which queues
@@ -188,6 +193,10 @@ Where to go next:
 - Vendors: goods live in `UnitPartVendor.Inventory` or a shared table (`Player.SharedVendorTables`); no timed restock;
   `VendorLogic.BeginTrading` runs `CleanupStoreItems`; `VendorLogic.Deal()` is hooked. Notes at the top of
   `GameBridge.Vendor.cs`. [IL]
+- `VendorLogic.BeginTrading(vendor)` identifies every item of the vendor's stock and, when the vendor's
+  `UnitPartVendor.AutoIdentifyPlayersInventory` is set, every item of `Player.Inventory` (`ItemEntity.Identify()`, no
+  roll). A joined player's trade window did it on their copy only (run 906b spawn-vendor); the host now repeats it on
+  `vendor.ask` (`GameBridge.VendorIdentifyAsPlayer`). [IL]
 - DLC items: `DlcData.Enabled` asks the store (`SteamManager.Initialized && BIsDlcInstalled`); restricted items become a
   stand-in on a copy without the DLC. [IL]
 - Map objects (locks, traps, hidden caches, skill-check objects) are reached through `InteractionComponent.Interact`;

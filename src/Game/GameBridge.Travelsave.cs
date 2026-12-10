@@ -55,7 +55,14 @@ namespace KingmakerCoop
         {
             _travelArmed = false;
             Game game = Game.Instance;
-            if (saveInfo != null || area == null || game == null || game.CurrentlyLoadedArea == null) { _travelPoint = null; _travelArea = null; return; }
+            if (saveInfo != null || area == null || game == null || game.CurrentlyLoadedArea == null)
+            {
+                _travelPoint = null; _travelArea = null;
+                // run 906b: a loaded save forgets the save made in an earlier loading screen; ArrivalSavePath gave it
+                // again once the host was back in that area, with the game from before the load in it
+                if (saveInfo != null) { _travelMade = null; _travelSaveArea = null; }
+                return;
+            }
             if (game.CurrentlyLoadedArea == area) return;   // a forced reload of the same area: not travel
             _travelPoint = enterPoint != null ? enterPoint.AssetGuid : null;
             _travelArea = area.name;
