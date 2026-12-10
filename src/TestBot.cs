@@ -1022,19 +1022,6 @@ namespace KingmakerCoop
             return new[] { "TABLE " + _tableSize + " copies: " + string.Join("; ", _clientCopies.OrderBy(kv => kv.Key).Select(kv => "C" + kv.Key + " " + (kv.Value == null ? "(not known)" : kv.Value.Text)).ToArray()) };
         }
 
-        /// <summary>
-        /// Host: the parts of a joined copy's bot message. "state|step|verdict|report" has four; "done|step|answer" has
-        /// three, and the answer is kept whole even when it holds '|' (q886 rerun, map-catchup, map-hop, skip-catchup:
-        /// story.map values are "at:...|revealed:...|opened:...|closed:...", and the four-way split since #840 cut the
-        /// joined copy's answer at the first '|', so "expect-same key" compared the host's whole value with "at:..." only).
-        /// </summary>
-        public static string[] SplitReply(string msg)
-        {
-            string[] p = (msg ?? "").Split(new[] { '|' }, 4);
-            if (p.Length == 4 && p[0] != "state") return new[] { p[0], p[1], p[2] + "|" + p[3] };
-            return p;
-        }
-
         /// <summary>Host: every joined copy the step waited for has answered (or the time is over): record the answers.</summary>
         void ClientStepAnswered()
         {

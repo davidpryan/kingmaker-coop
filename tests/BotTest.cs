@@ -229,14 +229,10 @@ static class BotTest
 
     /// <summary>
     /// q886 rerun (map-catchup, map-hop, skip-catchup): a joined copy's answer with '|' in it (story.map's value) reaches
-    /// the host's result whole, and expect-same compares the whole value.
+    /// the host's result whole, and expect-same compares the whole value (TestBot.SplitReply, from PR 901), end to end on two fake copies.
     /// </summary>
     static void PipeInClientAnswer()
     {
-        Check(TestBot.SplitReply("done|7@1|ok: key a|b|c ; switch on").Length == 3 && TestBot.SplitReply("done|7@1|ok: key a|b|c ; switch on")[2] == "ok: key a|b|c ; switch on"
-            && TestBot.SplitReply("state|7@1|differs|x|y").Length == 4 && TestBot.SplitReply("state|7@1|differs|x|y")[3] == "x|y"
-            && TestBot.SplitReply("done|7@1|ok").Length == 3 && TestBot.SplitReply("ready|0@5").Length == 2,
-            "q886: a done answer keeps its '|' (three parts); a state reply keeps its four parts");
         string folder = TestTemp.New("botpipe");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
