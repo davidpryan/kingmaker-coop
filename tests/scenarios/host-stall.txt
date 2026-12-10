@@ -7,7 +7,8 @@
 #   "stall N" freezes the host's main thread for N seconds (test only).
 # Passing: every step PASS. After the 15 s stall: no hold on the client (rejoinhold-expect noholds) and no save loaded;
 #   in step. After the 40 s stall: the client's "rejoin hold: back with the host" in its log, rejoinhold-expect resumed
-#   and noload pass, in step, the client's move is accepted. NEVER RUN IN THE GAME.
+#   and noload pass, in step, the client's move is accepted. First game run q940g001 (2026-12-10, main 9e3c674) stopped at step 62
+#   on two bot faults fixed in thread "hoststall" (docs/progress/2026-12-10-host-stall-bot.md); not yet passed in the game.
 H pick mine 0
 H assign {mine} C
 wait 3
