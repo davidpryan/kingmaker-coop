@@ -315,8 +315,23 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   each failing into `GameOver(QuestFailed)`: a hard game over. The curse itself is one aura buff
   (`LanternKingCurseBuffStack1..4`, AddAreaEffect) that hands out the party and enemy effect buffs. The Battle of Words
   (`LKBattle_FinalDungeon_dialog`) detaches the whole party (`PartyMembersDetach`, no exception) for a scene. Unknown:
-  what the game's end screen offers after Won (main menu, credits or load), and whether a joined copy's book closes
-  with the host's. Scenarios `epilogue-end`, `ch7-*` (never run in the game).
+  what the game's end screen offers after Won (answered 2026-12-10 from the 2.1.7b IL and run 906b q906b019: there is
+  none; `Player.GameOver(Won)` calls `Game.ResetToMainMenu(null, null)` and never starts the GameOver mode, so every
+  copy goes to the main menu), and whether a joined copy's book closes with the host's. Scenarios `epilogue-end`, `ch7-*` (never run in the game).
+- 2026-12-10 (run 906b, IL 2.1.7b), the end of the game:
+  - Seen (q906b018, party-wipe): `MarkedForDeath` on every party member out of combat, without the "true death" setting,
+    is a death the game undoes at once: each member was back up with 1 hit point and `RecentlyDeadBuff` (the death's door
+    mark), so `GameOverController` (game over when no controllable character is conscious and not `Immortality`, IL) never
+    fired. IL: `UnitLifeController.OnUnitDeath` sets `IsFinallyDead` for a party member when `ForceKill` is set
+    (`GameHelper.KillUnit`), otherwise only with `TrueDeath`. The bot's `party-wipe` now kills with `GameHelper.KillUnit`
+    and `party-down` checks it (not yet run in the game).
+  - Seen (q906b019, epilogue-end): after `GameOver(Won)` the host was at the main menu ("[menu]", phase HostLoading) and
+    its activity was "", so the joined copy stayed in the last scene for 5 minutes and the bot held 300 s. IL:
+    `Player.GameOver`: Won -> `Game.ResetToMainMenu`; any other reason sets `GameOverReason` and starts mode GameOver
+    (dungeon campaign: a special save first). Fixed (not yet run in the game): a copy that ran GameOver(Won) reports
+    "gameover-won" until a game is loaded again (`Showgameover.StoryEnd`), the joined copies follow (showgameover maps
+    Won), and the bot runs its steps at the main menu after the story's end. Guessed: that a joined copy at the main menu
+    loads the host's next co-op save after the host loads a backup there.
 - Unknown: whether real summons hang on a paused joined copy the way the bot's spawn did; whether `onesided` and
   `mapcheck` give false alarms in real play; whether weather written on the joined copy eases cleanly.
 

@@ -38,6 +38,30 @@ static class ShowgameoverTest {
             Check(!Showgameover.Rearm(Activity.GameOver) && !Showgameover.Rearm(Activity.GameOverQuest) && Showgameover.Rearm("") && Showgameover.Rearm(Activity.Esc), "re-armed only once the host left the game-over screen");
             string line = Showgameover.Line("PartyIsDefeated", "on the game-over screen");
             Check(line.Contains("PartyIsDefeated") && line.Contains("host"), "the line names the reason and the host");
+            // run 906b q906b019 (epilogue-end): GameOver(Won) sends the game to the main menu (Player.GameOver IL: Won ->
+            // Game.ResetToMainMenu), never into the GameOver mode. Out of a game the host's activity was "", so no joined copy
+            // heard the story was over and the bot held its steps 300 s for a host that would never come back by itself.
+            var se = Showgameover.StoryEnd.None;
+            se = Showgameover.StoryEndNext(se, true);
+            Check(se == Showgameover.StoryEnd.None && Showgameover.OutOfGameActivity(se) == "", "no story end: out of a game the activity is '' as before (a load is a load)");
+            se = Showgameover.StoryEnd.Ended;   // GameOver(Won) ran here
+            se = Showgameover.StoryEndNext(se, true);
+            Check(se == Showgameover.StoryEnd.Ended, "Won ran, the game has not left the area yet: still Ended");
+            se = Showgameover.StoryEndNext(se, false);
+            Check(se == Showgameover.StoryEnd.AtMenu && Showgameover.OutOfGameActivity(se) == Activity.GameOverWon,
+                "q906b019: at the main menu after Won the host reports 'gameover-won', not '' (the joined copies were never told)");
+            Check(Showgameover.ReasonToShow(true, true, Showgameover.OutOfGameActivity(se), false, false) == "Won",
+                "q906b019: a joined copy still in the last scene follows the host's story end (Won) when the host is at the main menu");
+            se = Showgameover.StoryEndNext(se, false);
+            Check(se == Showgameover.StoryEnd.AtMenu, "stays at the menu while out of a game");
+            se = Showgameover.StoryEndNext(se, true);
+            Check(se == Showgameover.StoryEnd.None && Showgameover.OutOfGameActivity(se) == "", "a save loaded afterwards: a new game, the story-end code is gone");
+            Check(!Showgameover.BotHoldsForHost(false, true) && Showgameover.BotHoldsForHost(false, false) && !Showgameover.BotHoldsForHost(true, false),
+                "q906b019: the bot does not hold its steps for a host at the menu after the story's end (it held 300 s and failed the run); a host loading is held as before");
+            Check(Showgameover.StoryEndAnswer(Showgameover.StoryEnd.AtMenu, true, false, "", false).StartsWith("ok:")
+                && Showgameover.StoryEndAnswer(Showgameover.StoryEnd.None, true, false, Activity.GameOverWon, true).StartsWith("fail:")
+                && Showgameover.StoryEndAnswer(Showgameover.StoryEnd.Ended, false, true, "", false).StartsWith("fail:"),
+                "bot story-end: ok only after Won ran here and the game left (or is leaving) the area");
             Check(FeatureSwitches.On(FeatureSwitches.ShowGameOver), "switch 'showgameover' is on by default");
         }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }

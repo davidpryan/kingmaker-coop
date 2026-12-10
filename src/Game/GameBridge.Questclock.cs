@@ -86,7 +86,11 @@ namespace KingmakerCoop
         {
             if (Session == null) return true;
             string why = Questclock.GameOverActionRefusal(IsWelcomedClient, FeatureSwitches.On(FeatureSwitches.HostGameOver), Session.HostActivity);
-            if (why == null) return true;
+            if (why == null)
+            {
+                if (action != null && action.Reason == Kingmaker.Player.GameOverReasonType.Won) NoteStoryEnd("the story's game-over action");   // q906b019
+                return true;
+            }
             GameOverActionsRefused++;
             string reason = action != null ? action.Reason.ToString() : "?";
             Log("Co-op: game-over action (" + reason + ") not run here: " + why);
@@ -183,6 +187,8 @@ namespace KingmakerCoop
                 var action = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver>();
                 action.Reason = why;
                 action.RunAction();
+                // q906b019: Won goes to the main menu (Player.GameOver: Game.ResetToMainMenu), never into the GameOver mode
+                if (why == Kingmaker.Player.GameOverReasonType.Won) return "ok: GameOver(Won) run on the host; the game goes to the main menu (Won has no game-over screen); activity " + ActivityNow();
                 return "ok: GameOver(" + why + ") run on the host; mode " + Game.Instance.CurrentMode + ", activity " + ActivityNow();
             }
             if (w[0] == "gameover-try")

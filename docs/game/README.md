@@ -48,6 +48,10 @@ Where to go next:
 - `UnitLifeController.TickOnUnit` decides death each tick (not in Pause): `Damage >= HP + Con` is dead; party
   members only fall unconscious unless `ForceKill` or the true-death setting; out of combat the game stands them back
   up. `GameHelper.KillUnit` sets `ForceKill`. [IL 2026-11-28]
+- `MarkedForDeath` on a party member out of combat (no "true death") is undone at once: stood up with 1 hit point and
+  `RecentlyDeadBuff`; only `ForceKill` (`GameHelper.KillUnit`) makes it `IsFinallyDead` (`OnUnitDeath`). [IL + run 906b 2026-12-10]
+- `Player.GameOver(Won)` goes to the main menu (`Game.ResetToMainMenu`), never the GameOver mode; other reasons start
+  mode GameOver. [IL + run 906b 2026-12-10]
 - Sleeping units: `UnitLifeController` (like every `BaseUnitController` with `TickSleeping` false) ticks only
   `Game.State.AwakeUnits`. `SleepingUnitsController.ShouldBeSleeping` puts a unit to sleep while it is in the fog of
   war, out of combat, with no orders and no cutscene keeping it awake, unless `AwakeTimer >= 0` (counts down; public

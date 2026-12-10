@@ -21,11 +21,16 @@
 #   answer (mode Default, no GameOver). So after the book the host runs the book's own finish action itself,
 #   "H gameover-run Won" (it skips when the book already ended the game), after "C* gameover-try Won" checked that a
 #   joined copy's own GameOver(Won) is refused while the host plays on. The epilogue's pages are therefore only
-#   compared when the book does open; the end of the game is checked either way.) After it: the host is in mode GameOver with activity "gameover-won"; every joined copy reports
-#   "expect-host-activity gameover-won" and is in mode GameOver itself (by the host's reason Won through "showgameover",
-#   or by its own book's GameOver(Won), which "hostgameover" lets run once the host's game is over; "C* activity" and the
-#   copy's log line "your game ends with the host's (Won)" say which). "C* script-rolls" names no pick drawn by the joined copy itself.
-#   The bug shown without the fix: "C* mode-check GameOver" fails (the joined copy stays in Dialog or Default).
+#   compared when the book does open; the end of the game is checked either way.) After it (run 906b q906b019: Won
+#   goes to the MAIN MENU, there is no GameOver mode for it): the host is at the main menu with activity "gameover-won"
+#   ("H story-end" ok); every joined copy reports "expect-host-activity gameover-won" and goes to the main menu itself
+#   ("C* story-end" ok; by the host's reason Won through "showgameover", or by its own book's GameOver(Won), which
+#   "hostgameover" lets run once the host's game is over; the copy's log line "your game ends with the host's (Won)"
+#   says which). "C* script-rolls" names no pick drawn by the joined copy itself. The bug shown without the fix: the host
+#   is "out of the game" for 300 s and the joined copies stay in the last scene. Then the host loads the backup from
+#   the main menu and every joined copy follows its next co-op save (not yet seen in the game).
+#   "retry 10 H dialog-state open" fails when the book closes at once out of its story place (every run so far); that
+#   is the known limit of opening it with dialog-open, not a co-op fault.
 H backup-save epilogueend
 wait 15
 H pick mine 0|any
@@ -51,19 +56,21 @@ H dialog-state
 C* dialog-state
 wait 8
 C* gameover-try Won
-H gameover-run Won
-wait 5
-H activity
-retry 30 H mode-check GameOver
-retry 30 C* expect-host-activity gameover-won
-retry 30 C* mode-check GameOver
-C* activity
+C* quest-clock
 C* script-rolls
 H script-rolls
-C* quest-clock
+# Run 906b q906b019: GameOver(Won) is not a game-over screen. Player.GameOver calls Game.ResetToMainMenu for Won (IL,
+#   2.1.7b): every copy goes to the main menu. Before the fix the host's activity there was "" (it looked like a load),
+#   no joined copy heard the story was over, and the bot held its steps 300 s for the host and failed the run.
+H gameover-run Won
+retry 120 H story-end
+H activity
+retry 60 C* expect-host-activity gameover-won
+retry 120 C* story-end
+C* activity
+always retry 120 H backup-load epilogueend
+always wait 60
 always H end-dialog
 always H close-trade
 always C* close-trade
 always H assign {mine} {mine.owner}
-always retry 120 H backup-load epilogueend
-always wait 60

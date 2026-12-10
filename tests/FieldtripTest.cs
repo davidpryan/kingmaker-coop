@@ -121,6 +121,7 @@ static class FieldtripTest {
         public TripGame(FakeGame g, World w) { _g = g; _w = w; }
         public bool InGame { get { return _g.InGame; } }
         public bool AtMainMenu { get { return _g.AtMainMenu; } }
+        public bool StoryEndedAtMenu { get { return ((IBotGame)_g).StoryEndedAtMenu; } }
         public bool Stuck { get { return _g.Stuck; } }
         public string LoadLatestCoopSave() { return _g.LoadLatestCoopSave(); }
         public void Log(string text) { _g.Log(text); }

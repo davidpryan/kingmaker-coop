@@ -2,22 +2,31 @@
 #   joined copy (whose own game-over check is switched off) is told so at once.
 # features: hostwindows, showgameover, partywipe
 # Needs: any save where the party stands in an area; both copies joined; "host windows" on (default).
-#   THIS SCENARIO ENDS THE HOST'S GAME: run it alone or as the LAST scenario of a run, and load a save on the host
-#   by hand afterwards (there is no bot action for loading a save). Not part of `include all`.
+#   THIS SCENARIO ENDS THE HOST'S GAME: run it alone or as the LAST scenario of a run; its "always" lines load the
+#   backup written at its start (the joined copies follow the host's save). Not part of `include all`.
 # Passing: every step PASS (with #532: also `C mode-check GameOver` and `C game-over-shown`). `H activity` prints "mode=GameOver here=gameover" (or another gameover-* code);
 #   `C expect-host-activity gameover` passes; the client's `activity` light text ends with "the host is on the
 #   game-over screen (...); waiting for them to load a save", and the client's log has one line
 #   "Co-op: the host is on the game-over screen ...". By eye: the same line is on the client's screen.
 #   If `H activity` shows another mode (the game went to the main menu instead), the scenario fails there: that
 #   path was not traced (#215, guessed part) and the host-left notice of #71 covers it.
+# Run 906b q906b018 (and every run before it): the wipe set MarkedForDeath, which out of combat is a death the game undoes
+#   at once (every member stood up with 1 hit point and RecentlyDeadBuff), so no game over came and the scenario failed on
+#   the host's activity. The wipe now kills for good (GameHelper.KillUnit: ForceKill -> IsFinallyDead) and `H party-down`
+#   says at once who still stands. The backup goes back afterwards (no load by hand any more).
+H backup-save partywipe
+wait 15
 C expect-host-activity none-or-away
 H party-wipe confirm
+retry 10 H party-down
 wait 6
 H activity
-C expect-host-activity gameover
+retry 30 C expect-host-activity gameover
 C activity
 # #532: the joined copy shows the game-over screen too (switch "showgameover", on by default): its own mode is GameOver
 # and its log has "your game ends with the host's (PartyIsDefeated)". The word "gameover" with `C activity` here=...
 wait 3
-C mode-check GameOver
+retry 30 C mode-check GameOver
 C game-over-shown
+always retry 120 H backup-load partywipe
+always wait 60
