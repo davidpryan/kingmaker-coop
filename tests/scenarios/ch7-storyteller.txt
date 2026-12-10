@@ -11,6 +11,8 @@
 #   loads the backup. Not part of "all". Never run in the game (written 2026-12-08, chapter 7 thread).
 # Passing: every step PASS or SKIP; the same cue on every copy; flags (AlliesInHub, Collector), quests and the party's
 #   items the same on every copy at the end; every copy in step.
+# 2026-12-10 (q886): the game did not begin this conversation when opened out of its place on the ch6-cursed-king
+#   fixture ("dialog-open" ok, no conversation after 10 s); "open-or-skip" SKIPs the rest with the reason instead of failing.
 H backup-save storyteller
 wait 15
 H pick mine 0|any
@@ -21,7 +23,8 @@ C* choice-print AlliesInHub|Collector|Apology
 expect-same flags
 expect-same quests
 H dialog-open Collector_FinalDungeon_dialog storyteller
-retry 10 H dialog-state open
+retry 10 H dialog-state open-or-skip
+wait 5
 wait 5
 H dialog-state
 C* dialog-state

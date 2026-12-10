@@ -12,6 +12,9 @@
 #   scenario starts from the same point.
 # Passing: every step PASS; the chapter is 2 or later after the load (the header's check); both copies in step; the
 #   client's kingdom-loads count stays 0 during the host's screen and at most 1 after it; kingdom-print is the same.
+# 2026-12-10 (q886): the bot's kingdom shortcuts refuse without a backup save in this run: take one first.
+H backup-save beforeday
+wait 15
 H kingdom-state
 C kingdom-state
 expect-same day

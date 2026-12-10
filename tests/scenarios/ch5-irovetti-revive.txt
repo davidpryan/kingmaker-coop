@@ -8,7 +8,8 @@
 #   story sets it, then healed to full by the game's own heal rule (mid-heal full, RuleHealDamage: what Engelidis's Heal
 #   ends in) before Engelidis is spawned. NOT tested: the story script itself and Engelidis casting; those need the real
 #   palace (fixture ch5-pitax, then the palace).
-# fixture: irovetti-synth chapter 6
+# fixture: irovetti-synth chapter 5
+# 2026-12-10 (q886): was "chapter 6"; the builder makes chapter 5 (code 51) since 2026-12-08: Irovetti is chapter 5.
 # features: healthtrig, summonids, npccheck, killhost, scriptunits
 # Needs: the fixture "Coop fixture irovetti-synth" (build it with `scenarios: build-irovetti`); without it SKIPPED. Every copy's
 #   bot running (tables of 2 to 4 copies: C* is every joined copy), party out of combat. "fixture-set flag" changes the story:

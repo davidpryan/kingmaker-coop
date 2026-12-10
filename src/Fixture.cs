@@ -98,11 +98,22 @@ namespace KingmakerCoop
         /// </summary>
         public static int ChapterOf(int gameValue) { return gameValue >= 10 ? gameValue / 10 : gameValue; }
 
-        /// <summary>The wanted chapter (1 to 9) against the game's Player.Chapter (chapter x 10 + part): "ok", or "fail" naming both.</summary>
+        /// <summary>
+        /// q886 (2026-12-09, ch1-fort-checks, ch1-stag-lord-*, ch1-thylacine-fork: "chapter 0, the fixture should be at chapter
+        /// 1"): the game writes chapter 11 only from the area script of Oleg's Trading Post (an ActivateTrigger, m_Once, not
+        /// on area load; areas dump 2026-12-08), when the party walks in. A chapter-1 save made before that (the road from
+        /// Restov) or built by the bot without walking through Oleg's (goto-area to Stag Lord's Fort) keeps 0, and so did
+        /// every such fixture on the PC. The prologue is chapter 0 too; a later chapter is never 0 (the game only raises it).
+        /// </summary>
+        public const string Chapter1Zero = "the game writes 11 only when the party walks into Oleg's Trading Post";
+
+        /// <summary>The wanted chapter (1 to 9) against the game's Player.Chapter (chapter x 10 + part): "ok", or "fail" naming both.
+        /// A wanted 1 also takes 0 (see <see cref="Chapter1Zero"/>).</summary>
         public static string ChapterAnswer(int wanted, int actual)
         {
             // the game's chapter is a code (11, 21, 31 ... 71, see Fixtureedit): a wanted 1..9 means any part of that chapter
             bool same = wanted == actual || (wanted >= 1 && wanted <= 9 && actual / 10 == wanted);
+            if (!same && wanted == 1 && actual == 0) return "ok: chapter 0, taken as chapter 1: " + Chapter1Zero;
             return same ? "ok: chapter " + actual : "fail: chapter " + actual + ", the fixture should be at chapter " + wanted;
         }
 

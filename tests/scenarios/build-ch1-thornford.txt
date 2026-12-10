@@ -3,6 +3,8 @@
 #   STATE ONLY (docs/fixtures/BUILDING.md). Akiros is there only if the Old Cyclops Tomb was not visited first (flag OldCyclopsTombVisited); the early save has not visited it [guess]. Check with `H need talker`. A TEST copy only; run it alone; the fixture is never committed.
 H backup-save beforebuild
 wait 15
+# q886: the game writes chapter 11 only when the party walks into Oleg's; goto-area skips that, so set it as the game would
+retry 60 H fixture-set chapter 1
 H fixture-set unflag OldCyclopsTombVisited
 H goto-area ThornRiverCamp_Enter
 wait 5

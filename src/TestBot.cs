@@ -1293,11 +1293,23 @@ namespace KingmakerCoop
             return under == null ? null : "mode " + under + " is open under the " + current;
         }
 
-        /// <summary>The scenario's allowed start modes ("# mode: GlobalMap" in its file), as one word for the "mode-check" step.</summary>
-        static string StartModesOf(IEnumerable<string> lines)
+        /// <summary>
+        /// The scenario's allowed start modes ("# mode: GlobalMap" in its file), as one word for the "mode-check" step.
+        /// q886 (ch2-camp-rest "cannot start: ... mode GlobalMap" after ch1-thylacine-fork's "always" loaded a world-map
+        /// fixture): a scenario with a "# fixture:" header loads its own save before its first step, so it may also start on
+        /// the world map; a "# mode:" line still wins.
+        /// </summary>
+        public static string StartModesOf(IEnumerable<string> lines)
         {
-            foreach (string line in lines) { List<string> modes = HeaderList(line, "mode"); if (modes != null && modes.Count > 0) return string.Join(",", modes.ToArray()); }
-            return DefaultStartModes;
+            bool fixture = false;
+            foreach (string line in lines)
+            {
+                List<string> modes = HeaderList(line, "mode");
+                if (modes != null && modes.Count > 0) return string.Join(",", modes.ToArray());
+                List<string> fx = HeaderList(line, "fixture");
+                if (fx != null && fx.Count > 0) fixture = true;
+            }
+            return fixture ? DefaultStartModes + ",GlobalMap" : DefaultStartModes;
         }
 
         /// <summary>A "mode-check" answer that stops the scenario: "fail: ..." other than an unknown action (an older build).</summary>

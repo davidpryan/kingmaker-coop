@@ -36,7 +36,9 @@ namespace KingmakerCoop
     //                            GameHelper.EnterToArea(BlueprintRoot.GlobalMap.GlobalMapEnterPoint, AutoSaveMode.None)
     //   map-road [name|any]      host, on the world map: when no revealed location has a known road (the map-go rule),
     //                            open one: the location first reached from the party's (or the one named) and the roads
-    //                            on the way, with the steps of the game's RevealReachableLocations cheat
+    //                            on the way, with the steps of the game's RevealReachableLocations cheat; "far": always
+    //                            opens the road to the location the most roads away (at most BotMap.FarHops), for a
+    //                            journey long enough to watch ("map-go far" then takes it)
     //   map-enter [name]         host, on the world map: enter the location the party stands at (GlobalMapRules.EnterLocation,
     //                            the "enter" button), or first move the party to the named revealed location the way the
     //                            game's GlobalMapTeleport action does (TeleportParty, then PartyPosition)
@@ -228,7 +230,7 @@ namespace KingmakerCoop
             string why;
             List<MapGo.Place> places = BotmapPlaces(rules);
             int known = MapGo.Pick(places, wanted, out why);
-            if (known >= 0) return "ok: a road is known already to " + places[known].Name + " (nothing opened)";
+            if (known >= 0 && wanted != "far") return "ok: a road is known already to " + places[known].Name + " (nothing opened)";   // "far" opens a long road anyway (BotMap.RoadTo)
 
             var locations = new List<GlobalMapLocation>();
             var index = new Dictionary<GlobalMapLocation, int>();

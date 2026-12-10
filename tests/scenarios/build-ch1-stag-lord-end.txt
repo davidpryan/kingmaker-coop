@@ -7,6 +7,8 @@
 #   run it alone; the fixture is never committed. `H goto-area` answering skip: or fail: means a wrong name: `H goto-area list <part>`.
 H backup-save beforebuild
 wait 15
+# q886: the game writes chapter 11 only when the party walks into Oleg's; goto-area skips that, so set it as the game would
+retry 60 H fixture-set chapter 1
 retry 60 H fixture-set objective 12_DefeatStagLord give
 H goto-area StagLordFort_Enter
 wait 5
