@@ -166,7 +166,7 @@ def selftest():
     for p in sorted(glob.glob(os.path.join(d, '*.out'))):
         for chunk_row in judge(parse_out(p)):
             got[chunk_row[0]] = chunk_row[2]
-    r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'x')
+    r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'only 0 attacks paired')
     if relabel(r0, 'turn-based setting (on) x3')[3] != 'tb-setting-on' or relabel(('c1', 'tb-join') + r0[2:], 'turn-based setting (on) x3')[3] != 'unknown' or relabel(r0, 'Tutorial_1 zone x2')[3] != 'unknown':
         print('selftest FAIL: tb-setting-on relabel'); return 1
     bad = [(s, exp.get(s), got.get(s)) for s in sorted(set(exp) | set(got)) if exp.get(s) != got.get(s)]
