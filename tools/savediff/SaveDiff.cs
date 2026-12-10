@@ -23,16 +23,20 @@ static class SaveDiffTool
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "--max") int.TryParse(args[i + 1], out max);
         if (files.Count < 2 || files.Count % 2 != 0)
         {
-            Console.WriteLine("usage: mono savediff.exe <host.zks> <other.zks> [<host2.zks> <other2.zks> ...] [--max N]");
+            Console.WriteLine("usage: mono savediff.exe <host.zks> <other.zks> [<host2.zks> <other2.zks> ...] [--max N] [--places <file>]");
             Console.WriteLine("  exit 0: every JSON file in step after normalizing; 1: differences (listed with their paths); 2: usage or a bad file");
             return 2;
         }
+        string placesFile = null;
+        for (int i = 0; i < args.Length - 1; i++) if (args[i] == "--places") placesFile = args[i + 1];
+        files = files.Where(f => f != placesFile).ToList();
         int differ = 0;
         try
         {
             for (int p = 0; p < files.Count; p += 2) differ += Compare(files[p], files[p + 1], max);
         }
         catch (Exception ex) { Console.WriteLine("savediff: " + ex.GetType().Name + ": " + ex.Message); return 2; }
+        if (placesFile != null) WritePlaces(placesFile);
         return differ == 0 ? 0 : 1;
     }
 
@@ -45,6 +49,24 @@ static class SaveDiffTool
                 if (e.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && !Skip.Contains(e.Name))
                     using (var r = new StreamReader(e.Open(), Encoding.UTF8)) d[e.Name] = r.ReadToEnd();
         return d;
+    }
+
+    static readonly List<string> AllDiffs = new List<string>();
+
+    /// <summary>One example per distinct difference (list indexes and 32-hex guids folded), in the place format of tools/runlog (RunlogTest reads it).</summary>
+    static void WritePlaces(string file)
+    {
+        var seen = new Dictionary<string, string>();
+        foreach (string d in AllDiffs)
+        {
+            string key = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(d, @"\[\d+\]", "[]"), @"\b[0-9a-f]{32}\b", "G");
+            key = System.Text.RegularExpressions.Regex.Replace(key, @"(host=|here=|\()[^ )]+", "$1");
+            if (!seen.ContainsKey(key)) seen[key] = d;
+        }
+        var lines = new List<string> { "## Distinct differences between two saves (tools/savediff --places)." };
+        lines.AddRange(seen.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Value));
+        File.WriteAllLines(file, lines.ToArray());
+        Console.WriteLine(seen.Count + " distinct place(s) of " + AllDiffs.Count + " -> " + file);
     }
 
     static int Compare(string hostPath, string otherPath, int max)
@@ -64,7 +86,7 @@ static class SaveDiffTool
             if (diffs.Count == 0) { Console.WriteLine(name + ": in step after normalizing"); continue; }
             differ++;
             Console.WriteLine(name + ": " + diffs.Count + (diffs.Count >= max ? "+" : "") + " difference(s)");
-            foreach (string d in diffs) Console.WriteLine("  " + d);
+            foreach (string d in diffs) { Console.WriteLine("  " + d); AllDiffs.Add(d); }
         }
         Console.WriteLine(differ == 0 ? "in step" : differ + " file(s) differ");
         return differ;
@@ -97,6 +119,9 @@ static class SaveDiffTool
             check(o.Contains("Money: host=10 here=60") && !o.Contains("RealTime"), "the value is named with its path; RealTime is dropped by the state check's rules");
             check(o.Contains("party.json: in step after normalizing"), "a Position-only difference is in step (dropped like the live check does)");
             check(o.Contains("area.json: only in the other save"), "a file in one save only is named");
+            string pf = Path.Combine(dir, "places.txt"); WritePlaces(pf);
+            string ptxt = File.ReadAllText(pf);
+            check(ptxt.Contains("Money: host=10 here=60"), "--places writes the difference in the place format");
             Console.WriteLine(bad == 0 ? "SAVEDIFF SELFTEST PASSED" : "SAVEDIFF SELFTEST " + bad + " FAILED");
             return bad == 0 ? 0 : 1;
         }
