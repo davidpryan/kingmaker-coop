@@ -1,14 +1,20 @@
 # Scenario: ch1-end-chapter-switch (risk walkthrough-early item 7; was planned as mid-cutscene-chapter-switch) - the real
-#   end of chapter 1 (the banquet or the story's own switch to chapter 2), not the interchapter shortcut: the host plays the story
-#   step that switches the chapter while a cutscene runs, and both copies end in chapter 2, the same day, the same area.
+#   end of chapter 1 (the story's own chapter switch in Oleg's conversation), not the interchapter shortcut: the host plays the
+#   story step that switches the chapter and moves the party to Restov, and both copies end in chapter code 12, the same day,
+#   the same area.
 # fixture: ch1-end chapter 1
 # features: clock, scripttravel
 # Needs: a save named "Coop fixture ch1-end" in the HOST test copy's save folder, made just before the last conversation of
 #   chapter 1 (`H fixture-save ch1-end`). Both copies joined. Without it the scenario is SKIPPED.
 #   IT MOVES THE CHAPTER FOR GOOD: the "always" lines load the fixture again; run it as the last scenario of a session.
-# Not part of "all". Never run in the game (written 2026-12-07). The step that ends the chapter is the conversation nearest the
-#   party ("H talk"); "H list-dialogs interchapter" names the chapter screens that could follow and is a report only.
-# Passing: every step PASS; after the switch "fixture-chapter 2" holds on the host and "expect-same chapter" on both copies;
+# Not part of "all". Never run in the game (written 2026-12-07, path rewritten 2026-12-10).
+# Game path (blueprint dump, 2026-12-10): Oleg's OlegDialog_OTPnormal, answer Answer_0020 (share the news: Cue_0021 completes
+#   13_ShareGoodNewsWithOleg and gives 14_ReportToJamandi), then Answer_0023, whose Cue_0038 ends with SwitchChapter 12 (chapter
+#   code 12: chapter 1's Restov part; code 21, chapter 2, only comes with Troll Trouble) and TeleportParty RestovJamandiOffice_Enter:
+#   the chapter switch and an area change from one conversation. The conversation is opened by name ("dialog-open"), and
+#   "answer <name> walk" continues through lines until the named answer is offered. Until 2026-12-10 this talked to
+#   whoever was nearest and waited for chapter 2: the fixture had no Oleg (OTP_State unset), so it skipped (q923x002).
+# Passing: every step PASS; after the switch "fixture-chapter 12" holds on the host and "expect-same chapter" on both copies;
 #   day, weary and area equal; both in step.
 H pick mine 0
 H assign {mine} C
@@ -19,16 +25,24 @@ wait 15
 H book-state
 C book-state
 expect-same chapter
-H list-dialogs interchapter
-H need talker {hosts}
-H talk {hosts} now
+H list-dialogs any OlegDialog
+H dialog-open OlegDialog_OTPnormal beforeend
+retry 20 H dialog-state open
+H dialog-state
+C dialog-state
+expect-same cue
+# Answer_0020 shares the news (Cue_0021: objective 13 done, 14_ReportToJamandi given); Answer_0023 then becomes the way on
+retry 30 H answer Answer_0020 walk
 wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-retry 180 H book-through
+retry 30 H answer Answer_0023 walk
+wait 4
+# Cue_0038's end: SwitchChapter 12 and TeleportParty RestovJamandiOffice_Enter
+retry 120 H answer 0 until-closed
 wait 10
-retry 120 H fixture-chapter 2
+retry 120 H fixture-chapter 12
 retry 240 C expect-with-host
 H book-state
 C book-state

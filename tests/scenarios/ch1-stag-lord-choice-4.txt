@@ -1,0 +1,66 @@
+# Scenario: ch1-stag-lord-choice-4 - ch1-stag-lord-choice on a table of four (N-player goal): the end-of-chapter choice after the Stag Lord: the three
+#   joined players click different options at the same moment as the host (C1 and C3 one, C2 another); the host's
+#   answer wins on every copy and the story flags that follow agree.
+# players: 4
+# fixture: ch1-stag-lord-end chapter 1
+# features: dlgdecide, dlgcross, storybox
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line) and a party of four or more; C1 owns the main character, C2 and C3 a companion each, the host the rest.
+# Ported 2026-12-10 from ch1-stag-lord-choice (passed on the PC as 2 copies); the original's header has the background, the fixture's
+#   recipe and its notes. IT CHANGES THE STORY STATE like the original; the always lines undo it. Not part of "all".
+#   Never run in the game.
+# Passing: every step PASS; after the crossed clicks all four copies show the same cue, each joined copy's "dlgcross-quiet"
+#   reports no refusal other than "the host had already answered this line"; the host's answer is the one taken; every copy in step.
+H pick mine 0
+H assign {mine} C1
+H pick hosts 1|any owned H
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H need talker {hosts}
+H feature dlgspeaker off
+H talk {hosts} now
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+C1 dlgcross-mark
+C2 dlgcross-mark
+C3 dlgcross-mark
+C1 answer 1 if-open
+C2 answer 2 if-open
+C3 answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+C1 dlgcross-quiet
+C2 dlgcross-quiet
+C3 dlgcross-quiet
+H dlgcross-quiet
+C2 answer 1 if-open
+C3 answer 0 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+H end-dialog
+wait 4
+expect-instep 60
+always H end-dialog
+always H close-trade
+always C* close-trade
+always H assign {mine} {mine.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H fixture-load ch1-stag-lord-end
+always wait 45
+always H feature dlgspeaker on

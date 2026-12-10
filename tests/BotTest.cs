@@ -1117,7 +1117,7 @@ static class BotTest
             {
                 string[] w = lines[i].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 bool travel = w.Length > 2 && w[0] == "H" && w[1] == "goto-area" && w[2] != "list" || w.Length == 2 && w[0] == "H" && w[1] == "map-encounter";
-                if (travel && !lines.Skip(i + 1).Take(3).Any(l => l.StartsWith("retry ") && l.EndsWith(" C expect-with-host")))
+                if (travel && !lines.Skip(i + 1).Take(3).Any(l => l.StartsWith("retry ") && System.Text.RegularExpressions.Regex.IsMatch(l, @" C[1-3]? expect-with-host$")))
                     leftOpen.Add(name + ": '" + lines[i] + "' is not followed by 'retry <s> C expect-with-host'");
             }
         }

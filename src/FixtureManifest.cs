@@ -49,7 +49,7 @@ namespace KingmakerCoop
             E("ch1-companions", "build-ch1-companions", 1, "*", "none", "kingdom no party 4+", "jaethal-quest-needs-party: the early companions in the party"),
             E("ch1-olegs", "build-ch1-olegs", 1, "OlegsTradingPost", "none", "kingdom no", "camp-cutscene-interrupt: the party at Oleg's Trading Post"),
             E("ch1-oleg-defence", "build-ch1-oleg-defence", 1, "OlegsTradingPost", "none", "kingdom no", "ch1-oleg-defence: Oleg's with the defence quest given"),
-            E("ch1-end", "build-ch1-end", 1, "OlegsTradingPost", "none", "kingdom no", "ch1-end-chapter-switch: the Stag Lord beaten, back at Oleg's"),
+            E("ch1-end", "build-ch1-end", 1, "OlegsTradingPost", "none", "kingdom no flag OTP_State 2 objective 13_ShareGoodNewsWithOleg started", "ch1-end-chapter-switch: the Stag Lord beaten, back at Oleg's (OTP_State 2 is the post with Oleg in it)"),
             E("ch1-road", "build-ch1-road", 1, "*", "none", "kingdom no", "ch1-thylacine-fork: on the world map with a road open"),
             E("ch1-stag-fort", "build-ch1-stag-fort", 1, "StagLordFort", "none", "kingdom no", "ch1-fort-checks, ch1-stag-lord-wine: the Stag Lord's Fort entrance"),
             E("ch1-stag-lord", "build-ch1-stag-lord", 1, "StagLordFort", "none", "kingdom no", "ch1-stag-lord-joiners: in the fort at the confrontation point"),

@@ -3705,6 +3705,15 @@ namespace KingmakerCoop
                 {
                     // "answer <blueprint name>": the answer named in the blueprint dump (e.g. the one that pays); skip when not offered here.
                     pick = answers.FindIndex(a => a != null && a.name == w[1]);
+                    // "answer <name> walk" (thread "early chapters, 4 players", 2026-12-10): for "retry"; while only the game's
+                    // Continue is on offer (lines before the answers) it continues and answers "fail: not yet", so a scenario
+                    // reaches a named answer without knowing how many lines come first (Oleg's OlegDialog_OTPnormal).
+                    if (pick < 0 && w.Length > 2 && w[2] == "walk")
+                    {
+                        if (answers.Count > 0) return "fail: not yet: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + ")";
+                        d.SelectAnswer(BlueprintRoot.Instance.Dialog.ContinueAnswer, null);
+                        return "fail: not yet: continued in '" + d.Dialog.name + "', waiting for answer '" + w[1] + "'";
+                    }
                     if (pick < 0) return "skip: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "')";
                 }
 #endif

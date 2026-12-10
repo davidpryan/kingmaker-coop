@@ -74,7 +74,7 @@ static class StorychoiceTest {
             Check(lines.Any(l => l.StartsWith("# Scenario: " + Path.GetFileNameWithoutExtension(f))), name + ": its first comment names it");
             Check(lines.Any(l => l.StartsWith("# Passing:")) && lines.Any(l => l.StartsWith("# Needs:")), name + ": says what it needs and what passing means");
             Check(lines.Any(l => l.StartsWith("H backup-save")) && lines.Any(l => l.StartsWith("always H backup-load")), name + ": takes a backup and loads it again at the end");
-            Check(lines.Where(l => l.StartsWith("H choice-print")).Count() == lines.Where(l => l.StartsWith("C choice-print")).Count(), name + ": every host report has a client report");
+            Check(lines.Where(l => l.StartsWith("H choice-print")).Count() == lines.Where(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^C([1-3]|\*)? choice-print")).Count(), name + ": every host report has a client report");   // C, C1-C3 or C* (a table of 4, 2026-12-10)
             Check(lines.Where(l => l.StartsWith("expect-same")).All(l => l.Split(' ').Length >= 2), name + ": expect-same names a word");
         }
     }

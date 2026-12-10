@@ -1,0 +1,69 @@
+# Scenario: choice-faction-4 - choice-faction on a table of four (N-player goal): "Renown Across Golarion" sets the kingdom's alignment and begins
+#   a faction quest; the host passes the days while three joined players each own a party member; all four copies hold the
+#   same alignment, the same quest begun and the same kingdom events.
+# players: 4
+# fixture: ch3-renown chapter 3
+# features: kingdom, kingdomhold, questclock
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line) and a party of four or more; C1 owns the main character, C2 and C3 a companion each, the host the rest.
+# Ported 2026-12-10 from choice-faction (passed on the PC as 2 copies); the original's header has the background, the fixture's
+#   recipe and its notes. IT CHANGES THE STORY STATE like the original; the always lines undo it. Not part of "all".
+#   Never run in the game.
+# Passing: every step PASS or SKIP; alignment, flags, quests and events agree on all four copies at the start and after each
+#   week passed.
+H backup-save choicefaction
+wait 15
+H pick mine 0
+H assign {mine} C1
+H pick hosts 1|any owned H
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H fixture-set kingdom-day 488
+wait 10
+expect-instep 90
+H kingdom-advisors
+wait 5
+expect-instep 90
+H kingdom-state
+C* kingdom-state
+expect-same day
+H choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+C* choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+expect-same flags
+expect-same align
+expect-same quests
+expect-same events
+H kingdom-day 7
+wait 5
+H kingdom-resolve
+wait 5
+expect-instep 90
+H choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+C* choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+expect-same flags
+expect-same align
+expect-same quests
+expect-same events
+H kingdom-day 7
+wait 5
+H kingdom-resolve
+wait 5
+expect-instep 90
+H kingdom-state
+C* kingdom-state
+expect-same day
+H choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+C* choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+expect-same flags
+expect-same align
+expect-same quests
+expect-same events
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H backup-load choicefaction
+always wait 45
