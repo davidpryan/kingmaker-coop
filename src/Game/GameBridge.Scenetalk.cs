@@ -96,6 +96,40 @@ namespace KingmakerCoop
             foreach (string l in _sceneTalk.TakeSaid()) Log(l);
         }
 
+        // ---- the host's start played here: did it begin? (rule and reasons in src/Dlgbegin.cs)
+        readonly DialogBeginCheck _dlgBegin = new DialogBeginCheck();
+        Dictionary<string, string> _dlgBeginValues;
+
+        /// <summary>DialogTick, a joined copy has just played the host's start.</summary>
+        void DialogBeginPlayed(string guid, string name, Dictionary<string, string> values)
+        {
+            if (!SceneTalkOn) return;
+            _dlgBegin.Played(guid, name, Time.realtimeSinceStartup);
+            _dlgBeginValues = values;
+        }
+
+        /// <summary>From OnGameMessage, a joined copy: the host's dialog.start / dialog.end as they arrive.</summary>
+        void DialogBeginHeard(string topic, Dictionary<string, string> v)
+        {
+            if (topic == "dialog.end") _dlgBegin.HostMovedOn(null);
+            else if (topic == "dialog.start") _dlgBegin.HostMovedOn(Value(v, "dialog"));
+        }
+
+        /// <summary>Every frame on a joined copy in game (from DialogTick): play a start again that the game did not begin.</summary>
+        void DialogBeginTick()
+        {
+            if (!SceneTalkOn || _dlgBegin.Watching == "" || SceneTalkStartQueued(_dlgBegin.Watching)) return;
+            var d = Dialogs;
+            DialogBeginCheck.Verdict verdict = _dlgBegin.Tick(d.Dialog != null ? d.Dialog.AssetGuid : "", Time.realtimeSinceStartup);
+            if (verdict == DialogBeginCheck.Verdict.Again && _dlgBeginValues != null)
+            {
+                Log(_dlgBegin.LastSaid);
+                _dialogSteps.Insert(0, new DialogStep { Kind = "dialog.start", Values = _dlgBeginValues, Due = 0f });
+            }
+            else if (verdict == DialogBeginCheck.Verdict.Began && _dlgBegin.LastSaid != "") Log(_dlgBegin.LastSaid);
+            else if (verdict == DialogBeginCheck.Verdict.GiveUp) OutOfStep(_dlgBegin.LastSaid);
+        }
+
         /// <summary>Bot "scene-talk [released|settled]".</summary>
         string SceneTalkBot(string[] w)
         {

@@ -36,7 +36,8 @@ def steps_of(text):
 OPTION_CLOSERS = (('tb-set', 'tb-set restore', (['on'], ['toggle'])), ('tb-toggle', 'tb-set restore', None),
                   ('autopause-set', 'autopause-set restore', None), ('fullscreen', 'fullscreen off', (['on'],)),
                   ('camp-chance', 'camp-chance restore', (['always'],)))
-OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk')
+# 'guard-near': putting the party next to a guard whose OnDetect starts a conversation (guard-detect, Irovetti's tent)
+OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk', 'guard-near')
 
 # Areas that open a conversation on arrival, seen in the game: no state check is made while it is open (the joined copy
 # is StoryBusy), so an expect-instep after 'goto-area' into one fails with "no state check arrived" (run 906b
@@ -255,6 +256,7 @@ def selftest():
         ('tb-restored', 'H tb-set on\nC tb-set on\nalways H tb-set restore\nalways C tb-set restore\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
         ('answer-ifopen', 'H answer 0 if-open\n', []),
+        ('guard-then-open', 'H guard-near 2\nretry 20 C* dialog-state open\nH end-dialog\n', []),
         ('talk-then', 'H talk {hosts} now\nH answer 0\nH end-dialog\n'.replace('{hosts}', '1'), []),
         ('left-open', 'H dialog-open X y\nH answer 0\n', ['dialog-left-open']),
         ('closed-always', 'H dialog-open X y\nH answer 0\nalways H end-dialog\n', []),
