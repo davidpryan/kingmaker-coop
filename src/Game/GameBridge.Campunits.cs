@@ -104,7 +104,9 @@ namespace KingmakerCoop
             if (list.Count == 0) return 0;
             _campLastIds = list.Select(u => u.Id).ToList();
             _campAnnounced += list.Count;
-            Session.SendGame("camp.units", Campwire.Encode(AreaId, list));
+            var msg = Campwire.Encode(AreaId, list);
+            FightclockStamp(msg);   // the host's time: the rest before the attack moved it (src/Fightclock.cs)
+            Session.SendGame("camp.units", msg);
             RejoinunitsNoteList(units);   // switch "rejoinunits": sent again (as script units) to a player who comes back here
             Log("Co-op: the camp is attacked by " + list.Count + " unit(s); the joined players were told to make them under the same ids");
             return list.Count;
@@ -129,7 +131,9 @@ namespace KingmakerCoop
             _campLastIds = units.Select(u => u.Id).ToList();
             _campAnnounced += units.Count;
             _campPending.Hold(area, units, Time.realtimeSinceStartup);
+            FightclockHold(v, area);   // src/Fightclock.cs: the clock is set to the host's before the attackers are made
             FeedbackShow("Co-op: the camp is attacked");
+            FightclockTick();
             CampunitsTick();
         }
 
@@ -171,7 +175,7 @@ namespace KingmakerCoop
         {
             if (w.Length == 0 || (w[0] != "camp-ambush" && w[0] != "camp-check" && w[0] != "camp-stats")) return null;
             if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
-            string stats = "announced " + _campAnnounced + ", made here " + _campMade + ", here already " + _campKnown + ", not made " + _campFailed + ", lists refused " + _campRefused + ", waiting " + _campPending.Count;
+            string stats = "announced " + _campAnnounced + ", made here " + _campMade + ", here already " + _campKnown + ", not made " + _campFailed + ", lists refused " + _campRefused + ", waiting " + _campPending.Count + "; " + FightclockStats();
             if (w[0] == "camp-stats") return "ok: " + stats;
             if (!InGame) return "fail: not in a game";
             if (w[0] == "camp-check")
