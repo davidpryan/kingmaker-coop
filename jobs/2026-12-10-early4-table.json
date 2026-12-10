@@ -1,0 +1,17 @@
+{
+ "after": [
+  "2026-12-10-early4-pairs"
+ ],
+ "force": true,
+ "id": "2026-12-10-early4-table",
+ "kind": "scenarios",
+ "ref": "6dfc461f2743074ea45df1ac9bb5dbfdf186f6df",
+ "scenarios": [
+  "ch1-oleg-defence-4",
+  "ch1-stag-lord-choice-4",
+  "ch1-end-chapter-switch-4"
+ ],
+ "submitted": "2026-12-10T23:56:25Z",
+ "table": 4,
+ "title": "early chapters: table-of-4 reruns after PR 969"
+}
