@@ -15,8 +15,8 @@ namespace KingmakerCoop
     //   the RuleAttackRoll (src/Game/GameBridge.Attackroll.cs, the decision channel's "attack" domain) is made there.
     // So a prefix on Tick that returns false for a UnitAttack whose animation has acted and whose act has not been handled
     // holds the whole swing for a frame: nothing is rolled, nothing is applied, TimeSinceStart does not move. The animation
-    // keeps playing. The next Tick asks again; when the host's result is in the store (DecisionStore.Ready) or 1.5 s (more on a slow link:
-    // Session.LagAllowance, up to 4 s) of real time have passed, the Tick goes on, OnAction runs, and the attack roll takes the host's result as usual.
+    // keeps playing. The next Tick asks again; when the host's result is in the store (DecisionStore.Ready) or 3 s (4 s for this player's own character; more on a slow link or a late host:
+    // AttackWait.LimitFor, up to 5 s) of real time have passed, the Tick goes on, OnAction runs, and the attack roll takes the host's result as usual.
     // Only a swing whose animation acted is held: a command with no animation, or one that "pretends" to act by time, is
     // let through (it rolls its own, as before).
     public partial class GameBridge
@@ -49,7 +49,7 @@ namespace KingmakerCoop
             if (from == null || to == null || to.Descriptor == null || to.Descriptor.State.IsDead) return false;
             GameBridge b = Main.Bridge;
             if (b == null || b.Session == null) return false;
-            _atkWait.Limit = b.Session.HostWait(Attackroll.Domain, AttackWait.MaxSeconds, AttackWait.MaxLimitSeconds);   // review M5: the wait grows with the link
+            _atkWait.Limit = AttackWait.LimitFor(b.Session, b.Session.AuthorityOf(b.HostId(from)) == b.Session.LocalId);   // review M5: the wait grows with the link; q930005: and with the host's measured lateness
             string subject = Attackroll.Subject(b.HostId(from), b.HostId(to), opportunity != null);
             bool ready = b.Session.DecideStore.Ready(Attackroll.Domain, subject);
             int timedOut = _atkWait.TimedOut;
@@ -88,7 +88,7 @@ namespace KingmakerCoop
             if (from == null || to == null || to == from || to.Descriptor == null || to.Descriptor.State.IsDead) { SpellAttackLetGo(p); return false; }
             GameBridge b = Main.Bridge;
             if (b == null || b.Session == null || b.Session.DecideStore == null) { SpellAttackLetGo(p); return false; }
-            _spellAtkWait.Limit = b.Session.HostWait(Attackroll.Domain, AttackWait.MaxSeconds, AttackWait.MaxLimitSeconds);
+            _spellAtkWait.Limit = AttackWait.LimitFor(b.Session, b.Session.AuthorityOf(b.HostId(from)) == b.Session.LocalId);
             string subject = Attackroll.Subject(b.HostId(from), b.HostId(to));
             bool ready = b.Session.DecideStore.Ready(Attackroll.Domain, subject);
             int timedOut = _spellAtkWait.TimedOut;

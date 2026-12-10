@@ -41,10 +41,42 @@ namespace KingmakerCoop
     /// </summary>
     public sealed class AttackWait
     {
-        /// <summary>The longest a swing waits. The host sends a skip after 1.0 s for a result that did not fit its frame (Decisions.MaxDelaySeconds); this leaves room for that skip to arrive.</summary>
+        /// <summary>The wait of a bare <see cref="AttackWait"/> (<see cref="Limit"/> before the game part sets it from <see cref="LimitFor"/>). The host sends a skip after 1.0 s for a result that did not fit its frame (Decisions.MaxDelaySeconds); this leaves room for that skip to arrive.</summary>
         public const double MaxSeconds = 1.5;
-        /// <summary>The wait grows with the round trip up to this (Session.LagAllowance(MaxSeconds, 2, MaxLimitSeconds)).</summary>
-        public const double MaxLimitSeconds = 4;
+        /// <summary>The wait grows with the round trip up to this (Session.LagAllowance(base, 2, MaxLimitSeconds)).</summary>
+        public const double MaxLimitSeconds = 5;
+        /// <summary>
+        /// The base wait the game part uses (<see cref="LimitFor"/>) for a swing of a character another player owns (the host's,
+        /// or a third player's), and for one this copy's player owns. PC run q930005 (attack-wait, 2026-12-10, one PC, round
+        /// trip about 0 ms): swings of the host's characters whose result was not here yet got it within 1.4 s, except the
+        /// first of the fight (2.8 s); the joined player's own character's swings got theirs 3.1-3.6 s after they swung, every
+        /// time. Its order goes to the host first and the host's character only then starts it, so the host's dice for it are
+        /// later by the order's trip plus the time the host's character takes from standing to the blow. With the 1.5 s wait
+        /// all four timed out, rolled their own dice, and the host's results came late and were dropped.
+        /// </summary>
+        public const double BaseSeconds = 3.0, OwnBaseSeconds = 4.0;
+
+        /// <summary>
+        /// The wait for one swing: the base (<see cref="OwnBaseSeconds"/> when this copy's player owns the attacker), grown
+        /// with the round trip (Session.HostWait, up to <see cref="MaxLimitSeconds"/>) and with the host's measured delay
+        /// (HostLag.WaitFor over every result, and HostLag.WaitForLate over the results that were not here when asked; up to
+        /// HostLag.MaxWaitSeconds).
+        /// </summary>
+        public static double LimitFor(Session session, bool ownAttacker)
+        {
+            double b = BaseFor(ownAttacker);
+            if (session == null) return b;
+            return LimitOf(session.HostWait(Attackroll.Domain, b, MaxLimitSeconds), session.DecideStore == null ? null : session.DecideStore.Lag, b);
+        }
+
+        public static double BaseFor(bool ownAttacker) { return ownAttacker ? OwnBaseSeconds : BaseSeconds; }
+
+        /// <summary>The game-free part of <see cref="LimitFor"/>: the session's wait (<paramref name="hostWait"/>) or the late results' wait, whichever is longer.</summary>
+        public static double LimitOf(double hostWait, HostLag lag, double baseSeconds)
+        {
+            if (lag == null) return hostWait;
+            return System.Math.Max(hostWait, lag.WaitForLate(Attackroll.Domain, baseSeconds, HostLag.MaxWaitSeconds));
+        }
         /// <summary>Late results in a row that differ before the attack domain's drift rule puts a pair back in step.</summary>
         public const int DriftRun = 3;
 

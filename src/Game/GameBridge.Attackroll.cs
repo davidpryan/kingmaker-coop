@@ -168,7 +168,7 @@ namespace KingmakerCoop
                 if (tape.Occ >= 0) b.Session.DecideStore.Own(Attackroll.Domain, tape.Subject, tape.Occ, Attackroll.Encode(tape.Draws, here));
                 VholdNoteLocal(rule.Target);
             }
-            _atkCompare.Own(from, to, here, tape.Replaying);
+            _atkCompare.Own(from, to, here, tape.Replaying, rule.RuleAttackWithWeapon != null && rule.RuleAttackWithWeapon.IsAttackOfOpportunity);
         }
 
         /// <summary>The host's outcome set on this copy's rule (a hit, critical, miss or concealment; an image or parry is left alone).</summary>
@@ -370,7 +370,7 @@ namespace KingmakerCoop
         /// <summary>Clog (client): one of the host's attack lines, for the comparison.</summary>
         void AttackrollHostLine(ClogEntry e)
         {
-            if (e != null && e.Kind == Clog.Attack) _atkCompare.Host(e.From, e.To, e.Result);
+            if (e != null && e.Kind == Clog.Attack) _atkCompare.Host(e.From, e.To, e.Result, e.Stat == Attackroll.OpportunityStat);
         }
     }
 }

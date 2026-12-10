@@ -252,7 +252,9 @@ namespace KingmakerCoop
                 return;
             }
             _encSent++; _encLast = data.Blueprint.name + " cr " + note.CR + ", " + note.Spawns.Count + " unit(s)";
-            Session.SendGame("map.encounter", Encounterwire.Encode(note));
+            var msg = Encounterwire.Encode(note);
+            FightclockStamp(msg);   // the host's time: the journey before the encounter moved it (src/Fightclock.cs)
+            Session.SendGame("map.encounter", msg);
             Log("Co-op: entering the world-map encounter " + _encLast + "; the others were sent what was rolled and enter it by themselves (the game cannot save during an encounter)");
         }
 
@@ -274,6 +276,7 @@ namespace KingmakerCoop
                 return;
             }
             _encPending.Hold(note, Time.realtimeSinceStartup);
+            FightclockHold(v, EncounterLib.AreaOf(note.EnterPoint));   // set when this copy is in the encounter's area (src/Fightclock.cs)
             EncounterTick();
         }
 
@@ -318,7 +321,7 @@ namespace KingmakerCoop
         {
             if (w.Length == 0 || (w[0] != "map-encounter" && w[0] != "encounter-check" && w[0] != "encounter-stats")) return null;
             if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
-            string stats = "encounters sent " + _encSent + ", rebuilt here " + _encRebuilt + ", not rebuilt " + _encRefused + (_encPending.Waiting ? ", one waiting" : "") + (_encLast != "" ? ", last: " + _encLast : "");
+            string stats = "encounters sent " + _encSent + ", rebuilt here " + _encRebuilt + ", not rebuilt " + _encRefused + (_encPending.Waiting ? ", one waiting" : "") + (_encLast != "" ? ", last: " + _encLast : "") + "; " + FightclockStats();
             if (w[0] == "encounter-stats") return "ok: " + stats;
             if (!InGame) return "fail: not in a game";
             if (w[0] == "encounter-check")
