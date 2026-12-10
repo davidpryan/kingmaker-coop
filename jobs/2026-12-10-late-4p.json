@@ -1,0 +1,21 @@
+{
+ "bring_back": [
+  "KTC41-JaethalQ2"
+ ],
+ "force": true,
+ "id": "2026-12-10-late-4p",
+ "kind": "scenarios",
+ "min_sha_after": "1e12262456b6159722be89b56b9a45c21372a137",
+ "scenarios": [
+  "jaethal-news-day",
+  "jaethal-news-day-4",
+  "nyrissa-forms-4",
+  "ch7-lantern-clones-4",
+  "epilogue-end-4",
+  "ch5-bard-defection-4",
+  "hour-of-rage-late-4",
+  "twins-switch-4"
+ ],
+ "submitted": "2026-12-10T23:36:27Z",
+ "title": "Late chapters, 4 players: Jaethal fix and six new table ports (PR 958)"
+}
