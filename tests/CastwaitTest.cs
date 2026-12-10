@@ -29,6 +29,24 @@ static class CastwaitTest {
         Check(!CastWait.HostAnswers(true, true, 4, 0, 0, false), "not for its own (no joined copy runs those early)");
         Check(!CastWait.HostAnswers(true, true, 1, 2, 0, false) && !CastWait.HostAnswers(false, true, 3, 2, 0, false) && !CastWait.HostAnswers(true, true, 3, 2, 0, true), "not alone, not switched off, not in a cutscene");
         Check(CastWait.JoinedHolds(true, true, 2, 2, false) && !CastWait.JoinedHolds(true, true, 3, 2, false), "a joined copy holds only its own player's casters, not another joined player's");
+        Check(CastWait.JoinedPasses(true, true, 3, 2, 0, false) && !CastWait.JoinedPasses(true, true, 2, 2, 0, false) && !CastWait.JoinedPasses(true, true, 0, 2, 0, false)
+            && !CastWait.JoinedPasses(false, true, 3, 2, 0, false) && !CastWait.JoinedPasses(true, true, 3, 2, 0, true),
+            "sync review: a joined copy passes (counts without waiting) another joined player's casts, not its own, not the host's, not switched off or in a cutscene");
+        {
+            // four players: Ann's wizard casts five times, then the wizard goes to Bo. Bo's copy passed each of Ann's casts,
+            // so his first own cast takes the host's sixth answer, not Ann's first (mutation twin castwait_others_not_counted).
+            var host = new DecisionHost(); var bo = new DecisionStore();
+            const string subj = "u-wiz|fireball";
+            for (int i = 0; i < 5; i++)
+            {
+                host.Decide(CastWait.Domain, subj, i == 0 ? CastWait.Lost : CastWait.Went, 0);
+                if (CastWait.JoinedPasses(true, true, 2, 3, 0, false)) bo.Pass(CastWait.Domain, subj);   // Ann (player 2) owns it; Bo is player 3
+            }
+            host.Decide(CastWait.Domain, subj, CastWait.Lost, 0);   // after the hand-over: Bo's first own cast, lost on the host
+            foreach (var m in host.Flush(0, int.MaxValue)) { long epoch; List<DecisionItem> items; if (Decisions.Decode(m, out epoch, out items)) bo.Arrive(epoch, items); }
+            DecisionAnswer a = bo.Ask(CastWait.Domain, subj, false, 0, 0);
+            Check(a.Verdict == DecisionVerdict.Use && a.Occ == 5 && a.Value == CastWait.Lost, "four players: after a hand-over the new owner's first cast takes the host's answer for it, not the old owner's first (" + a.Verdict + " #" + a.Occ + " " + a.Value + ")");
+        }
         Check(CastWait.Answer(true) == CastWait.Went && CastWait.Answer(false) == CastWait.Lost, "the host's answer follows RuleCastSpell.Success");
     }
 

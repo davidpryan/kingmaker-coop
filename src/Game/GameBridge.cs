@@ -2092,6 +2092,14 @@ namespace KingmakerCoop
                     Session.Refuse(fromPlayer, DlgmenuNotInGameReason());
                     return;
                 }
+                if (!Session.PlayerInHostArea(fromPlayer))
+                {
+                    // Sync review 2026-12-10: a player still in another area (loading, following, on the world map) does not
+                    // take part in this conversation; their copy holds its steps until it arrives (DialogTick).
+                    Log("Answer '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " from another area; refused");
+                    Session.Refuse(fromPlayer, DialogScope.OtherAreaRefusal);
+                    return;
+                }
                 var answer = ResourcesLibrary.TryGetBlueprint<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer>(Value(v, "answer"));
                 var dialogs = Dialogs;
                 if (answer == null || dialogs.Dialog == null || GuidOf(dialogs.CurrentCue) != Value(v, "cue") || !(IsSystemAnswer(answer) || dialogs.Answers.Contains(answer)))
@@ -2139,6 +2147,10 @@ namespace KingmakerCoop
             if (InGame) SceneTalkTick();   // switch "scenetalk": a cutscene waiting for a conversation the host has ended goes on
             if (InGame) DialogBeginTick();   // switch "scenetalk": a start played here that the game did not begin is played again
             if (_dialogSteps.Count == 0 || !InGame) return;
+            // Sync review 2026-12-10: the host's conversation is in the host's area. A copy still elsewhere (on the world map
+            // while the host entered a location, left behind by a travel the host could not save for) holds the steps, with
+            // no clock running, and plays them once it has arrived; a save it loads instead clears them (LoadSave).
+            if (DialogScope.HoldForArea(Session.AreaMismatch)) return;
             DialogStep step = _dialogSteps[0];
             if (Guard.IsPaused("dialog.outofstep")) { _dialogSteps.Clear(); _hostChecks.Clear(); return; }   // guard: not mirrored while paused
             if (_dialogClock < step.Due) return;
@@ -4596,6 +4608,7 @@ namespace KingmakerCoop
             }
             float px, py, pz;
             if (!CampNotes.TryReadPosition(v, out px, out py, out pz)) { Log("Co-op: player " + fromPlayer + " asks to camp, but the spot sent is not a position; refused"); CampnoteAnswer(fromPlayer, CampNotes.BadSpotRefusal); return; }   // #325
+            if (Session != null && !Session.PlayerInHostArea(fromPlayer)) { Log("Co-op: player " + fromPlayer + " asks to camp from another area than the host's; refused (the spot is not one here)"); CampnoteAnswer(fromPlayer, CampNotes.OtherAreaRefusal); return; }   // sync review 2026-12-10
             var p = new Vector3(px, py, pz);
             ask.InCombat = game.Player.IsInCombat;
             if (ask.InCombat) { Log("Player " + fromPlayer + " asks to camp, but the party is in combat"); CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }

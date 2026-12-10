@@ -24,5 +24,22 @@ namespace KingmakerCoop
             if (string.IsNullOrEmpty(screenDialog) || screenDialog != ruleDialog) return false;   // another conversation (a new one)
             return systemAnswer || offered;   // not offered here: a HeadlessDialog's answer
         }
+
+        /// <summary>Sync review 2026-12-10: the refusal for an answer asked from a copy not in the host's area.</summary>
+        public const string OtherAreaRefusal = "not chosen: you are not in the area of the host's conversation yet; it plays on your copy once you arrive";
+
+        /// <summary>
+        /// Joined copy (sync review 2026-12-10): the host's conversation steps wait while this copy is not in the host's
+        /// area. Before, a copy still on the world map (the host had entered a location that opens with a conversation,
+        /// and the start overtook the save on the faster lane) or left behind by a travel opened the conversation where
+        /// it stood, ran its cues there, and used up the start, so the later answers found no line once it arrived.
+        /// </summary>
+        public static bool HoldForArea(bool areaMismatch)
+        {
+#if COOP_MUT
+            if (Mut.On("dialog_plays_in_other_area")) return false;   // twin: the conversation opens wherever the copy is
+#endif
+            return areaMismatch;
+        }
     }
 }

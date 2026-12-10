@@ -75,7 +75,9 @@ namespace KingmakerCoop
                 if (_castwaitAnswered++ == 0) Log("Co-op: casts of the joined players' characters are answered for their copies (first: " + caster.CharacterName + ", " + evt.Spell.Blueprint.name + ", " + CastWait.Answer(evt.Success) + ")");
                 return;
             }
-            if (!CastWait.JoinedHolds(CastwaitJoined, true, CastwaitOwner(caster), Session.LocalId, evt.IsCutscene)) return;
+            int owner = CastwaitOwner(caster);
+            if (CastWait.JoinedPasses(CastwaitJoined, true, owner, Session.LocalId, Session.HostId, evt.IsCutscene)) { _castwaitActed[hostId] = CastwaitRunningCast(caster); Session.DecideStore.Pass(CastWait.Domain, subject); return; }   // sync review 2026-12-10: another joined player's cast keeps the count
+            if (!CastWait.JoinedHolds(CastwaitJoined, true, owner, Session.LocalId, evt.IsCutscene)) return;
             _castwaitActed[hostId] = CastwaitRunningCast(caster);
             _castWait.Started(subject, evt.Context, now);
         }
@@ -99,10 +101,14 @@ namespace KingmakerCoop
         /// <summary>Joined copy, from FizzleMark: the host's "cast.fizzle" lost this cast here before its cast point, so it never reaches RuleCastSpell; it still takes the host's answer.</summary>
         void CastwaitLostHere(object cast, UnitEntityData caster, string abilityGuid)
         {
-            if (!CastwaitJoined || caster == null || !CastWait.JoinedHolds(true, true, CastwaitOwner(caster), Session.LocalId, false)) return;
+            if (!CastwaitJoined || caster == null) return;
+            bool passes = CastWait.JoinedPasses(true, true, CastwaitOwner(caster), Session.LocalId, Session.HostId, false);   // sync review 2026-12-10
+            if (!passes && !CastWait.JoinedHolds(true, true, CastwaitOwner(caster), Session.LocalId, false)) return;
             object acted;
             if (_castwaitActed.TryGetValue(HostId(caster), out acted) && ReferenceEquals(acted, cast)) return;   // it reached RuleCastSpell: noted there
-            _castWait.LostHere(CastWait.Subject(HostId(caster), abilityGuid), Time.realtimeSinceStartup);
+            string subject = CastWait.Subject(HostId(caster), abilityGuid);
+            if (passes) { if (subject != null) Session.DecideStore.Pass(CastWait.Domain, subject); return; }
+            _castWait.LostHere(subject, Time.realtimeSinceStartup);
         }
 
         /// <summary>From the srwait prefix on DoApplyEffect: true when the effect waits for (or is dropped by) the host's verdict on its cast.</summary>
