@@ -10,6 +10,10 @@
 #   road" shortcut from the early save (lasting change: the opened road; the backup lines undo it). The journey must
 #   last longer than the three clicks below (about 15 s). Not part of "all": it moves the host's clock and may roll an
 #   encounter. Never run in the game (written 2026-12-10).
+# PC q923x002 (2026-12-10, main 327aec8): the journey lasted only about as long as the steps between it and C3's click,
+#   so C3's click reached the host after the arrival ("world map not taken: the party is already there") and C3 counted
+#   no refusal. Each joined copy now clicks right after it sees the host travelling, with no waits and no host step
+#   between the three clicks; each copy's refusal count stays after the arrival, so it is read once after all three.
 # Passing: every step PASS. On each of C1, C2, C3: "host travelling yes" while the host travels, "clicks refused here
 #   1" after its own map-go (each copy counts only its own click: the other two players' clicks are not counted there),
 #   "host travelling no" after arrival; the host's map-state names the same journey after all three clicks; every copy
@@ -26,17 +30,14 @@ H map-state
 C* map-note
 H map-go far
 retry 10 C1 map-note expect host travelling yes
-retry 10 C2 map-note expect host travelling yes
-retry 10 C3 map-note expect host travelling yes
-H map-state
 C1 map-go
-wait 1
+retry 10 C2 map-note expect host travelling yes
 C2 map-go
-wait 1
+retry 10 C3 map-note expect host travelling yes
 C3 map-go
-wait 2
-C* map-note expect clicks refused here 1
 H map-state
+wait 1
+C* map-note expect clicks refused here 1
 retry 180 H map-state arrived
 retry 20 C1 map-note expect host travelling no
 retry 20 C2 map-note expect host travelling no

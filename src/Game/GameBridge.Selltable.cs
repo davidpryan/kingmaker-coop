@@ -171,7 +171,10 @@ namespace KingmakerCoop
             if (!trade.IsTrading) trade.BeginTrading(vendor);
             // "sell-put <part of a name>" (#111): that item, e.g. one a character also wears a copy of; without it the first sellable one.
             string wanted = w.Length > 1 ? w[1] : "";
-            ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0
+            // four-player run q923x002 (2026-12-10): an item in a weapon set that is not in use has a slot but no wielder; the
+            // bot put such a StandardHandaxe on C3's sell table, which a player cannot do without taking it out of the slot
+            // first, and C3's equipment differed from the host's until the deal. Only loose items (no slot) are taken now.
+            ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && i.HoldingSlot == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0
                 && (wanted == "" || i.Blueprint.name.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0));
             if (item == null)
             {
