@@ -8,6 +8,10 @@
 //              ran past the runner's 17 min); a new busy state holds again; the key and spent rules on their own
 //   longfreeze a host frozen for 330 s (past the 20 s hold and the bot's 300 s): all three joined copies are still
 //              reconnecting, and all are back with their own characters once the host runs again
+//   hoststall  PC run q940g001 (host-stall, main 9e3c674): the joined copy's bot took "rejoinhold-mark" and
+//              "rejoinhold-expect" for "rejoin" (a prefix match) and left and rejoined on each; after the scenario's own
+//              40 s host stall the host's bot failed the run at once ("the client left before step 62") while the copy
+//              was reconnecting by itself, and the runner, seeing "stopped early", called it a hang
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,7 +27,7 @@ static class HostfreezeTest
     public static int Run()
     {
         failed = 0;
-        try { Rules(); Watch(); BotResult(); BusyHold(); BusyHoldOnce(); LongFreeze(); }
+        try { Rules(); Watch(); BotResult(); BusyHold(); BusyHoldOnce(); LongFreeze(); RejoinVerb(); HostStall(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "HOSTFREEZE PASSED" : "HOSTFREEZE " + failed + " FAILED");
         return failed;
@@ -209,5 +213,52 @@ static class HostfreezeTest
             FeatureSwitches.Set(FeatureSwitches.RejoinHold, was);
             try { if (host != null) host.Stop(); foreach (Joined p in players) p.S.Stop(); } catch (Exception) { }
         }
+    }
+
+    static void RejoinVerb()
+    {
+        Check(Hostfreeze.IsRejoinStep("rejoin") && Hostfreeze.IsRejoinStep("rejoin 8"), "rejoin verb: 'rejoin' and 'rejoin N' leave and come back");
+        Check(!Hostfreeze.IsRejoinStep("rejoinhold-mark") && !Hostfreeze.IsRejoinStep("rejoinhold-expect resumed") && !Hostfreeze.IsRejoinStep("rejoinhold") && !Hostfreeze.IsRejoinStep("rejoin-units"),
+            "rejoin verb: rejoinhold-mark, rejoinhold-expect, rejoinhold and other rejoin* words are not a rejoin (q940g001)");
+        Check(Hostfreeze.ClientAwayAfterStall(40) > 40 && Hostfreeze.ClientAwayAfterStall(15) == 0 && Hostfreeze.ClientAwayAfterStall(0) == 0,
+            "stall: the joined copies may be away after a host stall long enough to lose the host, not after a short one");
+    }
+
+    /// <summary>The host-stall scenario's shape on two bots over TCP: the joined copy answers the rejoinhold verbs without
+    /// leaving; the host's own 40 s stall drops it (it counts the host lost after 30 s), it reconnects by itself, and the
+    /// run goes on to its end instead of failing with "the client left".</summary>
+    static void HostStall()
+    {
+        bool was = FeatureSwitches.On(FeatureSwitches.RejoinHold);
+        FeatureSwitches.Set(FeatureSwitches.RejoinHold, true);
+        string auto; FakeGame g1, g2; Session s1, s2; TestBot b1, b2;
+        Pair("hostfreeze-stall", out auto, out g1, out g2, out s1, out s2, out b1, out b2);
+        try
+        {
+            double frozen = 0, late = 0;
+            s1.StallForTest = sec => frozen = sec;
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "hs1\nH rejoinhold-mark\nC rejoinhold-mark\nC rejoinhold-expect noholds\nH stall 40\nwait 15\nretry 60 C rejoinhold-expect resumed\nC rejoinhold-expect noload\nH pause\n");
+            string result = Path.Combine(auto, "result-hs1.txt");
+            for (double t = 0; t < 600 && !File.Exists(result); t += 0.25)
+            {
+                if (frozen > 0)
+                {
+                    // the host's game does nothing; once the joined copy has lost the host it waits, so its next reconnect
+                    // attempt comes 10 s after the host runs again (as in q940g001: the host saw the copy gone first)
+                    frozen -= 0.25; if (frozen <= 0) late = 10;
+                    if (!s2.Rejoining) { s2.Update(0.25f); b2.Tick(0.25f); }
+                    TW.Nap(1); continue;
+                }
+                if (late > 0) { late -= 0.25; s1.Update(0.25f); b1.Tick(0.25f); TW.Nap(2); continue; }
+                s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2);
+            }
+            int leaves = g2.Logs.Count(l => l.Contains("leaving for") && l.Contains("then rejoining"));
+            Check(leaves == 0, "host stall: the joined copy answered the rejoinhold steps without leaving the session (" + leaves + " leave(s))");
+            string[] r = File.Exists(result) ? File.ReadAllLines(result) : new string[0];
+            Check(r.Length > 0 && r[0].StartsWith("run hs1 finished"), "host stall: the run finished (" + (r.Length > 0 ? r[0] : "no result") + ")");
+            Check(!r.Any(l => l.Contains("the client left before step")), "host stall: no 'the client left' failure while the joined copy reconnected by itself (" + string.Join(" | ", r.Where(l => l.StartsWith("FAIL")).ToArray()) + ")");
+            Check(r.Any(l => l.StartsWith("PASS") && l.Contains("rejoinhold-expect resumed")), "host stall: the joined copy held and was back with the host (" + string.Join(" | ", r.Where(l => l.Contains("rejoinhold-expect")).ToArray()) + ")");
+        }
+        finally { FeatureSwitches.Set(FeatureSwitches.RejoinHold, was); s1.Stop(); s2.Stop(); }
     }
 }

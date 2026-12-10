@@ -326,6 +326,20 @@ def blame(chunk, result_text, host_log_text):
     return steps, False, current
 
 
+def stuck_state(result_text, scenario):
+    """The state of the scenario a run stopped in. HUNG-OR-CRASHED when nothing says why (no result file, or the stall
+    watch wrote it for a frozen game). FAIL when the host's bot ended the run itself with a failure in that scenario
+    ("run x stopped early" and a FAIL step of it, e.g. "the client left before step 62"): q940g001's host-stall was
+    listed as a hang and sorted as a host freeze, though the host's game ran on and its bot gave the reason."""
+    text = (result_text or '').lstrip('\ufeff')
+    if not re.match(r'\S*run \S+ stopped early', text):
+        return 'HUNG-OR-CRASHED'
+    fails = [l for l in text.splitlines() if (lambda m: m and m.group(1) == 'FAIL' and m.group(2) == scenario)(STEP.search(l))]
+    if not fails or any("the host's game froze" in l for l in fails):
+        return 'HUNG-OR-CRASHED'
+    return 'FAIL'
+
+
 def read_times(path):
     times = {}
     if os.path.exists(path):
@@ -519,6 +533,12 @@ def selftest():
     check(fin and stuck is None and steps['rejoin-dialogue']['PASS'] == 1, 'blame: a finished result file wins')
     steps, fin, stuck = blame(chunk, '', '')
     check(not fin and stuck == 'rejoin-dialogue', 'blame: nothing at all blames the first scenario')
+    stopped = 'run q940g001 stopped early: 43 passed, 1 failed\nPASS step 61 [host-stall:11]: H stall 40 -> ok\nFAIL step 62 [host-stall:12]: the client left before step 62\n'
+    check(stuck_state(stopped, 'host-stall') == 'FAIL', 'stuck: a run the host\'s bot stopped with a failure in that scenario is a FAIL, not a hang (q940g001)')
+    check(stuck_state('', 'host-stall') == 'HUNG-OR-CRASHED' and stuck_state(stopped, 'guard-detect') == 'HUNG-OR-CRASHED',
+          'stuck: no result file, or no failure of that scenario, stays a hang')
+    check(stuck_state('run fz1 stopped early: 1 passed, 1 failed\nFAIL step 2 [reload-state:-1]: the host\'s game froze: no frame for 301 s\n', 'reload-state') == 'HUNG-OR-CRASHED',
+          'stuck: a frozen game written by the stall watch stays a hang')
     check(scenario_times('SCENARIOTIME abil: 75 s\nSCENARIOTIME pit: 12 s\n') == {'abil': 75, 'pit': 12}, 'SCENARIOTIME lines read')
     skip, tag, size = classify('n-x', '# needs: table of 3\n# fixture ch2-kingdom\nC2 ping\n', {'ch2-kingdom'})
     check(skip is None and tag == 'ch2-kingdom' and size == 3, 'classify: fixture tag and table size from the header')
@@ -955,7 +975,9 @@ def main():
             s = steps.get(n)
             counts = '%d/%d/%d' % (s['PASS'], s['FAIL'], s['SKIP']) if s else '0/0/0'
             if not finished and n == stuck:
-                record(n, 'HUNG-OR-CRASHED', run, counts)
+                st = stuck_state(text, n)
+                extra = first.get((n, 'FAIL'), '') if st == 'FAIL' else ''
+                record(n, st, run, counts + (' ' + extra if extra else ''))
                 past = True
             elif not finished and past:
                 rest.append((n, tag, size))

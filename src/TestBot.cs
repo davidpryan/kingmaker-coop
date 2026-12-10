@@ -884,6 +884,12 @@ namespace KingmakerCoop
                 if (_stepHeld) { _stepHeld = false; _nextAt = _clock + 0.25f; return; }   // #450: the action is not done yet (cleanup letting deaths settle)
                 if (RetryAgain(retry, result)) return;
                 _lastH = result;
+                if (w[1] == "stall" && result != null && result.StartsWith("ok"))
+                {
+                    // q940g001: a stall past the joined copies' lost-host time drops them on purpose; they come back by themselves
+                    double away = Hostfreeze.ClientAwayAfterStall(Number(w, 2, 0));
+                    if (away > 0) { _clientAwayUntil = Math.Max(_clientAwayUntil, _clock + (float)away); Say("the joined copies may be out of the session for up to " + away.ToString("0") + " s after this stall (they reconnect by themselves)"); }
+                }
                 if (w[1] == "fixture-check") { bool held = result != null && result.StartsWith("ok"); _fixtureCheckFailedIn = held ? null : ScenarioOf(_step); _fixtureCheckFailedWhy = held ? null : result; }
                 if (w[1] == "fixture-verify" && w.Length > 2 && result != null && !result.StartsWith("ok") && !IsSkip(result))
                 {
@@ -1587,7 +1593,7 @@ namespace KingmakerCoop
                     _rejoinStep = p[1]; _rejoinAt = _clock; _phaseSince = _clock + 600;
                     return;
                 }
-                if (p[0] == "do" && p[2].StartsWith("rejoin"))
+                if (p[0] == "do" && Hostfreeze.IsRejoinStep(p[2]))   // q940g001: not rejoinhold-*
                 {
                     // Leave and come back: the answer is sent once this copy is joined and in the game again.
                     float pause = Number(p[2].Split(' '), 1, 5);
