@@ -1,8 +1,8 @@
 # PC test queue: hold
 
-updated 2026-12-10T23:50:49Z on BIG-DIPPER, runner 2026-12-10T23:03:43Z
+updated 2026-12-10T23:52:24Z on BIG-DIPPER, runner 2026-12-10T23:52:23Z
 
 HOLD: local HOLD file (pcqueue.py release takes it away)
 
-queued: 2026-12-10-fix-threads-pairs-1, 2026-12-10-four-player-systems, 2026-12-10-late-4p
+queued: 2026-12-10-fix-threads-pairs-1, 2026-12-10-fix-threads-pairs-2, 2026-12-10-fix-threads-table3, 2026-12-10-fix-threads-table4, 2026-12-10-four-player-systems, 2026-12-10-late-4p, 2026-12-10-late-fixtures
 recent: none
