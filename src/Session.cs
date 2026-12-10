@@ -361,6 +361,7 @@ namespace KingmakerCoop
         {
             if (_joinedInAreaWaiting.Count == 0 || Mode != SessionMode.Host) { _joinedInAreaWaiting.Clear(); return; }
             if (!_game.InGame) return;
+            if (_kingdomFrom != null) return;   // droprejoin: back from the kingdom screens first; the units are those of the area left from
             var ids = _joinedInAreaWaiting.ToList();
             _joinedInAreaWaiting.Clear();
             if (JoinedInArea == null) return;
@@ -2742,12 +2743,16 @@ namespace KingmakerCoop
                 // #162: while the host writes a save its game is briefly "not in a game", but it is still in the area it
                 // was in (#42); a player who rejoins from that area in that moment needs no save either.
                 bool hostSaving = !_game.InGame && _game.SaveInProgress;
-                if (!string.IsNullOrEmpty(m.Area) && (_game.InGame ? m.Area == _game.AreaId : hostSaving && m.Area == _lastInGameArea))
+                // Thread "droprejoin": while the host manages the kingdom (#268), everyone else stays in the area it left
+                // from; a player who comes back from there is where the others are, not "in another area". A save made
+                // in the kingdom screen would put them alone into it and make the host's return travel for every player.
+                bool kingdomHome = KingdomRejoinHome(m.Area);
+                if (!string.IsNullOrEmpty(m.Area) && (kingdomHome || (_game.InGame ? m.Area == _game.AreaId : hostSaving && m.Area == _lastInGameArea)))
                 {
                     // Already in the same place (a rejoin, or both loaded the same save): no save, no loading screen.
                     // The state check that follows makes the newcomer ask for one if its story differs after all.
                     _digestUrgent = true;
-                    _game.Log(player.Name + " joined, already in this area" + (hostSaving ? " (the host is writing a save)" : "") + ": comparing state instead of sending a save");
+                    _game.Log(player.Name + " joined, already in " + (kingdomHome ? "the area the host left for the kingdom screens (" + m.Area + ")" : "this area") + (hostSaving ? " (the host is writing a save)" : "") + ": comparing state instead of sending a save");
                     // switch "rejoinunits": the units the host made while this copy was away reach it without a save
                     // (now, or once the host's save is written: the game layer reads its units only in a game)
                     if (!_joinedInAreaWaiting.Contains(player.Id)) _joinedInAreaWaiting.Add(player.Id);
@@ -6247,6 +6252,17 @@ namespace KingmakerCoop
         /// <summary>Host: the area left for the kingdom screens (null while not in them); a return there needs no save in its loading screen.</summary>
         public string KingdomLeftFrom { get { return Mode == SessionMode.Host ? _kingdomFrom : null; } }
 
+        /// <summary>Host (thread "droprejoin"): a player joins or rejoins from the area the host left for the kingdom screens.
+        /// They are where every other player is, so they get no save; the state check holds kingdom-only differences
+        /// until the host is back (KingdomHold), and the return is quiet for them too.</summary>
+        bool KingdomRejoinHome(string area)
+        {
+#if COOP_MUT
+            if (Mut.On("droprejoin_kingdom_save")) return false;   // twin: a rejoin during a kingdom visit gets a save of the kingdom screen
+#endif
+            return _kingdomFrom != null && !string.IsNullOrEmpty(area) && area == _kingdomFrom && FeatureSwitches.On(FeatureSwitches.KingdomHold);
+        }
+
         void ResetKingdomScreens() { _kingdomFrom = null; _kingdomHolding = false; KingdomVisits = 0; KingdomQuietReturns = 0; KingdomHolds = 0; }
 
         bool IsKingdomScreenArea(string area)
@@ -8167,6 +8183,10 @@ namespace KingmakerCoop
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);
+#if COOP_MUT
+            if (!Mut.On("droprejoin_activity_kept"))   // twin: a gone player's window (level-up, vendor) is still shown to the others
+#endif
+            _playerAct.Remove(gone.Id);   // droprejoin: what they were doing is not shown to the others (activity rows) once they are gone
             if (_bothTheirs.Remove(gone.Id)) BothSwitchesWarn(gone.Name, null);   // #394
             _lobbyDirty = true;
             LeaveNotice = gone.Name + " left the session (" + how + "). "
@@ -10629,6 +10649,7 @@ namespace KingmakerCoop
             }
             if (ReceivingSave) { why = "the host's save is arriving"; return SessionPhase.ReceivingSave; }
             if (_botHeldTarget != null) { why = "the host's save is here and waits for the test bot's 'menu-hold off'"; return SessionPhase.ReceivingSave; }   // received, not handed to the game yet
+            if (_soloLoadTarget != null) { why = "the host's save is here and waits for the backup of this copy's solo play (#550)"; return SessionPhase.ReceivingSave; }   // droprejoin: received, not handed to the game yet
             if (_loadingHostSave) { why = "the host's save was handed to the game to load"; return SessionPhase.LoadingHostSave; }
             if (!_wasInGame) { why = "not in a game (main menu or loading screen); waiting for the host's save"; return SessionPhase.AtMenuWaitingForSave; }
             if (HostArea != "")
