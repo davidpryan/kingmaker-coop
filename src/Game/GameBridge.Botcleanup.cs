@@ -96,7 +96,8 @@ namespace KingmakerCoop
                 return "ok: " + waiting + " of " + _botcleanupKilled.Count + " deaths not applied yet"
                     + (asleep > 0 ? ", " + asleep + " were asleep (woken)" : "") + (stale > 0 ? ", " + stale + " stale mark(s) on units dead for good cleared" : "")
                     + (why.Count > 0 ? " (" + string.Join("; ", why.ToArray()) + ")" : "")
-                    + (InTurnBasedCombat() ? " (turn-based combat)" : "") + (game.IsPaused ? " (paused)" : "");
+                    + (InTurnBasedCombat() ? " (turn-based combat)" : "") + (game.IsPaused ? " (paused)" : "")
+                    + (game.CurrentMode.ToString() != "Default" && game.CurrentMode.ToString() != "Pause" ? " (game mode " + game.CurrentMode + ": units are not ticked in it" + (TutorialOpen() ? "; a tutorial window is open" : "") + ")" : "");   // q886: EscMode held by a tutorial
             }
             if (w[0] != "bot-cleanup") return null;
             bool fightOnly = w.Length > 1 && w[1] == "fight";
