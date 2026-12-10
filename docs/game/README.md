@@ -115,6 +115,10 @@ Where to go next:
   equal after the same save and stable through ordinary play, except that opening a container once added a flag on
   the client only. [run 2026-11-27] Repairs in place instead of a save load: `src/Storyfix.cs`, `GameBridge.Storyfix.cs`.
 - Flags: `UnlockableFlagsManager.Unlock / Lock / SetFlagValue`; side effects beyond the flag: [guess] none.
+- Counter flags: `IncrementFlagValue.RunAction()` unlocks the flag if locked, then `Flag.Value = Flag.Value + Value.GetValue()`
+  [IL 2.1.7b]. An `EvaluatedUnitCombatTrigger` that increments one fires on every copy whose unit goes into combat, so a
+  joined copy that already took the host's raise counted it twice (VarnholdStockade `AlarmFlag`: 2 spawns more spriggans)
+  [run q886 2026-12-09]. Switch `flagecho` skips such an echo (`src/Flagecho.cs`) [not run in the game].
 - Quest deadlines run per copy (`TimedQuestController`); `questclock` leaves them to the host. Game over is a story
   action (`GameOver`) and a controller (`GameOverController`); `hostgameover`.
 

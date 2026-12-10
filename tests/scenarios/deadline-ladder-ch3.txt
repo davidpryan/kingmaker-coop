@@ -4,13 +4,24 @@
 #   passes it with the game's own day step, then to three days before the game-over rung and passes that; after each part
 #   every joined copy (C*, tables of 2 to 4) must show the same "calendar" word (same day, same rungs fired, so no joined
 #   copy is AHEAD), load the host's save at most once in the whole run, and refuse a game-over made in code on itself.
-# features: kingdomhold, kingdom, hostgameover, showgameover
+# features: kingdomhold, kingdom, hostgameover, showgameover, flagecho
 # fixture: ch3-varnhold chapter 3
 # Needs: the save "Coop fixture ch3-varnhold" in the HOST test copy's save folder; without it SKIPPED. All copies joined. The
 #   fixture is STATE ONLY (docs/fixtures/BUILDING.md) and the ladder days are the wiki's [web, unverified]: a quiet rung or a
 #   SKIP ("the kingdom day is N already", "CanAdvanceTime") is the fixture's limit, not a sync bug; the sync checks are what
 #   counts. IT CHANGES THE KINGDOM FOR GOOD and the second part may end the host's game: test copies only; the "always"
-#   lines load the fixture again. Not part of "all". WRITTEN, NOT RUN in the game (2026-12-08).
+#   lines load the fixture again. Not part of "all". WRITTEN, NOT RUN in the game (202# PC run q886 (2026-12-09, on 791b58b): in deadline-ladder and deadline-ladder-late the game-over rung ENDED the host's game
+#   [run: Troll Trouble day 278, Season of Bloom day 486]. While it is over the host sends no save, so the joined copy shows
+#   the end screen ("showgameover") and keeps its last kingdom day until the host loads: an "expect-same calendar" then compares
+#   the host's new day with the joined copy's old one (a test fault, not a day-skip bug). The second part here (Varnhold) now
+#   checks the end screen on every joined copy, loads the fixture again and compares the calendar on the loaded save. If the
+#   rung does NOT end the game, "expect-host-activity gameover" fails: bring back the host's "calendar-print" line and its mode.
+# Also q886: back from the kingdom screens the host lands at VarnholdStockade_Exit and the spriggan patrols start a
+#   turn-based fight; its tutorial window held the host in EscMode (fixed by #897), so no save could come and the calendar,
+#   hours and kingdom stayed behind. The area's combat trigger counts AlarmFlag (2 calls more spriggans): the joined copy took
+#   the host's 1 and added its own, spawning six CR7_SprigganRogueRanged only there (switch "flagecho" now). "clear-enemies"
+#   after each return ends that fight so the host can save; if units.oneSided still shows, bring back the joined copy's
+#   "Story flag" and "flag AlarmFlag +1 not counted here" lines.
 # Passing: every step PASS or SKIP; expect-same calendar after each part on every joined copy; "kingdom-loads at-most 1"
 #   on every joined copy; each "gameover-try" answers "ok: ... refused".
 H backup-save deadlineladderch3
@@ -32,6 +43,8 @@ H kingdom-day 3
 wait 5
 always H kingdom-leave if-open
 wait 30
+H clear-enemies 300
+wait 15
 expect-instep 90
 H calendar-print
 C* calendar-print
@@ -48,11 +61,19 @@ H kingdom-day 4
 wait 5
 always H kingdom-leave if-open
 wait 30
+H clear-enemies 300
+wait 15
+H calendar-print
+C* calendar-print
+retry 30 C* expect-host-activity gameover
+C* game-over-shown
+C* kingdom-loads at-most 1
+H fixture-load ch3-varnhold
+wait 45
+expect-instep 90
 H calendar-print
 C* calendar-print
 expect-same calendar
-C* gameover-try
-C* kingdom-loads at-most 1
-expect-instep 90
+always H cleanup
 always H fixture-load ch3-varnhold
 always wait 45
