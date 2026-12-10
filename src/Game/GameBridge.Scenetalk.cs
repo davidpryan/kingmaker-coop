@@ -60,6 +60,19 @@ namespace KingmakerCoop
             return true;
         }
 
+        /// <summary>DialogTick: may the host's start, past its usual patience, go on waiting for the cutscene on screen here?</summary>
+        bool SceneTalkKeepWaiting(string guid, string name, float waited)
+        {
+            if (!SceneTalkOn || !_sceneTalk.KeepWaitingInCutscene(guid, waited)) return false;
+            if (!_sceneTalkLongWaitSaid.Contains(guid))
+            {
+                _sceneTalkLongWaitSaid.Add(guid);
+                Log("Co-op: scene talk: the host's '" + name + "' waits for the cutscene here (up to " + SceneTalk.CutsceneStartPatience + " s): the host's conversation is still open");
+            }
+            return true;
+        }
+        readonly HashSet<string> _sceneTalkLongWaitSaid = new HashSet<string>();
+
         /// <summary>DialogTick: the host's start for this conversation was played here.</summary>
         void SceneTalkStartedHere(string guid) { _sceneTalk.StartedHere(guid); }
 
