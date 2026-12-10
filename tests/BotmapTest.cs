@@ -9,7 +9,7 @@ static class BotmapTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[botmap] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Road(); CampArea(); Stage(); Jobs(); }
+        try { Road(); CampArea(); Stage(); Jobs(); RestTime(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "BOTMAP PASSED" : "BOTMAP: " + failed + " FAILED");
         return failed;
@@ -94,6 +94,24 @@ static class BotmapTest {
         Check(BotMap.JobPrint(one) == BotMap.JobPrint(other) && BotMap.JobPrint(one) != BotMap.JobPrint(changed) && BotMap.JobPrint(one).Length == 8,
             "the print ignores the order of the lines and changes with a job (" + BotMap.JobPrint(one) + ")");
         Check(BotMap.JobPrint(new string[0]) == BotMap.JobPrint(new string[] { null }), "an empty party and a null line give the same print");
+    }
+
+    static void RestTime()
+    {
+        string note;
+        // q886 (2026-12-10): "camp-continue 8" with a minimum of 9 h made the game skip the night's roll.
+        double h = BotMap.RestHours(8, 9.5, false, out note);
+        Check(h == 9.5 && note.Contains("below the game's minimum 9.5 h") && note.Contains("asked for 9.5 h instead"), "8 h below a 9.5 h minimum is raised to it (" + note + ")");
+        h = BotMap.RestHours(8, 9.5, true, out note);
+        Check(h == 8 && note.Contains("skips the night's roll"), "'short' keeps 8 h and says the night is skipped (" + note + ")");
+        h = BotMap.RestHours(12, 9, false, out note);
+        Check(h == 12 && note.Contains("the night's roll and the rest follow"), "more than the minimum is kept (" + note + ")");
+        h = BotMap.RestHours(9, 9, false, out note);
+        Check(h == 9 && note.Contains("follow"), "exactly the minimum rolls (StartSleepPhase skips only below it)");
+        h = BotMap.RestHours(0, 10, false, out note);
+        Check(h == 10 && note.StartsWith("the game's minimum 10 h"), "no hours given: the minimum (" + note + ")");
+        h = BotMap.RestHours(0, -1, true, out note);
+        Check(h == 0, "a negative minimum counts as none");
     }
 
     static string Show(List<int> l) { return l == null ? "null" : string.Join(",", l.Select(x => x.ToString()).ToArray()); }

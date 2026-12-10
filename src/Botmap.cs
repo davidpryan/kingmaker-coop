@@ -110,6 +110,30 @@ namespace KingmakerCoop
             return (name ?? "?") + (string.IsNullOrEmpty(owner) ? "" : " (" + owner + ")") + ": " + string.Join(", ", jobs.ToArray()) + (slots >= 0 ? ", " + slots + " spell slots" : "");
         }
 
+        /// <summary>
+        /// The rest the bot's "camp-continue" asks for after the Camp phase (q886 rerun, 2026-12-10). The game's
+        /// RestController.StartSleepPhase skips the night's encounter roll (TryRollRandomEncounter) and the rest itself
+        /// (RestStatus.ApplyRest = false: no healing, no rations spent) when the rest asked for is shorter than
+        /// CampingState.GetMinimumRestTime(true) (IL, 2.1.7b): 8 h plus the camp jobs' extra time plus preparation, and more
+        /// when the last camp was under 24 h ago. The camp window's timeline reads that same minimum
+        /// (RestCampTimeline.MinimumRestTime). "camp-continue 8" was always below it, so the night never rolled
+        /// (camp-watch, rest-encounter, rng-gens: "host camping no" with no attack, the night over in 0.3 s).
+        /// Returns the hours to ask for: <paramref name="askedHours"/> (the minimum when 0 or less), raised to the minimum
+        /// unless <paramref name="allowShort"/>; <paramref name="note"/> says what was done and whether the night rolls.
+        /// </summary>
+        public static double RestHours(double askedHours, double minimumHours, bool allowShort, out string note)
+        {
+            if (minimumHours < 0) minimumHours = 0;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string min = minimumHours.ToString("0.##", inv);
+            if (askedHours <= 0) { note = "the game's minimum " + min + " h; the night's roll and the rest follow"; return minimumHours; }
+            string asked = askedHours.ToString("0.##", inv);
+            if (askedHours >= minimumHours) { note = asked + " h, at least the game's minimum " + min + " h; the night's roll and the rest follow"; return askedHours; }
+            if (allowShort) { note = asked + " h, below the game's minimum " + min + " h (short): the game skips the night's roll and the rest"; return askedHours; }
+            note = asked + " h asked is below the game's minimum " + min + " h, which skips the night's roll and the rest; asked for " + min + " h instead (add 'short' to keep " + asked + " h)";
+            return minimumHours;
+        }
+
         /// <summary>A short fingerprint of job lines (for "expect-same jobs"): the same on every copy with the same camp
         /// state, whatever order the lines came in. Give it lines made without owner and slots (JobLine(name, null, ..., -1)).</summary>
         public static string JobPrint(IEnumerable<string> lines)

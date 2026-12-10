@@ -42,7 +42,7 @@ wait 3
 H camp-camo
 C camp-camo
 wait 5
-retry 60 H camp-continue 8
+retry 60 H camp-continue 8 short
 retry 300 H camp-jobs over
 always H camp-end
 retry 120 C camp-note expect host camping no
