@@ -4434,7 +4434,16 @@ namespace KingmakerCoop
                 && !Mut.On("digest_progress_fruitless")   // twin: a reload that brought what was asked still counts as fruitless
 #endif
                 && _askedStory.All(kv => { string now; return mine.TryGetValue(kv.Key, out now) && (now == kv.Value || ReloadBrought(kv.Key, kv.Value, now)); }))
-            { _fruitlessReloads = 0; _askedStory = null; }
+            {
+                _fruitlessReloads = 0; _askedStory = null;
+                // PC run q886 (kingdom-long): what is left after such a load is copied in place (kecon: the game does not save
+                // BPPerTurnTotal), so it gets fresh tries; with the tries spent before the save kept, every check asked
+                // for another save at once (a reload loop that never counted as fruitless).
+#if COOP_MUT
+                if (!Mut.On("reload_keeps_spent_tries"))
+#endif
+                _repairTries.Clear();
+            }
             if (!storyDiffers) { _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
             // Thread "catch up after time skips" (switch "rearm", src/Rearm.cs): a story key that differs now and was not
             // among the stopped asks is a new difference (a time skip, a kingdom day): fresh tries, in place first.
@@ -12201,6 +12210,8 @@ namespace KingmakerCoop
         /// <summary>Issue #386: the host's health and damage triggers (boss phases, breakable walls) run on a joined copy too. Opt-in.</summary>
         public const string HealthTrig = "healthtrig";
         public const string ZoneHost = "zonehost";
+        /// <summary>PC run q886 (src/Flagecho.cs): a joined copy does not count a scripted counter flag again that the host's flag copy already raised.</summary>
+        public const string FlagEcho = "flagecho";
         /// <summary>Blueprint scan S1, S2, S11: an area's extra scenes are the host's pick; DLC scenes only from the DLC every copy has.</summary>
         public const string SceneSets = "scenesets";
         /// <summary>Thread "hostlist" (#388): map objects a script hid follow the host; a host-only list that made units or a cutscene asks for the host's save. Opt-in.</summary>
@@ -12602,6 +12613,7 @@ namespace KingmakerCoop
             O(RulesWatch, "Check again when a rules setting changes", "both", "each copy reads its own rules settings every 5 s (difficulty options such as damage to the party, encumbrance and dead companions staying dead; the kingdom options; turn-based mode and auto end of turn; auto-pause; the game language); when one changed mid-session and then stayed for 8 s, that copy runs 'Check before playing' by itself with everyone, so what differs from the host shows in every window concerned; the host also runs it every 25 min while players are with it; the difficulty options also go into the state check as a report-only line (info.rules); off: settings are compared only after a join and when someone presses the button; never run in the game yet"),
             O(ObjCheck, "Broken objects and containers in the state check", "both", "the state check lists the area's map objects that are out of the game (a breakable wall that was broken, an object a script hid), the state of the others (revealed, trap off, unlocked, door open, lever position, hidden cache, skill check used) and what each loot container holds (a count and a hash), report only: a difference is shown with both values when it lasts two checks, never counts as one, never loads a save; it shows an object broken or a chest emptied on one copy only, without anyone opening it; off: not listed; never run in the game yet"),
             O(DualOwner, "Twins stay their player's character", "host", "when Kalikke and Kanerah (Wildcards DLC) switch places (the switch ability, the active sister falling, a conversation that turns to the other), the sister who comes in is another character of the game, which no player had: the host now gives her to the player whose sister went out, so that player keeps playing the body whichever sister is in it (a player who left keeps her too, played by the host until they are back); off: the sister who comes in is the host's character until the host hands her over; never run in the game yet"),
+            O(FlagEcho, "Counter flags counted once", "client", "a script that adds to a counter flag (an alarm that calls more enemies at 2, a doom counter) runs on every copy where its trigger fires; when the host's copy of that flag already brought the raise in the last 10 s, your copy does not add it a second time, so what the script does next (close a door, spawn more enemies) follows the host's value; an increment the host has not sent yet runs as before; off: your copy adds its own on top of the host's, and can spawn enemies the host never had; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         /// <summary>Switch names given twice in the lists above (a merge that doubled an entry): the first entry is kept and
