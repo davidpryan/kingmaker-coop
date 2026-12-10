@@ -2,7 +2,7 @@
 
 ```
 python3 -I tools/datacheck/check.py /mnt/project-files [scenario.txt ...]   all 513 scenarios in ~3 s
-python3 -I tools/datacheck/selftest.py                                      made-up data, 53 cases; needs no game data (CI)
+python3 -I tools/datacheck/selftest.py                                      made-up data, 64 cases; needs no game data (CI)
 ```
 The data folder holds `blueprint-names.tsv`, `areas.jsonl.gz` and `bpdump-out2/*.jsonl.gz` (the project files; they are not
 in git, so only the selftest can run in GitHub CI). Rules: a guid in a step exists and has the type its verb needs; `spawn`,
@@ -22,3 +22,7 @@ the conversation ends at once on the PC. First run: 1 finding (dlc2-centaur-chec
 CentaurIntroAttacked). The dump has no condition types besides flags, chapter, quest/objective status, companions and a few more, so
 a "closed" verdict is certain only when every first cue fails on a flag.
 
+
+`dialog-closed` now also reads `CurrentChapter` (Player.Chapter == Chapter, the game's own 11/21/... numbers), `QuestStatus` and `ObjectiveStatus` (state equality; a quest or
+objective missing from the save is `None`) from the fixture save, as the game's IL compares them (Assembly-CSharp, 2026-12-10). Companion conditions are not readable from
+the save and stay "can't tell". A scenario that moves the story before the dialog (goto-area, answer, load, fixture-set chapter/objective) switches the check off.
