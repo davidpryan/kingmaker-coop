@@ -2125,13 +2125,15 @@ namespace KingmakerCoop
         void PartsResendTick()
         {
             if (_partsResend.Count == 0 || _saveQueue.Count > 0) return;
+            if (_handoff == Handoff.Saving) return;   // review 2026-12-10: the save being written goes first (HandoffTick); this follows once it has been sent
             var only = new HashSet<int>(_partsResend.Where(id => _connToPlayer.Values.Any(p => p.Id == id)));
             _partsResend.Clear();
             if (only.Count == 0) return;
             if (_partsLastPath != null && File.Exists(_partsLastPath)) { SendSaveFile(new FileInfo(_partsLastPath), only, true); return; }
             foreach (int id in only) _needSave.Add(id);
             _newcomerWaiting = true;
-            RequestHandoff("a player could not rebuild the save from its parts and the file is gone");
+            // Review 2026-12-10: for those players only (switch resyncaskers), not a save and a loading screen for everyone.
+            foreach (int id in only) RequestHandoff("a player could not rebuild the save from its parts and the file is gone", id);
         }
 
         /// <summary>Joined copy: the host's save from the payload in <paramref name="partsFile"/> and the kept copy; null and why when it cannot be.</summary>
@@ -2886,6 +2888,14 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Ready:
+                    // Review 2026-12-10: a copy says Ready on every arrival in the game, its own area change too. While the
+                    // save sent to it is still on its way (not had whole: save.got comes first on the same lane), the arrival
+                    // is not that save loaded: the host keeps waiting, and keeps snapshots held, until it is.
+#if COOP_MUT
+                    if (!Mut.On("ready_before_save"))   // twin: an arrival before the save came counts as having loaded it
+#endif
+                    if (_awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id) && (SaveGoingTo(player.Id) || BulkUnsent(_net as ISendLanes, conn) > 0))
+                    { _game.Log("Co-op: " + player.Name + " arrived in the game while the save sent to them is still on its way; still waiting for them to load it"); break; }
                     if (_awaitingReady.Remove(player.Id)) { _game.Log(player.Name + " is back in the game after loading" + ReadyTiming(player.Id)); LoadedArrivals++; }
                     break;
 
@@ -3578,7 +3588,12 @@ namespace KingmakerCoop
         /// (everyone), as before.</summary>
         HashSet<int> HandoffRecipients()
         {
-            if (_handoffForAll || _handoffFor.Count == 0) return null;
+            if (_handoffForAll) return null;
+            // Review 2026-12-10 (N-player): a player named here who left while the save was written is no recipient. When
+            // every named player has gone, the save is for nobody but those still waiting for one (an empty set sends
+            // nothing): before, an empty list fell through to null, so the players in step loaded a save made for nobody.
+            List<int> named = _handoffFor.Where(id => _connToPlayer.Values.Any(p => p.Id == id)).ToList();
+            if (named.Count == 0 && !_handoffForSome) return null;
             // Only when every player it was asked for is joining from elsewhere. A state check's ask (a story change)
             // kept going to everyone: the others were thought usually out of step too, and a copy that opted out of
             // automatic loading still gets the save to load by hand.
@@ -3587,12 +3602,15 @@ namespace KingmakerCoop
             // minute, while the three in-step players' own moves made during it were undone by the load). Now the save
             // goes to whoever asked; a copy that differs too asks by itself (state checks reach every player at once, so
             // their asks land in the same settle window, or in the save's while it is written: RequestHandoff adds them).
-            if (!FeatureSwitches.On(FeatureSwitches.ResyncAskers) && !_handoffFor.All(id => _joining.Contains(id))) return null;
+            if (!FeatureSwitches.On(FeatureSwitches.ResyncAskers) && !named.All(id => _joining.Contains(id))) return null;
             var to = new HashSet<int>();
             bool askers = FeatureSwitches.On(FeatureSwitches.ResyncAskers);
             foreach (PlayerInfo p in _connToPlayer.Values)
                 if (_handoffFor.Contains(p.Id) || _joining.Contains(p.Id) || _needSave.Contains(p.Id) || (askers && LightSaysDiffers(p.Id))) to.Add(p.Id);
-            return to.Count == 0 ? null : to;
+#if COOP_MUT
+            if (Mut.On("handoff_gone_to_all") && to.Count == 0) return null;   // twin: a save made for a player who left goes to everyone
+#endif
+            return to;
         }
 
         /// <summary>Host (switch resyncaskers): the player's last sync light says its state check keeps differing from the
@@ -3683,10 +3701,16 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: the game will not save now; send the best existing save to the players who cannot play on without one (#22, #37).</summary>
-        void SendFallbackSave()
+        HashSet<int> SendFallbackSave()
         {
             var only = new HashSet<int>(_joining.Concat(_needSave).Where(id => _connToPlayer.Values.Any(p => p.Id == id)));
             _needSave.Clear();
+            SendFallbackSaveTo(only);
+            return only;
+        }
+
+        void SendFallbackSaveTo(HashSet<int> only)
+        {
             if (only.Count == 0) { _game.Log("Co-op: nobody is waiting for a save any more; none sent"); return; }
             try
             {
@@ -6108,6 +6132,9 @@ namespace KingmakerCoop
         /// (DropPlayer): the others are in step and would otherwise load a save made for nobody.</summary>
         readonly HashSet<int> _handoffFor = new HashSet<int>();
         bool _handoffForAll;
+        /// <summary>Host: the due save was asked for named players (a join or a resync), so it stays theirs after they leave
+        /// (HandoffRecipients: an empty set, never "everyone").</summary>
+        bool _handoffForSome;
 
         public void RequestHandoff(string reason, int forPlayer = 0)
         {
@@ -6117,9 +6144,9 @@ namespace KingmakerCoop
             _handoffReason = reason;
             // n-edge B1 (with audit F1, PR 717): an asker who arrives while the save is being written is a recipient of
             // that save. Before B1 the save went to everyone anyway; now a save made only for joiners would miss them.
-            if (_handoff == Handoff.Saving) { if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true; return; }
-            if (_handoff == Handoff.Idle) { _handoffRefusedSince = -1; _handoffFor.Clear(); _handoffForAll = false; }   // #233: a fresh request, not yet refused
-            if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true;
+            if (_handoff == Handoff.Saving) { if (forPlayer > 0) { _handoffFor.Add(forPlayer); _handoffForSome = true; } else _handoffForAll = true; return; }
+            if (_handoff == Handoff.Idle) { _handoffRefusedSince = -1; _handoffFor.Clear(); _handoffForAll = false; _handoffForSome = false; }   // #233: a fresh request, not yet refused
+            if (forPlayer > 0) { _handoffFor.Add(forPlayer); _handoffForSome = true; } else _handoffForAll = true;
             _handoff = Handoff.Settling;
             _handoffTimer = 0;
         }
@@ -6193,7 +6220,14 @@ namespace KingmakerCoop
                     _handoff = Handoff.Idle;
                     _handoffRefusedSince = -1;
                     _game.Log("Cannot save now (" + _handoffReason + "); sending an existing save so the newcomer need not wait");
-                    SendFallbackSave();
+                    HashSet<int> fellBack = SendFallbackSave();
+                    // Review 2026-12-10: a player who asked for a fresh save without being urgent (a story difference,
+                    // switch resyncaskers) is only named in _handoffFor; the fallback did not go to them, so their save is still owed.
+                    bool owedOthers = _handoffFor.Any(id => !fellBack.Contains(id) && _connToPlayer.Values.Any(p => p.Id == id));
+#if COOP_MUT
+                    if (Mut.On("fallback_drops_askers")) owedOthers = false;   // twin: their asks are forgotten after a newcomer's fallback
+#endif
+                    if (owedOthers && !_travelDue && !_handoffForAll) { _handoffFor.IntersectWith(_handoffFor.Where(id => !fellBack.Contains(id)).ToList()); _handoff = Handoff.Settling; _handoffTimer = 0; }
                     if (_travelDue || _handoffForAll) { _handoff = Handoff.Settling; _handoffTimer = 0; }   // #187: the travel save is still owed to the others; n-edge B2: so is any save for everyone (camp, hire, a loaded save)
                     _digestUrgent = true;
                 }
@@ -6211,9 +6245,18 @@ namespace KingmakerCoop
             {
                 if (!_game.SaveInProgress)
                 {
+                    // Review 2026-12-10: a whole save that started while this one was written (a parts resend, the send
+                    // button) is still going: SendLatestSave would refuse ("still sending") and this fresh save would never
+                    // go. It waits for the queue instead; nothing new starts meanwhile (PartsResendTick waits for Saving).
+#if COOP_MUT
+                    if (!Mut.On("handoff_drop_when_busy"))   // twin: the fresh save is dropped when another is still being sent
+#endif
+                    if (_saveQueue.Count > 0) { SaveNotice = "Saved for the others; waiting for the previous save to finish sending..."; return; }
                     _handoff = Handoff.Idle;
                     RecoverSaveFinished();
-                    SendLatestSave(HandoffRecipients());   // n-edge B1: a save made for a newcomer goes to them, not to everyone
+                    HashSet<int> recipients = HandoffRecipients();
+                    if (recipients != null && recipients.Count == 0) { _game.Log("Co-op: the save was made for players who have left since; it is sent to nobody"); SaveNotice = "Nobody is waiting for the save any more."; }
+                    else SendLatestSave(recipients);   // n-edge B1: a save made for a newcomer goes to them, not to everyone
                 }
                 else if (_handoffTimer > HandoffSaveTimeout)
                 {
@@ -8169,7 +8212,8 @@ namespace KingmakerCoop
             }
             PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
-            if (_handoff == Handoff.Settling && !_handoffForAll && !_travelDue && _handoffFor.Remove(gone.Id) && _handoffFor.Count == 0 && _saveQueue.Count == 0)
+            bool wasNamed = _handoffFor.Remove(gone.Id);   // always: a save being written for them is no longer theirs (HandoffRecipients)
+            if (_handoff == Handoff.Settling && !_handoffForAll && !_travelDue && wasNamed && _handoffFor.Count == 0 && _saveQueue.Count == 0)
             {
                 // the save was due only for this player's join or resync and has not started: nobody is waiting for it
                 _handoff = Handoff.Idle; _newcomerWaiting = false; _blockedFor = 0; _handoffRefusedSince = -1; _blockLogged = false;

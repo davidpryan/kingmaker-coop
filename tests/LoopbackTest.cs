@@ -98,6 +98,8 @@ class FakeGame : IGame, IBotGame {
     public int PartyLevelSum { get; set; }
     public double GameHours { get; set; }
     public int SavesStarted; public bool CanSave = true;
+    /// <summary>Called when a save starts (a test holds SaveInProgress to look at the host while it writes).</summary>
+    public Action OnBeginSave;
     /// <summary>The mod's own save (what tests set); SaveInProgress also counts the game's own save (#361), as GameBridge does.</summary>
     bool _modSaving; public bool SaveInProgress { get { return HostSave.Writing(_modSaving, false, GameSaveRunning); } set { _modSaving = value; } }
     /// <summary>#361: the game's own quicksave or autosave is running (its loading process says Save); set InGame false with it.</summary>
@@ -107,6 +109,7 @@ class FakeGame : IGame, IBotGame {
         if (!CanSave) return false;
         SavesStarted++;
         File.WriteAllBytes(Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"), NextSave ?? new byte[] { (byte)SavesStarted, 7, 7 });
+        if (OnBeginSave != null) OnBeginSave();
         return true;
     }
     public bool StoryBusy { get; set; }

@@ -68,6 +68,20 @@ namespace KingmakerCoop
             return switchOn && hostDecides && !cutscene && ownerId == localId;
         }
 
+        /// <summary>
+        /// Joined copy (sync review 2026-12-10): a cast of a character another joined player owns. The host answers it
+        /// for that player's copy and the answer reaches every copy; this copy passes its occurrence without waiting, so
+        /// its count for the subject stays with the host's. Before, only the owner's copy counted: when the character
+        /// changed hands (reassigned, a stand-in, a drop) the new owner's first casts took the old owner's stale verdicts.
+        /// </summary>
+        public static bool JoinedPasses(bool switchOn, bool hostDecides, int ownerId, int localId, int hostPlayerId, bool cutscene)
+        {
+#if COOP_MUT
+            if (Mut.On("castwait_others_not_counted")) return false;   // twin: only the owner's copy counts its casts
+#endif
+            return switchOn && hostDecides && !cutscene && ownerId >= 0 && ownerId != localId && ownerId != hostPlayerId;
+        }
+
         /// <summary>The host's answer for a RuleCastSpell (true: it succeeded).</summary>
         public static string Answer(bool success) { return success ? Went : Lost; }
 
