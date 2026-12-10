@@ -5,11 +5,18 @@
 # shortcuts: negl-apply (Botchange), combat-print, handoff.
 # features: combatcheck
 #   (A buff would be a second state worth carrying; the guid of a harmless one was not read: add it with "H buff" when known.)
-# Changes nothing for good: the negative level is cleared and the buff runs out or is cleaned up at the end.
+# Changes nothing for good: the level-up and the negative level are undone by loading the backup made at the start.
 # Needs: any save out of combat in the normal mode, a party of two or more, both bots running.
 # Passing: every step PASS; "expect-same negl" holds before the handoff and after the load. A difference
 #   after the load is the finding: it names state the save did not carry (read both combat-print lines).
+H backup-save reloadstate
 H pick who 0|any owned H
+# PC run 2026-12-10 (327aec8): the test saves' members are level 1, so "safe" skipped the drain; level {who} to 2 first
+#   (put back by the backup-load at the end).
+H level-up {who}
+H level-print {who}
+H handoff
+expect-instep 90
 H protect all
 # PC run 2026-12-08: the invulnerability cheat buff refuses the negative-levels buff; {who} goes without it.
 H protect {who} off
@@ -31,3 +38,5 @@ expect-instep 30
 always H negl-clear {who}
 always H cleanup
 always H protect all off
+always retry 120 H backup-load reloadstate
+always wait 30

@@ -8,7 +8,13 @@
 # Needs: any save with a party of two or more, out of combat, both bots running.
 # Passing: every step PASS; "combat-print" shows negl 1 on both, then 0 after the clear; "C combat-notes" lists no difference for
 #   info.party.<who>.negl; the state check stays in step.
+H backup-save energydrain
 H pick mine 0|any
+# PC run 2026-12-10 (327aec8): the test saves' members are level 1, so "safe" skipped the drain; level {mine} to 2 first
+#   (put back by the backup-load at the end).
+H level-up {mine}
+H handoff
+expect-instep 90
 H assign {mine} C
 wait 2
 H combat-print {mine}
@@ -33,3 +39,5 @@ expect-instep 30
 always H negl-clear {mine}
 always H assign {mine} {mine.owner}
 always H cleanup
+always retry 120 H backup-load energydrain
+always wait 30
