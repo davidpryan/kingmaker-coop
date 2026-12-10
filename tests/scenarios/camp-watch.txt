@@ -25,7 +25,7 @@ retry 60 H camp-role guard watch 1 {mine}
 H camp-jobs
 C camp-jobs
 retry 60 H camp-go 8
-retry 60 H camp-continue 8
+retry 60 H camp-continue
 retry 300 C camp-note expect attacked
 H camp-check
 C camp-check
