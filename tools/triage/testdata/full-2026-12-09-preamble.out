@@ -1,0 +1,16 @@
+booted 2
+alive 2
+run full051 finished: 184 passed, 19 failed, 64 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO camp-cutscene-interrupt: 17 passed, 1 failed, 17 skipped (the game mode is Rest (cutscenes are played from Default or Pause))
+SCENARIO ch1-thornford-akiros: 15 passed, 1 failed, 24 skipped (nobody within 200 m of Valerie in ThornRiverCamp has a conversation to offer)
+FAIL step 6 [camp-cutscene-interrupt:-1]: retry 60 H fixture-chapter 1 -> fail: chapter 0, the fixture should be at chapter 1 (try 30)
+FAIL step 313 [ch1-thornford-akiros:-1]: retry 60 H fixture-chapter 1 -> fail: chapter 0, the fixture should be at chapter 1 (try 30)
+SCENARIO gate-area-needs-companion: 19 passed, 1 failed, 14 skipped (no trip was made from here, so there is nothing to go back to (now in TuskguttersLair))
+SCENARIO prologue-join: 14 passed, 1 failed, 17 skipped (nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer)
+FAIL step 113 [gate-area-needs-companion:-1]: retry 60 H fixture-chapter 1 -> fail: chapter 0, the fixture should be at chapter 1 (try 30)
+FAIL step 284 [prologue-join:-1]: retry 60 H fixture-chapter 1 -> fail: chapter 0, the fixture should be at chapter 1 (try 30)
+SCENARIO ch2-audience-stuck: 2 passed, 1 failed, 21 skipped (the host's copy was not in the mode this scenario starts in)
+FAIL step 39 [ch2-audience-stuck:-1]: scenario ch2-audience-stuck cannot start: the host's copy: the game is in mode GlobalMap, not Default; mode GlobalMap (active: Default, GlobalMap) (close it first: close-trade, fullscreen off, end-dialog)
+SCENARIO throne-witnessed: 1 passed, 1 failed, 27 skipped (the host's copy was not in the mode this scenario starts in)
+FAIL step 215 [throne-witnessed:-1]: scenario throne-witnessed cannot start: the host's copy: the game is in mode EscMode, not Default; mode EscMode (active: Default, EscMode), in the Esc menu (close it first: close-trade, fullscreen off, end-dialog)
+SCENARIO fail-count-only-x: 3 passed, 1 failed
