@@ -2107,6 +2107,7 @@ namespace KingmakerCoop
 
             if (Session.Mode != SessionMode.Client) return;
             SceneTalkHeard(topic, v);   // switch "scenetalk": which host conversations are over, as they arrive
+            DialogBeginHeard(topic, v);   // switch "scenetalk": the host's end or next start stops the look for a start played here
             // Everything in arrival order. A new conversation's start must not drop the last answers of the previous one
             // (they arrive together and are played 0.4 s later), and that one's end must not drop the new one's checks.
             _dialogSteps.Add(new DialogStep { Kind = topic, Values = v, Due = topic == "dialog.check" ? 0f : _dialogClock + DialogStepDelay });
@@ -2130,6 +2131,7 @@ namespace KingmakerCoop
             _dialogClock += dt;
             TakeHostChecks();
             if (InGame) SceneTalkTick();   // switch "scenetalk": a cutscene waiting for a conversation the host has ended goes on
+            if (InGame) DialogBeginTick();   // switch "scenetalk": a start played here that the game did not begin is played again
             if (_dialogSteps.Count == 0 || !InGame) return;
             DialogStep step = _dialogSteps[0];
             if (Guard.IsPaused("dialog.outofstep")) { _dialogSteps.Clear(); _hostChecks.Clear(); return; }   // guard: not mirrored while paused
@@ -2178,6 +2180,7 @@ namespace KingmakerCoop
                 TakeHostChecks();   // checks in its first lines
                 Log("Conversation '" + dialog.name + "' started by the host; starting it here");
                 DialogsMirrored++;
+                DialogBeginPlayed(dialog.AssetGuid, dialog.name, step.Values);   // switch "scenetalk": look again shortly whether it began
                 ApplyingRemote = true;
                 try
                 {
@@ -3651,7 +3654,7 @@ namespace KingmakerCoop
                 // q886 rerun 2026-12-09 (dialog-check-twice): a spawned talker's conversation can end for good the first time
                 // (its story flags are set), so a second "talk" opens nothing; "open-or-skip" skips the rest of the scenario then.
                 if (d.Dialog == null && w.Length > 1 && w[1] == "open-or-skip") return "skip: no conversation opened here (this talker's conversation may not start a second time in this save; mode " + game.CurrentMode + ")";
-                if (d.Dialog == null) return TestBot.NoConversationHead(w.Length > 1 && w[1] == "open") + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting() + ")";
+                if (d.Dialog == null) return TestBot.NoConversationHead(w.Length > 1 && w[1] == "open") + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + ", " + _dlgBegin.Summary() + DialogStepsWaiting() + ")";
                 return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s), checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting();
             }
             if (w[0] == "answer")

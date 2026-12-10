@@ -250,6 +250,8 @@ namespace KingmakerCoop
         public HashSet<string> DropsUnder = new HashSet<string>(StringComparer.Ordinal);
         /// <summary>Keys whose array value is a set: its elements are sorted (by their canonical text).</summary>
         public HashSet<string> UnorderedKeys = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>Keys whose null value is read as an empty array (the game treats both the same).</summary>
+        public HashSet<string> NullIsEmpty = new HashSet<string>(StringComparer.Ordinal);
         /// <summary>Decimal places kept for numbers with a fraction or exponent (integers are left exact). Negative: no rounding.</summary>
         public int Decimals = 2;
         /// <summary>TimeSpan strings ("d.hh:mm:ss.fffffff") are rounded to this many seconds. 0: left as they are.</summary>
@@ -275,6 +277,7 @@ namespace KingmakerCoop
         public StateHashRules DropIn(string typePart, string key) { TypedDrops.Add(new KeyValuePair<string, string>(typePart, key)); return this; }
         public StateHashRules DropUnder(string owner, string key) { DropsUnder.Add(owner + "/" + key); return this; }
         public StateHashRules Unordered(params string[] keys) { foreach (string k in keys) UnorderedKeys.Add(k); return this; }
+        public StateHashRules NullAsEmpty(params string[] keys) { foreach (string k in keys) NullIsEmpty.Add(k); return this; }
 
         public StateHashRules Clone()
         {
@@ -284,6 +287,7 @@ namespace KingmakerCoop
                 TypedDrops = new List<KeyValuePair<string, string>>(TypedDrops),
                 DropsUnder = new HashSet<string>(DropsUnder, StringComparer.Ordinal),
                 UnorderedKeys = new HashSet<string>(UnorderedKeys, StringComparer.Ordinal),
+                NullIsEmpty = new HashSet<string>(NullIsEmpty, StringComparer.Ordinal),
                 Decimals = Decimals, TimeSpanSeconds = TimeSpanSeconds,
                 IdMap = new Dictionary<string, string>(IdMap, StringComparer.Ordinal),
                 SortKeyValueArrays = SortKeyValueArrays, ShortTypes = ShortTypes, HoistShared = HoistShared,
@@ -333,6 +337,15 @@ namespace KingmakerCoop
             // Same run: an activatable ability's TimeToNextRound (a float the copy counts down each frame, like
             // TimeToNextRoundTick above) was 2.2 on the host and 2.26 here. Guessed per-copy (frame timing), as that one.
             r.Drop("TimeToNextRound");
+            // Observed in verify round 1 (q930002, reports, 2026-12-09): Amiri's rage differed only in m_TurnOnTime (host ts:714,
+            // here ts:708). IL (2.1.7b): set_IsOn writes the game time of the switch on that copy (Stop clears it), and the one
+            // reader, OnTurnOn, only orders the unit's toggles of one group to switch the oldest off. A joined copy takes the
+            // host's on/off (src/Togglesync.cs) up to a second later, so the time is each copy's own, like DeathTime above.
+            r.Drop("m_TurnOnTime");
+            // Same run: Ekundayo's skills differed only in PersistentModifierList (host [], here null). IL: the getter is null
+            // while m_ModifierList has no key and [] once a key was added and its modifiers removed again; the setter reads
+            // null as empty (EmptyIfNull). Both load the same, so the two are compared as one.
+            r.NullAsEmpty("PersistentModifierList");
             return r;
         }
     }
@@ -571,7 +584,8 @@ namespace KingmakerCoop
             if (n == null) return new JNode { Kind = JKind.Null };
             switch (n.Kind)
             {
-                case JKind.Null: case JKind.Bool: return n;
+                case JKind.Null: return key != null && rules.NullIsEmpty.Contains(key) ? JNode.Arr() : n;
+                case JKind.Bool: return n;
                 case JKind.Number: return new JNode { Kind = JKind.Number, Text = RoundNumber(n.Text, rules.Decimals) };
                 case JKind.String: return JNode.Str(NormString(n.Text, rules));
                 case JKind.Array:

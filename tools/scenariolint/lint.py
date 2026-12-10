@@ -36,13 +36,20 @@ def steps_of(text):
 OPTION_CLOSERS = (('tb-set', 'tb-set restore', (['on'], ['toggle'])), ('tb-toggle', 'tb-set restore', None),
                   ('autopause-set', 'autopause-set restore', None), ('fullscreen', 'fullscreen off', (['on'],)),
                   ('camp-chance', 'camp-chance restore', (['always'],)))
-OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk')
+# 'guard-near': putting the party next to a guard whose OnDetect starts a conversation (guard-detect, Irovetti's tent)
+OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk', 'guard-near')
 
 # Areas that open a conversation on arrival, seen in the game: no state check is made while it is open (the joined copy
 # is StoryBusy), so an expect-instep after 'goto-area' into one fails with "no state check arrived" (run 906b
 # dlc-scene-capital: CapitalSquare's 'c1_after'). Part of an enter point's name, case ignored.
 ARRIVAL_DIALOG = ('CapitalSquare', 'VarnholdDLC2')
 DIALOG_ENDERS = ('fixture-dialog-close', 'end-dialog', 'answer')
+
+# Spell ranges in metres for 'ability-use' (Kingmaker AbilityRange: Close 30 ft, Medium 40 ft, Long 50 ft [guess from the
+# game's range helper, not yet read in IL]; Hold Person is Medium in the blueprint dump, 2026-12-10). An ability not listed
+# is taken at Long, the farthest ordinary spell range.
+CAST_RANGE = {'holdperson': 12.2, 'c7104f7526c4c524f91474614054547e': 12.2}
+CAST_RANGE_DEFAULT = 15.2
 
 MANIFEST = os.path.join(ROOT, 'src', 'FixtureManifest.cs')
 ENTRY = re.compile(r'^\s*E\("([^"]*)", "([^"]*)", (-?\d+), "([^"]*)", "([^"]*)", "([^"]*)", "((?:[^"\\]|\\.)*)"\),\s*$')
@@ -82,10 +89,24 @@ def lint_text(name, text, manifest=None):
     gold = False           # a step of this scenario gave gold before any buy
     arrival = None         # line of a 'goto-area' into an area that opens a conversation on arrival, not yet closed
     won = None             # line of a 'gameover-run Won' (the game then goes to the main menu)
+    near = {}              # member word -> (line, metres) of the last 'spawn ... near <member> dist <m>'
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
         rest = w[1:]
+        # [cast-walk] 'ability-use <m> <ability> at spawned|enemy' when the target was spawned near <m> farther than the
+        # ability reaches: the caster walks first, and a fight that starts on the way drops the cast (the party AI gives the
+        # caster an attack instead). q930002 roundsave: Hold Person (Medium, ~12 m) at a kobold 24 m away never landed.
+        if role and v == 'spawn' and 'near' in rest and 'dist' in rest:
+            i, j = rest.index('near'), rest.index('dist')
+            try:
+                if i + 1 < len(rest) and j + 1 < len(rest): near[rest[i + 1]] = (line, float(rest[j + 1]))
+            except ValueError: pass
+        if role and v == 'ability-use' and len(rest) >= 4 and rest[2] == 'at' and rest[3] in ('spawned', 'enemy') and rest[0] in near and not always:
+            reach = CAST_RANGE.get(rest[1].lower(), CAST_RANGE_DEFAULT)
+            sl, d = near[rest[0]]
+            if d > reach:
+                add(line, 'cast-walk', "'ability-use %s %s' at a unit spawned %g m away (line %d), beyond its reach (~%g m): the caster walks first and a fight that starts on the way drops the cast (q930002 roundsave); spawn it closer" % (rest[0], rest[1], d, sl, reach))
         # [won-not-gameover] GameOver(Won) goes to the main menu (Player.GameOver IL: Won -> Game.ResetToMainMenu), never the
         # GameOver mode: a 'mode-check GameOver' after it waits its whole window and fails (run 906b q906b019 epilogue-end)
         if role == 'H' and v == 'gameover-run' and rest[:1] and rest[0].lower() == 'won' and not always: won = line
@@ -235,6 +256,7 @@ def selftest():
         ('tb-restored', 'H tb-set on\nC tb-set on\nalways H tb-set restore\nalways C tb-set restore\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
         ('answer-ifopen', 'H answer 0 if-open\n', []),
+        ('guard-then-open', 'H guard-near 2\nretry 20 C* dialog-state open\nH end-dialog\n', []),
         ('talk-then', 'H talk {hosts} now\nH answer 0\nH end-dialog\n'.replace('{hosts}', '1'), []),
         ('left-open', 'H dialog-open X y\nH answer 0\n', ['dialog-left-open']),
         ('closed-always', 'H dialog-open X y\nH answer 0\nalways H end-dialog\n', []),
@@ -255,6 +277,11 @@ def selftest():
         ('arrival-closed', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 60 H fixture-dialog-close after-cutscene\nexpect-instep 60\n', []),
         ('arrival-other-area', 'H goto-area OldSycamoreOutdoor_Enter try\nexpect-instep 60\n', []),
         ('arrival-list', 'H goto-area list CapitalSquare\nexpect-instep 60\n', []),
+        ('cast-far', 'H pick hosts 1\nH spawn enemy near {hosts} dist 24\nH ability-use {hosts} HoldPerson at spawned\n', ['cast-walk']),
+        ('cast-near', 'H pick hosts 1\nH spawn enemy near {hosts} dist 8\nH ability-use {hosts} HoldPerson at spawned\n', []),
+        ('cast-far-unknown', 'H pick a 1\nH spawn enemy near {a} dist 20\nH ability-use {a} 134cb6d492269aa4f8662700ef57449f at enemy\n', ['cast-walk']),
+        ('cast-other-anchor', 'H pick a 1\nH pick b 2\nH spawn enemy near {a} dist 24\nH ability-use {b} HoldPerson at spawned\n', []),
+        ('cast-self', 'H pick a 1\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0
     for i, (text, want) in enumerate(mcases):
