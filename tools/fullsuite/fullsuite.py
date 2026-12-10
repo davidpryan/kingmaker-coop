@@ -291,7 +291,9 @@ def budget(names, read, times):
     return sorted(out, reverse=True)
 
 
-STEP = re.compile(r'(?:BOT )?(PASS|FAIL|SKIP) step \d+ \[([a-z0-9-]+):\d+\]')
+# The index is -1 on a scenario's start check ("FAIL step 50 [timed-buff-clock:-1]: scenario ... cannot start"): with
+# \d+ alone that line was not seen, and a scenario that never started was recorded as PASS (run 906b, x010).
+STEP = re.compile(r'(?:BOT )?(PASS|FAIL|SKIP) step \d+ \[([a-z0-9-]+):-?\d+\]')
 
 
 def blame(chunk, result_text, host_log_text):
@@ -498,6 +500,10 @@ def selftest():
     check(not fin and stuck == 'reload-state' and steps['rejoin-dialogue']['PASS'] == 1, 'blame: no result file, the host log names the scenario that hung')
     steps, fin, stuck = blame(chunk, 'run x finished: 2 passed\nPASS step 1 [rejoin-dialogue:0]: y\n', host)
     check(fin and stuck is None and steps['rejoin-dialogue']['PASS'] == 1, 'blame: a finished result file wins')
+    steps, fin, stuck = blame([('tb', None, 2), ('turns', None, 2)], 'run q finished: 3 passed, 1 failed\n'
+                              'BOT PASS step 6 [tb:0]: x\nBOT FAIL step 50 [turns:-1]: scenario turns cannot start: the client\'s copy\n'
+                              'BOT PASS step 51 [turns:0]: y\n', '')
+    check(fin and steps['turns']['FAIL'] == 1, 'blame: a scenario that cannot start (step index -1) counts as a failure')
     steps, fin, stuck = blame(chunk, '', '')
     check(not fin and stuck == 'rejoin-dialogue', 'blame: nothing at all blames the first scenario')
     check(scenario_times('SCENARIOTIME abil: 75 s\nSCENARIOTIME pit: 12 s\n') == {'abil': 75, 'pit': 12}, 'SCENARIOTIME lines read')
