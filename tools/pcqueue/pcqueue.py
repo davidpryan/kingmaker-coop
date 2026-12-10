@@ -419,7 +419,7 @@ class Runner:
         env = dict(os.environ)
         env.update({str(k): str(v) for k, v in cfg['fullsuiteEnv'].items()})
         env.update({str(k): str(v) for k, v in (job.get('env') or {}).items()})
-        env.update(KC_ROOT=repo, KC_LOCAL=cfg['_local'], KC_OUT=out_rel, KC_PREFIX='q' + re.sub(r'[^0-9a-z]', '', jid.lower())[:8],
+        env.update(KC_ROOT=work, KC_LOCAL=cfg['_local'], KC_OUT=out_rel, KC_PREFIX='q' + re.sub(r'[^0-9a-z]', '', jid.lower())[:8],
                    KC_MAX_COPIES=str(min(4, int(cfg['maxCopies']))), KC_REF='origin/main' if ref == 'origin/main' else ref)
         if cfg.get('managed'):
             env.setdefault('KC_MANAGED', cfg['managed'])
