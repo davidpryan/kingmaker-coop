@@ -839,3 +839,17 @@ Read with System.Reflection (member lists, and call sites found by scanning meth
 - Consequence (fixed 2026-12-09, src/Summonlink.cs): the mod linked only controllable summons to their summoner, and never
   pets to their master, so a real summon and an animal companion stayed the host's on every copy. Now both are linked
   (summon rule + the host's sweep every 2 s). Not yet seen in a game run with the fix.
+
+## Observed with the game's own code under plain Mono on 2026-12-10 (tools/savemodel; 42 fixture saves, not in the game)
+- Observed: with every native (internal-call / P/Invoke) method of the game's dlls emptied by Mono.Cecil, `Game`'s static
+  constructor emptied and `ResourcesLibrary.TryGetBlueprint` answered with empty blueprints of the right type, the game's
+  own reader (`DefaultJsonSettings.DefaultSettings`) loads player.json, party.json and every area and scene file of all
+  42 fixtures (prologue to epilogue, DLCs); player.json written back is identical after normalization.
+- Observed: loading does not activate facts or buffs (post-load step not run), so `ModifiableValue.PersistentModifierList`
+  is null instead of `[]` and stat modifiers from facts are missing: stored state is complete, derived state is not.
+- Observed (IL): `Player.Inventory` is not saved; `Player.PostLoad` sets it to the main character's `Inventory`, the one
+  collection every party descriptor's `m_Inventory` points at.
+- Observed: serialized alone, each party unit held the whole party (descriptor -> party inventory -> items -> wielders),
+  about 525 KB per unit; fixed in the state check by writing other entities as references (`ShRefs`).
+- Observed: `Player.Money`, `Chapter` and the party lists were in no statehash item; now the player item `core`.
+- Guessed: `Scene.isLoaded` is true for every scene a save holds of the current area (savemodel assumes it).

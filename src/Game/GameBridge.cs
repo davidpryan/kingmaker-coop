@@ -3367,6 +3367,7 @@ namespace KingmakerCoop
             { string botstory = BotStory(w); if (botstory != null) return botstory; }   // part "botstory": align-print, flags-print
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
+            { string statedump = BotStatedump(w, session); if (statedump != null) return statedump; }
             { string botscene = BotsceneAction(w, session); if (botscene != null) return botscene; }   // thread "botscene" (#307, #314)
             { string botmemory = BotMemory(w); if (botmemory != null) return botmemory; }   // part "botmemory": check-memory, project-list, soul-jar
             { string botchoice = BotChoice(w); if (botchoice != null) return botchoice; }   // part "botchoice": choice-print
