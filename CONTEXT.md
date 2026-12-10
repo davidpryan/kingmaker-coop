@@ -17,10 +17,12 @@ Keep this page under about 200 lines and true; change it in the same commit as w
   `bad-link`, `far-flaky`; `four-home` for 3-4 players: one 1.2 MB/s upload shared by all links, the second joiner at
   250 KB/s) in `autotest/lag.txt`; `NetprofileTest` runs the flows under each, and `COOP_FUZZ_NET` runs the fuzzer on them
   (`docs/fuzz.md`, "Internet runs").
-- Behaviour is cut into 181 **feature switches** (95 plain, 86 former opt-ins of which 2 are off by default, 28 that must match on every copy; list in
-  `docs/generated/features.md`). The former opt-ins are on by default since 2026-12-06 (owner's call; a failing one is
-  switched off in the copy's `switches.txt`).
-- Tested three ways: the game-free suite against a fake game (6934 checks in 176 suites on 2026-12-08), mutation twins and a
+- Behaviour is cut into **195 feature switches** (101 plain, 94 former opt-ins, all on by default; 32 that must match on
+  every copy, marked `.MustMatch()`; list in `docs/generated/features.md`, made by `tools/gen-docs.py`). The former opt-ins
+  are on by default since 2026-12-06 (owner's call; a failing one is switched off in the copy's `switches.txt`). A
+  must-match switch that differs from the host's is set to the host's value for the session (`hostswitches`, audit A1).
+- Tested three ways: the game-free suite against a fake game (6934 checks in 176 suites as of 2026-12-08; the count moves,
+  `tools/test-quiet.sh` prints it), mutation twins and a
   sync fuzzer, and an **in-game test bot** that drives the copies from scripts (`tests/scenarios/*.txt`).
 - Seen in the game: the owner's Windows PC, 2026-12-08 (two to four copies, `docs/progress/2026-12-08-*.md`); earlier,
   one Mac with two copies, plus one early two-computer session. Fake-game passes are not runs in the game; say which
@@ -45,6 +47,12 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | Which game content kinds the mod may not handle, ranked (game data scan) | `docs/risks/game-data-scan.md` | `docs/risks/game-data-types.md` (generated, 1,800 rows) |
 | Checking a fix without a full game run (ranked ways) | `docs/fast-verification.md` | |
 | Bot, scenarios, soak, fuzz, Steam test | `docs/steam-bot.md`, `docs/soak.md`, `docs/fuzz.md`, `docs/steam-two-accounts.md`, header of a scenario file | `src/TestBot.cs` unless changing the bot |
+| The PC's job queue (cloud submits, PC runs, results come back on branch `pc-queue`) | `tools/pcqueue/README.md` | |
+| Readiness by game area, hollow passes, 3-4 player coverage (a page per day) | `tools/scorecard/README.md`; `docs/progress/2026-12-10-hollow-passes.md` | |
+| Known failure kinds after a PC run, labelled; the unknown ones | `tools/triage/README.md` | the chunk logs, until triage has run |
+| A scenario's assumptions against the game's data (guids, buffs, areas, dialogs) | `tools/datacheck/README.md` | |
+| Whether a fixture save is what a scenario says (area, chapter, flags) | `src/FixtureManifest.cs`, `tools/fixtures/audit.py`, `tools/scenariolint/README.md` | |
+| Game-free checks on state-check differences from run logs | `tools/runlog/README.md` | |
 | Open work | `gh api "repos/davidpryan/kingmaker-coop/issues?state=open&per_page=100" --jq '.[] \| "\(.number) \(.title)"'` | every issue body |
 
 ## Shape of the code
@@ -55,6 +63,9 @@ src/Net/                  Transport (TCP), P2PTransport (Steam-shaped), Protocol
 src/<Feature>.cs          one game-free rule file per feature ("thread"), each with tests/<Feature>Test.cs
 src/TestBot.cs            the bot's script runner (game-free); its game actions are GameBridge.Bot*.cs
 src/Game/GameBridge*.cs   everything that touches the game: GameBridge.cs (core) + one partial per feature
+src/Neglsync.cs           negative levels (energy drain) sent and set on every copy; src/Sidesend.cs unit sides out of combat
+src/FixtureManifest.cs    what each fixture save is (area, chapter, campaign, flags); read by scenariolint, datacheck, audit
+src/SettingsGuard.cs      game options a run must start from (each copy's autotest/settings-baseline.txt)
 src/Main.cs               Unity Mod Manager entry point, Harmony hook installation (Install*Hooks), the mod window
 tests/LoopbackTest.cs     the runner: its own checks, then every <Name>Test.Run() it finds (class Suites)
 tests/scenarios/          in-game bot scripts; headers say # needs: and # features:
@@ -90,6 +101,9 @@ python3 -I tools/scenariolint/lint.py  dry run of scenarios: steps that can neve
 python3 -I tools/triage/triage.py <run folder>   after a PC run: labels known failures, lists only the unknown ones
 tools/cloud-check.sh [--all]           every cloud check before a PR: suite, preflight, replay corpus, savemodel, fixture audit (~15 min)
 python3 tools/fixtures/audit.py [<folder>]   fixture saves against src/FixtureManifest.cs (area, chapter, campaign, flags), no game (~5 s)
+python3 -I tools/datacheck/check.py /mnt/project-files [scenario.txt ...]   scenarios against the game's data, no game (~3 s)
+python3 -I tools/scorecard/scorecard.py --data <data> --out <out>   readiness page by area (no game, no PC; --selftest in CI)
+python3 tools/pcqueue/pcqueue.py submit|status|results   queue a job for the PC (branch pc-queue; README there)
 tools/savemodel/run.sh /mnt/project-files/gamelibs digest <host> <joined>   the mod's statehash on two saves or state dumps, game's own code, no game (~10 s)
 ```
 
@@ -101,7 +115,9 @@ state dumps every copy writes at a failing scenario's end (`logs/state/`). `tool
 checks in one go. On the PC: `fullsuite.py` (stable tier and the
 preflight gate are on by default; owner's rule 2026-12-10: a scenario that passed last round is not rerun, except 1 in 5
 runs by rotation, when a change touches it, or after 7 days), then `--rerun-failed` to check fixes in minutes; a full run before a release only.
-Details and measured savings: `docs/fast-verification.md`.
+Details and measured savings: `docs/fast-verification.md`. Jobs for the PC go through the queue (`tools/pcqueue`, 2026-12-10;
+installed and verified on the PC only by its own README's steps). A pass whose main steps were skipped (`PASS-SKIPS`) is
+**hollow**: the scorecard counts it as not passing (2026-12-10).
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in
 `PROGRESS.md` (AGENTS.md). In a cloud container, Mono comes from `apt-get install mono-mcs mono-devel` (standing OK from the owner; run
@@ -121,6 +137,9 @@ FAILs with the option's name when a reset does not take. `fullsuite.py` runs it 
 scenarios (`OPTION_RESET`), and `tools/fullsuite/envcheck.py` checks the copies before any starts (copies and mod present, pairs and
 ports consistent, no leftover lag/slow/table file). A new option a scenario can change: add it to `GuardedOptions` and to
 `OPTION_CLOSERS` in scenariolint.
+**Must-match switches (2026-12-10):** `summonids` and `neglsync` are `.MustMatch()`: each copy must run the same value,
+and a joined copy takes the host's value for the session when its own file differs. A new switch that a joined copy
+must agree on gets the same mark, on its own entry in `FeatureSwitches`.
 
 ## Words used here
 
