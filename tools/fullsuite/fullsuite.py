@@ -55,6 +55,10 @@ MAX_COPIES = int(os.environ.get('KC_MAX_COPIES', '4'))
 CHUNK = int(os.environ.get('KC_CHUNK', '8'))
 REF = os.environ.get('KC_REF', 'origin/main')   # another ref (a PR's branch) for a job that tests that branch's DLL
 TABLE = int(os.environ.get('KC_TABLE', '0') or 0)   # every selected scenario as a table of this size (3 or 4)
+# Options a scenario can change and a run may leave changed (the game keeps them in the copy's settings file for good). Put back
+# first in every chunk, before any scenario: q886 rerun, turn-based combat was left ON by a tb-* scenario that never reached its
+# restore, and every later fight on that copy ran turn-based. Add a line here for every option a scenario can set (CONTEXT.md).
+OPTION_RESET = ['H tb-set off', 'C* tb-set off']
 PRELUDE = [x.strip() for x in os.environ.get('KC_PRELUDE', '').split(';') if x.strip()]   # lines put before each chunk's script
 STABLE_RUNS = int(os.environ.get('KC_STABLE_RUNS', '1'))    # clean passes in a row that leave a scenario out (owner, 2026-12-10: 1)
 STABLE_EVERY = int(os.environ.get('KC_STABLE_EVERY', '5'))  # a passed scenario comes back at least every this many runs
@@ -766,7 +770,7 @@ def main():
     table_chunks = longest_first(list(chunks(tables, 5)), times)
 
     if '--plan' in sys.argv:
-        probs = [(c[0][0], script_problem(script(c, PRELUDE))) for c in pair_chunks + table_chunks]
+        probs = [(c[0][0], script_problem(script(c, OPTION_RESET + PRELUDE))) for c in pair_chunks + table_chunks]
         probs = [p for p in probs if p[1]]
         for first, why in probs:
             print('SCRIPT: chunk starting with %s: %s' % (first, why))
@@ -812,7 +816,7 @@ def main():
         import time
         started = time.time()
         sf = OUT + '/%s.script' % run
-        text = script(chunk, PRELUDE)
+        text = script(chunk, OPTION_RESET + PRELUDE)
         bad = script_problem(text)
         if bad:   # never sent: the bot would run something else than the chunk
             for n, tag, size in chunk:

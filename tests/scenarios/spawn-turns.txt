@@ -14,7 +14,7 @@
 #   member's turn it is answers "ended ...'s turn", the other (or both, during the enemy's turn) "nothing to end
 #   here": neither is a failure. The second `C attack 0` is given when it may or may not be the client's turn: the
 #   host carries it out or refuses it by its turn rules (a refusal is a line in the client's log; not pass/fail). In step
-#   after the rounds and after the kill; both "tb-set restore" answer "(as before the run)".
+#   after the rounds and after the kill; both "tb-set restore" answer "(back to the default, off)".
 #   If the party kills the enemy before `H kill-enemy 2`, that step FAILs with "no living enemy": that is the
 #   script (raise "hp 30"), not the mod.
 H pick mine 0

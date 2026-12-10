@@ -13,10 +13,10 @@ namespace KingmakerCoop
     //   tb-set on|off|toggle   sets the game's own "turn-based mode" option on THIS copy (the option is per copy, so
     //                          a script sends it to H and to C). Answers
     //                          "ok: turn-based setting <was> -> <now>, in turn-based combat <yes|no>".
-    //   tb-set restore         puts back the value this copy had before the first tb-set since the mod was loaded
-    //                          (the setter writes the copy's settings file: a run must not leave the mode changed).
-    //                          The value is remembered in memory only: a run that stops early, or a mod reload
-    //                          between the change and the restore, leaves the option as the script set it.
+    //   tb-set restore         puts the option back to the game's default, OFF (the setter writes the copy's settings
+    //                          file: a run must not leave the mode on). Not "the value before the first tb-set": that was
+    //                          kept in memory only, and a run that stopped early left "on" as the next run's original (q886).
+    //                          A run that stops early still leaves it on; the runner's first line of every chunk is tb-set off.
     //   tb-end-mine            ends the running turn if it belongs to a party member of this copy's player and can
     //                          be ended; otherwise answers "ok: nothing to end here: ..." (a script cannot know
     //                          whose turn it is, so it sends this to both copies and neither answer is a failure).
@@ -46,15 +46,18 @@ namespace KingmakerCoop
             string combat = ", in turn-based combat " + (InTurnBasedCombat() ? "yes" : "no");
             if (TbhostDecides)   // #379: on a joined copy the host's setting wins (put back on leaving); the button is refused the same way
                 return "ok: turn-based setting " + TurnsYesNo(was) + " (not changed: " + TbhostRule.RefuseLine + "; host " + (_tbHostSetting == null ? "not heard yet" : TurnsYesNo(_tbHostSetting.Value)) + ")" + combat;
-            if (how == "restore" && _tbsetBefore == null) return "ok: turn-based setting " + TurnsYesNo(was) + " (tb-set has not changed it on this copy, nothing to put back)" + combat;
-            bool target = how == "on" ? true : how == "off" ? false : how == "toggle" ? !was : _tbsetBefore.Value;
+            // q886 rerun (2026-12-10): the remembered value is in memory only and an earlier run's scenario that never reached its restore
+            // left the option ON in the copy's settings file; the next first tb-set then took "on" as the original, and every later fight
+            // ran turn-based. "restore" now goes back to the game's own default, OFF, whatever was remembered: no scenario may rely on
+            // a copy that starts with turn-based combat on (the runner also sends "tb-set off" first in every chunk).
+            bool target = how == "on" ? true : how == "off" ? false : how == "toggle" ? !was : false;
             if (how != "restore" && _tbsetBefore == null) _tbsetBefore = was;
             if (target != was) option.CurrentValue = target;   // stores it and runs the option's update command, as the game's button does
             bool now = option.CurrentValue;
             if (how == "restore") _tbsetBefore = null;
             combat = ", in turn-based combat " + (InTurnBasedCombat() ? "yes" : "no");
             return (now == target ? "ok: " : "fail: the game kept its value: ") + "turn-based setting " + TurnsYesNo(was) + " -> " + TurnsYesNo(now)
-                + (how == "restore" ? " (as before the run)" : "") + combat;
+                + (how == "restore" ? " (back to the default, off)" : "") + combat;
         }
 
         string TbsetEndMine(Session session)

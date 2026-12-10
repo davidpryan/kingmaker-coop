@@ -9,7 +9,7 @@
 #   NEVER RUN IN THE GAME: written from spawn-turns.txt; steps may need adjusting. If the party kills the first enemy
 #   before the second is spawned, the later steps answer "no living enemy": raise "hp 30".
 # Passing: every step PASS. `C ids-expect-same 1` after each spawn; the same order on both copies after the first enemy
-#   ("expect-same order 3") and after the reinforcement; both "tb-set restore" answer "(as before the run)"; in step.
+#   ("expect-same order 3") and after the reinforcement; both "tb-set restore" answer "(back to the default, off)"; in step.
 H pick mine 0
 H assign {mine} C
 H pick hosts 2|any owned H

@@ -99,6 +99,13 @@ def lint_text(name, text, manifest=None):
         if role == 'C': last_c = True
         if not role and v == 'expect-same' and not (last_h and last_c):
             add(line, 'expect-same-side', "'expect-same' with no %s step before it in this scenario" % ('H' if not last_h else 'C'))
+    # [option-not-restored] an option a scenario sets stays set in the copy's settings file for good (q886: turn-based combat
+    # left on made every later fight turn-based): a 'tb-set on|toggle' needs an 'always <same role> tb-set restore' after it
+    for role in ('H', 'C'):
+        sets = [l for l, a, r, w in st if r == role and w[0] == 'tb-set' and w[1:2] in (['on'], ['toggle'])]
+        back = [l for l, a, r, w in st if r == role and a and w[0] == 'tb-set' and w[1:2] == ['restore']]
+        if sets and not back:
+            add(sets[0], 'option-not-restored', "'%s tb-set %s' with no 'always %s tb-set restore': the option stays on in this copy for every later scenario" % (role, 'on', role))
     # fixture rules, from the manifest of the fixtures (src/FixtureManifest.cs): what the save holds, before it is loaded
     tags = fixture_tags(text)
     for tag in tags:
@@ -154,6 +161,8 @@ def selftest():
         ('# fixture: nope chapter 3\nH wait\n', ['fixture-unknown']),
     ]
     cases = [
+        ('tb-no-restore', 'H tb-set on\nC tb-set on\nalways H tb-set restore\n', ['option-not-restored']),
+        ('tb-restored', 'H tb-set on\nC tb-set on\nalways H tb-set restore\nalways C tb-set restore\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
         ('answer-ifopen', 'H answer 0 if-open\n', []),
         ('talk-then', 'H talk {hosts} now\nH answer 0\nH end-dialog\n'.replace('{hosts}', '1'), []),
