@@ -42,6 +42,12 @@ static class BotTest
             && TestBot.FixtureSaveBlocked(null, "build-varnhold-lot", null) == null
             && TestBot.FixtureSaveBlocked("check-varnhold-lot", "build-varnhold-lot", "fail: x") == null,
             "q886x005: fixture-save is refused only when the newest fixture-check of the same scenario failed");
+        // q886 objects-same: a joined copy's answer with '|' in it reaches expect-same whole
+        string[] reply = TestBot.SplitReply("done|127|ok: out 0 | state 3 abc | loot 0 | 5 object(s)");
+        Check(reply.Length == 3 && reply[2] == "ok: out 0 | state 3 abc | loot 0 | 5 object(s)"
+            && TestBot.WordsAfter(reply[2], "out", 2) == TestBot.WordsAfter("ok: out 0 | state 3 abc | loot 0 | 5 object(s)", "out", 2)
+            && TestBot.SplitReply("state|5|ok|State check: in step | x").Length == 4 && TestBot.SplitReply("done|5|ok: x").Length == 3,
+            "[q886] a joined copy's 'done' answer keeps the '|'s inside it; 'state' answers split as before");
         string got;
         Check(TestBot.AtLeast("ok: zones 3 new 2", "new", 2, out got) && got == "2" && !TestBot.AtLeast("ok: zones 0 new 0", "zones", 1, out got) && !TestBot.AtLeast("ok: new none", "new", 1, out got)
             && !TestBot.AtLeast("ok: zones 3", "new", 1, out got) && got == "(no 'new')" && !TestBot.AtLeast(null, "new", 0, out got) && TestBot.AtLeast("ok: used 40;", "used", 40, out got),
@@ -743,6 +749,31 @@ static class BotTest
             if (talks && !steps.Any(l => l == "always H close-trade")) openTrade.Add(Path.GetFileNameWithoutExtension(f));
         }
         Check(openTrade.Count == 0, "run A: every scenario that talks or answers ends with 'always H close-trade'" + (openTrade.Count > 0 ? "; not: " + string.Join(", ", openTrade.ToArray()) : ""));
+        // PC run q886 (2026-12-09), two scenario faults a game-free lint can see: loot-trigger-p2 ran "spawn-check" with no
+        // spawn of its own (it checks the unit the bot's last spawn made, so it always said "state none"), and attack-wait
+        // counted late results from the scenarios before it (its counters now start at "C attack-log reset").
+        // A file with an include is left out (the included scenario may spawn or reset).
+        var orderFaults = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string[] lines = File.ReadAllLines(f).Select(l => l.Trim()).ToArray();
+            if (lines.Any(l => l.StartsWith("include "))) continue;
+            bool spawned = false, reset = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string l = lines[i];
+                if (l.Length == 0 || l.StartsWith("#")) continue;
+                string step = l.StartsWith("retry ") ? string.Join(" ", l.Split(' ').Skip(2).ToArray()) : l.StartsWith("always ") ? l.Substring(7) : l;
+                string[] w = step.Split(' ');
+                if (w.Length < 2 || (w[0] != "H" && w[0] != "C")) continue;
+                string cmd = w[1];
+                if (cmd == "spawn-check") { if (!spawned) orderFaults.Add(Path.GetFileNameWithoutExtension(f) + ":" + (i + 1) + " spawn-check before any spawn"); }
+                else if (cmd != "spawn-stock" && (cmd == "spawn" || cmd.StartsWith("spawn-") || cmd.EndsWith("-spawn"))) spawned = true;
+                else if (cmd == "attack-log" && w.Length > 2 && w[2] == "reset") reset = true;
+                else if (cmd == "attack-wait" && w.Length > 2 && w[2] == "expect" && !reset) orderFaults.Add(Path.GetFileNameWithoutExtension(f) + ":" + (i + 1) + " attack-wait expect before 'attack-log reset'");
+            }
+        }
+        Check(orderFaults.Count == 0, "q886: a spawn-check comes after a spawn in the same scenario, and 'attack-wait expect' after 'attack-log reset'" + (orderFaults.Count > 0 ? "; not: " + string.Join(", ", orderFaults.ToArray()) : ""));
         Check(TestBot.SeekPick(new[] { int.MaxValue, 3, 1, 1 }) == 2 && TestBot.SeekPick(new[] { int.MaxValue, int.MaxValue }) == -1 && TestBot.SeekPick(new int[0]) == -1 && TestBot.SeekPick(new[] { 0 }) == 0,
             "run A: 'answer seek' takes the nearest answer, and none (skip) when no answer leads there, not answer 0");
         // #305: party members are chosen by owner ("pick"), not by index: no scenario gives a member away by index, a

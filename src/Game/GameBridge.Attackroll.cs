@@ -340,13 +340,14 @@ namespace KingmakerCoop
                 if (!client) return "fail: attack-wait is for a joined copy";
                 int maxLate = 0;
                 if (w.Length > 2) int.TryParse(w[2], out maxLate);
+                // Counted since "attack-log reset" (PC run q886: earlier scenarios' late results failed this one).
                 DecisionCounters dc = session.DecideStore.Counters(Attackroll.Domain);
-                int late = dc.LateDiffers + dc.LateSame + dc.LateUnseen;
-                bool ok = _atkWait.Swings > 0 && late <= maxLate;
-                return (ok ? "ok: " : "fail: ") + (_atkWait.Swings == 0 ? "no swing was held (is the lag on? needs attackwait on)" : late + " host results came after this copy rolled its own (allowed " + maxLate + ")")
-                    + "; wait " + _atkWait.Report() + "; used " + dc.Used + " own " + dc.Own + " lateDiffers " + dc.LateDiffers + " lateSame " + dc.LateSame + " lateUnseen " + dc.LateUnseen + "; " + session.DecideStore.Lag.Report();
+                int late, held;
+                bool ok = _atkWait.ExpectSinceMark(AttackLateCount(session), maxLate, out held, out late);
+                return (ok ? "ok: " : "fail: ") + (held == 0 ? "no swing was held since attack-log reset (is the lag on? needs attackwait on)" : late + " host results came after this copy rolled its own since attack-log reset (allowed " + maxLate + "), " + held + " swing(s) held")
+                    + "; in the session: wait " + _atkWait.Report() + "; used " + dc.Used + " own " + dc.Own + " lateDiffers " + dc.LateDiffers + " lateSame " + dc.LateSame + " lateUnseen " + dc.LateUnseen + "; " + session.DecideStore.Lag.Report();
             }
-            if (w.Length > 1 && w[1] == "reset") { _atkCompare.Reset(); return "ok: attack comparison reset"; }
+            if (w.Length > 1 && w[1] == "reset") { _atkCompare.Reset(); _atkWait.Mark(AttackLateCount(session)); return "ok: attack comparison reset"; }
             if (w.Length > 1 && w[1] == "expect-agree")
             {
                 if (!client) return "fail: expect-agree is for a joined copy";
@@ -356,6 +357,14 @@ namespace KingmakerCoop
                 return (_atkCompare.Pass(min, out why) ? "ok: " : "fail: ") + why + "; " + _atkCompare.Report();
             }
             return "ok: " + (client ? _atkCompare.Report() : "the host's results go out with its combat-log lines (clog)");
+        }
+
+        /// <summary>The attack domain's host results that came after this copy rolled its own (0 with no store).</summary>
+        static int AttackLateCount(Session session)
+        {
+            if (session == null || session.DecideStore == null) return 0;
+            DecisionCounters dc = session.DecideStore.Counters(Attackroll.Domain);
+            return dc.LateDiffers + dc.LateSame + dc.LateUnseen;
         }
 
         /// <summary>Clog (client): one of the host's attack lines, for the comparison.</summary>

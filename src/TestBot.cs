@@ -506,7 +506,7 @@ namespace KingmakerCoop
                 while (_inbox.Count > 0)
                 {
                     KeyValuePair<int, string> item = _inbox.Dequeue();
-                    string[] p = item.Value.Split(new[] { '|' }, 4);
+                    string[] p = SplitReply(item.Value);
                     if (p.Length >= 2 && p[0] == "ready") { NoteReady(p[1], item.Key, Botcleanup.Parse(p.Length >= 3 ? string.Join("|", p.Skip(2).ToArray()) : "")); continue; }   // a copy back after a restart
                     string stepField; int from;
                     if (p.Length < 3 || (p[0] != "done" && p[0] != "state") || !SplitStep(p[1], out stepField, out from) || stepField != _step.ToString()) continue;
@@ -1986,6 +1986,19 @@ namespace KingmakerCoop
         }
 
         void Add(string line, string scenario, int index) { _script.Add(line); _lineScenario.Add(scenario); _lineIndex.Add(index); }
+
+        /// <summary>
+        /// A joined copy's message to the host bot, split at its '|'s: "done|step|result" keeps the whole result in [2],
+        /// '|'s inside it included (q886 objects-same: "out 0 | state ..." came back as "out 0  state ..." because the
+        /// fourth piece was joined back with a space); other kinds ("state|step|ok|report", "ready|...") split into at
+        /// most four pieces as before.
+        /// </summary>
+        public static string[] SplitReply(string text)
+        {
+            string[] p = (text ?? "").Split(new[] { '|' }, 4);
+            if (p.Length == 4 && p[0] == "done") return new[] { p[0], p[1], p[2] + "|" + p[3] };
+            return p;
+        }
 
         /// <summary>
         /// The <paramref name="count"/> words after the word <paramref name="word"/> in a result, or null. The result's

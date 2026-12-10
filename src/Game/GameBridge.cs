@@ -2144,6 +2144,9 @@ namespace KingmakerCoop
                 if (dialogs.Dialog != null || (Game.Instance.CurrentMode == GameModeType.Cutscene && !SceneTalkMayStart(dialog.AssetGuid)))
                 {
                     if (!waitedTooLong) return;   // something else is on screen; give it time to finish
+                    // q886 rerun: a cutscene here that is behind the host's reaches the command that asks for this
+                    // conversation later; wait for it while the host's conversation is still open (switch "scenetalk").
+                    if (dialogs.Dialog == null && SceneTalkKeepWaiting(dialog.AssetGuid, dialog.name, _dialogClock - step.Since)) return;
                     OutOfStep("still busy with something else when '" + dialog.name + "' should start"); return;
                 }
                 UnitEntityData initiator = step.Values.ContainsKey("initiator") ? FindUnit(step.Values["initiator"]) : null;
