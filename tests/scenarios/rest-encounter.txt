@@ -2,7 +2,7 @@
 #   sleep phase): the joined copy hears that the host's camp was attacked and makes the attackers under the host's
 #   ids (#211, #212), and both copies are in step through the fight and after it. camp-ambush makes the same attack
 #   by hand; this one lets the camp itself roll it.
-# features: campnote, campunits
+# features: campnote, campunits, fightclock
 # Shortcuts (#354 B): "camp-area ambush" (to the world map and into the first area whose data names camp encounters,
 #   when the host's area has none), "camp-chance always" (RandomEncountersRoot.ChanceOnCamp and ChanceOnCampSecondTime
 #   set to 2, so the night's roll always hits; it lives in the loaded game data, not in a save, and "camp-chance

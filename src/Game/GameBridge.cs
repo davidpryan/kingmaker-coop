@@ -288,6 +288,7 @@ namespace KingmakerCoop
             if (tsOn) TickSample.End(TsPartywatch, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { OwnlayoutTick(session); } catch (Exception ex) { Once("ownlayout-tick", "Co-op: own action bar layout is not put back: " + ex.Message); }   // #383
             if (tsOn) TickSample.End(TsOwnlayout, _ts);
+            try { FightclockTick(); } catch (Exception ex) { Once("fightclock-tick", "Co-op: setting the game clock to the host's for a fight failed: " + ex.Message); }   // src/Fightclock.cs
             _ts = tsOn ? TickSample.Begin() : 0; try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
             if (tsOn) TickSample.End(TsCampunits, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ScriptunitsTick(); } catch (Exception ex) { Once("scriptunits-tick", "Co-op: pairing or making the host's units from scripts failed: " + ex.Message); }   // thread "scriptunits" (#389)

@@ -2,7 +2,7 @@
 #   encounter, three Thylacines at the fork, that the host triggers by travel. Both copies see the same fight (same units, same
 #   ids) and it ends on both; a rolled encounter and a scripted one must not differ in what the joined copy shows.
 # fixture: ch1-road chapter 1
-# features: maptravel, encounterfollow, mappawn
+# features: maptravel, encounterfollow, mappawn, fightclock
 # Needs: a save named "Coop fixture ch1-road" in the HOST test copy's save folder: the world map, the party on the road to
 #   Oleg's before the fork (`H fixture-save ch1-road`). Both copies joined. Without it the scenario is SKIPPED.
 #   IT CHANGES THE STORY STATE (a fight, travel days): the "always" lines clear the fight and load the fixture again.
