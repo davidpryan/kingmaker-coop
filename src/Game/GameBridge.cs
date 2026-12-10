@@ -4537,7 +4537,8 @@ namespace KingmakerCoop
             Log("Camp over on the host; a save for the others is due");
         }
 
-        /// <summary>Hook, postfix on RestController.StartRandomEncounter(bool enemiesSpotted) (host): note it.</summary>
+        /// <summary>Hook, postfix on RestController.StartRandomEncounter(bool enemiesSpotted) and TryRollRandomEncounter() (host): note it.
+        /// TryRollRandomEncounter is also true for a story camping encounter that interrupts the rest (no units: the line says so).</summary>
         public void AfterCampEncounter(bool started)
         {
             if (!Mirroring || Session.Mode != SessionMode.Host || !started) return;

@@ -17,15 +17,17 @@ namespace KingmakerCoop
     // Part of GameBridge: the "campunits" part (issue #211). The wire format and the kept list are game-free in
     // src/Campwire.cs.
     //
-    // A night ambush at a camp inside an area: RestController.StartRandomEncounter(bool enemiesSpotted) calls
+    // A camp attack inside an area: RestController.TryRollRandomEncounter() (the night's roll) and
+    // StartRandomEncounter(bool enemiesSpotted) (the hunting critical fail) each call
     // RandomEncounterUnitSelector.SpawnCampRandomEncounter(out int cr) (random picks, each made with
     // EntityCreationController.SpawnUnit into LoadedAreaState.MainState), places the units (PlaceUnitsInCamp /
     // PlaceUnitsOutsideOfCamp), and calls StartCombat(units) (which puts the party into each attacker's memory).
     // That ran on the host only; the game refuses to save in combat, so the joined players fought nothing visible
     // until the save after the fight.
     //
-    // Host: the existing hook on StartRandomEncounter now also has a prefix that notes which units exist; its
-    // postfix (AfterCampEncounter) announces the units that are new ("camp.units": area, and per unit the host's id,
+    // Host: the hooks on StartRandomEncounter (hunting critical fail) and TryRollRandomEncounter (the night's roll: it
+    // spawns, places and starts the fight itself, without StartRandomEncounter [IL 2.1.7b]; missed until 2026-12-10, see
+    // src/Catchpath.cs) have a prefix that notes which units exist; the postfix (AfterCampEncounter) announces the units that are new ("camp.units": area, and per unit the host's id,
     // the blueprint guid and the position after placing). No hook on SpawnCampRandomEncounter itself: its "out"
     // parameter is more than tools/hook-inventory reads today.
     // Client (switch "campunits"): makes each announced unit under the host's id with MakeHostUnit (the making code
@@ -64,11 +66,14 @@ namespace KingmakerCoop
             return all;
         }
 
-        /// <summary>Hook, prefix on RestController.StartRandomEncounter (host with players joined): note the units that exist.</summary>
+        /// <summary>Hook, prefix on RestController.StartRandomEncounter (the hunting critical fail) and TryRollRandomEncounter (the
+        /// night's roll, which spawns its own attackers) (host with players joined): note the units that exist. Not InGame: the
+        /// rest's sleep phase runs between the camp's loading processes, and a missed list means a missed attack.</summary>
         public void BeforeCampEncounter()
         {
             _campBefore = null;
-            if (!Mirroring || Session.Mode != SessionMode.Host || Session.PlayerCount < 2 || !InGame) return;
+            Game game = Game.Instance;
+            if (!Mirroring || Session.Mode != SessionMode.Host || Session.PlayerCount < 2 || game == null || game.Player == null || game.CurrentlyLoadedArea == null) return;
             var ids = new HashSet<string>();
             foreach (UnitEntityData u in CampunitsAll()) ids.Add(u.UniqueId);
             _campBefore = ids;

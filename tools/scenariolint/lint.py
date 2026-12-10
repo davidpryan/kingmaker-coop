@@ -38,6 +38,12 @@ OPTION_CLOSERS = (('tb-set', 'tb-set restore', (['on'], ['toggle'])), ('tb-toggl
                   ('camp-chance', 'camp-chance restore', (['always'],)))
 OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk')
 
+# Areas that open a conversation on arrival, seen in the game: no state check is made while it is open (the joined copy
+# is StoryBusy), so an expect-instep after 'goto-area' into one fails with "no state check arrived" (run 906b
+# dlc-scene-capital: CapitalSquare's 'c1_after'). Part of an enter point's name, case ignored.
+ARRIVAL_DIALOG = ('CapitalSquare', 'VarnholdDLC2')
+DIALOG_ENDERS = ('fixture-dialog-close', 'end-dialog', 'answer')
+
 MANIFEST = os.path.join(ROOT, 'src', 'FixtureManifest.cs')
 ENTRY = re.compile(r'^\s*E\("([^"]*)", "([^"]*)", (-?\d+), "([^"]*)", "([^"]*)", "([^"]*)", "((?:[^"\\]|\\.)*)"\),\s*$')
 KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter', 'kingdom-stat', 'kingdom-stats', 'kingdom-loads', 'kingdom-resolve', 'kingdom-leave')
@@ -74,6 +80,7 @@ def lint_text(name, text, manifest=None):
     picked = set(['host', 'client', 'c1', 'c2', 'c3', 'c4'])
     last_h = last_c = False
     gold = False           # a step of this scenario gave gold before any buy
+    arrival = None         # line of a 'goto-area' into an area that opens a conversation on arrival, not yet closed
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
@@ -88,6 +95,13 @@ def lint_text(name, text, manifest=None):
             if v != 'play-cutscene': strict = line
         if role and v == 'answer' and 'until-closed' in rest: dialog = strict = None
         if role == 'H' and v in ('end-dialog', 'fixture-dialog-close'): dialog = strict = None
+        # [arrival-dialog] goto-area into an area that opens a conversation on arrival, then expect-instep with no close between
+        if role == 'H' and v == 'goto-area' and not always and rest and rest[0] != 'list' and any(a.lower() in rest[0].lower() for a in ARRIVAL_DIALOG):
+            arrival = line
+        if role == 'H' and v in DIALOG_ENDERS: arrival = None
+        if not role and v == 'expect-instep' and not always and arrival is not None:
+            add(line, 'arrival-dialog', "expect-instep after 'goto-area' (line %d) into an area that opens a conversation on arrival, with no 'H fixture-dialog-close' between: no state check is made while it is open (run 906b dlc-scene-capital)" % arrival)
+            arrival = None
         # [camp-order] camp-note expect needs a camp that was started and is not ended
         if v in ('camp-start', 'camp-area') and role == 'H': camp = 'started' if v == 'camp-start' else camp
         if v == 'camp-end' and role == 'H': camp = 'ended'
@@ -189,6 +203,10 @@ def selftest():
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
         ('buy-no-gold', 'C buy\n', ['buy-no-gold']),
         ('buy-gold', 'H reward gold 500\nC buy\n', []),
+        ('arrival-open', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 120 C expect-with-host\nexpect-instep 60\n', ['arrival-dialog']),
+        ('arrival-closed', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 60 H fixture-dialog-close after-cutscene\nexpect-instep 60\n', []),
+        ('arrival-other-area', 'H goto-area OldSycamoreOutdoor_Enter try\nexpect-instep 60\n', []),
+        ('arrival-list', 'H goto-area list CapitalSquare\nexpect-instep 60\n', []),
     ]
     bad = 0
     for i, (text, want) in enumerate(mcases):

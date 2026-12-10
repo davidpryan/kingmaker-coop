@@ -686,6 +686,8 @@ namespace KingmakerCoop
         /// patch on such a method must check for itself whether to act. tests/WiringTest.cs fails on one that is not listed here.</summary>
         public static readonly OwnerTable MultiHooked = new OwnerTable("MultiHooked")
         {
+            { "Kingmaker.Controllers.Rest.RestController::TryRollRandomEncounter()",
+                "RngGenCampPrefix/RngGenPostfix (rng, report only: count the draws) and CampEncounterPrefix/CampEncounterPostfix (core, host: note the units before, announce the new ones after; catchpath): all void, none stops the roll" },
             { "Kingmaker.Controllers.AutoPauseController::Pause(System.Boolean,Kingmaker.EntitySystem.Entities.UnitEntityData)",
                 "AutopauseHostPrefix (#450, switch autopausehost) may skip the pause on a joined copy and sets __result false; AutopausePausePostfix (whopaused) runs either way and sends a note only when __result is true, so a skipped pause sends none" },
             { "Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea::RunAction()",

@@ -20,6 +20,9 @@
 #   lists 1 of 1", and CapitalSquare_TemporaryScrollVendor is under "not loaded" on both. If it is loaded on the host, the
 #   host never got the guest's list (look for "DLC (" lines in the host's log). A vendor on one screen only, or a unit on
 #   one copy only for more than a few seconds, is the finding: file an issue with both scenes-print lines.
+# 2026-12-10 (run 906b): CapitalSquare opens a conversation on arrival ('c1_after'); while it is open no state check is
+#   made (the joined copy is StoryBusy), so both expect-instep lines failed with "no state check arrived". The host now
+#   ends it (fixture-dialog-close, as the build-* recipes do); scenariolint's rule arrival-dialog checks for it.
 H backup-save dlcscene
 H feature scripttravel on
 C feature scripttravel on
@@ -34,6 +37,9 @@ H scenes-print
 H goto-area CapitalSquare_EntranceFromGlobalMap try
 wait 8
 retry 120 C expect-with-host
+retry 60 H fixture-dialog-close after-cutscene
+wait 4
+H fixture-dialog-close
 expect-instep 60
 H scenes-print
 C scenes-print

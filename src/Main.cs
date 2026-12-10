@@ -42,6 +42,10 @@ namespace KingmakerCoop
             Hook(harmony, "scripted camp (a client's FakePartyRest would roll its own hunting, cooking and building)", rest, "StartScripted", new[] { typeof(bool) }, "RestScriptedPrefix", true);
             Hook(harmony, "camp end (no save is sent after the host camps)", rest, "Stop", new Type[0], "NothingPrefix", false, "RestStopPostfix");
             Hook(harmony, "camp encounter", rest, "StartRandomEncounter", new[] { typeof(bool) }, "CampEncounterPrefix", true, "CampEncounterPostfix");
+            // PC runs q886/q906b (camp-watch, rest-encounter, rng-gens): the night's ambush in an area never calls StartRandomEncounter
+            // (that is the hunting critical fail only); TryRollRandomEncounter spawns, places and starts the fight itself [IL 2.1.7b].
+            // The catch rule in src/Catchpath.cs checks that every caller of SpawnCampRandomEncounter is hooked like this.
+            Hook(harmony, "camp night ambush", rest, "TryRollRandomEncounter", new Type[0], "CampEncounterPrefix", true, "CampEncounterPostfix");
             var cutscene = typeof(CutscenePlayerData);
             Hook(harmony, "cutscene start", cutscene, "Start", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneStartPostfix");
             Hook(harmony, "cutscene finished", cutscene, "set_IsFinished", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneFinishedPostfix");
