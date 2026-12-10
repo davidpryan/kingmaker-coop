@@ -3190,6 +3190,11 @@ namespace KingmakerCoop
             { string bpdump = BpdumpAction(w); if (bpdump != null) return bpdump; }   // part "bpdump": blueprint contents to text (docs/bpdump.md)
             { string scenedump = ScenedumpAction(w); if (scenedump != null) return scenedump; }   // part "scenedump": level scene contents to text (docs/scenedump.md)
 #endif
+#if !COOP_STUBS
+            // Run 934 epilogue-end: the story's end (Won) puts the host at the main menu, and "always H backup-load" failed
+            // there with "not in a game". LoadSave takes the menu's own load path, so the backup loads from the menu too.
+            if (w[0] == "backup-load" && !InGame) return BotgiveBackupLoad(w, session);
+#endif
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
@@ -3653,6 +3658,9 @@ namespace KingmakerCoop
                 var d = Dialogs;
                 // q886 rerun 2026-12-09 (dialog-check-twice): a spawned talker's conversation can end for good the first time
                 // (its story flags are set), so a second "talk" opens nothing; "open-or-skip" skips the rest of the scenario then.
+                // Run 934 (epilogue-end): "open-or-note" goes on when nothing opened (a book opened out of its story place closes
+                // at once, a known limit), for a scenario whose verdict comes after the conversation.
+                if (d.Dialog == null && w.Length > 1 && w[1] == "open-or-note") return "ok: noted: no conversation is open here (it ended at once or never began); the scenario goes on (mode " + game.CurrentMode + ")";
                 if (d.Dialog == null && w.Length > 1 && w[1] == "open-or-skip") return "skip: no conversation opened here (this talker's conversation may not start a second time in this save; mode " + game.CurrentMode + ")";
                 if (d.Dialog == null) return TestBot.NoConversationHead(w.Length > 1 && w[1] == "open") + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + ", " + _dlgBegin.Summary() + DialogStepsWaiting() + ")";
                 return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s), checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting();

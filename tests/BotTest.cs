@@ -1358,7 +1358,7 @@ static class BotTest
             for (int si = 0; si < sl.Length; si++)
             {
                 string[] sw = sl[si].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                if (sl[si].StartsWith("H dialog-open ", StringComparison.Ordinal) && !(si + 1 < sl.Length && (sl[si + 1] == "H dialog-state open" || sl[si + 1] == "H dialog-state open-or-skip")))
+                if (sl[si].StartsWith("H dialog-open ", StringComparison.Ordinal) && !(si + 1 < sl.Length && (sl[si + 1] == "H dialog-state open" || sl[si + 1] == "H dialog-state open-or-skip" || sl[si + 1] == "H dialog-state open-or-note")))
                     setup2Bad.Add(sname + ": '" + sl[si] + "' is not followed by 'retry N H dialog-state open'");
                 if (sw.Length > 2 && Regex.IsMatch(sw[0], @"^(H|C\d?\*?)$") && sw[1] == "talk" && !Regex.IsMatch(sw[2], @"^(\{[a-z0-9_.]+\}|\d+)$"))
                     setup2Bad.Add(sname + ": '" + sl[si] + "' (talk takes a party member: {name} of a pick, or an index)");
