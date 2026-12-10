@@ -89,6 +89,7 @@ namespace KingmakerCoop
             if (Session.Mode == SessionMode.Host)
             {
                 _hostLoadPending = true; _hostLoadSawLoading = false; _hostLoadAt = Time.realtimeSinceStartup;
+                Session.HostLoadStarted();   // run 906b: an area change this load makes is not travel (no save from a loading screen)
                 return true;
             }
             if (!ClientOwnLoadBlocked()) { OwnlayoutBeforeLoad(); return true; }   // #383: this player's own layout, put back after the load
@@ -560,7 +561,7 @@ namespace KingmakerCoop
                 {
                     _hostLoadPending = false;
                     Log("Co-op: the host loaded a save; sending it to the others");
-                    session.RequestHandoff("the host loaded a save");
+                    session.HostLoadedSave("the host loaded a save");   // run 906b: not travel, a fresh save for everyone
                 }
             }
             if (session.PendingRequestTouches == null) session.PendingRequestTouches = _requests.Touches;   // #430: not compared while asked

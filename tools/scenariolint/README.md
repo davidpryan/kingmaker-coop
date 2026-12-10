@@ -9,7 +9,8 @@ Walks each scenario's steps in order through a small model and reports steps tha
 PC-run mistake): `dialog-order` (answer / dlgspeaker / dialog-state open with no talk, dialog-open, start-dialog or
 play-cutscene before it), `dialog-left-open` (a conversation opened and never closed by `always H end-dialog`),
 `camp-order` (`camp-note expect attacked` with no running camp: it waits its whole window), `var-unpicked` (a `{name}` no
-`pick` filled: the runner leaves the line out silently), `expect-same-side` (no H or no C answer to compare).
+`pick` filled: the runner leaves the line out silently), `expect-same-side` (no H or no C answer to compare), `buy-no-gold` (a `buy` with no `H reward gold` before it: fixtures
+may hold no gold, run 906b spawn-vendor).
 Main at 2026-12-10: 0 findings in 513 scenarios. `known.txt` lists unfixed findings; a stale entry is an error.
 Add a rule + a selftest case whenever a run shows a new kind of scenario mistake (CONTEXT.md, "Every mistake becomes a check").
 Other static checks: preflight (words, sides; `--static`: log lines, fixtures), `fullsuite.py --budget` (time), datacheck (game data).

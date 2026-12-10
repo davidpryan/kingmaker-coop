@@ -6140,6 +6140,7 @@ namespace KingmakerCoop
             if (_watchStoryBusy && !storyBusy) _digestUrgent = true;
             _watchStoryBusy = storyBusy;
             _watchArea = area; _watchLevels = levels; _watchHours = hours;
+            _hostLoadJustDone = false;   // the area change that came with the host's load, if any, was seen above
 
             _handoffTimer += dt;
             // Never stack saves: wait for players still loading the last one, and leave a gap between two.
@@ -6359,6 +6360,32 @@ namespace KingmakerCoop
         {
             _travelDue = _travelSaid = false; _travelTold.Clear(); _travelPointed.Clear(); _travelBlocked = 0; _travelSeenAt = -1000;
             _followPoint = _followArea = null; TravelNotice = "";
+            _hostLoadNoted = _hostLoadJustDone = _travelFromLoad = false;
+        }
+
+        // A save the host loads (the load list, F9, the bot's load-save) can change the area too, but it is not travel:
+        // the save made in the loading screen of an earlier area change still names a file, and once the host is back in
+        // that area it would be sent (run 906b, load-varnhold-save: it held the game from before the load, and the
+        // joined player stayed in the old area). An area change that comes with a load gets a fresh save made after it.
+        bool _hostLoadNoted, _hostLoadJustDone, _travelFromLoad, _travelFromLoadSaid;
+        double _hostLoadNotedAt = -1000;
+        /// <summary>Host: how long a load noted by HostLoadStarted may take to show as an area change.</summary>
+        public double HostLoadMarkSeconds = 300;
+
+        /// <summary>Host, game layer (prefix on Game.LoadGame): the host's game starts loading a save.</summary>
+        public void HostLoadStarted()
+        {
+            if (Mode != SessionMode.Host) return;
+            _hostLoadNoted = true; _hostLoadNotedAt = _now;
+        }
+
+        /// <summary>Host, game layer: the save the host loaded is in play. Asks for a fresh save for every joined player;
+        /// an area change seen with this load does not use a save made in a loading screen.</summary>
+        public void HostLoadedSave(string reason)
+        {
+            if (_hostLoadNoted && _travelDue && _travelSeenAt >= _hostLoadNotedAt) _travelFromLoad = true;   // the area change was seen first
+            _hostLoadNoted = false; _hostLoadJustDone = true;   // the area change may be seen on the next look (HandoffTick)
+            RequestHandoff(reason);
         }
 
         /// <summary>Host: the game is in another area than a moment ago; a save for the others is due because of it.</summary>
@@ -6367,6 +6394,7 @@ namespace KingmakerCoop
             if (_handoff == Handoff.Idle) return;   // no save is due (nobody joined, or automatic saves are off: RequestHandoff did nothing)
             if (_travelSaid) TravelSay("", null, null);   // a line about the previous arrival
             _travelDue = true; _travelSaid = false; _travelTold.Clear(); _travelPointed.Clear(); _travelBlocked = 0; _travelSeenAt = _now;
+            _travelFromLoad = _hostLoadJustDone || (_hostLoadNoted && _now - _hostLoadNotedAt <= HostLoadMarkSeconds); _travelFromLoadSaid = false;   // a loaded save, not travel
             _arrivalTable = DecideHost != null ? DecideHost.Table() : null;   // the arrival save's decision table (made in the loading screen)
         }
 
@@ -6400,6 +6428,11 @@ namespace KingmakerCoop
             var tg = _game as ITravelGame;
             if (tg == null || _game.SaveInProgress) return false;
             if (!evenIfOld && _now - _travelSeenAt > ArrivalSaveFreshSeconds) return false;
+            if (_travelFromLoad)
+            {
+                if (!_travelFromLoadSaid) { _travelFromLoadSaid = true; _handoffReason = "the host loaded a save"; _game.Log("Co-op: the area changed because the host loaded a save; the others get a fresh save made after the load, not one from an earlier loading screen"); }
+                return false;
+            }
             string path = null;
             try { path = tg.ArrivalSavePath; } catch (Exception ex) { _game.Log("Co-op: the save made on arrival could not be looked up: " + ex.Message); }
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
