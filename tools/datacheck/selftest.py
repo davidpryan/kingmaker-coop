@@ -6,7 +6,7 @@ with tempfile.TemporaryDirectory() as d:
     os.makedirs(os.path.join(d, 'bpdump-out2'))
     G = lambda c: c * 32
     names = [(G('a'), 'BlueprintBuff', 'GoodBuff'), (G('b'), 'BlueprintUnit', 'Kobold'), (G('c'), 'BlueprintAreaEnterPoint', 'Cave_Enter'),
-             (G('d'), 'BlueprintBuff', 'Calm')]
+             (G('d'), 'BlueprintBuff', 'Calm'), (G('f'), 'BlueprintKingdomEvent', 'ArcaneRankUpto2')]
     open(os.path.join(d, 'blueprint-names.tsv'), 'w').write(''.join('\t'.join(n) + '\n' for n in names))
     buff = {'guid': G('d'), 'type': 'BlueprintBuff', 'name': 'Calm', 'components': [{'$type': 'BuffStatusCondition', 'Condition': 'Confusion'}]}
     with gzip.open(os.path.join(d, 'bpdump-out2', 'abilities.jsonl.gz'), 'wt') as f: f.write(json.dumps(buff) + '\n')
@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory() as d:
         ('H buff-apply {x} GoodBuff', None), ('H buff-apply {x} BadBuff', 'buff-missing'),
         ('# The buff Calm (BlueprintBuff, ' + G('d') + ') is quiet', None), ('# The buff Calm (BlueprintBuff, ' + G('a') + ') is quiet', 'claim-mismatch'),
         ('# assume: buff-condition Calm Confusion', None), ('# assume: buff-condition Calm AttackNearest', 'assume-buff'),
+        ('H kingdom-event start RankUpto2', None), ('H kingdom-event start audience', 'kingdom-event-missing'), ('H kingdom-event start any', None),
         ('# assume: area-has-entry Cave', None), ('# assume: exists BlueprintUnit Dragon', 'assume-exists'),
     ]
     bad = 0

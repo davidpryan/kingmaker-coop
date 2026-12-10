@@ -17,6 +17,7 @@ as "known"; a known entry that no longer fires is an error (so the list shrinks)
 import gzip, json, os, re, sys, glob
 
 HEX = re.compile(r'\b[0-9a-f]{32}\b')
+KINGDOM_EVENT_TYPES = {'BlueprintKingdomEvent', 'BlueprintKingdomProject', 'BlueprintKingdomUpgrade', 'BlueprintKingdomClaim'}   # BlueprintKingdomEventBase's kinds
 KEYWORDS = {'enemy', 'vendor', 'any', 'friend', 'list', 'home', 'ally', 'party', 'near', 'mine', 'try', 'first'}
 
 
@@ -112,6 +113,10 @@ def check_file(path, by_guid, by_name, buffs, areas, report):
         if verb == 'goto-area' and args and args[0] == 'list' and len(args) > 1:
             alts = args[1].split('|')
             if not any(a and any(a in n for n in areas) for a in alts): err(i, 'area-missing', 'goto-area list %s: nothing matches' % args[1])
+        if verb == 'kingdom-event' and len(args) >= 2 and args[0] == 'start' and args[1] not in KEYWORDS and re.fullmatch(r'[A-Za-z0-9_-]+', args[1]):
+            part = args[1].lower()   # the bot picks by blueprint name part (Botpick.First); display titles do not count (ch2-audience-stuck, 2026-12-10)
+            if not any(part in n.lower() for n, v in by_name.items() if any(t in KINGDOM_EVENT_TYPES for t, _ in v)):
+                err(i, 'kingdom-event-missing', 'kingdom-event start %s: no kingdom event blueprint name contains it' % args[1])
         if verb in ('buff-list', 'buffs') and len(args) >= 2 and re.fullmatch(r'[A-Za-z0-9_]+', args[1]) and len(args[1]) > 3:
             if not any(args[1].lower() in n.lower() for n, v in by_name.items() if any(t == 'BlueprintBuff' for t, _ in v)):
                 err(i, 'buff-filter-empty', '%s %s: no buff name contains it' % (verb, args[1]))
