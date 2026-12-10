@@ -18,7 +18,7 @@ namespace KingmakerCoop
             Check(FixtureManifest.All.Length >= 45 && FixtureManifest.Find("ch1-olegs").Area == "OlegsTradingPost" && FixtureManifest.Find("nosuch") == null, "entries are found by tag");
 
             var olegs = FixtureManifest.Find("ch1-olegs");
-            Check(string.Join(" ", FixtureManifest.CheckWords(olegs)) == "fixture-check area =OlegsTradingPost dlc none kingdom no", "the check words: whole area name, campaign, more");
+            Check(string.Join(" ", FixtureManifest.CheckWords(olegs)) == "fixture-check area =OlegsTradingPost dlc none kingdom no flag OTP_State 2", "the check words: whole area name, campaign, more");
             Check(FixtureManifest.CheckWords(new FixtureManifest.Entry { Tag = "x", Area = "*", Dlc = "*", More = "" }) == null, "nothing to check: no words");
 
             // the throne room instead of Oleg's (q886)
@@ -38,7 +38,7 @@ namespace KingmakerCoop
             Func<string[], string> olegsOk = w =>
             {
                 if (w[0] == "fixture-chapter") return Fixture.ChapterAnswer(int.Parse(w[1]), 11);
-                string err; return Fixturecheck.Answer(Fixturecheck.Parse(w, out err), new Fixturecheck.Facts { Chapter = 11, Area = "OlegsTradingPost", Dlc = "None" });
+                string err; return Fixturecheck.Answer(Fixturecheck.Parse(w, out err), new Fixturecheck.Facts { Chapter = 11, Area = "OlegsTradingPost", Dlc = "None", Flags = { { "OTP_State", 2 } } });
             };
             Check(FixtureManifest.Verify("ch1-olegs", olegsOk).StartsWith("ok: fixture ch1-olegs"), "Oleg's at chapter 11: ok");
             Check(FixtureManifest.Verify("ch1-olegs", w => "fail: still loading").StartsWith("wait"), "still loading: wait (the bot's retry asks again)");

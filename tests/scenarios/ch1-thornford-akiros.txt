@@ -6,8 +6,17 @@
 # features: dlgdecide, dlgcross, areafollow
 # Needs: a save named "Coop fixture ch1-thornford" in the HOST test copy's save folder: at Thorn Ford with Akiros present (the
 #   Ancient Tomb not yet visited), both copies joined, party out of combat. `H fixture-save ch1-thornford`. Without it, or
-#   when "H need talker" finds nobody to talk to, the scenario is SKIPPED. "H answer seek check" takes the answer nearest a skill
-#   check; "seek fight" would take the one nearest a fight and is not used here.
+#   when nobody in the area is named Akiros, the scenario is SKIPPED.
+# 2026-12-10 (hollow setups, PC run 12-10 main 9e3c674a: 13 ok, 24 skipped, "nobody within 200 m of Valerie in ThornRiverCamp has a
+#   conversation to offer"): Akiros WAS there (the fixture save holds TRC_AkirosIsmort alive in the area and the spawn trigger as
+#   triggered), but nobody in Thorn River Camp offers a conversation on a click: the camp's talk is started by the script zone
+#   KressleDialogue (areas dump: ThornRiverCamp), and the camp people are most likely bandits (enemies, which "need talker" and
+#   "talk" leave out). So "need talker" + "talk" are replaced by `start-dialog B1_AkirosAndKressle_Dialog Akiros`: the camp's own
+#   conversation (dialog dump: first cue spoken by TRC_AkirosIsmort and shown only while OldCyclopsTombVisited is not set; it ends
+#   in fights: StartCombat x7, SwitchToEnemy x7), with Akiros as its owner, found by name among the units in the game.
+#   It holds NO skill check (dialog dump: no BlueprintCheck under it; the checks Diplomacy 23 / Intimidate 18 and 23 belong to
+#   Dialogue_Akiros, which no area script I found starts), so "answer seek check" would skip: the answers are 0, then
+#   the first one not chosen before ("answer check" takes it when no check is near). [guess: not yet run in the game]
 #   IT CHANGES THE STORY STATE (a conversation, maybe a fight): the "always" lines clean up and load the fixture again.
 # Not part of "all". Never run in the game (written 2026-12-07).
 # Passing: every step PASS; same cue on both copies after each answer; the client's click is carried out by the host, a click
@@ -19,16 +28,15 @@ wait 2
 H where
 C where
 expect-same area
-H need talker {hosts}
 H people
 # dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
 H feature dlgspeaker off
-H talk {hosts} now
+H start-dialog B1_AkirosAndKressle_Dialog Akiros
 wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-H answer seek check if-open
+H answer 0 if-open
 wait 3
 H dialog-state
 C dialog-state

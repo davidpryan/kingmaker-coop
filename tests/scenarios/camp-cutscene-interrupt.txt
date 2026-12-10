@@ -18,6 +18,10 @@
 # Passing: every step PASS; the camp note says the host is camping while the cutscene plays; after "cutscene-stop" and the camp's end
 #   both copies agree on jobs and slots, the cutscene lock is off on both; both in step.
 # 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
+# 2026-12-10 (hollow setups, PC run 9e3c674a: 15 ok, 2 skipped): the first skip was "the game mode is Rest (cutscenes are played from
+#   Default or Pause)": camp-start puts the game in mode Rest and the bot refused to play a cutscene there, so the scenario's whole point
+#   (a cutscene while the camp runs) never ran. "play-cutscene ... rest" now allows mode Rest (the game's own rest scenes play there).
+#   Also rebuild the fixture: build-ch1-olegs now sets OTP_State 2 (Oleg's people load only then), see FixtureManifest. [not yet run in the game]
 H backup-save mapreturn
 wait 15
 retry 300 H camp-area
@@ -30,7 +34,7 @@ H camp-start
 retry 60 H camp-go 8
 wait 2
 H list-cutscenes
-H play-cutscene WereratLeader
+H play-cutscene WereratLeader rest
 retry 10 H cutscene-state playing
 C cutscene-state
 C camp-note

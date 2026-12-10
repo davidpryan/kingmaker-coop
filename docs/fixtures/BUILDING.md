@@ -156,7 +156,7 @@ party walks into Oleg's), so the area is what tells a chapter-1 fixture from the
 | `build-ch1-road` | `ch1-road` | `ch1-thylacine-fork` | party on the world map with a road open |
 | `build-ch1-stag-fort` | `ch1-stag-fort` | `ch1-fort-checks` | party at `StagLordFort_Enter` |
 | `build-ch1-stag-lord` | `ch1-stag-lord` | `ch1-stag-lord-joiners` | party at `StagLordFort_DirectStagConfrontation` |
-| `build-ch1-tuskgutter` | `ch1-tuskgutter` | `gate-area-needs-companion` | recruits Amiri, party at `TuskguttersLair_Enter` |
+| `build-ch1-tuskgutter` | `ch1-tuskgutter` | `gate-area-needs-companion` | recruits Amiri, party stays OUTSIDE the lair (the early save's area; until 2026-12-10 it stood inside, so the scenario's `goto-area home` had no trip) |
 | `build-ch2-kingdom` | `ch2-kingdom` | the nine ch2-kingdom scenarios | kingdom founded, chapter 2 (code 21), day 100 [guess] |
 | `build-ch3-soul-jars` | `ch3-soul-jars` | `soul-jar-choice` (PR 680) | chapter 3, tomb objectives done, party at `VordakaiTombLevel2_Enter` |
 
