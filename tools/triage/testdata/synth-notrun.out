@@ -1,0 +1,8 @@
+booted 2
+run synth2 finished: 6 passed, 0 failed, 52 skipped
+SCENARIO synth-timed-buff: 2 passed, 0 failed, 25 skipped
+SKIP step 51 [synth-timed-buff:0]: H feature buffparams on -> not run: the client's copy was not in the mode this scenario starts in
+SCENARIO synth-turns: 4 passed, 0 failed, 27 skipped
+SKIP step 92 [synth-turns:0]: H pick mine 0 -> not run: the client's copy was not in the mode this scenario starts in
+SCENARIO synth-vendor: 0 passed, 0 failed, 15 skipped
+SKIP step 7 [synth-vendor:0]: H backup-save vendorstage -> not run: no vendor with goods within 300 m of the party

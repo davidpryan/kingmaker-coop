@@ -32,6 +32,10 @@ def steps_of(text):
         if w: out.append((i, always, role, w))
     return out
 
+# (verb that changes an option, the always-line that puts it back, only these first words count or None)
+OPTION_CLOSERS = (('tb-set', 'tb-set restore', (['on'], ['toggle'])), ('tb-toggle', 'tb-set restore', None),
+                  ('autopause-set', 'autopause-set restore', None), ('fullscreen', 'fullscreen off', (['on'],)),
+                  ('camp-chance', 'camp-chance restore', (['always'],)))
 OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk')
 
 # Areas that open a conversation on arrival, seen in the game: no state check is made while it is open (the joined copy
@@ -119,12 +123,14 @@ def lint_text(name, text, manifest=None):
         if not role and v == 'expect-same' and not (last_h and last_c):
             add(line, 'expect-same-side', "'expect-same' with no %s step before it in this scenario" % ('H' if not last_h else 'C'))
     # [option-not-restored] an option a scenario sets stays set in the copy's settings file for good (q886: turn-based combat
-    # left on made every later fight turn-based): a 'tb-set on|toggle' needs an 'always <same role> tb-set restore' after it
+    # left on made every later fight turn-based): each verb in OPTION_CLOSERS needs its 'always <same role> <closer>' in the file.
+    # (tests/BotTest.cs holds the same table for the C# suite; settings-guard resets what still slips through, per scenario.)
     for role in ('H', 'C'):
-        sets = [l for l, a, r, w in st if r == role and w[0] == 'tb-set' and w[1:2] in (['on'], ['toggle'])]
-        back = [l for l, a, r, w in st if r == role and a and w[0] == 'tb-set' and w[1:2] == ['restore']]
-        if sets and not back:
-            add(sets[0], 'option-not-restored', "'%s tb-set %s' with no 'always %s tb-set restore': the option stays on in this copy for every later scenario" % (role, 'on', role))
+        for verb, closer, only in OPTION_CLOSERS:
+            sets = [l for l, a, r, w in st if r == role and w[0] == verb and not a and (only is None or w[1:2] in only) and w[1:2] != ['restore']]
+            back = [l for l, a, r, w in st if r == role and a and ' '.join(w).startswith(closer)]
+            if sets and not back:
+                add(sets[0], 'option-not-restored', "'%s %s' with no 'always %s %s': the option stays changed in this copy for every later scenario" % (role, verb, role, closer))
     # fixture rules, from the manifest of the fixtures (src/FixtureManifest.cs): what the save holds, before it is loaded
     tags = fixture_tags(text)
     for tag in tags:

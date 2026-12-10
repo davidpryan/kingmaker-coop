@@ -81,3 +81,7 @@ tb-surprise-round	deaths-not-applied
 timed-buff-clock	deaths-not-applied
 turns	deaths-not-applied
 twins-switch	fixture-missing-member
+main	settings-drift
+synth-timed-buff	not-run
+synth-turns	not-run
+synth-vendor	no-vendor-or-npc

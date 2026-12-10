@@ -1,0 +1,5 @@
+booted 2
+run synth1 finished: 3 passed, 1 failed
+SCENARIO main: 1 passed, 1 failed
+FAIL step 1 [main:0]: C* settings-guard reset -> C1: fail: settings drift, reset did not take: autopause.aoo is on, wanted off
+SCENARIO synth-ok: 2 passed, 0 failed

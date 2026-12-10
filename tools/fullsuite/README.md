@@ -39,6 +39,14 @@ set KC_TESTFX=fps 30;quality 0;shadows off;audio off           lighter graphics 
   the bot look for a scenario named "include". `script()` now always ends with a line break, the ps1 files take only a
   bare name list as a list, `script_problem()` refuses a misreadable script before it is written (its scenarios are
   recorded NO-STEPS with the reason), and `--plan` checks every chunk's script.
+- **Settings guard and environment check (2026-12-10).** q886: a tb-* scenario left turn-based combat on in the copy's own
+  settings and every later fight ran turn-based. Now every chunk starts with `H settings-guard reset` / `C* settings-guard reset`
+  and the same runs at every scenario boundary: options that differ from `autotest/settings-baseline.txt` (else the game's
+  defaults; write it once on a known-good copy with `H settings-guard learn`) are set back, read again, and a reset that does not
+  take FAILs naming the option. "settings drift reset: ..." in a result names what the scenario before left changed. Before any
+  copy starts, `envcheck.py` checks the copies are there with the mod installed, pair ids and ports agree and differ between
+  pairs, no leftover `autotest/lag.txt|slow.txt|table.txt` (`KC_ALLOW_STRAY=lag.txt` for a lag run), `savefolder.txt` inside its
+  copy; a problem stops the run (`KC_ENVCHECK=off` skips). Fixtures against the manifest are the existing fixture gate.
 - **Time budget in CI.** `fullsuite.py --budget HEAD --strict` fails a pull request whose scenario could need more than the
   90 minutes a chunk can get when it fails (its retries and waits summed); split it or shorten its waits.
 
