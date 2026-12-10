@@ -75,6 +75,9 @@ namespace KingmakerCoop
         static readonly System.Reflection.FieldInfo TbKnownInitiative = typeof(TurnBased.Controllers.CombatController).GetField("m_KnownInitiative", TurnsFlags);
         static readonly System.Reflection.MethodInfo TbSortUnits = typeof(TurnBased.Controllers.CombatController).GetMethod("SortUnits", TurnsFlags, null, new[] { typeof(string) }, null);
         static readonly System.Reflection.MethodInfo TbStartRound = typeof(TurnBased.Controllers.CombatController).GetMethod("StartRound", TurnsFlags, null, Type.EmptyTypes, null);
+        /// <summary>private void Reset(bool tryToInitialize, bool isPartyCombatStateChanged): Enable's body; Reset(true, false) runs
+        /// HandleCombatStart when the setting is on and the party is in combat (src/Tbstart.cs).</summary>
+        static readonly System.Reflection.MethodInfo TbReset = typeof(TurnBased.Controllers.CombatController).GetMethod("Reset", TurnsFlags, null, new[] { typeof(bool), typeof(bool) }, null);
         static readonly System.Reflection.PropertyInfo TbRoundNumber = typeof(TurnBased.Controllers.CombatController).GetProperty("RoundNumber", TurnsFlags);
         static readonly Type TbInfoType = typeof(TurnBased.Controllers.CombatController).GetNestedType("TBUnitInfo", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         static readonly System.Reflection.FieldInfo TbInfoUnit = TbInfoType != null ? TbInfoType.GetField("Unit", TurnsFlags) : null;
@@ -464,12 +467,46 @@ namespace KingmakerCoop
 
         // ---- messages and tick
 
+        // ---- every copy: a turn-based fight the game did not set up here (verify round 2, q931x001; src/Tbstart.cs)
+        readonly TbstartRule _tbStart = new TbstartRule();
+
+        /// <summary>Every frame, after the host's setting is written: in turn-based combat whose controller holds no units (or is
+        /// not Initialized) for a second, run the game's own set-up, Reset(true, false), as Enable does. Host and every joined copy.</summary>
+        void TurnsStartTick()
+        {
+            if (!InGame) return;
+            var cc = TbController;
+            bool inTb = cc != null && InTurnBasedCombat();
+            var units = inTb && TbUnits != null ? TbUnits.GetValue(cc) as System.Collections.IList : null;
+            int count = units != null ? units.Count : 0;
+            bool initialized = inTb && cc.Initialized;
+            if (!_tbStart.Tick(FollowHostTurns, inTb, TbstartRule.SetUp(initialized, count), Time.realtimeSinceStartup)) return;
+            int roundBefore = cc.RoundNumber;
+            string error = null;
+            if (TbReset == null) error = "CombatController.Reset(bool, bool) not found in this game version";
+            else
+            {
+                try { TbReset.Invoke(cc, new object[] { true, false }); }
+                catch (System.Reflection.TargetInvocationException ex)
+                {
+                    Exception inner = ex.InnerException ?? ex;
+                    string stack = inner.StackTrace ?? "";
+                    int cut = stack.IndexOf('\n'); if (cut > 0) { int cut2 = stack.IndexOf('\n', cut + 1); stack = cut2 > 0 ? stack.Substring(0, cut2) : stack; }
+                    error = inner.GetType().Name + ": " + inner.Message + " | " + stack.Replace("\n", " <- ").Trim();
+                }
+            }
+            var after = TbUnits != null ? TbUnits.GetValue(cc) as System.Collections.IList : null;
+            Log("Co-op: " + TbstartRule.Line(initialized, count, roundBefore, after != null ? after.Count : 0, cc.RoundNumber, error, _tbStart.TriesThisFight));
+            if (error == null && _tbHostInit != null) _tbHostInitApplied = null;   // a joined copy takes the host's initiative again at once
+        }
+
         /// <summary>Called from Tick every frame.</summary>
         void TurnsTick()
         {
             if (Session == null) return;
             TurnsSettingTick();
             try { TbhostTick(); } catch (Exception ex) { TurnsNote("tbhost-failed", "Co-op: the host's turn-based setting was not set here: " + ex.Message, 30f); }   // #379
+            try { TurnsStartTick(); } catch (Exception ex) { TurnsNote("tbstart-failed", "Co-op: the turn-based fight check failed here: " + ex.Message, 30f); }   // q931x001
             TbmoreTick();
             if (Session.Mode == SessionMode.Host) TurnsHostTick();
             else { _tbHostTurn = null; _tbHostWasOn = false; }
