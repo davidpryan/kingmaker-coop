@@ -10,6 +10,8 @@
 # 4. savemodel: every fixture save loaded with the game's own code and the mod's statehash run on it twice, when the
 #    state check, its rules or the save model changed since <base> (always with --all)
 # 5. fixture audit: each fixture save is the point src/FixtureManifest.cs names (tools/fixtures/audit.py; q886)
+# 6. scenario lints against the game data and the model of the bot: tools/datacheck (names, flags, objectives, dialogs, answers,
+#    cutscenes, abilities, conversations that cannot open on their fixture) and tools/scenariolint; no game dlls needed
 # Steps 2 and 4 need the game dlls (/mnt/project-files/gamelibs, or $KC_MANAGED); without them they are left out and
 # say so. Mono: in a cloud container install it without asking (apt-get install mono-mcs mono-devel). Exit 1 if a step failed.
 set -uo pipefail
@@ -49,6 +51,11 @@ elif ! python3 -I tools/fixtures/audit.py /mnt/project-files/fixtures --quiet; t
     if [ -n "$ALL" ] || [ -n "$(changed src/FixtureManifest.cs tools/fixtures 'tests/scenarios/build-*.txt')" ]; then FAILED+=("fixture audit")
     else SKIPPED+=("fixture audit failed on the cloud copies, which this change does not touch: rebuild those fixtures on the PC (see above)"); fi
 fi
+
+step "6/6 scenario lints: tools/datacheck (game data) and tools/scenariolint (what the bot can do)"
+if [ -f /mnt/project-files/blueprint-names.tsv ]; then python3 -I tools/datacheck/check.py /mnt/project-files || FAILED+=("datacheck")
+else SKIPPED+=("datacheck (no /mnt/project-files/blueprint-names.tsv)"); fi
+python3 -I tools/scenariolint/lint.py || FAILED+=("scenariolint")
 
 echo; echo "== cloud-check summary"
 for s in "${SKIPPED[@]+"${SKIPPED[@]}"}"; do echo "left out: $s"; done

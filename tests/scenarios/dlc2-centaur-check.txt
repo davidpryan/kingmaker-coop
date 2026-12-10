@@ -19,6 +19,9 @@ wait 15
 H get-flag Centaur2ndAttacked
 # 2026-12-10 (q886): the game did not begin this conversation opened out of its place on the PC fixture; "open-or-skip" SKIPs
 #   the rest with the reason instead of failing.
+# 2026-12-10 (datacheck dialog-closed): both first cues of the conversation need CentaurIntroAttacked (Cue_0001 = 2, Cue_0002 = 1) and
+#   the new-game fixture has not met the centaurs, so it ended at once; the flag is set on the host (the backup above puts it back).
+H set-flag CentaurIntroAttacked 2
 H dialog-open CentaursvsSettlers_DLC2_end_dialog dlc2centaur
 retry 10 H dialog-state open-or-skip
 wait 4
