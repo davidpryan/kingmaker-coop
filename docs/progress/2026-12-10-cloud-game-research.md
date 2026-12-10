@@ -7,4 +7,4 @@
   a `--shard k/n` design, six owner decisions and a phased plan.
 - Nothing downloaded, uploaded or run in the game; speed and memory under software rendering are unmeasured.
 - Docs only. Whole suite (offset 3000) on main a99bf21: `test-quiet: 9330 ok, 0 failed, exit 0, 687 s`.
-- PR: see the pull request that adds this file.
+- PR 905.
