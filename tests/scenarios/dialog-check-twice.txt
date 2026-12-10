@@ -37,7 +37,7 @@ H end-dialog
 wait 3
 H talk {hosts} now
 wait 4
-H dialog-state
+H dialog-state open-or-skip
 C dialog-state
 expect-same cue
 H answer seek check if-open
@@ -50,8 +50,8 @@ expect-same cue
 H end-dialog
 wait 3
 expect-instep 20
-H decisions dlgcheck
-C decisions dlgcheck
+always H decisions dlgcheck
+always C decisions dlgcheck
 always H assign {mine} {mine.owner}
 always H feature dlgdecide off
 always C feature dlgdecide off

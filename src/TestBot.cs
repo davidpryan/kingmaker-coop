@@ -1975,6 +1975,18 @@ namespace KingmakerCoop
         /// words lose a ';', ',' or ':' at their ends, and so does <paramref name="word"/>: "expect-same ok:" reads the
         /// word after "ok:" (#427/#429: it compared "ok:" with "ok" and never matched).
         /// </summary>
+        /// <summary>
+        /// The start of "dialog-state"'s answer when no conversation is open here (the game part adds the mode and
+        /// counters). It carries "cue none" as two words, so "expect-same cue" passes when every copy has none (they agree
+        /// the conversation is over) and fails when one copy still has a cue. q886 rerun 2026-12-09: the words were
+        /// "(cue none", which WordsAfter does not read as "cue", so two closed copies failed on '(no 'cue')' (n-dialog,
+        /// day-triggered-talk, dialog-check-chain/-decide/-twice).
+        /// </summary>
+        public static string NoConversationHead(bool wantedOpen)
+        {
+            return wantedOpen ? "fail: no conversation is open here (it ended at once or never began); cue none (mode " : "ok: no conversation; cue none (mode ";
+        }
+
         public static string WordsAfter(string text, string word, int count)
         {
             word = (word ?? "").Trim(';', ',', ':');

@@ -23,7 +23,8 @@ wait 20
 retry 300 H fixture-check area VarnholdDLC2
 wait 10
 # 2026-12-09 (full suite): the preset's area opens a conversation on arrival, which holds the save; build-varnhold-lot closes it the same way.
-H fixture-dialog-close
+# q886 rerun 2026-12-09: the conversation opens only when the start cutscene ends (~20 s after fixture-check), so wait for it.
+retry 90 H fixture-dialog-close after-cutscene
 wait 4
 H fixture-dialog-close
 wait 4
