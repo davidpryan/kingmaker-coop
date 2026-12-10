@@ -462,7 +462,7 @@ namespace KingmakerCoop
         static JNode SharedLabel(NormCtx c, string id)
         {
             JNode target;
-            if (!c.Ids.TryGetValue(id, out target)) return JNode.Str(RefLabel(null, c.Rules));
+            if (!c.Ids.TryGetValue(id, out target)) return JNode.Str(ExternalLabel(id, c.Rules));   // (Norm handles a missing target first)
             int k;
             if (id != c.RootId && c.Places.TryGetValue(id, out k) && k >= 2) { Hoist(c, id); return JNode.Str(RefLabel(target, c.Rules)); }
             if (id == c.RootId || c.Stack.Contains(id)) return JNode.Str(RefLabel(target, c.Rules));
@@ -530,6 +530,16 @@ namespace KingmakerCoop
             return "#ref:object";
         }
 
+        /// <summary>A $ref to an object written outside this item: "ext:<kind>:<id>" (the mod's own references to the
+        /// section's other items, GameBridge.StateHash.cs ShRefs) keeps its kind and the id, mapped to the host's;
+        /// anything else is unknown.</summary>
+        static string ExternalLabel(string id, StateHashRules rules)
+        {
+            if (id == null || !id.StartsWith("ext:", StringComparison.Ordinal)) return RefLabel(null, rules);
+            int k = id.LastIndexOf(':');
+            return "#ref:" + id.Substring(0, k + 1) + MapId(id.Substring(k + 1), rules);
+        }
+
         static string MapId(string s, StateHashRules rules)
         {
             string mapped;
@@ -580,7 +590,8 @@ namespace KingmakerCoop
                     {
                         JNode target;
                         c.Ids.TryGetValue(r, out target);
-                        if (!rules.HoistShared || target == null) return JNode.Str(RefLabel(target, rules));
+                        if (target == null) return JNode.Str(ExternalLabel(r, rules));
+                        if (!rules.HoistShared) return JNode.Str(RefLabel(target, rules));
                         JNode label = SharedLabel(c, r);
                         if (label != null) return label;
                         // The only kept place of an object written in full somewhere dropped (or met in full there on

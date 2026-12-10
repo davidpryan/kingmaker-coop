@@ -1293,11 +1293,23 @@ namespace KingmakerCoop
             return under == null ? null : "mode " + under + " is open under the " + current;
         }
 
-        /// <summary>The scenario's allowed start modes ("# mode: GlobalMap" in its file), as one word for the "mode-check" step.</summary>
-        static string StartModesOf(IEnumerable<string> lines)
+        /// <summary>
+        /// The scenario's allowed start modes ("# mode: GlobalMap" in its file), as one word for the "mode-check" step.
+        /// q886 (ch2-camp-rest "cannot start: ... mode GlobalMap" after ch1-thylacine-fork's "always" loaded a world-map
+        /// fixture): a scenario with a "# fixture:" header loads its own save before its first step, so it may also start on
+        /// the world map; a "# mode:" line still wins.
+        /// </summary>
+        public static string StartModesOf(IEnumerable<string> lines)
         {
-            foreach (string line in lines) { List<string> modes = HeaderList(line, "mode"); if (modes != null && modes.Count > 0) return string.Join(",", modes.ToArray()); }
-            return DefaultStartModes;
+            bool fixture = false;
+            foreach (string line in lines)
+            {
+                List<string> modes = HeaderList(line, "mode");
+                if (modes != null && modes.Count > 0) return string.Join(",", modes.ToArray());
+                List<string> fx = HeaderList(line, "fixture");
+                if (fx != null && fx.Count > 0) fixture = true;
+            }
+            return fixture ? DefaultStartModes + ",GlobalMap" : DefaultStartModes;
         }
 
         /// <summary>A "mode-check" answer that stops the scenario: "fail: ..." other than an unknown action (an older build).</summary>
@@ -1423,6 +1435,7 @@ namespace KingmakerCoop
                 if (p.Length < 3) continue;
                 _clientAnnounced = true;
                 if (p[0] == "metrics") { _session.SendBot("metrics|" + Mine(p[1]) + "|" + EncodeMetrics(Counters())); continue; }
+                if (p[0] == "dump") { Say("the host asks for a state dump: state-dump " + p[2] + " -> " + GameAct(new[] { "state-dump", p[2] })); continue; }
                 if (p[0] == "letter")
                 {
                     // Tables: the host names this copy C1, C2 or C3 ("letter|0|<copy id> <n>"); lines for other letters are not this copy's.
@@ -2124,6 +2137,7 @@ namespace KingmakerCoop
         /// <summary>Host: note the counters now and ask the client for its own; <paramref name="scenario"/> runs from here (null = the end).</summary>
         void BeginMark(string scenario)
         {
+            DumpIfFailed(_marks.Count > 0 ? _marks[_marks.Count - 1].Scenario : null);
             _markScenario = scenario ?? "(end)";
             _markId++;
             _markDeadline = _clock + MetricsAnswerSeconds;
@@ -2131,6 +2145,27 @@ namespace KingmakerCoop
             _marks.Add(new Mark { Scenario = _markScenario, Clock = _clock, Host = Counters() });
             if (_session.PlayerCount >= 2) _session.SendBot("metrics|" + _markId + "|");
             else _markDeadline = _clock;
+        }
+
+        /// <summary>
+        /// Host, at a scenario's end (thread "savemodel"): when it failed, every copy writes its state as save files
+        /// ("state-dump", GameBridge.StateHash.cs) under the same tag, so tools/savemodel can run the mod's statehash code
+        /// on both in the cloud. Each copy at most once per scenario; the game answers "skip" when it is not in a game.
+        /// </summary>
+        void DumpIfFailed(string scenario)
+        {
+            int[] counts;
+            if (scenario == null || scenario == "(end)" || !_scenarioCounts.TryGetValue(scenario, out counts) || counts[1] == 0) return;
+            string tag = StateDumpTag(_runId, scenario);
+            Say("scenario " + scenario + " failed: state-dump " + tag + " -> " + GameAct(new[] { "state-dump", tag }));
+            if (_session.PlayerCount >= 2) _session.SendBot("dump|0|" + tag);
+        }
+
+        /// <summary>The folder tag of a scenario's state dumps: run and scenario, letters, digits and '-' only.</summary>
+        public static string StateDumpTag(string runId, string scenario)
+        {
+            string t = (runId ?? "run") + "-" + (scenario ?? "");
+            return new string(t.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray());
         }
 
         void PollMark()

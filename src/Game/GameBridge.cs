@@ -871,8 +871,14 @@ namespace KingmakerCoop
                 // faction-swap (PC rerun q886x009, 2026-12-09): a side changed back OUT of combat was never sent, so the joined
                 // copy kept the unit in Mobs ("info.npcs.side: host=0 here=1") and cancelled its owner's orders as "control lost".
                 // Also sent for player-faction units and for any unit not on its blueprint's side, so a switch back is seen.
-                if ((snap.InCombat || _recoverFull || unit.IsPlayerFaction || unit.Descriptor.Faction != unit.Blueprint.Faction) && unit.Descriptor.Faction != null)
+                // ch5-bard-defection (q886): a side changed out of combat back to the blueprint's was still not sent; once a
+                // unit's side has been sent it is sent from then on (src/Sidesend.cs).
+                if (unit.Descriptor.Faction != null && Sidesend.Send(snap.InCombat, _recoverFull, unit.IsPlayerFaction,
+                        unit.Descriptor.Faction != unit.Blueprint.Faction, _sideSent.Contains(unit.UniqueId)))
+                {
                     snap.FactionGuid = unit.Descriptor.Faction.AssetGuid;
+                    _sideSent.Add(unit.UniqueId);
+                }
                 CaptureAttackFactions(unit, snap);
 
                 // Buffs only for units that matter right now, to keep the message small.
@@ -898,6 +904,7 @@ namespace KingmakerCoop
         }
 
         readonly Dictionary<string, float> _lastLifeChange = new Dictionary<string, float>();
+        readonly HashSet<string> _sideSent = new HashSet<string>();   // units whose side the host has sent once (src/Sidesend.cs)
         bool _aiNoteLogged;
 
         /// <summary>At most one kill and one revival per unit every five seconds: the game may take a while (or a pause) to
@@ -3361,6 +3368,7 @@ namespace KingmakerCoop
             { string botstory = BotStory(w); if (botstory != null) return botstory; }   // part "botstory": align-print, flags-print
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
+            { string statedump = BotStatedump(w, session); if (statedump != null) return statedump; }
             { string botscene = BotsceneAction(w, session); if (botscene != null) return botscene; }   // thread "botscene" (#307, #314)
             { string botmemory = BotMemory(w); if (botmemory != null) return botmemory; }   // part "botmemory": check-memory, project-list, soul-jar
             { string botchoice = BotChoice(w); if (botchoice != null) return botchoice; }   // part "botchoice": choice-print

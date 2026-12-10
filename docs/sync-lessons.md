@@ -86,6 +86,9 @@ alone. A set of recipients is made when the action starts. Test every new rule w
       (`tools/preflight/run.sh /mnt/project-files/gamelibs --changed`) before it goes to the PC.
 - [ ] A game run is asked for only for what the cloud cannot show; after a fix, the PC reruns only the failed
       scenarios (`fullsuite.py <dll> --rerun-failed`), not the whole suite.
+- [ ] `tools/cloud-check.sh` passed (suite, preflight, replay corpus, and savemodel when the state check changed).
+- [ ] A failing game run: compare the copies' state dumps first (`Mods/KingmakerCoop/logs/state/<run>-<scenario>-*`,
+      `tools/savemodel/run.sh <Managed> digest <host folder> <joined folder>`); the differing fields name the drift.
 
 ## Known gaps (follow-up work)
 

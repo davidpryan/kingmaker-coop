@@ -18,6 +18,8 @@
 #   "C* decisions dlgcheck" shows the host's check results used, none rolled here; at the end the flags (Phase,
 #   AdHock_WrongGnomeSupport), quests, roster and the main character's buffs (Vulnerability, LanternKingBuff) the same on
 #   every copy, and each copy still owns the member it was given.
+# 2026-12-10 (q886): the game did not begin this conversation when opened out of its place on the ch6-cursed-king
+#   fixture ("dialog-open" ok, no conversation after 10 s); "open-or-skip" SKIPs the rest with the reason instead of failing.
 H backup-save wordbattle
 wait 15
 H pick mine 0|any
@@ -31,7 +33,8 @@ C* choice-print Phase|AdHock_WrongGnomeSupport|Gnome
 expect-same flags
 expect-same roster
 H dialog-open LKBattle_FinalDungeon_dialog wordbattle
-retry 10 H dialog-state open
+retry 10 H dialog-state open-or-skip
+wait 5
 wait 5
 H dialog-state
 C* dialog-state

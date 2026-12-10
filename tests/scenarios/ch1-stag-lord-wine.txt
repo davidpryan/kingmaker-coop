@@ -14,6 +14,8 @@
 # The conversation is Dialogue_OwlbearCage (area StagLordFort: Lore Nature DC 18, Thievery DC 14, Stealth DC 19, 6 answers; the owlbear
 # swap). No conversation with 'wine' or 'poison' in its name exists in the dump (PoisonHalfling_Dialogue is a Perception DC 36 talk,
 # not placed): the wine choice is probably an object interaction, not a dialog, and is not covered. Started by name without a speaker.
+# 2026-12-10 (q886): "expect-instep" moved after "end-dialog": a joined copy holds the host's state checks while a
+#   conversation is open (src/Checkwait.cs), so asked inside it the step could only time out.
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
@@ -35,9 +37,9 @@ wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-expect-instep 40
 H end-dialog
 wait 3
+expect-instep 40
 H units
 C units
 C ids-expect-same 1

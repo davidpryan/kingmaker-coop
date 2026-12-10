@@ -131,6 +131,14 @@ static class StateHashTest {
         Check(H(r1) == H(r2) && Norm(r1).Contains("\"Unit\":\"#ref:u1\"") && !Norm(r1).Contains("$id"), "$id numbers are dropped and a $ref becomes its target's UniqueId (" + Norm(r1) + ")");
         Check(Norm("{\"a\":{\"$id\":\"3\",\"Blueprint\":\"bp9\"},\"b\":{\"$ref\":\"3\"}}").Contains("\"b\":\"#ref:bp:bp9\"") && Norm("{\"b\":{\"$ref\":\"99\"}}").Contains("#ref:?"), "a $ref to a fact names its blueprint; an unknown target is '#ref:?'");
 
+        // the mod's references to a section's other items (ShRefs): kind and id kept, the id mapped to the host's
+        {
+            var ext = StateHashRules.Default(); ext.IdMap["c7"] = "h7";
+            string e1 = StateHash.NormalizeText("{\"Wielder\":{\"$ref\":\"ext:desc:c7\"},\"Inv\":{\"$ref\":\"ext:inventory\"}}", ext);
+            Check(e1.Contains("\"Wielder\":\"#ref:ext:desc:h7\"") && e1.Contains("\"Inv\":\"#ref:ext:inventory\""), "an ext: reference keeps its kind and the host's id (" + e1 + ")");
+            Check(H("{\"W\":{\"$ref\":\"ext:unit:a\"}}") != H("{\"W\":{\"$ref\":\"ext:unit:b\"}}"), "ext: references to two different units differ");
+        }
+
         // ids: a client's own id for a unit becomes the host's id
         var rules = StateHashRules.Default();
         rules.IdMap["local-7"] = "host-7";

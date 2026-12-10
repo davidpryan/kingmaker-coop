@@ -95,7 +95,8 @@ static class BotTest
         Check(result.Length > 0 && result[0].Contains("finished"), "one copy hosts, the other joins, and the script runs to the end (" + (result.Length > 0 ? result[0] : "no result file; host: " + b1.Status + " / " + b2.Status) + ")");
         Check(result.Count(l => l.StartsWith("PASS")) == 5 && result.Count(l => l.StartsWith("FAIL")) == 1 && result.Any(l => l.StartsWith("FAIL") && l.Contains("bogus")), "each step is recorded as passed or failed (" + string.Join(" | ", result.Skip(1).Select(l => l.Substring(0, Math.Min(34, l.Length))).ToArray()) + ")");
         var hostGame = s1.Mode == SessionMode.Host ? g1 : g2; var clientGame = s1.Mode == SessionMode.Host ? g2 : g1; var hostSession = s1.Mode == SessionMode.Host ? s1 : s2;
-        Check(clientGame.BotDid.SequenceEqual(new[] { "move 0 1 0", "bogus" }) && hostGame.BotDid.SequenceEqual(new[] { "pause" }), "client steps run on the client and host steps on the host");
+        Check(clientGame.BotDid.Where(d => !d.StartsWith("state-dump ")).SequenceEqual(new[] { "move 0 1 0", "bogus" }) && hostGame.BotDid.Where(d => !d.StartsWith("state-dump ")).SequenceEqual(new[] { "pause" }), "client steps run on the client and host steps on the host");
+        Check(hostGame.BotDid.Count(d => d.StartsWith("state-dump ")) == 1, "savemodel: the run failed, so the host dumped its state once at its end (" + string.Join(", ", hostGame.BotDid.ToArray()) + ")");
         Check(hostSession.OwnerOf("u-main") != Session.HostId, "the assign step handed the first party member to the client");
         Check(Directory.GetFiles(auto, "done-t1-*.txt").Length == 1 && File.Exists(Path.Combine(auto, "t1.hostlock")), "the run is marked done and was claimed by exactly one host");
 
@@ -137,6 +138,7 @@ static class BotTest
         StepsWhileTheHostLoads();
         WaitAfterLoadEndsWhenSettled();
         PickByNameAndOwner();
+        StateDumpOnFail();
         CleanupAndVersions();
         CleanupWhilePaused();
         ScenariosAndMetrics();
@@ -420,6 +422,42 @@ static class BotTest
             Check(clock - at2 >= 19, "settle: with " + TestBot.FullWaitsFile + " the wait after a load runs its full length (" + (clock - at2).ToString("0.0") + " s)");
         }
         finally { g1.BotAnswer = null; g1.InGame = true; }
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// Thread "savemodel": at the end of a scenario that failed, every copy runs "state-dump" with the same tag (run and
+    /// scenario), so tools/savemodel can compare the copies' states with the mod's statehash code; a passing scenario
+    /// leaves none.
+    /// </summary>
+    static void StateDumpOnFail()
+    {
+        string folder = TestTemp.New("botdump");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "dumpbad.txt"), "H bogus\nC fine\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "dumpgood.txt"), "H fine\nC fine\n");
+        var g1 = new FakeGame("botdump-1"); var g2 = new FakeGame("botdump-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        Func<bool> done = () => Directory.GetFiles(auto, "result-scenarios-*.txt").Length > 0;
+        float keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: dumpbad, dumpgood\n");
+            for (double t = 0; t < 200 && !done(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+            for (int i = 0; i < 20; i++) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+        }
+        finally { TestBot.ScenarioSettleSeconds = keep; }
+        Func<FakeGame, List<string>> dumps = g => g.BotDid.Where(d => d.StartsWith("state-dump ")).ToList();
+        Check(done(), "savemodel: the run with a failing scenario finished");
+        Check(dumps(g1).Count == 1 && dumps(g1)[0].EndsWith("-dumpbad"), "savemodel: the host dumps its state once, after the failing scenario (" + string.Join(", ", dumps(g1).ToArray()) + ")");
+        Check(dumps(g2).Count == 1 && dumps(g2).SequenceEqual(dumps(g1)), "savemodel: the joined copy dumps under the same tag (" + string.Join(", ", dumps(g2).ToArray()) + ")");
+        Check(TestBot.StateDumpTag("scenarios-3", "a b/c") == "scenarios-3-a-b-c", "savemodel: a dump tag keeps letters, digits and '-' only");
         s1.Stop(); s2.Stop();
     }
 
@@ -848,6 +886,65 @@ static class BotTest
             && ScenarioStepsAfterGameOver(null, "H calendar-jump troll before 1\nH kingdom-day 3\nexpect-same calendar\nC gameover-try\n").Count == 0
             && ScenarioStepsAfterGameOver(null, "H calendar-jump rivers over before 2\nH kingdom-day 4\nexpect-same calendar\n").Count == 0,
             "q886 deadline-ladder lint: a step after a passed game-over rung is found; a reload, a rung that is not 'over' and the rivers ladder (its end is the war event) are not");
+        // PC run q886 chapter group (2026-12-09), three more faults a game-free lint sees: ch1-oleg-defence counted the client's
+        // crowd with no host crowd action to bring the waves (they come only when one runs), ch2-kingdom-day asked for a kingdom
+        // day with no backup save in the run (the bot refuses), and vendor-price had "# needs: vendor 300" in its header though
+        // it walks to the vendor itself (a header need is checked before the first step, so it skipped the whole scenario).
+        var chapterFaults = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string[] lines = File.ReadAllLines(f).Select(l => l.Trim()).ToArray();
+            if (lines.Any(l => l.StartsWith("include ") || l.StartsWith("scenarios:"))) continue;
+            string file = Path.GetFileNameWithoutExtension(f);
+            bool needsHeader = lines.Any(l => TestBot.HeaderList(l, "needs") != null);
+            bool waves = false, ticked = false, backup = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string l = lines[i];
+                if (l.Length == 0 || l.StartsWith("#") || l.StartsWith("always ")) continue;
+                string step = l.StartsWith("retry ") ? string.Join(" ", l.Split(' ').Skip(2).ToArray()) : l;
+                string[] w = step.Split(' ');
+                if (w.Length < 2 || (w[0] != "H" && w[0] != "C")) continue;
+                string cmd = w[1];
+                if (cmd == "crowd-waves") { waves = true; ticked = false; }
+                else if (w[0] == "H" && cmd.StartsWith("crowd-")) ticked = true;   // any host crowd action brings a due wave
+                else if (w[0] == "C" && cmd == "crowd-count" && waves && !ticked) chapterFaults.Add(file + ":" + (i + 1) + " client crowd-count before a host crowd action brought a wave");
+                if (cmd == "backup-save") backup = true;
+                else if ((cmd == "kingdom-day" || cmd == "kingdom-enter") && w[0] == "H" && !backup) chapterFaults.Add(file + ":" + (i + 1) + " " + cmd + " before 'H backup-save'");
+                if (needsHeader && (cmd == "goto-area" || cmd == "map-enter" || cmd == "camp-area")) { chapterFaults.Add(file + ":" + (i + 1) + " a '# needs:' header is checked before this " + cmd + " (write 'H needs ...' after it)"); needsHeader = false; }
+            }
+        }
+        // q886x021 ch5-irovetti-revive: its header asked for chapter 6 while the builder of its fixture writes chapter 5. A
+        // "# fixture: <tag> chapter N" header must match the "fixture-set chapter" of the build-*.txt that saves that tag.
+        var builtChapter = new Dictionary<string, int>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "build-*.txt"))
+        {
+            int chapter = -1; var tags = new List<string>();
+            foreach (string raw in File.ReadAllLines(f))
+            {
+                string l = raw.Trim();
+                string step = l.StartsWith("retry ") ? string.Join(" ", l.Split(' ').Skip(2).ToArray()) : l;
+                string[] w = step.Split(' ');
+                int n;
+                if (w.Length == 4 && w[0] == "H" && w[1] == "fixture-set" && w[2] == "chapter" && int.TryParse(w[3], out n)) chapter = Math.Max(chapter, n >= 10 ? n / 10 : n);
+                if (w.Length == 3 && w[0] == "H" && w[1] == "fixture-save") tags.Add(w[2]);
+            }
+            if (chapter > 0) foreach (string t in tags) builtChapter[t] = chapter;
+        }
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+            foreach (string l in File.ReadAllLines(f))
+            {
+                List<string> items = TestBot.HeaderList(l.Trim(), "fixture");
+                if (items == null) continue;
+                foreach (string item in items)
+                {
+                    var p = Fixture.ParseHeader(item);
+                    int built;
+                    if (p != null && p.Item2 > 0 && builtChapter.TryGetValue(p.Item1, out built) && built != p.Item2)
+                        chapterFaults.Add(Path.GetFileNameWithoutExtension(f) + " asks " + p.Item1 + " at chapter " + p.Item2 + ", its builder writes chapter " + built);
+                }
+            }
+        Check(chapterFaults.Count == 0, "q886 chapter group: waves brought before the client counts them, a backup before the kingdom shortcuts, no header need before the scenario moves" + (chapterFaults.Count > 0 ? "; not: " + string.Join(", ", chapterFaults.ToArray()) : ""));
         Check(TestBot.SeekPick(new[] { int.MaxValue, 3, 1, 1 }) == 2 && TestBot.SeekPick(new[] { int.MaxValue, int.MaxValue }) == -1 && TestBot.SeekPick(new int[0]) == -1 && TestBot.SeekPick(new[] { 0 }) == 0,
             "run A: 'answer seek' takes the nearest answer, and none (skip) when no answer leads there, not answer 0");
         // #305: party members are chosen by owner ("pick"), not by index: no scenario gives a member away by index, a
@@ -1155,7 +1252,7 @@ static class BotTest
             for (int si = 0; si < sl.Length; si++)
             {
                 string[] sw = sl[si].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                if (sl[si].StartsWith("H dialog-open ", StringComparison.Ordinal) && !(si + 1 < sl.Length && sl[si + 1] == "H dialog-state open"))
+                if (sl[si].StartsWith("H dialog-open ", StringComparison.Ordinal) && !(si + 1 < sl.Length && (sl[si + 1] == "H dialog-state open" || sl[si + 1] == "H dialog-state open-or-skip")))
                     setup2Bad.Add(sname + ": '" + sl[si] + "' is not followed by 'retry N H dialog-state open'");
                 if (sw.Length > 2 && Regex.IsMatch(sw[0], @"^(H|C\d?\*?)$") && sw[1] == "talk" && !Regex.IsMatch(sw[2], @"^(\{[a-z0-9_.]+\}|\d+)$"))
                     setup2Bad.Add(sname + ": '" + sl[si] + "' (talk takes a party member: {name} of a pick, or an index)");
@@ -1432,6 +1529,10 @@ static class BotTest
             Check(rn.Contains("SCENARIO main: 2 passed, 0 failed") && !did54.Contains("needs trap 40") && !g2.BotDid.Skip(before2).Any(x => x.StartsWith("needs")), "#54: a needs line in run.txt itself asks nothing, and the client's game is never asked");
 
             // (a4) #279: before each scenario named in run.txt both copies are asked for their game mode
+            Check(TestBot.StartModesOf(new[] { "# Scenario: x", "# fixture: ch1-road chapter 1", "H units" }) == "Default,GlobalMap"
+                && TestBot.ModeVerdict("GlobalMap", new[] { "Default", "GlobalMap" }, TestBot.ModeList(TestBot.StartModesOf(new[] { "# fixture: ch2-kingdom chapter 2" }))) == null
+                && TestBot.StartModesOf(new[] { "# fixture: a", "# mode: Default" }) == "Default" && TestBot.StartModesOf(new[] { "H units" }) == "Default",
+                "q886: a scenario with a fixture may start on the world map (its load replaces it); a '# mode:' line still wins; others start in Default");
             Check(TestBot.ModeVerdict("Default", new[] { "Default" }, TestBot.ModeList("")) == null && TestBot.ModeVerdict("Pause", new[] { "Default", "Pause" }, TestBot.ModeList("")) == null
                 && TestBot.ModeVerdict("FullScreenUi", new[] { "Default", "FullScreenUi" }, TestBot.ModeList("")) == "the game is in mode FullScreenUi, not Default"
                 && TestBot.ModeVerdict("Pause", new[] { "Default", "FullScreenUi", "Pause" }, TestBot.ModeList("")) == "mode FullScreenUi is open under the Pause"

@@ -26,7 +26,7 @@ try {
   $end = (Get-Date).AddMinutes(5)
   do { Start-Sleep 3; $r = @($names | Where-Object { Select-String -Path "$l\logs\$_-$Id.log" -SimpleMatch 'Not in a game' -Quiet -ea 0 }).Count } until ($r -eq $Size -or (Get-Date) -gt $end)
   "booted $r"; Start-Sleep 10
-  Set-Content "$l\autotest\run.txt" $(if ($Scenarios -match "`n") { "$Id`n$Scenarios" } else { "$Id`nscenarios: $Scenarios" })
+  Set-Content "$l\autotest\run.txt" $(if ($Scenarios -match '^\s*[a-z0-9-]+(\s*,\s*[a-z0-9-]+)*\s*$') { "$Id`nscenarios: $($Scenarios.Trim())" } else { "$Id`n$Scenarios" })   # q886x030: a one-line script is a script, only a bare name list is a list
   $res = "$l\autotest\result-$Id.txt"
   $how = Wait-BotRun -Result $res -AutoDir "$l\autotest" -Id $Id -Logs ($names | ForEach-Object { "$l\logs\$_-$Id.log" }) -TimeoutMin $TimeoutMin -Copies $Size -Alive { Copies } -SilentMin $SilentMin
   $how | Where-Object { $_ -notin 'result', 'limit', 'closed', 'gaveup', 'frozen' }

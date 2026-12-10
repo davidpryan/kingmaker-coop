@@ -15,10 +15,12 @@
 #   before it is a sync bug: compare with map-travel on the early save.
 # Passing: every step PASS; the client's "map-note" shows "host travelling yes" during the journey and "no" after,
 #   "clicks refused here 1" after its own "map-go"; after arrival both copies are in step and "expect-same day" holds.
+# 2026-12-10 (q886): "map-ready road far": the one road the bot opened from the capital was 3 map units long and the
+#   journey ended before the client's "map-go", so nothing was refused; "far" opens a road up to 3 roads away.
 # 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
 H backup-save mapreturn
 wait 15
-retry 300 H map-ready road
+retry 300 H map-ready road far
 retry 120 C expect-with-host
 expect-instep 120
 H map-state
