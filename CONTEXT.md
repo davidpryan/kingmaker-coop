@@ -43,6 +43,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | Designs (owner-approved steps) | `docs/design/*.md` | |
 | Deep research (randomness, scripted actions, state hash) | `docs/research/*.md` | |
 | Which game content kinds the mod may not handle, ranked (game data scan) | `docs/risks/game-data-scan.md` | `docs/risks/game-data-types.md` (generated, 1,800 rows) |
+| Checking a fix without a full game run (ranked ways) | `docs/fast-verification.md` | |
 | Bot, scenarios, soak, fuzz, Steam test | `docs/steam-bot.md`, `docs/soak.md`, `docs/fuzz.md`, `docs/steam-two-accounts.md`, header of a scenario file | `src/TestBot.cs` unless changing the bot |
 | Open work | `gh api "repos/davidpryan/kingmaker-coop/issues?state=open&per_page=100" --jq '.[] \| "\(.number) \(.title)"'` | every issue body |
 
@@ -79,12 +80,13 @@ tools/playbook-check.sh                has the coop-anything playbook changed si
 tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real build (needs the game's dlls)
 tools/mutants/run.sh                   mutation twins (README there)
 COOP_TEST_NET=full tools/test-quiet.sh Netprofile   network tier: flows under the named lag profiles, 5 seeds + Steam (~10 s)
+tools/preflight/run.sh /mnt/project-files/gamelibs [--changed]   scenario lines the bot fails on in any save, no game (~3 s; docs/fast-verification.md)
 ```
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in
 `PROGRESS.md` (AGENTS.md). In a cloud container, Mono comes from `apt-get install mono-mcs mono-devel` (standing OK from the owner; run
-`apt-get update` first). The real build, coretypes and hook inventory need the game's dlls, so they run on the
-owner's machine (the PC or the Mac), not in the cloud.
+`apt-get update` first). The real build, coretypes, hook inventory and preflight need the game's dlls: on the owner's
+machines, or in a cloud session of this project from the project files (`/mnt/project-files/gamelibs`); never in GitHub CI.
 
 ## Words used here
 

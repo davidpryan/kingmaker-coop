@@ -98,3 +98,10 @@ run compares the two pairs' minutes per scenario (`times.tsv`, the chunk `.out` 
   the steps of the scenarios it includes count under its own name. Before 2026-12-10 (q886) they ran in normal chunks
   without lag and were listed as "no steps".
 - `# Needs: ONE copy` (scene-tour, a dump tool of several hours) is left out of the suite; run it by hand.
+
+## Recordings of failing chunks (2026-12-10)
+
+A chunk with a FAIL or a hang keeps its copies' session recordings: `save_recordings()` copies every
+`Mods/KingmakerCoop/logs/recordings/rec-*.bbx` written during the chunk into `<KC_OUT>/rec/<chunk>/<copy>/` (the copies
+keep only their newest five, so the next chunks would push them out). Replay them in the cloud with `tools/replay`
+(`docs/fast-verification.md`, item 2). Checked by `--selftest`; not yet seen in a PC run.

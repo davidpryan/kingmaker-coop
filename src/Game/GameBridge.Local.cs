@@ -730,7 +730,7 @@ namespace KingmakerCoop
         {
             var inv = CultureInfo.InvariantCulture;
             Game game = Game.Instance;
-            UnitEntityData me = game.Player.MainCharacter.Value;
+            UnitEntityData me = game != null && game.Player != null ? game.Player.MainCharacter.Value : null;   // never null in a game (InGame); null only under tools/preflight, so the steps below still read their words
             { string click = ClickhostBotAction(w, session); if (click != null) return click; }   // thread "clickhost"
             if (w[0] == "objects")
             {
