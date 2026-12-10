@@ -976,6 +976,10 @@ def main():
                      ', '.join('%s %d' % (k, len(v)) for k, v in sorted(by.items()))]
             for k in ('HUNG-OR-CRASHED', 'FAIL', 'NOT-RUN', 'NO-STEPS', 'SKIPPED'):
                 lines += ['', '## ' + k] + ['- %s [%s] %s' % (n, v[1], v[2]) for n, v in sorted(by.get(k, []))]
+            # Hollow (2026-12-10): a PASS with skipped steps did not show what it was written for; history keeps it as
+            # PASS-SKIPS (not stable, runs again) and the scorecard counts it against the area until it passes cleanly.
+            hollow = [(n, v) for n, v in sorted(by.get('PASS', [])) if clean_state('PASS', v[2].split(' ')[0]) == 'PASS-SKIPS']
+            lines += ['', '## HOLLOW (passed with skipped steps: not proof, fix the set-up)'] + ['- %s [%s] %s' % (n, v[1], v[2]) for n, v in hollow]
             reasons = collections.Counter(re.sub(r'^.*?-> skip: ', '', v[2])[:90] for v in results.values() if '-> skip: ' in v[2])
             lines += ['', '## Skip reasons (first per scenario)'] + ['- %d x %s' % (c, r) for r, c in reasons.most_common()]
             lines += ['', '## Left out'] + ['- %s: %s' % kv for kv in sorted(skipped.items())]

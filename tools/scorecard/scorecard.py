@@ -18,7 +18,7 @@ What is measured and what is a formula is written on every page (section "How to
 import argparse, collections, datetime, html, os, re, subprocess, sys
 
 PT = datetime.timedelta(hours=-8)   # PST; the project runs in December (no DST handling needed for a date label)
-PASSING = ('PASS', 'PASS-SKIPS')
+PASSING = ('PASS',)   # PASS-SKIPS is 'hollow' (2026-12-10): it skipped steps, so it did not show what it was written for
 
 STORY = ['Prologue', 'Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4', 'Chapter 5', 'Chapter 6', 'Chapter 7',
          'Epilogue', "DLC: Varnhold's Lot", 'DLC: Beneath the Stolen Lands', 'DLC: Wildcards', 'DLC: general']
@@ -179,7 +179,12 @@ def compute(day, scen, history, triage, prs, hindsight=False):
         if res:
             c['run'] += 1
             c['run4'] += players >= 3
-            if res[0] in PASSING:
+            if res[0] == 'PASS-SKIPS':
+                st = 'hollow'
+                c['hollow'] += 1
+                if players >= 3:
+                    c['fail4_hollow'] += 1
+            elif res[0] in PASSING:
                 st = 'pass'
                 c['pass'] += 1
                 c['clean'] += res[0] == 'PASS'
@@ -196,9 +201,9 @@ def compute(day, scen, history, triage, prs, hindsight=False):
     # Index formulas (see "How to read this"): test faults and skips are neither passes nor failures.
     def share(c, four=False):
         if four:
-            judged = c['pass4'] + c['fail4_real bug'] + c['fail4_not triaged']
+            judged = c['pass4'] + c['fail4_real bug'] + c['fail4_not triaged'] + c['fail4_hollow']
             return c['pass4'] / judged if judged else None
-        judged = c['pass'] + c['real bug'] + c['not triaged']
+        judged = c['pass'] + c['real bug'] + c['not triaged'] + c['hollow']
         return c['pass'] / judged if judged else None
     idx = {}
     vals = [share(c) for c in areas.values() if c['n']]
@@ -262,6 +267,7 @@ def page(d, prev):
                                                                                 d['tot']['pass']),
          '| Latest failures: real bug / test fault / not triaged | %d / %d / %d | |' % (
              d['tot']['real bug'], d['tot']['test fault'], d['tot']['not triaged']),
+         '| Hollow passes (passed with skipped steps; count as not passing) | %d | |' % d['tot']['hollow'],
          '| 3-4 player table scenarios (scored / run / pass) | %d / %d / %d | |' % (d['tot']['n4'], d['tot']['run4'],
                                                                                  d['tot']['pass4']),
          '| Areas with a 3-4 player run | %d of %d | |' % (i['areas4'], i['areas']), '']
@@ -269,18 +275,18 @@ def page(d, prev):
         L += ['_No PC result history was available for this day: the in-game columns are empty._', '']
     L += ['## By game area', '',
           '| Area | Scenarios | Run on PC | Latest pass | Pass rate (run) | Real bug | Test fault | Not triaged | '
-          'Skipped | 3-4p scenarios (run/pass) |',
-          '|---|---|---|---|---|---|---|---|---|---|']
+          'Hollow | Skipped | 3-4p scenarios (run/pass) |',
+          '|---|---|---|---|---|---|---|---|---|---|---|']
     for group, names in (('Story', STORY), ('Systems', SYSTEMS)):
-        L.append('| **%s** | | | | | | | | | |' % group)
+        L.append('| **%s** | | | | | | | | | | |' % group)
         for n in names:
             c = a[n]
             if not c['n']:
-                L.append('| %s | 0 | | | | | | | | |' % n)
+                L.append('| %s | 0 | | | | | | | | | |' % n)
                 continue
-            L.append('| %s | %d | %d | %d | %s | %d | %d | %d | %d | %d (%d/%d) |' % (
+            L.append('| %s | %d | %d | %d | %s | %d | %d | %d | %d | %d | %d (%d/%d) |' % (
                 n, c['n'], c['run'], c['pass'], pct(c['pass'] / c['run'] if c['run'] else None), c['real bug'],
-                c['test fault'], c['not triaged'], c['skipped'], c['n4'], c['run4'], c['pass4']))
+                c['test fault'], c['not triaged'], c['hollow'], c['skipped'], c['n4'], c['run4'], c['pass4']))
     L += ['', '## This day', '',
           '- PC results recorded: %d' % t['results'],
           '- Scenarios passing on the PC for the first time: %d%s' % (
@@ -289,9 +295,9 @@ def page(d, prev):
           '- Pull requests merged: %d' % len(t['prs']),
           '- Pull requests fixing a real co-op bug (triage class b): %s' % (', '.join('#' + p for p in t['realfix'])
                                                                          or 'none'), '']
-    bugs = sorted((n, r) for n, r in d['rows'].items() if r[2] in ('real bug', 'not triaged'))
+    bugs = sorted((n, r) for n, r in d['rows'].items() if r[2] in ('real bug', 'not triaged', 'hollow'))
     if bugs:
-        L += ['## Failing now: real bugs and untriaged failures', '',
+        L += ['## Failing now: real bugs, untriaged failures and hollow passes', '',
               '| Scenario | Area | Copies | Latest result | Class | Fix |', '|---|---|---|---|---|---|']
         for n, r in bugs:
             L.append('| %s | %s | %d | %s %s | %s | %s |' % (n, r[0], r[1], r[3][0], r[3][1], r[2],
@@ -301,10 +307,11 @@ def page(d, prev):
           '- **Measured**: every count in the tables (scenario files in git at the end of the day; the PC history\'s '
           'latest result per scenario up to that day; the triage class of the newest fixer pull request that existed '
           'that day; merged pull requests by Pacific date).',
-          '- **Pass rate (run)**: latest results that passed (with or without skipped steps) over scenarios with any PC '
-          'result.',
+          '- **Pass rate (run)**: latest results that passed with no skipped step over scenarios with any PC result.',
+          '- **Hollow**: the latest result passed but skipped steps (PASS-SKIPS), so it did not show what the scenario '
+          'was written for (since 2026-12-10). It counts as not passing in every formula until the set-up is fixed.',
           '- **Playable, 2 players** (*formula*): the mean over the %d story and system areas that have scenarios of '
-          'passes / (passes + real bugs + untriaged failures). Test faults, cascades and skips count neither way; an '
+          'passes / (passes + real bugs + untriaged failures + hollow passes). Test faults, cascades and skips count neither way; an '
           'area with no PC result counts 0. Equal weight per area is a choice, not a measurement.' % i['areas'],
           '- **Playable, 4 players** (*formula*): the 2-player value x the same share over 3-4 player table scenarios '
           '(%s now) x (0.5 + 0.5 x areas with a table run / areas), so thin 4-player evidence pulls it down.'
@@ -448,6 +455,10 @@ def selftest():
     check(d['tot']['test fault'] == 1 and d['tot']['not triaged'] == 1, 'triage dated after the day is not used')
     check(abs(d['idx']['play2'] - 0.5) < 1e-9, 'play2: combat 1/1, kingdom 0/1 (test fault neutral) -> 50%')
     check(d['idx']['play4'] == 0, 'play4: the only table scenario failed')
+    d = compute(day, {'h-x': ('Combat and spells', 2), 'p-x': ('Combat and spells', 2)},
+                [['2026-12-09T10:00:00', '?', 'h-x', 'PASS-SKIPS', 'r'], ['2026-12-09T10:00:00', '?', 'p-x', 'PASS', 'r']], [], [])
+    check(d['tot']['hollow'] == 1 and d['tot']['pass'] == 1 and d['rows']['h-x'][2] == 'hollow', 'a pass with skips is hollow')
+    check(abs(d['idx']['play2'] - 0.5) < 1e-9, 'play2: a hollow pass counts as not passing (1 of 2)')
     print('scorecard selftest: ' + ('ok' if ok else 'FAILED'))
     return 0 if ok else 1
 
