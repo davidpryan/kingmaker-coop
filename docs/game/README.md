@@ -152,6 +152,12 @@ Where to go next:
 - The world map is an area in mode `GlobalMap`, state in `Player.GlobalMap`; random encounters are rolled per tick
   while travelling (frame-dependent), so only the host travels. Notes: `GameBridge.Maptravel.cs`,
   `GameBridge.Travelsave.cs` (line 24 onward: the steps of `LoadArea`), `GameBridge.Encounter.cs`. [IL]
+- A journey stops at a waypoint on the way when that location has more than one road not yet explored from its end
+  (`GlobalMapLocation.OpenOutgoingEdges`, called by `MapMovementController.MoveAlongEdge` on arrival with the next
+  location; `MapEdgeData.IsExplored` reads `Explored1` from the edge's `Location1` end, `Explored2` from the other, against
+  `GlobalMapRoot.ExploreDistance / spline length`): it explores them and, with `GlobalMapRules.StopWhenRevealingNewEdges`
+  (on by default; cutscene `CommandMoveOnGlobalMap` turns it off), sets `TravelData = null`. Run 906b: the bot's opened
+  road stopped at its first waypoint; `BotMap.RoadExplore` now marks those ends. [IL]
 - Shortcuts the bot uses to get anywhere from the early save: `GameHelper.EnterToArea(... GlobalMapEnterPoint ...)`
   (the `tp2globalmap` cheat route), `GlobalMapRules.EnterLocation`, a direct `Game.LoadArea(enterPoint,
   AutoSaveMode.None)` for field trips (`GameBridge.Fieldtrip.cs`, `GameBridge.BotMap.cs`).
