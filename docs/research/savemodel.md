@@ -22,17 +22,21 @@ in the normalizer's shared list come out in another order. Reason (IL): the list
 the game fills when it activates facts and buffs after loading; that step does not run here. Derived state is
 therefore missing, stored state is complete.
 
-## Found on the way (mod code, worth a look by the sync side)
+## Found on the way, and fixed (2026-12-10, owner: "fix those two gaps")
 
-1. **Deep party hashes are not per unit.** Each party unit's deep JSON is about 525 KB and holds all six party
-   units in full (each unit's dump has every other unit's `UniqueId`); one unit's 1-point experience change made 6 of 7
-   deep hashes differ. So a deep party round reports every companion when one differs, rechecks the wrong ones, and
-   serializes about 6x the JSON it needs (3.6 MB instead of about 0.6 MB here). `docs/research/statehash.md` section 2
-   assumed this "does not matter for the hash". Observed here on loaded saves; the live game should behave the same
-   because the object graph is the same [guess]. Quick sums are per unit and are not affected.
-2. **Gold is not in the player section.** `Player.Money` (also GameTime, Encumbrance, ...) is not one of the ten player
-   items, so a gold difference is not seen by statehash (a save edited from 0 to 5 gold: player section in step).
-   The belongings sync may cover gold; statehash does not.
+1. **Deep party hashes were not per unit.** Each party unit's deep JSON was about 525 KB and held all six party units
+   (descriptor -> the shared party inventory -> items -> their wielders); one unit's 1-point experience change made 6 of
+   7 deep hashes differ. Fixed: each item is now serialized with a reference resolver (`ShRefs`,
+   `src/Game/GameBridge.StateHash.cs`) that writes the section's other entities, their descriptors and the party
+   inventory as `$ref`s labelled `ext:<kind>:<id>`; the normalizer (`src/StateHash.cs`) keeps the kind and maps the
+   id. Measured on the Sycamore fixture: the same edit now makes exactly that unit differ; party JSON 3.2 MB -> 0.6 MB,
+   the player's inventory item 530 KB -> 110 KB, area 6.7 MB -> 6.4 MB, party round 616 ms -> 160 ms here.
+2. **Gold was not in the player section.** New player item `core`: Money, Chapter, RespecsUsed,
+   ExperienceRatePercent and the party lists (host ids, sorted). A save edited from 0 to 5 gold: `core` differs, and the
+   difference line reads `Money: host="0" here="5"`.
+
+Both are checked in the cloud only (savemodel and the suite). The live statehash on two game copies is the next run's
+job: run C-type scenarios with `statehash` on (`tests/scenarios/reports.txt`) and expect the party section in step.
 
 ## What it gives, and what not
 
@@ -47,9 +51,9 @@ therefore missing, stored state is complete.
 | Step | Estimate |
 |---|---|
 | Prototype (this page; stubbing, loading, round trip, statehash on player and party) | done |
-| Area section hashed (set `LoadedAreaState`, mark scenes loaded) | half a day |
-| A `tools/savemodel` mode for two copies' end-of-scenario saves, used on the next failing PC chunk | half a day, plus one PC run to collect a pair |
+| Area section hashed (set `LoadedAreaState`, mark scenes loaded) | done: 509 entities of the Sycamore area, under 1 s |
+| Two copies' end-of-scenario state: `state-dump` on every copy at a failing scenario's end, `digest` compares | done; first real pair comes from the next failing PC chunk |
+| `check` over all 42 fixtures, in `tools/cloud-check.sh` | done, about 2.5 min |
 | Running the game's post-load step (activate facts) so derived state matches a live game | one to three days, uncertain (touches more engine calls) |
-| Fixing finding 1 (per-unit deep JSON) and 2 (gold) in the statehash part | a sync thread, after the owner's OK |
 
 The game dlls and saves stay in the project files and the PC's `local/`; nothing from the game is committed.

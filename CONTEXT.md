@@ -81,6 +81,8 @@ tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real b
 tools/mutants/run.sh                   mutation twins (README there)
 COOP_TEST_NET=full tools/test-quiet.sh Netprofile   network tier: flows under the named lag profiles, 5 seeds + Steam (~10 s)
 tools/preflight/run.sh /mnt/project-files/gamelibs [--changed]   scenario lines the bot fails on in any save, no game (~3 s; docs/fast-verification.md)
+tools/cloud-check.sh [--all]           every cloud check before a PR: suite, preflight, replay corpus, savemodel (~15 min)
+tools/savemodel/run.sh /mnt/project-files/gamelibs digest <host> <joined>   the mod's statehash on two saves or state dumps, game's own code, no game (~10 s)
 ```
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in

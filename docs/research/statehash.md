@@ -81,8 +81,13 @@ The prototype uses three sections, each a list of items hashed separately:
 | area | one per entity | `LoadedAreaState.GetAllSceneStates()` where `IsSceneLoaded`, `.AllEntityData` |
 
 A sub-object serialized alone serializes in full what it references that would otherwise be a `$ref` into another
-file; that is the same on both copies, so it does not matter for the hash (guessed, consistent with Newtonsoft's
-behaviour).
+file. **Corrected 2026-12-10 (observed with tools/savemodel on real saves):** that mattered. Every party unit's
+descriptor points at the shared party inventory, whose items point at their wielders, so each unit's JSON held the whole
+party (about 525 KB each) and one unit's change made 6 of 7 deep hashes differ. Since then each item is written with a
+reference resolver (`ShRefs`) that writes the section's other entities, their descriptors and the party inventory as
+`{"$ref":"ext:<kind>:<id>"}`; the normalizer keeps the kind and maps the id to the host's. Party JSON on the Sycamore
+fixture: 3.2 MB to 0.6 MB; player inventory 530 KB to 110 KB. Player state on `Player` itself (gold, chapter, party
+members) is the player item `core`; it was not compared before.
 
 ## 3. What differs between two copies that are in step, and the normalizer
 

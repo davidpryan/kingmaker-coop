@@ -78,6 +78,9 @@ alone. A set of recipients is made when the action starts. Test every new rule w
 - [ ] New unit or id: owner set on purpose (lesson 4).
 - [ ] A removal, death or end: a live path on every copy (lessons 5 and 6).
 - [ ] Tested with a host and three joined players (lesson 8).
+- [ ] `tools/cloud-check.sh` passed (suite, preflight, replay corpus, and savemodel when the state check changed).
+- [ ] A failing game run: compare the copies' state dumps first (`Mods/KingmakerCoop/logs/state/<run>-<scenario>-*`,
+      `tools/savemodel/run.sh <Managed> digest <host folder> <joined folder>`); the differing fields name the drift.
 
 ## Known gaps (follow-up work)
 
