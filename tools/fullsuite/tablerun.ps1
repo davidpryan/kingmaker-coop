@@ -3,9 +3,9 @@ param([string]$Local, [string]$Id, [string]$Dll, [string]$Scenarios = 'n-join,n-
 # One table of up to four (copies a-d, one shared autotest folder, port 7777). Copies c and d are pointed at the shared
 # folder through their autotest junction for the run and back at autotest2 afterwards; table.txt is removed again.
 . "$PSScriptRoot\watchdog.ps1"
-$l = $Local; $names = @('a','b','c','d')[0..($Size - 1)]
+$l = ($Local -replace '/', '\').TrimEnd('\'); $names = @('a','b','c','d')[0..($Size - 1)]
 function Set-Bot($n, $target) { $j = "$l\kc-test-$n\Mods\KingmakerCoop\autotest"; if ((Get-Item -LiteralPath $j).LinkType -ne 'Junction') { throw "$j is not a junction" }; [IO.Directory]::Delete($j, $false); New-Item -ItemType Junction -Path $j -Target $target | Out-Null }
-function Copies { Get-Process Kingmaker -ea 0 | Where-Object { $x = $_.Path; $names | Where-Object { $x -eq "$l\kc-test-$_\Kingmaker.exe" } } }
+function Copies { Get-Process Kingmaker -ea 0 | Where-Object { $x = $_.Path; $names | Where-Object { $x -and ([IO.Path]::GetFullPath($x) -eq [IO.Path]::GetFullPath("$l\kc-test-$_\Kingmaker.exe")) } } }
 if (Test-Path "$l\fixfx.py") { python "$l\fixfx.py" | Out-Null }
 if (Test-Path "$l\inject-run.ps1") { & "$l\inject-run.ps1" }
 try {
