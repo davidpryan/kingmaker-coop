@@ -10,13 +10,25 @@
 #   never ahead, at most one kingdom load, game-over made on the joined copy refused). Real late-game saves come from the fixture
 #   thread (PR 632); rerun this with its late fixture tag instead of ch2-kingdom when it exists. IT MAY END THE HOST'S GAME: test
 #   copies only; the "always" line loads the fixture again. Not part of "all". WRITTEN, NOT RUN in the game.
-# Passing: every step PASS or SKIP; expect-same calendar after each part.
+# PC run q886 (2026-12-09, on 791b58b): each "over" rung ENDS the host's game [run: bloom, day 486 -> 487, mode GameOver]. While it
+#   is over the host sends no save, so the joined copy shows the end screen ("showgameover") and keeps its last kingdom day
+#   until the host loads: the calendars cannot match then, and every later step of the part failed or was skipped. So each
+#   part now checks the end screen on the joined copy, loads the fixture again, and compares the calendar on the loaded save
+#   (the joined copy follows by the host's save); a game-over made in code on the joined copy is tried before the rung.
+#   If a later rung does NOT end the game ("expect-host-activity gameover" fails, host calendar shows over=<ladder>), that
+#   rung's day or the fixture is the limit: bring back the host's "calendar-print" line and its mode.
+# Passing: every step PASS or SKIP; after each part "C expect-host-activity gameover" and "C game-over-shown" pass, and after
+#   the reload "expect-same calendar" passes; each "C gameover-try" answers "ok: ... refused"; "C kingdom-loads at-most 1" per part.
 H backup-save deadlineladderlate
 wait 15
 C kingdom-loads mark
 H calendar-jump bloom over before 3
 wait 10
 expect-instep 90
+H calendar-print
+C calendar-print
+expect-same calendar
+C gameover-try
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
@@ -26,11 +38,23 @@ always H kingdom-leave if-open
 wait 30
 H calendar-print
 C calendar-print
+retry 30 C expect-host-activity gameover
+C game-over-shown
+C kingdom-loads at-most 1
+H fixture-load ch2-kingdom
+wait 45
+expect-instep 90
+H calendar-print
+C calendar-print
 expect-same calendar
-C gameover-try
+C kingdom-loads mark
 H calendar-jump varnhold over before 3
 wait 10
 expect-instep 90
+H calendar-print
+C calendar-print
+expect-same calendar
+C gameover-try
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
@@ -40,11 +64,23 @@ always H kingdom-leave if-open
 wait 30
 H calendar-print
 C calendar-print
+retry 30 C expect-host-activity gameover
+C game-over-shown
+C kingdom-loads at-most 1
+H fixture-load ch2-kingdom
+wait 45
+expect-instep 90
+H calendar-print
+C calendar-print
 expect-same calendar
-C gameover-try
+C kingdom-loads mark
 H calendar-jump warlord over before 3
 wait 10
 expect-instep 90
+H calendar-print
+C calendar-print
+expect-same calendar
+C gameover-try
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
@@ -54,11 +90,23 @@ always H kingdom-leave if-open
 wait 30
 H calendar-print
 C calendar-print
+retry 30 C expect-host-activity gameover
+C game-over-shown
+C kingdom-loads at-most 1
+H fixture-load ch2-kingdom
+wait 45
+expect-instep 90
+H calendar-print
+C calendar-print
 expect-same calendar
-C gameover-try
+C kingdom-loads mark
 H calendar-jump odds over before 3
 wait 10
 expect-instep 90
+H calendar-print
+C calendar-print
+expect-same calendar
+C gameover-try
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
@@ -68,9 +116,14 @@ always H kingdom-leave if-open
 wait 30
 H calendar-print
 C calendar-print
-expect-same calendar
-C gameover-try
+retry 30 C expect-host-activity gameover
+C game-over-shown
 C kingdom-loads at-most 1
+H fixture-load ch2-kingdom
+wait 45
 expect-instep 90
+H calendar-print
+C calendar-print
+expect-same calendar
 always H fixture-load ch2-kingdom
 always wait 45

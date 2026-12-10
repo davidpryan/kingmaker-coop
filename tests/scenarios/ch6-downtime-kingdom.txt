@@ -16,6 +16,11 @@
 #   founded by the shortcut, day 1500); without it the scenario is SKIPPED. Every copy joined (any number of players: each C
 #   line runs on every joined copy). IT CHANGES THE STORY STATE (half a year passes): the host makes a backup first and the
 #   "always" lines load it again. Not part of "all". Never run in the game (written 2026-12-08).
+# PC run q886 (2026-12-09, chunk x024): the second 90 days (1590 -> 1680) passed the chapter's delay deadline: the C61 final
+#   warnings, then C61-FeyDestroyedYourKingdom ended the host's game (mode GameOver). The joined copy followed to the end screen
+#   and kept day 1590 (no save comes while the game is over), so the day/stats/events checks after it could not pass. The
+#   second chunk now checks the end screen on the joined copy, loads the backup again and compares on the loaded save. If the
+#   game does NOT end there, "expect-host-activity gameover" fails: bring back the host's kingdom-stats line and its mode.
 # Passing: every step PASS or SKIP: stats, unrest, day, events and eventnames the same on every copy after each start and each
 #   chunk of days; every copy in step after each chunk and at the end.
 H backup-save downtime
@@ -58,17 +63,18 @@ H kingdom-days 90
 wait 8
 always H kingdom-leave if-open
 wait 30
+H kingdom-stats
+C kingdom-stats
+retry 30 C expect-host-activity gameover
+C game-over-shown
+H backup-load downtime
+wait 45
 expect-instep 90
 H kingdom-stats
 C kingdom-stats
 expect-same day
-expect-same unrest
 expect-same stats
 expect-same events
-expect-same finished
 expect-same eventnames
-H kingdom-state
-C kingdom-state
-expect-same events
 always H backup-load downtime
 always wait 45

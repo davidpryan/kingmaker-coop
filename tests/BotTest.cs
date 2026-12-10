@@ -813,6 +813,41 @@ static class BotTest
         return Directory.GetCurrentDirectory();
     }
 
+    /// <summary>
+    /// PC run q886 (2026-12-09), deadline-ladder, -late, -ch3: once a kingdom day passes a ladder's game-over rung
+    /// ("calendar-jump troll over ..." then "kingdom-day"), the host's game is over [run: troll, bloom]. No save comes
+    /// while it is (the joined copy shows the end screen and keeps its last kingdom day until the host loads), so
+    /// "expect-same calendar" compares the host's new day with the joined copy's old one, "gameover-try" skips the rest of
+    /// the scenario, and calendar-jump/kingdom-enter/kingdom-day fail on the host. Those steps are faults until a
+    /// fixture-load or backup-load. The rivers ladder is left out: its end is the war event (ch5-war-clock).
+    /// From the files in <paramref name="folder"/>, or from <paramref name="text"/> when the folder is null.
+    /// </summary>
+    static List<string> ScenarioStepsAfterGameOver(string folder, string text = null)
+    {
+        var faults = new List<string>();
+        var files = folder == null ? new[] { new KeyValuePair<string, string[]>("text", text.Split('\n')) }
+            : Directory.GetFiles(folder, "*.txt").OrderBy(x => x, StringComparer.Ordinal).Select(f => new KeyValuePair<string, string[]>(Path.GetFileNameWithoutExtension(f), File.ReadAllLines(f))).ToArray();
+        var needsGame = new HashSet<string> { "calendar-jump", "kingdom-enter", "kingdom-day", "kingdom-days", "kingdom-event", "gameover-try" };
+        foreach (var file in files)
+        {
+            bool jumped = false, over = false;
+            for (int i = 0; i < file.Value.Length; i++)
+            {
+                string l = file.Value[i].Trim();
+                if (l.Length == 0 || l.StartsWith("#")) continue;
+                string step = l.StartsWith("always ") ? l.Substring(7) : l;
+                if (step.StartsWith("retry ")) step = string.Join(" ", step.Split(' ').Skip(2).ToArray());
+                string[] w = step.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (w.Length >= 2 && (w[1] == "fixture-load" || w[1] == "backup-load")) { jumped = over = false; continue; }
+                bool fault = over && ((w.Length >= 2 && w[0] != "expect-same" && needsGame.Contains(w[1])) || (w.Length >= 2 && w[0] == "expect-same" && w[1] == "calendar"));
+                if (fault) { faults.Add(file.Key + ":" + (i + 1) + " " + step); continue; }
+                if (w.Length >= 4 && w[0] == "H" && w[1] == "calendar-jump" && w[2] != "rivers" && w[3] == "over") jumped = true;
+                else if (jumped && w.Length >= 2 && w[0] == "H" && (w[1] == "kingdom-day" || w[1] == "kingdom-days")) over = true;
+            }
+        }
+        return faults;
+    }
+
     static void ScenarioHeaders()
     {
         string dir = Directory.GetCurrentDirectory(), repo = null;
@@ -909,6 +944,14 @@ static class BotTest
             }
         }
         Check(orderFaults.Count == 0, "q886: a spawn-check comes after a spawn in the same scenario, and 'attack-wait expect' after 'attack-log reset'" + (orderFaults.Count > 0 ? "; not: " + string.Join(", ", orderFaults.ToArray()) : ""));
+        var overFaults = ScenarioStepsAfterGameOver(Path.Combine(repo, "tests/scenarios"));
+        Check(overFaults.Count == 0, "q886 deadline-ladder: after a kingdom day passes a game-over rung (calendar-jump <ladder> over), no step needs the host's game or its calendar until a fixture-load or backup-load"
+            + (overFaults.Count > 0 ? "; not: " + string.Join(", ", overFaults.ToArray()) : ""));
+        Check(ScenarioStepsAfterGameOver(null, "H calendar-jump troll over before 3\nH kingdom-day 4\nH calendar-print\nC calendar-print\nexpect-same calendar\nC gameover-try\n").Count == 2
+            && ScenarioStepsAfterGameOver(null, "H calendar-jump troll over before 3\nH kingdom-day 4\nretry 30 C expect-host-activity gameover\nalways H backup-load x\nH calendar-print\nC calendar-print\nexpect-same calendar\nH calendar-jump bloom over before 3\n").Count == 0
+            && ScenarioStepsAfterGameOver(null, "H calendar-jump troll before 1\nH kingdom-day 3\nexpect-same calendar\nC gameover-try\n").Count == 0
+            && ScenarioStepsAfterGameOver(null, "H calendar-jump rivers over before 2\nH kingdom-day 4\nexpect-same calendar\n").Count == 0,
+            "q886 deadline-ladder lint: a step after a passed game-over rung is found; a reload, a rung that is not 'over' and the rivers ladder (its end is the war event) are not");
         // PC run q886 chapter group (2026-12-09), three more faults a game-free lint sees: ch1-oleg-defence counted the client's
         // crowd with no host crowd action to bring the waves (they come only when one runs), ch2-kingdom-day asked for a kingdom
         // day with no backup save in the run (the bot refuses), and vendor-price had "# needs: vendor 300" in its header though

@@ -12,9 +12,16 @@
 #   backup first, "always" loads it back. Not part of "all".
 # Not run in the game (written 2026-12-07 against the fake game). "choice-print" is new (src/Game/GameBridge.Botchoice.cs, NOT
 #   built against the game yet); its "align" section is the alignment.
+# PC run q886 (2026-12-09, chunk x022): the synthetic ch3-renown fixture is at kingdom day 483 with the Season of Bloom
+#   unfinished, so "kingdom-day 7" passed the Bloom game-over rung (day 486, Capital Lies in Ruins) and the host's game ended
+#   (mode GameOver; the joined copy stayed at 483 until a save that could not come). The scenario now sets the kingdom day
+#   to 488 first ("fixture-set kingdom-day" runs no day in between, so no Bloom rung fires), then passes day 490 as before.
 # Passing: every step PASS or SKIP; alignment, flags, quests and events agree at the start and after each week passed.
 H backup-save choicefaction
 wait 15
+H fixture-set kingdom-day 488
+wait 10
+expect-instep 90
 H kingdom-advisors
 wait 5
 expect-instep 90

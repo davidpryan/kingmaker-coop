@@ -459,6 +459,7 @@ namespace KingmakerCoop
                 int have;
                 bool unlocked = manager.UnlockedFlags.TryGetValue(flag, out have);
                 if (unlocked && have == value) continue;
+                FlagechoNoteCopy(kv.Key, unlocked ? have : 0, value);   // switch "flagecho": a raise this copy's own trigger may echo
                 if (!unlocked) manager.Unlock(flag);
                 if (manager.GetFlagValue(flag) != value) manager.SetFlagValue(flag, value);
                 (copied ?? (copied = new List<string>())).Add(flag.name + "=" + value + (unlocked ? " (was " + have + ")" : " (was not set)"));

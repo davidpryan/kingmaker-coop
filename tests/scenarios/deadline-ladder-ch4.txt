@@ -11,6 +11,12 @@
 #   SKIP ("the kingdom day is N already", "CanAdvanceTime") is the fixture's limit, not a sync bug; the sync checks are what
 #   counts. IT CHANGES THE KINGDOM FOR GOOD and the second part may end the host's game: test copies only; the "always"
 #   lines load the fixture again. Not part of "all". WRITTEN, NOT RUN in the game (2026-12-08).
+# PC run q886 (2026-12-09, on 791b58b): in deadline-ladder and deadline-ladder-late the game-over rung ENDED the host's game
+#   [run: Troll Trouble day 278, Season of Bloom day 486]. While it is over the host sends no save, so the joined copy shows
+#   the end screen ("showgameover") and keeps its last kingdom day until the host loads: an "expect-same calendar" then compares
+#   the host's new day with the joined copy's old one (a test fault, not a day-skip bug). The second part here (Twice-Born Warlord) now
+#   checks the end screen on every joined copy, loads the fixture again and compares the calendar on the loaded save. If the
+#   rung does NOT end the game, "expect-host-activity gameover" fails: bring back the host's "calendar-print" line and its mode.
 # Passing: every step PASS or SKIP; expect-same calendar after each part on every joined copy; "kingdom-loads at-most 1"
 #   on every joined copy; each "gameover-try" answers "ok: ... refused".
 H backup-save deadlineladderch4
@@ -50,9 +56,14 @@ always H kingdom-leave if-open
 wait 30
 H calendar-print
 C* calendar-print
-expect-same calendar
-C* gameover-try
+retry 30 C* expect-host-activity gameover
+C* game-over-shown
 C* kingdom-loads at-most 1
+H fixture-load ch4-rage
+wait 45
 expect-instep 90
+H calendar-print
+C* calendar-print
+expect-same calendar
 always H fixture-load ch4-rage
 always wait 45
