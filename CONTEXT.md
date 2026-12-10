@@ -89,7 +89,7 @@ python tools/fullsuite/fullsuite.py <dll> --rerun-failed   PC: only last run's f
 ```
 
 **Cloud first (owner, 2026-12-10): the PC runs only what the cloud cannot check.** Before asking for a game run:
-the whole suite; `tools/preflight/run.sh --static` (CI runs it too) and, in a cloud session with the project's game
+the whole suite; `tools/preflight/run.sh --static` and `tools/datacheck` (CI runs their self-tests) and, in a cloud session with the project's game
 dlls, the full preflight on changed scenarios; a replay of the run's kept recordings and of the corpus for a sync fix;
 `tools/savediff/run.sh` on two copies' saves when a run left them. On the PC: `fullsuite.py` (stable tier and the
 preflight gate are on by default; owner's rule 2026-12-10: a scenario that passed last round is not rerun, except 1 in 5
