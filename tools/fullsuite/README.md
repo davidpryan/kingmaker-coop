@@ -23,6 +23,18 @@ set KC_SELECT=changed & python tools/fullsuite/fullsuite.py <dll> only those sin
 set KC_TESTFX=fps 30;quality 0;shadows off;audio off           lighter graphics on every copy (autotest/testfx.txt)
 ```
 
+### Cloud checks first, then only the failures (2026-12-10)
+
+- **Preflight gate.** Before any copy starts, a run calls `tools/preflight/run.sh --static` (and the full preflight with
+  `KC_MANAGED=<Managed folder>`) through bash and mono when the PC has them. A scenario with a finding is left out, with
+  the finding as its reason in `summary.md`: it would FAIL in any save and cost a chunk. `KC_PREFLIGHT=off` skips the gate;
+  without bash or mono it prints that and goes on.
+- **`--rerun-failed [<done.tsv>]`.** After fixes land, run only the scenarios whose last state in the last run's
+  `done.tsv` was FAIL, HUNG-OR-CRASHED or NO-STEPS, each in a chunk of its own after its fixture-load (a cascade from a
+  neighbour does not repeat), with results in `<KC_OUT>-rerun/`. Minutes instead of hours to confirm a batch of fixes.
+- **Time budget in CI.** `fullsuite.py --budget HEAD --strict` fails a pull request whose scenario could need more than the
+  90 minutes a chunk can get when it fails (its retries and waits summed); split it or shorten its waits.
+
 Set `KC_RESTORE_DLL` to the standing build that the copies should get back after each chunk (the PC's old scripts
 put a fixed worktree build back). Without it the chunk's build stays installed.
 
@@ -63,21 +75,20 @@ full run.
 Fast runs are the default since 2026-12-09 (owner's ask): the tier is on unless `--full` or `KC_TIER=full` is given.
 It leaves out most scenarios that keep passing. Every run appends each scenario's result to
 `local/test-history.tsv` (`--seed-history` fills it once from the result files already in `local/autotest*/`). A
-scenario is **stable** when its last `KC_STABLE_RUNS` (3) results are all a clean PASS: no failed and no skipped step.
-In a run with the tier on:
+scenario is **stable** when its last `KC_STABLE_RUNS` (1 since 2026-12-10, owner's rule: "don't rerun ones that pass
+in the previous round"; it was 3) results are all a clean PASS: no failed and no skipped step. In a run with the tier on:
 
-- unstable, new, recently failed or skipping scenarios always run;
-- the 1/`KC_STABLE_EVERY` (1/3) of the stable ones that ran longest ago run, so each runs at least every third run;
-- a stable scenario that the change since the last full run touches (`affected()`) runs too;
-- one failure (or skip, hang, no steps) makes it unstable again, so it runs every time until three clean passes.
+- failed, hung, no-steps, skipping and new scenarios always run, so a default run is mostly a rerun of the failures;
+- the 1/`KC_STABLE_EVERY` (1/5) of the passed ones that ran longest ago run, so each comes back at least every fifth run;
+- drift guards: a passed scenario that the change since the last full run touches (`affected()`) runs, and so does one
+  whose last result is older than `KC_STABLE_DAYS` (7) days. A core-file change (`Session.cs`, ...) selects no extra
+  ones (it would select all of them every time); the rotation and the age limit cover it.
 
-`python tools/fullsuite/fullsuite.py --stable` lists the stable set. From the PC's results up to 2026-12-09 (435
-scenarios, most run once or twice) 26 are stable at 3 passes, ~25 scenario-minutes, so the tier saves ~10 min a run
-today. The full run of 2026-12-09 had 183 clean passes (~190 scenario-minutes); once those pass twice more, leaving
-out two thirds of them saves about 1-1.25 h of an 8 h run at four copies.
+`python tools/fullsuite/fullsuite.py --stable` lists the passed set. With 183 clean passes in the run of 2026-12-09
+(~190 scenario-minutes), the next default run leaves out about four fifths of them (~150 scenario-minutes).
 
-Risk: a regression in a stable scenario is found up to two runs later (or at once when the change selection names
-its area, which it cannot for core files such as `Session.cs`). Run `--full` before each release and about weekly.
+Risk: a regression in a passed scenario that no change selection names (a core file) is found up to four runs or seven
+days later. Run `--full` before each release and about weekly.
 
 ## Lighter graphics (to measure)
 
@@ -105,3 +116,11 @@ A chunk with a FAIL or a hang keeps its copies' session recordings: `save_record
 `Mods/KingmakerCoop/logs/recordings/rec-*.bbx` written during the chunk into `<KC_OUT>/rec/<chunk>/<copy>/` (the copies
 keep only their newest five, so the next chunks would push them out). Replay them in the cloud with `tools/replay`
 (`docs/fast-verification.md`, item 2). Checked by `--selftest`; not yet seen in a PC run.
+
+## Time budget (2026-12-10)
+
+`worst_seconds()` adds up a scenario's waits, whole retry windows and `expect-instep` limits (and those of what it
+includes): how long it runs when it fails slowly. `time_limit()` now gives a chunk at least its slowest scenario's worst
+case beside the others' known times (at most 90 min), so a chunk that is only failing slowly is not cut off and blamed
+as a hang. `python3 tools/fullsuite/fullsuite.py --budget [<ref>]` (cloud or PC, no game) lists the scenarios the old
+limit did not cover (26 on 2026-12-10).

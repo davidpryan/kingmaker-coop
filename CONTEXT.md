@@ -81,9 +81,24 @@ tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real b
 tools/mutants/run.sh                   mutation twins (README there)
 COOP_TEST_NET=full tools/test-quiet.sh Netprofile   network tier: flows under the named lag profiles, 5 seeds + Steam (~10 s)
 tools/preflight/run.sh /mnt/project-files/gamelibs [--changed]   scenario lines the bot fails on in any save, no game (~3 s; docs/fast-verification.md)
+tools/replay/corpus.sh <folder> [--check|--update]   replay recordings against today's code; corpus: /mnt/project-files/replay-corpus (~2 s)
+tools/savediff/run.sh <host.zks> <other.zks>   two saves compared with the state check's rules (game-free)
+tools/preflight/run.sh --static [--changed]   no game, no build: waited-for log lines still printed, fixture build/check agree (CI)
+python3 tools/fullsuite/fullsuite.py --budget HEAD --strict   no scenario's worst case over a chunk's 90 min cap (CI)
+python tools/fullsuite/fullsuite.py <dll> --rerun-failed   PC: only last run's failures, each alone after its fixture
 tools/cloud-check.sh [--all]           every cloud check before a PR: suite, preflight, replay corpus, savemodel (~15 min)
 tools/savemodel/run.sh /mnt/project-files/gamelibs digest <host> <joined>   the mod's statehash on two saves or state dumps, game's own code, no game (~10 s)
 ```
+
+**Cloud first (owner, 2026-12-10): the PC runs only what the cloud cannot check.** Before asking for a game run:
+the whole suite; `tools/preflight/run.sh --static` (CI runs it too) and, in a cloud session with the project's game
+dlls, the full preflight on changed scenarios; a replay of the run's kept recordings and of the corpus for a sync fix;
+`tools/savediff/run.sh` on two copies' saves when a run left them, and `tools/savemodel/run.sh ... digest` on the
+state dumps every copy writes at a failing scenario's end (`logs/state/`). `tools/cloud-check.sh` runs the cloud
+checks in one go. On the PC: `fullsuite.py` (stable tier and the
+preflight gate are on by default; owner's rule 2026-12-10: a scenario that passed last round is not rerun, except 1 in 5
+runs by rotation, when a change touches it, or after 7 days), then `--rerun-failed` to check fixes in minutes; a full run before a release only.
+Details and measured savings: `docs/fast-verification.md`.
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in
 `PROGRESS.md` (AGENTS.md). In a cloud container, Mono comes from `apt-get install mono-mcs mono-devel` (standing OK from the owner; run

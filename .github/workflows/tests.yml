@@ -34,12 +34,18 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq mono-mcs mono-devel
-      - name: Tool self-tests (runner planning and blame, preflight line reader, desync viewer)
+      - name: Tool self-tests (runner planning, blame and time budget, preflight line reader, desync viewer, save diff)
         if: matrix.shard == 0
         run: |
           python3 tools/fullsuite/fullsuite.py --selftest
           tools/preflight/run.sh --selftest
+      - name: Scenario checks without the game (log lines waited for, fixture build/check agreement, time budget)
+        if: matrix.shard == 0
+        run: |
+          tools/preflight/run.sh --static
+          python3 tools/fullsuite/fullsuite.py --budget HEAD --strict
           python3 -I tools/desync-view/test_desync_view.py
+          tools/savediff/run.sh --selftest
       - name: Run the suites of this shard
         env:
           COOP_TEST_SHARD: ${{ matrix.shard }}/7

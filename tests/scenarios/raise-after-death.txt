@@ -11,6 +11,10 @@
 #   way roundsave does (spawn, spawn-check, attack; no "protect": its invulnerability
 #   buff could keep {fallen} alive), the game is unpaused after each change, and "life ... expect"
 #   waits for Dead and Conscious on the host before the two copies are compared.
+# PC run q886 (2026-12-09): the joined copy compared 2 s after the host's revive was still Dead: it follows the host by
+#   corrections, and its five-second throttle (shared by kill and revive then) held the revive until 2.6 s after the
+#   host's. The joined copy is now waited for ("retry 10 C life ... expect") like the host, and kills and revives are
+#   throttled apart (src/Partywipe.cs LifeChangeKey). Each joined copy follows on its own, so the same holds for 2-4 copies.
 # Passing: every step PASS; after each step `H life` and `C life` agree (expect-same life 8: the state and the dead-for-good and death's door words): dead after the kill, Conscious
 #   after the revive; after the rest both agree again.
 H pick fallen any owned H not-main
@@ -33,12 +37,14 @@ wait 3
 H down {fallen} final
 H unpause
 retry 20 H life {fallen} expect Dead
+retry 10 C life {fallen} expect Dead
 H life {fallen}
 C life {fallen}
 expect-same life 8
 H revive {fallen}
 H unpause
 retry 20 H life {fallen} expect Conscious
+retry 10 C life {fallen} expect Conscious
 H life {fallen}
 C life {fallen}
 expect-same life 8
