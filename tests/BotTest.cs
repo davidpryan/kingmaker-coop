@@ -1009,6 +1009,13 @@ static class BotTest
         }
         Check(wordBad.Count == 0, "full suite 2026-12-09: expect-same compares a word the steps' answers carry" + (wordBad.Count > 0 ? "; found: " + string.Join(", ", wordBad.Distinct().ToArray()) : ""));
         Check(Calendar.Answer(278).StartsWith("calendar ") && TestBot.WordsAfter("ok: " + Calendar.Answer(278), "calendar", 1) == Calendar.Word(278), "calendar-print's answer carries the word 'calendar' before the calendar word");
+        // q886 rerun 2026-12-09: two copies whose conversation ended at the same answer must agree on "expect-same cue".
+        foreach (bool wantOpen in new[] { false, true })
+        {
+            string closed = TestBot.NoConversationHead(wantOpen) + "Default, mirrored 1, out of step 0, checks sent 2 forced 0, in combat False, trading False)";
+            Check(TestBot.WordsAfter(closed, "cue", 1) == "none", "dialog-state with no conversation" + (wantOpen ? " (open wanted)" : "") + " reads as cue 'none' for expect-same (got '" + (TestBot.WordsAfter(closed, "cue", 1) ?? "(no 'cue')") + "')");
+        }
+        Check(TestBot.WordsAfter("ok: in 'Dialogue_Akiros' at cue Cue_0039 with 1 answer(s)", "cue", 1) == "Cue_0039", "dialog-state in a conversation reads as its cue for expect-same");
         // full suite 2026-12-09 (PC, main 9b326b9), set-up faults of the scenarios themselves:
         //   "H talk any now": talk takes a party member ({name} of a pick, or its index); "any" is a word of pick only;
         //   a joined copy's order for a member nobody gave it ("does not belong to this player": the bot's own guard);

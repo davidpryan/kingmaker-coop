@@ -3626,7 +3626,10 @@ namespace KingmakerCoop
             if (w[0] == "dialog-state")
             {
                 var d = Dialogs;
-                if (d.Dialog == null) return (w.Length > 1 && w[1] == "open" ? "fail: no conversation is open here (it ended at once or never began; cue none, mode " : "ok: no conversation (cue none, mode ") + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting() + ")";
+                // q886 rerun 2026-12-09 (dialog-check-twice): a spawned talker's conversation can end for good the first time
+                // (its story flags are set), so a second "talk" opens nothing; "open-or-skip" skips the rest of the scenario then.
+                if (d.Dialog == null && w.Length > 1 && w[1] == "open-or-skip") return "skip: no conversation opened here (this talker's conversation may not start a second time in this save; mode " + game.CurrentMode + ")";
+                if (d.Dialog == null) return TestBot.NoConversationHead(w.Length > 1 && w[1] == "open") + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting() + ")";
                 return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s), checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting();
             }
             if (w[0] == "answer")

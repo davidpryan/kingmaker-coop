@@ -52,8 +52,8 @@ expect-same cue
 H end-dialog
 wait 3
 expect-instep 20
-H decisions dlgcheck
-C decisions dlgcheck
+always H decisions dlgcheck
+always C decisions dlgcheck
 always H assign {mine} {mine.owner}
 always H feature dlgdecide off
 always C feature dlgdecide off

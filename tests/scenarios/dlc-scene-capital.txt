@@ -9,9 +9,10 @@
 #   also drops the DLC from the list the host knows), "goto-area" (Fieldtrip), "scenes-print [expect-host]" (Scenesets: the
 #   extra scenes loaded here as "scenes <count:hash>" for expect-same, the lists, the DLC rule, what the host sent).
 # Needs: any save outside combat where the host's copy owns Arcane (Tabletop/Arcane DLC; "H dlc-print" shows it) and the Capital
-#   (CapitalSquare) is reachable by enter point from where the party stands: late story, after the kingdom's capital exists. From the
-#   early Oleg's save "goto-area ... try" answers "skip:" and the rest is skipped, nothing changed. The area names are the scan's:
-#   a mismatch is a finding about this file, not the copies.
+#   (CapitalSquare) is reachable by enter point from where the party stands: late story, after the kingdom's capital exists.
+#   goto-area loads any enter point whatever the story (q886 rerun 2026-12-09: from the early Oleg's save it is not a skip);
+#   "CapitalSquare" alone matches 80 enter points, so the step names the one build-ch3-capital uses. The area names are the
+#   scan's: a mismatch is a finding about this file, not the copies.
 # Changes the test copy: both end in the Capital area; "backup-save" first, the "always" line goes back.
 # Not part of "all". Never run in the game (written 2026-12-08, scenes-print and the scenesets steps added the same day).
 # Passing: every step PASS or SKIP. "expect-same scenes" compares the two fingerprints; "C scenes-print expect-host" fails
@@ -30,7 +31,7 @@ C dlc-off Arcane
 C dlc-print
 wait 3
 H scenes-print
-H goto-area CapitalSquare try
+H goto-area CapitalSquare_EntranceFromGlobalMap try
 wait 8
 retry 120 C expect-with-host
 expect-instep 60
