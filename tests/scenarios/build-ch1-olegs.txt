@@ -9,6 +9,9 @@ wait 15
 # saved the throne room and every ch1-olegs scenario ran there. Move to Oleg's as build-ch1-oleg-defence does, and set
 # the chapter as the game would when the party walks in (goto-area skips the area script that writes 11).
 retry 60 H fixture-set chapter 1
+# hollow-setups (2026-12-10): Oleg's people (the traders, Oleg) are loaded only while the story flag OTP_State is 2 (the area's preset
+# OlegsTradingPost_OTP_State_2_Preset in the areas dump; 1 is the defence wave); the flag is set before the area loads, as the game would have it.
+retry 60 H fixture-set flag OTP_State 2
 H goto-area OlegsTradingPost_Enter
 wait 5
 retry 120 C expect-with-host
@@ -18,7 +21,7 @@ wait 4
 H fixture-dialog-close
 # an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 expect-instep 90
-H fixture-check chapter 1 area =OlegsTradingPost dlc none kingdom no
+H fixture-check chapter 1 area =OlegsTradingPost dlc none kingdom no flag OTP_State 2
 retry 30 H fixture-save ch1-olegs
 wait 25
 H fixture-list
