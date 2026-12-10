@@ -49,6 +49,8 @@ namespace KingmakerCoop
     //                                   A member already in the reserve: nothing to do. (Player.RemoveCompanion adds to
     //                                   RemoteCompanions without checking that the unit left PartyCharacters, 2.1.7b IL:
     //                                   on a reserve member it lists them twice; PC run 2026-12-08, "reserve Nok-Nok,Nok-Nok".)
+    //   party-add <member>              host: a member in the reserve (a hired character is made there, q930001 2026-12-10)
+    //                                   joins the party (Player.AddCompanion); full party: fail. Then a save for the others.
     //   party-has <names>               this copy: ok when a party member is named like one of the alternatives (for
     //                                   "retry <s> C party-has ..." after a recruit), fail otherwise
     //   party-print                     this copy: "party a,b reserve c" (for "expect-same party 3")
@@ -132,7 +134,7 @@ namespace KingmakerCoop
             if (w.Length == 0) return null;
             switch (w[0])
             {
-                case "companions": case "recruit": case "recruit-undo": case "dismiss": case "party-has": case "party-print":
+                case "companions": case "recruit": case "recruit-undo": case "dismiss": case "party-add": case "party-has": case "party-print":
                 case "party-screen": case "give-xp": case "level-print": case "level-ready": case "mercenary-trace":
                 case "refusals-mark": case "refusals-new": case "party-ask-mark": case "party-ask-report":
                     break;
@@ -223,6 +225,21 @@ namespace KingmakerCoop
                     return "ok: to the reserve: " + (sent.Count > 0 ? string.Join(", ", sent.ToArray()) : "nobody")
                         + (back.Count > 0 ? "; back in the party: " + string.Join(", ", back.ToArray()) + (notInPlay != null ? " (" + notInPlay + ")" : "") : "")
                         + "; party now " + player.PartyCharacters.Count + "; a save for the others follows";
+                }
+                case "party-add":
+                {
+                    if (!host) return "fail: only the host changes the party";
+                    if (w.Length < 2) return "fail: party-add <member>";
+                    if (player.PartyCharacters.Any(r => r.Value != null && string.Equals(r.Value.CharacterName, w[1], StringComparison.OrdinalIgnoreCase)))
+                        return "ok: " + w[1] + " is already in the party; nothing changed";
+                    UnitEntityData unit = player.RemoteCompanions.Select(r => r.Value).FirstOrDefault(u => u != null && string.Equals(u.CharacterName, w[1], StringComparison.OrdinalIgnoreCase));
+                    if (unit == null) return "fail: nobody named " + w[1] + " in the reserve";
+                    if (player.PartyCharacters.Count >= 6) return "fail: the party is full";
+                    player.AddCompanion(unit);
+                    string notInPlay = BringPartyIntoPlay(player);
+                    if (!player.PartyCharacters.Any(r => r.UniqueId == unit.UniqueId)) return "fail: " + unit.CharacterName + " is still in the reserve";
+                    Session.RequestHandoff("the test bot added " + unit.CharacterName + " to the party");
+                    return "ok: " + unit.CharacterName + " joined the party from the reserve" + (notInPlay != null ? " (" + notInPlay + ")" : "") + "; party now " + player.PartyCharacters.Count + "; a save for the others follows";
                 }
                 case "dismiss":
                 {

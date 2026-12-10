@@ -2,8 +2,9 @@
 #   the DLC campaign starts with the main character, Maegar Varn and Cephal Lorentus; the quartermaster (Dialogue_DLC2_Quartermaster,
 #   Cue_0012: CreateCustomCompanion ForFree, MatchPlayerXpExactly) makes the rest of the party. In co-op each joined player
 #   makes their own character ("mercask"): here all three joined copies of a four-copy table do, one after another, at the
-#   campaign's level (well past level 1, unlike mercenary-ask on the early save), so the party ends at six with each new
-#   character owned by the player who made it.
+#   campaign's level (well past level 1, unlike mercenary-ask on the early save), so the party ends at four with each new
+#   character owned by the player who made it. (The fixture's party is the main character alone; the game makes each hired
+#   character in the reserve and the scenario adds it with party-add, q930001 2026-12-10.)
 # players: 4
 # fixture: varnhold-lot
 # features: mercask
@@ -15,7 +16,7 @@
 #   always line loads the fixture's backup. Not part of "all". Never run in the game (written 2026-12-08).
 # Passing: every step PASS. Each joined copy's window opens only after its own hire, its finished character is made on
 #   the host ("Mercenary Dlc2c<n> from <player>: made"), and owner-is names that copy; no copy opens a second window for
-#   the levels the hire starts with (the host makes the character at the party's experience); the party is six on every
+#   the levels the hire starts with (the host makes the character at the party's experience); the party is four on every
 #   copy (expect-same party) and every copy is in step. A level-up window left open on one copy is the finding.
 H backup-save dlc2hire
 wait 15
@@ -46,6 +47,13 @@ wait 3
 C3 merc-fill Dlc2c3
 retry 30 C3 log-seen the host made your mercenary Dlc2c3
 retry 15 H log-seen Mercenary Dlc2c3 from
+wait 20
+expect-instep 120
+# The game makes a hired character in the reserve (SetupNewCharacher), not in the party (q930001 2026-12-10: party-print
+# showed "reserve ...,Dlc2c1,Dlc2c2,Dlc2c3"), so each joins the party first; owner-is and level-print only see the party.
+H party-add Dlc2c1
+H party-add Dlc2c2
+H party-add Dlc2c3
 wait 20
 expect-instep 120
 H owner-is Dlc2c1 C1
