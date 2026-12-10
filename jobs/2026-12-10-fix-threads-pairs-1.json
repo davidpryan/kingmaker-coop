@@ -1,0 +1,30 @@
+{
+ "bring_back": [
+  "a unit frozen mid-move by the pause gets the standing position allowance",
+  "DESYNC",
+  "in step only after an automatic resend",
+  "summon-side",
+  "ids-stats",
+  "neglsync"
+ ],
+ "id": "2026-12-10-fix-threads-pairs-1",
+ "kind": "scenarios",
+ "min_sha_after": "1a4202a",
+ "scenarios": [
+  "host-stall",
+  "drop-hold-cutscene",
+  "drop-hold-dialog",
+  "drop-hold-fight",
+  "drop-hold-load",
+  "camp-watch",
+  "rng-gens",
+  "rest-encounter",
+  "reports",
+  "attack-wait",
+  "dlc2-centaur-check",
+  "ch1-thornford-akiros",
+  "ch2-audience-stuck"
+ ],
+ "submitted": "2026-12-10T23:44:11Z",
+ "title": "4 fix threads: pair scenarios on main with PR 955 and 956"
+}
