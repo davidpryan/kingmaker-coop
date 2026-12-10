@@ -28,7 +28,9 @@ set KC_TESTFX=fps 30;quality 0;shadows off;audio off           lighter graphics 
 - **Preflight gate.** Before any copy starts, a run calls `tools/preflight/run.sh --static` (and the full preflight with
   `KC_MANAGED=<Managed folder>`) through bash and mono when the PC has them. A scenario with a finding is left out, with
   the finding as its reason in `summary.md`: it would FAIL in any save and cost a chunk. `KC_PREFLIGHT=off` skips the gate;
-  without bash or mono it prints that and goes on.
+  without bash or mono it prints that and goes on. With `KC_DATA=<folder with blueprint-names.tsv and bpdump-out2/>`
+  the gate also runs `tools/datacheck/check.py` (names of areas, units, blueprints and quests checked against the game
+  data dumps; Python only).
 - **`--rerun-failed [<done.tsv>]`.** After fixes land, run only the scenarios whose last state in the last run's
   `done.tsv` was FAIL, HUNG-OR-CRASHED or NO-STEPS, each in a chunk of its own after its fixture-load (a cascade from a
   neighbour does not repeat), with results in `<KC_OUT>-rerun/`. Minutes instead of hours to confirm a batch of fixes.

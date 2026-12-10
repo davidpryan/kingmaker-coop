@@ -22,7 +22,7 @@
 #   KC_PREFLIGHT  "on" (the default since 2026-12-10): before any copy starts, tools/preflight/run.sh --static (and the
 #               full preflight when KC_MANAGED names the game's Managed folder) runs through bash and mono when the PC
 #               has them; a scenario with a finding is left out with the finding as its reason (it would FAIL in any
-#               save). "off" skips it. Without bash or mono it says so and goes on.
+#               save). With KC_DATA (the game data dumps) tools/datacheck runs too. "off" skips it. Without bash or mono it says so and goes on.
 #   --rerun-failed [<done.tsv>]  run only what failed, hung or gave no steps in the last run (default <OUT>/done.tsv),
 #               each scenario in a chunk of its own after its fixture (cascades from a neighbour do not repeat), into
 #               <KC_OUT>-rerun; minutes, not hours, to check a fix
@@ -577,6 +577,8 @@ def selftest():
         check(failed_in(dp) == ['c', 'e'] and failed_in(os.path.join(d, 'none.tsv')) == [], 'rerun-failed: the last state of each scenario; a later PASS clears an earlier FAIL')
     f = preflight_findings('static: 2 scenario(s)\nbackup-restore:16: [usage] H clock-ahead 3600 -> fail: usage\nx-y:3: [log-line] log-seen \'a\': no log call\nx-y:9: [fixture] later\n')
     check(sorted(f) == ['backup-restore', 'x-y'] and f['x-y'].startswith('preflight: line 3 [log-line]'), 'preflight gate: findings by scenario, the first one kept')
+    f = preflight_findings('FINDING goto-x:12: area-name no area Foo in the dump\nknown  y:1: rule z\n')
+    check(list(f) == ['goto-x'] and 'area-name' in f['goto-x'], 'preflight gate: datacheck FINDING lines, known entries not')
     print('fullsuite selftest: %d failed' % len(bad))
     return 1 if bad else 0
 
@@ -594,7 +596,7 @@ def failed_in(done_path):
     return [n for n, st in last.items() if st in ('FAIL', 'HUNG-OR-CRASHED', 'NO-STEPS')]
 
 
-PREFLIGHT_LINE = re.compile(r'^([a-z0-9][a-z0-9-]*):(\d+): \[([a-z-]+)\] (.*)$')
+PREFLIGHT_LINE = re.compile(r'^(?:FINDING )?([a-z0-9][a-z0-9-]*):(\d+): \[?([a-z0-9-]+)\]? (.*)$')
 
 
 def preflight_findings(text):
@@ -614,13 +616,19 @@ def preflight_gate():
         return {}
     import shutil
     bash, mono = shutil.which('bash'), shutil.which('mono')
-    if not bash or not mono:
-        print('preflight: not run: %s not found on this machine (KC_PREFLIGHT=off hides this)' % ' and '.join(x for x, y in (('bash', bash), ('mono', mono)) if not y))
-        return {}
     found = {}
     runs = [['--static']]
     if os.environ.get('KC_MANAGED'):
         runs.append([os.environ['KC_MANAGED']])
+    data = os.environ.get('KC_DATA')   # the game data dumps (blueprint-names.tsv, bpdump-out2/): tools/datacheck
+    if data:
+        r = subprocess.run([sys.executable, '-I', R + '/tools/datacheck/check.py', data], cwd=R, capture_output=True, encoding='utf-8', errors='replace')
+        f = preflight_findings('\n'.join(l for l in r.stdout.splitlines() if l.startswith('FINDING ')))
+        print('datacheck: %d finding(s)%s' % (len(f), '' if r.returncode in (0, 1) else ' (exit %d)' % r.returncode))
+        found.update(f)
+    if not bash or not mono:
+        print('preflight: not run: %s not found on this machine (KC_PREFLIGHT=off hides this)' % ' and '.join(x for x, y in (('bash', bash), ('mono', mono)) if not y))
+        return found
     for extra in runs:
         r = subprocess.run([bash, R + '/tools/preflight/run.sh'] + extra, cwd=R, capture_output=True, encoding='utf-8', errors='replace')
         f = preflight_findings(r.stdout)

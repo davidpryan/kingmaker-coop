@@ -91,7 +91,7 @@ tools/savemodel/run.sh /mnt/project-files/gamelibs digest <host> <joined>   the 
 ```
 
 **Cloud first (owner, 2026-12-10): the PC runs only what the cloud cannot check.** Before asking for a game run:
-the whole suite; `tools/preflight/run.sh --static` (CI runs it too) and, in a cloud session with the project's game
+the whole suite; `tools/preflight/run.sh --static` and `tools/datacheck` (CI runs their self-tests) and, in a cloud session with the project's game
 dlls, the full preflight on changed scenarios; a replay of the run's kept recordings and of the corpus for a sync fix;
 `tools/savediff/run.sh` on two copies' saves when a run left them, and `tools/savemodel/run.sh ... digest` on the
 state dumps every copy writes at a failing scenario's end (`logs/state/`). `tools/cloud-check.sh` runs the cloud
