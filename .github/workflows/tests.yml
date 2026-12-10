@@ -34,6 +34,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq mono-mcs mono-devel
+      - name: Tool self-tests (runner planning and blame, preflight line reader, desync viewer)
+        if: matrix.shard == 0
+        run: |
+          python3 tools/fullsuite/fullsuite.py --selftest
+          tools/preflight/run.sh --selftest
+          python3 -I tools/desync-view/test_desync_view.py
       - name: Run the suites of this shard
         env:
           COOP_TEST_SHARD: ${{ matrix.shard }}/7

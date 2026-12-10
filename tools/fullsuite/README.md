@@ -93,3 +93,10 @@ run compares the two pairs' minutes per scenario (`times.tsv`, the chunk `.out` 
 - A chunk restarts its copies, so a scenario that leaves the game in a bad state harms only the rest of its chunk;
   `switches-master.txt` is copied into every copy before each chunk for the same reason.
 - `LAST` scenarios (they end the game) and `LONG` ones run in chunks of their own.
+
+## Recordings of failing chunks (2026-12-10)
+
+A chunk with a FAIL or a hang keeps its copies' session recordings: `save_recordings()` copies every
+`Mods/KingmakerCoop/logs/recordings/rec-*.bbx` written during the chunk into `<KC_OUT>/rec/<chunk>/<copy>/` (the copies
+keep only their newest five, so the next chunks would push them out). Replay them in the cloud with `tools/replay`
+(`docs/fast-verification.md`, item 2). Checked by `--selftest`; not yet seen in a PC run.
