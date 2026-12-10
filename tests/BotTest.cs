@@ -126,6 +126,7 @@ static class BotTest
         s1.Stop(); s2.Stop();
         RolesAndNewerRuns();
         RetrySteps();
+        PipeInClientAnswer();
         StepsDuringARefusedSave();
         StepsWhileTheHostLoads();
         WaitAfterLoadEndsWhenSettled();
@@ -223,6 +224,36 @@ static class BotTest
         int hn = g1.BotDid.Count(d => d == "never"), cn = g2.BotDid.Count(d => d == "never");
         Check(hn >= 2 && hn <= 3 && cn >= 2 && cn <= 3, "#235: 5 s of retries every " + TestBot.RetryEverySeconds + " s are two or three tries (" + hn + ", " + cn + ")");
         Check(g1.BotDid.Count(d => d == "pause") == 1 && r.Any(l => l.Contains("retry 20 H pause -> ok: did pause") && !l.Contains("(try")), "#235: an action that answers ok at once runs once");
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// q886 rerun (map-catchup, map-hop, skip-catchup): a joined copy's answer with '|' in it (story.map's value) reaches
+    /// the host's result whole, and expect-same compares the whole value (TestBot.SplitReply, from PR 901), end to end on two fake copies.
+    /// </summary>
+    static void PipeInClientAnswer()
+    {
+        string folder = TestTemp.New("botpipe");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        var g1 = new FakeGame("botpipe-1"); var g2 = new FakeGame("botpipe-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
+        const string same = "at:Loc#1|revealed:2:aa|opened:2:aa|closed:0:bb";
+        g1.BotAnswer = w => w[0] == "map-key" ? "ok: key " + same + " ; switch on" : w[0] == "map-key2" ? "ok: key " + same + " ; switch on" : null;
+        g2.BotAnswer = w => w[0] == "map-key" ? "ok: key " + same + " ; switch on" : w[0] == "map-key2" ? "ok: key at:Loc#1|revealed:3:cc|opened:2:aa|closed:0:bb ; switch on" : null;
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "p1\nH map-key\nC map-key\nexpect-same key\nH map-key2\nC map-key2\nexpect-same key\n");
+        for (double t = 0; t < 120 && !done("p1"); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(8); }
+        string[] r = done("p1") ? File.ReadAllLines(Path.Combine(auto, "result-p1.txt")).Where(l => !l.StartsWith("METRICS")).ToArray() : new string[0];
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("expect-same key") && l.Contains("client '" + same + "'")),
+            "q886: expect-same compares the joined copy's whole value when it holds '|' (" + string.Join(" | ", r.Where(l => l.Contains("expect-same")).ToArray()) + (r.Length == 0 ? "no result; " + b1.Status : "") + ")");
+        Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("expect-same key") && l.Contains("client 'at:Loc#1|revealed:3:cc|opened:2:aa|closed:0:bb'")),
+            "q886: and a difference after the first '|' still fails");
         s1.Stop(); s2.Stop();
     }
 
