@@ -1,0 +1,13 @@
+## One example of each distinct state-check difference of a game run (tools/runlog/places.py).
+#shared.#ref:Kingmaker.Items.ItemEntityArmor.m_Enchantments.m_Facts[Blueprint=a9ea95c5e02f9b7468447bc1010fe152].m_CurrentContext.Direction.$type: only on the host ("UnityEngine.Vector3")
+#shared.#ref:Kingmaker.Items.ItemEntityWeapon.m_Enchantments.m_Facts[Blueprint=6b38844e2bffbac48b63036b66e735be].m_CurrentContext.Direction.$type: only on the host ("UnityEngine.Vector3")
+#shared.#ref:Kingmaker.Items.ItemEntityWeapon[0].m_Enchantments.m_Facts[Blueprint=6b38844e2bffbac48b63036b66e735be].m_CurrentContext.Direction.$type: only on the host ("UnityEngine.Vector3")
+#shared.#ref:bp:ef4e6551044872b4cb99dff10f707971.ActivatableAbilities.m_Facts[Blueprint=a7b339e4f6ff93a4697df5d7a87ff619].TimeToNextRound: host=2.2 here=2.26
+#shared.#ref:bp:990d604ea6e5854438302a90b7a021a1.Buffs.m_Facts[2].NextTickTime: host="ts:43596" here="ts:43590"
+#shared.#ref:bp:990d604ea6e5854438302a90b7a021a1.Buffs.m_Facts[2].RoundNumber: host=65 here=64
+#shared.#ref:bp:990d604ea6e5854438302a90b7a021a1.Buffs.m_Facts[1].m_Context.Direction.$type: only on the host ("UnityEngine.Vector3")
+#shared.#ref:bp:1d2e7a4d85eac5a4b91cf45ada286425.Progression.Features.m_Facts[2].m_Context.Direction.$type: only on the host ("UnityEngine.Vector3")
+#shared.#ref:bp:09bc9ccb8ee0ffe4b8827066b1ed7e11.m_Context.Direction.$type: only on the host ("UnityEngine.Vector3")
+#shared.#ref:bp:5898bcf75a0942449a5dc16adc97b279.m_Context.ParentContext.Direction.$type: only on the host ("UnityEngine.Vector3")
+#shared.#ref:bp:5d72c31d28d049a48800d8b9b47cf690.m_CurrentContext.Direction.$type: only on the host ("UnityEngine.Vector3")
+#shared.#ref:bp:0a5d473ead98b0646b94495af250fdc4[0].m_Context.Direction.$type: only on the host ("UnityEngine.Vector3")

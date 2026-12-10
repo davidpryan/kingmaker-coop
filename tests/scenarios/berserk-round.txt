@@ -13,6 +13,8 @@
 #   its bearer (host: "confused no" after 8 s), so the host rightly cancelled Vyleen's plain AI attacks as player 2's.
 #   No rising DC was found in the game's data: the scenario compares the rounds, it does not check the DC.
 #   NEVER RUN IN THE GAME: written from confusion-orderhost.txt; steps may need adjusting.
+# assume: buff-condition SongOfDiscordEnragedBuff AttackNearest
+# assume: exists BlueprintBuff CorruptionEnrageBuff
 # Passing: every step PASS. The host's last-order for the victim names "host decides"; the client's "cancelled here"
 #   for its own AI orders or "from another player"; "confusion-state follows" holds on the client for the rounds; the
 #   victim's target (the nearest of the two spawned enemies, 3 m and 9 m away) is the same on both copies in
