@@ -24,7 +24,13 @@
 #   steps say which side stopped: the host never refused (host-refused 0: it took the pick or never got it), the joined
 #   copy never got the answer (answer-refused 0), or it got it and did not put the party back (its last refusal says why
 #   after "here:", e.g. "this copy already has the host's party" when the confirm changed nothing here).
+# 2026-12-10 (PC run q886: still no "back here"; the joined copy logged "the host did not take your party pick: ...;
+#   nothing was changed here"): with "partyask" on, the default since 2026-12-06, the joined copy's confirm changes
+#   nothing and the host's refusal goes the #430 way, never through partyundo's put-back, so the line cannot come. That
+#   path is party-ask's. This scenario is #425's, so it switches partyask off on both copies (the bot puts it back after).
 # features: partyundo
+H feature partyask off
+C feature partyask off
 H backup-save partychange
 H companions
 H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
@@ -62,3 +68,5 @@ expect-instep 30
 always H party-screen close
 always C party-screen close
 always H recruit-undo
+always H feature partyask on
+always C feature partyask on

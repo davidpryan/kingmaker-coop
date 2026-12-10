@@ -1,10 +1,11 @@
 # Scenario: n-standin - tables of 3 copies (docs/design/N-PLAYER.md section 2.3, decision D3, switch "standin"): C1
-#   names C2 as its stand-in; while C1 is in a full-screen window C2 controls C1's character, and C1 gets it back
-#   when the window closes.
+#   names C2 as its stand-in; while C1 is in the Esc menu C2 controls C1's character, and C1 gets it back when the
+#   menu closes. Only the Esc menu, its save/load and settings windows and the kingdom screens count as away
+#   (Standin.Away, since #840): the inventory and the other windows a player manages their own characters in do not.
 # players: 3
 # features: standin, entitytable, hostwindows
 # Needs: a table of 3 copies (autotest/table.txt "size 3"), any save with two or more party members, no fight.
-# Passing: every step PASS. After 5 s in the inventory, "owner-is {p1} C2" passes (the host granted control; "H
+# Passing: every step PASS. After 5 s in the Esc menu, "owner-is {p1} C2" passes (the host granted control; "H
 #   owners" shows authority C2's id and owner C1's), C2's move of {p1} runs, and every copy's "standin" line says C2
 #   plays C1's characters. After "fullscreen off", {p1} is C1's again and C1's move runs. The game in the background
 #   does not count as away (copies on one PC always are). Nothing here ran in the game yet.
@@ -18,7 +19,7 @@ C1 standin {c2}
 wait 2
 H standin
 H owner-is {p1} C1
-C1 fullscreen Inventory
+C1 fullscreen EscapeMenu
 wait 8
 H owner-is {p1} C2
 C2 move {p1} 2 0

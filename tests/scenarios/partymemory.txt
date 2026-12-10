@@ -7,6 +7,10 @@
 #   rejoins it controls the character again (owner-is) and the file still names it. Note: with the entity table
 #   (switch "entitytable") a leaving player's characters are only granted to the host, so the owner check may pass
 #   without the file; the file checks are what show the part works.
+# PC run q886 (2026-12-09): both copies were signed into one Steam account, and a table of two copies joins with that
+#   bare key (Botsteam.TableKey tags it only for 3+ copies), so the joined player's line in the file is the host's own
+#   (#396) and is left out: "0 character(s) for 0 joined player(s)". memory-file now skips with "share one account" then,
+#   as host-turns does. To really run it: two Steam accounts, or a table of three or more copies.
 H feature partymemory on
 H pick mine any owned H not-main
 H assign {mine} C

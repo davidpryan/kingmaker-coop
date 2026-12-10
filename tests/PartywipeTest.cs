@@ -33,6 +33,9 @@ static class PartywipeTest {
             Check(Partywipe.ReviveGate(false, false) == Partywipe.Gate.Pending, "revive: pending beats throttled");
             Check(Partywipe.ReviveGate(true, false) == Partywipe.Gate.Throttled, "revive: touched less than five seconds ago");
             Check(Partywipe.ReviveGate(true, true) == Partywipe.Gate.Go, "revive: lasted and due");
+            Check(Partywipe.LifeChangeKey("u1", true) != Partywipe.LifeChangeKey("u1", false), "throttle: a revival right after a kill is not held back by the kill (q886 raise-after-death)");
+            Check(Partywipe.LifeChangeKey("u1", true) == Partywipe.LifeChangeKey("u1", true) && Partywipe.LifeChangeKey("u1", false) == Partywipe.LifeChangeKey("u1", false), "throttle: a repeat of the same change is still held back");
+            Check(Partywipe.LifeChangeKey("u1", true) != Partywipe.LifeChangeKey("u2", true), "throttle: per unit");
             Check(Partywipe.ReviveOutcome(false, false) == Partywipe.Outcome.Revived, "revive: the game's own revive worked");
             Check(Partywipe.ReviveOutcome(false, true) == Partywipe.Outcome.Revived, "revive: the direct path is not used when the game's worked");
             Check(Partywipe.ReviveOutcome(true, false) == Partywipe.Outcome.SetDirectly, "revive: the game's revive threw (whole party down, view touched): state set directly");
