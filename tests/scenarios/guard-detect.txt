@@ -13,6 +13,10 @@
 H goto-area RushlightFestivalCamp|AxiomiteLair|ShrineOfLamashtuFW|LostlarnKeep_Level1 first try
 wait 5
 retry 120 C expect-with-host
+# 2026-12-10 (q886): RushlightFestivalCamp opens Irovetti's welcome on arrival; guards do not detect anyone during a
+#   conversation, and the open conversation held the state checks and left the host in Dialog for the next scenarios.
+wait 5
+retry 120 H answer 0 until-closed
 H protect all
 H guard-near 30
 wait 4
@@ -30,4 +34,7 @@ H dialog-state
 C dialog-state
 expect-instep 60
 always H end-dialog
+always wait 2
+always H end-dialog
+always H close-trade
 always H protect all off
