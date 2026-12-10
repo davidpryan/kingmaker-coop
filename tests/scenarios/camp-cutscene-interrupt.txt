@@ -22,6 +22,9 @@
 #   Default or Pause)": camp-start puts the game in mode Rest and the bot refused to play a cutscene there, so the scenario's whole point
 #   (a cutscene while the camp runs) never ran. "play-cutscene ... rest" now allows mode Rest (the game's own rest scenes play there).
 #   Also rebuild the fixture: build-ch1-olegs now sets OTP_State 2 (Oleg's people load only then), see FixtureManifest. [not yet run in the game]
+# 2026-12-10 (PC batch 2, main 970bd21: 15 ok, 17 skipped): "play-cutscene WereratLeader rest" answered that WereratLeader needs 'force'
+#   at Oleg's (Scenepick.Why refuses it here). The stand-in is now "play-cutscene pick rest": the safest short scene of this area, the
+#   same on every copy, never forced. [not yet run in the game]
 H backup-save mapreturn
 wait 15
 retry 300 H camp-area
@@ -34,7 +37,7 @@ H camp-start
 retry 60 H camp-go 8
 wait 2
 H list-cutscenes
-H play-cutscene WereratLeader rest
+H play-cutscene pick rest
 retry 10 H cutscene-state playing
 C cutscene-state
 C camp-note
