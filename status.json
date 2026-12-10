@@ -1,0 +1,9 @@
+{
+ "hold": "local HOLD file (pcqueue.py release takes it away)",
+ "host": "BIG-DIPPER",
+ "queued": [],
+ "recent": [],
+ "runner_started": "2026-12-10T23:03:43Z",
+ "state": "hold",
+ "updated": "2026-12-10T23:04:03Z"
+}
