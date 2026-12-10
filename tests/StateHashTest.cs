@@ -60,8 +60,23 @@ static class StateHashTest {
         Check(StateHash.NormalizeText(act, r) != StateHash.NormalizeText(act.Replace("true", "false"), r), "run q886: whether it is on still is");
     }
 
+
+    // verify round 1 (q930002, reports, 2026-12-09): Amiri's rage m_TurnOnTime host ts:714 here ts:708, and Ekundayo's
+    // ModifiableValueSkill.PersistentModifierList host [] here null
+    static void RunQ930() {
+        var r = StateHashRules.Default();
+        string act = "{\"ActivatableAbilities\":{\"m_Facts\":[{\"Blueprint\":\"df6a\",\"IsOn\":true,\"m_TurnOnTime\":\"00:11:54\"}]}}";
+        Check(StateHash.NormalizeText(act, r) == StateHash.NormalizeText(act.Replace("00:11:54", "00:11:48"), r), "run q930: an activatable ability's m_TurnOnTime (the game time each copy switched it on) is not compared");
+        Check(StateHash.NormalizeText(act, r) != StateHash.NormalizeText(act.Replace("true", "false"), r), "run q930: whether it is on still is");
+        string sk = "{\"Stats\":{\"$type\":\"Kingmaker.EntitySystem.Stats.ModifiableValueSkill, Assembly-CSharp\",\"BaseValue\":2,\"PersistentModifierList\":[]}}";
+        Check(StateHash.NormalizeText(sk, r) == StateHash.NormalizeText(sk.Replace("[]", "null"), r), "run q930: PersistentModifierList null and [] are the same (the setter reads null as empty)");
+        Check(StateHash.NormalizeText(sk.Replace("[]", "null"), r) != StateHash.NormalizeText(sk.Replace("[]", "[{\"ModValue\":1}]"), r), "run q930: a list with a modifier still differs from null");
+        Check(StateHash.NormalizeText("{\"Other\":null}", r) != StateHash.NormalizeText("{\"Other\":[]}", r), "run q930: null and [] still differ under any other key");
+        Check(r.Clone().NullIsEmpty.Contains("PersistentModifierList"), "run q930: Clone keeps the null-is-empty keys");
+    }
+
     public static int Run() {
-        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); RunE(); RunQ886(); }
+        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); RunE(); RunQ886(); RunQ930(); }
         catch (Exception ex) { Check(false, "statehash: unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "STATEHASH PASSED" : "STATEHASH: " + failed + " FAILED");
         return failed;
