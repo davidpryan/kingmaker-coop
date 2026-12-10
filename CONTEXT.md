@@ -86,7 +86,8 @@ tools/savediff/run.sh <host.zks> <other.zks>   two saves compared with the state
 tools/preflight/run.sh --static [--changed]   no game, no build: waited-for log lines still printed, fixture build/check agree (CI)
 python3 tools/fullsuite/fullsuite.py --budget HEAD --strict   no scenario's worst case over a chunk's 90 min cap (CI)
 python tools/fullsuite/fullsuite.py <dll> --rerun-failed   PC: only last run's failures, each alone after its fixture
-tools/cloud-check.sh [--all]           every cloud check before a PR: suite, preflight, replay corpus, savemodel (~15 min)
+tools/cloud-check.sh [--all]           every cloud check before a PR: suite, preflight, replay corpus, savemodel, fixture audit (~15 min)
+python3 tools/fixtures/audit.py [<folder>]   fixture saves against src/FixtureManifest.cs (area, chapter, campaign, flags), no game (~5 s)
 tools/savemodel/run.sh /mnt/project-files/gamelibs digest <host> <joined>   the mod's statehash on two saves or state dumps, game's own code, no game (~10 s)
 ```
 

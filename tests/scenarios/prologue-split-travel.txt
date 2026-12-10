@@ -1,7 +1,7 @@
 # Scenario: prologue-split-travel (risk walkthrough-early item 7) - the party split after the prologue with forced travel
 #   (the story sends the player's group to Oleg's and the others elsewhere): a story teleport and area change that runs on the
 #   host, and the joined copy arrives in the same area with the same party, the same owners and the same positions' state.
-# fixture: prologue-end chapter 1
+# fixture: prologue-end chapter 0
 # features: scripttravel, travelsave, travelfollow, areafollow
 # Needs: a save named "Coop fixture prologue-end" in the HOST test copy's save folder, made just before the conversation or
 #   cutscene that ends the prologue and splits the party (`H fixture-save prologue-end`). Both copies joined. Without it the

@@ -99,6 +99,29 @@ own save) never gets mixed up with a built one; `Fixture.Newest` matches the who
 5. Run it; read `fixture-state` and each answer. A line that answers `fail:` names why (no such name, several names, not a
    quiet moment); the save is only worth keeping when every line said `ok:`.
 
+## The fixture manifest (2026-12-10)
+
+q886: every load of `ch1-olegs` (21 host loads) landed in the prologue throne room, because its recipe saved the PC's
+early save as it was and that save is in `JamandisMansionThroneroom` at chapter 0; `varnhold-lot` held the main campaign.
+Each wrong save failed every scenario on it in a different confusing way. Now `src/FixtureManifest.cs` states, for every
+fixture tag, its chapter, area (whole blueprint name, or `*` when the recipe leaves the party where the source save
+stands), campaign (`dlc`) and a few key facts (kingdom, flags, quests, party), its recipe and what it is for. It is checked:
+
+- **after every `# fixture:` load** (bot step `H fixture-verify <tag>`, added by the header): a wrong fixture fails that
+  one step with what it should be, what it holds and which recipe to rerun; the rest of the scenario is not run, and a
+  later scenario's load of the same fixture in that run fails at once without loading. The full-suite runner adds the
+  same step after each chunk's own fixture load, and every scenario of a chunk on a wrong fixture fails once, naming it.
+- **before `H fixture-save <tag>`**: the save is refused ("not written") when the game is not the manifest's point.
+- **on the save files** with no game: `python3 tools/fixtures/audit.py [<folder>]` (cloud default
+  `/mnt/project-files/fixtures`; step 5 of `tools/cloud-check.sh`), and on the PC by `fullsuite.py` before any copy
+  starts (`local/fixtures/built`; scenarios on a wrong fixture are left out and recorded as FAIL, so `--rerun-failed`
+  runs them once it is rebuilt).
+- **in the test suite** (`tests/FixtureManifestTest.cs`): every `# fixture:` header has an entry with the same chapter,
+  every recipe that saves a fixture is its entry's recipe, and the recipe's last `fixture-check` agrees with the entry.
+
+A new fixture needs an entry (the suite fails without one). Chapter 1 also takes 0 (the game writes 11 only when the
+party walks into Oleg's), so the area is what tells a chapter-1 fixture from the prologue.
+
 ## Other routes, and why this one
 
 - **Replay the game's own chapter-switch events**: `H book-start interchapter <pick|name> <backup>` (`docs/game/README.md`,
@@ -128,7 +151,7 @@ own save) never gets mixed up with a built one; `Fixture.Newest` matches the who
 | run.txt line | Fixture tag | Used by | What it sets |
 |---|---|---|---|
 | `build-prologue` | `prologue` | `prologue-join` | nothing: saves the loaded game. Load the NEW GAME save first |
-| `build-ch1-olegs` | `ch1-olegs` | `camp-cutscene-interrupt` | nothing: saves the early save (Oleg's) as loaded |
+| `build-ch1-olegs` | `ch1-olegs` | `camp-cutscene-interrupt` | chapter 1, `goto-area OlegsTradingPost_Enter` (until 2026-12-10 it saved the early save as loaded, which on the PC is the prologue throne room) |
 | `build-ch1-companions` | `ch1-companions` | `jaethal-quest-needs-party` | recruits Valerie, Amiri, Linzi, Harrim, Ekun |
 | `build-ch1-road` | `ch1-road` | `ch1-thylacine-fork` | party on the world map with a road open |
 | `build-ch1-stag-fort` | `ch1-stag-fort` | `ch1-fort-checks` | party at `StagLordFort_Enter` |
