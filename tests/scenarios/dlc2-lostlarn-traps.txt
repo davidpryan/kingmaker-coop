@@ -43,6 +43,8 @@ H npc-print
 C* npc-print
 expect-same out
 expect-same side
+# 2026-12-10 (q886): level 2's monsters may start a fight on arrival and goto-area refuses in combat: end it first
+H cleanup fight
 H goto-area LostlarnKeep_Level1_C1fromLevel2_Portal
 retry 120 C expect-with-host
 expect-instep 120
