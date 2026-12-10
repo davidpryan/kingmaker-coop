@@ -44,6 +44,7 @@ jobs:
           python3 -I tools/datacheck/selftest.py
           python3 -I tools/scorecard/scorecard.py --selftest
           python3 -I tools/triage/triage.py --selftest
+          python3 -I tools/fullsuite/envcheck.py --selftest
           python3 -I tools/pcqueue/pcqueue.py --selftest
           python3 -I tools/fixtures/audit.py --selftest
       - name: Scenario checks without the game (log lines waited for, fixture build/check agreement, time budget)

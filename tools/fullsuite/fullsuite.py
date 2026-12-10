@@ -55,10 +55,11 @@ MAX_COPIES = int(os.environ.get('KC_MAX_COPIES', '4'))
 CHUNK = int(os.environ.get('KC_CHUNK', '8'))
 REF = os.environ.get('KC_REF', 'origin/main')   # another ref (a PR's branch) for a job that tests that branch's DLL
 TABLE = int(os.environ.get('KC_TABLE', '0') or 0)   # every selected scenario as a table of this size (3 or 4)
-# Options a scenario can change and a run may leave changed (the game keeps them in the copy's settings file for good). Put back
-# first in every chunk, before any scenario: q886 rerun, turn-based combat was left ON by a tb-* scenario that never reached its
-# restore, and every later fight on that copy ran turn-based. Add a line here for every option a scenario can set (CONTEXT.md).
-OPTION_RESET = ['H tb-set off', 'C* tb-set off']
+# Settings guard (owner, 2026-12-10; q886: a tb-* scenario left turn-based combat on in the copy's own settings file and every later
+# fight on it ran turn-based). Every chunk starts with the guard's reset, and every scenario boundary has one: what differs from the
+# copy's baseline (autotest/settings-baseline.txt, else the game's defaults) is set back, read again, and a value that does not take
+# FAILs with its name. The answer "settings drift reset: ..." names what the scenario before left changed (triage reads it).
+OPTION_RESET = ['H settings-guard reset', 'C* settings-guard reset']
 PRELUDE = [x.strip() for x in os.environ.get('KC_PRELUDE', '').split(';') if x.strip()]   # lines put before each chunk's script
 STABLE_RUNS = int(os.environ.get('KC_STABLE_RUNS', '1'))    # clean passes in a row that leave a scenario out (owner, 2026-12-10: 1)
 STABLE_EVERY = int(os.environ.get('KC_STABLE_EVERY', '5'))  # a passed scenario comes back at least every this many runs
@@ -152,11 +153,12 @@ def script_problem(text):
     return None
 
 
-def script(chunk, prelude=()):
+def script(chunk, prelude=(), guard=False):
     lines = list(prelude)
     for i, (n, tag, _) in enumerate(chunk):
         prev = chunk[i - 1][1] if i else None
         if i:
+            if guard: lines += OPTION_RESET   # what the scenario before changed in the options (see OPTION_RESET)
             lines.append('H unpause')   # a scenario that ends paused (sr-wait) must not stall the next; harmless when not paused
         if tag and (i == 0 or tag != prev or (tag == 'ch1-olegs' and i % 4 == 0)):
             lines += ['H fixture-load ' + tag, 'wait 60']   # the bot ends this wait once every copy is in step (QuickSettle)
@@ -424,6 +426,23 @@ def read_history(path=HISTORY):
     return hist
 
 
+# A skip that says the scenario never got to start (owner, 2026-12-10: the 80-scenario rerun counted timed-buff-clock, turns, twins-switch and
+# ch1-fort-checks as passed with 2-5 passed steps and 19-44 skipped ones: "the client's copy was not in the mode this scenario starts in").
+NOT_STARTED = re.compile(r'was not in the mode this scenario starts in|cannot start: the|not in the host.s mode|scenario .* cannot start')
+
+
+def scenario_state(s, first_skip=''):
+    """The state of one scenario from its step counts s = {'PASS','FAIL','SKIP'} (None: no step at all) and its first SKIP line:
+    PASS only when it started and ran its steps; NOT-RUN when it never got to start (the mode skip) though a step or two passed."""
+    if not s:
+        return 'NO-STEPS'
+    if s['FAIL']:
+        return 'FAIL'
+    if NOT_STARTED.search(first_skip or ''):
+        return 'NOT-RUN'
+    return 'PASS' if s['PASS'] else 'SKIPPED'
+
+
 def clean_state(state, counts):
     """PASS only for a pass with no skipped step: a scenario that skips steps has not shown what it checks."""
     if state != 'PASS':
@@ -518,6 +537,7 @@ def selftest():
     for ps1 in ('onepair.ps1', 'tablerun.ps1'):
         t = open(os.path.join(HERE, ps1), encoding='utf-8').read()
         check("-match '^\\s*[a-z0-9-]+(\\s*,\\s*[a-z0-9-]+)*\\s*$'" in t and '-match "`n"' not in t, ps1 + ': only a bare name list becomes "scenarios: ..." (q886x030)')
+    check(script(cs[0], OPTION_RESET, True).splitlines()[:3] == OPTION_RESET + ['H fixture-load ch1-olegs'] and script(cs[0], OPTION_RESET, True).count('H settings-guard reset') == len(cs) , 'script: the settings guard resets before the first scenario and at every boundary')
     check(script([('a', None, 2)], ['feature srwait on'])[:2] == 'fe' and script([('a', None, 2)], ['feature srwait on']).splitlines() == ['feature srwait on', 'include a'], 'prelude lines come first in a chunk')
     check(classify('box-x', '# players: 3\nH ping\n', set())[2] == 3 and classify('d-x', '# players: 4\n', set())[2] == 4, 'classify: "# players: N" makes a table of N (else the bot skips it on a pair)')
     check(time_limit([('a', 't', 2)], {'a': 1200}) == 50 and time_limit([('a', 't', 2)], {}) == 17, 'time limit grows with known times')
@@ -577,6 +597,10 @@ def selftest():
         got = save_recordings([win(tmp) + '\\kc-test-a\\Kingmaker.exe', win(tmp) + '\\kc-test-b\\Kingmaker.exe'], tmp + '/out', time.time() - 60)
         kept = sorted(os.listdir(tmp + '/out/kc-test-a')) if os.path.isdir(tmp + '/out/kc-test-a') else []
         check(got == 2 and kept == ['rec-new-host-2.s000.bbx', 'rec-new-host-2.s001.bbx'], 'recordings: the chunk\'s own segments are kept, older ones and other files not (%d %s)' % (got, kept))
+    check(scenario_state({'PASS': 2, 'FAIL': 0, 'SKIP': 25}, "SKIP step 51 [timed-buff-clock:0]: H feature buffparams on -> not run: the client's copy was not in the mode this scenario starts in") == 'NOT-RUN'
+          and scenario_state({'PASS': 30, 'FAIL': 0, 'SKIP': 3}, 'SKIP step 9 [x:3]: H spawn -> skip: no vendor') == 'PASS'
+          and scenario_state({'PASS': 0, 'FAIL': 0, 'SKIP': 5}, 'SKIP: needs a vendor') == 'SKIPPED' and scenario_state({'PASS': 3, 'FAIL': 1, 'SKIP': 9}, 'was not in the mode this scenario starts in') == 'FAIL'
+          and scenario_state(None) == 'NO-STEPS', 'state: a scenario that never started is NOT-RUN, not PASS (80-rerun: timed-buff-clock, turns, twins-switch, ch1-fort-checks)')
     check(clean_state('PASS', '4/0/0') == 'PASS' and clean_state('PASS', '4/0/2') == 'PASS-SKIPS' and clean_state('FAIL', '1/1/0') == 'FAIL', 'history keeps a pass with skips apart')
     here = os.path.normpath(os.path.join(HERE, '..', '..', 'tests', 'scenarios'))
     rd = lambda n: open(os.path.join(here, n + '.txt'), encoding='utf-8').read()
@@ -635,7 +659,7 @@ def failed_in(done_path):
             p = line.rstrip('\n').split('\t')
             if len(p) >= 2 and p[1] != 'RERUN':
                 last[p[0]] = p[1]
-    return [n for n, st in last.items() if st in ('FAIL', 'HUNG-OR-CRASHED', 'NO-STEPS')]
+    return [n for n, st in last.items() if st in ('FAIL', 'HUNG-OR-CRASHED', 'NO-STEPS', 'NOT-RUN')]
 
 
 PREFLIGHT_LINE = re.compile(r'^(?:FINDING )?([a-z0-9][a-z0-9-]*):(\d+): \[?([a-z0-9-]+)\]? (.*)$')
@@ -678,6 +702,23 @@ def preflight_gate():
         for n, why in f.items():
             found.setdefault(n, why)
     return found
+
+
+def env_gate():
+    """tools/fullsuite/envcheck.py: the copies are there, pair ids and ports agree, no leftover lag/slow/table file (a leftover
+    changes what the run does: owner 2026-12-10). [] when fine, or off with KC_ENVCHECK=off."""
+    if os.environ.get('KC_ENVCHECK', 'on').strip().lower() in ('off', '0', 'no'):
+        print('environment check: off (KC_ENVCHECK)')
+        return []
+    sys.path.insert(0, R + '/tools/fullsuite')
+    try:
+        import envcheck
+    except Exception as ex:
+        print('environment check: not run (%s)' % ex)
+        return []
+    finally:
+        sys.path.pop(0)
+    return envcheck.check(L, tuple(PAIRS), TABLE or 4, allow_stray=tuple(x for x in os.environ.get('KC_ALLOW_STRAY', '').split(',') if x))
 
 
 def fixture_gate(folder=None):
@@ -773,6 +814,10 @@ def main():
         for n, why in preflight_gate().items():
             if n in names:
                 skipped[n] = why
+        env = env_gate()
+        if env:
+            print('ENVIRONMENT: %d problem(s); no copy was started (KC_ENVCHECK=off skips this check):\n  %s' % (len(env), '\n  '.join(env)))
+            return 2
         bad_fixtures = fixture_gate()
         for t, why in sorted(bad_fixtures.items()):
             print('FIXTURE ' + why)
@@ -812,7 +857,7 @@ def main():
     table_chunks = longest_first(list(chunks(tables, 5)), times)
 
     if '--plan' in sys.argv:
-        probs = [(c[0][0], script_problem(script(c, OPTION_RESET + PRELUDE))) for c in pair_chunks + table_chunks]
+        probs = [(c[0][0], script_problem(script(c, OPTION_RESET + PRELUDE, True))) for c in pair_chunks + table_chunks]
         probs = [p for p in probs if p[1]]
         for first, why in probs:
             print('SCRIPT: chunk starting with %s: %s' % (first, why))
@@ -863,7 +908,7 @@ def main():
         import time
         started = time.time()
         sf = OUT + '/%s.script' % run
-        text = script(chunk, OPTION_RESET + PRELUDE)
+        text = script(chunk, OPTION_RESET + PRELUDE, True)
         bad = script_problem(text)
         if bad:   # never sent: the bot would run something else than the chunk
             for n, tag, size in chunk:
@@ -914,14 +959,10 @@ def main():
                 past = True
             elif not finished and past:
                 rest.append((n, tag, size))
-            elif not s:
-                record(n, 'NO-STEPS', run, counts)
-            elif s['FAIL']:
-                record(n, 'FAIL', run, counts + ' ' + first.get((n, 'FAIL'), ''))
-            elif not s['PASS']:
-                record(n, 'SKIPPED', run, counts + ' ' + first.get((n, 'SKIP'), ''))
             else:
-                record(n, 'PASS', run, counts + ((' ' + first[(n, 'SKIP')]) if (n, 'SKIP') in first else ''))
+                st = scenario_state(s, first.get((n, 'SKIP'), ''))
+                extra = first.get((n, 'FAIL' if st == 'FAIL' else 'SKIP'), '')
+                record(n, st, run, counts + (' ' + extra if extra else ''))
         return rest
 
     def summary():
@@ -933,7 +974,7 @@ def main():
             lines = ['# Full suite', git('log', '--oneline', '-1', REF).strip(),
                      '%d of %d scenarios run so far; %d left out; pairs %s, at most %d copies' % (len(results), total, len(skipped), ','.join(map(str, PAIRS)), MAX_COPIES),
                      ', '.join('%s %d' % (k, len(v)) for k, v in sorted(by.items()))]
-            for k in ('HUNG-OR-CRASHED', 'FAIL', 'NO-STEPS', 'SKIPPED'):
+            for k in ('HUNG-OR-CRASHED', 'FAIL', 'NOT-RUN', 'NO-STEPS', 'SKIPPED'):
                 lines += ['', '## ' + k] + ['- %s [%s] %s' % (n, v[1], v[2]) for n, v in sorted(by.get(k, []))]
             reasons = collections.Counter(re.sub(r'^.*?-> skip: ', '', v[2])[:90] for v in results.values() if '-> skip: ' in v[2])
             lines += ['', '## Skip reasons (first per scenario)'] + ['- %d x %s' % (c, r) for r, c in reasons.most_common()]

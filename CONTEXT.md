@@ -113,6 +113,14 @@ cheapest check that would have caught it (scenariolint rule, preflight, datachec
 its test data) in the same pull request, and name it in the progress file. The bot gives up a retry that can never succeed
 and skips the rest of a scenario after a wrong fixture or a missing party member (`TestBot.RetryNever`, `DeadEnd`).
 Checklist: `docs/sync-lessons.md`.
+**Settings guard (owner, 2026-12-10: "avoid basic setup issues, double check settings").** A run must not depend on what an
+earlier run left in the game's options. The bot's `settings-guard [check|reset|learn|print]` (`src/SettingsGuard.cs`, game part
+`GameBridge.Settingsguard.cs`) compares the on/off options that can change a result (turn-based, auto end of turn, weight,
+every autopause option) with `autotest/settings-baseline.txt` (else the game's defaults), sets what differs, reads again and
+FAILs with the option's name when a reset does not take. `fullsuite.py` runs it first in every chunk and between every two
+scenarios (`OPTION_RESET`), and `tools/fullsuite/envcheck.py` checks the copies before any starts (copies and mod present, pairs and
+ports consistent, no leftover lag/slow/table file). A new option a scenario can change: add it to `GuardedOptions` and to
+`OPTION_CLOSERS` in scenariolint.
 
 ## Words used here
 
