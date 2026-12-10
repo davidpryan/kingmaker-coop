@@ -4434,7 +4434,16 @@ namespace KingmakerCoop
                 && !Mut.On("digest_progress_fruitless")   // twin: a reload that brought what was asked still counts as fruitless
 #endif
                 && _askedStory.All(kv => { string now; return mine.TryGetValue(kv.Key, out now) && (now == kv.Value || ReloadBrought(kv.Key, kv.Value, now)); }))
-            { _fruitlessReloads = 0; _askedStory = null; }
+            {
+                _fruitlessReloads = 0; _askedStory = null;
+                // PC run q886 (kingdom-long): what is left after such a load is copied in place (kecon: the game does not save
+                // BPPerTurnTotal), so it gets fresh tries; with the tries spent before the save kept, every check asked
+                // for another save at once (a reload loop that never counted as fruitless).
+#if COOP_MUT
+                if (!Mut.On("reload_keeps_spent_tries"))
+#endif
+                _repairTries.Clear();
+            }
             if (!storyDiffers) { _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
             // Thread "catch up after time skips" (switch "rearm", src/Rearm.cs): a story key that differs now and was not
             // among the stopped asks is a new difference (a time skip, a kingdom day): fresh tries, in place first.
