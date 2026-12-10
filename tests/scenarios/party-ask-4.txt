@@ -1,0 +1,81 @@
+# Scenario: party-ask-4 (#430 step 2, #446, #447) - party-ask on a table of four (N-player goal): with "partyask" on
+#   all four copies each joined copy's party screen asks the host and changes nothing by itself: while the host's own
+#   party screen is open all three joined players' picks are refused at once and each joined party stays as it was; a
+#   pick C1 makes after the host closed its screen is taken by the host and reaches C2 and C3 from the host too; a pick
+#   the host makes in its own screen reaches all three joined copies. None of these loads the host's save. Port of
+#   party-ask.txt (read its header for the shortcuts, #495 and the counters of src/Partyasktally.cs).
+# players: 4
+# features: partyask
+# shortcuts (#354 A): as party-change (backup-save, recruit, party-screen open/toggle/go/close, recruit-undo).
+# Changes the party: the recruit ends in the reserve (recruit-undo); `H backup-load partyask` goes back fully.
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line); as party-ask: a save out of combat with fewer than six in the party and one of the recruit line's companions
+#   not in it (else recruit answers "skip: ..." and the rest is SKIPped). Not part of "all".
+#   Never run in the game (written 2026-12-10).
+# Passing: every step PASS. Checked from state (`party-ask-report`): each of C1, C2, C3 counts an answer refused with
+#   "party screen open"; the host counts no pick taken (host-took=0) meanwhile; C1 then counts an answer taken, the host
+#   a pick taken and its party sent (done-sent); after the host's own pick every joined copy counts the host's party
+#   applied (done-applied) with no whole save asked for since the mark (save-asks=0). The party lines agree on all four
+#   copies after every step (expect-same party 3 on C1, C2, C3).
+H feature partyask on
+C* feature partyask on
+H party-ask-mark
+C* party-ask-mark
+H backup-save partyask
+H companions
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C1 party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+retry 120 C2 party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+retry 120 C3 party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
+H party-print
+C* party-print
+expect-same party 3
+H party-screen open
+C1 party-screen open-ui
+C2 party-screen open-ui
+C3 party-screen open-ui
+C1 party-screen toggle {newcomer}
+C2 party-screen toggle {newcomer}
+C3 party-screen toggle {newcomer}
+C1 party-screen go
+C2 party-screen go
+C3 party-screen go
+retry 20 C1 party-ask-report answer-refused why:party_screen_open
+retry 20 C2 party-ask-report answer-refused why:party_screen_open
+retry 20 C3 party-ask-report answer-refused why:party_screen_open
+H party-ask-report host-took=0
+H party-screen close
+C* party-print
+H party-print
+expect-same party 3
+wait 4
+C1 party-screen open-ui
+C1 party-screen toggle {newcomer}
+C1 party-screen go
+retry 20 C1 party-ask-report answer-taken
+retry 20 H party-ask-report host-took done-sent
+H party-print
+C* party-print
+expect-same party 3
+wait 4
+H party-ask-mark
+C* party-ask-mark
+# #495: after the taken pick the newcomer is in the reserve, so its party index is gone. The host brings the newcomer
+# back from the reserve instead, by name ({newcomer.name}); the party grows to four (as in party-ask.txt).
+H party-screen open
+H party-screen toggle {newcomer.name}
+H party-screen go
+retry 20 C1 party-ask-report done-applied save-asks=0
+retry 20 C2 party-ask-report done-applied save-asks=0
+retry 20 C3 party-ask-report done-applied save-asks=0
+retry 20 H party-ask-report done-sent host-took=0 host-refused=0 save-asks=0
+H party-print
+C* party-print
+expect-same party 3
+expect-instep 45
+always H party-screen close
+always C* party-screen close
+always H recruit-undo
+always H feature partyask off
+always C* feature partyask off

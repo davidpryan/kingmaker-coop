@@ -1,0 +1,45 @@
+# Scenario: kingdom-screen-4 (#268) - kingdom-screen on a table of four (N-player goal): the host's kingdom screens
+#   are not followed: while the host is in them none of the three joined players loads a save, and at most one each
+#   when it is back in the area it left from. Port of kingdom-screen.txt (read its header for the shortcuts
+#   kingdom-found and kingdom-setup and for the lasting change to the story state).
+# players: 4
+# features: kingdomhold, hostwindows, kingdom
+# shortcuts: kingdom-found, kingdom-setup (#354 C), as in kingdom-screen.txt; both need `H backup-save beforekingdom` first.
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line); as kingdom-screen: any save outside combat, in an area in the normal mode (or the world map), loaded by all
+#   four copies. Not part of "all". IT CHANGES THE STORY STATE FOR GOOD on a save without a kingdom: run it as the LAST
+#   scenario of a run, on test copies only, and go back afterwards with `H backup-load beforekingdom`.
+#   Never run in the game (written 2026-12-10).
+# Passing: every step PASS. While the host is in the kingdom screen each of C1, C2, C3 says activity "kingdom", its
+#   "kingdom-loads at-most 0" passes (no save loaded on any of the three), the host's kingdom-loads says "in the
+#   kingdom screens yes". After kingdom-leave: all four in step, at most one save loaded on each joined copy since the
+#   mark, and the kingdom prints the same on the host and on C1, C2, C3 (expect-same print).
+H backup-save beforekingdom
+wait 15
+H kingdom-found
+wait 40
+expect-instep 120
+H kingdom-setup
+wait 30
+expect-instep 120
+H kingdom-state
+C* kingdom-state
+C* kingdom-loads mark
+H kingdom-enter
+wait 8
+retry 60 C1 expect-host-activity kingdom
+retry 60 C2 expect-host-activity kingdom
+retry 60 C3 expect-host-activity kingdom
+H kingdom-loads
+C* activity
+H kingdom-bp 5
+wait 20
+C* kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 45
+expect-instep 120
+H kingdom-loads
+C* kingdom-loads at-most 1
+H kingdom-print
+C* kingdom-print
+expect-same print

@@ -1,0 +1,58 @@
+# Scenario: rest-encounter-4 - rest-encounter on a table of four (N-player goal): the camp's own night roll brings
+#   enemies (RestController.TryRollRandomEncounter in the sleep phase); each of the three joined copies hears that the
+#   host's camp was attacked and makes the attackers under the host's ids, and all four copies are in step through the
+#   fight and after it. Port of rest-encounter.txt (read its header for the shortcuts camp-area ambush, camp-chance
+#   always, camp-start, camp-go, camp-end).
+# players: 4
+# features: campnote, campunits, fightclock
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line); the early save is enough (a party of four or more: a smaller party SKIPs at the pick lines). A member is
+#   given to each of C1, C2, C3 and back at the end. Like rest-encounter it backs up first and loads the backup at the
+#   end (it would leave the game on the world map or in a camp).
+#   Not part of "all": the camp window opens, the night passes and a fight starts on the host.
+#   Never run in the game (written 2026-12-10).
+# Passing: every step PASS. "camp-note expect attacked" shows on each of C1, C2, C3 that the copy heard of the attack;
+#   "C* camp-check" says every announced attacker is here under the host's id (0 missing; "under an own id" is
+#   tolerated). The camp's roll can also be taken by a camping encounter of the story or stopped by a guard's
+#   Perception: then the attack-check steps fail and the log line "Try roll camping RE" on the host tells why.
+H backup-save mapreturn
+wait 15
+retry 300 H camp-area ambush
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 150
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H camp-chance always
+H camp-start
+retry 60 H camp-go 8
+retry 60 H camp-continue
+retry 300 C1 camp-note expect attacked
+retry 300 C2 camp-note expect attacked
+retry 300 C3 camp-note expect attacked
+H camp-check
+C* camp-check
+C* camp-stats
+C* ids-stats
+expect-instep 90
+H clear-enemies 60
+wait 8
+always H cleanup
+always H camp-end
+always H camp-chance restore
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 150
+H camp-stats
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H backup-load mapreturn
+always wait 45
