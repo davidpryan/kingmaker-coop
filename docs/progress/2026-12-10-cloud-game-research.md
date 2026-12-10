@@ -7,4 +7,5 @@
   a `--shard k/n` design, six owner decisions and a phased plan.
 - Nothing downloaded, uploaded or run in the game; speed and memory under software rendering are unmeasured.
 - Docs only. Whole suite (offset 3000) on main a99bf21: `test-quiet: 9330 ok, 0 failed, exit 0, 687 s`.
+- On hold (owner, 2026-12-10): no cloud game copies for now; nothing in section 8 is started.
 - PR 905.

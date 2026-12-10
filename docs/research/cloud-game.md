@@ -1,6 +1,6 @@
 # Running the real game in cloud containers (research, 2026-12-10)
 
-Item G of `docs/fast-verification.md` (PR 902). Research only: nothing was downloaded, uploaded or run in the game, and
+Item G of `docs/fast-verification.md` (PR 902). **On hold (owner, 2026-12-10): no cloud game copies for now.** Research only: nothing was downloaded, uploaded or run in the game, and
 no account was used. Tags: **[seen]** read from a source or from the game's code (IL of the 2.1.7b dlls in the project
 files), **[guess]** not checked, **[measure]** only the spike below can answer it.
 
