@@ -38,6 +38,11 @@ H kill-enemy {hosts} if-any
 H cleanup fight
 wait 2
 H clock-ahead 900
+# Round 2 (2026-12-10, q931x001): 'cleanup fight' leaves the game paused, and a joined copy's clock jump waits for ordinary
+#   play (ClockJump: not paused, no fight), so 'clock-offset within 5' failed at -899.9 s ("not in ordinary play").
+#   Unpaused here, as a player would go on playing. The same run's "C ability-buffs ... expect on" failed because a copied
+#   buff has no source ability on the joined copy; ability-buffs now counts the buffs the ability applies there.
+H unpause
 wait 3
 retry 30 C clock-offset within 5
 H ability-buffs spawned HoldPerson expect off
