@@ -16,16 +16,22 @@ namespace KingmakerCoop
         /// cheat walks the same graph, but opens every reachable location; this opens one). Breadth first from
         /// <paramref name="start"/> over the given edges (locked ones already left out by the caller); a location is
         /// passed through only when it may be revealed. The target is the first location reached that is named like
-        /// <paramref name="wanted"/> (any when empty, "any" or "far"). Returns the locations on the way, the start left
+        /// <paramref name="wanted"/> (any when empty or "any"). Returns the locations on the way, the start left
         /// out and the target last, and in <paramref name="edgePath"/> the indices of the edges used; null with
         /// <paramref name="why"/> when nothing can be reached.
+        /// "far" (q886 ch2-map-travel: the one road opened from the chapter-2 capital was 3 map units long, the journey
+        /// was over before the client's own click, so "clicks refused here 1" could not happen): the location the most
+        /// roads away, at most <see cref="FarHops"/>, so the journey lasts long enough to watch; the first such one found.
         /// </summary>
         public static List<int> RoadTo(int count, IList<KeyValuePair<int, int>> edges, IList<bool> revealable, IList<string> names,
             int start, string wanted, out List<int> edgePath, out string why)
         {
             edgePath = null; why = null;
             if (start < 0 || start >= count) { why = "the party is not at a location"; return null; }
-            bool any = string.IsNullOrEmpty(wanted) || wanted == "any" || wanted == "far";
+            bool far = wanted == "far";
+            bool any = string.IsNullOrEmpty(wanted) || wanted == "any";
+            var depth = new int[count];
+            int deepest = -1;
             string[] alts = any ? new string[0] : wanted.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
             var from = new int[count]; var via = new int[count];
             for (int i = 0; i < count; i++) { from[i] = -2; via[i] = -1; }
@@ -42,21 +48,33 @@ namespace KingmakerCoop
                     else if (edges[e].Value == at) next = edges[e].Key;
                     else continue;
                     if (next < 0 || next >= count || from[next] != -2 || !revealable[next]) continue;
-                    from[next] = at; via[next] = e;
+                    from[next] = at; via[next] = e; depth[next] = depth[at] + 1;
                     string name = names[next] ?? "";
-                    if (any || alts.Any(a => name.IndexOf(a, StringComparison.OrdinalIgnoreCase) >= 0))
+                    if (far)
                     {
-                        var path = new List<int>(); var used = new List<int>();
-                        for (int n = next; n != start; n = from[n]) { path.Insert(0, n); used.Insert(0, via[n]); }
-                        edgePath = used;
-                        return path;
+                        if (deepest < 0 || depth[next] > depth[deepest]) deepest = next;
+                        if (depth[next] < FarHops) queue.Enqueue(next);
+                        continue;
                     }
+                    if (any || alts.Any(a => name.IndexOf(a, StringComparison.OrdinalIgnoreCase) >= 0)) return Path(start, next, from, via, out edgePath);
                     queue.Enqueue(next);
                 }
             }
-            why = any ? "no location can be reached from " + (names[start] ?? "the party's location") + " by an open road"
+            if (far && deepest >= 0) return Path(start, deepest, from, via, out edgePath);
+            why = any || far ? "no location can be reached from " + (names[start] ?? "the party's location") + " by an open road"
                       : "no location named like '" + wanted + "' can be reached from " + (names[start] ?? "the party's location") + " by an open road";
             return null;
+        }
+
+        /// <summary>"far": the most roads the bot opens in one go (a longer journey also rolls more encounters).</summary>
+        public const int FarHops = 3;
+
+        static List<int> Path(int start, int target, int[] from, int[] via, out List<int> edgePath)
+        {
+            var path = new List<int>(); var used = new List<int>();
+            for (int n = target; n != start; n = from[n]) { path.Insert(0, n); used.Insert(0, via[n]); }
+            edgePath = used;
+            return path;
         }
 
         /// <summary>An area the bot might camp in, as the game's data describes it.</summary>

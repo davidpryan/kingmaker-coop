@@ -323,7 +323,14 @@ namespace KingmakerCoop
             if (!InGame) return "fail: not in a game";
             if (w[0] == "encounter-check")
             {
-                if (session.Mode != SessionMode.Client) return "ok: this is the host (" + stats + ")";
+                if (session.Mode != SessionMode.Client)
+                {
+                    // q886: a check the host's retry can wait on (Encounterwire.HostCheck)
+                    bool onMap = EncounterLib.OnWorldMap();
+                    int living = 0;
+                    if (!onMap) foreach (UnitEntityData u in Game.Instance.State.Units) if (u != null && u.IsInGame && u.IsPlayersEnemy && !u.Descriptor.State.IsDead) living++;
+                    return Encounterwire.HostCheck(LoadingProcess.Instance.IsLoadingInProcess, onMap, onMap && GlobalMapRules.Instance.PartyInTravel, AreaId, EncounterLib.Current() != null && !onMap, living, stats);
+                }
                 if (!FeatureSwitches.On(FeatureSwitches.EncounterFollow)) return "skip: 'Follow into world-map encounters' is switched off";
                 int enemies = 0;
                 foreach (UnitEntityData u in Game.Instance.State.Units) if (u != null && u.IsPlayersEnemy && !u.Descriptor.State.IsDead) enemies++;

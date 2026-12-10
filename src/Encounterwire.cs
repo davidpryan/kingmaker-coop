@@ -129,6 +129,20 @@ namespace KingmakerCoop
             }
             return true;
         }
+
+        /// <summary>
+        /// The host's "encounter-check" (q886 ch1-thylacine-fork: it answered "ok: this is the host" at once, so "retry 120 H
+        /// encounter-check" waited for nothing and the client's check ran on the world map, with no fight anywhere). Now, for
+        /// retry: fail while loading or travelling with no fight yet; ok in an area with an encounter or living enemies;
+        /// skip once the journey ended without one (the fight the scenario waits for did not come on this road).
+        /// </summary>
+        public static string HostCheck(bool loading, bool onMap, bool travelling, string where, bool encounter, int enemies, string stats)
+        {
+            if (loading) return "fail: still loading (" + stats + ")";
+            if (onMap && travelling) return "fail: travelling on the world map, no encounter yet (" + stats + ")";
+            if (encounter || (!onMap && enemies > 0)) return "ok: this is the host, in " + where + (encounter ? " in an encounter" : "") + " with " + enemies + " living enem" + (enemies == 1 ? "y" : "ies") + " (" + stats + ")";
+            return "skip: the host's journey ended " + (onMap ? "on the world map" : "in " + where) + " without an encounter or enemies (" + stats + ")";
+        }
     }
 
     /// <summary>

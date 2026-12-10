@@ -768,6 +768,35 @@ static class BotTest
             }
         }
         Check(orderFaults.Count == 0, "q886: a spawn-check comes after a spawn in the same scenario, and 'attack-wait expect' after 'attack-log reset'" + (orderFaults.Count > 0 ? "; not: " + string.Join(", ", orderFaults.ToArray()) : ""));
+        // PC run q886 chapter group (2026-12-09), three more faults a game-free lint sees: ch1-oleg-defence counted the client's
+        // crowd with no host crowd action to bring the waves (they come only when one runs), ch2-kingdom-day asked for a kingdom
+        // day with no backup save in the run (the bot refuses), and vendor-price had "# needs: vendor 300" in its header though
+        // it walks to the vendor itself (a header need is checked before the first step, so it skipped the whole scenario).
+        var chapterFaults = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string[] lines = File.ReadAllLines(f).Select(l => l.Trim()).ToArray();
+            if (lines.Any(l => l.StartsWith("include ") || l.StartsWith("scenarios:"))) continue;
+            string file = Path.GetFileNameWithoutExtension(f);
+            bool needsHeader = lines.Any(l => TestBot.HeaderList(l, "needs") != null);
+            bool waves = false, ticked = false, backup = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string l = lines[i];
+                if (l.Length == 0 || l.StartsWith("#") || l.StartsWith("always ")) continue;
+                string step = l.StartsWith("retry ") ? string.Join(" ", l.Split(' ').Skip(2).ToArray()) : l;
+                string[] w = step.Split(' ');
+                if (w.Length < 2 || (w[0] != "H" && w[0] != "C")) continue;
+                string cmd = w[1];
+                if (cmd == "crowd-waves") { waves = true; ticked = false; }
+                else if (w[0] == "H" && cmd.StartsWith("crowd-")) ticked = true;   // any host crowd action brings a due wave
+                else if (w[0] == "C" && cmd == "crowd-count" && waves && !ticked) chapterFaults.Add(file + ":" + (i + 1) + " client crowd-count before a host crowd action brought a wave");
+                if (cmd == "backup-save") backup = true;
+                else if ((cmd == "kingdom-day" || cmd == "kingdom-enter") && w[0] == "H" && !backup) chapterFaults.Add(file + ":" + (i + 1) + " " + cmd + " before 'H backup-save'");
+                if (needsHeader && (cmd == "goto-area" || cmd == "map-enter" || cmd == "camp-area")) { chapterFaults.Add(file + ":" + (i + 1) + " a '# needs:' header is checked before this " + cmd + " (write 'H needs ...' after it)"); needsHeader = false; }
+            }
+        }
+        Check(chapterFaults.Count == 0, "q886 chapter group: waves brought before the client counts them, a backup before the kingdom shortcuts, no header need before the scenario moves" + (chapterFaults.Count > 0 ? "; not: " + string.Join(", ", chapterFaults.ToArray()) : ""));
         Check(TestBot.SeekPick(new[] { int.MaxValue, 3, 1, 1 }) == 2 && TestBot.SeekPick(new[] { int.MaxValue, int.MaxValue }) == -1 && TestBot.SeekPick(new int[0]) == -1 && TestBot.SeekPick(new[] { 0 }) == 0,
             "run A: 'answer seek' takes the nearest answer, and none (skip) when no answer leads there, not answer 0");
         // #305: party members are chosen by owner ("pick"), not by index: no scenario gives a member away by index, a
@@ -1352,6 +1381,10 @@ static class BotTest
             Check(rn.Contains("SCENARIO main: 2 passed, 0 failed") && !did54.Contains("needs trap 40") && !g2.BotDid.Skip(before2).Any(x => x.StartsWith("needs")), "#54: a needs line in run.txt itself asks nothing, and the client's game is never asked");
 
             // (a4) #279: before each scenario named in run.txt both copies are asked for their game mode
+            Check(TestBot.StartModesOf(new[] { "# Scenario: x", "# fixture: ch1-road chapter 1", "H units" }) == "Default,GlobalMap"
+                && TestBot.ModeVerdict("GlobalMap", new[] { "Default", "GlobalMap" }, TestBot.ModeList(TestBot.StartModesOf(new[] { "# fixture: ch2-kingdom chapter 2" }))) == null
+                && TestBot.StartModesOf(new[] { "# fixture: a", "# mode: Default" }) == "Default" && TestBot.StartModesOf(new[] { "H units" }) == "Default",
+                "q886: a scenario with a fixture may start on the world map (its load replaces it); a '# mode:' line still wins; others start in Default");
             Check(TestBot.ModeVerdict("Default", new[] { "Default" }, TestBot.ModeList("")) == null && TestBot.ModeVerdict("Pause", new[] { "Default", "Pause" }, TestBot.ModeList("")) == null
                 && TestBot.ModeVerdict("FullScreenUi", new[] { "Default", "FullScreenUi" }, TestBot.ModeList("")) == "the game is in mode FullScreenUi, not Default"
                 && TestBot.ModeVerdict("Pause", new[] { "Default", "FullScreenUi", "Pause" }, TestBot.ModeList("")) == "mode FullScreenUi is open under the Pause"

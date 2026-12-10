@@ -8,7 +8,7 @@ static class EncounterwireTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[encounterwire] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Wire(); Fits(); Pending(); Switch(); }
+        try { Wire(); Fits(); Pending(); Switch(); HostCheck(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "ENCOUNTERWIRE PASSED" : "ENCOUNTERWIRE: " + failed + " FAILED");
         return failed;
@@ -29,6 +29,17 @@ static class EncounterwireTest {
         change(v);
         EncounterNote got;
         return !Encounterwire.TryDecode(v, out got, out why) && got.Spawns.Count == 0 && got.Blueprint == "";
+    }
+
+    static void HostCheck()
+    {
+        // q886 ch1-thylacine-fork: the host's encounter-check answered ok at once on the world map
+        Check(Encounterwire.HostCheck(false, true, true, "GlobalMapArea", false, 0, "s").StartsWith("fail: travelling"), "host check: travelling with no fight yet is a fail, for retry");
+        Check(Encounterwire.HostCheck(true, false, false, "", false, 0, "s").StartsWith("fail: still loading"), "host check: loading is a fail, for retry");
+        Check(Encounterwire.HostCheck(false, false, false, "Forest", true, 0, "s").StartsWith("ok:") && Encounterwire.HostCheck(false, false, false, "Forest", false, 3, "s").StartsWith("ok:"), "host check: in an encounter, or an area with living enemies, is ok");
+        Check(Encounterwire.HostCheck(false, true, false, "GlobalMapArea", false, 0, "s").StartsWith("skip:") && Encounterwire.HostCheck(false, true, false, "GlobalMapArea", false, 0, "s").Contains("world map"), "host check: stopped on the map with no fight: skip, the road had none");
+        Check(Encounterwire.HostCheck(false, false, false, "OlegsTradingPost", false, 0, "s").StartsWith("skip:"), "host check: arrived in an area with no enemies: skip");
+        Check(Encounterwire.HostCheck(false, true, false, "GlobalMapArea", false, 5, "s").StartsWith("skip:"), "host check: enemies counted on the world map are not a fight");
     }
 
     static void Wire()

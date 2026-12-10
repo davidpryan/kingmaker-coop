@@ -5,6 +5,8 @@
 #   the fixture is never committed. An "H goto-area" that answers skip: or fail: means a wrong name: `H goto-area list <part>`.
 H backup-save beforebuild
 wait 15
+# q886: the game writes chapter 11 only when the party walks into Oleg's; goto-area skips that, so set it as the game would
+retry 60 H fixture-set chapter 1
 H recruit Amiri any
 wait 15
 H party-screen close

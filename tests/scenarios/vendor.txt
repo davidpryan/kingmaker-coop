@@ -1,5 +1,4 @@
 # Scenario: vendor - buying and selling from the client and the host, with the vendor's stock compared.
-# needs: vendor 300
 # features: vendorstock
 # Needs: the Oleg's Trading Post save and a vendor with goods here (Oleg; `H people` lists vendors as stock=N).
 #   Enough gold for the cheapest item. #450: "vendor-stock nearest" is the vendor "buy" and "sell" trade with (the one
@@ -8,12 +7,15 @@
 #   (expect-same fingerprint), gold and inventory are in step after each deal (expect-instep), and the client's
 #   deal is checked by the host (no refusal; client METRICS refusals.received stays 0).
 # 2026-12-08 (thread "missing test saves"): the scenario goes to Oleg's Trading Post itself (a vendor with goods, Oleg), as the PC test save stands in the mansion where no vendor is within 300 m. It backs up first and goes back at the end.
+# 2026-12-10 (q886, as vendor-price): "needs vendor 300" moved from the header to after the walk to Oleg's: as a header it
+#   was checked before the scenario went there and skipped the whole scenario in the mansion.
 H backup-save vendorstage
 wait 15
 H goto-area OlegsTradingPost_Enter try
 wait 5
 retry 120 C expect-with-host
 expect-instep 90
+H needs vendor 300
 H pick mine 0
 H assign {mine} C
 wait 2

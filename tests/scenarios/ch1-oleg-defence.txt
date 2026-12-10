@@ -9,6 +9,8 @@
 #   IT CHANGES THE STORY STATE (a fight): "always" lines clear the fight, stop the waves and load the fixture again.
 # Not part of "all". Never run in the game (written 2026-12-07). The story's own wave is not started by the bot (it would need
 #   the story's trigger): the bot's crowd stands in for it; whether a story wave differs is not known.
+# 2026-12-10 (q886): the waves come only when a host crowd action runs (crowd-waves has no timer of its own): the first
+#   came 44 s late, after the client's crowd-count had given up. "retry 75 H crowd-wave-tick" brings both waves first.
 # Passing: every step PASS; "crowd-count" living and hurt counts match on both copies after each phase; both in step at the end.
 H pick mine 0
 H assign {mine} C
@@ -22,6 +24,7 @@ wait 2
 H crowd-waves 2 6 every 20 near {hosts} dist 14 gap 1.5
 wait 3
 H unpause
+retry 75 H crowd-wave-tick
 retry 40 C crowd-count at-least 4
 retry 10 H crowd-count at-least 4
 wait 10

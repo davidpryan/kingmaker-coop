@@ -1,5 +1,4 @@
 # Scenario: vendor-price - the host works out the price of player 2's deal itself and uses its own figure.
-# needs: vendor 300
 # features: vendorprice
 # Needs: the Oleg's Trading Post save and a vendor with goods here (Oleg; `H people` lists vendors as stock=N).
 #   If the vendor's name differs, change "Oleg" below. Enough gold for the cheapest item.
@@ -8,12 +7,15 @@
 #   at the host's price (host log "the deal is made at the host's price", client log "the host made the deal with
 #   ... at its own price"), and gold is in step again afterwards (expect-instep, after the trade hold).
 # 2026-12-08 (thread "missing test saves"): the scenario goes to Oleg's Trading Post itself (a vendor with goods, Oleg), as the PC test save stands in the mansion where no vendor is within 300 m. It backs up first and goes back at the end.
+# 2026-12-10 (q886): "needs vendor 300" moved from the header to after the walk to Oleg's: as a header it was checked
+#   before the scenario went there, so it SKIPPED the whole scenario in the mansion (NOT TESTED).
 H backup-save vendorstage
 wait 15
 H goto-area OlegsTradingPost_Enter try
 wait 5
 retry 120 C expect-with-host
 expect-instep 90
+H needs vendor 300
 H pick mine 0
 H assign {mine} C
 wait 2

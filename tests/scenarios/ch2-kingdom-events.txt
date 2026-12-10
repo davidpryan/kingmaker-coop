@@ -11,11 +11,14 @@
 #   shortcuts refuse without one) and the "always" lines load the fixture again at the end.
 # Not part of "all": needs the fixture.
 # Never run in the game (written 2026-12-07 against the fake game). "skip: no free appointed advisor ..." or "no region
-#   where the game allows the event" are the fixture's limits, not sync bugs. The event is C22-DiseaseCases (BlueprintKingdomEvent
+#   where the game allows the event" are the fixture's limits, not sync bugs. The event was C22-DiseaseCases (BlueprintKingdomEvent
 #   554ee033..., the chapter-2 plague line; Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game. The bot matches a
 #   name exactly first, then as a part. Whether the story state lets it start is unproven: the answer "skip: ... cannot start in
 #   any claimed region now" is the fixture's limit. The roll and the advisor's task are the game's: the scenario compares the
 #   two copies, not a named outcome.
+# 2026-12-10 (q886): the event is now C22-ModerateMonsterAttacks (no trigger condition; solved by a General or a Warden,
+#   kingdom dump 2026-12-08). C22-DiseaseCases is solved only by a Councilor or a High Priest, and the PC fixture seats
+#   GrandDiplomat, Magister, Warden and Curator ("kingdom-advisors" filled no more), so the assign step skipped the rest.
 # Passing: every step PASS or SKIP with the reasons above; the client's kingdom-loads stays 0 during the host's screen
 #   and at most 1 after it; kingdom-print is the same on both copies at the end.
 H backup-save beforeevents
@@ -30,7 +33,7 @@ C kingdom-loads mark
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
-H kingdom-event start C22-DiseaseCases
+H kingdom-event start C22-ModerateMonsterAttacks
 wait 3
 H kingdom-assign
 wait 3

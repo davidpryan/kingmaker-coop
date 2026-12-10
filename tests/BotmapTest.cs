@@ -38,8 +38,17 @@ static class BotmapTest {
         Check(path == null, "nor is anything behind it: the road does not pass through it");
         path = BotMap.RoadTo(6, edges, all, names, 0, "lone", out used, out why);
         Check(path == null && why.StartsWith("no location named like 'lone'"), "a location with no road is not reached");
+        path = BotMap.RoadTo(6, edges, all, names, 0, "any", out used, out why);
+        Check(path != null && path.Count == 1, "'any' means the first location reached");
         path = BotMap.RoadTo(6, edges, all, names, 0, "far", out used, out why);
-        Check(path != null && path.Count == 1, "'far' and 'any' mean any location (map-go chooses the far one among the known roads)");
+        Check(path != null && path.SequenceEqual(new[] { 1, 2, 4 }) && used.SequenceEqual(new[] { 0, 1, 3 }), "q886 ch2-map-travel: 'far' opens the road to the location the most roads away, so the journey lasts (" + Show(path) + ")");
+        // a line of 6 roads: "far" stops at FarHops
+        var line = new List<KeyValuePair<int, int>>(); var lineNames = new List<string>(); var lineAll = new List<bool>();
+        for (int i = 0; i < 7; i++) { lineNames.Add("W" + i); lineAll.Add(true); if (i > 0) line.Add(E(i - 1, i)); }
+        path = BotMap.RoadTo(7, line, lineAll, lineNames, 0, "far", out used, out why);
+        Check(path != null && path.Count == BotMap.FarHops && path.Last() == BotMap.FarHops, "'far' goes at most " + BotMap.FarHops + " roads (" + Show(path) + ")");
+        path = BotMap.RoadTo(6, edges, all, names, 5, "far", out used, out why);
+        Check(path == null && why.StartsWith("no location can be reached from Lone"), "'far' from a place with no road: none, said in words");
         path = BotMap.RoadTo(6, edges, all, names, -1, null, out used, out why);
         Check(path == null && why == "the party is not at a location", "a party between places: no road");
         path = BotMap.RoadTo(6, edges, all, names, 0, "oleg", out used, out why);

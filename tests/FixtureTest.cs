@@ -49,6 +49,9 @@ namespace KingmakerCoop
             Check(Fixture.ListAnswer(new[] { new KeyValuePair<string, DateTime>("Coop_fixture_a.zks", t0) }).StartsWith("ok: 1 fixture:"), "list: one fixture, singular");
 
             Check(Fixture.ChapterAnswer(2, 21).StartsWith("ok") && Fixture.ChapterAnswer(2, 31).StartsWith("fail") && Fixture.ChapterAnswer(21, 21).StartsWith("ok") && Fixture.ChapterAnswer(2, 2).StartsWith("ok") && Fixture.ChapterAnswer(2, 1).StartsWith("fail") && Fixture.ChapterAnswer(2, 1).Contains("chapter 1"), "chapter answer");
+            Check(Fixture.ChapterAnswer(1, 0).StartsWith("ok") && Fixture.ChapterAnswer(1, 0).Contains("Oleg") && Fixture.ChapterAnswer(1, 11).StartsWith("ok")
+                && Fixture.ChapterAnswer(2, 0).StartsWith("fail") && Fixture.ChapterAnswer(1, 21).StartsWith("fail"),
+                "q886: a chapter-1 fixture saved before the party walked into Oleg's (chapter 0) passes 'chapter 1'; 0 never passes for a later chapter");
             Check(Fixture.ChapterOf(71) == 7 && Fixture.ChapterOf(11) == 1 && Fixture.ChapterOf(0) == 0, "chapter of the game's value");
 
             Check(Fixture.ParseHeader("ch2 chapter 2").Item2 == 2 && Fixture.ParseHeader("ch2").Item2 == 0 && Fixture.ParseHeader("ch2 chapter x") == null && Fixture.ParseHeader("a/b") == null && Fixture.ParseHeader("ch2 level 2") == null, "header items");
