@@ -83,7 +83,17 @@ COOP_TEST_NET=full tools/test-quiet.sh Netprofile   network tier: flows under th
 tools/preflight/run.sh /mnt/project-files/gamelibs [--changed]   scenario lines the bot fails on in any save, no game (~3 s; docs/fast-verification.md)
 tools/replay/corpus.sh <folder> [--check|--update]   replay recordings against today's code; corpus: /mnt/project-files/replay-corpus (~2 s)
 tools/savediff/run.sh <host.zks> <other.zks>   two saves compared with the state check's rules (game-free)
+tools/preflight/run.sh --static [--changed]   no game, no build: waited-for log lines still printed, fixture build/check agree (CI)
+python3 tools/fullsuite/fullsuite.py --budget HEAD --strict   no scenario's worst case over a chunk's 90 min cap (CI)
+python tools/fullsuite/fullsuite.py <dll> --rerun-failed   PC: only last run's failures, each alone after its fixture
 ```
+
+**Cloud first (owner, 2026-12-10): the PC runs only what the cloud cannot check.** Before asking for a game run:
+the whole suite; `tools/preflight/run.sh --static` (CI runs it too) and, in a cloud session with the project's game
+dlls, the full preflight on changed scenarios; a replay of the run's kept recordings and of the corpus for a sync fix;
+`tools/savediff/run.sh` on two copies' saves when a run left them. On the PC: `fullsuite.py` (stable tier and the
+preflight gate are on by default), then `--rerun-failed` to check fixes in minutes; a full run before a release only.
+Details and measured savings: `docs/fast-verification.md`.
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in
 `PROGRESS.md` (AGENTS.md). In a cloud container, Mono comes from `apt-get install mono-mcs mono-devel` (standing OK from the owner; run

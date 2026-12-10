@@ -23,6 +23,18 @@ set KC_SELECT=changed & python tools/fullsuite/fullsuite.py <dll> only those sin
 set KC_TESTFX=fps 30;quality 0;shadows off;audio off           lighter graphics on every copy (autotest/testfx.txt)
 ```
 
+### Cloud checks first, then only the failures (2026-12-10)
+
+- **Preflight gate.** Before any copy starts, a run calls `tools/preflight/run.sh --static` (and the full preflight with
+  `KC_MANAGED=<Managed folder>`) through bash and mono when the PC has them. A scenario with a finding is left out, with
+  the finding as its reason in `summary.md`: it would FAIL in any save and cost a chunk. `KC_PREFLIGHT=off` skips the gate;
+  without bash or mono it prints that and goes on.
+- **`--rerun-failed [<done.tsv>]`.** After fixes land, run only the scenarios whose last state in the last run's
+  `done.tsv` was FAIL, HUNG-OR-CRASHED or NO-STEPS, each in a chunk of its own after its fixture-load (a cascade from a
+  neighbour does not repeat), with results in `<KC_OUT>-rerun/`. Minutes instead of hours to confirm a batch of fixes.
+- **Time budget in CI.** `fullsuite.py --budget HEAD --strict` fails a pull request whose scenario could need more than the
+  90 minutes a chunk can get when it fails (its retries and waits summed); split it or shorten its waits.
+
 Set `KC_RESTORE_DLL` to the standing build that the copies should get back after each chunk (the PC's old scripts
 put a fixed worktree build back). Without it the chunk's build stays installed.
 

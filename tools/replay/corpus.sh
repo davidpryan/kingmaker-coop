@@ -32,7 +32,7 @@ while IFS= read -r rec; do
         --check)
             if [ ! -f "$exp" ]; then echo "NEW     $rel (no stored output; --update stores it)"; new=$((new + 1))
             elif ! diff -q <(printf '%s\n' "$got") "$exp" >/dev/null; then
-                echo "CHANGED $rel"; diff -u "$exp" <(printf '%s\n' "$got") | sed -n '3,40p'; changed=$((changed + 1))
+                echo "CHANGED $rel"; { diff -u "$exp" <(printf '%s\n' "$got") || true; } | sed -n '3,40p'; changed=$((changed + 1))
             else echo "same    $rel"; fi;;
         *) echo "== $rel ($role)"; printf '%s\n' "$got" | grep -E '^(Replay as|State checks|Messages sent|Note:|  Game )' || true;;
     esac

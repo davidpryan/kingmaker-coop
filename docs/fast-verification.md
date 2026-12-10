@@ -51,11 +51,17 @@ of that run's FAILs; on main today it reports nothing, and it reported nothing f
 before handing scenarios to the PC (a PR that adds or changes a scenario: `--changed`). It cannot run in GitHub CI
 (the game dlls never go to GitHub); it runs in any cloud session (project files) and on the PC.
 
+### 3b. Static scenario checks (built 2026-12-10, in CI)
+
+`tools/preflight/run.sh --static`: no game files, no build. Waited-for log lines must still be printed by `src/`;
+fixture build and check steps must agree. See `tools/preflight/README.md`.
+
 ## 4. Targeted runs on the PC (exists)
 
 `python tools/fullsuite/fullsuite.py --affected <base>` lists the scenarios a change needs; `KC_ONLY=a,b` with a PR's
 DLL runs only those; the stable tier skips scenarios with a clean history. Keep these for the game half of a fix,
-after items 1-3 have passed.
+after items 1-3 have passed. Since 2026-12-10 a run checks the preflight first (gate) and `--rerun-failed` reruns only
+the last run's failures, each alone after its fixture (tools/fullsuite/README.md).
 
 ## 5. Fixture manifests (proposed)
 

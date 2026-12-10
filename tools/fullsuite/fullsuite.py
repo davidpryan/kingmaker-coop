@@ -19,6 +19,13 @@
 #               two KC_OUT folders
 #   KC_PRELUDE  script lines, ";" between them, put before every chunk (e.g. "feature srwait on"); such a run leaves
 #               the pass history alone
+#   KC_PREFLIGHT  "on" (the default since 2026-12-10): before any copy starts, tools/preflight/run.sh --static (and the
+#               full preflight when KC_MANAGED names the game's Managed folder) runs through bash and mono when the PC
+#               has them; a scenario with a finding is left out with the finding as its reason (it would FAIL in any
+#               save). "off" skips it. Without bash or mono it says so and goes on.
+#   --rerun-failed [<done.tsv>]  run only what failed, hung or gave no steps in the last run (default <OUT>/done.tsv),
+#               each scenario in a chunk of its own after its fixture (cascades from a neighbour do not repeat), into
+#               <KC_OUT>-rerun; minutes, not hours, to check a fix
 #   KC_TIER     "stable" (the default): scenarios with a clean pass history run only in turn (tier rules: stable_plan());
 #               KC_STABLE_RUNS (default 3) clean passes in a row make a scenario stable, KC_STABLE_EVERY (default 3)
 #               spreads the stable ones over that many runs. History: <KC_LOCAL>/test-history.tsv (--seed-history
@@ -544,11 +551,66 @@ def selftest():
     steps, fin, _ = blame([('lag-heavy', 't', 2)], res, '')
     check(fin and steps['lag-heavy']['PASS'] == 1 and steps['lag-heavy']['FAIL'] == 1 and steps['main']['PASS'] == 1,
           'blame: a wrapper alone in its chunk gets its included scenarios\' steps (q886: listed as no steps)')
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        dp = os.path.join(d, 'done.tsv')
+        open(dp, 'w', encoding='utf-8').write('a\tFAIL\tfull001\tx\nb\tPASS\tfull001\t\nc\tHUNG-OR-CRASHED\tfull002\t\nd\tRERUN\tfull002\t\n'
+                                              'a\tPASS\tfull005\t\ne\tNO-STEPS\tfull003\t\nf\tSKIPPED\tfull003\t\n')
+        check(failed_in(dp) == ['c', 'e'] and failed_in(os.path.join(d, 'none.tsv')) == [], 'rerun-failed: the last state of each scenario; a later PASS clears an earlier FAIL')
+    f = preflight_findings('static: 2 scenario(s)\nbackup-restore:16: [usage] H clock-ahead 3600 -> fail: usage\nx-y:3: [log-line] log-seen \'a\': no log call\nx-y:9: [fixture] later\n')
+    check(sorted(f) == ['backup-restore', 'x-y'] and f['x-y'].startswith('preflight: line 3 [log-line]'), 'preflight gate: findings by scenario, the first one kept')
     print('fullsuite selftest: %d failed' % len(bad))
     return 1 if bad else 0
 
 
 # ------------------------------------------------------------------ the run (PC only)
+
+def failed_in(done_path):
+    """The scenarios whose last line in a done.tsv is not PASS/SKIPPED (FAIL, HUNG-OR-CRASHED, NO-STEPS), in order."""
+    last = collections.OrderedDict()
+    if os.path.exists(done_path):
+        for line in open(done_path, encoding='utf-8', errors='replace'):
+            p = line.rstrip('\n').split('\t')
+            if len(p) >= 2 and p[1] != 'RERUN':
+                last[p[0]] = p[1]
+    return [n for n, st in last.items() if st in ('FAIL', 'HUNG-OR-CRASHED', 'NO-STEPS')]
+
+
+PREFLIGHT_LINE = re.compile(r'^([a-z0-9][a-z0-9-]*):(\d+): \[([a-z-]+)\] (.*)$')
+
+
+def preflight_findings(text):
+    """{scenario: first finding} from preflight output lines "name:line: [kind] text"."""
+    out = {}
+    for line in text.splitlines():
+        m = PREFLIGHT_LINE.match(line.strip())
+        if m:
+            out.setdefault(m.group(1), 'preflight: line %s [%s] %s' % (m.group(2), m.group(3), m.group(4)[:160]))
+    return out
+
+
+def preflight_gate():
+    """Runs the static preflight (and the full one with KC_MANAGED) before any copy starts; {scenario: reason}."""
+    if os.environ.get('KC_PREFLIGHT', 'on').strip().lower() in ('off', '0', 'no'):
+        print('preflight: off (KC_PREFLIGHT)')
+        return {}
+    import shutil
+    bash, mono = shutil.which('bash'), shutil.which('mono')
+    if not bash or not mono:
+        print('preflight: not run: %s not found on this machine (KC_PREFLIGHT=off hides this)' % ' and '.join(x for x, y in (('bash', bash), ('mono', mono)) if not y))
+        return {}
+    found = {}
+    runs = [['--static']]
+    if os.environ.get('KC_MANAGED'):
+        runs.append([os.environ['KC_MANAGED']])
+    for extra in runs:
+        r = subprocess.run([bash, R + '/tools/preflight/run.sh'] + extra, cwd=R, capture_output=True, encoding='utf-8', errors='replace')
+        f = preflight_findings(r.stdout)
+        print('preflight %s: %d finding(s)%s' % (extra[0] if extra[0].startswith('--') else 'full', len(f), '' if r.returncode in (0, 1) else ' (exit %d: %s)' % (r.returncode, (r.stderr or r.stdout).strip()[-200:])))
+        for n, why in f.items():
+            found.setdefault(n, why)
+    return found
+
 
 def git(*a):
     return subprocess.run(['git', '-C', R] + list(a), capture_output=True, encoding='utf-8', errors='replace').stdout
@@ -574,6 +636,7 @@ def tier():
 
 
 def main():
+    global OUT
     if '--budget' in sys.argv:
         # no game, no PC: python3 tools/fullsuite/fullsuite.py --budget [<ref>]
         ref = next((a for a in sys.argv[1:] if not a.startswith('--')), REF)
@@ -583,7 +646,23 @@ def main():
         for w, old, n in over:
             print('%5.0f min worst case, %3d min limit alone before 2026-12-10: %s' % (w, old, n))
         print('budget: %d scenario(s) could fail slower than their old chunk limit; time_limit() now covers them (up to 90 min)' % len(over))
-        return 0
+        # --strict (CI, every pull request): a scenario whose worst case is longer than the 90 min cap can never be given
+        # time to fail on its own; it would be cut off and blamed as a hang. Split it or shorten its retries.
+        capped = [(w, n) for w, old, n in over if w > 90]
+        for w, n in capped:
+            print('BUDGET: %s: worst case %.0f min is over the 90 min a chunk can get; split it or shorten its retry/wait steps' % (n, w))
+        return 1 if capped and '--strict' in sys.argv else 0
+    rerun = '--rerun-failed' in sys.argv
+    if rerun:
+        i = sys.argv.index('--rerun-failed')
+        src = sys.argv[i + 1] if len(sys.argv) > i + 1 and not sys.argv[i + 1].startswith('--') else OUT + '/done.tsv'
+        again = failed_in(src)
+        if not again:
+            print('rerun-failed: nothing failed in %s' % src)
+            return 0
+        ONLY[:] = again
+        OUT = OUT + '-rerun'
+        print('rerun-failed: %d scenario(s) from %s, each alone after its fixture: %s' % (len(again), src, ' '.join(again)))
     os.makedirs(OUT, exist_ok=True)
     dll = sys.argv[1]
     names = [os.path.basename(f)[:-4] for f in git('ls-tree', '--name-only', REF, 'tests/scenarios/').split() if f.endswith('.txt')]
@@ -598,6 +677,10 @@ def main():
             ONLY.extend(picked)
             print('selective run since %s: %d scenario(s)' % (base, len(picked)))
     skipped, pairs, tables = {}, [], []
+    if '--plan' not in sys.argv:
+        for n, why in preflight_gate().items():
+            if n in names:
+                skipped[n] = why
     hist = read_history()
     if tier() == 'stable' and not ONLY:
         touched = None
@@ -628,7 +711,7 @@ def main():
     order = lambda s: (s[0] in LAST, s[1] != 'ch1-olegs', s[1] or '', s[0])
     pairs.sort(key=order)
     tables.sort(key=order)
-    pair_chunks = longest_first(list(chunks(pairs)), times)
+    pair_chunks = longest_first(list(chunks(pairs, 1 if rerun else CHUNK)), times)
     table_chunks = longest_first(list(chunks(tables, 5)), times)
 
     if '--plan' in sys.argv:

@@ -32,6 +32,37 @@ static class ReplayTool
         if (rec.Header.TryGetValue("mods", out v)) game.OtherMods = v.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
     }
 
+    /// <summary>
+    /// The feature switches as the recorded copy had them (header "switches", FeatureSwitches.Summary()): "all N on" or
+    /// "K of N off: a, b", then "; diagnostics on: x, y" for the opt-ins that were on. A switch that is off makes its
+    /// state-check keys report-only (FeatureSwitches.KeyOff), so a replay with this build's defaults counted one value
+    /// fewer than the PC run (88 against 89) and judged checks the run did not (2026-12-10). Null when nothing changed.
+    /// </summary>
+    static string SwitchesAsRecorded(Recording rec)
+    {
+        string summary;
+        if (!rec.Header.TryGetValue("switches", out summary) || string.IsNullOrEmpty(summary)) return null;
+        int cut = summary.IndexOf(" (off for this run", StringComparison.Ordinal);
+        if (cut >= 0) summary = summary.Substring(0, cut);
+        string[] parts = summary.Split(new[] { "; diagnostics on: " }, StringSplitOptions.None);
+        var off = new HashSet<string>(StringComparer.Ordinal);
+        int colon = parts[0].IndexOf(" off: ", StringComparison.Ordinal);
+        if (colon >= 0) foreach (string n in parts[0].Substring(colon + 6).Split(',')) off.Add(n.Trim());
+        else if (!parts[0].StartsWith("all ", StringComparison.Ordinal)) return "switches in the header not read ('" + parts[0] + "'): this build's defaults are used";
+        var optOn = new HashSet<string>(parts.Length > 1 ? parts[1].Split(',').Select(n => n.Trim()) : new string[0], StringComparer.Ordinal);
+        var optIn = new HashSet<string>(FeatureSwitches.OptIn.Select(f => f.Name), StringComparer.Ordinal);
+        var changed = new List<string>();
+        foreach (string pair in FeatureSwitches.List().Split(' '))
+        {
+            int eq = pair.IndexOf('=');
+            if (eq <= 0) continue;
+            string name = pair.Substring(0, eq);
+            bool want = optIn.Contains(name) ? optOn.Contains(name) : !off.Contains(name);
+            if (FeatureSwitches.On(name) != want && FeatureSwitches.Set(name, want)) changed.Add(name + (want ? " on" : " off"));
+        }
+        return changed.Count == 0 ? null : "switches set as recorded: " + string.Join(", ", changed.ToArray());
+    }
+
     static int Main(string[] args)
     {
         if (args.Length < 2) return Usage();
@@ -73,6 +104,8 @@ static class ReplayTool
                 case "replay":
                     var game = new ReplayFakeGame("replay");
                     LikeRecorded(game, rec);
+                    string switchesNote = SwitchesAsRecorded(rec);
+                    if (switchesNote != null) Console.WriteLine("Note: " + switchesNote);
                     game.Feed = BlackboxReplay.FeedFor(rec);
                     if (!opts.ContainsKey("no-track")) game.Track = rec.GameTrack();   // #56: the game states the recording saw
                     var res = BlackboxReplay.Run(rec, game, one("role"), game.Feed, s => s.AutoSendSaves = false, num("step", BlackboxReplay.MaxStep), game.Track);

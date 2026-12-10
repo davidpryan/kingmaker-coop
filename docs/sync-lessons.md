@@ -82,6 +82,10 @@ alone. A set of recipients is made when the action starts. Test every new rule w
       recordings were replayed against the fix (`tools/replay/corpus.sh <KC_OUT>/rec/<chunk>`; docs/fast-verification.md).
 - [ ] The replay corpus still matches, or its changed outputs are the fix's intended effect (`tools/replay/corpus.sh
       /mnt/project-files/replay-corpus`, then `--update` once reviewed).
+- [ ] A changed scenario passes `tools/preflight/run.sh --static` (CI) and, in a cloud session, the full preflight
+      (`tools/preflight/run.sh /mnt/project-files/gamelibs --changed`) before it goes to the PC.
+- [ ] A game run is asked for only for what the cloud cannot show; after a fix, the PC reruns only the failed
+      scenarios (`fullsuite.py <dll> --rerun-failed`), not the whole suite.
 
 ## Known gaps (follow-up work)
 
