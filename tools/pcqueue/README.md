@@ -1,0 +1,55 @@
+# PC test queue (no live Claude session)
+
+A plain script on the Windows test PC (BIG-DIPPER) runs a queue of test jobs, and cloud threads read the results from a
+git branch. No Remote Control session, no hand relay, no usage while it runs. `pcqueue.py` is Python 3 standard library only.
+
+```
+cloud thread  --submit-->  branch pc-queue: jobs/<id>.json  --fetch-->  runner on the PC
+cloud thread  <--status--  branch pc-queue: status.md, results/<id>/, history/test-history.tsv  <--push--  runner
+```
+
+## For cloud threads
+
+```
+python3 tools/pcqueue/pcqueue.py submit --id 2026-12-10-fixed --title "fixed tests" \
+    --scenarios spawn-turns,turns,n-dialog --bring-back "Story flag" --bring-back "AlarmFlag"
+python3 tools/pcqueue/pcqueue.py submit --id 2026-12-11-rerun --kind rerun-failed       # what failed in the last run
+python3 tools/pcqueue/pcqueue.py submit --id 2026-12-13-full --kind full                # weekly full run (KC_TIER=full)
+python3 tools/pcqueue/pcqueue.py status                       # status.md plus every job and its state
+python3 tools/pcqueue/pcqueue.py results [<id>]               # list, or RESULT.json, summary.md, bring-back.txt, plan.txt
+```
+
+Options: `--ref <branch|sha>` (default `origin/main`, built at job start), `--min-sha-after <sha>` (refuse a main that lacks a fix),
+`--priority N`, `--after id1,id2`, `--table 3|4`, `--prelude "feature x on"`, `--force` (run even scenarios whose latest run passed),
+`--env KC_NAME=value`, `--done-tsv`. Pushing to `pc-queue` is the one branch this needs; ask the owner once if your session may push there.
+`results/<id>/` also holds `done.tsv`, `times.tsv`, `build.log`, the tail of `fullsuite.log`, and the output of every chunk that failed (last 24 KB).
+`history/test-history.tsv` is the scorecard's input (`tools/scorecard`), updated after every job. Cancel a job: add the file
+`control/cancel-<id>`; pause everything: add `control/hold` (on the branch).
+
+Defaults come from `tools/fullsuite`: preflight gate first, the stable tier (a scenario whose latest run passed is not run again, owner's
+rule), rerun-failed for `--kind rerun-failed`, longest first, at most 4 copies (a job cannot raise it). A job that finishes with nothing to run is `NOTHING-TO-RUN`.
+Job states: `PASS`, `FAIL` (a scenario failed, hung or gave no steps), `RED` (the runner or preflight broke, or the ref lacks `min_sha_after`),
+`BUILD-FAILED`, `ABANDONED` (interrupted by a reboot more than `maxAttempts` times), `CANCELLED`, `NOTHING-TO-RUN`.
+
+## Runner
+
+Per job: fetch, check out the ref in `local/pcqueue/checkout` (never the owner's checkout), `tools/build-mcs.sh` with the game dlls
+(coretypes included), `fullsuite.py --plan` (saved), then `fullsuite.py` with `KC_ONLY` / `--rerun-failed` / `KC_TIER`, polled every 20 s.
+Every 15 minutes (and at each job's start and end) it commits `status.md` / `status.json` to `pc-queue`; the end of a job pushes `results/<id>/`.
+It does not start a job while `local/pcqueue/HOLD` exists, `control/hold` is on the branch, a game process it did not start is running
+(the old queue, a hand test, the overnight task), or less than `minFreeGB` is free on the disk of `local/`. After a reboot the scheduled
+task starts it again at logon; a job that was running is run once more (scenarios that passed are in the history and skipped), and abandoned after `maxAttempts`.
+State: `local/pcqueue/state.json`, `runner.log`, the exchange clone `local/pcqueue/exchange`.
+A failed push is not lost: the result stays in the clone and goes out with the next push.
+
+## Install on the PC (the PC thread; only after the current queue has finished)
+
+1. `copy tools\pcqueue\config.example.json local\pcqueue\config.json`, fill in paths (all on D:), `python tools\pcqueue\pcqueue.py check` must say `check: ok`
+   (it also makes the branch and proves that git can push there with the PC's own credentials).
+2. `powershell -File tools\pcqueue\install.ps1`: registers the task and puts `local\pcqueue\HOLD` in place. Nothing runs yet, so the jobs of the live session are not disturbed.
+3. When the old queue is done: `python tools\pcqueue\pcqueue.py release`, then `Start-ScheduledTask KingmakerCoopPcQueue`.
+4. The overnight task (`tools/overnight`) also starts game copies: remove it (`register-task.ps1 -Remove`) or submit the nightly run as a job, so the two never meet.
+
+Not yet run on the PC. The runner's own logic is covered by `python3 tools/pcqueue/pcqueue.py --selftest` (fake build, fake runner, a local bare repo as the remote; CI).
+Unverified until the first PC job: the build step under Git Bash, `tasklist` detection, the `bring-back` scan over `local/pcqueue/out/<id>` (add the copies' own
+log folders under `logGlobs` for lines that only appear there), and push from the PC.
