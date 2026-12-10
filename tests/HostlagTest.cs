@@ -11,7 +11,7 @@ public static class HostlagTest
     public static int Run()
     {
         failed = 0;
-        try { Quantile(); Clamp(); Window(); Store(); Lagging(); Paused(); }
+        try { Quantile(); Clamp(); Window(); Store(); Lagging(); Paused(); Late(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         return failed;
     }
@@ -120,6 +120,22 @@ public static class HostlagTest
         return st.Counters(Attackroll.Domain).Own;
     }
 
+    // PC run q930005 (2026-12-10): most results come before the ask (0), a few come seconds late; the quantile over all of
+    // them stays 0, the quantile over the late ones does not.
+    static void Late()
+    {
+        var l = new HostLag();
+        Check(l.DelayLate("attack") < 0 && l.WaitForLate("attack", 3) == 3, "late: no samples, the base wait");
+        for (int i = 0; i < 36; i++) l.Record("attack", 0);
+        l.Record("attack", 3.6); l.Record("attack", 3.1);
+        Check(l.WaitFor("attack", 1.5) == 1.5, "late: 36 early and 2 late results keep the all-results wait at its base (" + l.WaitFor("attack", 1.5) + ")");
+        Check(Math.Abs(l.DelayLate("attack") - 3.6) < 1e-9 && Math.Abs(l.WaitForLate("attack", 1.5) - (3.6 + HostLag.Margin)) < 1e-9, "late: the late results' p90 plus the margin (" + l.WaitForLate("attack", 1.5) + ")");
+        l.Record("attack", 30);
+        Check(l.WaitForLate("attack", 1.5) == HostLag.MaxWaitSeconds && l.WaitForLate("attack", 7, 5) == 7, "late: capped; a base above the cap stays");
+        var one = new HostLag(); one.Record("sr", 2);
+        Check(one.DelayLate("sr") < 0, "late: fewer than MinLateSamples late results: no delay yet");
+    }
+
     // Session's clock for the store leaves out paused time (Session._runNow): checked in the source, as the session needs the game.
     static void Paused()
     {
@@ -128,7 +144,7 @@ public static class HostlagTest
         foreach (string f in new[] { "GameBridge.Attackwait.cs", "GameBridge.Srwait.cs", "GameBridge.Castwait.cs" })
         {
             string g = System.IO.File.ReadAllText(System.IO.Path.Combine("src", System.IO.Path.Combine("Game", f)));
-            Check(g.Contains("Session.HostWait(") && !g.Contains("Limit = b.Session.LagAllowance(") && !g.Contains("Limit = Session.LagAllowance("), f + ": its wait follows the host's measured delay");
+            Check((g.Contains("Session.HostWait(") || g.Contains("AttackWait.LimitFor(b.Session")) && !g.Contains("Limit = b.Session.LagAllowance(") && !g.Contains("Limit = Session.LagAllowance("), f + ": its wait follows the host's measured delay");
         }
     }
 }

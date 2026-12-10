@@ -89,6 +89,45 @@ namespace KingmakerCoop
             return w;
         }
 
+        /// <summary>
+        /// The <see cref="Quantile"/> of the delays of results this copy had to wait for (above 0: it asked before the result
+        /// came), or -1 with fewer than <see cref="MinLateSamples"/>. Results already here count 0 in <see cref="Delay"/>; a
+        /// domain where most results come early (a joined copy runs the host's own orders one trip later) keeps that
+        /// quantile at 0 even when one kind of event is always seconds late (PC run q930005, attack-wait 2026-12-10: 40 of
+        /// 47 swing results were early, the joined player's own character's swings came 3.1-3.6 s after it swung, and the
+        /// 90th percentile of all of them stayed under the 1.5 s wait, so every one of those swings timed out).
+        /// </summary>
+        public double DelayLate(string domain)
+        {
+            List<double> l;
+            if (!_d.TryGetValue(domain ?? "", out l)) return -1;
+            var v = new List<double>();
+            foreach (double x in l) if (x > 0) v.Add(x);
+            if (v.Count < MinLateSamples) return -1;
+            v.Sort();
+            int i = (int)Math.Ceiling(Quantile * v.Count) - 1;
+            if (i < 0) i = 0;
+            if (i >= v.Count) i = v.Count - 1;
+            return v[i];
+        }
+
+        /// <summary>Waited-for delays needed before <see cref="DelayLate"/> answers.</summary>
+        public const int MinLateSamples = 2;
+
+        /// <summary>
+        /// Like <see cref="WaitFor"/>, but from <see cref="DelayLate"/>: how long to wait when the result is not here yet,
+        /// judged only by the results that were not here either. At least <paramref name="baseSeconds"/>, at most <paramref name="cap"/>.
+        /// </summary>
+        public double WaitForLate(string domain, double baseSeconds, double cap = MaxWaitSeconds)
+        {
+            double d = DelayLate(domain);
+            if (d < 0) return baseSeconds;
+            double w = d + Margin;
+            if (w < baseSeconds) w = baseSeconds;
+            if (w > cap) w = Math.Max(cap, baseSeconds);
+            return w;
+        }
+
         public void Clear() { _d.Clear(); _next.Clear(); }
 
         /// <summary>"attack p90 2.10 s of 40" per domain, for the bot's answers and the log.</summary>

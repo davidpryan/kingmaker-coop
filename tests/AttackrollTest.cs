@@ -129,6 +129,15 @@ static class AttackrollTest {
         c.Own("P", "E", "miss", false); c.Host("P", "E", "hit"); c.Own("P", "E", "hit", false); c.Host("P", "E", "hit");
         Check(c.Pass(1, out why) && c.OwnCompared == 2 && c.OwnAgreed == 1, "compare: attacks rolled here are counted apart and never fail the check (" + c.Report() + ")");
         Check(c.Report().Contains("own attack results agreed with the host's 1 of 2"), "compare: the issue's report line");
+        // PC run q930005 (2026-12-10): "4 of 40 differ" while every result here was the host's for its occurrence
+        // (outcomeDiffers 0). The host's attacks of opportunity and its swings of the same attacker and target were paired
+        // in one queue: here the swing came before the attack of opportunity, and one attack of opportunity was never
+        // made here. Paired apart (the host's line marks it, Stat "aoo"), nothing differs.
+        c.Reset();
+        c.Host("V", "K", "hit", true); c.Host("V", "K", "miss"); c.Host("V", "K", "miss", true); c.Host("V", "K", "hit");
+        c.Own("V", "K", "miss", true); c.Own("V", "K", "hit", true, true); c.Own("V", "K", "hit", true);
+        Check(c.Compared == 3 && c.Differs == 0 && c.Unpaired(true) == 1, "compare: attacks of opportunity are paired apart from swings; one never made here shifts nothing (" + c.Report() + ")");
+        Check(Attackroll.OpportunityStat == "aoo" && Attackroll.Subject("V", "K", true) != Attackroll.Subject("V", "K"), "compare: the mark and the key");
         for (int i = 0; i < AttackCompare.MaxWaiting + 10; i++) c.Own("X", "Y", "hit", true);
         Check(c.Unpaired(false) <= AttackCompare.MaxWaiting, "compare: unpaired results are capped");
     }

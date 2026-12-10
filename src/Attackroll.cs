@@ -30,6 +30,8 @@ namespace KingmakerCoop
 
         /// <summary>Marks an attack of opportunity's subject (kept when a long subject is cut from the left).</summary>
         public const string OpportunityMark = "#aoo";
+        /// <summary>The Stat of the host's combat-log attack line (Clog) for an attack of opportunity; older hosts leave it empty.</summary>
+        public const string OpportunityStat = "aoo";
 
         /// <summary>
         /// The subject of one attack: attacks of opportunity are counted apart from swings (full suite 2026-12-09,
@@ -185,9 +187,16 @@ namespace KingmakerCoop
             Compared = Agreed = Differs = OwnCompared = OwnAgreed = HostLines = OwnLines = 0; LastDiffer = "";
         }
 
-        public void Host(string from, string to, string outcome) { HostLines++; Add(true, Attackroll.Subject(from, to), outcome); }
-        /// <summary>This copy's result; <paramref name="replayed"/>: it came from the host's dice.</summary>
-        public void Own(string from, string to, string outcome, bool replayed) { OwnLines++; Add(false, Attackroll.Subject(from, to), (replayed ? "r:" : "o:") + outcome); }
+        /// <summary>
+        /// One of the host's attack lines; <paramref name="opportunity"/>: an attack of opportunity (the host's line says so,
+        /// Clog: Stat <see cref="Attackroll.OpportunityStat"/>). Attacks of opportunity are paired apart from swings, as the
+        /// decision channel keys them (PC run q930005, 2026-12-10: "4 of 40 differ" with no result here that differed from
+        /// the host's dice for its occurrence, outcomeDiffers 0: the host's attacks of opportunity were paired with this
+        /// copy's swings of the same attacker and target, in another order, and one the copy never made shifted the rest).
+        /// </summary>
+        public void Host(string from, string to, string outcome, bool opportunity = false) { HostLines++; Add(true, Attackroll.Subject(from, to, opportunity), outcome); }
+        /// <summary>This copy's result; <paramref name="replayed"/>: it came from the host's dice; <paramref name="opportunity"/>: an attack of opportunity.</summary>
+        public void Own(string from, string to, string outcome, bool replayed, bool opportunity = false) { OwnLines++; Add(false, Attackroll.Subject(from, to, opportunity), (replayed ? "r:" : "o:") + outcome); }
 
         void Add(bool host, string key, string item)
         {
