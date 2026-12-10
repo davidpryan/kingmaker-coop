@@ -268,16 +268,30 @@ namespace KingmakerCoop
                 data.Reveal();
                 rules.RevealLocation(locations[i], true);
             }
-            foreach (int e in used)
+            // Run 906b (ch2-map-travel): roads explored from one end only made the game stop the journey at the first
+            // waypoint (GlobalMapLocation.OpenOutgoingEdges); BotMap.RoadExplore says which ends to explore so it runs on.
+            float exploreDistance = 0f;
+            try { exploreDistance = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.GlobalMap.ExploreDistance; } catch (Exception) { }
+            int ends = 0;
+            foreach (BotMap.Explore x in BotMap.RoadExplore(start, path, used, edges))
             {
-                MapEdgeData data = state.GetEdgeData(edgeObjects[e].Blueprint);
-                if (data != null) data.UpdateExplored(1f, 1);
-                edgeObjects[e].UpdateRenderers();
+                GlobalMapEdge edge = edgeObjects[x.Edge];
+                MapEdgeData data = state.GetEdgeData(edge.Blueprint);
+                if (data == null) continue;
+                float part = 1f;
+                if (!x.Full)
+                {
+                    float length = 0f;
+                    try { length = edge.Spline.WorldLength; } catch (Exception) { }
+                    part = length > 0f && exploreDistance > 0f ? Math.Min(1f, exploreDistance / length) : 1f;
+                }
+                if (data.UpdateExplored(part, x.Dir)) ends++;
+                edge.UpdateRenderers();
             }
             var way = new List<string>();
             foreach (int i in path) way.Add(names[i]);
             return "ok: opened the road from " + names[start] + " to " + way[way.Count - 1] + (way.Count > 1 ? " (via " + string.Join(", ", way.Take(way.Count - 1).ToArray()) + ")" : "")
-                + ", " + used.Count + " road(s) explored";
+                + ", " + used.Count + " road(s) explored, " + ends + " road end(s) marked so the journey does not stop on the way";
         }
 
         string BotmapEnter(string wanted)

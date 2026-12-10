@@ -69,6 +69,63 @@ namespace KingmakerCoop
         /// <summary>"far": the most roads the bot opens in one go (a longer journey also rolls more encounters).</summary>
         public const int FarHops = 3;
 
+        /// <summary>One end of one road for the bot to mark explored: the edge's index, the game's direction (+1 from the
+        /// edge's Location1, -1 from its Location2) and whether the whole road (Full) or only the game's own first stretch
+        /// (GlobalMapRoot.ExploreDistance over the road's length) is explored.</summary>
+        public struct Explore
+        {
+            public int Edge; public int Dir; public bool Full;
+            public Explore(int edge, int dir, bool full) { Edge = edge; Dir = dir; Full = full; }
+        }
+
+        /// <summary>
+        /// The game's stop rule on the world map (GlobalMapLocation.OpenOutgoingEdges, read in the IL 2026-12-10): when the
+        /// party reaches location <paramref name="at"/> on a journey, the roads leaving it that are not explored from its end
+        /// (MapEdgeData.IsExplored: Explored1 for the edge's Location1 end, Explored2 for the other, against the road's
+        /// ExploreDistance fraction) are counted; with more than one, or with no next location (<paramref name="next"/> -1),
+        /// the game explores them and, with StopWhenRevealingNewEdges on (its default), ends the journey there
+        /// (TravelData = null). Edges are (Location1, Location2). This model counts every road (the game skips a road of
+        /// Priority 1 whose far end is hidden), so it says "stops" at least as often as the game.
+        /// </summary>
+        public static bool StopsAt(int at, int next, IList<KeyValuePair<int, int>> edges, IList<float> explored1, IList<float> explored2, IList<float> need)
+        {
+            if (next < 0) return true;
+            int open = 0;
+            for (int e = 0; e < edges.Count; e++)
+            {
+                if (edges[e].Key != at && edges[e].Value != at) continue;
+                float have = edges[e].Key == at ? explored1[e] : explored2[e];
+                if (have < need[e]) open++;
+            }
+            return open > 1;
+        }
+
+        /// <summary>
+        /// Run 906b (ch2-map-travel): the "far" road the bot opened (3 roads) ended after the first one. The bot marked the
+        /// roads it used explored from their Location1 end only, so at the first waypoint the road on (explored from the other
+        /// end) and the side roads were new to the game, which stopped the party there (StopsAt) before the joined copy's
+        /// click could be refused. What to explore so that no location before <paramref name="path"/>'s last stops the
+        /// journey: every used road from both ends, whole; and at the start and each waypoint every other road from that
+        /// location's end, the game's own first stretch (what OpenOutgoingEdges would explore on arrival there).
+        /// <paramref name="path"/> is RoadTo's answer (start left out), <paramref name="used"/> its edgePath.
+        /// </summary>
+        public static List<Explore> RoadExplore(int start, IList<int> path, IList<int> used, IList<KeyValuePair<int, int>> edges)
+        {
+            var list = new List<Explore>();
+            var seen = new HashSet<long>();
+            Action<int, int, bool> add = (e, dir, full) => { if (seen.Add(e * 4L + (dir > 0 ? 1 : 2))) list.Add(new Explore(e, dir, full)); };
+            foreach (int e in used) { add(e, 1, true); add(e, -1, true); }
+            var through = new List<int> { start };
+            for (int i = 0; i + 1 < path.Count; i++) through.Add(path[i]);
+            foreach (int at in through)
+                for (int e = 0; e < edges.Count; e++)
+                {
+                    if (edges[e].Key == at) add(e, 1, false);
+                    else if (edges[e].Value == at) add(e, -1, false);
+                }
+            return list;
+        }
+
         static List<int> Path(int start, int target, int[] from, int[] via, out List<int> edgePath)
         {
             var path = new List<int>(); var used = new List<int>();
