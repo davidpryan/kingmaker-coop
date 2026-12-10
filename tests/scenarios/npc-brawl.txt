@@ -9,7 +9,8 @@ H protect all
 H crowd-spawn 4 near {mine} dist 14 gap 2 friend
 H crowd-spawn 4 near {mine} dist 16 gap 2 enemy
 wait 4
-retry 20 C crowd-count at-least 8
+# q886 2026-12-09: crowd-count counts the party's enemies only; the four "friend" units are on the party's side, so 4
+retry 20 C crowd-count at-least 4
 wait 20
 # full suite 2026-12-09: fp (positions, buff counts) moved between the two looks at a running fight; pause, compare fpi
 H pause

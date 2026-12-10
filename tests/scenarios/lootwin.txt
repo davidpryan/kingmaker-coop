@@ -10,6 +10,11 @@
 #   "H loot-stats" after it counts that take as asked for and passes (#190); any other short take still fails it.
 # The fill-container lines (#142) put the same items into the nearest container on both copies, so the
 #   container steps run on a save whose containers are already empty; "skip: ..." when no container is in reach.
+# 2026-12-10 (q886): run after loot-trigger-p2 the game was still paused in a fight: the unit never walked to the chest and
+#   the host's dropped bag was not added. The guard ends a leftover fight and unpauses first, so the order does not matter.
+H cleanup fight
+H unpause
+wait 2
 H pick mine 0
 H assign {mine} C
 wait 2

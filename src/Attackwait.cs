@@ -115,6 +115,29 @@ namespace KingmakerCoop
 
         public void Clear() { _since.Clear(); }
 
+        /// <summary>
+        /// The bot's "attack-wait expect" counts from the last mark ("attack-log reset"), not from the session's start. PC run
+        /// q886 (2026-12-09): the scenario attack-wait failed with "4 host results came after this copy rolled its own", but
+        /// all 4 (and all 4 timeouts) were from area-moving-target and attack-agree before it in the same chunk (one epoch:
+        /// the decision counters and this wait are not reset between scenarios); attack-wait itself had none.
+        /// </summary>
+        int _markSwings, _markLate;
+
+        /// <summary>Remembers the swings held and the late host results (<paramref name="lateNow"/>, the store's count) as of now.</summary>
+        public void Mark(int lateNow) { _markSwings = Swings; _markLate = lateNow; }
+
+        /// <summary>
+        /// Since the last <see cref="Mark"/>: swings held (<paramref name="held"/>) and host results that came after an own
+        /// roll (<paramref name="late"/>; the whole count when the store's counter went below the mark). True when at least
+        /// one swing was held and at most <paramref name="maxLate"/> came late.
+        /// </summary>
+        public bool ExpectSinceMark(int lateNow, int maxLate, out int held, out int late)
+        {
+            held = Swings - _markSwings;
+            late = lateNow >= _markLate ? lateNow - _markLate : lateNow;
+            return held > 0 && late <= maxLate;
+        }
+
         /// <summary>Every swing that asked (held or not).</summary>
         public int Asked { get { return Immediate + Swings; } }
 

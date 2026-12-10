@@ -96,7 +96,9 @@ namespace KingmakerCoop
             if (w.Length < 3) return "fail: autocheck-ready <stat> <dc>";
             if (ScriptRole != "client") return "ok: not a joined copy; nothing to wait for";
             if (!ScriptRollOn) return "ok: 'scriptrolls' is off here; nothing to wait for";
-            string key = Scriptroll.Key(BotChecksName(w[1], w[2]), Scriptroll.Party);
+            // PC run q886 (2026-12-09): the plain Key found "0 host result(s)" while the check then used the host's result: a run
+            // outside an area's round is keyed with the area's name (ScriptSiteFor: Scriptroll.KeyIn), as "script-ready" asks.
+            string key = Scriptroll.KeyIn(BotChecksName(w[1], w[2]), Scriptroll.Party, InGame ? AreaId : null);
             int ready = Session.DecideStore.ReadyFor(Decisions.Script, key);
             return (ready >= 1 ? "ok: " : "fail: ") + ready + " host result(s) here for the next run of " + key;
         }
@@ -131,7 +133,9 @@ namespace KingmakerCoop
             }
             int passed0 = _scriptPassed, checked0 = _scriptChecked, own0 = ScriptOwnCount;
             check.RunAction();
-            bool deadAfter = summon.Descriptor.State.IsDead || !summon.IsInGame;
+            // PC run q886: the Kill action (GameHelper.KillUnit) only sets ForceKill; the game's life controller applies the
+            // death on its next tick, so the host answered "summon alive" for a summon that died a frame later. Marked counts.
+            bool deadAfter = summon.Descriptor.State.IsDead || !summon.IsInGame || summon.Descriptor.State.ForceKill;
             if (_scriptChecked == checked0) return "fail: the check's result was not noted (no session?)";
             bool passed = _scriptPassed > passed0;
             return "ok: " + (passed ? "passed" : "failed") + "; summon " + (deadAfter ? "dead" : "alive") + "; " + summon.CharacterName

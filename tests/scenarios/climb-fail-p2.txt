@@ -1,6 +1,6 @@
 # Scenario: climb-fail-p2 - a climb or jump that fails and teleports the party (scene scan row 2, switch
 #   "listteleport", src/Hostlist.cs FollowedTypes). 62 skill-check objects in 19 areas move the party on a pass or a
-#   fail (AbandonedKeepOutdoor MapObjects/JumpRight, OldSycamoreOutdoor, CastleOfKnives ToTowerA, BigNarlmarches
+#   fail (OldSycamoreOutdoor SkillcheckBridges, AbandonedKeepOutdoor MapObjects/JumpRight, CastleOfKnives ToTowerA, BigNarlmarches
 #   SkillcheckBridge1..3), most with DamageParty too, and many can be tried again. Before, every host run of such a
 #   list made each joined copy load the host's save. Now the joined copy follows the move the way it follows any
 #   teleport of the host's ("parts.enter", or story travel to another area), and the damage comes with the HP
@@ -14,7 +14,11 @@
 #   the game (written 2026-12-08).
 H pick mine 0
 H assign {mine} C
-H goto-area AbandonedKeepOutdoor|OldSycamoreOutdoor|BigNarlmarches|CastleOfKnives first try
+# q886 (2026-12-09 PC run): AbandonedKeepOutdoor, tried first then, loaded, but all six of its climbs and jumps also play
+#   the DamageAfterFall cutscene on a fail (PlayCutscene is in Hostlist.SaveTypes), so the joined copy asked for the save
+#   and teleports-followed stayed 0. Old Sycamore's and the Narlmarches' bridges/climbs teleport and damage only (scene
+#   tour data); climb-go now prefers such an object and says so when an area has none.
+H goto-area OldSycamoreOutdoor_Enter|BigNarlmarches|OldSycamoreOutdoor first try
 wait 5
 retry 120 C expect-with-host
 H protect all
