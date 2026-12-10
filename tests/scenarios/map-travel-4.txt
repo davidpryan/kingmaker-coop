@@ -1,0 +1,47 @@
+# Scenario: map-travel-4 (issue #149) - map-travel on a table of four (N-player goal): the host travels on the world
+#   map; every joined copy says so (screen line, light) and its marker follows the host's, and a map click of each of
+#   the three joined players meanwhile is refused with a line on that player's copy instead of turning the host's
+#   party round. Port of map-travel.txt.
+# players: 4
+# features: maptravel, mappawn
+# mode: GlobalMap, Default
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line); as map-travel: a world-map save with a revealed location some way off with a known road, or the "map-ready
+#   road" shortcut from the early save (lasting change: the opened road; the backup lines undo it). The journey must
+#   last longer than the three clicks below (about 15 s). Not part of "all": it moves the host's clock and may roll an
+#   encounter. Never run in the game (written 2026-12-10).
+# Passing: every step PASS. On each of C1, C2, C3: "host travelling yes" while the host travels, "clicks refused here
+#   1" after its own map-go (each copy counts only its own click: the other two players' clicks are not counted there),
+#   "host travelling no" after arrival; the host's map-state names the same journey after all three clicks; every copy
+#   is in step after the host's save loads. Read in the result: "marker moved" above 0 on each joined copy.
+H backup-save mapreturn
+wait 15
+retry 300 H map-ready road
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 120
+expect-instep 30
+H map-state
+C* map-note
+H map-go far
+retry 10 C1 map-note expect host travelling yes
+retry 10 C2 map-note expect host travelling yes
+retry 10 C3 map-note expect host travelling yes
+H map-state
+C1 map-go
+wait 1
+C2 map-go
+wait 1
+C3 map-go
+wait 2
+C* map-note expect clicks refused here 1
+H map-state
+retry 180 H map-state arrived
+retry 20 C1 map-note expect host travelling no
+retry 20 C2 map-note expect host travelling no
+retry 20 C3 map-note expect host travelling no
+C* map-note
+expect-instep 120
+always H backup-load mapreturn
+always wait 45

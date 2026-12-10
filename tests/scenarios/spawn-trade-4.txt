@@ -1,0 +1,70 @@
+# Scenario: spawn-trade-4 - spawn-trade on a table of four (N-player goal): a merchant named by the scenario, then each
+#   joined player trades with it from their own copy: C1 buys, C2 buys, C3 puts an item on its sell table and sells it,
+#   and the host buys between them. Each joined copy's trade asks the host for the stock ("vendor.ask" ->
+#   "vendor.stock"), so the host answers three players and every copy must end with the same stock, gold and
+#   inventory. Port of spawn-trade.txt (merchant names and their source are explained there).
+# players: 4
+# features: vendorstock, vendorprice, summonids
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line), any save where the party stands in an area in the normal mode, outside combat; gold (the scenario gives
+#   3000) and a loose sellable item in the party inventory (sell-put answers "skip: ..." without one); no vendor nearer
+#   to the main character than the spawned one; a party of four or more (a smaller party SKIPs at the pick lines).
+#   Members are given to C1, C2, C3 and back at the end. Nothing found by spawn-first: "skip: ..." and the rest is
+#   SKIPped. Not part of "all". Never run in the game (written 2026-12-10).
+# Passing: every step PASS. C1, C2 and C3 each show "ids-expect-same 1" (the unit made under the host's id). The first
+#   vendor-stock lines may differ (each copy rolled its own goods; shown, not compared). After each deal (C1's, the
+#   host's, C2's, C3's sale) every joined copy shows the host's stock fingerprint (expect-same fingerprint on C1, C2
+#   and C3), every copy is in step, also while an item lies on C3's sell table, and all four vendor-price lines say the
+#   mod's prices match the game's.
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 2
+H reward gold 3000
+wait 4
+expect-instep 30
+H find-unit-bp any vendor
+H spawn-first Merchant|GoblinTrader|KoboldTrader|Bokken|Capital_Oleg|any vendor except Book near {a} dist 5 neutral
+wait 4
+C* ids-expect-same 1
+H people
+H vendor-stock nearest
+C* vendor-stock nearest
+C1 buy
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C* vendor-stock nearest
+expect-same fingerprint
+H buy
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C* vendor-stock nearest
+expect-same fingerprint
+C2 buy
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C* vendor-stock nearest
+expect-same fingerprint
+C3 sell-put
+wait 5
+expect-instep 10
+C3 sell-end deal
+wait 3
+expect-instep 30
+H vendor-stock nearest
+C* vendor-stock nearest
+expect-same fingerprint
+H vendor-price nearest
+C* vendor-price nearest
+always C* close-trade force
+always H close-trade force
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H cleanup

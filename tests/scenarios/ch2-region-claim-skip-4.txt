@@ -1,0 +1,57 @@
+# Scenario: ch2-region-claim-skip-4 - ch2-region-claim-skip on a table of four (N-player goal): claiming a region costs build
+#   points and skips two weeks of game time. The host claims a region from the kingdom screen while each of the three joined
+#   copies tries to claim one itself (refused: only the host manages the kingdom) and stays in the area without loading a
+#   save; afterwards every copy (C1, C2, C3) shows the host's kingdom day, build points, claimed regions and pending events,
+#   having loaded the host's save at most once.
+# players: 4
+# fixture: ch2-kingdom chapter 2
+# features: kingdom, kingdomhold, clock, clockjump
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line), the
+#   fixture of ch2-kingdom-day ("Coop fixture ch2-kingdom": a founded kingdom, a region that can be claimed - if none can be,
+#   the bot claims the first neighbour's the way the screen's method does). Without it the scenario is SKIPPED. IT CHANGES THE
+#   STORY STATE (a claimed region, build points, two weeks): "always" lines load the fixture again.
+# Not part of "all". Never run in the game (written 2026-12-10).
+# Passing: every step PASS; each joined copy's "kingdom-try claim" answers "refused"; "expect-same day / points / claimed /
+#   events / print" agree for C1, C2 and C3 after the claim; each joined copy's load count is 0 while the host is in the screen
+#   and at most 1 after; every copy in step.
+H backup-save beforeclaim
+wait 15
+H kingdom-advisors
+wait 5
+expect-instep 90
+H kingdom-state
+C* kingdom-state
+expect-same day
+expect-same points
+expect-same claimed
+C* kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C1 expect-host-activity kingdom
+retry 30 C2 expect-host-activity kingdom
+retry 30 C3 expect-host-activity kingdom
+C1 kingdom-try claim
+H kingdom-claim now
+C2 kingdom-try claim
+C3 kingdom-try claim
+wait 8
+H kingdom-state
+H kingdom-day 1
+wait 5
+H kingdom-state
+C* kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C* kingdom-loads at-most 1
+H kingdom-state
+C* kingdom-state
+expect-same day
+expect-same points
+expect-same claimed
+expect-same events
+H kingdom-print
+C* kingdom-print
+expect-same print
+always H fixture-load ch2-kingdom
+always wait 45

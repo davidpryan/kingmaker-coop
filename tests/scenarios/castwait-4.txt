@@ -1,0 +1,73 @@
+# Scenario: castwait-4 (switches "castwait" and "fizzlehost" on every copy; docs/sync-lessons.md gap "cast.fizzle") -
+#   castwait on a table of four (N-player goal): each of the three joined players' own characters, entangled, casts
+#   Mirror Image three times, the three casts of a round given together. Each joined copy runs its cast one round trip
+#   before the host; the spell's effect waits for the host's verdict on that cast, so a cast the host lost to the
+#   concentration check (DC 15 + spell level for an entangled caster) gives no Mirror Image on any copy. With three
+#   casters at once the host's verdicts must reach the right copy for the right caster. Port of castwait.txt.
+# players: 4
+# features: castwait, fizzlehost
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line), any save, normal mode, out of combat, a party of four or more (a smaller party SKIPs at the pick lines).
+#   Members are given to C1, C2 and C3, who give the orders, and given back at the end. Mirror Image guid and
+#   EntangleBuff as in fizzle.txt. Not part of "all". Never run in the game (written 2026-12-10).
+# Passing: every step PASS. "expect-instep" compares the casters' buffs on all copies after each round (a Mirror Image
+#   on one copy only fails it). Read in the result file: C1, C2 and C3 castwait-stats each "casts 3 (went W, lost L, own
+#   after the wait 0 ...)", H castwait-stats "answered 9"; the sum of L over C1-C3 should equal H fizzle-stats "lost",
+#   and every joined copy received every lost cast, its own and the other two players' (expect-same lost on C1, C2, C3).
+#   "own after the wait" above 0 on a normal link means the host's verdict came later than the wait.
+H feature fizzlehost on
+C* feature fizzlehost on
+H feature castwait on
+C* feature castwait on
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+H ability-add {a} 3e4ab69ada402d145a5e0ad3ad4b8564
+C* ability-add {a} 3e4ab69ada402d145a5e0ad3ad4b8564
+H ability-add {b} 3e4ab69ada402d145a5e0ad3ad4b8564
+C* ability-add {b} 3e4ab69ada402d145a5e0ad3ad4b8564
+H ability-add {c} 3e4ab69ada402d145a5e0ad3ad4b8564
+C* ability-add {c} 3e4ab69ada402d145a5e0ad3ad4b8564
+H buff {a} EntangleBuff 60
+H buff {b} EntangleBuff 60
+H buff {c} EntangleBuff 60
+wait 3
+H unpause
+C1 ability-use {a} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+C2 ability-use {b} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+C3 ability-use {c} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 8
+expect-instep 30
+H unpause
+C1 ability-use {a} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+C2 ability-use {b} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+C3 ability-use {c} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 8
+expect-instep 30
+H unpause
+C1 ability-use {a} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+C2 ability-use {b} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+C3 ability-use {c} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 8
+expect-instep 30
+H castwait-stats
+C* castwait-stats
+H fizzle-stats
+C* fizzle-stats
+expect-same lost
+always H buff-drop {a} EntangleBuff
+always H buff-drop {b} EntangleBuff
+always H buff-drop {c} EntangleBuff
+always H ability-add {a} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always C* ability-add {a} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always H ability-add {b} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always C* ability-add {b} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always H ability-add {c} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always C* ability-add {c} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always H cleanup
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
