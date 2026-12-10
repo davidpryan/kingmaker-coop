@@ -6,6 +6,11 @@ Reads the blueprint names list and the blueprint dumps (project files) and check
   2. `spawn <Name>`, `goto-area <Name|Alt>`, `buff-apply <who> <Name>` name something that exists (a goto-area line passes
      if one alternative is an exact name or part of a name of an area entry point or area);
   3. a header claim "Name (BlueprintType, guid)" or "Name (guid)" in a comment is true;
+  3b. `start-dialog <Name>` names a BlueprintDialog; `fixture-set flag <Name>` names a BlueprintUnlockableFlag (hollow-setups
+      2026-12-10: a wrong name only shows as a skip or a fail on the PC);
+  3c. `goto-same-area`: a scenario with `# fixture: <tag>` whose first `goto-area <enter point>` goes to the area the fixture
+      already stands in (src/FixtureManifest.cs) starts no trip, so a later `goto-area home` skips ("no trip was made from here",
+      gate-area-needs-companion, PC run 9e3c674a: the fixture stood inside the lair it was meant to enter);
   4. `# assume:` lines in a header:
        # assume: exists BlueprintBuff SongOfDiscordEnragedBuff
        # assume: buff-condition SongOfDiscordEnragedBuff AttackNearest   (a BuffStatusCondition with that Condition)
@@ -72,9 +77,28 @@ def find_cond(o, cond, depth=0):
     return False
 
 
-def check_file(path, by_guid, by_name, buffs, areas, report):
+def load_manifest(here):
+    """tag -> area name from src/FixtureManifest.cs (E("tag", "build", chapter, "Area", ...)); KC_MANIFEST overrides the path (selftest)."""
+    path = os.environ.get('KC_MANIFEST') or os.path.join(here, '..', '..', 'src', 'FixtureManifest.cs')
+    out = {}
+    if os.path.exists(path):
+        for m in re.finditer(r'\bE\("([^"]+)",\s*"[^"]*",\s*\d+,\s*"([^"]*)"', open(path, encoding='utf-8').read()):
+            out[m.group(1)] = m.group(2)
+    return out
+
+
+def enter_area(name, areas):
+    """The area an enter point or area name stands for (exact names only), else None."""
+    if name in areas and areas[name]: return name   # an area with entry points
+    for a, points in areas.items():
+        if name in points: return a
+    return None
+
+
+def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None):
     scen = os.path.basename(path)[:-4]
     def err(i, rule, msg): report.append((scen, i, rule, msg))
+    fixture_area, trips, left = None, 0, False
     for i, raw, s in steps(path):
         if not s: continue
         if s.startswith('#'):
@@ -86,6 +110,8 @@ def check_file(path, by_guid, by_name, buffs, areas, report):
                 n, g = m.groups()
                 if g in by_guid and n.lower() not in by_guid[g][1].lower(): err(i, 'claim-mismatch', '%s says %s but the game names it %s' % (n, g, by_guid[g][1]))
                 elif g not in by_guid: err(i, 'claim-guid', '%s: guid %s not in the names list' % (n, g))
+            m = re.match(r'#\s*fixture:\s*(\S+)', s)
+            if m and manifest: fixture_area = manifest.get(m.group(1))
             m = re.match(r'#\s*assume:\s*(\S+)\s*(.*)', s)
             if m: check_assume(m.group(1), m.group(2).split(), by_name, buffs, areas, err, i)
             continue
@@ -109,6 +135,18 @@ def check_file(path, by_guid, by_name, buffs, areas, report):
             alts = args[0].split('|')
             ok = any(a in areas for a in alts) or any(a and any(a in n for n in areas) for a in alts)
             if not ok: err(i, 'area-missing', 'goto-area %s: no area entry point or area matches' % args[0])
+        if verb == 'goto-area' and args and args[0] not in ('home', 'list') and fixture_area and fixture_area != '*':
+            target = enter_area(args[0].split('|')[0], areas)
+            if target: trips += 1
+            if target and target != fixture_area: left = True
+            if target == fixture_area and not left and trips == 1:
+                err(i, 'goto-same-area', 'goto-area %s: the fixture already stands in %s, so no trip starts here and a later goto-area home skips' % (args[0], fixture_area))
+        if verb == 'start-dialog' and args and re.fullmatch(r'[A-Za-z0-9_]+', args[0]) and not HEX.fullmatch(args[0]):
+            if not any(t == 'BlueprintDialog' for t, _ in by_name.get(args[0], [])):
+                err(i, 'dialog-missing', 'start-dialog %s: no BlueprintDialog with that name' % args[0])
+        if verb == 'fixture-set' and len(args) >= 2 and args[0] == 'flag' and re.fullmatch(r'[A-Za-z0-9_]+', args[1]):
+            if not any(t == 'BlueprintUnlockableFlag' for t, _ in by_name.get(args[1], [])):
+                err(i, 'flag-missing', 'fixture-set flag %s: no BlueprintUnlockableFlag with that name' % args[1])
         if verb == 'goto-area' and args and args[0] == 'list' and len(args) > 1:
             alts = args[1].split('|')
             if not any(a and any(a in n for n in areas) for a in alts): err(i, 'area-missing', 'goto-area list %s: nothing matches' % args[1])
@@ -151,7 +189,8 @@ def main(argv):
                     ref = (o.get('fields') or {}).get('m_Area') or {}
                     if isinstance(ref, dict) and ref.get('$name'): areas.setdefault(ref['$name'], []).append(o['name'])
     report = []
-    for p in files: check_file(p, by_guid, by_name, buffs, areas, report)
+    manifest = load_manifest(here)
+    for p in files: check_file(p, by_guid, by_name, buffs, areas, report, manifest)
     known = set()
     kp = os.path.join(here, 'known.txt')
     if os.path.exists(kp):

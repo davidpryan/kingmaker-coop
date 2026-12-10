@@ -1,0 +1,25 @@
+## 2026-12-10 — Hollow set-ups: five scenarios that "passed" on the PC but skipped their main steps
+
+PC run (main 9e3c674a) passed five scenarios whose main steps were skipped. Causes found from the scenario files, the bot words
+(`GameBridge.Fieldtrip.cs`, `GameBridge.cs` talk/start-dialog, `GameBridge.Botscene.cs`), the areas/dialog dumps, the scene tour
+and the fixture saves in `/mnt/project-files/fixtures/` (cloud only, nothing run in the game).
+
+| Scenario (fixture) | Result | Cause | Fix |
+|---|---|---|---|
+| gate-area-needs-companion (ch1-tuskgutter) | 17 ok / 14 skipped | The recipe saved the fixture INSIDE `TuskguttersLair` (cloud copy: area TuskguttersLair). The scenario's `goto-area TuskguttersLair_Enter` then loads the area it is in: `FieldtripGoto` starts a trip only when the target area differs, so `goto-area home` answered "no trip was made from here". | `build-ch1-tuskgutter` no longer goes into the lair (party stays in the early save's area, `fixture-check area =JamandisMansionThroneroom`); manifest area is now `JamandisMansionThroneroom` (the audit now marks the old save BAD, so it gets rebuilt). |
+| ch1-thornford-akiros (ch1-thornford) | 13 / 24 | Akiros is in the fixture (save holds `TRC_AkirosIsmort` alive, spawn trigger already triggered), but no unit in the camp offers a click conversation (`need talker`): the camp's conversation is started by the script zone `KressleDialogue`, and the camp people are probably enemies, which the talker test leaves out. | `need talker` + `talk` replaced by `start-dialog B1_AkirosAndKressle_Dialog Akiros` (the camp's own Akiros/Kressle conversation, gated on `OldCyclopsTombVisited` unset, found in the dialog dump). It has no skill check (the checks the header named belong to `Dialogue_Akiros`), so `answer seek check` became `answer 0`. [guess: run needed] |
+| camp-cutscene-interrupt (ch1-olegs) | 15 / 17 | `camp-start` puts the game in mode Rest; `play-cutscene` only plays from Default or Pause, so the cutscene-during-camp step skipped. | New optional word `rest` on `play-cutscene` (`GameBridge.Botscene.cs`) allows mode Rest; the scenario uses it. Also from the other thread: `build-ch1-olegs` sets `OTP_State 2` before `goto-area` (the areas dump has `OlegsTradingPost_OTP_State_2_Preset`; flag exists) and checks it; manifest `flag OTP_State 2`. Not edited: `build-ch1-end`. |
+| prologue-join (prologue) | 12 / 17 | Left unchanged. The saved prologue fixture is the PC's early save: party of 6 already (Valerie, Amiri, Linzi, Harrim, Ekun in the party, flags empty), so no recruitable NPC and no click conversation is left in `JamandisMansionThroneroom` (only Jamandi, Kesten, Kanerah remain as units; their talk is cutscene-driven). `Dialogue_HarrimDialog` (the one `Recruit`) would recruit a unit of the spawner that is no longer there. | Not fixable with confidence in the cloud. PC needs: a real new game save before the first recruit (party of one), `H people` and `H find-dialog Recruit any` printed there. |
+| jaethal-quest-needs-party (ch1-companions) | 15 / 21 | Left unchanged. Same throne room, same party of 6; the companion quest starts are kingdom-chapter dialogs (`ktc21_Harrim_Q1_Start`, `Dialog_ktc21_JaethalQ1`, `Dialog_ktc_JaethalQ2_Start`) whose actions are `KingdomActionResolveEvent`: they need a founded kingdom and the event, which a chapter-1 fixture lacks (forcing them with `start-dialog` would run kingdom actions on a save with no kingdom). | Not fixable with confidence in the cloud. PC needs: `H people` output on ch1-companions (who offers a click, any ENEMY mark), and a decision on which fixture (ch2 with kingdom?) should host the companion-quest conversation. |
+
+New checks (cheapest that would have caught the mistakes), in `tools/datacheck/check.py`, selftest 17 -> 24 cases:
+- `goto-same-area`: a `# fixture:` scenario whose first `goto-area` goes to the area the manifest says the fixture already stands in
+  (would have caught the Tuskgutter case; on the old manifest it is the only finding in 534 scenarios, on the new one none).
+- `dialog-missing` (`start-dialog <Name>` is not a BlueprintDialog) and `flag-missing` (`fixture-set flag <Name>` is not a
+  BlueprintUnlockableFlag): the new lines in this change are checked by them.
+The PC-side rule that a skipped main step is not a pass is a runner matter (not touched here).
+
+Ran: whole suite 9649 ok / 2 failed (both FixtureManifestTest expecting the old Oleg's words; fixed, that suite alone 16 ok), datacheck 534 scenarios 0 findings + selftest 24 cases, scenariolint 534 files 0 findings, preflight --static and full 0 findings, fixtures audit 41 found 3 wrong. See also the commit message (whole suite with `COOP_TEST_PORT_OFFSET=3000`, scenariolint, datacheck, preflight --static and
+full, `fixtures/audit.py`: now lists ch1-tuskgutter and ch1-olegs as BAD, which is right until the PC rebuilds them).
+Not run in the game. PC to do: rebuild `ch1-tuskgutter` and `ch1-olegs` (`build-ch1-tuskgutter`, `build-ch1-olegs`), then rerun the
+four changed scenarios; prologue-join and jaethal-quest-needs-party wait for the observations above.

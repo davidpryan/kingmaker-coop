@@ -28,7 +28,7 @@ namespace KingmakerCoop
     //                                 commands that move, animate, wait, bark, lock the controls or move the camera;
     //                                 parameters and units found in this area; no repeating track), with "all" also the
     //                                 others and why not. Any copy; a report.
-    //   play-cutscene pick [name part] | last | <guid|name> [here] [force]
+    //   play-cutscene pick [name part] | last | <guid|name> [here] [force] [rest]
     //                                 plays it with the game's CutscenePlayerView.Play, as the PlayCutscene action does
     //                                 (not queued). The host by default; a joined copy only with "here". "pick": the
     //                                 one Scenepick.Pick takes (prefers one that locks the controls, then holds a party
@@ -182,18 +182,21 @@ namespace KingmakerCoop
 
         string BotscenePlay(string[] w, Session session)
         {
-            if (w.Length < 2) return "fail: play-cutscene pick [name part] | last | <guid|name> [here] [force]";
-            bool here = w.Contains("here"), force = w.Contains("force");
+            if (w.Length < 2) return "fail: play-cutscene pick [name part] | last | <guid|name> [here] [force] [rest]";
+            bool here = w.Contains("here"), force = w.Contains("force"), rest = w.Contains("rest");
             if (session.Mode == SessionMode.Client && !here) return "fail: the host plays it; on a joined copy add 'here'";
             Game game = Game.Instance;
             if (LoadingProcess.Instance.IsLoadingInProcess) return "skip: still loading";
-            if (game.CurrentMode != GameModeType.Default && game.CurrentMode != GameModeType.Pause) return "skip: the game mode is " + game.CurrentMode + " (cutscenes are played from Default or Pause)";
+            // "rest" (hollow-setups 2026-12-10, camp-cutscene-interrupt): the camp runs in mode Rest, and the game's own rest scenes (CampRest,
+            // camping encounters) play there, so a scenario that tests a cutscene during the camp asks for it; without the word Rest still skips.
+            bool modeOk = game.CurrentMode == GameModeType.Default || game.CurrentMode == GameModeType.Pause || (rest && game.CurrentMode == GameModeType.Rest);
+            if (!modeOk) return "skip: the game mode is " + game.CurrentMode + " (cutscenes are played from Default or Pause" + (rest ? " or Rest" : "; add 'rest' to play one during a camp") + ")";
             if (BotscenePlaying != null) return "fail: the bot's cutscene " + BotscenePlaying.Cutscene.name + " still plays here (cutscene-stop)";
             Cutscene cutscene;
             Scenepick.Scene scene;
             if (w[1] == "pick")
             {
-                string filter = w.Length > 2 && w[2] != "here" && w[2] != "force" ? w[2] : null;
+                string filter = w.Length > 2 && w[2] != "here" && w[2] != "force" && w[2] != "rest" ? w[2] : null;
                 List<Scenepick.Scene> scenes = BotsceneLib.Scenes(filter);
                 string why;
                 int index = Scenepick.Pick(scenes, filter, out why);
