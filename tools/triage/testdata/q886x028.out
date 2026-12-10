@@ -1,0 +1,5 @@
+booted 2
+alive 2
+run q886x028 finished: 28 passed, 0 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 1 passed, 0 failed
+SCENARIO kingdom-gameover: 27 passed, 0 failed

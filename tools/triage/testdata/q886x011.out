@@ -1,0 +1,18 @@
+booted 2
+alive 2
+run q886x011 finished: 104 passed, 6 failed, 13 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO lostlarn-illusion: 6 passed, 0 failed, 13 skipped (no spawner named like 'FakeMaegar' in this area)
+SCENARIO map-catchup: 10 passed, 1 failed
+SCENARIO map-hop: 14 passed, 2 failed
+SCENARIO map-travel: 17 passed, 0 failed
+SCENARIO npc-brawl: 16 passed, 1 failed
+SCENARIO objects-same: 5 passed, 1 failed
+SCENARIO onesided-gone: 9 passed, 1 failed
+SCENARIO party-ai-p2: 25 passed, 0 failed
+FAIL step 42 [map-catchup:11]: expect-same key -> host 'at:Location_Restov#207e0766|revealed:3:0855304c|opened:2:2b6dc727|closed:0:811c9dc5', client 'at:Location_Restov#207e0766'
+FAIL step 57 [map-hop:8]: expect-same key -> host 'at:Location_Restov#207e0766|revealed:2:2b6dc727|opened:2:2b6dc727|closed:0:811c9dc5', client 'at:Location_Restov#207e0766'
+FAIL step 65 [map-hop:16]: expect-same key -> host 'at:Location_RestovRoad_Waypoint1#b23d738f|revealed:2:2b6dc727|opened:2:2b6dc727|closed:0:811c9dc5', client 'at:Location_RestovRoad_Waypoint1#b23d738f'
+FAIL step 105 [npc-brawl:6]: retry 20 C crowd-count at-least 8 -> fail: wanted at least 8 living; living 4 hurt 0 dead 17 hostile unit(s) in this area on the client copy (try 10)
+FAIL step 127 [objects-same:4]: expect-same out 2 -> host '0 |', client '0 state'
+FAIL step 140 [onesided-gone:6]: retry 30 C log-seen out of the game here: the host's game had it -> fail: no log line with 'out of the game here: the host's game had it' since this scenario began (try 15)

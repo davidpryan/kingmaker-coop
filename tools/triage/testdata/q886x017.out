@@ -1,0 +1,25 @@
+booted 2
+alive 2
+run q886x017 finished: 160 passed, 13 failed, 78 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO spawn-trade: 33 passed, 0 failed
+SCENARIO spawn-turns: 34 passed, 4 failed
+SCENARIO spawn-vendor: 0 passed, 2 failed, 33 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO sr-wait: 3 passed, 2 failed, 24 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO stophold: 26 passed, 0 failed
+SCENARIO story-guest-leaves: 35 passed, 0 failed
+SCENARIO tb-init-compare: 24 passed, 2 failed
+SCENARIO tb-join: 3 passed, 3 failed, 21 skipped (the host's copy was not in the mode this scenario starts in)
+FAIL step 93 [spawn-turns:43]: H cleanup fight -> fail: killed 1 (Kobold Sentinel); fight ended; waited 15.2 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 94 [spawn-turns:44]: H rest -> fail: cannot rest in mode EscMode
+FAIL step 96 [spawn-turns:46]: expect-instep 30 -> differs State check: 3 of 89 values differ in units 3 - units.dead: host=19 here=18; units.inCombat: host=0 here=1; units.combatDamage: host=0 here=80
+FAIL step 98 [spawn-turns:48]: H cleanup -> fail: killed 0, 1 killed earlier still waiting for the game to apply the death; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.2 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 102 [spawn-vendor:-1]: scenario spawn-vendor cannot start: the host's copy: the game is in mode EscMode, not Default; mode EscMode (active: Default, EscMode), in the Esc menu (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 144 [spawn-vendor:41]: H cleanup -> fail: killed 0, 1 killed earlier still waiting for the game to apply the death; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.2 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 148 [sr-wait:-1]: scenario sr-wait cannot start: the host's copy: the game is in mode EscMode, not Default; mode EscMode (active: Default, EscMode), in the Esc menu (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 182 [sr-wait:33]: H cleanup -> fail: killed 0, 1 killed earlier still waiting for the game to apply the death; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.2 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 295 [tb-init-compare:25]: H cleanup fight -> fail: killed 1 (Kobold Sentinel); fight ended; waited 15.2 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 298 [tb-init-compare:28]: H cleanup -> fail: killed 0, 1 killed earlier still waiting for the game to apply the death; no fight; death's door marks cleared 0, stood up 0; gave back 1 (Amiri to Pef486276); waited 15.0 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 303 [tb-join:-1]: scenario tb-join cannot start: the host's copy: the game is in mode EscMode, not Default; mode EscMode (active: Default, EscMode), in the Esc menu (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 333 [tb-join:29]: H cleanup fight -> fail: killed 0, 1 killed earlier still waiting for the game to apply the death; no fight; waited 15.2 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 334 [tb-join:30]: H cleanup -> fail: killed 0, 1 killed earlier still waiting for the game to apply the death; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.1 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))

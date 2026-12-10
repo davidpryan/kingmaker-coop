@@ -1,0 +1,17 @@
+booted 2
+alive 2
+run q886x025 finished: 91 passed, 7 failed, 44 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO guard-detect: 15 passed, 3 failed
+SCENARIO host-stall: 0 passed, 1 failed, 16 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO host-windows: 1 passed, 1 failed, 12 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO key-companion-death: 2 passed, 1 failed, 16 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO kingdom-auto: 38 passed, 0 failed
+SCENARIO kingdom-interrupt: 33 passed, 1 failed
+FAIL step 19 [guard-detect:13]: expect-min host-detections 1 H -> host '0' (wanted at least 1)
+FAIL step 21 [guard-detect:15]: expect-min skipped-here 1 C -> client '0' (wanted at least 1)
+FAIL step 24 [guard-detect:18]: expect-instep 60 -> differs (no state check arrived)
+FAIL step 30 [host-stall:-1]: scenario host-stall cannot start: the host's copy: the game is in mode Dialog, not Default; mode Dialog (active: Default, Dialog) (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 55 [host-windows:-1]: scenario host-windows cannot start: the host's copy: the game is in mode Dialog, not Default; mode Dialog (active: Default, Dialog) (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 76 [key-companion-death:-1]: scenario key-companion-death cannot start: the host's copy: the game is in mode Dialog, not Default; mode Dialog (active: Default, Dialog) (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 186 [kingdom-interrupt:29]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'

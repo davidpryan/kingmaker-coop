@@ -1,0 +1,18 @@
+booted 2
+alive 2
+run q886x019 finished: 127 passed, 6 failed, 16 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO vendor-price: 0 passed, 0 failed, 16 skipped (no vendor with goods within 300 m of the party) -- NOT TESTED
+SCENARIO walkup-chest: 21 passed, 0 failed
+SCENARIO walkup-lever: 16 passed, 0 failed
+SCENARIO weather: 12 passed, 0 failed
+SCENARIO who-paused: 9 passed, 0 failed
+SCENARIO zone-onoff: 15 passed, 0 failed
+SCENARIO ch1-fort-checks: 26 passed, 2 failed
+SCENARIO ch1-oleg-defence: 26 passed, 4 failed
+FAIL step 153 [ch1-fort-checks:-1]: retry 60 H fixture-chapter 1 -> fail: chapter 0, the fixture should be at chapter 1 (try 30)
+FAIL step 183 [ch1-fort-checks:29]: H cleanup -> fail: killed 9 (Bandit, Bandit, Ferocious Wolf, The Stag Lord, Bandit, Bandit, Bandit Cleric, Auchs, Dovan From Nisroch); fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.2 s: 9 deaths still not applied by the host's game (last look: ok: 9 of 9 deaths not applied yet (Bandit life Dead; Bandit life Dead; Ferocious Wolf life Dead; The Stag Lord life Dead))
+FAIL step 206 [ch1-oleg-defence:12]: retry 40 C crowd-count at-least 4 -> fail: wanted at least 4 living; living 0 hurt 0 dead 0 hostile unit(s) in this area on the client copy (try 20)
+FAIL step 211 [ch1-oleg-defence:17]: expect-same living 1 -> host '6', client '2'
+FAIL step 219 [ch1-oleg-defence:25]: expect-same living 1 -> host '6', client '2'
+FAIL step 224 [ch1-oleg-defence:30]: H cleanup -> fail: killed 6 (Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel); fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.1 s: 6 deaths still not applied by the host's game (last look: ok: 6 of 6 deaths not applied yet (Kobold Sentinel life Dead; Kobold Sentinel life Dead; Kobold Sentinel life Dead; Kobold Sentinel life Dead))

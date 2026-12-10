@@ -1,0 +1,25 @@
+booted 2
+alive 2
+run q886x024 finished: 257 passed, 13 failed, 36 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 5 passed, 0 failed
+SCENARIO ch6-downtime-kingdom: 38 passed, 7 failed
+SCENARIO ch6-firstworld-trials: 51 passed, 1 failed, 19 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO save-carry: 13 passed, 0 failed
+SCENARIO save-delta: 22 passed, 0 failed
+SCENARIO save-pack: 17 passed, 0 failed
+SCENARIO irovetti-forms: 37 passed, 1 failed
+SCENARIO ch6-pludok-fate: 18 passed, 2 failed, 17 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO nyrissa-forms: 56 passed, 2 failed
+FAIL step 50 [ch6-downtime-kingdom:40]: expect-instep 90 -> differs (no state check arrived) (this copy is in another area than the host, so its state checks are not compared)
+FAIL step 53 [ch6-downtime-kingdom:43]: expect-same day -> host '1680', client '1590'
+FAIL step 55 [ch6-downtime-kingdom:45]: expect-same stats -> host 'Community:0:1,Loyalty:0:1,Military:0:1,Economy:12:1,Relations:2147483608:0,Divine:0:1,Arcane:2147483307:0,Stability:2147483407:0,Culture:2147483617:0,Espionage:2147483608:0', client 'Community:11:1,Loyalty:11:1,Military:3:1,Economy:12:1,Relations:2147483608:0,Divine:0:1,Arcane:2147483511:0,Stability:2147483607:0,Culture:2147483617:0,Espionage:2147483608:0'
+FAIL step 56 [ch6-downtime-kingdom:46]: expect-same events -> host '15', client '14'
+FAIL step 57 [ch6-downtime-kingdom:47]: expect-same finished -> host '29', client '14'
+FAIL step 58 [ch6-downtime-kingdom:48]: expect-same eventnames -> host 'AppealtoLoyalty,BMDiscussion-8,CrafterAppears,CultistsMinor,DireNarlmarches_Claim,Feast,Instigators,LastResort,MagicalPhenomenon,Outskirts_Claim,TaxEvasion,ToCalmAnxiety,TradeProposition,TradingWithSurtova,WeedsInfestation', client 'AppealtoLoyalty,BMDiscussion-8,Bandits,Ceremony,DireNarlmarches_Claim,Feast,FirstWorldPhenomenon,FirstWorldPhenomenon,LastResort,MagicalPhenomenon,Outskirts_Claim,ToCalmAnxiety,TradingWithSurtova,WeedsInfestation'
+FAIL step 61 [ch6-downtime-kingdom:51]: expect-same events -> host '15', client '14'
+FAIL step 126 [ch6-firstworld-trials:54]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'
+FAIL step 242 [irovetti-forms:-1]: retry 60 H fixture-chapter 6 -> fail: chapter 51, the fixture should be at chapter 6 (try 30)
+FAIL step 305 [ch6-pludok-fate:9]: retry 10 H dialog-state open -> fail: no conversation is open here (it ended at once or never began; cue none, mode Default, mirrored 0, out of step 0, checks sent 1 forced 0, in combat False, trading False) (try 5)
+FAIL step 309 [ch6-pludok-fate:13]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'
+FAIL step 377 [nyrissa-forms:29]: H spawn AbandonedKeepNyrissa near 0 dist 12 enemy hp 30 -> fail: 2 unit blueprints are named 'AbandonedKeepNyrissa'; give the full name or the guid: AbandonedKeepNyrissa bae4d35de96c2444d8bc6d75ec44fc00, AbandonedKeepNyrissa f06e7c978b16b3f4fa1a922477852170
+FAIL step 383 [nyrissa-forms:35]: C ids-expect-same 1 -> fail: 0 host summon(s) made with the host's id since the mark, 0 with their own (wanted at least 1)

@@ -1,0 +1,28 @@
+booted 2
+alive 2
+run q886x018 finished: 62 passed, 16 failed, 166 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO tb-scripted: 35 passed, 3 failed
+SCENARIO tb-surprise: 3 passed, 3 failed, 21 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO tb-surprise-round: 2 passed, 2 failed, 29 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO time-weather-leg: 1 passed, 1 failed, 18 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO timed-buff-clock: 16 passed, 1 failed, 11 skipped (Amiri cannot use HoldPerson now)
+SCENARIO toggles: 0 passed, 1 failed, 10 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO turns: 3 passed, 2 failed, 44 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO twins-switch: 0 passed, 3 failed, 33 skipped (the host's copy was not in the mode this scenario starts in)
+FAIL step 22 [tb-scripted:16]: H spawn enemy near 0 dist 10 hp 30 -> fail: cannot spawn in mode EscMode
+FAIL step 51 [tb-scripted:45]: H rest -> fail: the party is in combat
+FAIL step 55 [tb-scripted:49]: H cleanup -> fail: killed 1 (Kobold Sentinel); fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.0 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 59 [tb-surprise:-1]: scenario tb-surprise cannot start: the host's copy: the game is in mode EscMode, not Default; mode EscMode (active: Default, EscMode), in the Esc menu (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 90 [tb-surprise:30]: H cleanup fight -> fail: killed 0, 1 killed earlier still waiting for the game to apply the death; no fight; waited 15.2 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 91 [tb-surprise:31]: H cleanup -> fail: killed 0, 1 killed earlier still waiting for the game to apply the death; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.1 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 96 [tb-surprise-round:-1]: scenario tb-surprise-round cannot start: the host's copy: the game is in mode EscMode, not Default; mode EscMode (active: Default, EscMode), in the Esc menu (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 135 [tb-surprise-round:38]: H cleanup -> fail: killed 0, 1 killed earlier still waiting for the game to apply the death; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.0 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 139 [time-weather-leg:-1]: scenario time-weather-leg cannot start: the host's copy: the game is in mode EscMode, not Default; mode EscMode (active: Default, EscMode), in the Esc menu (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 204 [timed-buff-clock:33]: H cleanup -> fail: killed 1 (Kobold Sentinel); fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.1 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 209 [toggles:-1]: scenario toggles cannot start: the host's copy: the game is in mode EscMode, not Default; mode EscMode (active: Default, EscMode), in the Esc menu (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 227 [turns:-1]: scenario turns cannot start: the host's copy: the game is in mode EscMode, not Default; mode EscMode (active: Default, EscMode), in the Esc menu (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 286 [turns:58]: H cleanup -> fail: killed 0, 1 killed earlier still waiting for the game to apply the death; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.0 s: 1 deaths still not applied by the host's game (last look: ok: 1 of 1 deaths not applied yet (Kobold Sentinel life Dead))
+FAIL step 291 [twins-switch:-1]: scenario twins-switch cannot start: the host's copy: the game is in mode EscMode, not Default; mode EscMode (active: Default, EscMode), in the Esc menu (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 327 [twins-switch:35]: H ability-add Kalikke SwitchTo_Kanerah_Ability off -> fail: no party member 'Kalikke'
+FAIL step 328 [twins-switch:36]: always C ability-add Kalikke SwitchTo_Kanerah_Ability off -> fail: no party member 'Kalikke'

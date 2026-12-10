@@ -1,0 +1,19 @@
+booted 2
+alive 2
+run q886x006 finished: 193 passed, 7 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO advisor-row: 26 passed, 0 failed
+SCENARIO area-moving-target: 29 passed, 0 failed
+SCENARIO attack-agree: 27 passed, 0 failed
+SCENARIO attack-wait: 28 passed, 2 failed
+SCENARIO auto-check-death: 20 passed, 5 failed
+SCENARIO autopause-damage: 24 passed, 0 failed
+SCENARIO autopause-name: 21 passed, 0 failed
+SCENARIO backup-restore: 16 passed, 0 failed
+FAIL step 137 [attack-wait:22]: retry 5 C attack-log expect-agree 5 -> fail: only 3 attacks from the host's dice paired (want 5); attacks from the host's dice agreed 3 of 3 (differs 0); own attack results agreed with the host's 0 of 0; host lines 7, here 4, unpaired host 4, unpaired here 1 (try 3)
+FAIL step 138 [attack-wait:23]: C attack-wait expect 0 -> fail: 4 host results came after this copy rolled its own (allowed 0); wait swings asked 35 held 27 released 13 timedOut 4 frames 1926 longest 2.46 s waiting 10 delay mean 426 ms per swing, 552 ms per held swing, total 14.90 s; used 20 own 6 lateDiffers 4 lateSame 0 lateUnseen 0; host delay: attack p90 2.99 s of 25
+FAIL step 165 [auto-check-death:8]: retry 20 C summon-check {caster} -> fail: Vyleen has no controllable summon on this copy (try 10)
+FAIL step 167 [auto-check-death:10]: retry 10 C autocheck-ready SkillMobility 35 -> fail: 0 host result(s) here for the next run of party coopbot-autocheck-SkillMobility-35 (try 5)
+FAIL step 169 [auto-check-death:12]: expect-same ok: 4 -> host 'failed summon alive Kobold', client 'failed summon dead Kobold'
+FAIL step 180 [auto-check-death:23]: retry 20 C summon-check {caster} -> fail: Vyleen has no controllable summon on this copy (try 10)
+FAIL step 182 [auto-check-death:25]: retry 10 C autocheck-ready SkillMobility 0 -> fail: 0 host result(s) here for the next run of party coopbot-autocheck-SkillMobility-0 (try 5)

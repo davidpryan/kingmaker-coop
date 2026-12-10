@@ -1,0 +1,17 @@
+booted 2
+alive 2
+run q886x012 finished: 189 passed, 5 failed, 15 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO party-ask-save: 28 passed, 0 failed
+SCENARIO party-change: 33 passed, 1 failed
+SCENARIO partymemory: 8 passed, 3 failed
+SCENARIO pet-summon-rest: 44 passed, 0 failed
+SCENARIO raise-after-death: 28 passed, 1 failed
+SCENARIO random-pick-name: 10 passed, 0 failed
+SCENARIO rejoin-dialogue: 13 passed, 0 failed, 15 skipped (nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer)
+SCENARIO rejoin-fight: 23 passed, 0 failed
+FAIL step 59 [party-change:18]: retry 15 C log-seen the host's party is back here -> fail: no log line with 'the host's party is back here' since this scenario began (try 8)
+FAIL step 86 [partymemory:4]: H memory-file 1 -> fail: wanted at least 1, the file names 0 character(s) for 0 joined player(s)
+FAIL step 90 [partymemory:8]: retry 40 H owner-is 1 C -> fail: Valerie is controlled by Pef486276, not a joined player (try 20)
+FAIL step 91 [partymemory:9]: H memory-file 1 -> fail: wanted at least 1, the file names 0 character(s) for 0 joined player(s)
+FAIL step 184 [raise-after-death:26]: expect-same life 8 -> host 'Conscious dead for good no death's door no', client 'Dead dead for good yes death's door yes'

@@ -86,6 +86,8 @@ tools/savediff/run.sh <host.zks> <other.zks>   two saves compared with the state
 tools/preflight/run.sh --static [--changed]   no game, no build: waited-for log lines still printed, fixture build/check agree (CI)
 python3 tools/fullsuite/fullsuite.py --budget HEAD --strict   no scenario's worst case over a chunk's 90 min cap (CI)
 python tools/fullsuite/fullsuite.py <dll> --rerun-failed   PC: only last run's failures, each alone after its fixture
+python3 -I tools/scenariolint/lint.py  dry run of scenarios: steps that can never happen (CI; no game; <1 s)
+python3 -I tools/triage/triage.py <run folder>   after a PC run: labels known failures, lists only the unknown ones
 tools/cloud-check.sh [--all]           every cloud check before a PR: suite, preflight, replay corpus, savemodel (~15 min)
 tools/savemodel/run.sh /mnt/project-files/gamelibs digest <host> <joined>   the mod's statehash on two saves or state dumps, game's own code, no game (~10 s)
 ```
@@ -104,6 +106,12 @@ Iterate with named suites; run the whole suite once before each commit and write
 `PROGRESS.md` (AGENTS.md). In a cloud container, Mono comes from `apt-get install mono-mcs mono-devel` (standing OK from the owner; run
 `apt-get update` first). The real build, coretypes, hook inventory and preflight need the game's dlls: on the owner's
 machines, or in a cloud session of this project from the project files (`/mnt/project-files/gamelibs`); never in GitHub CI.
+
+**Every mistake becomes a check (owner, 2026-12-10).** When a failure turns out to be a test or set-up fault, add the
+cheapest check that would have caught it (scenariolint rule, preflight, datacheck, a bot fail-fast rule, a triage label with
+its test data) in the same pull request, and name it in the progress file. The bot gives up a retry that can never succeed
+and skips the rest of a scenario after a wrong fixture or a missing party member (`TestBot.RetryNever`, `DeadEnd`).
+Checklist: `docs/sync-lessons.md`.
 
 ## Words used here
 

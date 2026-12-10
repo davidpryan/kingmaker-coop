@@ -1,0 +1,17 @@
+booted 2
+alive 2
+run q886x007 finished: 196 passed, 5 failed, 33 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO berserk-round: 44 passed, 3 failed
+SCENARIO boss-leaves: 20 passed, 0 failed
+SCENARIO boss-phase: 31 passed, 0 failed, 4 skipped (this area has no health trigger with a living owner listening (needs a save in an area that has one))
+SCENARIO camp-ask: 19 passed, 0 failed
+SCENARIO camp-watch: 19 passed, 1 failed, 11 skipped (no camp attack was announced in this session (announced 0, made here 0, here already 0, not made 0, lists refused 0, waiting 0))
+SCENARIO choice-unrecruit: 22 passed, 0 failed, 18 skipped (the game passes no kingdom day now (KingdomTimelineManager.CanAdvanceTime: the party's world-map place is not a claimed region's settlement; `H kingdom-capital` puts it there))
+SCENARIO climb-fail-p2: 22 passed, 1 failed
+SCENARIO companion-away: 17 passed, 0 failed
+FAIL step 33 [berserk-round:27]: retry 20 C confusion-state {victim} follows -> fail: not confused on this copy; Vyleen: confused no, state none, orders free (PreventDirectControl 0), order none, host round none yet (try 10)
+FAIL step 34 [berserk-round:28]: H last-order 0 expect host decides -> fail: none of the last 2 orders says 'host decides': Vyleen: newest UnitAttack [ai]: cancelled here: belongs to Pe2958f03 (23 s ago) | UnitAttack [ai]: cancelled here: belongs to Pe2958f03 (38 s ago) [owner Pe2958f03: present as this copy knows]
+FAIL step 42 [berserk-round:36]: retry 20 C confusion-state {victim} follows -> fail: not confused on this copy; Vyleen: confused no, state none, orders free (PreventDirectControl 0), order none, host round none yet (try 10)
+FAIL step 190 [camp-watch:16]: retry 300 C camp-note expect attacked -> fail: 'attacked' is not in: host camping no, orders held 1, answers 1, jobs 'Camp: Vyleen hides the camp; the healers' spells will be spent healing the party (yours too, if they heal)' newest 'ok: camp fire placed, the party is walking there', line 'Camp is over; loading the host's save', light 'Co-op client   0 ms | in step' (try 145)
+FAIL step 279 [climb-fail-p2:16]: expect-min teleports-followed 1 C -> client '0' (wanted at least 1)

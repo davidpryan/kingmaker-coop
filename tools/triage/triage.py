@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Sorts a PC run's failures by known patterns, so a thread reads only the unknown ones (no Claude usage).
+
+  python3 -I tools/triage/triage.py <run folder>          chunks/*.out (+ INDEX.md and logs/ when there)
+  python3 -I tools/triage/triage.py <run folder> --all    also list the known ones, one line each
+  python3 -I tools/triage/triage.py --selftest            rules against tools/triage/testdata (CI)
+
+A run folder holds chunks/<chunk>.out as fullsuite.py writes them (SCENARIO / FAIL / SKIP lines), optionally
+INDEX.md (chunk -> log files) and logs/. Each failing scenario is judged by its FIRST FAIL line (later ones are
+usually its cascade). A rule is (label, class, regex, hint); class is a set-up/test fault, a cascade, a known
+kind of mod fault or "game". Add a rule whenever a thread finds a new kind of mistake (CONTEXT.md, "Every mistake
+becomes a check"), with a line of it in testdata/ so the selftest keeps it.
+"""
+import os, re, sys, glob, collections
+
+# (label, class, regex over the first FAIL's text, hint)
+RULES = [
+    ("wrong-fixture", "setup", r"fixture does not hold:|fixture-chapter \d+ -> \d+", "the loaded save is not the fixture the scenario names (area/chapter/DLC differs): rebuild or fix the header"),
+    ("fixture-missing-member", "setup", r"no party member '[^']+'|nobody here is named like|does not belong to this player", "the fixture lacks a character the scenario names"),
+    ("fixture-no-talker", "setup", r"nobody (in this area|within \d+ m of \S+ in \S+) has a conversation to offer", "the fixture does not stand at the person who talks: add 'H need talker' (SKIP)"),
+    ("no-conversation", "setup", r"no conversation is open|expect-same cue -> host '\(no 'cue'\)'|dialog-state open", "the conversation never opened (wrong area/fixture, or it ended at once): open-or-skip, check the fixture"),
+    ("tutorial-esc-menu", "cascade", r"mode EscMode|cannot spawn in mode Esc", "the game's tutorial or Esc menu holds the copy (TBMStarted=0, Tutorial_1 zones): see PR 897"),
+    ("game-over", "cascade", r"mode GameOver|expect-host-activity gameover|the game is over", "the party died / the game is over: every later step in the chunk fails on it"),
+    ("deaths-not-applied", "cascade", r"deaths? still not applied by the host's game", "cleanup waited 15 s for deaths while the game was held (tutorial window, pause): look at the step before"),
+    ("camp-over-before-attack", "setup", r"camp-note expect attacked.*Camp is over|Camp is over; loading", "the camp ended before the wanted line; a wait that can never succeed"),
+    ("ambiguous-name", "setup", r"\d+ unit blueprints are named|enter points match|give one exact name|give the full name or the guid", "a name matches several blueprints/areas: use the guid or exact name"),
+    ("goto-in-combat", "setup", r"goto-area .*the party is in combat|not now \(combat", "the party is in combat when the scenario moves: clean up the fight first"),
+    ("save-not-allowed", "cascade", r"the game cannot be saved now|IsSaveAllowed", "a conversation/combat/cutscene holds the game: end it before saving"),
+    ("calendar-other-area", "known", r"expect-same calendar|this copy is in another area than the host", "the copies differ in day or area: PR 915 pattern, check the area first"),
+    ("state-check-no-answer", "unclear", r"expect-instep \d+ -> (differs )?\(?no (state check arrived|answer from the client)", "no state check came: the copy is elsewhere, in a dialog, or a real kingdom/state problem"),
+    ("scenario-order", "setup", r"nothing was spawned on this copy|no log line with '|no body with anything on it|has not started \(", "a check ran before the thing it checks could exist: order or wait too short"),
+    ("runner-shape", "setup", r"no scenario named '(include|scenarios)'|cannot read script line", "the chunk's script shape is wrong (an include with no fixture line): runner fault"),
+    ("order-cancelled-here", "setup", r"order was cancelled on this copy.*may-cancel", "the host decides this order: add may-cancel to the step if that is the point"),
+    ("host-out-of-game", "game", r"the host has been out of the game for \d+ s", "the host copy crashed or sat at the menu: read its log tail"),
+    ("mode-not-start", "cascade", r"cannot start: the .* copy|not in the mode this scenario starts in", "the scenario before left a window or conversation open"),
+    ("no-advisor", "setup", r"no free appointed advisor|needs no advisor|advisors \d+ of \d+ seats", "the kingdom has no advisor for this event: skip, not a fault"),
+]
+
+SKIP_RULES = [
+    ("mode-not-start", "cascade", r"not in the mode this scenario starts in"),
+    ("no-advisor", "setup", r"no free appointed advisor|needs no advisor"),
+    ("no-vendor-or-npc", "setup", r"no vendor with goods|nobody within"),
+]
+
+def classify(text):
+    for label, cls, rx, hint in RULES:
+        if re.search(rx, text):
+            return label, cls, hint
+    return None, None, None
+
+def parse_out(path):
+    """-> dict with chunk, scenarios (ordered name -> {pass,fail,skip,first_fail,fails,first_skip}), notes."""
+    chunk = os.path.basename(path)[:-4]
+    sc = collections.OrderedDict()
+    notes = []
+    text = open(path, encoding='utf-8', errors='replace').read()
+    for line in text.splitlines():
+        m = re.match(r'SCENARIO (.+?): (\d+) passed, (\d+) failed(?:, (\d+) skipped)?', line)
+        if m:
+            sc[m.group(1)] = dict(passed=int(m.group(2)), failed=int(m.group(3)), skipped=int(m.group(4) or 0), first_fail=None, fails=0, first_skip=None)
+            continue
+        m = re.match(r'(FAIL|SKIP) step (\d+) \[(.+?):(\d+)\]: (.*)', line)
+        if m:
+            kind, step, name, ln, msg = m.groups()
+            d = sc.setdefault(name, dict(passed=0, failed=0, skipped=0, first_fail=None, fails=0, first_skip=None))
+            if kind == 'FAIL':
+                d['fails'] += 1
+                if d['first_fail'] is None: d['first_fail'] = "step %s [%s:%s]: %s" % (step, name, ln, msg)
+            elif d['first_skip'] is None:
+                d['first_skip'] = msg
+            continue
+        if line.startswith('time limit reached') or line.startswith('no result file') or 'crash' in line.lower():
+            notes.append(line.strip())
+    finished = 'finished:' in text
+    return dict(chunk=chunk, scenarios=sc, notes=notes, finished=finished)
+
+def judge(c):
+    """Verdict per scenario of a parsed chunk: list of (scenario, status, label, cls, hint, detail)."""
+    out = []
+    if not c['finished']:
+        why = '; '.join(c['notes']) or 'no result'
+        out.append(('(chunk %s)' % c['chunk'], 'HUNG', 'hung-chunk', 'unknown', 'the chunk gave no result: read its host log for the last step (fullsuite blames the scenario)', why))
+    for name, d in c['scenarios'].items():
+        if d['first_fail']:
+            label, cls, hint = classify(d['first_fail'])
+            out.append((name, 'FAIL', label or 'unknown', cls or 'unknown', hint or '', d['first_fail']))
+        elif d['passed'] == 0 and d['failed'] == 0 and d['skipped'] == 0 and name != 'main':
+            out.append((name, 'NO-STEPS', 'no-steps', 'setup', 'the scenario ran no step', ''))
+        elif d['first_skip'] and d['passed'] == 0:
+            label = None
+            for l, cls, rx in SKIP_RULES:
+                if re.search(rx, d['first_skip']): label = (l, cls)
+            out.append((name, 'SKIP', label[0] if label else 'unknown-skip', label[1] if label else 'unknown', '', d['first_skip']))
+    return out
+
+def log_context(folder, chunk):
+    """One line of facts from the chunk's co-op logs (INDEX.md names them): what the logs say about known causes."""
+    idx = os.path.join(folder, 'INDEX.md')
+    if not os.path.exists(idx): return ''
+    files, take = [], False
+    for line in open(idx, encoding='utf-8', errors='replace'):
+        if line.startswith(chunk + ' '): take = True; continue
+        if take and line.strip().startswith('logs:'):
+            files = line.split('logs:')[1].split(); break
+    facts = collections.Counter()
+    for f in files:
+        p = os.path.join(folder, 'logs', f)
+        if not os.path.exists(p): continue
+        for l in open(p, encoding='utf-8', errors='replace'):
+            if 'TBMStarted=0' in l: facts['tutorial TBMStarted=0'] += 1
+            if 'Tutorial_1' in l and 'on the host' in l: facts['Tutorial_1 zone'] += 1
+            if 'mode EscMode' in l: facts['mode EscMode'] += 1
+            if 'mode GameOver' in l: facts['mode GameOver'] += 1
+            if "map-object states for area 'JamandisMansionThroneroom'" in l: facts['area JamandisMansionThroneroom (prologue)'] += 1
+            if 'switch off' in l.lower(): facts['switch off lines'] += 1
+    return ', '.join('%s x%d' % kv for kv in facts.items())
+
+def run(folder, show_all, write):
+    outs = sorted(glob.glob(os.path.join(folder, 'chunks', '*.out')) or glob.glob(os.path.join(folder, '*.out')))
+    rows = []
+    for p in outs:
+        c = parse_out(p)
+        for r in judge(c):
+            rows.append((c['chunk'],) + r)
+    counts = collections.Counter(r[3] for r in rows)
+    write("%d chunk(s), %d failing/skipped/hung scenario(s)" % (len(outs), len(rows)))
+    write("by label: " + ", ".join("%s %d" % (k, v) for k, v in counts.most_common()))
+    cascade_hint = [r for r in rows if r[4] == 'cascade']
+    unknown = [r for r in rows if r[3] in ('unknown', 'unknown-skip', 'hung-chunk') or r[4] == 'unknown']
+    if show_all:
+        for r in rows:
+            if r not in unknown:
+                write("known  %-26s %-22s %s  %s" % (r[1], r[3], r[0], r[5][:110]))
+    write("")
+    write("UNKNOWN (%d): read these" % len(unknown))
+    for chunk, name, status, label, cls, hint, detail in unknown:
+        write("- %s [%s] %s: %s" % (name, chunk, status, detail[:300]))
+        if hint: write("    " + hint)
+        ctx = log_context(folder, chunk)
+        if ctx: write("    logs of the chunk: " + ctx)
+    return rows, unknown
+
+def selftest():
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
+    exp = {}
+    for line in open(os.path.join(d, 'expected.tsv'), encoding='utf-8'):
+        line = line.rstrip('\n')
+        if line and not line.startswith('#'):
+            s, label = line.split('\t')[:2]
+            exp[s] = label
+    got = {}
+    for p in sorted(glob.glob(os.path.join(d, '*.out'))):
+        for chunk_row in judge(parse_out(p)):
+            got[chunk_row[0]] = chunk_row[2]
+    bad = [(s, exp.get(s), got.get(s)) for s in sorted(set(exp) | set(got)) if exp.get(s) != got.get(s)]
+    for s, e, g in bad: print("selftest FAIL: %s expected %s got %s" % (s, e, g))
+    print("triage selftest: %d scenario(s), %d wrong" % (len(exp), len(bad)))
+    return 1 if bad else 0
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    if '--selftest' in a: sys.exit(selftest())
+    if not a: print(__doc__); sys.exit(2)
+    rows, unknown = run(a[0], '--all' in a, print)
+    sys.exit(0)

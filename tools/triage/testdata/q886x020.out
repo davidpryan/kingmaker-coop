@@ -1,0 +1,24 @@
+booted 2
+alive 2
+run q886x020 finished: 174 passed, 13 failed, 55 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO ch1-stag-lord-choice: 28 passed, 2 failed, 6 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch1-stag-lord-joiners: 28 passed, 2 failed
+SCENARIO ch1-stag-lord-wine: 31 passed, 2 failed
+SCENARIO ch1-thylacine-fork: 26 passed, 2 failed
+SCENARIO ch2-camp-rest: 4 passed, 1 failed, 33 skipped (the host's copy was not in the mode this scenario starts in)
+SCENARIO ch2-kingdom-day: 20 passed, 3 failed
+SCENARIO ch2-kingdom-events: 15 passed, 0 failed, 16 skipped (no free appointed advisor can take C22-DiseaseCases (advisors 4 of 10 seats filled (GrandDiplomat Linzi, Magister Storyteller, Warden Ekundayo, Curator Jaethal); run `H kingdom-advisors`))
+SCENARIO ch2-map-travel: 22 passed, 1 failed
+FAIL step 6 [ch1-stag-lord-choice:-1]: retry 60 H fixture-chapter 1 -> fail: chapter 0, the fixture should be at chapter 1 (try 30)
+FAIL step 31 [ch1-stag-lord-choice:24]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'
+FAIL step 54 [ch1-stag-lord-joiners:-1]: retry 60 H fixture-chapter 1 -> fail: chapter 0, the fixture should be at chapter 1 (try 30)
+FAIL step 86 [ch1-stag-lord-joiners:31]: H cleanup -> fail: killed 2 (Kobold Sentinel, Kobold Sentinel), 15 killed earlier still waiting for the game to apply the death; fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.1 s: 17 deaths still not applied by the host's game (last look: ok: 17 of 17 deaths not applied yet, 15 were asleep (woken) (Kobold Sentinel life Dead; Kobold Sentinel life Dead; Zombie life Conscious asleep fog; Zombie life Conscious asleep fog))
+FAIL step 96 [ch1-stag-lord-wine:-1]: retry 60 H fixture-chapter 1 -> fail: chapter 0, the fixture should be at chapter 1 (try 30)
+FAIL step 118 [ch1-stag-lord-wine:21]: expect-instep 40 -> differs (no state check arrived)
+FAIL step 141 [ch1-thylacine-fork:-1]: retry 60 H fixture-chapter 1 -> fail: chapter 0, the fixture should be at chapter 1 (try 30)
+FAIL step 157 [ch1-thylacine-fork:15]: C encounter-check -> fail: no encounter was rebuilt here: in GlobalMapArea with the host, 0 living enemies here; encounters sent 0, rebuilt here 0, not rebuilt 0
+FAIL step 173 [ch2-camp-rest:-1]: scenario ch2-camp-rest cannot start: the host's copy: the game is in mode GlobalMap, not Default; mode GlobalMap (active: Default, GlobalMap) (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 229 [ch2-kingdom-day:4]: H kingdom-enter -> fail: the kingdom screen runs the kingdom's timeline on the host; first `H backup-save <name>` in this run and wait for it
+FAIL step 231 [ch2-kingdom-day:6]: retry 60 C expect-host-activity kingdom -> fail: the host's activity is '', not 'kingdom' (try 30)
+FAIL step 232 [ch2-kingdom-day:7]: H kingdom-day 1 -> fail: kingdom-day changes the kingdom for good; first `H backup-save <name>` in this run and wait for it
+FAIL step 314 [ch2-map-travel:12]: C map-note expect clicks refused here 1 -> fail: 'clicks refused here 1' is not in: host travelling no, states heard 13, journeys heard 2, clicks refused here 0, marker moved 13, line 'The host's party stopped on the world map', light 'Co-op client   3 ms | 2 differences'

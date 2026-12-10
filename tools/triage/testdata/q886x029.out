@@ -1,0 +1,8 @@
+booted 2
+alive 2
+run q886x029 finished: 5 passed, 3 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 1 passed, 0 failed
+SCENARIO party-wipe: 4 passed, 3 failed
+FAIL step 10 [party-wipe:4]: C expect-host-activity gameover -> fail: the host's activity is '', not 'gameover'
+FAIL step 13 [party-wipe:7]: C mode-check GameOver -> fail: the game is in mode Default, not GameOver; mode Default (active: Default)
+FAIL step 14 [party-wipe:8]: C game-over-shown -> fail: game over shown here 0 time(s) for the host's; showgameover on

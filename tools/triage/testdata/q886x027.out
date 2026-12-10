@@ -1,0 +1,7 @@
+booted 2
+alive 2
+run q886x027 finished: 167 passed, 2 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 1 passed, 0 failed
+SCENARIO kingdom-long: 166 passed, 2 failed
+FAIL step 166 [kingdom-long:160]: expect-instep 90 -> no answer from the client in time
+FAIL step 173 [kingdom-long:167]: expect-same econ -> host '8#bfef4ef7', client '8#818ad58c'
