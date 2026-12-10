@@ -33,6 +33,7 @@ Job states: `PASS`, `FAIL` (a scenario failed, hung or gave no steps), `RED` (th
 
 ## Runner
 
+`KC_ROOT` is the job's own checkout (the tools and scenarios of the ref under test), `KC_LOCAL` the owner's `local/` (copies, fixtures, history); the owner's checkout may be on any branch.
 Per job: fetch, check out the ref in `local/pcqueue/checkout` (never the owner's checkout), `tools/build-mcs.sh` with the game dlls
 (coretypes included), `fullsuite.py --plan` (saved), then `fullsuite.py` with `KC_ONLY` / `--rerun-failed` / `KC_TIER`, polled every 20 s.
 Every 15 minutes (and at each job's start and end) it commits `status.md` / `status.json` to `pc-queue`; the end of a job pushes `results/<id>/`.
@@ -48,7 +49,8 @@ A failed push is not lost: the result stays in the clone and goes out with the n
    (it also makes the branch and proves that git can push there with the PC's own credentials).
 2. `powershell -File tools\pcqueue\install.ps1`: registers the task and puts `local\pcqueue\HOLD` in place. Nothing runs yet, so the jobs of the live session are not disturbed.
 3. When the old queue is done: `python tools\pcqueue\pcqueue.py release`, then `Start-ScheduledTask KingmakerCoopPcQueue`.
-4. The overnight task (`tools/overnight`) also starts game copies: remove it (`register-task.ps1 -Remove`) or submit the nightly run as a job, so the two never meet.
+4. `check` wants Git and Mono on D:; folder links to existing installs (`mklink /J`) satisfy it. The task registers for the current user only (no admin).
+5. The overnight task (`tools/overnight`) also starts game copies: remove it (`register-task.ps1 -Remove`) or submit the nightly run as a job, so the two never meet.
 
 Not yet run on the PC. The runner's own logic is covered by `python3 tools/pcqueue/pcqueue.py --selftest` (fake build, fake runner, a local bare repo as the remote; CI).
 Unverified until the first PC job: the build step under Git Bash, `tasklist` detection, the `bring-back` scan over `local/pcqueue/out/<id>` (add the copies' own
