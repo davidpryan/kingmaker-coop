@@ -96,12 +96,14 @@ def judge(c):
 def log_context(folder, chunk):
     """One line of facts from the chunk's co-op logs (INDEX.md names them): what the logs say about known causes."""
     idx = os.path.join(folder, 'INDEX.md')
-    if not os.path.exists(idx): return ''
     files, take = [], False
-    for line in open(idx, encoding='utf-8', errors='replace'):
-        if line.startswith(chunk + ' '): take = True; continue
-        if take and line.strip().startswith('logs:'):
-            files = line.split('logs:')[1].split(); break
+    if os.path.exists(idx):
+        for line in open(idx, encoding='utf-8', errors='replace'):
+            if line.startswith(chunk + ' '): take = True; continue
+            if take and line.strip().startswith('logs:'):
+                files = line.split('logs:')[1].split(); break
+    elif os.path.isdir(os.path.join(folder, 'logs')):
+        files = sorted(os.listdir(os.path.join(folder, 'logs')))   # no INDEX.md: every log of the run counts for every chunk
     facts = collections.Counter()
     for f in files:
         p = os.path.join(folder, 'logs', f)
@@ -112,16 +114,28 @@ def log_context(folder, chunk):
             if 'mode EscMode' in l: facts['mode EscMode'] += 1
             if 'mode GameOver' in l: facts['mode GameOver'] += 1
             if "map-object states for area 'JamandisMansionThroneroom'" in l: facts['area JamandisMansionThroneroom (prologue)'] += 1
+            if re.search(r'turn-based combat setting is the same.*\(on\)', l): facts['turn-based setting (on)'] += 1
             if 'switch off' in l.lower(): facts['switch off lines'] += 1
     return ', '.join('%s x%d' % kv for kv in facts.items())
+
+TB_OWN = re.compile(r'^(tb-|spawn-turns|turns$|time-weather-leg)')
+
+def relabel(row, ctx):
+    """Facts from the chunk's logs can explain a failure the text alone cannot: turn-based combat left ON in the copy's
+    settings (q886 rerun, 2026-12-10) outside the tb-* scenarios that set it on purpose. -> a new row, or the same."""
+    chunk, name, status, label, cls, hint, detail = row
+    if label in ('unknown', 'unknown-skip') and 'turn-based setting (on)' in ctx and not TB_OWN.match(name) and re.search(r'attack|round|sr sent|turn|dice|crowd|summon|confus|fight|enem|death', detail):
+        return (chunk, name, status, 'tb-setting-on', 'setup', 'the copy had turn-based combat ON outside a tb-* scenario (a tb-* run left it on): every fight ran turn-based; runner now sends tb-set off first', detail)
+    return row
 
 def run(folder, show_all, write):
     outs = sorted(glob.glob(os.path.join(folder, 'chunks', '*.out')) or glob.glob(os.path.join(folder, '*.out')))
     rows = []
     for p in outs:
         c = parse_out(p)
+        ctx = log_context(folder, c['chunk'])
         for r in judge(c):
-            rows.append((c['chunk'],) + r)
+            rows.append(relabel((c['chunk'],) + r, ctx))
     counts = collections.Counter(r[3] for r in rows)
     write("%d chunk(s), %d failing/skipped/hung scenario(s)" % (len(outs), len(rows)))
     write("by label: " + ", ".join("%s %d" % (k, v) for k, v in counts.most_common()))
@@ -152,6 +166,9 @@ def selftest():
     for p in sorted(glob.glob(os.path.join(d, '*.out'))):
         for chunk_row in judge(parse_out(p)):
             got[chunk_row[0]] = chunk_row[2]
+    r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'x')
+    if relabel(r0, 'turn-based setting (on) x3')[3] != 'tb-setting-on' or relabel(('c1', 'tb-join') + r0[2:], 'turn-based setting (on) x3')[3] != 'unknown' or relabel(r0, 'Tutorial_1 zone x2')[3] != 'unknown':
+        print('selftest FAIL: tb-setting-on relabel'); return 1
     bad = [(s, exp.get(s), got.get(s)) for s in sorted(set(exp) | set(got)) if exp.get(s) != got.get(s)]
     for s, e, g in bad: print("selftest FAIL: %s expected %s got %s" % (s, e, g))
     print("triage selftest: %d scenario(s), %d wrong" % (len(exp), len(bad)))
