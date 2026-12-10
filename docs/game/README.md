@@ -245,6 +245,13 @@ Where to go next:
 - The mode switch is `IngameMenuController.OnTBMToggle()` → `SettingsRoot.EnableTurnBasedMode` → `CombatController
   .Enable/Disable`, with no combat check; the host's setting wins (`tbhost`, notes at the top of
   `GameBridge.Tbhost.cs`). [IL]
+- Only `CombatController.HandleCombatStart` sets a fight up (fills `m_Units` with every unit whose `IsInCombat`, sets
+  `RoundNumber` and `Initialized`), reached from `Reset(true, ...)` by `Enable` (setting on; a no-op when `m_Enabled` is
+  already true) or `HandlePartyCombatStateChanged`. Both are EventBus events, and `CombatController` is registered only
+  in the modes Default and Cutscene: under Pause (or any other mode on top) it hears neither, and `Activate` on return
+  only calls `Enable`/`Disable`. The EventBus swallows a subscriber's exception into the game's own log. In turn-based
+  combat `Game.DoStartMode(Pause)` refuses, so nothing heals a missed set-up; `src/Tbstart.cs` (q931x001) runs
+  `Reset(true, false)` on any copy whose fight has no units for 1 s. [IL]
 
 ## UI, pause, auto-pause
 
