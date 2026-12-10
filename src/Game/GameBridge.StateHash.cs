@@ -81,7 +81,83 @@ namespace KingmakerCoop
         const int ShRecheckItems = 3, ShRecheckItemsForced = 8, ShPartChars = 200000, ShMaxFiles = 30, ShLogLines = 8, ShFileLines = 200;
         static readonly string[] ShSections = { "player", "party", "area" };
 
-        sealed class ShItem { public string Key, Name; public object Obj; }
+        sealed class ShItem { public string Key, Name; public object Obj; public Dictionary<object, string> Ext; }
+
+        /// <summary>
+        /// The other items of a section (and what they share), written as a reference by id when an item points at them,
+        /// instead of in full. Without this every party unit's JSON held the whole party: a unit's descriptor points at the
+        /// shared party inventory, whose items point at their wielders (savemodel, 2026-12-10: 525 KB per unit, and one
+        /// unit's experience made 6 of 7 units differ). Labels are "ext:unit:<id>", "ext:desc:<id>", "ext:entity:<id>",
+        /// "ext:inventory"; StateHash maps the id part to the host's (IdMap) like any other unit id.
+        /// </summary>
+        sealed class ShRefs : Newtonsoft.Json.Serialization.IReferenceResolver
+        {
+            readonly Dictionary<object, string> _ext;
+            readonly object _root;
+            readonly Dictionary<object, string> _ids = new Dictionary<object, string>(ShSame.Instance);
+            readonly Dictionary<string, object> _back = new Dictionary<string, object>(StringComparer.Ordinal);
+            int _next;
+            readonly string _rootId;   // the item's own unit id: its descriptor is part of it, not a reference
+            public ShRefs(Dictionary<object, string> ext, object root)
+            {
+                _ext = ext; _root = root;
+                string label;
+                if (ext != null && root != null && ext.TryGetValue(root, out label)) _rootId = label.Substring(label.LastIndexOf(':') + 1);
+            }
+            string Ext(object value)
+            {
+                string label;
+                if (_ext == null || value == null || ReferenceEquals(value, _root) || !_ext.TryGetValue(value, out label)) return null;
+                return _rootId != null && label.EndsWith(":" + _rootId, StringComparison.Ordinal) ? null : label;
+            }
+            public bool IsReferenced(object context, object value) { return Ext(value) != null || (value != null && _ids.ContainsKey(value)); }
+            public string GetReference(object context, object value)
+            {
+                string id = Ext(value);
+                if (id != null) return id;
+                if (!_ids.TryGetValue(value, out id)) { id = (++_next).ToString(CultureInfo.InvariantCulture); _ids[value] = id; _back[id] = value; }
+                return id;
+            }
+            public void AddReference(object context, string reference, object value) { _ids[value] = reference; _back[reference] = value; }
+            public object ResolveReference(object context, string reference) { object o; return _back.TryGetValue(reference, out o) ? o : null; }
+        }
+
+        sealed class ShSame : IEqualityComparer<object>
+        {
+            public static readonly ShSame Instance = new ShSame();
+            public new bool Equals(object a, object b) { return ReferenceEquals(a, b); }
+            public int GetHashCode(object o) { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o); }
+        }
+
+        static void ShAddExt(Dictionary<object, string> ext, Kingmaker.EntitySystem.EntityDataBase e)
+        {
+            if (e == null || string.IsNullOrEmpty(e.UniqueId)) return;
+            var unit = e as UnitEntityData;
+            ext[e] = (unit != null ? "ext:unit:" : "ext:entity:") + e.UniqueId;
+            if (unit != null && unit.Descriptor != null) ext[unit.Descriptor] = "ext:desc:" + e.UniqueId;
+        }
+
+        /// <summary>Player state that sits on Player itself, not in one of its parts (gold, chapter, party members).
+        /// Values as text; party members by the host's ids (a client's aliases mapped here), sorted.</summary>
+        SortedDictionary<string, string> ShCore(Player p)
+        {
+            Func<IEnumerable<UnitReference>, string> ids = l => l == null ? "" : string.Join(",", l.Select(u =>
+            {
+                string id = u.UniqueId ?? "", host;
+                return _aliasToHost != null && _aliasToHost.TryGetValue(id, out host) ? host : id;
+            }).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+            var inv = CultureInfo.InvariantCulture;
+            return new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "Money", p.Money.ToString(inv) },
+                { "Chapter", p.Chapter.ToString(inv) },
+                { "RespecsUsed", p.RespecsUsed.ToString(inv) },
+                { "ExperienceRatePercent", p.ExperienceRatePercent.ToString(inv) },
+                { "PartyCharacters", ids(p.PartyCharacters) },
+                { "DetachedPartyCharacters", ids(p.DetachedPartyCharacters) },
+                { "RemoteCompanions", ids(p.RemoteCompanions) },
+            };
+        }
         sealed class ShJob
         {
             public int Round; public string Section, Area; public bool Force, Deep;
@@ -163,8 +239,10 @@ namespace KingmakerCoop
                 while (items.Any(x => x.Key == k)) k = key + "#" + (n++);
                 items.Add(new ShItem { Key = k, Name = name, Obj = obj });
             };
+            var ext = new Dictionary<object, string>(ShSame.Instance);
             if (section == "player")
             {
+                add("core", "gold, chapter and party", ShCore(p));
                 add("quests", "quest book", p.QuestBook);
                 add("flags", "story flags", p.UnlockableFlags);
                 add("kingdom", "kingdom", p.Kingdom);
@@ -191,6 +269,14 @@ namespace KingmakerCoop
                         foreach (Kingmaker.EntitySystem.EntityDataBase e in scene.AllEntityData) add(ShEntityKey(e), ShEntityName(e), e);
                     }
             }
+            // What an item may point at without holding it: the party (every section), the shared party inventory, and in
+            // the area section the area's other entities. Each item is still written in full itself (ShRefs skips the root).
+            if (p.CrossSceneState != null)
+                foreach (Kingmaker.EntitySystem.EntityDataBase e in p.CrossSceneState.AllEntityData) ShAddExt(ext, e);
+            if (p.Inventory != null) ext[p.Inventory] = "ext:inventory";
+            if (section == "area")
+                foreach (ShItem it in items) ShAddExt(ext, it.Obj as Kingmaker.EntitySystem.EntityDataBase);
+            foreach (ShItem it in items) it.Ext = ext;
             return items.OrderBy(x => x.Key, StringComparer.Ordinal).ToList();
         }
 
@@ -208,9 +294,10 @@ namespace KingmakerCoop
         }
 
         /// <summary>The game's own serializer and settings, into a string (as SaveManager does into player.json).</summary>
-        static string ShSerialize(object o)
+        static string ShSerialize(object o, Dictionary<object, string> ext = null)
         {
             var serializer = Newtonsoft.Json.JsonSerializer.Create(Kingmaker.EntitySystem.Persistence.JsonUtility.DefaultJsonSettings.DefaultSettings);
+            if (ext != null) serializer.ReferenceResolver = new ShRefs(ext, o);
             var sw = new StringWriter(CultureInfo.InvariantCulture);
             serializer.Serialize(sw, o);
             return sw.ToString();
@@ -221,7 +308,7 @@ namespace KingmakerCoop
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             string raw;
-            try { raw = ShSerialize(item.Obj); }
+            try { raw = ShSerialize(item.Obj, item.Ext); }
             catch (Exception ex)
             {
                 if (job != null) { job.Failed++; if (job.FirstFail == null) job.FirstFail = item.Name + ": " + ex.GetType().Name + " " + ex.Message; }
@@ -282,6 +369,9 @@ namespace KingmakerCoop
             if (ReferenceEquals(o, Game.Instance.Player.UnlockableFlags))
                 foreach (var kv in Game.Instance.Player.UnlockableFlags.UnlockedFlags)
                     if (kv.Key != null) StateTier.AddNumber(ref sum, Flagsig.Text(kv.Key.AssetGuid), kv.Value);
+            var core = o as SortedDictionary<string, string>;
+            if (core != null)
+                foreach (KeyValuePair<string, string> kv in core) StateTier.AddText(ref sum, Flagsig.Text(kv.Key), kv.Value);
             var items = o as ItemsCollection;
             if (items != null)
                 foreach (ItemEntity it in items.Items)
@@ -599,11 +689,68 @@ namespace KingmakerCoop
             }
             return "fail: unknown action '" + w[0] + "' (statehash-now, statehash-state, statehash-expect-same)";
         }
+
+        const int StatedumpKeep = 20;
+
+        /// <summary>
+        /// Bot action "state-dump [tag]" (any copy; thread "savemodel"): this copy's state as save files, written with
+        /// the game's serializer and settings like statehash does, without PreSave and without the save routine:
+        /// logs/state/&lt;tag&gt;-&lt;role&gt;-&lt;pid&gt;/ holds player.json (with CrossSceneState), party.json, the loaded area's
+        /// &lt;guid&gt;.json, one &lt;guid&gt;&lt;scene&gt;.json per loaded scene, area.txt (the guid) and on a joined copy aliases.txt
+        /// (its own unit ids = the host's). A joined copy cannot make a
+        /// save, so this is how two copies' states reach tools/savemodel ("digest"), which runs the statehash code on both
+        /// in the cloud. TestBot asks every copy for one at the end of a scenario that failed. Takes one frame (about a
+        /// second in a large area); keeps the newest StatedumpKeep folders.
+        /// </summary>
+        string BotStatedump(string[] w, Session session)
+        {
+            if (w.Length == 0 || w[0] != "state-dump") return null;
+            if (!InGame || Game.Instance.Player == null) return "skip: not in a game";
+            string tag = w.Length > 1 ? new string(w[1].Where(ch => char.IsLetterOrDigit(ch) || ch == '-' || ch == '_').ToArray()) : "";
+            if (tag == "") tag = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            string role = session == null ? "solo" : session.Mode.ToString().ToLowerInvariant();
+            string root = Path.Combine(LogFolder ?? ".", "state");
+            string dir = Path.Combine(root, tag + "-" + role + "-" + System.Diagnostics.Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            long bytes = 0;
+            int files = 0;
+            Action<string, object> write = (name, o) =>
+            {
+                if (o == null) return;
+                string text = ShSerialize(o);
+                File.WriteAllText(Path.Combine(dir, name), text);
+                bytes += text.Length; files++;
+            };
+            try
+            {
+                Directory.CreateDirectory(dir);
+                Player p = Game.Instance.Player;
+                if (_aliasToHost.Count > 0)
+                    File.WriteAllLines(Path.Combine(dir, "aliases.txt"), _aliasToHost.Where(kv => kv.Key != kv.Value).Select(kv => kv.Key + "=" + kv.Value).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+                write("player.json", p);
+                write("party.json", p.CrossSceneState);
+                var area = Game.Instance.State.LoadedAreaState;
+                string guid = area != null ? area.AreaGuid : null;
+                if (area != null && !string.IsNullOrEmpty(guid))
+                {
+                    File.WriteAllText(Path.Combine(dir, "area.txt"), guid);
+                    write(guid + ".json", area);
+                    foreach (Kingmaker.EntitySystem.SceneEntitiesState scene in area.GetAdditionalSceneStates())
+                        if (scene != null && scene.IsSceneLoaded && !string.IsNullOrEmpty(scene.SceneName))
+                            write(guid + scene.SceneName.ToLowerInvariant() + ".json", scene);
+                }
+                foreach (DirectoryInfo old in new DirectoryInfo(root).GetDirectories().OrderByDescending(d => d.CreationTimeUtc).Skip(StatedumpKeep))
+                    try { old.Delete(true); } catch (Exception) { }
+            }
+            catch (Exception ex) { Log("Co-op: state-dump failed: " + ex); return "fail: state-dump: " + ex.GetType().Name + ": " + ex.Message; }
+            return "ok: state written to logs/state/" + Path.GetFileName(dir) + " (" + files + " files, " + (bytes / 1024).ToString(CultureInfo.InvariantCulture) + " KB, " + sw.ElapsedMilliseconds + " ms)";
+        }
         #endregion
 #else
         void StatehashTick(float dt, Session session) { }
         bool OnStatehashMessage(string topic, Dictionary<string, string> v, int fromPlayer) { return false; }
         string BotStatehash(string[] w, Session session) { return null; }
+        string BotStatedump(string[] w, Session session) { return null; }
 #endif
     }
 }

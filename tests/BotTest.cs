@@ -89,7 +89,8 @@ static class BotTest
         Check(result.Length > 0 && result[0].Contains("finished"), "one copy hosts, the other joins, and the script runs to the end (" + (result.Length > 0 ? result[0] : "no result file; host: " + b1.Status + " / " + b2.Status) + ")");
         Check(result.Count(l => l.StartsWith("PASS")) == 5 && result.Count(l => l.StartsWith("FAIL")) == 1 && result.Any(l => l.StartsWith("FAIL") && l.Contains("bogus")), "each step is recorded as passed or failed (" + string.Join(" | ", result.Skip(1).Select(l => l.Substring(0, Math.Min(34, l.Length))).ToArray()) + ")");
         var hostGame = s1.Mode == SessionMode.Host ? g1 : g2; var clientGame = s1.Mode == SessionMode.Host ? g2 : g1; var hostSession = s1.Mode == SessionMode.Host ? s1 : s2;
-        Check(clientGame.BotDid.SequenceEqual(new[] { "move 0 1 0", "bogus" }) && hostGame.BotDid.SequenceEqual(new[] { "pause" }), "client steps run on the client and host steps on the host");
+        Check(clientGame.BotDid.Where(d => !d.StartsWith("state-dump ")).SequenceEqual(new[] { "move 0 1 0", "bogus" }) && hostGame.BotDid.Where(d => !d.StartsWith("state-dump ")).SequenceEqual(new[] { "pause" }), "client steps run on the client and host steps on the host");
+        Check(hostGame.BotDid.Count(d => d.StartsWith("state-dump ")) == 1, "savemodel: the run failed, so the host dumped its state once at its end (" + string.Join(", ", hostGame.BotDid.ToArray()) + ")");
         Check(hostSession.OwnerOf("u-main") != Session.HostId, "the assign step handed the first party member to the client");
         Check(Directory.GetFiles(auto, "done-t1-*.txt").Length == 1 && File.Exists(Path.Combine(auto, "t1.hostlock")), "the run is marked done and was claimed by exactly one host");
 
@@ -130,6 +131,7 @@ static class BotTest
         StepsWhileTheHostLoads();
         WaitAfterLoadEndsWhenSettled();
         PickByNameAndOwner();
+        StateDumpOnFail();
         CleanupAndVersions();
         CleanupWhilePaused();
         ScenariosAndMetrics();
@@ -383,6 +385,42 @@ static class BotTest
             Check(clock - at2 >= 19, "settle: with " + TestBot.FullWaitsFile + " the wait after a load runs its full length (" + (clock - at2).ToString("0.0") + " s)");
         }
         finally { g1.BotAnswer = null; g1.InGame = true; }
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// Thread "savemodel": at the end of a scenario that failed, every copy runs "state-dump" with the same tag (run and
+    /// scenario), so tools/savemodel can compare the copies' states with the mod's statehash code; a passing scenario
+    /// leaves none.
+    /// </summary>
+    static void StateDumpOnFail()
+    {
+        string folder = TestTemp.New("botdump");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "dumpbad.txt"), "H bogus\nC fine\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "dumpgood.txt"), "H fine\nC fine\n");
+        var g1 = new FakeGame("botdump-1"); var g2 = new FakeGame("botdump-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        Func<bool> done = () => Directory.GetFiles(auto, "result-scenarios-*.txt").Length > 0;
+        float keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: dumpbad, dumpgood\n");
+            for (double t = 0; t < 200 && !done(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+            for (int i = 0; i < 20; i++) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+        }
+        finally { TestBot.ScenarioSettleSeconds = keep; }
+        Func<FakeGame, List<string>> dumps = g => g.BotDid.Where(d => d.StartsWith("state-dump ")).ToList();
+        Check(done(), "savemodel: the run with a failing scenario finished");
+        Check(dumps(g1).Count == 1 && dumps(g1)[0].EndsWith("-dumpbad"), "savemodel: the host dumps its state once, after the failing scenario (" + string.Join(", ", dumps(g1).ToArray()) + ")");
+        Check(dumps(g2).Count == 1 && dumps(g2).SequenceEqual(dumps(g1)), "savemodel: the joined copy dumps under the same tag (" + string.Join(", ", dumps(g2).ToArray()) + ")");
+        Check(TestBot.StateDumpTag("scenarios-3", "a b/c") == "scenarios-3-a-b-c", "savemodel: a dump tag keeps letters, digits and '-' only");
         s1.Stop(); s2.Stop();
     }
 

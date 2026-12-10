@@ -2,7 +2,7 @@
 // under plain Mono with no Unity engine. Never run on the game install; never commit the output.
 //   mono prep.exe <Managed> <outdir> <datadir>
 // 1. Every native method (internal call or P/Invoke) of every non-system dll returns an empty value; the
-//    Application.*Path getters return <datadir>.
+//    Application.*Path getters return <datadir>; Scene.GetIsLoadedInternal returns true.
 // 2. Assembly-CSharp: Kingmaker.Game's static constructor does nothing and Game.Instance returns a settable static
 //    field (__Stand); ResourcesLibrary.TryGetBlueprint(string) calls the settable hook ResourcesLibrary.__Hook
 //    (Func<string, Type, BlueprintScriptableObject>), with the type the save reader expects when it is the caller.
@@ -46,7 +46,10 @@ static class Prep
                     if (m.IsPInvokeImpl) { m.IsPInvokeImpl = false; m.PInvokeInfo = null; }
                     m.ImplAttributes &= ~MethodImplAttributes.PreserveSig;
                     bool path = t.FullName == "UnityEngine.Application" && m.Name.StartsWith("get_") && m.Name.EndsWith("Path");
-                    if (path) { m.Body = new MethodBody(m); var il = m.Body.GetILProcessor(); il.Emit(OpCodes.Ldstr, data); il.Emit(OpCodes.Ret); }
+                    // Every scene a save holds counts as loaded (the area section hashes the loaded scenes' entities).
+                    bool loaded = t.FullName == "UnityEngine.SceneManagement.Scene" && m.Name == "GetIsLoadedInternal";
+                    if (loaded) { m.Body = new MethodBody(m); var il = m.Body.GetILProcessor(); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Ret); }
+                    else if (path) { m.Body = new MethodBody(m); var il = m.Body.GetILProcessor(); il.Emit(OpCodes.Ldstr, data); il.Emit(OpCodes.Ret); }
                     else Empty(m);
                     n++;
                 }
