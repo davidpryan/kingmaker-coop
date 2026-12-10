@@ -4,7 +4,7 @@
 #   (reflection: "skip: ..." when its method is not found), not through a spawned Specter's rule: a difference seen only
 #   here is checked with the rule before it is called a bug. Death Ward first (refused on both) is not scripted: no guid known.
 # shortcuts: negl-apply / negl-clear (Botchange), combat-print (negl in its line), expect-same negl.
-# features: combatcheck
+# features: combatcheck, neglsync
 # Needs: any save with a party of two or more, out of combat, both bots running.
 # Passing: every step PASS; "combat-print" shows negl 1 on both, then 0 after the clear; "C combat-notes" lists no difference for
 #   info.party.<who>.negl; the state check stays in step.

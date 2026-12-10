@@ -3,7 +3,7 @@
 #   the joined copy's load of it: a negative level on the host's character are compared on both copies before the
 #   handoff and after the joined copy loaded the host's save.
 # shortcuts: negl-apply (Botchange), combat-print, handoff.
-# features: combatcheck
+# features: combatcheck, neglsync
 #   (A buff would be a second state worth carrying; the guid of a harmless one was not read: add it with "H buff" when known.)
 # Changes nothing for good: the level-up and the negative level are undone by loading the backup made at the start.
 # Needs: any save out of combat in the normal mode, a party of two or more, both bots running.
@@ -24,7 +24,8 @@ H unpause
 # 2026-12-10: "safe" skips a member whose level the drain would reach (a level-1 member dies of it, and out of combat
 #   the game then hangs in UnitReturnToConsciousController.MakeUnitConscious: docs/progress/2026-12-10-negl-freeze.md).
 H negl-apply {who} 1 safe
-wait 4
+# 2026-12-10 (neglsync): the joined copy takes the host's level two looks after the host's line (about 2-3 s)
+wait 6
 H combat-print {who}
 C combat-print {who}
 expect-same negl

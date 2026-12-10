@@ -489,6 +489,14 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   "negl-apply" on a level-1 Vyleen (2026-12-08/09); a player whose character dies of permanent drain hits it too, when
   the fight ends. The game's own drain (`ContextActionDealDamage.DrainEnergy`) builds `RuleDrainEnergy` with
   `ParentContext` = the action's context and triggers it by `MechanicsContext.TriggerRule`; it ends in the same `Add`.
+- 2026-12-10 (IL, ikdasm of 2.1.7b; compiled against, not run): `UnitPartNegativeLevels` keeps its levels in a private
+  `List<Data> m_LevelsData`; `Data` is a private nested class with public fields `Type` (`EnergyDrainType`: Temporary 0,
+  SaveOrBecamePermanent 1, Permanent 2), `Count`, `EndTime` (TimeSpan?), `RelatedBuff`. The penalties come from
+  `UpdateBuff` -> `NegativeLevelComponent.Apply(data.Count)` on the buff it adds; a `NegativeLevelsBuff` added any other
+  way has Count 0 and gives no penalty. Observed (PC runs q944-2, q940x002/x003): the corrections copied that buff and the
+  joined copy's count stayed 0. Switch "neglsync" now sends the split counts and sets them through the part.
+  `NegativeLevelComponent.OnRemoved` -> `OnBuffExpired`, which rolls a saving throw for a SaveOrBecamePermanent level
+  (dice on each copy; the host's result follows through neglsync).
 
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
