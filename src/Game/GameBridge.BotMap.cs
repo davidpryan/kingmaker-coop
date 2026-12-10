@@ -58,7 +58,10 @@ namespace KingmakerCoop
     //                            RestController.ContinueRest(time)): after the Camp phase (hunting, cooking, building
     //                            rolled; CampCoroutine raises HandleCampPhaseFinished) the game waits for that button and
     //                            stays in phase Camp for ever without it (PC run 2026-12-08: 300 s). Once per camp;
-    //                            "ok" when the camp is past phase Camp. Default time CampingState.GetMinimumRestTime(true)
+    //                            "ok" when the camp is past phase Camp. Default time CampingState.GetMinimumRestTime(true).
+    //                            Hours below that minimum are raised to it (BotMap.RestHours): the game skips the night's
+    //                            encounter roll and the rest for a shorter one (q886 rerun 2026-12-10). "short" keeps them;
+    //                            camp-jobs over and camp-leave press it with camp-go's hours and "short", as before
     //   camp-end                 host: end a camp as the camp window's close does (BotCloseCamp: IRestCampUIHandler.
     //                            HandleCloseRestCamp, then Game.StopMode(Rest) if still on); "ok" when none is open (safe
     //                            as an always line). RestController.Stop() alone left Rest mode and the window on (PC 2026-12-08)
@@ -466,12 +469,17 @@ namespace KingmakerCoop
             if (rest.CurrentPhase != RestPhase.Camp) return "ok: the camp is past its Camp phase (phase " + rest.CurrentPhase + ")";
             if (_botmapContinued) return "fail: rest already asked for; still in phase Camp";
             if (rest.Status == null) return "fail: the Camp phase has not rolled yet (no RestStatus)";
-            TimeSpan time = game.Player.Camping.GetMinimumRestTime(true);
+            // Below the game's minimum the sleep phase skips the night's roll and the rest (BotMap.RestHours); the minimum
+            // is read now, after the Camp phase moved the clock, as StartSleepPhase reads it on the next ticks.
+            double minimum = game.Player.Camping.GetMinimumRestTime(true).TotalHours;
             double hours;
-            if (w.Length > 1 && double.TryParse(w[1], System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out hours) && hours > 0 && hours <= 72) time = TimeSpan.FromHours(hours);
+            if (w.Length < 2 || !double.TryParse(w[1], System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out hours) || hours <= 0 || hours > 72) hours = 0;
+            string note;
+            TimeSpan time = TimeSpan.FromHours(BotMap.RestHours(hours, minimum, w.Contains("short"), out note));
             rest.ContinueRest(time);
             _botmapContinued = true;
-            return "ok: rest asked for " + time.TotalHours.ToString("0.0", CultureInfo.InvariantCulture) + " h after the Camp phase (phase now " + rest.CurrentPhase + "; the night follows)";
+            Log("Bot camp-continue: rest " + note);
+            return "ok: rest asked for " + time.TotalHours.ToString("0.0", CultureInfo.InvariantCulture) + " h after the Camp phase (phase now " + rest.CurrentPhase + "; " + note + ")";
         }
 
         string BotmapCampEnd()
@@ -530,7 +538,7 @@ namespace KingmakerCoop
             if (phase == RestPhase.Camp)
             {
                 if (_botmapContinued) return "fail: on the way: rest asked for, still in phase Camp";
-                return "fail: on the way: " + BotmapCampContinue(new[] { "camp-continue", _botmapCampHours.ToString("R", CultureInfo.InvariantCulture) });
+                return "fail: on the way: " + BotmapCampContinue(new[] { "camp-continue", _botmapCampHours.ToString("R", CultureInfo.InvariantCulture), "short" });
             }
             return "fail: on the way: the camp is in phase " + phase;
         }
@@ -568,7 +576,7 @@ namespace KingmakerCoop
                 string pressed = "";
                 if (session.Mode == SessionMode.Host && game.RestController.CurrentPhase == RestPhase.Camp && !_botmapContinued
                     && _botmapCampGoAt > 0 && Time.realtimeSinceStartup - _botmapCampGoAt > 8f)
-                    pressed = "; " + BotmapCampContinue(new[] { "camp-continue", _botmapCampHours.ToString("R", CultureInfo.InvariantCulture) });
+                    pressed = "; " + BotmapCampContinue(new[] { "camp-continue", _botmapCampHours.ToString("R", CultureInfo.InvariantCulture), "short" });
                 return "fail: the camp is still open (phase " + game.RestController.CurrentPhase + ")" + pressed;
             }
             CampingState camping = game.Player.Camping;

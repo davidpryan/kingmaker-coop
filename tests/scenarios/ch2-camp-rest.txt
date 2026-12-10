@@ -33,7 +33,7 @@ wait 3
 H camp-jobs
 C camp-jobs
 retry 30 C camp-note expect jobs 'Camp:
-retry 60 H camp-continue 8
+retry 60 H camp-continue
 retry 300 C camp-note expect attacked
 H camp-check
 C camp-check

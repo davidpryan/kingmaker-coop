@@ -18,7 +18,8 @@ namespace KingmakerCoop
     //                           copy has none (the scenario is skipped with that reason); the other players follow with
     //                           the host's next co-op save, as after backup-load
     //   fixture-list            any copy: the fixtures in this copy's save folder (tag and date), for the run's coverage line
-    //   fixture-dialog-close    host: ends the conversation an area opens on arrival, so the fixture can be saved
+    //   fixture-dialog-close    host: ends the conversation an area opens on arrival, so the fixture can be saved;
+    //     [after-cutscene]        with it, fails while a cutscene plays and nothing is open ("retry N" waits for the cutscene)
     //   fixture-chapter <n>     any copy: "ok" when Player.Chapter is n (use "retry": the load takes 10-40 s)
     //
     // Game members used: exactly those of backup-save / backup-load (SaveManager.CreateNewSave, Game.SaveGame,
@@ -33,16 +34,22 @@ namespace KingmakerCoop
             if (w[0] == "fixture-load") return BotFixtureLoad(w, session);
             if (w[0] == "fixture-chapter") return BotFixtureChapter(w);
             if (w[0] == "fixture-list") return BotFixtureList();
-            if (w[0] == "fixture-dialog-close") return BotFixtureDialogClose(session);
+            if (w[0] == "fixture-dialog-close") return BotFixtureDialogClose(w, session);
             return null;
         }
 
         /// <summary>Host: ends the conversation that an area opens on arrival (the Nyrissa and Ravaged Capital squares), which
         /// otherwise keeps the game from saving ("game mode Dialog"). The game's own StopDialog, as the dialog's close button.</summary>
-        string BotFixtureDialogClose(Session session)
+        string BotFixtureDialogClose(string[] w, Session session)
         {
             if (session.Mode != SessionMode.Host) return "fail: only the host ends a conversation here";
             var dc = Game.Instance.DialogController;
+            // q886 rerun 2026-12-09 (load-varnhold-save): VarnholdDLC2's arrival conversation opens only when the start cutscene
+            // ends (~20 s after fixture-check); both closes ran during it and found nothing, then own-save met "dialog mode".
+            // "fixture-dialog-close after-cutscene" fails while a cutscene plays, so "retry N" waits for it to end first.
+            bool afterCutscene = w.Length > 1 && w[1] == "after-cutscene";
+            if (afterCutscene && (dc == null || dc.Dialog == null) && Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Cutscene))
+                return "fail: a cutscene is still playing (the conversation an area opens on arrival comes after it)";
             if (dc == null || dc.Dialog == null) return "ok: no conversation is open";
             string name = dc.Dialog.name;
             try { dc.StopDialog(); } catch (Exception ex) { return "fail: StopDialog threw " + ex.GetType().Name; }
