@@ -16,6 +16,9 @@
 # not placed): the wine choice is probably an object interaction, not a dialog, and is not covered. Started by name without a speaker.
 # 2026-12-10 (q886): "expect-instep" moved after "end-dialog": a joined copy holds the host's state checks while a
 #   conversation is open (src/Checkwait.cs), so asked inside it the step could only time out.
+# 2026-12-10 (run 906b): "C ids-expect-same 1" failed with 0: it counts only HOST SUMMONS (the bot's spawn, summon
+#   spells), and here the owlbear-cage answer made no unit at all. Both copies now compare the living enemies of the area ("mid-state", "expect-same hostile";
+#   scenariolint rule ids-no-summon).
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
@@ -42,7 +45,9 @@ wait 3
 expect-instep 40
 H units
 C units
-C ids-expect-same 1
+H mid-state
+C mid-state
+expect-same hostile 1
 H clear-enemies 60
 wait 6
 expect-instep 60

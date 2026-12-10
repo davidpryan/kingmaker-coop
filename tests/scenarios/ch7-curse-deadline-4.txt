@@ -16,7 +16,8 @@
 #   Never run in the game (written 2026-12-10).
 # Passing: every step PASS or SKIP. Part 1: each joined copy's own deadline passes on its own clock only and it still has
 #   failed nothing ("C* quest-clock expect-fails 0"), its game goes on (mode-check) and each "Cn move" is ordered (its
-#   member is its player's). Part 2: the host's objective fails, the host shows its game-over screen, and C1, C2 and C3
+#   member is its player's; on the capital square the game lets only the main character take orders, so a move may be
+#   cancelled there: "may-cancel", run 906b / scenariolint capital-orders). Part 2: the host's objective fails, the host shows its game-over screen, and C1, C2 and C3
 #   are each in mode GameOver by the host's reason ("C* game-over-shown"), with no deadline failed by themselves.
 H backup-save cursedeadline4
 wait 15
@@ -39,9 +40,9 @@ H objective-deadline 3600
 C1 objective-deadline 10
 C2 objective-deadline 5
 C3 objective-deadline 20
-C1 move {a} 2 0
-C2 move {b} 0 2
-C3 move {c} -2 0
+C1 move {a} 2 0 may-cancel
+C2 move {b} 0 2 may-cancel
+C3 move {c} -2 0 may-cancel
 wait 30
 C* quest-clock expect-fails 0
 C* mode-check

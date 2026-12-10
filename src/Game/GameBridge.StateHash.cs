@@ -181,6 +181,7 @@ namespace KingmakerCoop
         }
 
         ShJob _shJob;
+        readonly Shbegins _shBegins = new Shbegins();   // client: rounds that began while one was still being hashed here (run 906b)
         readonly StateTier _shTier = new StateTier();
         readonly Queue<string> _shQueue = new Queue<string>();
         int _shRound, _shNextSection, _shFiles, _shRoundsCompared;
@@ -208,7 +209,7 @@ namespace KingmakerCoop
 
         void ShReset()
         {
-            _shJob = null; _shQueue.Clear(); _shHostSums.Clear(); _shMine.Clear(); _shParts.Clear(); _shTimer = 0f; _shForceNext = false;
+            _shJob = null; _shBegins.Clear(); _shQueue.Clear(); _shHostSums.Clear(); _shMine.Clear(); _shParts.Clear(); _shTimer = 0f; _shForceNext = false;
         }
 
         /// <summary>The rules for this copy: the defaults, plus (on a client) its own unit ids turned into the host's.</summary>
@@ -436,6 +437,7 @@ namespace KingmakerCoop
                     Log("Co-op: state hash round " + _shJob.Round + " (" + _shJob.Section + ") stopped here: " + (InGame ? "combat, a conversation or a cutscene started" : "not in a game any more"));
                     if (session.Mode == SessionMode.Host) session.SendGame(ShPrefix + "cancel", new Dictionary<string, string> { { "round", _shJob.Round.ToString(CultureInfo.InvariantCulture) } });
                     _shJob = null;
+                    _shBegins.Clear();
                     return;
                 }
                 if (_shJob.Deep && session.Cadence.HeavyDue) return;   // design stage 4: a deep (JSON) step waits for a frame without the snapshot step
@@ -456,6 +458,7 @@ namespace KingmakerCoop
                 {
                     _shMine[done.Round] = done;
                     ShTryCompare(done.Round, session);
+                    ShBeginNext();
                 }
                 return;
             }
@@ -536,13 +539,20 @@ namespace KingmakerCoop
                     if (session.Mode != SessionMode.Client || !InGame) return true;
                     if (section == "area" && Value(v, "area") != ShAreaGuid()) { ShSay("other-area", "Co-op: state hash: the host checks its area, and this copy is in another one; skipped"); return true; }
                     if (Array.IndexOf(ShSections, section) < 0) return true;
-                    if (_shJob != null) Log("Co-op: state hash round " + _shJob.Round + " (" + _shJob.Section + ") was not finished here before the next began (low frame rate?); dropped");
-                    _shRound = Math.Max(_shRound, round);
-                    bool deep = Value(v, "deep") == "1";
-                    _shJob = ShStartJob(round, section, Value(v, "area"), Value(v, "force") == "1", deep, deep ? StateTier.ParseKeys(Value(v, "skip")) : null);
+                    // Run 906b (reports): a round that began while this copy still hashed the one before replaced it, so that
+                    // section never had a result. It waits now and starts when the running one is done (src/Shbegins.cs).
+                    int droppedBefore = _shBegins.Dropped;
+                    if (!_shBegins.Offer(v, _shJob != null))
+                    {
+                        ShSay("begin-waits", "Co-op: state hash round " + round + " (" + section + ") began on the host while round " + _shJob.Round + " (" + _shJob.Section + ") is still being hashed here; it waits and starts next (" + _shBegins.Count + " waiting)", 60f);
+                        if (_shBegins.Dropped > droppedBefore) Log("Co-op: state hash: more than " + Shbegins.Max + " rounds waiting here (this copy hashes slower than the host); the oldest waiting one was dropped (" + _shBegins.Dropped + " so far)");
+                        return true;
+                    }
+                    ShBeginHere(v);
                     return true;
                 case ShPrefix + "cancel":
-                    if (session.Mode == SessionMode.Client && _shJob != null && _shJob.Round == round) { _shJob = null; Log("Co-op: state hash round " + round + ": the host stopped it (something started moving)"); }
+                    if (session.Mode == SessionMode.Client && _shBegins.Cancel(round)) Log("Co-op: state hash round " + round + ": the host stopped it (something started moving) before it began here");
+                    if (session.Mode == SessionMode.Client && _shJob != null && _shJob.Round == round) { _shJob = null; Log("Co-op: state hash round " + round + ": the host stopped it (something started moving)"); ShBeginNext(); }
                     return true;
                 case ShPrefix + "sums":
                     if (session.Mode != SessionMode.Client) return true;
@@ -557,6 +567,30 @@ namespace KingmakerCoop
                     return true;
             }
             return true;
+        }
+
+        /// <summary>Client: start this copy's part of the round a "begin" message names (now, or when the one before is done).</summary>
+        void ShBeginHere(Dictionary<string, string> v)
+        {
+            int round;
+            int.TryParse(Value(v, "round"), NumberStyles.Integer, CultureInfo.InvariantCulture, out round);
+            string section = Value(v, "section");
+            if (section == "area" && Value(v, "area") != ShAreaGuid()) { ShSay("other-area", "Co-op: state hash: the host checks its area, and this copy is in another one; skipped"); return; }
+            _shRound = Math.Max(_shRound, round);
+            bool deep = Value(v, "deep") == "1";
+            _shJob = ShStartJob(round, section, Value(v, "area"), Value(v, "force") == "1", deep, deep ? StateTier.ParseKeys(Value(v, "skip")) : null);
+        }
+
+        /// <summary>Client: the running round is done or stopped; start the next one that waits, if any.</summary>
+        void ShBeginNext()
+        {
+            if (!InGame) { _shBegins.Clear(); return; }
+            while (_shJob == null)
+            {
+                Dictionary<string, string> next = _shBegins.Next();
+                if (next == null) break;
+                ShBeginHere(next);   // one for another area is skipped there, and the next is tried
+            }
         }
 
         /// <summary>Host: its current normalized text of each asked item, in parts, to the player who asked.</summary>
@@ -667,7 +701,7 @@ namespace KingmakerCoop
                 if (session.Mode == SessionMode.Client) { session.SendGame(ShPrefix + "request", new Dictionary<string, string>()); return "ok: asked the host for a full check"; }
                 return "fail: not in a session";
             }
-            string state = "rounds compared " + _shRoundsCompared + (_shJob != null ? ", running: " + _shJob.Section + " " + _shJob.Next + "/" + _shJob.Items.Count : "") + (_shQueue.Count > 0 ? ", queued " + _shQueue.Count : "")
+            string state = "rounds compared " + _shRoundsCompared + (_shJob != null ? ", running: " + _shJob.Section + " " + _shJob.Next + "/" + _shJob.Items.Count : "") + (_shQueue.Count > 0 ? ", queued " + _shQueue.Count : "") + (_shBegins.Count > 0 ? ", waiting here " + _shBegins.Count : "") + (_shBegins.Dropped > 0 ? ", dropped here " + _shBegins.Dropped : "")
                 + "; " + (_shResults.Count == 0 ? "no result yet" : string.Join("; ", ShSections.Where(s => _shResults.ContainsKey(s)).Select(s => _shResults[s].Text()).ToArray()))
                 + "; cost here: " + (_shLastCost == "" ? "none yet" : _shLastCost);
             if (w[0] == "statehash-state") return "ok: " + state;

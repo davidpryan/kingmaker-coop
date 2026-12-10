@@ -125,6 +125,31 @@ def lint_text(name, text, manifest=None):
             if w[0] in KINGDOM_VERBS and not made and not always:
                 add(line, 'fixture-no-kingdom', "'%s' on fixture %s, which holds no kingdom (manifest: kingdom no) and no step founded one first" % (w[0], '/'.join(tags)))
                 break
+    # [ids-no-summon] 'ids-expect-same N' counts only HOST SUMMONS made on the joined copy (the bot's spawn and summon spells),
+    # not encounter units or story units (run 906b: ch1-thylacine-fork, ch1-stag-lord-wine paired 0): a spawn must come first
+    spawned = False
+    for line, always, role, w in st:
+        if role == 'H' and (w[0].startswith('spawn') or w[0] == 'crowd-spawn' or 'summon' in w[0] or (w[0] == 'ability-use' and any('ummon' in x for x in w))): spawned = True
+        if w[0] == 'ids-mark': spawned = False
+        if w[0] == 'ids-expect-same' and not always and not spawned and w[1:2] != ['0']:
+            add(line, 'ids-no-summon', "'ids-expect-same' with no host spawn/summon before it: it counts host summons only (encounter and story units are never counted; run 906b). Compare 'mid-state' with 'expect-same hostile' instead")
+            break
+    # [capital-orders] in a capital area (manifest area Capital*) the game lets only the main character take orders
+    # (UnitEntityData.IsDirectlyControllable [IL]): a joined copy's order for another member is cancelled there (run 906b
+    # ch7-curse-aura on ch6-cursed-king). The fixture is the '# fixture:' one, else the first fixture tag the header names
+    # (as tools/fullsuite plans it). Guard with 'C need controllable {member}' (SKIP), or name another fixture.
+    named = list(tags)
+    if not named:
+        head = '\n'.join(l for l in text.splitlines() if l.startswith('#'))
+        found = sorted((head.find(t), -len(t), t) for t in manifest
+                       if t != 'party' and re.search(r'(?<![a-z0-9-])' + re.escape(t) + r'(?![a-z0-9]|-[a-z])', head))
+        named = [found[0][2]] if found else []
+    capital = [t for t in named if t in manifest and manifest[t]['area'].startswith('Capital')]
+    if capital and not any(w[0] == 'need' and w[1:2] == ['controllable'] for _, _, _, w in st):
+        for line, always, role, w in st:
+            if role == 'C' and w[0] in ('attack', 'move', 'cast', 'ability-use', 'use-ability', 'interact') and not always and 'may-cancel' not in w:
+                add(line, 'capital-orders', "'C %s' on fixture %s (area %s): in a capital area only the main character takes orders; add 'C need controllable <member>' before it, or name another fixture" % (w[0], capital[0], manifest[capital[0]]['area']))
+                break
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -158,12 +183,17 @@ def main(argv):
     return 1 if bad else 0
 
 def selftest():
-    mf = read_manifest('E("fx-nok", "b", 1, "A", "none", "kingdom no", "w"),\nE("fx-yes", "b", 3, "A", "none", "kingdom yes", "w"),')
+    mf = read_manifest('E("fx-nok", "b", 1, "A", "none", "kingdom no", "w"),\nE("fx-yes", "b", 3, "A", "none", "kingdom yes", "w"),\nE("fx-cap", "b", 6, "CapitalSquare", "none", "kingdom yes", "w"),')
     mcases = [
         ('# fixture: fx-nok chapter 1\nH kingdom-day 1\n', ['fixture-no-kingdom']),
         ('# fixture: fx-nok chapter 1\nH kingdom-found x\nH kingdom-day 1\n', []),
         ('# fixture: fx-yes chapter 3\nH kingdom-day 1\n', []),
         ('# fixture: nope chapter 3\nH wait\n', ['fixture-unknown']),
+        ('# fixture: fx-cap chapter 6\nH pick mine 1\nC attack {mine}\n', ['capital-orders']),
+        ('# Needs: any save; the fixture fx-cap is closer to the story\nH pick mine 1\nC attack {mine}\n', ['capital-orders']),
+        ('# fixture: fx-cap chapter 6\nH pick mine 1\nC need controllable {mine}\nC attack {mine}\n', []),
+        ('# fixture: fx-nok chapter 1\nH pick mine 1\nC attack {mine}\n', []),
+        ('# fixture: fx-cap chapter 6\nH pick mine 1\nC move {mine} 2 0 may-cancel\n', []),
     ]
     cases = [
         ('tb-no-restore', 'H tb-set on\nC tb-set on\nalways H tb-set restore\n', ['option-not-restored']),
@@ -183,6 +213,9 @@ def selftest():
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
         ('buy-no-gold', 'C buy\n', ['buy-no-gold']),
         ('buy-gold', 'H reward gold 500\nC buy\n', []),
+        ('ids-no-spawn', 'H units\nC ids-expect-same 1\n', ['ids-no-summon']),
+        ('ids-spawn', 'H spawn enemy near 1 dist 8\nretry 20 C spawn-check\nC ids-expect-same 1\n', []),
+        ('ids-after-mark', 'H spawn enemy near 1 dist 8\nC ids-mark\nC ids-expect-same 1\n', ['ids-no-summon']),
     ]
     bad = 0
     for i, (text, want) in enumerate(mcases):

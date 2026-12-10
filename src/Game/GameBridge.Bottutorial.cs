@@ -46,7 +46,16 @@ namespace KingmakerCoop
                 if (closed != null) { _botTutorialsClosed++; Log("Co-op: test bot: " + closed + " (the bot closes the game's tutorial windows while it runs; " + _botTutorialsClosed + " so far)"); }
             }
             catch (Exception ex) { Once("bot-tutorial-close", "Co-op: test bot: a tutorial window could not be closed: " + ex.Message); }
+            try
+            {
+                // Run 906b: EscMode left on with no tutorial window and no Esc menu the bot opened (src/Escwatch.cs).
+                string why = _botEscWatch.Tick(0.5f, BotEscModeOn(), TutorialOpen(), BotOpenedWindow());
+                if (why != null) Log("Co-op: test bot: " + why + "; " + BotEscStop() + " (" + _botEscWatch.Stopped + " so far)");
+            }
+            catch (Exception ex) { Once("bot-esc-watch", "Co-op: test bot: EscMode could not be stopped: " + ex.Message); }
         }
+
+        readonly Escwatch _botEscWatch = new Escwatch();
 
         static bool BotRunningNow()
         {
@@ -98,6 +107,25 @@ namespace KingmakerCoop
                 + (stopped ? "; EscMode stopped" : "") + "; mode now " + game.CurrentMode;
         }
 
+        bool BotOpenedWindow() { return _botFullScreenBox != null; }   // "fullscreen EscapeMenu" (n-standin, menu-pause)
+
+        bool BotEscModeOn()
+        {
+            Game game = Game.Instance;
+            return game != null && InGame && game.IsModeActive(GameModeType.EscMode);
+        }
+
+        /// <summary>Hides every shown Esc menu window and stops EscMode, as "esc-close" does; says what it did.</summary>
+        string BotEscStop()
+        {
+            Game game = Game.Instance;
+            int hidden = 0;
+            foreach (var m in UnityEngine.Resources.FindObjectsOfTypeAll<Kingmaker.UI.ServiceWindow.EscMenuWindow>())
+                if (m != null && m.IsShow) { m.Show(false); hidden++; }
+            if (game.IsModeActive(GameModeType.EscMode)) game.StopMode(GameModeType.EscMode);
+            return "Esc menu windows hidden " + hidden + ", EscMode stopped; mode now " + game.CurrentMode;
+        }
+
         /// <summary>Bot word "tutorial-close" (any copy).</summary>
         string BottutorialAction(string[] w)
         {
@@ -107,6 +135,9 @@ namespace KingmakerCoop
             return "ok: " + (closed ?? "no tutorial window was open; mode " + (Game.Instance != null ? Game.Instance.CurrentMode.ToString() : "none"));
         }
 #else
+        bool BotOpenedWindow() { return false; }
+        bool BotEscModeOn() { return false; }
+        string BotEscStop() { return ""; }
         internal bool TutorialOpen() { return false; }
         string BotTutorialClose() { return null; }
         string BottutorialAction(string[] w) { return null; }
