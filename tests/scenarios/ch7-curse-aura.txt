@@ -68,7 +68,9 @@ retry 20 H spawn-check
 H unpause
 C attack {mine}
 H attack {main}
-wait 25
+# Round 2 (2026-12-10, q931x003): in 25 s only 6 attacks were logged on the host and 2 of them came from the host's dice
+#   on the joined copy (all 5 paired agreed, 3 own): too few to pair 5. The fight runs 50 s now.
+wait 50
 H d20chance-state
 C* d20chance-state
 C attack-log
