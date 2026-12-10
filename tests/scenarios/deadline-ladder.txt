@@ -15,6 +15,12 @@
 #   test copies only; the "always" lines load the fixture again. Not part of "all". Never run in the game (written 2026-12-07
 #   against the fake game; the bot words are in src/Game/GameBridge.BotCalendar.cs and not yet built against the game's dlls).
 #   A SKIP ("no kingdom", "the kingdom day is N already", "CanAdvanceTime") is the fixture's limit, not a sync bug.
+# PC run q886 (2026-12-09, on 791b58b): the game-over rung ENDED the host's game [run: Troll Trouble, kingdom day 275 -> 279, mode GameOver]. While it is over the host sends
+#   no save, so the joined copy shows the end screen ("showgameover") and keeps its last kingdom day until the host loads: the
+#   second part's "expect-same calendar" compared the host's new day with the joined copy's old one (a test fault, not a day-skip
+#   bug: the first part's day step came through in place). The second part now checks the end screen on the joined copy, loads
+#   the fixture again and compares the calendar on the loaded save (the joined copy follows by the host's save). If the rung does
+#   NOT end the game here, "expect-host-activity gameover" fails: bring back the host's "calendar-print" line and its mode.
 # Passing: every step PASS or SKIP; the "calendar" word is the same on both copies after each part (expect-same calendar);
 #   the joined copy's kingdom-loads at most 1 in the whole run; "C gameover-try" answers "ok: ... refused".
 H backup-save deadlineladder
@@ -54,7 +60,14 @@ always H kingdom-leave if-open
 wait 30
 H calendar-print
 C calendar-print
+retry 30 C expect-host-activity gameover
+C game-over-shown
+C kingdom-loads at-most 1
+H fixture-load ch2-kingdom
+wait 45
+expect-instep 90
+H calendar-print
+C calendar-print
 expect-same calendar
-C gameover-try
 always H fixture-load ch2-kingdom
 always wait 45

@@ -379,6 +379,14 @@ namespace KingmakerCoop
             Hook(harmony, "random speakers of conversation answers (each copy would pick its own)", typeof(Kingmaker.DialogSystem.CharacterSelection), "SelectUnit", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData), typeof(bool) }, "DlgactorSelectPrefix", false, "DlgactorSelectPostfix");
         }
 
+        static void InstallFlagechoHooks(HarmonyInstance harmony)
+        {
+            // Switch "flagecho" (src/Flagecho.cs), checked in the 2.1.7b IL: IncrementFlagValue.RunAction() unlocks the flag and adds
+            // its Value. A joined copy skips its own increment when the host's flag copy already brought that raise.
+            Type inc = typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.IncrementFlagValue);
+            Hook(harmony, "counter flag increments (a joined copy may count the host's raise twice)", inc, "RunAction", Type.EmptyTypes, "FlagIncrementPrefix");
+        }
+
         static void InstallZonesyncHooks(HarmonyInstance harmony)
         {
             // Switch "zonehost" (src/Zonesync.cs), checked in the 2.1.7b IL: private void ScriptZone.AddUnit(UnitEntityData unit)
@@ -986,6 +994,7 @@ namespace KingmakerCoop
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
             Safely("InstallDualownerHooks", () => InstallDualownerHooks(harmony));   // Wildcards twins (switch "dualowner")
             Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
+            Safely("InstallFlagechoHooks", () => InstallFlagechoHooks(harmony));   // switch "flagecho"
             Safely("InstallScenesetsHooks", () => InstallScenesetsHooks(harmony));   // thread "scenesets"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
@@ -3447,6 +3456,11 @@ namespace KingmakerCoop
         }
 
         // Switch "zonehost". Real parameter name on both: unit. False skips a joined copy's own enter or exit.
+        static bool FlagIncrementPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.IncrementFlagValue __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.FlagechoBefore(__instance); } catch (Exception) { return true; }
+        }
+
         static bool ZoneAddPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
         {
             try { return GameBridge.ZoneBefore(__instance, unit, true); } catch (Exception) { return true; }

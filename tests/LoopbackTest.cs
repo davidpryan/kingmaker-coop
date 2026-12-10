@@ -2625,6 +2625,7 @@ static class KingdomTest {
     /// <summary>The game side of the flow, as GameBridge.RepairKingdom does it but on the fake kingdom.</summary>
     sealed class Game : KingdomFakeGame, IStoryRepair {
         public Game(string n) : base(n) { }
+        public int IgnoreApplies;
         public new Dictionary<string, string> GetStoryDetail(ICollection<string> keys)
         {
             var d = base.GetStoryDetail(keys);
@@ -2642,6 +2643,7 @@ static class KingdomTest {
             List<int> remove;
             string why = KingdomPatch.Plan(v["k.print"], Print(), host, Finished, out remove);
             if (why != null) { KingdomRefused++; Log("Co-op: story.kingdom not corrected in place: " + why); refused.Add("story.kingdom"); return refused; }
+            if (IgnoreApplies > 0) { IgnoreApplies--; KingdomApplied++; return refused; }   // "corrected in place (no visible change)" that did not take
             Turn = int.Parse(v["k.turn"]); Bp = int.Parse(v["k.bp"]); Unrest = v["k.unrest"]; KName = v["k.name"];
             foreach (int i in remove) Finished.RemoveAt(i);
             if (Print() != v["k.print"]) { KingdomRefused++; refused.Add("story.kingdom"); return refused; }
@@ -2685,6 +2687,22 @@ static class KingdomTest {
             loads = cg.Loads;
             hg.Bp = 77; hg.StoryFlag = "kingdom and flag"; sh.MarkStoryChanged(); Fast(30, sh, sc);
             Check(cg.Loads == loads && cg.Bp == 77 && cg.StoryFlag == "kingdom and flag", tag + "a kingdom value and another story key are corrected together in place (" + (cg.Loads - loads) + " loads)");
+
+            // PC run q886 (kingdom-long, chunk x027): the game does not save BPPerTurnTotal, so right after every load of the
+            // host's save "kecon" differs (a part copied in place). The copy had used its two tries on the kingdom before the
+            // save (the last one refused: events), kept them through the load, and so asked for the save again at once:
+            // a reload loop (save asks 8 to 12 in two minutes, never counted fruitless) until the scenario ended with econ
+            // different. After a load that brought what was asked, the copyable rest is corrected in place.
+            Fast(20, sh, sc);
+            Action plainLoad = () => { cg.CopyFrom(hg); cg.StoryFlag = hg.StoryFlag; cg.GameHours = hg.GameHours; cg.PartyLevelSum = hg.PartyLevelSum; cg.Bp = hg.Bp - 5; };   // the unsaved part
+            cg.OnLoad = plainLoad;
+            loads = cg.Loads; asked = sc.StoryRepairsAsked;
+            // try 1 refused (events) -> the save; after it only bp differs: try 2 "applied" but did not take (as when the
+            // host moved on under it in the run); with both tries kept through the load, every later check asked for a save
+            hg.Events = "5:ev"; hg.Bp = 95; sh.MarkStoryChanged(); Fast(25, sh, sc);
+            cg.IgnoreApplies = 1; Fast(70, sh, sc);
+            Check(cg.Loads - loads <= 2 && cg.Print() == hg.Print() && sc.LastStateCheck.StartsWith("State check: in step"),
+                tag + "[q886 kingdom-long] after the host's save, a kingdom difference only in parts copied in place is corrected in place, not with save after save (" + (cg.Loads - loads) + " loads, " + (sc.StoryRepairsAsked - asked) + " asks; " + sc.LastStateCheck + ")");
             sh.Stop(); sc.Stop();
         }
         Console.WriteLine(failed == 0 ? "KINGDOM PASSED" : "KINGDOM: " + failed + " FAILED");

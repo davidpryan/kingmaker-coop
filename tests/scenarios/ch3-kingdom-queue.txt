@@ -12,7 +12,7 @@
 #   same quests, the same KTC31/C31 flags and the same calendar word; none may fail a quest by its own clock or reach a
 #   game over by itself. Days, event rolls, expiry and the game over are the host's: a welcomed joined copy never runs
 #   KingdomTimelineManager.UpdateTimeline (GameBridge.Local) and takes the host's kingdom by its save.
-# features: kingdomhold, hostwindows, kingdom, questclock, hostgameover, showgameover
+# features: kingdomhold, hostwindows, kingdom, questclock, hostgameover, showgameover, flagecho
 # fixture: ch3-varnhold chapter 3
 # players: 2
 #   Runs on any table of 2 to 4 copies: every joined-copy line is "C*", and expect-same compares the host with each.
@@ -25,6 +25,13 @@
 #   entries on the next day or never is [unknown]: the jumps land before each due day so the step itself passes it.
 #   IT ENDS THE HOST'S GAME (Call of Abaddon) in the last part: test copies only; the "always" lines go back with
 #   `H backup-load ch3queue`. Not part of "all". WRITTEN, NOT RUN in the game (2026-12-08).
+# PC run q886 (2026-12-09, deadline-ladder/-late): a passed "over" rung ENDS the host's game, and while it is over no save
+#   comes, so the joined copies keep their last kingdom day and cannot match the host's calendar. The last part now checks
+#   the end screen on every joined copy, loads the backup again and compares calendar, day and stats on the loaded save.
+# Also q886 (chunk x022): back from the kingdom screens in VarnholdStockade the spriggan patrols start a turn-based fight;
+#   its tutorial held the host in EscMode (#897) and no save came (day 643 vs 500), and the joined copy counted AlarmFlag
+#   twice and spawned six CR7_SprigganRogueRanged only there (switch "flagecho"). "clear-enemies" after each return ends the
+#   fight so the host can save.
 # Passing: every step PASS or SKIP; after each part expect-same stats, unrest, bp, day, events, finished, eventnames,
 #   quests, flags and calendar; "C* kingdom-loads at-most 0" while the host is in the screens; "C* quest-clock
 #   expect-fails 0"; "C* gameover-try" answers "ok: ... refused".
@@ -60,6 +67,8 @@ H kingdom-stats
 C* kingdom-loads at-most 0
 always H kingdom-leave if-open
 wait 30
+H clear-enemies 300
+wait 15
 expect-instep 90
 H kingdom-stats
 C* kingdom-stats
@@ -93,6 +102,8 @@ H kingdom-stats
 C* kingdom-loads at-most 0
 always H kingdom-leave if-open
 wait 30
+H clear-enemies 300
+wait 15
 expect-instep 90
 H kingdom-stats
 C* kingdom-stats
@@ -122,6 +133,15 @@ H kingdom-day 3
 wait 5
 always H kingdom-leave if-open
 wait 30
+H clear-enemies 300
+wait 15
+H calendar-print
+C* calendar-print
+retry 30 C* expect-host-activity gameover
+C* game-over-shown
+C* quest-clock expect-fails 0
+H backup-load ch3queue
+wait 60
 expect-instep 120
 H calendar-print
 C* calendar-print
@@ -130,7 +150,6 @@ H kingdom-stats
 C* kingdom-stats
 expect-same day
 expect-same stats
-C* quest-clock expect-fails 0
-C* gameover-try
+always H cleanup
 always H backup-load ch3queue
 always wait 60
