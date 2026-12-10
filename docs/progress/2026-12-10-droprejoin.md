@@ -19,6 +19,11 @@ kingdom screens, and two players at once. Fake-game tests first, then the fixes,
 - **Bug 2, fixed (`DropPlayer`):** a gone player's activity code (level-up, vendor, Esc menu, kingdom) stayed in the
   host's table and was relayed to every joined copy (activity rows) until that seat came back; now it goes with them.
   Twin `droprejoin_activity_kept`, caught.
+- **Bug 3, fixed (phase table, `DeriveOwnPhase`):** a player who played on alone past the hold and came back to a save
+  from the host went ReceivingSave -> OtherArea -> AtMenuWaitingForSave -> LoadingHostSave while the solo backup (#550)
+  was written first: an impossible change by the phase rules (a load only follows a received save), so the bot's and
+  the sync panel's phase was wrong for those seconds. A received save waiting for the solo backup now counts as
+  ReceivingSave, as one held for the bot's menu-hold does. Found by the suite's phase check on the new kingdom case.
 - Checked and found fine in the fake game (no change): fight drops (one or two at once) pause the fight, the host
   plays the characters and each gets their own back on their own seat with no load; a conversation, a rest and a
   world-map journey while someone is gone leave nothing owed and cost the others nothing; camp and map state reach a
@@ -29,5 +34,5 @@ kingdom screens, and two players at once. Fake-game tests first, then the fixes,
   `n-drop-kingdom` (table of 3, fixture ch2-kingdom; C1 blips and C2 rejoins past the hold while the host is in the
   kingdom screen; kingdom-loads stays 0), `n-drop-camp` (table of 3, blip and rejoin during the host's camp),
   `n-drop-map` (table of 3, rejoin and blip during a world-map journey).
-- Checks: whole suite (count in the commit), scenariolint 0, preflight --static 0, preflight on the changed scenarios
+- Checks: whole suite 9810 ok, 0 failed (after merging main), real build coretypes ok, scenariolint 0, preflight --static 0, preflight on the changed scenarios
   with the project's game dlls 0 findings (that ran the real build), mutants on the two twins: ALL CAUGHT.
