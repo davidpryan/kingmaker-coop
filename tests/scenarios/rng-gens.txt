@@ -12,6 +12,9 @@
 #   "none" there means the hook saw no call (the spawned unit had no loot, or the hook did not run): that FAILs the
 #   step on purpose. The camp step needs the night's roll to run (camp-chance always); a story encounter or a guard's
 #   Perception can take it, then it FAILs with the verdict "none" and the host log "Try roll camping RE" says why.
+# 2026-12-10 (thread "camp attacks"): the camp step expects "one-side". A joined copy never camps (its RestController.Start
+#   is skipped, docs/research/camp-rolls.md), so only the host makes the night's roll; "would-hold"/"differs" could never
+#   come (PC run q906b: "camp=one-side"). A joined copy that rolls its own night would turn it into "differs": a bug.
 # 2026-12-08 (thread "missing test saves"): this scenario leaves the game on the world map or in a camp, which made the scenarios after it fail with "the host's copy is in mode GlobalMap" (PC run of PR 715's extras). It now backs up first and loads the backup at the end, which puts the game back in the normal mode.
 H backup-save mapreturn
 wait 15
@@ -49,7 +52,7 @@ retry 60 H camp-go 8
 retry 60 H camp-continue
 retry 300 C camp-note expect attacked
 wait 5
-retry 30 C rng-gens-expect camp would-hold differs
+retry 30 C rng-gens-expect camp one-side
 H rng-gens
 C rng-gens
 H clear-enemies 60
