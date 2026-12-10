@@ -18,7 +18,7 @@ static class AttackwaitTest
 
     public static int Run()
     {
-        try { Rule(); Pause(); Delay(); Ready(); Extra(false); Extra(true); Lag(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
+        try { Rule(); Pause(); Delay(); MarkSince(); Ready(); Extra(false); Extra(true); Lag(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "ATTACKWAIT PASSED" : "ATTACKWAIT: " + failed + " FAILED");
         return failed;
@@ -80,6 +80,21 @@ static class AttackwaitTest
         Check(m["atkwait.mean_ms"] == 600 && m["atkwait.meanheld_ms"] == 900 && Math.Abs(m["atkwait.longest_ms"] - 300) < 1e-6, "delay: METRICS levels (mean per swing 600 ms, per held swing 900 ms, longest released 300 ms)");
         Check(SoakReport.IsLevel("atkwait.mean_ms") && SoakReport.IsLevel("atkwait.longest_ms") && !SoakReport.IsLevel("atkwait.wait_s") && !SoakReport.IsLevel("atkwait.swings"), "delay: the _ms keys are levels, the rest per-minute counters");
         Check(w.Report().Contains("delay mean 600 ms per swing"), "delay: the bot's attack-state line shows the mean");
+    }
+
+    /// <summary>PC run q886: "attack-wait expect" counts from "attack-log reset", not the earlier scenarios' late results.</summary>
+    static void MarkSince()
+    {
+        var w = new AttackWait();
+        int held, late;
+        HeldUntil(w, new object(), 0, 0.5);                           // an earlier scenario: one swing held
+        Check(w.ExpectSinceMark(0, 0, out held, out late) && held == 1 && late == 0, "mark: none set yet, the whole session counts");
+        w.Mark(4);                                                     // attack-log reset; the store had 4 late results
+        Check(!w.ExpectSinceMark(4, 0, out held, out late) && held == 0 && late == 0, "mark: no swing held since the mark: fails (nothing tested)");
+        HeldUntil(w, new object(), 10, 10.3);
+        Check(w.ExpectSinceMark(4, 0, out held, out late) && held == 1 && late == 0, "mark: the 4 late results before the mark do not count");
+        Check(!w.ExpectSinceMark(5, 0, out held, out late) && late == 1, "mark: a late result after the mark counts");
+        Check(w.ExpectSinceMark(2, 2, out held, out late) && late == 2, "mark: a store counter below the mark (new epoch) counts whole");
     }
 
     static void Ready()

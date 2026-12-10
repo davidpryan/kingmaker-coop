@@ -6,8 +6,10 @@
 #   conversation on a spawned merchant, so no story effect; its "skip: ..." answers skip the rest).
 # Passing: every step PASS. C1's character walks up and talks, so C1 is the speaker ("dlgspeaker expect me" on C1,
 #   "other" on the host and C2). C2's answer is not run: the host counts a suggestion and C1 hears "... suggests".
-#   C1's own answer runs (the cue moves on every copy). C1 hands the conversation to C2, who then answers; the host
-#   ends it. If C1's walk does not open the conversation within 15 s, "H dialog-state" says so and the rest FAILs:
+#   C1 hands the conversation to C2, whose answer then runs on every copy (the same cue, or the conversation over and
+#   the trade window open on every copy: "expect-same trading"); the host ends it. q886 rerun 2026-12-09: the hand-over
+#   comes before any answer runs, because a merchant's first answer ("Show me what you have.") ends the conversation and
+#   opens the trade window, which left nothing to hand over. If C1's walk does not open the conversation within 15 s, "H dialog-state" says so and the rest FAILs:
 #   record it (the talk order relayed to the host is CommandKind.InteractUnit). Nothing here ran in the game yet.
 H feature dlgspeaker on
 H pick p1 1
@@ -30,11 +32,6 @@ C1 dlgspeaker suggested 1
 H dialog-state
 C1 dialog-state
 expect-same cue
-C1 answer 0 if-open
-wait 4
-H dialog-state
-C2 dialog-state
-expect-same cue
 C1 dlgspeaker hand {c2}
 wait 3
 C2 dlgspeaker expect me
@@ -42,9 +39,12 @@ C1 dlgspeaker expect other
 C2 answer 0 if-open
 wait 4
 H dialog-state
-C1 dialog-state
+C* dialog-state
 expect-same cue
+expect-same trading
 H end-dialog
+H close-trade
+C* close-trade
 wait 3
 expect-instep 30
 always H end-dialog

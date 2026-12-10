@@ -45,8 +45,23 @@ static class StateHashTest {
         Check(StateHash.NormalizeText(dur, r) != StateHash.NormalizeText(dur.Replace("01:01:06", "02:00:00"), r), "run C: a Duration anywhere else still counts (a buff's)");
     }
 
+    // game run q886 (reports): the host's Vector3Converter wrote "$type" on every Vector3 (its OutputFullType flag left on), the client's not
+    static void RunQ886() {
+        var r = StateHashRules.Default();
+        string host = "{\"m_CurrentContext\":{\"Direction\":{\"$type\":\"UnityEngine.Vector3, UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null\",\"x\":0.0,\"y\":0.0,\"z\":1.0},\"Ok\":true}}";
+        string here = "{\"m_CurrentContext\":{\"Direction\":{\"x\":0.0,\"y\":0.0,\"z\":1.0},\"Ok\":true}}";
+        Check(StateHash.NormalizeText(host, r) == StateHash.NormalizeText(here, r), "run q886: a Vector3's \"$type\" (the converter's mode flag) is not compared");
+        Check(StateHash.NormalizeText(host, r) != StateHash.NormalizeText(here.Replace("\"z\":1.0", "\"z\":-1.0"), r), "run q886: the Vector3's value still is");
+        string other = "{\"Fact\":{\"$type\":\"Kingmaker.UnitLogic.Buffs.Buff, Assembly-CSharp\",\"Rank\":1}}";
+        Check(StateHash.NormalizeText(other, r) != StateHash.NormalizeText(other.Replace("\"$type\":\"Kingmaker.UnitLogic.Buffs.Buff, Assembly-CSharp\",", ""), r), "run q886: any other \"$type\" still counts");
+        Check(r.Clone().DropTypeTagOf.Contains("UnityEngine.Vector3"), "run q886: Clone keeps the dropped type tags");
+        string act = "{\"ActivatableAbilities\":{\"m_Facts\":[{\"IsOn\":true,\"TimeToNextRound\":2.2}]}}";
+        Check(StateHash.NormalizeText(act, r) == StateHash.NormalizeText(act.Replace("2.2", "2.26"), r), "run q886: an activatable ability's TimeToNextRound is not compared");
+        Check(StateHash.NormalizeText(act, r) != StateHash.NormalizeText(act.Replace("true", "false"), r), "run q886: whether it is on still is");
+    }
+
     public static int Run() {
-        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); RunE(); }
+        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); RunE(); RunQ886(); }
         catch (Exception ex) { Check(false, "statehash: unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "STATEHASH PASSED" : "STATEHASH: " + failed + " FAILED");
         return failed;

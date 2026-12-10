@@ -36,6 +36,12 @@ static class BotTest
             && TestBot.OrderCheck("ok: cleanup killed 2", 1, "x", false) == "ok: cleanup killed 2"
             && TestBot.OrderCheck("fail: no such member", 1, "x", false) == "fail: no such member" && TestBot.OrderCheck(null, 1, "x", false) == null,
             "audit: an order acknowledged as given but cancelled here fails, unless the step says may-cancel; other answers stay as they are");
+        // q886 objects-same: a joined copy's answer with '|' in it reaches expect-same whole
+        string[] reply = TestBot.SplitReply("done|127|ok: out 0 | state 3 abc | loot 0 | 5 object(s)");
+        Check(reply.Length == 3 && reply[2] == "ok: out 0 | state 3 abc | loot 0 | 5 object(s)"
+            && TestBot.WordsAfter(reply[2], "out", 2) == TestBot.WordsAfter("ok: out 0 | state 3 abc | loot 0 | 5 object(s)", "out", 2)
+            && TestBot.SplitReply("state|5|ok|State check: in step | x").Length == 4 && TestBot.SplitReply("done|5|ok: x").Length == 3,
+            "[q886] a joined copy's 'done' answer keeps the '|'s inside it; 'state' answers split as before");
         string got;
         Check(TestBot.AtLeast("ok: zones 3 new 2", "new", 2, out got) && got == "2" && !TestBot.AtLeast("ok: zones 0 new 0", "zones", 1, out got) && !TestBot.AtLeast("ok: new none", "new", 1, out got)
             && !TestBot.AtLeast("ok: zones 3", "new", 1, out got) && got == "(no 'new')" && !TestBot.AtLeast(null, "new", 0, out got) && TestBot.AtLeast("ok: used 40;", "used", 40, out got),
@@ -772,6 +778,31 @@ static class BotTest
             if (talks && !steps.Any(l => l == "always H close-trade")) openTrade.Add(Path.GetFileNameWithoutExtension(f));
         }
         Check(openTrade.Count == 0, "run A: every scenario that talks or answers ends with 'always H close-trade'" + (openTrade.Count > 0 ? "; not: " + string.Join(", ", openTrade.ToArray()) : ""));
+        // PC run q886 (2026-12-09), two scenario faults a game-free lint can see: loot-trigger-p2 ran "spawn-check" with no
+        // spawn of its own (it checks the unit the bot's last spawn made, so it always said "state none"), and attack-wait
+        // counted late results from the scenarios before it (its counters now start at "C attack-log reset").
+        // A file with an include is left out (the included scenario may spawn or reset).
+        var orderFaults = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string[] lines = File.ReadAllLines(f).Select(l => l.Trim()).ToArray();
+            if (lines.Any(l => l.StartsWith("include "))) continue;
+            bool spawned = false, reset = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string l = lines[i];
+                if (l.Length == 0 || l.StartsWith("#")) continue;
+                string step = l.StartsWith("retry ") ? string.Join(" ", l.Split(' ').Skip(2).ToArray()) : l.StartsWith("always ") ? l.Substring(7) : l;
+                string[] w = step.Split(' ');
+                if (w.Length < 2 || (w[0] != "H" && w[0] != "C")) continue;
+                string cmd = w[1];
+                if (cmd == "spawn-check") { if (!spawned) orderFaults.Add(Path.GetFileNameWithoutExtension(f) + ":" + (i + 1) + " spawn-check before any spawn"); }
+                else if (cmd != "spawn-stock" && (cmd == "spawn" || cmd.StartsWith("spawn-") || cmd.EndsWith("-spawn"))) spawned = true;
+                else if (cmd == "attack-log" && w.Length > 2 && w[2] == "reset") reset = true;
+                else if (cmd == "attack-wait" && w.Length > 2 && w[2] == "expect" && !reset) orderFaults.Add(Path.GetFileNameWithoutExtension(f) + ":" + (i + 1) + " attack-wait expect before 'attack-log reset'");
+            }
+        }
+        Check(orderFaults.Count == 0, "q886: a spawn-check comes after a spawn in the same scenario, and 'attack-wait expect' after 'attack-log reset'" + (orderFaults.Count > 0 ? "; not: " + string.Join(", ", orderFaults.ToArray()) : ""));
         Check(TestBot.SeekPick(new[] { int.MaxValue, 3, 1, 1 }) == 2 && TestBot.SeekPick(new[] { int.MaxValue, int.MaxValue }) == -1 && TestBot.SeekPick(new int[0]) == -1 && TestBot.SeekPick(new[] { 0 }) == 0,
             "run A: 'answer seek' takes the nearest answer, and none (skip) when no answer leads there, not answer 0");
         // #305: party members are chosen by owner ("pick"), not by index: no scenario gives a member away by index, a
@@ -890,6 +921,13 @@ static class BotTest
                 int night = Array.FindIndex(lines, campGo + 1, x => x.Contains("expect attacked") || Regex.IsMatch(x, @" (camp-check|rng-gens-expect camp)\b"));
                 if (press < 0) setupBad.Add(name + ": 'camp-go' with no camp-continue / camp-jobs over / camp-leave after it (the camp stays in phase Camp)");
                 else if (night >= 0 && press > night) setupBad.Add(name + ": '" + lines[night] + "' comes before the camp-continue that starts the night");
+                // q886 rerun (2026-12-10): below CampingState.GetMinimumRestTime(true) the game skips the night's roll. camp-jobs
+                // over and camp-leave press "rest" with camp-go's hours as "short", so a night that must roll needs its own
+                // camp-continue without "short" (camp-continue raises its hours to the minimum, BotMap.RestHours).
+                else if (night >= 0 && !Regex.IsMatch(lines[press], @"H camp-continue\b"))
+                    setupBad.Add(name + ": '" + lines[night] + "' waits for the night's roll, but '" + lines[press] + "' starts a short night (use camp-continue)");
+                else if (night >= 0 && Regex.IsMatch(lines[press], @"\bshort\b"))
+                    setupBad.Add(name + ": '" + lines[press] + "' is a short night: the game skips the roll '" + lines[night] + "' waits for");
             }
             // rest-fatigue (2026-12-09): fatigue-set changes the host only; weariness reaches the others with the host's save
             for (int i = 0; i < lines.Length; i++)
@@ -910,7 +948,7 @@ static class BotTest
                 if (gap < need) setupBad.Add(name + ": a rescue or solo backup after 'C soak-drop' needs 'C solo-gap " + need + "' or more before it (found " + gap + ")");
             }
         }
-        Check(setupBad.Count == 0, "full suite 2026-12-09: scenario set-up the game would refuse (argument ranges, goto-area words, a kingdom for kingdom days, a big save for packing, camp-continue before the night, a handoff after fatigue-set, solo-gap past the rejoin hold)" + (setupBad.Count > 0 ? "; found: " + string.Join(", ", setupBad.ToArray()) : ""));
+        Check(setupBad.Count == 0, "full suite 2026-12-09: scenario set-up the game would refuse (argument ranges, goto-area words, a kingdom for kingdom days, a big save for packing, camp-continue before the night and not short, a handoff after fatigue-set, solo-gap past the rejoin hold)" + (setupBad.Count > 0 ? "; found: " + string.Join(", ", setupBad.ToArray()) : ""));
         // full suite 2026-12-09, group map-world: more set-up faults of the same kind.
         //   - "refusals-new" / "refused-new" count from a mark: the same copy (or C* for a joined one) marks first (duel-lock).
         //   - "H map-go" needs the world map: an earlier "map-ready" / "to-map", or a "# mode:" header with GlobalMap (choice-exit-event).
@@ -1044,6 +1082,13 @@ static class BotTest
         }
         Check(wordBad.Count == 0, "full suite 2026-12-09: expect-same compares a word the steps' answers carry" + (wordBad.Count > 0 ? "; found: " + string.Join(", ", wordBad.Distinct().ToArray()) : ""));
         Check(Calendar.Answer(278).StartsWith("calendar ") && TestBot.WordsAfter("ok: " + Calendar.Answer(278), "calendar", 1) == Calendar.Word(278), "calendar-print's answer carries the word 'calendar' before the calendar word");
+        // q886 rerun 2026-12-09: two copies whose conversation ended at the same answer must agree on "expect-same cue".
+        foreach (bool wantOpen in new[] { false, true })
+        {
+            string closed = TestBot.NoConversationHead(wantOpen) + "Default, mirrored 1, out of step 0, checks sent 2 forced 0, in combat False, trading False)";
+            Check(TestBot.WordsAfter(closed, "cue", 1) == "none", "dialog-state with no conversation" + (wantOpen ? " (open wanted)" : "") + " reads as cue 'none' for expect-same (got '" + (TestBot.WordsAfter(closed, "cue", 1) ?? "(no 'cue')") + "')");
+        }
+        Check(TestBot.WordsAfter("ok: in 'Dialogue_Akiros' at cue Cue_0039 with 1 answer(s)", "cue", 1) == "Cue_0039", "dialog-state in a conversation reads as its cue for expect-same");
         // full suite 2026-12-09 (PC, main 9b326b9), set-up faults of the scenarios themselves:
         //   "H talk any now": talk takes a party member ({name} of a pick, or its index); "any" is a word of pick only;
         //   a joined copy's order for a member nobody gave it ("does not belong to this player": the bot's own guard);

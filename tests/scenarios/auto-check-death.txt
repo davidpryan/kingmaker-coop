@@ -16,6 +16,9 @@
 # Passing: every step PASS. First check DC 35 Mobility (fails for most parties): both copies answer the same
 #   "failed|passed; summon dead|alive" (expect-same ok: 4), the joined copy's answer ends "all 1 from the host", and
 #   summon-lists agree afterwards. Then the same with DC 0 (passes) on a new summon: both "passed; summon alive".
+#   PC run q886 (2026-12-09): "summon-check" needs a controllable summon, and the test enemy made from the host's message
+#   is a mob on the joined copy until "summon-side" (as in summon-owner); a "summon dead" answer counts a summon the Kill
+#   action marked (ForceKill), which the game applies on its next tick.
 H pick caster 0|any
 wait 2
 H protect all
@@ -24,7 +27,7 @@ H summon-make {caster} enemy
 wait 3
 H unpause
 wait 2
-retry 20 C summon-check {caster}
+retry 20 C summon-side {caster}
 H autocheck-kill SkillMobility 35 {caster}
 retry 10 C autocheck-ready SkillMobility 35
 C autocheck-kill SkillMobility 35 {caster}
@@ -39,7 +42,7 @@ H summon-make {caster} enemy
 wait 3
 H unpause
 wait 2
-retry 20 C summon-check {caster}
+retry 20 C summon-side {caster}
 H autocheck-kill SkillMobility 0 {caster}
 retry 10 C autocheck-ready SkillMobility 0
 C autocheck-kill SkillMobility 0 {caster}

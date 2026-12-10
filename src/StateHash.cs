@@ -260,6 +260,9 @@ namespace KingmakerCoop
         public bool SortKeyValueArrays = true;
         /// <summary>"$type" values are cut at the first ',' (the assembly name is the same on every copy).</summary>
         public bool ShortTypes = true;
+        /// <summary>Types whose "$type" member is dropped (compared on the short name): the game's converter writes it or not
+        /// by a mode flag of its own, not by the value (see Default()).</summary>
+        public HashSet<string> DropTypeTagOf = new HashSet<string>(StringComparer.Ordinal);
         /// <summary>
         /// Objects that sit at two or more kept places (written in full at one, as {"$ref"} at the others) are written as
         /// their label at every place, and their content once under "#shared" at the root, keyed by the label. Which
@@ -284,6 +287,7 @@ namespace KingmakerCoop
                 Decimals = Decimals, TimeSpanSeconds = TimeSpanSeconds,
                 IdMap = new Dictionary<string, string>(IdMap, StringComparer.Ordinal),
                 SortKeyValueArrays = SortKeyValueArrays, ShortTypes = ShortTypes, HoistShared = HoistShared,
+                DropTypeTagOf = new HashSet<string>(DropTypeTagOf, StringComparer.Ordinal),
             };
         }
 
@@ -319,6 +323,16 @@ namespace KingmakerCoop
             // Observed in game run F (reports, area round): every dead kobold the earlier scenarios left differs in State.DeathTime
             // (host ts:103518, here ts:103476): the game time at which each copy applied the death, not part of what happened.
             r.DropUnder("State", "DeathTime");
+            // Observed in game run q886 (reports, 2026-12-09): on the host every MechanicsContext.Direction (a Vector3) had a
+            // "$type", on the joined copy none (party 7 of 7 and area 22 items differed only by that, as far as the log shows).
+            // IL (2.1.7b): Vector3Converter (and QuaternionConverter) write "$type" only while their OutputFullType flag is on;
+            // DictionaryConverter.WriteJson sets it on and back without try/finally on one shared converter, so a save that
+            // threw or ran on two threads at once can leave it on for the session on one copy. A format mode, not state.
+            r.DropTypeTagOf.Add("UnityEngine.Vector3");
+            r.DropTypeTagOf.Add("UnityEngine.Quaternion");
+            // Same run: an activatable ability's TimeToNextRound (a float the copy counts down each frame, like
+            // TimeToNextRoundTick above) was 2.2 on the host and 2.26 here. Guessed per-copy (frame timing), as that one.
+            r.Drop("TimeToNextRound");
             return r;
         }
     }
@@ -602,6 +616,7 @@ namespace KingmakerCoop
             {
                 string k = n.Keys[i];
                 if (!Kept(c, type, k, key)) continue;
+                if (k == "$type" && rules.DropTypeTagOf.Count > 0 && n.Values[i].Kind == JKind.String && rules.DropTypeTagOf.Contains(ShortType(n.Values[i].Text))) continue;
                 JNode v;
                 if (k == "$type" && rules.ShortTypes && n.Values[i].Kind == JKind.String) v = JNode.Str(ShortType(n.Values[i].Text));
                 else if (k == "$values") v = Norm(n.Values[i], c, key);   // a wrapped collection keeps its owner's key

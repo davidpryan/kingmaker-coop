@@ -9,8 +9,9 @@
 #   "scenes <count:hash>" for expect-same, the lists, what the host sent). A shortcut skips the story's set-up: a difference
 #   seen only here is checked against a real later save before it is called a co-op bug.
 # Needs: a save outside combat from which GoblinShrines is reachable by enter point (chapter 2 or later, the goblin quest
-#   line; from the early Oleg's save "goto-area ... try" answers "skip:" and the rest is skipped, nothing changed) and room
-#   in the party for Nok-Nok. The area and scene names are the scan's: a mismatch is a finding about this file.
+#   line; goto-area loads it from the early Oleg's save too). "recruit ... room" sends the last companion to the reserve when
+#   the party is full (q886 rerun 2026-12-09: with 6 in the party Nok-Nok went to the reserve, so the first visit was not
+#   "with Nok-Nok in the party" and the later dismiss found nobody); recruit-undo brings them back. The area and scene names are the scan's: a mismatch is a finding about this file.
 # Changes the test copy: the party and the area; "backup-save" first, the "always" lines go back.
 # Not part of "all". Never run in the game (written 2026-12-08).
 # Passing: every step PASS or SKIP. Both "expect-same scenes" pass and both "C scenes-print expect-host" pass. READ the
@@ -26,7 +27,7 @@ H feature scenesets on
 C feature scenesets on
 H feature scripttravel on
 C feature scripttravel on
-H recruit Nok-Nok|Nok any
+H recruit Nok-Nok|Nok any room
 retry 120 C party-has Nok-Nok|Nok
 H pick newcomer Nok-Nok|Nok
 wait 5
@@ -45,6 +46,8 @@ H goto-area home
 wait 8
 retry 120 C expect-with-host
 expect-instep 60
+# q886 rerun 2026-12-09: the index picked before the trips can be stale after two area loads; pick again.
+H pick newcomer Nok-Nok|Nok
 H dismiss {newcomer}
 wait 5
 H party-print

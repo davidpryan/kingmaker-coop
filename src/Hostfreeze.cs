@@ -46,6 +46,34 @@ namespace KingmakerCoop
             return holding ? busySince + Math.Max(0f, now - hostOutSince) : now;
         }
 
+        /// <summary>Host bot (q886 rerun, 2026-12-09, n-join-menu): what keeps a busy hold going, as one comparable text: each
+        /// player who is joining, getting a save or loading with that phase ("id:phase", by id), and "save" while a save for
+        /// the others is due or on its way. Empty when nothing is busy. A hold that ran out for one such state is not taken
+        /// again for the same state (<see cref="HoldSpent"/>): a player parked at the main menu on purpose ("menu-hold on")
+        /// stays PlayerLoading for good, and every later step was held the full BusyHoldSeconds again (240 s a step, so the
+        /// scenario ran past the runner's 17 min and was counted as hung).</summary>
+        public static string BusyKey(IDictionary<int, SessionPhase> playerPhases, bool handoffPending)
+        {
+            var parts = new List<string>();
+            if (playerPhases != null)
+                foreach (KeyValuePair<int, SessionPhase> kv in playerPhases.OrderBy(k => k.Key))
+                    if (PhaseRules.IsPlayerBusyLoading(kv.Value)) parts.Add(kv.Key.ToString(CultureInfo.InvariantCulture) + ":" + kv.Value);
+            if (handoffPending) parts.Add("save");
+            return string.Join(",", parts.ToArray());
+        }
+
+        /// <summary>Host bot: true when the busy state <paramref name="busyKey"/> is the one whose hold already ran out
+        /// (<paramref name="spentKey"/>), so the steps go on without holding again. Any change (another player starts
+        /// loading, the parked one gets a save and moves to another phase, a new save falls due) or a quiet moment in between
+        /// (the bot clears the spent key) brings the hold back.</summary>
+        public static bool HoldSpent(string busyKey, string spentKey)
+        {
+#if COOP_MUT
+            if (Mut.On("busyhold_every_step")) return false;   // twin: a spent hold is forgotten and starts again for the same state (n-join-menu, q886)
+#endif
+            return !string.IsNullOrEmpty(busyKey) && busyKey == spentKey;
+        }
+
         /// <summary>The result file of a run whose host froze: the run line with the freeze counted as one failure, a
         /// SCENARIO line per scenario seen (the freeze charged to <paramref name="scenario"/>; "main" left out as Finish
         /// does), the steps recorded so far, and a FAIL line with the stall watch's reason.</summary>

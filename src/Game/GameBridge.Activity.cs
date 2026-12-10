@@ -60,7 +60,9 @@ namespace KingmakerCoop
             // #268: the kingdom and settlement screens (their own areas). Before the Esc menu and windows, so a menu opened
             // there does not hide that the host is in the kingdom screens.
             if (game.IsModeActive(GameModeType.Kingdom) || game.IsModeActive(GameModeType.KingdomSettlement)) return Activity.Kingdom;
-            if (game.IsModeActive(GameModeType.EscMode)) return Activity.Esc;
+            // q886: a full-screen tutorial (the first turn-based fight's, CombatController.HandleCombatStart) also starts EscMode;
+            // it is named as what it is, so a joined player is not told the host is in the Esc menu.
+            if (game.IsModeActive(GameModeType.EscMode)) return TutorialOpen() ? "tutorial" : Activity.Esc;
             if (game.IsModeActive(GameModeType.FullScreenUi)) return _actWindow != "" ? _actWindow : Activity.Window;
             if (!Application.isFocused) return Activity.Away;
             return Activity.None;

@@ -454,6 +454,7 @@ namespace KingmakerCoop
         /// <summary>#233: how long a refused save for the others holds the steps before they go on (real seconds).</summary>
         public const float SaveRefusedGraceSeconds = 15f;
         bool _saidRefused; float _saidHeldAt = -1000;
+        string _spentBusyKey;    // host: the busy state whose hold ran out (Hostfreeze.HoldSpent); null when none
         /// <summary>#252: how long the steps wait for the host's own loading screen before the run fails (bot seconds).</summary>
         public static float HostLoadingHoldSeconds = 300f;
         /// <summary>Speed (2026-12-09): a "wait N" right after a step that loads a save (SettleAfter) ends early once every
@@ -559,7 +560,20 @@ namespace KingmakerCoop
             if (!refused) _saidRefused = false;
             else if (!_saidRefused) { _saidRefused = true; Say("a save for the others is due but the host's game will not save now (fight, conversation or cutscene); the steps go on without waiting for it"); }
             float busyHold = HoldLimit(BusyHoldSeconds);   // #397
-            if (!refused && (_session.HandoffPending || _session.AnyPlayerBusyLoading) && _clock - _busySince < busyHold)
+            bool busy = !refused && (_session.HandoffPending || _session.AnyPlayerBusyLoading);
+            // q886 rerun (n-join-menu): a hold that ran out is not taken again for the same busy state, so a player parked
+            // at the menu on purpose costs one hold, not one per step (Hostfreeze.HoldSpent).
+            string busyKey = busy ? Hostfreeze.BusyKey(_session.PlayerPhases, _session.HandoffPending) : "";
+            if (!busy) _spentBusyKey = null;
+            else if (Hostfreeze.HoldSpent(busyKey, _spentBusyKey)) busy = false;
+            else if (_spentBusyKey != null) { _spentBusyKey = null; _busySince = _clock; }   // a new busy state: a new hold
+            if (busy && _clock - _busySince >= busyHold)
+            {
+                _spentBusyKey = busyKey;
+                Say("hold for step " + _step + " ran out after " + busyHold.ToString("0") + " s; the steps go on and are not held again while this stays as it is (" + _session.PhaseSummary() + ")");
+                busy = false;
+            }
+            if (busy)
             {
                 _quietSince = _clock; _busyHeld = true;   // thread "hostfreeze": the host's own save or load pauses this hold's clock, never restarts it
                 if (_clock - _busySince > 20 && _clock - _saidHeldAt > 60) { _saidHeldAt = _clock; Say("holding step " + _step + " (at most " + busyHold.ToString("0") + " s): " + (_session.AnyPlayerBusyLoading ? "a player is joining, getting a save or loading" : "a save for the others is being made, sent or loaded") + "; " + _session.PhaseSummary()); }
@@ -1970,10 +1984,35 @@ namespace KingmakerCoop
         void Add(string line, string scenario, int index) { _script.Add(line); _lineScenario.Add(scenario); _lineIndex.Add(index); }
 
         /// <summary>
+        /// A joined copy's message to the host bot, split at its '|'s: "done|step|result" keeps the whole result in [2],
+        /// '|'s inside it included (q886 objects-same: "out 0 | state ..." came back as "out 0  state ..." because the
+        /// fourth piece was joined back with a space); other kinds ("state|step|ok|report", "ready|...") split into at
+        /// most four pieces as before.
+        /// </summary>
+        public static string[] SplitReply(string text)
+        {
+            string[] p = (text ?? "").Split(new[] { '|' }, 4);
+            if (p.Length == 4 && p[0] == "done") return new[] { p[0], p[1], p[2] + "|" + p[3] };
+            return p;
+        }
+
+        /// <summary>
         /// The <paramref name="count"/> words after the word <paramref name="word"/> in a result, or null. The result's
         /// words lose a ';', ',' or ':' at their ends, and so does <paramref name="word"/>: "expect-same ok:" reads the
         /// word after "ok:" (#427/#429: it compared "ok:" with "ok" and never matched).
         /// </summary>
+        /// <summary>
+        /// The start of "dialog-state"'s answer when no conversation is open here (the game part adds the mode and
+        /// counters). It carries "cue none" as two words, so "expect-same cue" passes when every copy has none (they agree
+        /// the conversation is over) and fails when one copy still has a cue. q886 rerun 2026-12-09: the words were
+        /// "(cue none", which WordsAfter does not read as "cue", so two closed copies failed on '(no 'cue')' (n-dialog,
+        /// day-triggered-talk, dialog-check-chain/-decide/-twice).
+        /// </summary>
+        public static string NoConversationHead(bool wantedOpen)
+        {
+            return wantedOpen ? "fail: no conversation is open here (it ended at once or never began); cue none (mode " : "ok: no conversation; cue none (mode ";
+        }
+
         public static string WordsAfter(string text, string word, int count)
         {
             word = (word ?? "").Trim(';', ',', ':');
