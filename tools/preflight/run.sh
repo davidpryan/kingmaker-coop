@@ -5,6 +5,9 @@
 #
 #   tools/preflight/run.sh <Managed> [--map] [scenario.txt|folder ...]   (default: tests/scenarios)
 #   tools/preflight/run.sh <Managed> --changed [<base>]                 only scenarios changed since <base> (origin/main)
+#   tools/preflight/run.sh --static [--changed [<base>]|scenario.txt ...] no game files, no build: every log line a scenario
+#                                                                       waits for is still printed by src/; fixture build
+#                                                                       and check steps agree (seconds; CI runs it)
 #   tools/preflight/run.sh --selftest                                   the line reader and the sorting, no game files
 #
 # <Managed> is the game's Managed folder (in a cloud session: /mnt/project-files/gamelibs, which also holds
@@ -17,10 +20,22 @@ QUIET='cant resolve internal call|out of sync|update one from git|the other too|
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/preflight.XXXXXX"); trap 'rm -rf "$TMP"' EXIT
 
 if [ "${1:-}" = "--selftest" ]; then
-    mcs -nologo -out:"$TMP/selftest.exe" $HERE/Lines.cs $HERE/Selftest.cs
+    mcs -nologo -main:PreflightSelftest -out:"$TMP/selftest.exe" $HERE/Lines.cs $HERE/Static.cs $HERE/Selftest.cs
     exec mono "$TMP/selftest.exe"
 fi
-[ $# -ge 1 ] || { sed -n '5,7p' "$0"; exit 2; }
+if [ "${1:-}" = "--static" ]; then
+    # No game files and no build: log lines waited for, fixture build/check agreement (Static.cs). CI runs this.
+    shift
+    mcs -nologo -out:"$TMP/static.exe" $HERE/Static.cs
+    if [ "${1:-}" = "--changed" ]; then
+        BASE="${2:-origin/main}"; ONLY=()
+        while IFS= read -r f; do [ -f "$f" ] && ONLY+=(--only "$f"); done < <(git diff --name-only "$BASE" -- 'tests/scenarios/*.txt'; git ls-files --others --exclude-standard -- 'tests/scenarios/*.txt')
+        [ ${#ONLY[@]} -gt 0 ] || { echo "static: no scenario changed since $BASE: ok"; exit 0; }
+        exec mono "$TMP/static.exe" "${ONLY[@]}"
+    fi
+    exec mono "$TMP/static.exe" "$@"
+fi
+[ $# -ge 1 ] || { sed -n '5,10p' "$0"; exit 2; }
 M="$1"; shift
 [ -f "$M/Assembly-CSharp.dll" ] || { echo "preflight: no Assembly-CSharp.dll in $M" >&2; exit 2; }
 H12="$M/UnityModManager/0Harmony12.dll"; [ -f "$H12" ] || H12=$(dirname "$M")/UnityModManager/0Harmony12.dll

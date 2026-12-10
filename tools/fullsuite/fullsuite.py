@@ -19,9 +19,18 @@
 #               two KC_OUT folders
 #   KC_PRELUDE  script lines, ";" between them, put before every chunk (e.g. "feature srwait on"); such a run leaves
 #               the pass history alone
+#   KC_PREFLIGHT  "on" (the default since 2026-12-10): before any copy starts, tools/preflight/run.sh --static (and the
+#               full preflight when KC_MANAGED names the game's Managed folder) runs through bash and mono when the PC
+#               has them; a scenario with a finding is left out with the finding as its reason (it would FAIL in any
+#               save). "off" skips it. Without bash or mono it says so and goes on.
+#   --rerun-failed [<done.tsv>]  run only what failed, hung or gave no steps in the last run (default <OUT>/done.tsv),
+#               each scenario in a chunk of its own after its fixture (cascades from a neighbour do not repeat), into
+#               <KC_OUT>-rerun; minutes, not hours, to check a fix
 #   KC_TIER     "stable" (the default): scenarios with a clean pass history run only in turn (tier rules: stable_plan());
-#               KC_STABLE_RUNS (default 3) clean passes in a row make a scenario stable, KC_STABLE_EVERY (default 3)
-#               spreads the stable ones over that many runs. History: <KC_LOCAL>/test-history.tsv (--seed-history
+#               KC_STABLE_RUNS (default 1, owner 2026-12-10: a scenario that passed last round is not rerun) clean
+#               passes make a scenario stable, KC_STABLE_EVERY (default 5) spreads the stable ones over that many runs,
+#               KC_STABLE_DAYS (default 7) brings back one whose last result is older; one a change touches runs too.
+#               History: <KC_LOCAL>/test-history.tsv (--seed-history
 #               fills it from the autotest folders' result files). "full" (or --full) runs every scenario.
 #
 # Results: <KC_LOCAL>/<KC_OUT>/ (done.tsv, summary.md, times.tsv, one .out per chunk). times.tsv keeps each scenario's
@@ -47,6 +56,9 @@ CHUNK = int(os.environ.get('KC_CHUNK', '8'))
 REF = os.environ.get('KC_REF', 'origin/main')   # another ref (a PR's branch) for a job that tests that branch's DLL
 TABLE = int(os.environ.get('KC_TABLE', '0') or 0)   # every selected scenario as a table of this size (3 or 4)
 PRELUDE = [x.strip() for x in os.environ.get('KC_PRELUDE', '').split(';') if x.strip()]   # lines put before each chunk's script
+STABLE_RUNS = int(os.environ.get('KC_STABLE_RUNS', '1'))    # clean passes in a row that leave a scenario out (owner, 2026-12-10: 1)
+STABLE_EVERY = int(os.environ.get('KC_STABLE_EVERY', '5'))  # a passed scenario comes back at least every this many runs
+STABLE_DAYS = int(os.environ.get('KC_STABLE_DAYS', '7'))    # ... and when its last result is older than this (drift guard)
 MAIN_RUN = REF == 'origin/main' and not PRELUDE     # only plain runs of main go into the pass history and tested-ref.txt
 
 LAST = ('epilogue-end', 'dungeon-run-end', 'kingdom-gameover', 'party-wipe')
@@ -190,15 +202,67 @@ def longest_first(chunk_list, times):
     return sorted(chunk_list, key=lambda c: -estimate(c, times))
 
 
+WORST = {}   # scenario -> its worst-case seconds (worst_seconds); filled by main(), read by time_limit()
+
+
+def worst_seconds(text, read=lambda name: '', _seen=()):
+    """Seconds a scenario takes when every wait runs out: its waits, each retry's whole window, each expect-instep
+    limit, half a second per other step, and the same for every scenario it includes (read(name) gives that text).
+    A FAILing scenario usually spends its retries in full, so a chunk limit below this kills a chunk that is only
+    failing slowly, and the runner then blames a hang (budget check, 2026-12-10, after the hangs thread's PR 899)."""
+    def num(x, d=0.0):
+        try:
+            return float(x)
+        except ValueError:
+            return d
+    t = 0.0
+    for line in text.splitlines():
+        w = line.split()
+        if w and w[0] == 'always':
+            w = w[1:]
+        if not w or w[0].startswith('#'):
+            continue
+        if w[0] == 'wait' and len(w) > 1:
+            t += num(w[1])
+        elif w[0] == 'retry' and len(w) > 1:
+            t += num(w[1])
+        elif w[0] == 'expect-instep':
+            t += num(w[1], 20) if len(w) > 1 else 20
+        elif w[0] == 'include' and len(w) > 1 and w[1] not in _seen:
+            t += worst_seconds(read(w[1]) or '', read, _seen + (w[1],))
+        else:
+            t += 0.5
+    return t
+
+
 def time_limit(chunk, times):
     """Minutes before the runner gives up on a chunk. The watchdog (onepair.ps1/tablerun.ps1) ends a frozen or
-    abandoned chunk much sooner; this is the ceiling for a chunk that keeps logging but never finishes."""
+    abandoned chunk much sooner; this is the ceiling for a chunk that keeps logging but never finishes. It covers at
+    least the chunk's slowest scenario failing in full (WORST) beside the others' known times (at most 90 min)."""
     if chunk[0][0] in LONG:
         return 90
     if chunk[0][0] in LAG:
         return 40   # several scenarios under a slow link
     known = sum(times.get(n, DEFAULT_SECONDS) for n, _, _ in chunk)
-    return max(12 + 5 * len(chunk), int(known * 2 / 60) + 10)
+    limit = max(12 + 5 * len(chunk), int(known * 2 / 60) + 10)
+    worst = [(WORST[n], n) for n, _, _ in chunk if n in WORST]
+    if worst:
+        w, slow = max(worst)
+        need = int((w + known - times.get(slow, DEFAULT_SECONDS)) / 60) + 5
+        limit = max(limit, min(90, need))
+    return limit
+
+
+def budget(names, read, times):
+    """Scenarios whose worst case is longer than the limit they would get alone without WORST (the old rule): the ones
+    whose failing run could be cut off and blamed as a hang. [(minutes worst, minutes limit, name)], longest first."""
+    out = []
+    for n in names:
+        w = worst_seconds(read(n) or '', read)
+        old = max(17, int(times.get(n, DEFAULT_SECONDS) * 2 / 60) + 10)
+        if w / 60 > old:
+            out.append((w / 60, old, n))
+    return sorted(out, reverse=True)
 
 
 STEP = re.compile(r'(?:BOT )?(PASS|FAIL|SKIP) step \d+ \[([a-z0-9-]+):\d+\]')
@@ -342,18 +406,24 @@ def clean_state(state, counts):
     return 'PASS' if m and m.group(3) == '0' else 'PASS-SKIPS'
 
 
-def stable_plan(names, hist, runs=3, every=3, touched=None):
+def stable_plan(names, hist, runs=1, every=5, touched=None, max_days=None, now=None):
     """(scenarios to leave out of this run, the stable set). A scenario is stable when its last `runs` results are all
-    a clean PASS. A failure, skip, hang or no-steps result makes it unstable at once, so it runs every time again until
-    it has `runs` clean passes. Each run still takes the 1/every of the stable ones that ran longest ago (so each runs
-    at least every `every` runs), and every stable scenario that `touched` names (the change selection since the last
-    full run) runs too. New scenarios have no history and always run."""
+    a clean PASS (owner, 2026-12-10: one is enough, "don't rerun ones that pass in the previous round"). A failure, skip,
+    hang or no-steps result makes it unstable at once, so it runs every time again until it passes. Each run still takes
+    the 1/every of the stable ones that ran longest ago (so each runs at least every `every` runs, 5 by default). Drift
+    guards: every stable scenario that `touched` names (the change selection since the last full run; a core-file change
+    selects no extra ones, the rotation covers it) runs, and so does one whose last result is older than `max_days`.
+    New scenarios have no history and always run."""
+    import datetime
     stable = [n for n in names if len(hist.get(n, [])) >= runs and all(s == 'PASS' for _, s in hist[n][-runs:])]
     if not stable:
         return set(), set()
     oldest = sorted(stable, key=lambda n: (hist[n][-1][0], n))
     take = set(oldest[:-(-len(oldest) // max(1, every))])
     take |= set(touched or ()) & set(stable)
+    if max_days:
+        cut = ((now or datetime.datetime.now()) - datetime.timedelta(days=max_days)).strftime('%Y-%m-%dT%H:%M:%S')
+        take |= {n for n in stable if hist[n][-1][0] < cut}
     return set(stable) - take, set(stable)
 
 
@@ -443,6 +513,13 @@ def selftest():
     check(left == {'a', 'c'}, 'stable: the one that ran longest ago runs this time, the rest wait their turn (%s)' % sorted(left))
     left, st = stable_plan(['a', 'c', 'd'], h, runs=3, every=3, touched=['c'])
     check(left == {'a'}, 'stable: a stable scenario the change touches runs (%s)' % sorted(left))
+    import datetime
+    h1 = {'p1': [('2026-12-09T10:00:00', 'PASS')], 'p2': [('2026-12-09T11:00:00', 'PASS')], 'p3': [('2026-12-09T12:00:00', 'PASS')],
+          'p4': [('2026-12-09T13:00:00', 'PASS')], 'p5': [('2026-12-09T14:00:00', 'PASS')], 'old': [('2026-11-20T10:00:00', 'FAIL'), ('2026-11-30T10:00:00', 'PASS')],
+          'f': [('2026-12-09T10:00:00', 'PASS'), ('2026-12-09T15:00:00', 'FAIL')], 'ps': [('2026-12-09T10:00:00', 'PASS-SKIPS')]}
+    left, st = stable_plan(sorted(h1) + ['new'], h1, touched=['p5'], max_days=7, now=datetime.datetime(2026, 12, 10))
+    check(st == {'p1', 'p2', 'p3', 'p4', 'p5', 'old'} and left == {'p2', 'p3', 'p4'},
+          'stable (owner 2026-12-10): one pass leaves it out; 1 in 5 rotates back (oldest), touched and older than 7 days run; failed, skipped and new run (%s)' % sorted(left))
     check(stable_plan(['a'], {}, 3, 3) == (set(), set()) and stable_plan(['a', 'c', 'd'], h, 3, 1)[0] == set(), 'stable: no history, or every=1, leaves nothing out')
     saved, argv = os.environ.pop('KC_TIER', None), list(sys.argv)
     sys.argv[:] = ['fullsuite.py', 'x.dll']
@@ -477,16 +554,81 @@ def selftest():
     cs = list(chunks([('a', 't', 2), ('lag-x', 't', 2), ('b', 't', 2)]))
     check([[i[0] for i in c] for c in cs] == [['a'], ['lag-x'], ['b']], 'chunks: a lag scenario runs alone (lag.txt is for the whole session)')
     check(time_limit([('lag-x', 't', 2)], {}) == 40, 'time limit: a lag chunk gets 40 min')
+    texts = {'a': 'wait 60\nretry 120 C x\nalways H y\ninclude b\n# wait 999', 'b': 'expect-instep 90\nexpect-instep', 'c': 'wait $stay\nretry 30 H z', 'd': 'wait 1\ninclude d'}
+    check(worst_seconds(texts['a'], texts.get) == 60 + 120 + 0.5 + 90 + 20 and worst_seconds(texts['c'], texts.get) == 30 and worst_seconds(texts['d'], texts.get) == 2.5,
+          'worst case: waits, retry windows, expect-instep, includes, a scenario that includes itself counted twice at most, comments and $templates skipped (%s)' % worst_seconds(texts['a'], texts.get))
+    WORST['slowfail'] = 40 * 60
+    check(time_limit([('slowfail', 't', 2)], {}) == 45 and time_limit([('slowfail', 't', 2), ('b2', 't', 2)], {'b2': 600}) == 55,
+          'time limit covers the slowest scenario failing in full beside the others (%d %d)' % (time_limit([('slowfail', 't', 2)], {}), time_limit([('slowfail', 't', 2), ('b2', 't', 2)], {'b2': 600})))
+    WORST['huge'] = 500 * 60
+    check(time_limit([('huge', 't', 2)], {}) == 90, 'time limit: at most 90 min from the worst case')
+    WORST.clear()
+    check(budget(['a', 'c'], {'a': 'retry 1500 H x', 'c': 'wait 5'}.get, {}) == [(25.0, 17, 'a')], 'budget lists only the scenario whose worst case passes its old limit')
     del LAG['lag-x']
     res = 'run x finished: 9 passed\nPASS step 0 [main:0]: H fixture-load\nPASS step 7 [join-handoff-rejoin:0]: a\nFAIL step 9 [fight:3]: b\n'
     steps, fin, _ = blame([('lag-heavy', 't', 2)], res, '')
     check(fin and steps['lag-heavy']['PASS'] == 1 and steps['lag-heavy']['FAIL'] == 1 and steps['main']['PASS'] == 1,
           'blame: a wrapper alone in its chunk gets its included scenarios\' steps (q886: listed as no steps)')
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        dp = os.path.join(d, 'done.tsv')
+        open(dp, 'w', encoding='utf-8').write('a\tFAIL\tfull001\tx\nb\tPASS\tfull001\t\nc\tHUNG-OR-CRASHED\tfull002\t\nd\tRERUN\tfull002\t\n'
+                                              'a\tPASS\tfull005\t\ne\tNO-STEPS\tfull003\t\nf\tSKIPPED\tfull003\t\n')
+        check(failed_in(dp) == ['c', 'e'] and failed_in(os.path.join(d, 'none.tsv')) == [], 'rerun-failed: the last state of each scenario; a later PASS clears an earlier FAIL')
+    f = preflight_findings('static: 2 scenario(s)\nbackup-restore:16: [usage] H clock-ahead 3600 -> fail: usage\nx-y:3: [log-line] log-seen \'a\': no log call\nx-y:9: [fixture] later\n')
+    check(sorted(f) == ['backup-restore', 'x-y'] and f['x-y'].startswith('preflight: line 3 [log-line]'), 'preflight gate: findings by scenario, the first one kept')
     print('fullsuite selftest: %d failed' % len(bad))
     return 1 if bad else 0
 
 
 # ------------------------------------------------------------------ the run (PC only)
+
+def failed_in(done_path):
+    """The scenarios whose last line in a done.tsv is not PASS/SKIPPED (FAIL, HUNG-OR-CRASHED, NO-STEPS), in order."""
+    last = collections.OrderedDict()
+    if os.path.exists(done_path):
+        for line in open(done_path, encoding='utf-8', errors='replace'):
+            p = line.rstrip('\n').split('\t')
+            if len(p) >= 2 and p[1] != 'RERUN':
+                last[p[0]] = p[1]
+    return [n for n, st in last.items() if st in ('FAIL', 'HUNG-OR-CRASHED', 'NO-STEPS')]
+
+
+PREFLIGHT_LINE = re.compile(r'^([a-z0-9][a-z0-9-]*):(\d+): \[([a-z-]+)\] (.*)$')
+
+
+def preflight_findings(text):
+    """{scenario: first finding} from preflight output lines "name:line: [kind] text"."""
+    out = {}
+    for line in text.splitlines():
+        m = PREFLIGHT_LINE.match(line.strip())
+        if m:
+            out.setdefault(m.group(1), 'preflight: line %s [%s] %s' % (m.group(2), m.group(3), m.group(4)[:160]))
+    return out
+
+
+def preflight_gate():
+    """Runs the static preflight (and the full one with KC_MANAGED) before any copy starts; {scenario: reason}."""
+    if os.environ.get('KC_PREFLIGHT', 'on').strip().lower() in ('off', '0', 'no'):
+        print('preflight: off (KC_PREFLIGHT)')
+        return {}
+    import shutil
+    bash, mono = shutil.which('bash'), shutil.which('mono')
+    if not bash or not mono:
+        print('preflight: not run: %s not found on this machine (KC_PREFLIGHT=off hides this)' % ' and '.join(x for x, y in (('bash', bash), ('mono', mono)) if not y))
+        return {}
+    found = {}
+    runs = [['--static']]
+    if os.environ.get('KC_MANAGED'):
+        runs.append([os.environ['KC_MANAGED']])
+    for extra in runs:
+        r = subprocess.run([bash, R + '/tools/preflight/run.sh'] + extra, cwd=R, capture_output=True, encoding='utf-8', errors='replace')
+        f = preflight_findings(r.stdout)
+        print('preflight %s: %d finding(s)%s' % (extra[0] if extra[0].startswith('--') else 'full', len(f), '' if r.returncode in (0, 1) else ' (exit %d: %s)' % (r.returncode, (r.stderr or r.stdout).strip()[-200:])))
+        for n, why in f.items():
+            found.setdefault(n, why)
+    return found
+
 
 def git(*a):
     return subprocess.run(['git', '-C', R] + list(a), capture_output=True, encoding='utf-8', errors='replace').stdout
@@ -512,6 +654,33 @@ def tier():
 
 
 def main():
+    global OUT
+    if '--budget' in sys.argv:
+        # no game, no PC: python3 tools/fullsuite/fullsuite.py --budget [<ref>]
+        ref = next((a for a in sys.argv[1:] if not a.startswith('--')), REF)
+        names = [os.path.basename(f)[:-4] for f in git('ls-tree', '--name-only', ref, 'tests/scenarios/').split() if f.endswith('.txt')]
+        read = lambda m: git('show', '%s:tests/scenarios/%s.txt' % (ref, m))
+        over = budget([n for n in names if n not in LONG and n != 'all' and not n.startswith('build-') and n != 'scene-tour'], read, read_times(OUT + '/times.tsv'))
+        for w, old, n in over:
+            print('%5.0f min worst case, %3d min limit alone before 2026-12-10: %s' % (w, old, n))
+        print('budget: %d scenario(s) could fail slower than their old chunk limit; time_limit() now covers them (up to 90 min)' % len(over))
+        # --strict (CI, every pull request): a scenario whose worst case is longer than the 90 min cap can never be given
+        # time to fail on its own; it would be cut off and blamed as a hang. Split it or shorten its retries.
+        capped = [(w, n) for w, old, n in over if w > 90]
+        for w, n in capped:
+            print('BUDGET: %s: worst case %.0f min is over the 90 min a chunk can get; split it or shorten its retry/wait steps' % (n, w))
+        return 1 if capped and '--strict' in sys.argv else 0
+    rerun = '--rerun-failed' in sys.argv
+    if rerun:
+        i = sys.argv.index('--rerun-failed')
+        src = sys.argv[i + 1] if len(sys.argv) > i + 1 and not sys.argv[i + 1].startswith('--') else OUT + '/done.tsv'
+        again = failed_in(src)
+        if not again:
+            print('rerun-failed: nothing failed in %s' % src)
+            return 0
+        ONLY[:] = again
+        OUT = OUT + '-rerun'
+        print('rerun-failed: %d scenario(s) from %s, each alone after its fixture: %s' % (len(again), src, ' '.join(again)))
     os.makedirs(OUT, exist_ok=True)
     dll = sys.argv[1]
     names = [os.path.basename(f)[:-4] for f in git('ls-tree', '--name-only', REF, 'tests/scenarios/').split() if f.endswith('.txt')]
@@ -526,14 +695,18 @@ def main():
             ONLY.extend(picked)
             print('selective run since %s: %d scenario(s)' % (base, len(picked)))
     skipped, pairs, tables = {}, [], []
+    if '--plan' not in sys.argv:
+        for n, why in preflight_gate().items():
+            if n in names:
+                skipped[n] = why
     hist = read_history()
     if tier() == 'stable' and not ONLY:
         touched = None
         if os.path.exists(OUT + '/tested-ref.txt'):
             touched, why = affected_since(open(OUT + '/tested-ref.txt').read().strip())
-        left, stable = stable_plan(names, hist, int(os.environ.get('KC_STABLE_RUNS', '3')), int(os.environ.get('KC_STABLE_EVERY', '3')), touched)
+        left, stable = stable_plan(names, hist, STABLE_RUNS, STABLE_EVERY, touched, STABLE_DAYS)
         for n in left:
-            skipped[n] = 'stable tier: %d clean passes in a row, last %s; runs in turn' % (int(os.environ.get('KC_STABLE_RUNS', '3')), hist[n][-1][0])
+            skipped[n] = 'stable tier: passed last time (%s); back every %d runs, when a change touches it, or after %d days' % (hist[n][-1][0], STABLE_EVERY, STABLE_DAYS)
         print('stable tier: %d stable, %d left out this run, %d of them run in turn or as touched' % (len(stable), len(left), len(stable) - len(left)))
     print('run: %s' % ('full (every scenario)' if tier() == 'full' or ONLY else 'fast (stable tier on; --full for every scenario)'))
     for n in names:
@@ -542,6 +715,7 @@ def main():
         if n == 'all' or n.startswith('build-') or (ONLY and n not in ONLY):
             continue
         text = git('show', '%s:tests/scenarios/%s.txt' % (REF, n))
+        WORST[n] = worst_seconds(text, lambda m: git('show', '%s:tests/scenarios/%s.txt' % (REF, m)))
         why, tag, size = classify(n, text, tags)
         if lag_of(text) and not why:
             LAG[n] = lag_of(text)
@@ -555,7 +729,7 @@ def main():
     order = lambda s: (s[0] in LAST, s[1] != 'ch1-olegs', s[1] or '', s[0])
     pairs.sort(key=order)
     tables.sort(key=order)
-    pair_chunks = longest_first(list(chunks(pairs)), times)
+    pair_chunks = longest_first(list(chunks(pairs, 1 if rerun else CHUNK)), times)
     table_chunks = longest_first(list(chunks(tables, 5)), times)
 
     if '--plan' in sys.argv:
@@ -717,7 +891,7 @@ if __name__ == '__main__':
         sys.exit(0)
     if '--stable' in sys.argv:
         hist = read_history()
-        left, stable = stable_plan(sorted(hist), hist, int(os.environ.get('KC_STABLE_RUNS', '3')), int(os.environ.get('KC_STABLE_EVERY', '3')))
+        left, stable = stable_plan(sorted(hist), hist, STABLE_RUNS, STABLE_EVERY, None, STABLE_DAYS)
         print('%d stable (of %d with history); the next run would leave out %d:' % (len(stable), len(hist), len(left)))
         print(' '.join(sorted(stable)))
         sys.exit(0)

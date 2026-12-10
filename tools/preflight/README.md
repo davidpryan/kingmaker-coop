@@ -42,6 +42,23 @@ So a finding is a line that would FAIL on the PC whatever the fixture; no findin
   biggest and now reads `Game.Instance.Player` only when there is one (`src/Game/GameBridge.Local.cs`, no change in a game).
   A handler that checks its words before it looks at the game is checked here for free.
 
+## Without the game: `--static` (2026-12-10)
+
+`tools/preflight/run.sh --static [--changed [<base>] | scenario.txt ...]` needs neither game files nor a build (under a
+second for all scenarios; CI runs it on every pull request, and the PC runner's gate runs it before copies start).
+`Static.cs` checks two things that cost about half the q886 party group's failures:
+
+- `[log-line]`: every `log-seen`, `log-seen-run` and `log-unseen` text can still be printed by a log call in `src/`. A
+  text is laid over one statement's string literals in order; the parts between literals are the values the code puts in
+  (no space in them), and at least half the text must come from literals. `{var}` texts are left out. A `log-unseen` of a
+  text nothing prints passes for the wrong reason, so it is a finding too. Limit: a text that is still printed, but on a
+  path the scenario no longer takes (onesided-gone, q886), is not caught; that needs a game run or a fake-game test.
+- `[fixture]`: for a fixture made by `H fixture-save F`, every fixture-check in `check-F.txt` asks only what the build's
+  last fixture-check asked, with the same values; the fixture-checks in one check scenario agree; and a
+  `# fixture: F chapter N` header names the chapter the build checks.
+
+Findings are `file:line: [kind] text`; exit 1 when there is one. Main at 2026-12-10 and three earlier states: 0 findings.
+
 ## Not covered
 
 Names that depend on the save (a party member, an NPC in the area, a kingdom that exists, the fixture's DLC): see

@@ -125,8 +125,6 @@ namespace KingmakerCoop
         {
             const string usage = "fail: ability-add <member> <ability guid|name> [dc <n>] [off]";
             if (w.Length < 3) return usage;
-            UnitEntityData unit = BotUnit(w[1]);
-            if (unit == null) return "fail: no party member '" + w[1] + "'";
             bool off = false; int dc = 0;
             for (int i = 3; i < w.Length; i++)
             {
@@ -134,6 +132,10 @@ namespace KingmakerCoop
                 else if (w[i] == "dc" && i + 1 < w.Length && int.TryParse(w[i + 1], out dc) && dc >= 1 && dc <= 99) i++;
                 else return usage + " (dc 1 to 99)";
             }
+            UnitEntityData unit = BotUnit(w[1]);
+            // "off" is a closing step: a member who is not in the party (a twin switched out, a set-up that never ran) has
+            // nothing to take, and the scenario's backup-load restores the rest (q886: n-twins-switch, twins-switch)
+            if (unit == null) return off ? "ok: no party member '" + w[1] + "' on this copy; nothing to take" : "fail: no party member '" + w[1] + "'";
             string why;
             BlueprintAbility bp = BotgiveLib.Spell(w[2], out why);
             if (bp == null) return why;

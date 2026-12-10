@@ -6,7 +6,7 @@ Tags: **built** (in the repository and measured), **exists** (was there before t
 
 | # | Way | Where, how long | Catches | Saves |
 |---|---|---|---|---|
-| 1 | Fake-game suites, N players (**exists**) | cloud or CI, seconds per suite, ~11 min whole | session rules, ordering, drift, 2-4 players, lag profiles, fuzz | a PC round trip per fix (10-40 min of chunk time, plus hours of queue when a full run holds the PC) |
+| 1 | Fake-game suites, N players (**exists**), repro test first (**checklist**) | cloud or CI, seconds per suite, ~11 min whole | session rules, ordering, drift, 2-4 players, lag profiles, fuzz | a PC round trip per fix (10-40 min of chunk time, plus hours of queue when a full run holds the PC) |
 | 2 | Replay of the game's own recordings (**exists**, collection **built**) | cloud, under 1 s per recording | how changed session code answers the exact messages a failing game run sent | the "rerun to get more logs" loop (30-60 min per round) |
 | 3 | Scenario preflight (**built**) | cloud or PC, ~3 s for all 513 scenarios | scenario lines the bot fails on in every save: grammar, unknown words, wrong side | each caught line is a FAIL that would have cost a chunk slot and a rerun |
 | 4 | Targeted PC runs (**exists**) | PC, minutes | the game itself, only the scenarios a change touches | 8 h -> minutes when the change maps (4-5 scenarios for 2 of 8 merges on 2026-12-09) |
@@ -51,11 +51,17 @@ of that run's FAILs; on main today it reports nothing, and it reported nothing f
 before handing scenarios to the PC (a PR that adds or changes a scenario: `--changed`). It cannot run in GitHub CI
 (the game dlls never go to GitHub); it runs in any cloud session (project files) and on the PC.
 
+### 3b. Static scenario checks (built 2026-12-10, in CI)
+
+`tools/preflight/run.sh --static`: no game files, no build. Waited-for log lines must still be printed by `src/`;
+fixture build and check steps must agree. See `tools/preflight/README.md`.
+
 ## 4. Targeted runs on the PC (exists)
 
 `python tools/fullsuite/fullsuite.py --affected <base>` lists the scenarios a change needs; `KC_ONLY=a,b` with a PR's
 DLL runs only those; the stable tier skips scenarios with a clean history. Keep these for the game half of a fix,
-after items 1-3 have passed.
+after items 1-3 have passed. Since 2026-12-10 a run checks the preflight first (gate) and `--rerun-failed` reruns only
+the last run's failures, each alone after its fixture (tools/fullsuite/README.md).
 
 ## 5. Fixture manifests (proposed)
 
@@ -145,12 +151,34 @@ storage, whether the Steam build starts without a Steam client (the bot's copies
 **Plan, one day spike after the owner's OK:** one copy boots to the main menu in a container and loads a fixture; then
 a pair runs `precheck`.
 
+### Built on 2026-12-10, second round (owner: "build 1-4")
+
+- **Habits (1):** `tools/replay/corpus.sh <folder>` replays every recording under a folder (a failing chunk's
+  `<KC_OUT>/rec/<chunk>/` as it is) and prints what today's code does with it; `docs/sync-lessons.md`'s checklist now
+  asks for the repro test first and a replay of the run's recordings.
+- **Replay tool fixed:** a replayed host refused every recorded player, because the fake game said game version 2.1.7
+  and the recordings 2.1.7b; host replays of PC recordings sent 1 message of thousands. The replayed copy now takes
+  game, mod, DLC and mod lists from the recording's header: 3280 of 3349 messages replayed for one host recording.
+- **Time budget (B):** `worst_seconds()` in `tools/fullsuite/fullsuite.py`; `time_limit()` now covers the chunk's slowest
+  scenario failing in full beside the others (at most 90 min). `python3 tools/fullsuite/fullsuite.py --budget` lists
+  the 26 scenarios whose failing run could have been cut off and blamed as a hang under the old limit (17 min alone).
+- **Save diff (E):** `tools/savediff/run.sh <host.zks> <other.zks>`: every JSON file of two saves, normalized with the
+  live state check's rules (`StateHashRules.Default()`), differences with their paths; 0.3 s on a real fixture. A joined
+  copy cannot save on its own (`own-save` is the host's), so its use is comparing saves that exist: a built fixture
+  against a real save of the same point (docs/fixtures/BUILDING.md asks for exactly that), the host's handoff save
+  against an older one, two hosts' saves after the same scenario on different builds. The live state check
+  (`statehash-*`) already compares running copies.
+- **Replay corpus (C):** `/mnt/project-files/replay-corpus/` holds 8 recordings from the PC (2026-12-08/09, hosts and
+  joined copies); `tools/replay/corpus.sh /mnt/project-files/replay-corpus --check` replays all of them against
+  today's code in about 2 s and shows a diff for each whose outputs changed (`--update` stores the new outputs once
+  the change is intended). Tested by changing one log line in `Session.cs`: the check showed it.
+  Found while building it: in 2 of the 4 joined-copy recordings, replayed state checks disagree with the recorded
+  ones (12 of 57 match in one); a fake-game fidelity gap or a real difference, not traced yet.
+
 ### Recommended order
-1. A and C as habits now (repro test first; replay the kept recordings): no build needed.
-2. B time budget and E savediff: a day together, both cheap and cloud-only.
-3. C replay corpus: one day.
-4. D save model under Mono: two to three days; the spike says it is reachable.
-5. G: ask the owner; biggest gain, biggest unknowns. F only as a 30-minute check.
+1. Built (above): A's habits, B's time budget, C's corpus, E's save diff.
+2. D, the save model under Mono: under investigation in its own thread (two to three days; the spike says it is reachable).
+3. G, the game in cloud containers: researched in its own thread; needs the owner's decisions. F only as a 30-minute check.
 
 ## Sources
 

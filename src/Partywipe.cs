@@ -52,12 +52,24 @@ namespace KingmakerCoop
 
         /// <summary>
         /// A character dead here and alive for the host: whether to stand it up now. The difference must have lasted two
-        /// corrections (pending), and a unit is touched at most once in five seconds (throttled).
+        /// corrections (pending), and a unit is revived at most once in five seconds (throttled; see <see cref="LifeChangeKey"/>).
         /// </summary>
         public static Gate ReviveGate(bool differenceLasted, bool lifeChangeDue)
         {
             if (!differenceLasted) return Gate.Pending;
             return lifeChangeDue ? Gate.Go : Gate.Throttled;
+        }
+
+        /// <summary>
+        /// The key of the five-second throttle on a unit's life changes. Kills and revivals are throttled apart: the throttle
+        /// stops this copy repeating one change before the game has settled it, but a revival after a kill (or a kill after a
+        /// revival) is a new state on the host, not a repeat. PC run q886 (raise-after-death): the host raised a character
+        /// 2.7 s after the joined copy had made it dead for good to match, and the shared throttle held the revival back
+        /// until 5.3 s after the kill, so for 2.6 s the copies disagreed.
+        /// </summary>
+        public static string LifeChangeKey(string unitId, bool revive)
+        {
+            return (unitId ?? "") + (revive ? "|up" : "|down");
         }
 
         /// <summary>How a stand-up ended: the game's own revive, the direct state set after it threw, or given up.</summary>
