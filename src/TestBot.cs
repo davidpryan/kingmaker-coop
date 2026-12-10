@@ -68,6 +68,9 @@ namespace KingmakerCoop
     {
         bool InGame { get; }
         bool AtMainMenu { get; }
+        /// <summary>Run 906b q906b019: out of a game at the main menu because the story ended here (GameOver Won goes to the
+        /// main menu, src/Showgameover.cs StoryEnd); the bot does not hold its steps for it.</summary>
+        bool StoryEndedAtMenu { get; }
         /// <summary>In a game that cannot be played on (for example the game-over screen).</summary>
         bool Stuck { get; }
         string LoadLatestCoopSave();
@@ -622,7 +625,9 @@ namespace KingmakerCoop
             // window in the background. The steps are held up to HostLoadingHoldSeconds; a "wait" and a "retry" window do
             // not count down meanwhile, so "wait 25" after a travel starts counting once the host is back. Past the limit
             // the run fails and ends as before.
-            if (_game.InGame)
+            // Run 906b q906b019: at the main menu after the story's end (GameOver Won) the host does not come back by itself:
+            // the steps go on (they check the end, then load a save), instead of a 300 s hold that failed the run.
+            if (!Showgameover.BotHoldsForHost(_game.InGame, _game.StoryEndedAtMenu))
             {
                 if (_hostOutSince >= 0) { Say("the host is back in the game after " + (_clock - _hostOutSince).ToString("0") + " s; step " + _step + " goes on"); _busySince = Hostfreeze.BusySinceAfterHostBack(_busyHeld, _busySince, _hostOutSince, _clock); _quietSince = _clock; }
                 _hostOutSince = -1; _lastInGame = _clock;

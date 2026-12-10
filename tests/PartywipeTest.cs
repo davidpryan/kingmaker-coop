@@ -19,6 +19,15 @@ static class PartywipeTest {
             Check(Partywipe.OwnCheck(true, false, "") == Partywipe.Check.Run, "switch off: the game's own check runs on the joined copy as before");
             Check(Partywipe.OwnCheck(true, false, Activity.GameOver) == Partywipe.Check.Run, "switch off, host over: the game's own check runs");
 
+            // run 906b q906b018: the wipe's check names a member still standing (MarkedForDeath out of combat was undone at
+            // once and the scenario failed three steps later on the host's activity, in every run since it was written)
+            Check(Partywipe.DownCheck(7, 0, 0, null).StartsWith("ok:"), "every controllable character down: ok");
+            string up = Partywipe.DownCheck(7, 7, 0, "Vyleen");
+            Check(up.StartsWith("fail:") && up.Contains("7 of 7") && up.Contains("Vyleen"), "q906b018: all seven stood up again: fail at once, naming the first (" + up + ")");
+            Check(Partywipe.DownCheck(7, 1, 0, "Dog").StartsWith("fail:"), "one still standing: no game over, fail");
+            Check(Partywipe.DownCheck(7, 0, 1, null).StartsWith("fail:") && Partywipe.DownCheck(7, 0, 1, null).Contains("Immortal"), "an Immortal member: the game's check never ends on them, fail");
+            Check(Partywipe.DownCheck(0, 0, 0, null).StartsWith("fail:"), "no controllable character: fail");
+
             // the notice
             var w = Partywipe.Check.WaitForHost;
             Check(Partywipe.NoticeDue(w, true, 1000), "everyone down here, host plays on: the line is due");

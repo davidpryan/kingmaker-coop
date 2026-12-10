@@ -49,7 +49,8 @@ namespace KingmakerCoop
                 catch (Exception ex) { Once("activity-subscribe", "Co-op: cannot tell which full-screen window is open (" + ex.Message + "); it is shown as 'a full-screen window'"); }
             }
             Game game = Game.Instance;
-            if (game == null || !InGame) return Activity.None;
+            // q906b019: after the story's end (GameOver Won: the main menu, not a game-over screen) the code is "gameover-won"
+            if (game == null || !InGame || _storyEnd != Showgameover.StoryEnd.None) return Showgameover.OutOfGameActivity(_storyEnd);
             // #215: the game-over screen (Player.GameOver starts this mode). The other copies' own game-over check is
             // switched off (AllowGameOverCheck), so this is the only word they get.
             if (game.CurrentMode == GameModeType.GameOver)
@@ -100,13 +101,34 @@ namespace KingmakerCoop
                 if (!InGame) return "fail: not in a game";
                 if (session == null || session.Mode != SessionMode.Host) return "fail: party-wipe is for the host (a joined copy's own game-over check is switched off)";
                 if (w.Length < 2 || w[1] != "confirm") return "fail: party-wipe confirm (it ends the host's game: load a save by hand afterwards)";
+                // Run 906b q906b018: MarkedForDeath out of combat (no "true death" setting) is a death the game undoes at once
+                // (each member stood up with 1 hit point and RecentlyDeadBuff), so no game over ever came. GameHelper.KillUnit
+                // sets ForceKill, which UnitLifeController.OnUnitDeath turns into IsFinallyDead for a party member (IL 2.1.7b):
+                // a death that stays, so GameOverController sees no one conscious and ends the game (PartyIsDefeated).
                 int marked = 0;
                 foreach (Kingmaker.EntitySystem.Entities.UnitEntityData unit in Game.Instance.Player.ControllableCharacters)
                 {
-                    if (unit == null || unit.Descriptor == null || unit.Descriptor.State.IsDead) continue;
-                    unit.Descriptor.State.MarkedForDeath = true; marked++;
+                    if (unit == null || unit.Descriptor == null || unit.Descriptor.State.IsFinallyDead) continue;
+                    Kingmaker.Designers.GameHelper.KillUnit(unit, null, false); marked++;
                 }
-                return "ok: " + marked + " party member(s) marked for death on the next tick; the game-over screen should follow here" + (Game.Instance.IsPaused ? " (the game is paused: nothing happens until it is unpaused)" : "");
+                return "ok: " + marked + " party member(s) killed for good on the next tick (ForceKill); then `party-down` checks it and the game-over screen follows here" + (Game.Instance.IsPaused ? " (the game is paused: nothing happens until it is unpaused)" : "");
+            }
+            if (w[0] == "party-down")
+            {
+                // q906b018: the wipe's own check, so a death the game undoes fails here, naming who stands, and not three steps later
+                if (!InGame) return "fail: not in a game";
+                int total = 0, standing = 0, immortal = 0; string first = null;
+                foreach (Kingmaker.EntitySystem.Entities.UnitEntityData unit in Game.Instance.Player.ControllableCharacters)
+                {
+                    if (unit == null || unit.Descriptor == null) continue;
+                    total++;
+                    if (unit.Descriptor.State.Immortality) immortal++;
+                    if (unit.Descriptor.State.IsConscious) { standing++; if (first == null) first = unit.CharacterName; }
+                }
+                string mode = " (mode " + Game.Instance.CurrentMode + ")";
+                // once the game is over the units are what the game-over screen shows; the check has done its job
+                if (Game.Instance.CurrentMode == GameModeType.GameOver) return "ok: the game is over here" + mode;
+                return Partywipe.DownCheck(total, standing, immortal, first) + mode;
             }
             if (w[0] == "mode-check")
             {
@@ -170,6 +192,7 @@ namespace KingmakerCoop
         /// <summary>Every frame: this copy's activity to the session; a client shows the host's once on screen.</summary>
         void ActivityTick(Session session)
         {
+            StoryEndTick();   // q906b019, before the activity is read (offline too: a load there clears it)
             if (session == null || session.Mode == SessionMode.Offline) { _actNoticed = ""; return; }
             session.LocalActivity = ActivityNow();
             ShowGameOverTick(session);   // #532

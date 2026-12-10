@@ -59,6 +59,47 @@ namespace KingmakerCoop
         /// <summary>Re-arms after the host left its game-over screen (it loaded a save), so a later wipe shows again.</summary>
         public static bool Rearm(string hostActivity) { return !Activity.IsGameOver(hostActivity ?? ""); }
 
+        /// <summary>
+        /// Where this copy is after the story's own end. Run 906b q906b019 (epilogue-end, never passed): GameOver(Won) does not
+        /// start the GameOver mode; Player.GameOver calls Game.ResetToMainMenu for Won (IL, 2.1.7b) and the game goes to the
+        /// main menu. Out of a game the activity code was "", so the host looked like it was loading: no joined copy heard
+        /// that the story was over (they stayed in the last scene), and the bot held its steps 300 s for the host to come
+        /// back. Ended: GameOver(Won) ran here; AtMenu: then this copy left the game; None again once a game is loaded.
+        /// </summary>
+        public enum StoryEnd { None, Ended, AtMenu }
+
+        /// <summary>The story-end state for this frame (see <see cref="StoryEnd"/>).</summary>
+        public static StoryEnd StoryEndNext(StoryEnd now, bool inGame)
+        {
+            if (now == StoryEnd.Ended && !inGame) return StoryEnd.AtMenu;
+            if (now == StoryEnd.AtMenu && inGame) return StoryEnd.None;   // a save was loaded: a new game
+            return now;
+        }
+
+        /// <summary>This copy's activity code out of a game: "gameover-won" after the story's end (so every joined copy
+        /// follows the host to the end, src/Showgameover.cs ReasonFor), else "" as before.</summary>
+        public static string OutOfGameActivity(StoryEnd state)
+        {
+#if COOP_MUT
+            if (Mut.On("storyend_silent")) return Activity.None;
+#endif
+            return state == StoryEnd.None ? Activity.None : Activity.GameOverWon;
+        }
+
+        /// <summary>The bot does not hold its steps for a host out of the game when the host is at the main menu because the
+        /// story ended there (no load will bring it back by itself; the scenario's next steps check the end and load a save).</summary>
+        public static bool BotHoldsForHost(bool hostInGame, bool storyEndedAtMenu) { return !hostInGame && !storyEndedAtMenu; }
+
+        /// <summary>Bot "story-end" on either side: ok when this copy reached the story's end (its own GameOver(Won) or the
+        /// host's, copied) and is at the main menu or on its way there.</summary>
+        public static string StoryEndAnswer(StoryEnd state, bool atMainMenu, bool inGame, string hostActivity, bool client)
+        {
+            string where = atMainMenu ? "at the main menu" : inGame ? "still in a game" : "loading";
+            string host = client ? "; host " + (string.IsNullOrEmpty(hostActivity) ? "none" : hostActivity) : "";
+            if (state == StoryEnd.None) return "fail: this copy did not reach the story's end (" + where + host + ")";
+            return (atMainMenu || !inGame ? "ok: " : "fail: ") + "the story ended here (GameOver Won); " + where + host;
+        }
+
         public static string Line(string reason, string describedHost)
         {
             string head = "Co-op: " + (string.IsNullOrEmpty(describedHost) ? "the host's game is over" : "the host is " + describedHost);

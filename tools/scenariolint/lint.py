@@ -81,10 +81,20 @@ def lint_text(name, text, manifest=None):
     last_h = last_c = False
     gold = False           # a step of this scenario gave gold before any buy
     arrival = None         # line of a 'goto-area' into an area that opens a conversation on arrival, not yet closed
+    won = None             # line of a 'gameover-run Won' (the game then goes to the main menu)
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
         rest = w[1:]
+        # [won-not-gameover] GameOver(Won) goes to the main menu (Player.GameOver IL: Won -> Game.ResetToMainMenu), never the
+        # GameOver mode: a 'mode-check GameOver' after it waits its whole window and fails (run 906b q906b019 epilogue-end)
+        if role == 'H' and v == 'gameover-run' and rest[:1] and rest[0].lower() == 'won' and not always: won = line
+        if role and v == 'mode-check' and rest[:1] and 'GameOver' in rest[0].split(',') and won is not None and not always:
+            add(line, 'won-not-gameover', "'mode-check GameOver' after 'gameover-run Won' (line %d): Won sends every copy to the main menu, there is no GameOver mode; check with 'story-end' (run 906b q906b019)" % won)
+        # [death-undone] a party member's death that is not final ('down <x> out|dead ... last-ok') out of combat is undone at
+        # once by the game (stood up with 1 hit point), so the game over it is meant to cause never comes (run 906b q906b018)
+        if role and v == 'down' and 'last-ok' in rest and 'final' not in rest and not always:
+            add(line, 'death-undone', "'down ... last-ok' without 'final': out of combat the game stands the member up again and no game over comes; use 'final' or 'H party-wipe confirm' (run 906b q906b018)")
         # [dialog-order] a conversation step with no step of this scenario that opens one before it
         if role and v in ('answer', 'dlgspeaker') and not always and dialog is None and 'if-open' not in rest and 'until-closed' not in rest:
             add(line, 'dialog-order', "'%s %s' with no talk/dialog-open before it in this scenario (use 'if-open', or open one first)" % (role, v))
@@ -216,6 +226,11 @@ def selftest():
         ('# fixture: fx-cap chapter 6\nH pick mine 1\nC move {mine} 2 0 may-cancel\n', []),
     ]
     cases = [
+        ('won-mode', 'H backup-save x\nH gameover-run Won\nretry 30 C* mode-check GameOver\n', ['won-not-gameover']),
+        ('won-storyend', 'H backup-save x\nH gameover-run Won\nretry 30 C* story-end\n', []),
+        ('quest-mode', 'H backup-save x\nH gameover-run QuestFailed\nretry 30 C* mode-check GameOver\n', []),
+        ('down-undone', 'H down 0 dead last-ok\n', ['death-undone']),
+        ('down-final', 'H down 0 final last-ok\n', []),
         ('tb-no-restore', 'H tb-set on\nC tb-set on\nalways H tb-set restore\n', ['option-not-restored']),
         ('tb-restored', 'H tb-set on\nC tb-set on\nalways H tb-set restore\nalways C tb-set restore\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),

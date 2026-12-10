@@ -12,6 +12,8 @@ class FakeGame : IGame, IBotGame {
     // test bot
     public bool AtMainMenu { get { return false; } }
     public bool Stuck { get { return false; } }
+    public bool StoryEnded;   // q906b019: at the main menu after the story's end (GameOver Won)
+    bool IBotGame.StoryEndedAtMenu { get { return StoryEnded && !_inGame; } }
     public string LoadLatestCoopSave() { return "loading"; }
     public List<string> BotDid = new List<string>();
     public string FreshAnswer;

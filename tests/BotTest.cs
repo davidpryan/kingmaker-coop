@@ -137,6 +137,7 @@ static class BotTest
         PipeInClientAnswer();
         StepsDuringARefusedSave();
         StepsWhileTheHostLoads();
+        StepsAfterTheStoryEnds();
         WaitAfterLoadEndsWhenSettled();
         PickByNameAndOwner();
         StateDumpOnFail();
@@ -375,6 +376,45 @@ static class BotTest
         g1.CanSave = true;
         runUntil(30, () => g1.SavesStarted > 0);
         Check(g1.SavesStarted == 1 && s1.HandoffRefusedSeconds == 0, "#233: once the game saves again the due save is made, and nothing counts as refused (" + g1.SavesStarted + ", " + s1.HandoffRefusedSeconds + ")");
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// Run 906b q906b019 (epilogue-end, never passed): the story's end (GameOver Won) sends the host's game to the main menu,
+    /// where no load brings it back by itself. The bot held its next step 300 s "for the host's loading" and failed the run;
+    /// the steps after the end (the checks, then "always H backup-load") never ran. At the menu after the story's end the
+    /// steps now go on.
+    /// </summary>
+    static void StepsAfterTheStoryEnds()
+    {
+        string folder = TestTemp.New("botwon");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        var g1 = new FakeGame("botwon-1"); var g2 = new FakeGame("botwon-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
+        Action<double, Func<bool>> runUntil = (seconds, stop) =>
+        {
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+        };
+        float keep = TestBot.HostLoadingHoldSeconds;
+        TestBot.HostLoadingHoldSeconds = 30;
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "w1\nH gameover-run Won\nH story-end\nC story-end\nH backup-load x\n");
+            g1.BotAnswer = w => { if (w[0] == "gameover-run") { g1.InGame = false; g1.StoryEnded = true; } return null; };
+            runUntil(120, () => done("w1"));
+            string[] r = done("w1") ? File.ReadAllLines(Path.Combine(auto, "result-w1.txt")) : new string[0];
+            Check(r.Length > 0 && r[0].Contains("finished: 4 passed, 0 failed") && !r.Any(l => l.Contains("out of the game")),
+                "q906b019: at the main menu after the story's end the steps go on (no 'out of the game for' failure) (" + (r.Length > 0 ? string.Join(" | ", r.Where(l => !l.StartsWith("METRICS")).ToArray()) : "no result; " + b1.Status) + ")");
+            Check(g1.BotDid.Contains("backup-load x") && g2.BotDid.Contains("story-end"), "q906b019: the host's and the joined copy's steps after the end ran");
+        }
+        finally { TestBot.HostLoadingHoldSeconds = keep; g1.InGame = true; g1.StoryEnded = false; g1.BotAnswer = null; }
         s1.Stop(); s2.Stop();
     }
 

@@ -72,6 +72,27 @@ namespace KingmakerCoop
             return (unitId ?? "") + (revive ? "|up" : "|down");
         }
 
+        /// <summary>
+        /// Bot "party-wipe confirm" (host) and "party-down": the answer after a wipe. Run 906b q906b018 (and every earlier run of
+        /// scenario party-wipe): the wipe set MarkedForDeath, which out of combat (without the "true death" setting) is a
+        /// death the game undoes at once (each member stood up with 1 hit point and RecentlyDeadBuff), so no game over came and
+        /// the scenario failed three steps later on the host's activity. The wipe now kills for good (GameHelper.KillUnit:
+        /// ForceKill, which UnitLifeController.OnUnitDeath turns into IsFinallyDead for a party member, IL 2.1.7b), and this
+        /// check names a member still standing at once. <paramref name="standing"/>: controllable characters still conscious
+        /// (the game's GameOverController ends the game when none is conscious and not Immortal); <paramref name="immortal"/>:
+        /// those with the Immortality flag (never counted down by that check).
+        /// </summary>
+        public static string DownCheck(int total, int standing, int immortal, string firstStanding)
+        {
+            if (total <= 0) return "fail: no controllable character here";
+#if COOP_MUT
+            if (Mut.On("partywipe_downcheck_ok")) return "ok: every one of " + total + " controllable character(s) is down";
+#endif
+            if (immortal > 0) return "fail: " + immortal + " of " + total + " controllable character(s) are Immortal: the game never ends on them (pick another save)";
+            if (standing > 0) return "fail: " + standing + " of " + total + " controllable character(s) still stand (first: " + (firstStanding ?? "?") + "); a death the game undoes (out of combat, not final) does not end the game";
+            return "ok: every one of " + total + " controllable character(s) is down; the game-over screen follows on the game's next check";
+        }
+
         /// <summary>How a stand-up ended: the game's own revive, the direct state set after it threw, or given up.</summary>
         public static Outcome ReviveOutcome(bool gameReviveThrew, bool directSetThrew)
         {
