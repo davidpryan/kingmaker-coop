@@ -1,0 +1,23 @@
+{
+ "after": [
+  "2026-12-10-late-4p"
+ ],
+ "force": true,
+ "id": "2026-12-10-late-fixtures",
+ "kind": "scenarios",
+ "scenarios": [
+  "ch6-house-bosses",
+  "ch6-house-companions",
+  "ch6-house-keys",
+  "ch6-house-mirrors",
+  "ch6-house-phase",
+  "ch6-nyrissa-final",
+  "dungeon-deeper",
+  "dungeon-hub-rest",
+  "dungeon-pack-loot",
+  "dungeon-shrine",
+  "dungeon-state-same"
+ ],
+ "submitted": "2026-12-10T23:51:48Z",
+ "title": "Late chapters: the 11 scenarios blocked by the ch7-house and dlc3-endless fixtures"
+}
