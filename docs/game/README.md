@@ -163,9 +163,10 @@ Where to go next:
 
 ## Rest and camp
 
-- `RestController.Start(CampPlaceView)` / `Stop()`; camp encounters `TryRollRandomEncounter` (one roll per rest) and
-  `StartRandomEncounter(bool)`, which spawns attackers through `EntityCreationController.SpawnUnit` and starts
-  combat. `Game.RestController.StartScripted(immediate)` rests at once with no camp, rations, encounter or clock
+- `RestController.Start(CampPlaceView)` / `Stop()`; camp encounters `TryRollRandomEncounter` (the night's roll, one
+  per rest; on a hit it spawns attackers through `SpawnCampRandomEncounter`, places them and starts combat itself) and
+  `StartRandomEncounter(bool)` (the hunting critical fail only, same spawn). Both are hooked; `src/Catchpath.cs` checks
+  every caller of the spawn is. [IL 2026-12-10] `Game.RestController.StartScripted(immediate)` rests at once with no camp, rations, encounter or clock
   change; `RestController.ApplyRest(unit)` is the per-character part. [IL 2026-11-28]
 - Camping is the host's; a joined copy is told (`campnote`) and gets the ambush units (`campunits`, notes at the top
   of `GameBridge.Campunits.cs`).

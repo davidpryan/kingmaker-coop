@@ -27,14 +27,18 @@ Tags: [IL] read in Assembly-CSharp 2.1.7b with Mono.Cecil, [code] read in this r
   `ApplyRestInterval`). It runs camping-encounter blueprints (`UnityEngine.Random.Range` against `Chance`), then the
   area chance `RandomEncounterManager.CampEncounterChance` (`RoundToInt` vs `Random.Range`), adjusted by the building
   and cooking critical-fail chances and, via `GetGuards`, by the guards' perception (`PerceptionDCModifier`,
-  `SpecialAlarmGuardSlots`). A hit calls `StartRandomEncounter(enemiesSpotted)`:
-  `RandomEncountersController.RollCampingEncounter`, `RandomEncounterUnitSelector.SpawnCampRandomEncounter`, placement,
-  `StartCombat`.
+  `SpecialAlarmGuardSlots`). A hit does NOT call `StartRandomEncounter`: `TryRollRandomEncounter` itself calls
+  `RandomEncounterUnitSelector.SpawnCampRandomEncounter`, `PlaceUnitsOutsideOfCamp`/`PlaceUnitsInCamp`,
+  `REManager.OnCampEncounterStarted`, `StartCombat` and returns true (on the world map it calls
+  `RandomEncountersController.RollCampingEncounter` instead). Corrected 2026-12-10 from the IL (monodis); this line used to
+  say the hit goes through `StartRandomEncounter`, and the mod hooked only that, so no night ambush was ever announced
+  (PC runs q886, q906b). `StartRandomEncounter` is reached only from the hunting critical fail. `src/Catchpath.cs` now
+  checks that every caller of `SpawnCampRandomEncounter` is hooked.
 - [IL] End: phase Finished -> `StopRestProcess` (a loading process) -> `Stop()` (weariness, `LastCampTime`, `Reset`).
 
 ## What the mod does
 
-- [code] Host: `Start`, `Stop`, `StartRandomEncounter` are hooked (`GameBridge.cs` `AfterRestStart/Stop/CampEncounter`);
+- [code] Host: `Start`, `Stop`, `StartRandomEncounter`, `TryRollRandomEncounter` (since 2026-12-10) are hooked (`GameBridge.cs` `AfterRestStart/Stop/CampEncounter`);
   the host's mode change to Rest also announces `camp.start` (covers `StartScripted(false)`, `GapsTick`). `camp.roles`
   tells each player the job list; `camp.end` triggers `RequestHandoff("the party camped")`: a host save the joined
   copy loads. Attackers are sent as `camp.units` (switch `campunits`).
