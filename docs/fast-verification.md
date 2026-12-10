@@ -78,6 +78,21 @@ answered that way. `BotLocal` (256 verbs) was the largest blocker and was change
 when there is a game); the next is `BotUnit` (120 verbs look up a party member before their other words). A rule for new
 handlers, "check the words, then touch the game", makes every new verb preflight-checked at no cost.
 
+## 7. The PC job queue (built 2026-12-10, not yet run on the PC)
+
+Cloud threads no longer need a live session on the PC to get a game run. A thread submits a job (`tools/pcqueue/pcqueue.py submit`:
+scenarios, or `--kind rerun-failed`, or a weekly `--kind full`) to the branch `pc-queue`; a runner on the PC builds the job's ref, runs
+`tools/fullsuite` (preflight gate, stable tier, at most 4 copies) and pushes the status, the results and the scorecard's history back to
+the same branch. Read `tools/pcqueue/README.md` for the commands, the job states and the install steps.
+
+- What it saves: no Remote Control relay and no usage while the queue runs; a finished job is read with `pcqueue.py results`.
+- What it does not do yet: the PC install (`install.ps1`, `HOLD` until the old queue ends) and the first job are still to do. Until then
+  the game checks stay as in section 4.
+- Checked here: `python3 -I tools/pcqueue/pcqueue.py --selftest` (fake build and runner against a local bare repo; in CI).
+  Unverified until the first PC job: the build under Git Bash, `tasklist` detection, the bring-back scan and push from the PC.
+- Readiness and hollow passes (a pass whose main steps were skipped counts as not passing) are read from the same history by
+  `tools/scorecard` (`docs/progress/2026-12-10-hollow-passes.md`).
+
 ## Survey: approximations of the game, and plans (2026-12-10)
 
 How mods and netcode are tested elsewhere without the full game, and what each would take here. Ranked by what it buys
