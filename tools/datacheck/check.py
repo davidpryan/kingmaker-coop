@@ -176,25 +176,35 @@ def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None, ctx=
                 err(i, 'buff-filter-empty', '%s %s: no buff name contains it' % (verb, args[1]))
 
 
-def cond_holds(c, flags):
-    """Three-valued: True, False, or None (cannot tell from flags alone). flags: {flag guid: value} (absent = locked, value 0)."""
+def cond_holds(c, env):
+    """Three-valued: True, False, or None (cannot tell from the save alone). env: flags {guid: value} (absent = locked), chapter (the
+    game's own number, 11 21 ...), quests {guid: state}, objectives {guid: state} (absent = None). The game's own code (IL, 2026-12-10):
+    CurrentChapter is Player.Chapter == Chapter; QuestStatus/ObjectiveStatus compare the state for equality; the base Condition applies Not.
+    Companions are not readable from the save: None."""
     t = (c or {}).get('$type')
-    r = None
+    flags = env['flags']
     if t == 'FlagUnlocked':
         g = (c.get('ConditionFlag') or {}).get('$ref')
         if g is None: return None
-        unlocked = g in flags
-        if unlocked and c.get('SpecifiedValues'):
+        r = g in flags
+        if r and c.get('SpecifiedValues'):
             hit = flags.get(g) in c['SpecifiedValues']
-            unlocked = (not hit) if c.get('ExceptSpecifiedValues') else hit
-        r = unlocked
+            r = (not hit) if c.get('ExceptSpecifiedValues') else hit
     elif t == 'FlagInRange':
         g = (c.get('Flag') or {}).get('$ref')
         if g is None: return None
-        v = flags.get(g, 0) if g in flags else 0
-        r = c.get('MinValue', 0) <= (v or 0) <= c.get('MaxValue', 0)
+        r = c.get('MinValue', 0) <= (flags.get(g, 0) or 0) <= c.get('MaxValue', 0)
+    elif t == 'CurrentChapter':
+        if env.get('chapter') is None: return None
+        r = env['chapter'] == c.get('Chapter')
+    elif t in ('QuestStatus', 'ObjectiveStatus'):
+        ref = c.get('Quest') if t == 'QuestStatus' else c.get('QuestObjective')
+        g = (ref or {}).get('$ref')
+        table = env.get('quests') if t == 'QuestStatus' else env.get('objectives')
+        if g is None or table is None or c.get('State') is None: return None
+        r = table.get(g, 'none').lower() == str(c['State']).lower()
     elif t == 'ConditionsChecker':
-        return checker_holds(c, flags)
+        return checker_holds(c, env)
     else:
         return None
     return (not r) if c.get('Not') else r
@@ -203,7 +213,7 @@ def cond_holds(c, flags):
 def checker_holds(chk, flags):
     cs = (chk or {}).get('Conditions') or []
     if not cs: return True
-    vals = [cond_holds(x, flags) for x in cs]
+    vals = [cond_holds(x, flags) for x in cs]   # `flags` is the env
     if (chk.get('Operation') or 'And') == 'Or':
         return True if any(v is True for v in vals) else (None if any(v is None for v in vals) else False)
     return False if any(v is False for v in vals) else (None if any(v is None for v in vals) else True)
@@ -268,7 +278,13 @@ class Ctx:
             flags = {}
             for kv in ((best[1].get('m_UnlockableFlags') or {}).get('m_UnlockedFlags') or []):
                 if isinstance(kv, dict) and 'Key' in kv: flags[kv['Key']] = kv.get('Value')
-            out = dict(flags=flags, chapter=int(best[1].get('Chapter') or 0))
+            quests, objectives = {}, {}
+            for q in (best[1].get('m_QuestBook') or {}).get('PersistentQuests') or []:
+                if not isinstance(q, dict): continue
+                quests[q.get('Blueprint')] = str(q.get('m_State') or 'None')
+                for o in q.get('PersistentObjectives') or []:
+                    if isinstance(o, dict): objectives[o.get('Blueprint')] = str(o.get('m_State') or 'None')
+            out = dict(flags=flags, chapter=int(best[1].get('Chapter') or 0), quests=quests, objectives=objectives)
         self.fixture_state[tag] = out
         return out
 
@@ -278,7 +294,7 @@ class Ctx:
         if not fx or state.get('moved'): return None
         info = self.fixture_flags(fx)
         if info is None: return None
-        flags = dict(info['flags'])
+        env = dict(info); flags = dict(info['flags']); env['flags'] = flags
         for n, v in (state.get('flags_set') or {}).items():
             g = self.flag_guid.get(n)
             if g is None: continue
@@ -290,10 +306,10 @@ class Ctx:
         ds = [v for v in g.values() if v[0] == 'BlueprintDialog' and v[1].lower() == name.lower()]
         if len(ds) != 1: return None
         d = ds[0]
-        if checker_holds(d[3], flags) is False: return 'its own Conditions fail on the %s fixture save (flags it needs are unset)' % fx
+        if checker_holds(d[3], env) is False: return 'its own Conditions fail on the %s fixture save (flags it needs are unset)' % fx
         firsts = [k for k in d[2] if k in g]
         if not firsts: return None
-        verdicts = [checker_holds(g[k][3], flags) for k in firsts]
+        verdicts = [checker_holds(g[k][3], env) for k in firsts]
         if all(v is False for v in verdicts):
             need = sorted(self.flag_names_in(g[k][3]) for k in firsts)
             return 'no first cue can play on the %s fixture save: each needs %s' % (fx, '; '.join(', '.join(n) or '?' for n in need))
@@ -306,6 +322,10 @@ class Ctx:
                 if x.get('$type') in ('FlagUnlocked', 'FlagInRange'):
                     ref = x.get('ConditionFlag') or x.get('Flag') or {}
                     out.append(('not ' if x.get('Not') else '') + str(ref.get('$name')))
+                elif x.get('$type') == 'CurrentChapter': out.append(('not ' if x.get('Not') else '') + 'chapter %s' % x.get('Chapter'))
+                elif x.get('$type') in ('QuestStatus', 'ObjectiveStatus'):
+                    ref = x.get('Quest') or x.get('QuestObjective') or {}
+                    out.append('%s%s %s' % ('not ' if x.get('Not') else '', ref.get('$name'), x.get('State')))
                 for v in x.values(): walk(v)
             elif isinstance(x, list):
                 for v in x: walk(v)
