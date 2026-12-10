@@ -8736,6 +8736,8 @@ namespace KingmakerCoop
         public string BotMemoryFile(int least)
         {
             if (Mode != SessionMode.Host) return "skip: only the host keeps who controls whom";
+            string shared = SharedAccountWith();   // PC run q886: two copies on one account are one line, left out as the host's own (#396)
+            if (shared != null) return "skip: " + SharedAccountWhy(shared);
             string campaign;
             Dictionary<string, List<string>> mem = StoredMemory(out campaign);
             if (mem == null) return "fail: no who-controls-whom file for this campaign yet (switch partymemory " + (FeatureSwitches.On(FeatureSwitches.PartyMemory) ? "on" : "off") + ")";

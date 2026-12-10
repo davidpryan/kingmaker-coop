@@ -867,7 +867,11 @@ namespace KingmakerCoop
                 // Who is fighting, and on which side, is often decided by a conversation or script that only ran on
                 // the host. Send it, so the others see the same fight.
                 snap.InCombat = unit.IsInCombat;
-                if ((snap.InCombat || _recoverFull) && unit.Descriptor.Faction != null) snap.FactionGuid = unit.Descriptor.Faction.AssetGuid;
+                // faction-swap (PC rerun q886x009, 2026-12-09): a side changed back OUT of combat was never sent, so the joined
+                // copy kept the unit in Mobs ("info.npcs.side: host=0 here=1") and cancelled its owner's orders as "control lost".
+                // Also sent for player-faction units and for any unit not on its blueprint's side, so a switch back is seen.
+                if ((snap.InCombat || _recoverFull || unit.IsPlayerFaction || unit.Descriptor.Faction != unit.Blueprint.Faction) && unit.Descriptor.Faction != null)
+                    snap.FactionGuid = unit.Descriptor.Faction.AssetGuid;
                 CaptureAttackFactions(unit, snap);
 
                 // Buffs only for units that matter right now, to keep the message small.
@@ -895,12 +899,14 @@ namespace KingmakerCoop
         readonly Dictionary<string, float> _lastLifeChange = new Dictionary<string, float>();
         bool _aiNoteLogged;
 
-        /// <summary>At most one kill or revival per unit every five seconds: the game may take a while (or a pause) to settle it.</summary>
-        bool LifeChangeDue(string unitId)
+        /// <summary>At most one kill and one revival per unit every five seconds: the game may take a while (or a pause) to
+        /// settle it. Kills and revivals are throttled apart (Partywipe.LifeChangeKey): the host raising a unit just killed is not a repeat.</summary>
+        bool LifeChangeDue(string unitId, bool revive)
         {
+            string key = Partywipe.LifeChangeKey(unitId, revive);
             float last, now = Time.realtimeSinceStartup;
-            if (_lastLifeChange.TryGetValue(unitId, out last) && now - last < 5f) return false;
-            _lastLifeChange[unitId] = now;
+            if (_lastLifeChange.TryGetValue(key, out last) && now - last < 5f) return false;
+            _lastLifeChange[key] = now;
             return true;
         }
 
@@ -931,7 +937,7 @@ namespace KingmakerCoop
                     {
                         // Dead on both; a party member dead for good on the host must be so here too, or the game
                         // stands it up after the fight and the next correction knocks it down again, over and over.
-                        if (s.FinallyDead && !unit.Descriptor.State.IsFinallyDead && LifeChangeDue(s.UnitId))
+                        if (s.FinallyDead && !unit.Descriptor.State.IsFinallyDead && LifeChangeDue(s.UnitId, false))
                         {
                             unit.GiveExperienceOnDeath = false;
                             Kingmaker.Designers.GameHelper.KillUnit(unit, null, false);
@@ -942,8 +948,9 @@ namespace KingmakerCoop
                     // Dead here, alive for the host: bring it back once the difference has lasted two corrections.
                     string key = s.UnitId + "|revive";
                     bool lasted = _pendingBuffChanges.Contains(key);
-                    if (!lasted) stillPending.Add(key);
-                    if (Partywipe.ReviveGate(lasted, lasted && LifeChangeDue(s.UnitId)) != Partywipe.Gate.Go) continue;   // gap 2: the rule is in src/Partywipe.cs
+                    // gap 2: the rule is in src/Partywipe.cs. A throttled revival stays pending, so it goes at the first
+                    // correction the throttle allows instead of starting its two corrections again.
+                    if (Partywipe.ReviveGate(lasted, lasted && LifeChangeDue(s.UnitId, true)) != Partywipe.Gate.Go) { stillPending.Add(key); continue; }
                     bool doorBefore = DoorBeforeRevive(unit);   // thread "door" (#220): Resurrect wipes the death's door mark
                     try
                     {
@@ -1007,7 +1014,7 @@ namespace KingmakerCoop
                     // The host's damage total normally kills the unit on the next tick. If it is still
                     // standing one correction later (death effect, different stats), push it over.
                     string key = s.UnitId + "|dead";
-                    if (_pendingBuffChanges.Contains(key) && LifeChangeDue(s.UnitId))
+                    if (_pendingBuffChanges.Contains(key) && LifeChangeDue(s.UnitId, false))
                     {
                         // The game's own ways, decided on its next tick: dead for good, or dead by the normal rules.
                         // Raising the damage instead cannot kill a regenerating unit, and leaves odd numbers behind.

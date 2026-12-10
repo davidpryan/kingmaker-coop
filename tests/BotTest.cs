@@ -36,6 +36,12 @@ static class BotTest
             && TestBot.OrderCheck("ok: cleanup killed 2", 1, "x", false) == "ok: cleanup killed 2"
             && TestBot.OrderCheck("fail: no such member", 1, "x", false) == "fail: no such member" && TestBot.OrderCheck(null, 1, "x", false) == null,
             "audit: an order acknowledged as given but cancelled here fails, unless the step says may-cancel; other answers stay as they are");
+        // rerun q886x005: a fixture-save after a failed fixture-check of the same scenario writes nothing and fails
+        Check(TestBot.FixtureSaveBlocked("build-varnhold-lot", "build-varnhold-lot", "fail: fixture does not hold: dlc varnhold (has dlc None)").StartsWith("fail: not written")
+            && TestBot.FixtureSaveBlocked("build-varnhold-lot", "build-varnhold-lot", "fail: x").Contains("fail: x")
+            && TestBot.FixtureSaveBlocked(null, "build-varnhold-lot", null) == null
+            && TestBot.FixtureSaveBlocked("check-varnhold-lot", "build-varnhold-lot", "fail: x") == null,
+            "q886x005: fixture-save is refused only when the newest fixture-check of the same scenario failed");
         // q886 objects-same: a joined copy's answer with '|' in it reaches expect-same whole
         string[] reply = TestBot.SplitReply("done|127|ok: out 0 | state 3 abc | loot 0 | 5 object(s)");
         Check(reply.Length == 3 && reply[2] == "ok: out 0 | state 3 abc | loot 0 | 5 object(s)"

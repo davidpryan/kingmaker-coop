@@ -7,6 +7,9 @@
 # How: the host spawns the unit, both copies have it (matched), then the HOST takes its copy out of the game
 #   (H spawn-hide): the joined copy's copy is now a here-only unit that the host had. About 10 s of running game later
 #   the joined copy takes it out and logs "took ... out of the game here: the host's game had it and no longer has it".
+#   Since #894 (hostgone) the snapshot path takes it out first, after 4 snapshots and 1.5 s, and logs "took ... out of the
+#   game here: the host's game no longer lists it" (PC rerun q886x011, 2026-12-09: that line at 1.5 s, #744's never came).
+#   Either path is the point, so the step looks for their common words.
 # Passing: every step PASS: no save asked for ("log-unseen asking for the host's save"), no unit on one copy only after.
 #   Never run in the game (written 2026-12-08).
 H spawn enemy near 0 dist 8 neutral
@@ -15,7 +18,7 @@ expect-instep 30
 C onesided expect 0
 H spawn-hide
 wait 20
-retry 30 C log-seen out of the game here: the host's game had it
+retry 30 C log-seen out of the game here: the host's game
 C onesided expect 0
 C log-unseen asking for the host's save
 expect-instep 45
