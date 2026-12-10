@@ -10,7 +10,7 @@ as described there (benign / unlikely under dlgspeaker).
 The gap is depth: each system area had one or two table scenarios. Added eight 4-player ports, each with a concurrent
 part (C1-C3 acting at once): turns-4, camp-ambush-4, rest-encounter-4, kingdom-screen-4, save-game-quick-4,
 party-ask-4, map-encounter-4, and vendor-buyers-4 (three buyers at once, from the n-two-buyers draft). BotTest's #323
-rule now also accepts `retry <s> C1|C* expect-with-host` after a goto-area or map-encounter.
+rule already accepts C1-C3 on main (#952), so no test code changed.
 
 Ran: scenariolint (0 findings), `tools/preflight/run.sh --static` (0), full preflight with the game dlls on the eight
 files (0 findings, 130 steps reached the game), scorecard area and fullsuite table size checked for each. Whole suite (`tools/test-quiet.sh`):
