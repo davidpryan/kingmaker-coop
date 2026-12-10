@@ -9209,6 +9209,9 @@ namespace KingmakerCoop
 
         /// <summary>#251, client: this copy is paused now because the host is in a window, and that pause is still the mod's.</summary>
         public bool MenuPauseActive { get { return _menuPauseOwned; } }
+        /// <summary>#251, for replays: the session time at which a pause with the host's window falls due (+infinity when none
+        /// would be taken by time alone), so a replay can land a step there as the real copy's frames did.</summary>
+        public double MenuPauseDueAt { get { return Mode == SessionMode.Client && HostActivity != "" && !_menuPauseOwned && !_menuPauseOverruled ? _hostActSince + MenuPauseAfter : double.PositiveInfinity; } }
         /// <summary>#251: the newest line about the pause with the host's window ("" before the first).</summary>
         public string MenuPauseNotice { get; private set; } = "";
         /// <summary>#251: counts each new MenuPauseNotice meant for the screen (the game layer shows each once).</summary>

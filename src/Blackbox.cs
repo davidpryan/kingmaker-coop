@@ -1289,7 +1289,12 @@ namespace KingmakerCoop
         /// <summary>The next recorded summary (when its time has come), else the last one, else the fallback.</summary>
         public Dictionary<string, string> Take(Func<Dictionary<string, string>> fallback)
         {
-            if (_next < _list.Count && _list[_next].Key <= Horizon + 1e-4) { _current = _list[_next].Value; _next++; Handed++; }
+            // The latest one whose time has come (2026-12-10): one per Take let the feed fall behind when the replay asked less
+            // often than the game did, and a state check then compared the host's digest with an older one of this copy's
+            // (story.flags 12 vs 11, inCombat 1 vs 0 for seconds after the PC agreed). The ones skipped were superseded.
+            bool moved = false;
+            while (_next < _list.Count && _list[_next].Key <= Horizon + 1e-4) { _current = _list[_next].Value; _next++; moved = true; }
+            if (moved) Handed++;
             return _current != null ? new Dictionary<string, string>(_current) : (fallback != null ? fallback() : new Dictionary<string, string>());
         }
     }
@@ -1466,6 +1471,11 @@ namespace KingmakerCoop
                 // Events up to now come out in this Update (before the session adds dt, as when recorded).
                 double target = Math.Min(next <= now + 1e-4 ? Math.Min(NextAfter(incoming, net.Delivered, t0 + now), nextAction < actions.Count ? actions[nextAction].SessionTime : double.PositiveInfinity) - t0 : next, end - t0);
                 if (track != null) target = Math.Min(target, track.NextChangeAfter(t0 + now + 1e-4) - t0);   // #56: land on each change of the game's state
+                // #251: land where the menu pause with the host's window falls due. The real copy's frames are ~12 ms apart,
+                // so it took that pause before a press recorded a step later; a 50 ms replay step let the press (an
+                // unpause, "play on now") come first and the pause after, and the replay stayed paused where the PC did not.
+                double due = now + (s.MenuPauseDueAt - s.Now);   // the session counts its own time from its start
+                if (due > now + 1e-4) target = Math.Min(target, due);
                 double step = Math.Max(1e-3, Math.Min(maxStep, target - now));
                 float dt = (float)step;
                 if (feed != null) feed.Horizon = t0 + now + dt;
