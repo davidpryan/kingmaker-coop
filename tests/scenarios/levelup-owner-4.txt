@@ -1,0 +1,87 @@
+# Scenario: levelup-owner-4 (issue #309; #354 A) - levelup-owner on a table of four (N-player goal): each joined player
+#   owns one character. C1's level-up of the host's character is refused (C1 sees why and gets the host's save, C2 and
+#   C3 see no refusal); C2 and C3 each level up their own character and it is taken; C2's level-up of C1's character is
+#   refused too (the owner check is per player, not "host or joined"); the host's level-up of C1's character is applied
+#   there with a line on C1's screen. Port of levelup-owner.txt.
+# shortcuts (#354 A): backup-save; "level-up <member> xp" (the party gets the experience the game asks for the next
+#   level) and "H handoff" (the experience reaches the joined copies with the host's save); "level-up <member> window"
+#   (LevelUpController.Commit(), the level-up window's confirm, so the mod's relay and #309's owner check see it);
+#   refusals-mark / refusals-new (lines on a joined player's screen). "level-print" carries the experience too.
+# players: 4
+# features: partyxp
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line), four party members out of combat below level 20 (a smaller party SKIPs at the pick lines); switch "Show
+#   refusals on screen" on (default) on every joined copy. Changes levels for good: `H backup-load levelupowner4` goes
+#   back; the members given to C1, C2 and C3 go back at the end. Not part of "all". Never run in the game (written
+#   2026-12-10).
+# Passing: every step PASS. After C1's level-up of {mine} the level lines agree on all four copies with the host's level
+#   unchanged and C1 shows one refusal line while C2 and C3 show none; after C2's and C3's level-ups of their own
+#   characters all four copies show the new levels; C2's level-up of {t1} is refused on C2 and {t1}'s level is
+#   unchanged everywhere; after the host's level-up of {t1} every copy agrees and C1 shows one more line. The host's log
+#   has "Level-up of <name> to <n> from <player>: refused ..." twice (C1's and C2's players) and "... applied" for C2 and C3.
+H backup-save levelupowner4
+wait 15
+H pick t1 1|any owned H not-main
+H assign {t1} C1
+H pick t2 2|any owned H not-main
+H assign {t2} C2
+H pick t3 3|any owned H not-main
+H assign {t3} C3
+H pick mine any owned H
+wait 2
+H level-up {t1} xp
+H level-up {t2} xp
+H level-up {t3} xp
+H level-up {mine} xp
+H handoff
+retry 120 C1 level-ready {t1}
+retry 120 C2 level-ready {t2}
+retry 120 C3 level-ready {t3}
+retry 60 C1 level-ready {mine}
+C* refusals-mark
+H level-print {mine}
+C* level-print {mine}
+expect-same level 3
+C1 level-up {mine} window
+wait 10
+retry 60 C1 refusals-new 1
+C2 refusals-new none
+C3 refusals-new none
+H level-print {mine}
+C* level-print {mine}
+expect-same level 3
+retry 120 C2 level-ready {t2}
+retry 120 C3 level-ready {t3}
+C2 level-up {t2} window
+C3 level-up {t3} window
+wait 8
+H level-print {t2}
+C* level-print {t2}
+expect-same level 3
+H level-print {t3}
+C* level-print {t3}
+expect-same level 3
+C* refusals-mark
+retry 120 C2 level-ready {t1}
+C2 level-up {t1} window
+wait 10
+retry 60 C2 refusals-new 1
+H level-print {t1}
+C* level-print {t1}
+expect-same level 3
+C* refusals-mark
+H level-up {t1} window
+wait 8
+retry 30 C1 refusals-new 1
+H level-print {t1}
+C* level-print {t1}
+expect-same level 3
+H level-print {mine}
+C* level-print {mine}
+expect-same level 3
+expect-instep 30
+always H assign {t1} {t1.owner}
+always H assign {t2} {t2.owner}
+always H assign {t3} {t3.owner}
+always H backup-load levelupowner4
+always wait 45

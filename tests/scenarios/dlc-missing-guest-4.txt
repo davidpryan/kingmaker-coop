@@ -1,0 +1,38 @@
+# Scenario: dlc-missing-guest-4 - dlc-missing-guest (a DLC companion in the host's party while a joined copy lacks the DLC)
+#   on a table of four, where only ONE joined copy lacks it: C1's answer for Varnhold's Lot is forced to "no", C2 and C3
+#   keep it. The host recruits a companion, gives it to C2 (a player who has the DLC), and hands over its save; the copy
+#   without the DLC must refuse or stand in without breaking the two that have it, and every copy keeps the host's party
+#   line (or C1 says why not). With two copies the one guest was all the joined players; here the host must not apply one
+#   player's missing DLC to everyone, nor the others' DLC to C1.
+# shortcuts: dlc-off / dlc-on / dlc-print (Botchange), recruit, handoff, party-print, party-has, log-seen.
+# players: 4
+# features: dlcitems, repairroster
+# Needs: any save out of combat, fewer than six in the party, a table of 4 copies (autotest/table.txt "size 4"; with fewer
+#   the players line skips the whole scenario), every copy's bot running. The DLC name part is Varnhold (see
+#   dlc-missing-guest). The recruit line names companions of the base game and the DLCs; with none available the recruit
+#   SKIPs. Not part of "all". Never run in the game (written 2026-12-10).
+# Passing: every step PASS; READ "C* dlc-print" (C1 off, C2 and C3 on) and the party lines after the handoff; "expect-instep"
+#   holds on all three, or C1's log has a line naming the missing DLC. A crash, a blank party, a repeated load, or C2/C3
+#   losing the newcomer because C1 lacks the DLC is the finding. "owner-is {newcomer} C2" must hold after the handoff.
+H backup-save dlcmissing4
+H dlc-print
+C* dlc-print
+C1 dlc-off Varnhold
+C* dlc-print
+H recruit Kalikke|Kanerah|Maegar|Amiri|Valerie any
+H pick newcomer Kalikke|Kanerah|Maegar|Amiri|Valerie owned H
+H assign {newcomer} C2
+retry 120 C1 party-has Kalikke|Kanerah|Maegar|Amiri|Valerie
+retry 120 C2 party-has Kalikke|Kanerah|Maegar|Amiri|Valerie
+retry 120 C3 party-has Kalikke|Kanerah|Maegar|Amiri|Valerie
+H handoff
+wait 25
+H party-print
+C* party-print
+expect-same party 3
+H owner-is {newcomer} C2
+expect-instep 30
+always C1 dlc-on Varnhold
+always H assign {newcomer} {newcomer.owner}
+always H recruit-undo
+always H backup-load dlcmissing4
