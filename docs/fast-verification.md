@@ -94,6 +94,15 @@ same inputs, so a wrong guess in the fake shows up as a test failure, not as a g
   in CI instead of hanging a chunk.
 - **Plan, one PC job + half a day:** fixture manifests (item 5 above).
 
+- From the combat thread (PR 901: 9 of its 10 failures were scenario mistakes): its **order lint** (a spawn check with
+  no spawn before it, a wait with no reset) lives in that PR; preflight checks words, that lint checks order, and they
+  do not overlap. **Plan, one day:** *assumption checks against the game data dumps* in the project files (`bpdump-out2/`,
+  `blueprint-names.tsv`): a scenario's header names what it relies on ("this buff confuses", "this area has an exit
+  to X") and a check reads the dump to confirm it. **Plan, half a day per bug:** turn the log lines of a failing run into a
+  game-free fixture for the fake game (the same habit as A's repro test). **Plan, PC:** rerun a failing scenario alone
+  right after its fixture load (`KC_ONLY=<name>`, one scenario per chunk) before calling it a mod bug, to rule out
+  leftovers from the scenario before it.
+
 ### C. Recorded sessions, replayed — exists, collection built
 Others: record/replay is the usual way to turn a one-off multiplayer bug into a repeatable test
 (https://tessl.io/registry/testland/gameplay-recording-replay). Here `tools/replay` replays a `.bbx` into today's
