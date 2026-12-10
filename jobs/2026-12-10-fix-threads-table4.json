@@ -1,0 +1,30 @@
+{
+ "after": [
+  "2026-12-10-fix-threads-table3"
+ ],
+ "bring_back": [
+  "a unit frozen mid-move by the pause gets the standing position allowance",
+  "DESYNC",
+  "in step only after an automatic resend",
+  "summon-side",
+  "ids-stats",
+  "neglsync",
+  "kingdom-loads"
+ ],
+ "id": "2026-12-10-fix-threads-table4",
+ "kind": "scenarios",
+ "min_sha_after": "a6b827b",
+ "scenarios": [
+  "n-join",
+  "n-join-menu",
+  "join-handoff-rejoin",
+  "n-drop",
+  "castwait-4",
+  "n-standin",
+  "n-dialog",
+  "camp-ask-4"
+ ],
+ "submitted": "2026-12-10T23:51:00Z",
+ "table": 4,
+ "title": "fix threads: table of 4"
+}
