@@ -8,8 +8,8 @@
 #   copy only, a stage advance (2 -> 3) that leaves the old effect on one copy, or a spell-level cap that differs (the
 #   joined player sees other legal spells) are the bugs looked for. A short fight under the aura checks the d20 chances.
 # features: areafollow, combatcheck, d20chance, attackhost, buffstacks, buffends, visiblehold
-# Needs: any save where the party stands in an area in the normal mode, out of combat (the early Oleg's Trading Post
-#   save does; the fixture ch6-cursed-king is closer to the story). Any table size: C* is every joined copy, and member 1
+# Needs: any save where the party stands in an area in the normal mode, out of combat, NOT a capital area (the early
+#   Oleg's Trading Post save does; the full suite's default fixture). Any table size: C* is every joined copy, and member 1
 #   goes to C. The aura's area effect is GUESSED to work on a unit that the story did not curse (never put there by the
 #   bot before). Not part of "all". Never run in the game (written 2026-12-08, chapter 7 thread).
 # Passing: every step PASS or SKIP ("skip:" from buff-apply means the game refused the buff). After each stage the
@@ -18,6 +18,11 @@
 #   outcome differs from the host's; after the aura is taken away no curse effect is left on any copy.
 # 2026-12-10 (q886): the spawned kobold stayed asleep on the ch6 fixture (kill-enemy: "it was asleep"), so no attack happened
 #   and "attack-log expect-agree 5" paired 0. Members 0 and 1 now attack it.
+# 2026-12-10 (run 906b): on the Cursed King fixture (CapitalSquare) "C attack {mine}" was cancelled on the joined copy ("the
+#   host decides this"): in a capital area the game lets only the main character take orders (UnitEntityData.
+#   IsDirectlyControllable, BlueprintArea.IsCapital [IL]), and no fight began there at all (0 attacks in 25 s). The header no
+#   longer names that fixture, so the full suite runs it on its default (Oleg's); "C need controllable {mine}" SKIPs the
+#   fight on any save where member 1 takes no orders (scenariolint rule capital-orders).
 H pick main 0
 H pick mine 1|any
 H assign {mine} C
@@ -52,6 +57,7 @@ H spell-slots {mine}
 C* spell-slots {mine}
 expect-same slots
 expect-instep 30
+C need controllable {mine}
 C attack-log reset
 H spawn enemy near {mine} dist 4
 wait 3

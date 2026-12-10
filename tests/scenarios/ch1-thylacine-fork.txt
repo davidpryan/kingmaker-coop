@@ -12,8 +12,11 @@
 #   "encounter-check" answered ok at once, so the client's check ran on the world map. The party now travels the whole
 #   road to Oleg's Trading Post, and the host's check waits while travelling (fail, for retry), is ok in a fight, and
 #   SKIPs the rest when the journey ends with none: then the fork's fight is not on this road in this save.
-# Passing: every step PASS; both copies list the same enemies after the fight starts (expect-same units; ids-expect-same 1),
+# Passing: every step PASS; both copies list the same enemies after the fight starts (mid-state: expect-same hostile),
 #   the encounter stats match, and both in step after the fight is over.
+# 2026-12-10 (run 906b): "C ids-expect-same 1" failed with 0: it counts only HOST SUMMONS (the bot's spawn, summon
+#   spells), and here the encounter's units are rebuilt on the joined copy (encounter-stats "rebuilt here 1"), not made as host summons. Both copies now compare the living enemies of the area ("mid-state", "expect-same hostile";
+#   scenariolint rule ids-no-summon).
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
@@ -32,7 +35,10 @@ C encounter-stats
 C encounter-check
 H units
 C units
-C ids-expect-same 1
+H mid-state
+C mid-state
+expect-same hostile 1
+expect-min hostile 1 both
 expect-instep 60
 H clear-enemies 60
 wait 6

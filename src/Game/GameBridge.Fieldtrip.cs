@@ -33,6 +33,8 @@ namespace KingmakerCoop
     //                                             spot it had before the trip; the trip is over.
     //   protect <member|all> [off]                host: the game's own invulnerability cheat buff on party members
     //   need <trip|enemy|talker|trap> [member]    "ok:" when that is here, otherwise "skip: ..." (a scenario's guard)
+    //   need controllable <member>                (any copy) "ok:" when the member takes direct orders here, else "skip: ..."
+    //                                             (in a capital area only the main character does, run 906b)
     //   clear-enemies [metres]                    host: kills every living enemy that is fighting or within the
     //                                             distance (default 40) of a party member, so the party can leave
     //
@@ -211,7 +213,7 @@ namespace KingmakerCoop
 
         string FieldtripNeed(string[] w)
         {
-            if (w.Length < 2) return "fail: need <trip|enemy|talker|trap> [party member]";
+            if (w.Length < 2) return "fail: need <trip|enemy|talker|trap|controllable> [party member]";
             Game game = Game.Instance;
             string here = game.CurrentlyLoadedArea != null ? game.CurrentlyLoadedArea.name : "(no area)";
             if (w[1] == "trip")
@@ -250,7 +252,18 @@ namespace KingmakerCoop
                 if (trap == null) return "skip: no trap within 40 m of " + unit.CharacterName + " in " + here;
                 return "ok: trap " + trap.name + " at " + (trap.transform.position - unit.Position).magnitude.ToString("0", inv) + " m";
             }
-            return "fail: need does not know '" + w[1] + "' (trip, enemy, talker, trap)";
+            if (w[1] == "controllable")
+            {
+                // Run 906b (ch7-curse-aura on the ch6-cursed-king fixture, CapitalSquare): [IL, 2.1.7b]
+                // UnitEntityData.IsDirectlyControllable is true in a capital area (BlueprintArea.IsCapital) only for the main
+                // character and its pets, so a joined player's order for any other member is the game AI's ("control lost")
+                // and the host decides it: "C attack {mine}" was cancelled on the joined copy.
+                bool capital = game.CurrentlyLoadedArea != null && game.CurrentlyLoadedArea.IsCapital;
+                if (unit.IsDirectlyControllable) return "ok: " + unit.CharacterName + " takes orders here (" + here + ")";
+                return "skip: " + unit.CharacterName + " takes no direct orders in " + here
+                    + (capital ? " (a capital area: the game lets only the main character take orders there)" : " (not directly controllable now: a condition or a script holds it)");
+            }
+            return "fail: need does not know '" + w[1] + "' (trip, enemy, talker, trap, controllable)";
         }
 
         string FieldtripClear(string[] w, Session session)

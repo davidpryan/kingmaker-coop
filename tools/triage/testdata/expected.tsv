@@ -64,7 +64,7 @@ party-change	scenario-order
 party-wipe	game-over
 partymemory	unknown
 raise-after-death	unknown
-reports	unknown
+reports	statehash-round-dropped
 rest-encounter	camp-over-before-attack
 rng-gens	camp-over-before-attack
 roundsave	unknown
