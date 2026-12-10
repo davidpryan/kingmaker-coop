@@ -1288,6 +1288,10 @@ namespace KingmakerCoop
             _aliasToHost[made.UniqueId] = hostId;
             _aliasMadeAt[hostId] = Time.realtimeSinceStartup;
             _summonsMade++;
+            // PC q879 (tables of 3 and 4): link it to its summoner here now, under the host's id (the key the host's table
+            // uses), not only at the next sweep under whatever HostId says then (the copy's own id once a pair is lost).
+            try { UnitEntityData up = SummonlinkOfUnit(made); if (up != null) Session.NoteSummoner(hostId, HostId(up)); }
+            catch (Exception ex) { Once("summon-link-made", "Co-op: could not link the host's summon to its summoner here: " + ex.Message); }
             ConfirmSummonMade(made, blueprint.name);
             Log("Made the host's summon " + blueprint.name + " for " + caster.CharacterName + " (host id " + hostId + ", here " + made.UniqueId + ")");
         }

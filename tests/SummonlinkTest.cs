@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using KingmakerCoop;
@@ -14,7 +15,7 @@ static class SummonlinkTest {
 
     public static int Run() {
         failed = 0;
-        try { Rules(); Table(13998); }
+        try { Rules(); Table(13998); HostIds(13997); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.SummonOwner, true); }
         Console.WriteLine(failed == 0 ? "SUMMONLINK PASSED" : "SUMMONLINK: " + failed + " FAILED");
@@ -39,6 +40,44 @@ static class SummonlinkTest {
         Check(P("amiri", false, null, false, false, null, false) == null, "a party member follows nobody");
         Check(P("", true, "vyleen", true, false, null, false) == null, "no id: nothing");
         Check(Summonlink.SweepSeconds > 0 && Summonlink.SweepSeconds <= 5, "the host looks for new summons and pets every few seconds");
+    }
+
+    /// <summary>
+    /// PC q879 (main 40daf6a, tables of 3 and 4): on one joined copy (C1, the caster's) every host summon "got its own id
+    /// here; an alias is still needed" (the soak's dog and the bot's kobolds alike) while C2 made the same dog under the
+    /// host's id, and C1 then answered "linked here no, owner 0 (summoner's 1)". A copy-wide cause: that copy's switch
+    /// "summonids" (the host's ids for summons) was off, and nothing made it agree with the host's, because it was not a
+    /// must-match switch. Now it is: a joined copy takes the host's value for the session, whichever joined copy it is.
+    /// </summary>
+    static void HostIds(int port)
+    {
+        var info = FeatureSwitches.Find(FeatureSwitches.SummonIds);
+        Check(info != null && info.MustMatchOnAll && FeatureSwitches.BothCopies.Contains(FeatureSwitches.SummonIds),
+            "summonids must be the same on every copy (a joined copy with it off made the host's summons under ids of its own)");
+        Check(FeatureSwitches.BothCopies.Contains(FeatureSwitches.SummonOwner), "summonowner still must match (whose a summon is must agree everywhere)");
+
+        // Three copies: the host and C1 have every switch at its default; C2's switches.txt has summonids off (the PC's copy c).
+        Func<string, Func<string>> stateWithout = off => () => {
+            var on = FeatureSwitches.BothCopiesState().Split(',').Where(n => n != "" && n != "-" && n != off).ToList();
+            return on.Count == 0 ? "-" : string.Join(",", on.ToArray());
+        };
+        var taken1 = new Dictionary<string, bool?>(); var taken2 = new Dictionary<string, bool?>();
+        Func<Dictionary<string, bool?>, Func<Dictionary<string, bool?>, List<string>>> record = into => vals => { foreach (var kv in vals) into[kv.Key] = kv.Value; return vals.Keys.ToList(); };
+        var hg = new FakeGame("sid-host"); var g1 = new FakeGame("sid-c1"); var g2 = new FakeGame("sid-c2");
+        var host = new Session(hg) { BothSwitchesState = FeatureSwitches.BothCopiesState };
+        var c1 = new Session(g1) { BothSwitchesState = FeatureSwitches.BothCopiesState, ApplyHostSwitches = record(taken1) };
+        var c2 = new Session(g2) { BothSwitchesState = stateWithout(FeatureSwitches.SummonIds), ApplyHostSwitches = record(taken2) };
+        try
+        {
+            host.StartHost(port, "Hosty"); c1.Join("127.0.0.1", port, "Cleo"); c2.Join("127.0.0.1", port, "Dara");
+            Until(() => c1.Welcomed && c2.Welcomed && taken2.Count > 0, 20, host, c1, c2);
+            Check(c1.Welcomed && c2.Welcomed, "a host and two joined players");
+            bool? v;
+            Check(taken2.TryGetValue(FeatureSwitches.SummonIds, out v) && v == true,
+                "the second joined copy, with summonids off in its own file, takes the host's 'on' for the session (taken: " + string.Join(",", taken2.Select(kv => kv.Key + "=" + kv.Value).ToArray()) + ")");
+            Check(!taken1.ContainsKey(FeatureSwitches.SummonIds), "the first joined copy, already the same, is left alone");
+        }
+        finally { host.Stop(); c1.Stop(); c2.Stop(); }
     }
 
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
