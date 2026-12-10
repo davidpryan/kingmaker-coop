@@ -22,6 +22,9 @@
 #   the host's 1 and added its own, spawning six CR7_SprigganRogueRanged only there (switch "flagecho" now). "clear-enemies"
 #   after each return ends that fight so the host can save; if units.oneSided still shows, bring back the joined copy's
 #   "Story flag" and "flag AlarmFlag +1 not counted here" lines.
+# Final run 906b (2026-12-10, a DLL without #915): the fight starts with a player's auto-pause, which pauses the host too;
+#   a kill made while paused applies only when the game runs, so the fight (and the save the joined copy waits for) never
+#   ended. "unpause" before and after "clear-enemies" lets the kills apply and the fight end; the host's due save follows.
 # Passing: every step PASS or SKIP; expect-same calendar after each part on every joined copy; "kingdom-loads at-most 1"
 #   on every joined copy; each "gameover-try" answers "ok: ... refused".
 H backup-save deadlineladderch3
@@ -43,7 +46,10 @@ H kingdom-day 3
 wait 5
 always H kingdom-leave if-open
 wait 30
+H unpause
+wait 3
 H clear-enemies 300
+H unpause
 wait 15
 expect-instep 90
 H calendar-print
@@ -61,7 +67,10 @@ H kingdom-day 4
 wait 5
 always H kingdom-leave if-open
 wait 30
+H unpause
+wait 3
 H clear-enemies 300
+H unpause
 wait 15
 H calendar-print
 C* calendar-print

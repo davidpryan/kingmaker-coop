@@ -31,7 +31,8 @@
 # Also q886 (chunk x022): back from the kingdom screens in VarnholdStockade the spriggan patrols start a turn-based fight;
 #   its tutorial held the host in EscMode (#897) and no save came (day 643 vs 500), and the joined copy counted AlarmFlag
 #   twice and spawned six CR7_SprigganRogueRanged only there (switch "flagecho"). "clear-enemies" after each return ends the
-#   fight so the host can save.
+#   fight so the host can save; "unpause" around it, because the fight starts with an auto-pause and a kill made while
+#   paused applies only when the game runs (final run 906b).
 # Passing: every step PASS or SKIP; after each part expect-same stats, unrest, bp, day, events, finished, eventnames,
 #   quests, flags and calendar; "C* kingdom-loads at-most 0" while the host is in the screens; "C* quest-clock
 #   expect-fails 0"; "C* gameover-try" answers "ok: ... refused".
@@ -67,7 +68,10 @@ H kingdom-stats
 C* kingdom-loads at-most 0
 always H kingdom-leave if-open
 wait 30
+H unpause
+wait 3
 H clear-enemies 300
+H unpause
 wait 15
 expect-instep 90
 H kingdom-stats
@@ -102,7 +106,10 @@ H kingdom-stats
 C* kingdom-loads at-most 0
 always H kingdom-leave if-open
 wait 30
+H unpause
+wait 3
 H clear-enemies 300
+H unpause
 wait 15
 expect-instep 90
 H kingdom-stats
@@ -133,7 +140,10 @@ H kingdom-day 3
 wait 5
 always H kingdom-leave if-open
 wait 30
+H unpause
+wait 3
 H clear-enemies 300
+H unpause
 wait 15
 H calendar-print
 C* calendar-print
