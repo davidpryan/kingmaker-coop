@@ -20,7 +20,7 @@ H pick hosts 2|1|any owned H
 H protect all
 H unpause
 wait 2
-H spawn enemy near {hosts} dist 24
+H spawn enemy near {hosts} dist 8
 wait 3
 H unpause
 wait 1
@@ -33,13 +33,18 @@ H unpause
 H ability-use {hosts} HoldPerson at spawned
 wait 4
 retry 20 H ability-buffs spawned HoldPerson expect on
+# Run q930002 (Windows, 2026-12-10, auto-pause and turn-based off): Hold Person never landed on the host ("0 buff(s) from
+#   HoldPerson here"), so no round save came and 'roundsave-state expect left' failed after it. Its range is Medium (~12 m)
+#   and the kobold stood 24 m away: Amiri walked, the fight began on the way (23:53:55.8) and 0.4 s later the party AI gave
+#   her an attack, so the cast was gone. The kobold now stands 8 m away, inside the range; the 24 m was for run G (the party
+#   killed the target before a round), which 'area-immortal' covers since 2026-12-09. Lint rule 'cast-walk' checks it.
 # Run q886 (Windows, 2026-12-09): Amiri walked towards the kobold 24 m away; 5.6 s after the order the host's own auto-pause
 #   paused the game as the fight began (17:24:28 "this copy's auto-pause paused the game"), before the cast, and nothing
 #   unpaused it while "ability-buffs ... expect on" retried (the kobold 0 buffs from it, "game paused, mode Pause"). Both
 #   copies' auto-pause options are off for this scenario now (put back by the "always" lines).
 # Run G (Windows): the fight started, Hold Person landed, and the joined copy logged no round save; the party of six killed
-#   the held kobold before a round passed (roundsave-state: 0 skipped). The target now stands 24 m away (Hold Person reaches
-#   far) so the party has to walk to it, which takes longer than a round. If the line is still missing, the new
+#   the held kobold before a round passed (roundsave-state: 0 skipped). It was moved to 24 m for that (wrong: see q930002
+#   above; the immortal target is the fix). If the line is still missing, the new
 #   'roundsave-state' line says whether the hook was asked at all and why the save was kept here.
 # Run E/F: Hold Person landed but the joined copy never logged a per-round save: nobody fought (the held kobold does not, the
 #   party does not start), so no combat round came and the condition's round save never ran. The host's character attacks the
