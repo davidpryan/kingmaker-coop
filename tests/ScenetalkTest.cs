@@ -10,7 +10,7 @@ static class ScenetalkTest {
 
     public static int Run() {
         failed = 0;
-        try { EndedBefore(); EndedAfter(); StartStillQueued(); NormalOrder(); OpenHere(); OldEnd(); NewConversationEndsLast(); Forgotten(); PerCopy(); Bot(); Switch(); }
+        try { EndedBefore(); EndedAfter(); StartStillQueued(); NormalOrder(); OpenHere(); OldEnd(); NewConversationEndsLast(); Forgotten(); PerCopy(); Bot(); Switch(); CutsceneBehind(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "SCENETALK PASSED" : "SCENETALK: " + failed + " FAILED");
         return failed;
@@ -53,6 +53,26 @@ static class ScenetalkTest {
         t.StartedHere(G);
         Check(t.WaitingCount == 0 && t.Due(NoneQueued, "", 14).Count == 0, "once started here, its own end finishes the command: nothing to release");
         Check(!t.MayStartInCutscene(G), "after that, no more starts in a cutscene for it");
+    }
+
+    // q886 rerun (PC 2026-12-09, load-varnhold-save): this copy's cutscene was 19 s behind; the host's start arrived first
+    // and was dropped after 25 s; the cutscene asked 7 s later. The start must go on waiting while the host is still in it.
+    static void CutsceneBehind() {
+        var t = new SceneTalk();
+        t.HostStarted(G, 0);
+        Check(!t.MayStartInCutscene(G), "not asked here yet: the start may not run inside the cutscene");
+        Check(t.KeepWaitingInCutscene(G, 25.1) && t.LongWaits == 1, "past the usual 25 s, the host's conversation still open: keep waiting");
+        Check(t.KeepWaitingInCutscene(G, 30) && t.LongWaits == 1, "a long wait is counted once per playing");
+        t.LocalAsked(G, "Welcome", 32);
+        Check(t.MayStartInCutscene(G), "the cutscene got there and asked: the host's start runs inside it");
+        Check(!t.KeepWaitingInCutscene(G, SceneTalk.CutsceneStartPatience + 1), "past the long patience: give up (out of step, as before)");
+        Check(!t.KeepWaitingInCutscene(H, 26), "another conversation than the host's open one: no long wait");
+        var u = new SceneTalk();
+        u.HostStarted(G, 0); u.HostEnded(20);
+        Check(!u.KeepWaitingInCutscene(G, 26), "the host has ended it: no long wait (Due releases the ask instead)");
+        u.HostStarted(G, 60);
+        Check(u.KeepWaitingInCutscene(G, 26) && u.LongWaits == 1, "a new playing of it waits again");
+        Check(u.BotAnswer(null, true, true).Contains("long waits 1"), "the bot answer counts long waits");
     }
 
     // The ordinary order: ask, then the host's start is played here, then its end.

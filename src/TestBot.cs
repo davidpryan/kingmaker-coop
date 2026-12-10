@@ -166,6 +166,19 @@ namespace KingmakerCoop
         readonly Dictionary<string, string> _vars = new Dictionary<string, string>();   // #253: what "pick" chose
         readonly Dictionary<string, bool> _switchesBefore = new Dictionary<string, bool>(StringComparer.Ordinal);   // 2026-12-08 review: switches a scenario changed, as they were before
         string _lastH, _lastC;         // newest result of a host step and of a client step (for expect-same)
+        string _fixtureCheckFailedIn, _fixtureCheckFailedWhy;   // the scenario whose newest "H fixture-check" failed, and its answer
+
+        /// <summary>
+        /// rerun q886x005 (2026-12-09): the PC's "Coop fixture varnhold-lot" held the main campaign (JamandisMansionThroneroom,
+        /// dlc None), so dlc2-hire-4 failed on it. A build scenario's fixture-save ran even when its own fixture-check had
+        /// just failed. Now "H fixture-save" fails without writing when the newest fixture-check of the same scenario failed;
+        /// null when it may run.
+        /// </summary>
+        public static string FixtureSaveBlocked(string failedIn, string scenario, string why)
+        {
+            if (failedIn == null || failedIn != scenario) return null;
+            return "fail: not written: this scenario's last fixture-check failed, so the save would not be the point the fixture names (" + (why ?? "no answer") + ")";
+        }
         Botcleanup.Copy _hostCopy, _clientCopy;          // #427: both copies' builds (the result file's first line); _clientCopy is C1's
 
         // ---- tables of 2-4 copies (docs/design/N-PLAYER.md section 9): one host and joined copies called C1, C2, C3.
@@ -759,6 +772,8 @@ namespace KingmakerCoop
             {
                 string result;
                 RememberSwitches(w.Skip(1).ToArray());
+                string blocked = w[1] == "fixture-save" ? FixtureSaveBlocked(_fixtureCheckFailedIn, ScenarioOf(_step), _fixtureCheckFailedWhy) : null;
+                if (blocked != null) { Record(false, line + " -> " + blocked); _step++; _nextAt = _clock + 0.5f; return; }
                 try { result = HostAction(w.Skip(1).ToArray()); }
                 catch (Exception ex) { result = "fail: " + ex.GetType().Name + ": " + ex.Message; _game.Log("BOT action failed: " + ex); }
                 if (w[1] == "needs")
@@ -775,6 +790,7 @@ namespace KingmakerCoop
                 if (_stepHeld) { _stepHeld = false; _nextAt = _clock + 0.25f; return; }   // #450: the action is not done yet (cleanup letting deaths settle)
                 if (RetryAgain(retry, result)) return;
                 _lastH = result;
+                if (w[1] == "fixture-check") { bool held = result != null && result.StartsWith("ok"); _fixtureCheckFailedIn = held ? null : ScenarioOf(_step); _fixtureCheckFailedWhy = held ? null : result; }
                 if (IsSkip(result)) RecordSkip(line + " -> " + result, SkipReason(result));
                 else Record(result.StartsWith("ok"), line + " -> " + result + RetryNote(retry));
                 _step++; _nextAt = _clock + 0.5f;
@@ -1937,6 +1953,7 @@ namespace KingmakerCoop
         void ExpandScript(IEnumerable<string> body)
         {
             _script = new List<string>(); _lineScenario = new List<string>(); _lineIndex = new List<int>();
+            _fixtureCheckFailedIn = null; _fixtureCheckFailedWhy = null;
             Expand(body, "main", 0);
         }
 

@@ -21,6 +21,10 @@ namespace KingmakerCoop
     ///   DialogTick waited for "something else" to finish, which was the very cutscene waiting for that conversation,
     ///   and after 25 s dropped it as out of step (PC logs 2026-12-08: Dialogue_DLC2_Velcome_Quartermaster,
     ///   Kalikke_TT_enter_dialog).</item>
+    /// <item>(q886 rerun, PC 2026-12-09, load-varnhold-save) The host's start arrived while this copy's cutscene was still
+    ///   short of the command (this copy was 19 s behind the host): the start may not run in a cutscene nobody here asked
+    ///   for yet, so after 25 s it was dropped as out of step; 7 s later the cutscene asked, was cancelled, and the
+    ///   conversation never began here (host in Dialog, this copy in Default).</item>
     /// </list>
     /// The rule: remember each conversation this copy's game asked for and the host's conversations that are over.
     /// A host's start for a conversation asked for here may run while a cutscene is on screen (<see cref="MayStartInCutscene"/>).
@@ -36,6 +40,10 @@ namespace KingmakerCoop
         public const double OverSeconds = 300;
         /// <summary>An ask with no start and no end from the host is forgotten after this long (logged).</summary>
         public const double AskSeconds = 900;
+
+        /// <summary>How long a host's start waits here while a cutscene plays, when the host's conversation is still open
+        /// there (item 3): a cutscene that is behind reaches its command within this, and then the start runs in it.</summary>
+        public const double CutsceneStartPatience = 120;
 
         public sealed class Release { public string Guid, Name, Why; }
 
@@ -54,6 +62,7 @@ namespace KingmakerCoop
             if (string.IsNullOrEmpty(guid)) return;
             if (_hostOpen != "" && _hostOpen != guid) _overAt[_hostOpen] = now;   // a new one means the last one is over there
             _hostOpen = guid;
+            _longWaits.Remove(guid);
             _overAt.Remove(guid);   // on again
         }
 
@@ -87,6 +96,21 @@ namespace KingmakerCoop
             StartsInCutscene++;
             return true;
         }
+
+        /// <summary>
+        /// Whether the host's start for this conversation should go on waiting while a cutscene plays here, past the usual
+        /// patience (item 3): true while the host's conversation is still open there and the start has waited at most
+        /// <see cref="CutsceneStartPatience"/> seconds. Once the host ends it, the start is dropped and <see cref="Due"/>
+        /// releases this copy's ask instead.
+        /// </summary>
+        public bool KeepWaitingInCutscene(string guid, double waited)
+        {
+            if (string.IsNullOrEmpty(guid) || guid != _hostOpen || waited > CutsceneStartPatience) return false;
+            if (!_longWaits.Contains(guid)) { _longWaits.Add(guid); LongWaits++; }
+            return true;
+        }
+        readonly HashSet<string> _longWaits = new HashSet<string>();
+        public int LongWaits;
 
         /// <summary>Whether the host has ended this conversation within <see cref="OverSeconds"/>.</summary>
         public bool HostOver(string guid, double now)
@@ -138,7 +162,7 @@ namespace KingmakerCoop
         public List<string> TakeSaid() { var l = new List<string>(_said); _said.Clear(); return l; }
 
         /// <summary>Back to nothing known (leaving the session).</summary>
-        public void Reset() { _asked.Clear(); _overAt.Clear(); _hostOpen = ""; _said.Clear(); }
+        public void Reset() { _asked.Clear(); _overAt.Clear(); _hostOpen = ""; _said.Clear(); _longWaits.Clear(); }
 
         /// <summary>
         /// Bot "scene-talk [released|settled|reset]": the counters ("reset" clears them, between rounds). "released": fail unless at least one ask was released or
@@ -147,9 +171,9 @@ namespace KingmakerCoop
         public string BotAnswer(string check, bool on, bool joined)
         {
             string counts = "scene talk " + (on ? "on" : "off") + ": asked " + Asked + ", started in a cutscene " + StartsInCutscene
-                + ", released " + Released + ", forgotten " + Forgotten + ", waiting " + WaitingCount;
+                + ", released " + Released + ", forgotten " + Forgotten + ", waiting " + WaitingCount + ", long waits " + LongWaits;
             if (string.IsNullOrEmpty(check)) return "ok: " + counts;
-            if (check == "reset") { Asked = Released = StartsInCutscene = Forgotten = 0; return "ok: scene talk counters reset (was " + counts + ")"; }
+            if (check == "reset") { Asked = Released = StartsInCutscene = Forgotten = LongWaits = 0; return "ok: scene talk counters reset (was " + counts + ")"; }
             if (!joined) return "skip: the host waits for no one's conversation (" + counts + ")";
             if (!on) return "skip: switch scenetalk is off here (" + counts + ")";
             if (check == "released") return Released + StartsInCutscene > 0 ? "ok: " + counts : "fail: no conversation inside a cutscene was released or started here (" + counts + ")";

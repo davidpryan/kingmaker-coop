@@ -63,7 +63,7 @@ namespace Kingmaker {
 }
 namespace Kingmaker.Blueprints { public class BlueprintUnlockableFlag : BlueprintScriptableObject { } public class BlueprintScriptableObject : UnityEngine.Object { public string AssetGuid; }
     public class BlueprintFaction : BlueprintScriptableObject { }
-    public class BlueprintUnit : BlueprintScriptableObject { public IEnumerable<BlueprintFaction> AttackFactions { get { return null; } } }
+    public class BlueprintUnit : BlueprintScriptableObject { public IEnumerable<BlueprintFaction> AttackFactions { get { return null; } } public BlueprintFaction Faction; }
     public static class ResourcesLibrary { public static T TryGetBlueprint<T>(string guid) where T : BlueprintScriptableObject { return null; } } }
 namespace Kingmaker.RuleSystem { public class RulebookEventContext { } }
 namespace Kingmaker.RuleSystem.Rules { public class RuleHealDamage { } public class RuleSkillCheck { public bool? EnsureSuccess { get; set; } public bool IsPassed; public Kingmaker.EntitySystem.Stats.StatType StatType; } }

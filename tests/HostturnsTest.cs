@@ -159,6 +159,7 @@ static class HostturnsTest
         Check(a.S.TurnCheckReport().StartsWith("skip: the host and Client bot share one account") && a.S.TurnOwnersCheck().StartsWith("skip: the host and Client bot share one account"),
             "turn-check and turn-owners skip with the reason instead of failing on one merged line");
         Check(a.G.Logs.Count(l => l.Contains("share one account")) == 1, "the host's log says so once");
+        Check(a.S.BotMemoryFile(1).StartsWith("skip: the host and Client bot share one account"), "memory-file skips with the reason: the joined player's line is the host's own (PC run q886, partymemory)");
         a.S.Stop(); b.S.Stop();
 
         var c = new Copy("two-a", "steam-a", "Ann"); var d = new Copy("two-b", "steam-b", "Ben");

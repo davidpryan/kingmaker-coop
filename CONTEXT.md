@@ -43,6 +43,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | Designs (owner-approved steps) | `docs/design/*.md` | |
 | Deep research (randomness, scripted actions, state hash) | `docs/research/*.md` | |
 | Which game content kinds the mod may not handle, ranked (game data scan) | `docs/risks/game-data-scan.md` | `docs/risks/game-data-types.md` (generated, 1,800 rows) |
+| Checking a fix without a full game run (ranked ways) | `docs/fast-verification.md` | |
 | Bot, scenarios, soak, fuzz, Steam test | `docs/steam-bot.md`, `docs/soak.md`, `docs/fuzz.md`, `docs/steam-two-accounts.md`, header of a scenario file | `src/TestBot.cs` unless changing the bot |
 | Open work | `gh api "repos/davidpryan/kingmaker-coop/issues?state=open&per_page=100" --jq '.[] \| "\(.number) \(.title)"'` | every issue body |
 
@@ -79,12 +80,26 @@ tools/playbook-check.sh                has the coop-anything playbook changed si
 tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real build (needs the game's dlls)
 tools/mutants/run.sh                   mutation twins (README there)
 COOP_TEST_NET=full tools/test-quiet.sh Netprofile   network tier: flows under the named lag profiles, 5 seeds + Steam (~10 s)
+tools/preflight/run.sh /mnt/project-files/gamelibs [--changed]   scenario lines the bot fails on in any save, no game (~3 s; docs/fast-verification.md)
+tools/replay/corpus.sh <folder> [--check|--update]   replay recordings against today's code; corpus: /mnt/project-files/replay-corpus (~2 s)
+tools/savediff/run.sh <host.zks> <other.zks>   two saves compared with the state check's rules (game-free)
+tools/preflight/run.sh --static [--changed]   no game, no build: waited-for log lines still printed, fixture build/check agree (CI)
+python3 tools/fullsuite/fullsuite.py --budget HEAD --strict   no scenario's worst case over a chunk's 90 min cap (CI)
+python tools/fullsuite/fullsuite.py <dll> --rerun-failed   PC: only last run's failures, each alone after its fixture
 ```
+
+**Cloud first (owner, 2026-12-10): the PC runs only what the cloud cannot check.** Before asking for a game run:
+the whole suite; `tools/preflight/run.sh --static` (CI runs it too) and, in a cloud session with the project's game
+dlls, the full preflight on changed scenarios; a replay of the run's kept recordings and of the corpus for a sync fix;
+`tools/savediff/run.sh` on two copies' saves when a run left them. On the PC: `fullsuite.py` (stable tier and the
+preflight gate are on by default; owner's rule 2026-12-10: a scenario that passed last round is not rerun, except 1 in 5
+runs by rotation, when a change touches it, or after 7 days), then `--rerun-failed` to check fixes in minutes; a full run before a release only.
+Details and measured savings: `docs/fast-verification.md`.
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in
 `PROGRESS.md` (AGENTS.md). In a cloud container, Mono comes from `apt-get install mono-mcs mono-devel` (standing OK from the owner; run
-`apt-get update` first). The real build, coretypes and hook inventory need the game's dlls, so they run on the
-owner's machine (the PC or the Mac), not in the cloud.
+`apt-get update` first). The real build, coretypes, hook inventory and preflight need the game's dlls: on the owner's
+machines, or in a cloud session of this project from the project files (`/mnt/project-files/gamelibs`); never in GitHub CI.
 
 ## Words used here
 
