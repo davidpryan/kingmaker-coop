@@ -278,11 +278,20 @@ static class P2PTest
         host.Stop(); Pump(b2);
         Check(b2.Mode == SessionMode.Offline && !(hub.Lobbies.ContainsKey(ht.LobbyId) && hub.Lobbies[ht.LobbyId].Contains(1)) && b2.LeaveNotice.StartsWith("The host left the session") && !b2.Rejoining, "host leaving closes the session and leaves the lobby; its goodbye arrives before Steam's (" + b2.LeaveNotice + ")");
 
+        Console.WriteLine(failed == 0 ? "P2P ALL PASSED" : "P2P " + failed + " FAILED");
+        return failed;
+    }
+
+    /// <summary>The lobby-owner, search, version and join-ask checks. They were the end of Run(); they are their own suite (P2PLobbyTest) so
+    /// that CI can put them on another shard: P2PTest alone was ten minutes there, the longest piece of the whole run.</summary>
+    public static int RunLobby()
+    {
+        failed = 0;
         LobbyOwnerMoves();
         SearchFallback();   // #327
         ModVersions();
         JoinAsks();
-        Console.WriteLine(failed == 0 ? "P2P ALL PASSED" : "P2P " + failed + " FAILED");
+        Console.WriteLine(failed == 0 ? "P2P lobby ALL PASSED" : "P2P lobby " + failed + " FAILED");
         return failed;
     }
 
@@ -647,6 +656,8 @@ class RecordingTransport : ITransport
 /// The session's flows over a simulated slow network (LagTransport around the real TCP transport, and around the
 /// Steam transport with a fake Steam). The lag runs on the same simulated clock as the sessions' own timers.
 /// </summary>
+static class P2PLobbyTest { public static int Run() { return P2PTest.RunLobby(); } }
+
 static class LagTest
 {
     static int failed;

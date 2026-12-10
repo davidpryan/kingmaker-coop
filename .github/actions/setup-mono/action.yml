@@ -1,0 +1,44 @@
+# Installs Mono (mcs + mono runtime) on a hosted Ubuntu runner without depending on the network more than needed.
+# Why: a shard once failed on "E: Unable to locate package mono-mcs" (apt-get update failed quietly under -qq) and another
+# sat 20 minutes in apt. So: the downloaded .deb files are cached per runner image; on a cache hit they are installed
+# with dpkg and no network at all; otherwise apt runs with retries, a per-attempt timeout and a pause between attempts.
+name: Set up Mono
+description: Install mono-mcs and mono-devel with a deb cache, apt retries and a timeout.
+runs:
+  using: composite
+  steps:
+    - name: Runner image version (cache key)
+      id: image
+      shell: bash
+      run: echo "v=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+    - name: Restore the Mono packages
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/mono-debs
+        key: mono-debs-${{ runner.os }}-${{ steps.image.outputs.v }}-v1
+    - name: Install Mono
+      shell: bash
+      env:
+        HIT: ${{ steps.cache.outputs.cache-hit }}
+      run: |
+        set -uo pipefail
+        deb_dir="$HOME/mono-debs"
+        if [ "$HIT" = "true" ] && ls "$deb_dir"/*.deb >/dev/null 2>&1; then
+          if sudo dpkg -i "$deb_dir"/*.deb >/tmp/dpkg.log 2>&1 && command -v mcs >/dev/null; then
+            echo "Mono installed from the cache"; exit 0
+          fi
+          echo "cache install failed, falling back to apt:"; tail -5 /tmp/dpkg.log
+        fi
+        mkdir -p "$deb_dir/partial"
+        for attempt in 1 2 3 4; do
+          echo "apt attempt $attempt"
+          if sudo timeout 300 apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Dir::Cache::archives="$deb_dir" update -qq \
+             && sudo timeout 480 apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Dir::Cache::archives="$deb_dir" install -y -qq mono-mcs mono-devel \
+             && command -v mcs >/dev/null; then
+            sudo chown -R "$(id -u):$(id -g)" "$deb_dir"; rm -rf "$deb_dir/partial" "$deb_dir/lock"
+            exit 0
+          fi
+          sleep $((attempt * 15))
+        done
+        echo "::error::Mono could not be installed after 4 attempts (apt)"; exit 1
