@@ -11,6 +11,9 @@
 #   "on" (and the last check removed): the late count then equals the number of player 2's own swings (the bug shown).
 # Passing: every step PASS. "C attack-wait expect 0" needs at least one swing held and no host result that came after
 #   this copy rolled its own. "C attack-state" shows the wait counters (held, released, timedOut, longest).
+#   Both checks count from "C attack-log reset" (PC run q886, 2026-12-09: the late results of the scenarios before it in
+#   the same chunk failed it). The second enemy has 300 hp so the fight lasts the 30 s: in that run two 18 hp kobolds
+#   died within 6 s of play and only 3 attacks from the host's dice could be paired (want 5).
 H feature attackhost on
 C feature attackhost on
 C feature attackwait on
@@ -22,7 +25,7 @@ C attack-log reset
 H unpause
 wait 2
 H spawn enemy near {mine} dist 3
-H spawn enemy near {mine} dist 4
+H spawn enemy near {mine} dist 4 hp 300
 wait 3
 # Run A on 0.9.4: the host adds a spawned unit only on an unpaused tick; unpause before the spawn checks (#235).
 H unpause

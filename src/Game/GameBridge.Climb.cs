@@ -17,7 +17,8 @@ namespace KingmakerCoop
     // m_FakeResult (None 0, FakeSuccess 1, FakeFailure 2), which the private GetEnsureSuccess() turns into the forced
     // result of the roll, so a bot can make the check fail on the host without touching the party's skills.
     //   climb-go [metres]              host: the party a few metres from the nearest skill-check object whose fail
-    //                                  list teleports the party (TeleportParty) or that has a built-in fail teleport
+    //                                  list teleports the party (TeleportParty) or that has a built-in fail teleport;
+    //                                  one whose fail list the joined copy follows without a save is preferred
     //   climb-fake fail|pass|off       host: that object's forced result (the game's own m_FakeResult)
     //   climb-use <member>             this copy: the member uses the nearest such object (within 40 m) with the game's
     //                                  own UnitInteractWithObject order (a joined copy's use goes to the host)
@@ -49,15 +50,30 @@ namespace KingmakerCoop
                 + (ClimbHasRef(ClimbPassTeleportField, c) ? ", built-in pass teleport" : "");
         }
 
+        /// <summary>True when the object's fail list teleports the party and holds nothing else that needs the host's save
+        /// with "listteleport" on (q886: every climb in AbandonedKeepOutdoor also plays the DamageAfterFall cutscene, so
+        /// its fail always asks for the save and teleports-followed stays 0).</summary>
+        static bool ClimbFollowed(InteractionSkillCheck c)
+        {
+            var types = new HashSet<string>();
+            if (c.CheckFailedActions != null) HostlistTypes(c.CheckFailedActions.Actions, types, 0);
+            return types.Contains("TeleportParty") && !Hostlist.NeedsSave(types, true);
+        }
+
+        /// <summary>The nearest object with a fail teleport within max; one whose fail list is followed without a save
+        /// (<see cref="ClimbFollowed"/>) wins over a nearer one whose list needs the save.</summary>
         static InteractionSkillCheck ClimbNearest(UnityEngine.Vector3 from, float max)
         {
             InteractionSkillCheck best = null;
             float bestDistance = max;
+            bool bestFollowed = false;
             foreach (InteractionSkillCheck c in UnityEngine.Object.FindObjectsOfType<InteractionSkillCheck>())
             {
                 if (c == null || !c.isActiveAndEnabled || c.MapObject == null || ClimbKind(c) == null) continue;
                 float d = UnityEngine.Vector3.Distance(c.transform.position, from);
-                if (d <= bestDistance) { best = c; bestDistance = d; }
+                bool followed = ClimbFollowed(c);
+                if (d > max || (bestFollowed && !followed)) continue;
+                if ((followed && !bestFollowed) || d <= bestDistance) { best = c; bestDistance = d; bestFollowed = followed; }
             }
             return best;
         }
@@ -87,7 +103,8 @@ namespace KingmakerCoop
                     member.Position = Kingmaker.View.ObstacleAnalyzer.GetDeepNavmeshPoint(at + away * gap + side, 1.5f);
                     n++;
                 }
-                return "ok: party moved " + gap.ToString("0", invariant) + " m from '" + c.MapObject.name + "' " + InteractionTag(c) + " (" + c.Skill + " DC " + c.DC + "; " + ClimbKind(c) + ")";
+                return "ok: party moved " + gap.ToString("0", invariant) + " m from '" + c.MapObject.name + "' " + InteractionTag(c) + " (" + c.Skill + " DC " + c.DC + "; " + ClimbKind(c)
+                    + (ClimbFollowed(c) ? "" : "; its fail list needs the host's save even with 'listteleport' (no followed object in this area)") + ")";
             }
             InteractionSkillCheck near = ClimbNearest(main.Position, 40f);
             if (near == null) return "skip: no skill-check object with a fail teleport within 40 m";

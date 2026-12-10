@@ -4,12 +4,14 @@
 #   orders and "orderhost"); the buff is looked up by name.
 # features: confusionhost, orderorigin, orderhost, roundsavehost
 # Needs: as confusion-orderhost (any save, party of two or more, normal mode, out of combat, both bots running). The
-#   buff: "H buff list Enrage" prints the game's buffs named like that; the step "H buff {victim} 03c35b0441bdf64498c64fce9e0c5e32 5" adds one.
-#   Names from the blueprint list (blueprint-names.tsv, 2026-12-08), not yet run in the game.
-#   No buff is named Berserk in the game's blueprint list; CorruptionEnrageBuff (BlueprintBuff, 03c35b0441bdf64498c64fce9e0c5e32; also
-#   CorruptionEnrageUniqueBuff, CorruptionRageBuff, and the spell CorruptionEnrageSpell) is the closest name. That Enrage attacks the nearest creature is a guess:
-#   try Madness or Rage buffs if not ("Confusion" is run by confusion-orderhost already). Nothing in
-#   the game's data about the rising DC was read: the scenario compares the rounds, it does not check the DC.
+#   buff: "H buff list Discord" prints the game's buffs named like that; the step "H buff {victim} 5d3029eb16956124da2c6b79ed32c675 10" adds one.
+#   No buff is named Berserk in the game's blueprint list. SongOfDiscordEnragedBuff (BlueprintBuff,
+#   5d3029eb16956124da2c6b79ed32c675; blueprint dump: one BuffStatusCondition, Condition AttackNearest, SaveEachRound
+#   false) is the game's own "attack the nearest creature" state, which the confusion controller steers like Confusion.
+#   Until q886 (PC run 2026-12-09) this used CorruptionEnrageBuff (03c35b04...): that is an aura (AddAreaEffect
+#   CorruptionEnrageArea) whose bearer casts CorruptionEnrageSpell at a random creature each round; it never confuses
+#   its bearer (host: "confused no" after 8 s), so the host rightly cancelled Vyleen's plain AI attacks as player 2's.
+#   No rising DC was found in the game's data: the scenario compares the rounds, it does not check the DC.
 #   NEVER RUN IN THE GAME: written from confusion-orderhost.txt; steps may need adjusting.
 # Passing: every step PASS. The host's last-order for the victim names "host decides"; the client's "cancelled here"
 #   for its own AI orders or "from another player"; "confusion-state follows" holds on the client for the rounds; the
@@ -36,8 +38,8 @@ H unpause
 wait 1
 retry 20 C spawn-check
 retry 20 H spawn-check
-H buff list Enrage
-H buff {victim} 03c35b0441bdf64498c64fce9e0c5e32 5
+H buff list Discord
+H buff {victim} 5d3029eb16956124da2c6b79ed32c675 10
 H unpause
 wait 8
 H confusion-state {victim}
@@ -61,7 +63,7 @@ H clear-enemies 40
 H unpause
 wait 4
 expect-instep 30
-always H buff-drop {victim} 03c35b0441bdf64498c64fce9e0c5e32
+always H buff-drop {victim} 5d3029eb16956124da2c6b79ed32c675
 always H assign {victim} {victim.owner}
 always H feature confusionhost off
 always C feature confusionhost off
