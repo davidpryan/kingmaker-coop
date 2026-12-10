@@ -18,6 +18,16 @@
 #   at-most 1"; "C* quest-clock expect-fails 0".
 H backup-save jaethalnews4
 wait 15
+# the event's own trigger (blueprint dump, KTC41-JaethalQ2.TriggerCondition): Jaethal in the party or reserve and
+#   objective 005_ConfrontEnneoAtCapital completed; the ch4-synth fixture has neither (PC 2026-12-10: SKIP at the start step)
+H recruit Jaethal any room
+retry 120 C* party-has Jaethal
+H pick jae Jaethal|any
+wait 5
+H fixture-set objective 005_ConfrontEnneoAtCapital complete
+wait 5
+retry 180 C* expect-with-host
+expect-instep 120
 C* kingdom-loads mark
 H fixture-set kingdom-day 723
 wait 10
@@ -64,5 +74,6 @@ C* flags-print JaethalQ2
 expect-same flags
 C* kingdom-loads at-most 1
 C* quest-clock expect-fails 0
+always H recruit-undo
 always H backup-load jaethalnews4
 always wait 45
