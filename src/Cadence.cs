@@ -69,6 +69,7 @@ namespace KingmakerCoop
         public void Frame(float dt)
         {
             Frames++;
+            LastDt = dt;
             bool heavy = false;
             for (int i = 0; i < _lanes.Count; i++)
             {
@@ -106,6 +107,27 @@ namespace KingmakerCoop
             }
             if (shared) Shared++;
             HeavyDue = heavy;
+        }
+
+        /// <summary>The dt of the last Frame.</summary>
+        public float LastDt { get; private set; }
+
+        /// <summary>
+        /// Work outside the planner that would rather not share a frame with a heavy lane (the state hash's deep steps):
+        /// true means skip this frame. Like a deferrable lane it waits at most one frame in a row, and never in a long frame
+        /// (dt over <see cref="MaxDeferDt"/>). Before (PC run 2026-12-10-fix-threads-pairs-1, "reports" at 0-3 fps): the
+        /// deep step skipped every frame with HeavyDue, and below 4 frames a second the 0.25 s snapshot lane is due in
+        /// every frame, so the host's deep state hash never finished and no joined copy ever had a result.
+        /// <paramref name="waited"/> is the caller's own flag, kept between frames.
+        /// </summary>
+        public bool HoldsWork(ref bool waited)
+        {
+            bool hold = HeavyDue && !waited && LastDt <= MaxDeferDt;
+#if COOP_MUT
+            if (Mut.On("cadence_work_starves")) hold = HeavyDue;   // twin: the old rule, a heavy lane in every frame holds the work for good
+#endif
+            waited = hold;
+            return hold;
         }
 
         /// <summary>Whether the lane runs in this frame (as decided by the last Frame).</summary>

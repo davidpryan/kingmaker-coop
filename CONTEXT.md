@@ -17,7 +17,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
   `bad-link`, `far-flaky`; `four-home` for 3-4 players: one 1.2 MB/s upload shared by all links, the second joiner at
   250 KB/s) in `autotest/lag.txt`; `NetprofileTest` runs the flows under each, and `COOP_FUZZ_NET` runs the fuzzer on them
   (`docs/fuzz.md`, "Internet runs").
-- Behaviour is cut into **195 feature switches** (101 plain, 94 former opt-ins, all on by default; 32 that must match on
+- Behaviour is cut into **198 feature switches** (103 plain, 95 former opt-ins, all on by default; 32 that must match on
   every copy, marked `.MustMatch()`; list in `docs/generated/features.md`, made by `tools/gen-docs.py`). The former opt-ins
   are on by default since 2026-12-06 (owner's call; a failing one is switched off in the copy's `switches.txt`). A
   must-match switch that differs from the host's is set to the host's value for the session (`hostswitches`, audit A1).

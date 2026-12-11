@@ -76,6 +76,7 @@ namespace KingmakerCoop
         // Report only: no repair. A section is only started on the host when nothing is moving much (not in combat,
         // no conversation or cutscene, not loading); a running one stops when that changes.
         const string ShPrefix = "statehash.";
+        bool _shDeepWaited;
         const float ShIntervalSeconds = 300f;   // was 60 s: run C (every opt-in on) measured 4-17 ms/frame and 1-4 s single-frame stalls; an area round is 9 MB of JSON, about 10 s of CPU
         const double ShBudgetMs = 4.0;
         const int ShRecheckItems = 3, ShRecheckItemsForced = 8, ShPartChars = 200000, ShMaxFiles = 30, ShLogLines = 8, ShFileLines = 200;
@@ -440,7 +441,7 @@ namespace KingmakerCoop
                     _shBegins.Clear();
                     return;
                 }
-                if (_shJob.Deep && session.Cadence.HeavyDue) return;   // design stage 4: a deep (JSON) step waits for a frame without the snapshot step
+                if (_shJob.Deep && session.Cadence.HoldsWork(ref _shDeepWaited)) return;   // design stage 4: a deep (JSON) step waits one short frame for one without the snapshot step (never for good: 0-3 fps, 2026-12-11)
                 if (!ShStep(_shJob)) return;
                 ShJob done = _shJob; _shJob = null;
                 _shLastCost = done.Section + ": " + ShCost(done);
