@@ -316,6 +316,7 @@ namespace KingmakerCoop
             _ts = tsOn ? TickSample.Begin() : 0; try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
             if (tsOn) TickSample.End(TsWeather, _ts);
             try { AlignsyncTick(session); } catch (Exception ex) { Once("alignsync-tick", "Co-op: the alignment is not sent or taken from the host: " + ex.Message); }   // thread "alignsync" (src/Alignsync.cs)
+            try { FactdataTick(session); } catch (Exception ex) { Once("factdata-tick", "Co-op: temporary hit points, pools and burn are not sent or taken from the host: " + ex.Message); }   // thread "factdata" (src/Factdata.cs)
             try { NeglsyncTick(session); } catch (Exception ex) { Once("neglsync-tick", "Co-op: negative levels are not sent or taken from the host: " + ex.Message); }   // thread "neglsync" (src/Neglsync.cs)
             _ts = tsOn ? TickSample.Begin() : 0; try { ScenesetsTick(session); } catch (Exception ex) { Once("scenesets-tick", "Co-op: area scenes do not follow the host: " + ex.Message); }   // thread "scenesets" (scan S1, S2, S11)
             if (tsOn) TickSample.End(TsScenesets, _ts);
@@ -2034,6 +2035,7 @@ namespace KingmakerCoop
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
             if (AlignsyncMessage(topic, v, fromPlayer)) return;   // thread "alignsync"
             if (NeglsyncMessage(topic, v, fromPlayer)) return;   // thread "neglsync"
+            if (FactdataMessage(topic, v, fromPlayer)) return;   // thread "factdata"
             if (ScenesetsMessage(topic, v, fromPlayer)) return;   // thread "scenesets" (scan S1, S2, S11)
             if (PartyxpMessage(topic, v, fromPlayer)) return;   // #432
             if (StoryboxMessage(topic, v, fromPlayer)) return;   // issue #375
@@ -3156,6 +3158,7 @@ namespace KingmakerCoop
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
             { string alignsync = AlignsyncBotAction(w, session); if (alignsync != null) return alignsync; }   // thread "alignsync"
             { string neglsync = NeglsyncBotAction(w, session); if (neglsync != null) return neglsync; }   // thread "neglsync"
+            { string factdata = FactdataBotAction(w, session); if (factdata != null) return factdata; }   // thread "factdata"
             { string scenes = ScenesetsBotAction(w, session); if (scenes != null) return scenes; }   // thread "scenesets": scenes-print
 #if !COOP_STUBS
             { string levelcheck = LevelcheckBotAction(w, session); if (levelcheck != null) return levelcheck; }   // #430 step 3

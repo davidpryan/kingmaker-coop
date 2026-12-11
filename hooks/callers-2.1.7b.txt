@@ -2,7 +2,7 @@
 # Made by tools/hook-inventory from the game's IL (do not edit by hand); read by tests/CatchpathTest.cs.
 format	1
 game	2.1.7b
-made	2026-12-10 by tools/hook-inventory
+made	2026-12-11 by tools/hook-inventory
 T	Kingmaker.Controllers.GlobalMap.RandomEncounterUnitSelector::SpawnCampRandomEncounter	2
 C	Kingmaker.Controllers.GlobalMap.RandomEncounterUnitSelector::SpawnCampRandomEncounter	Kingmaker.Controllers.Rest.RestController::StartRandomEncounter(System.Boolean)
 C	Kingmaker.Controllers.GlobalMap.RandomEncounterUnitSelector::SpawnCampRandomEncounter	Kingmaker.Controllers.Rest.RestController::TryRollRandomEncounter()
