@@ -200,6 +200,12 @@ def tail(path, n):
         return ''
 
 
+def keep_tail(path, n):
+    """Cut a file down to its last n lines. The tail is read first: open(path, 'w') truncates before it is read."""
+    t = tail(path, n)
+    open(path, 'w', encoding='utf-8').write(t)
+
+
 def count_states(done_tsv):
     """Last state of each scenario in a done.tsv (scenario<TAB>state...)."""
     last = {}
@@ -411,9 +417,9 @@ class Runner:
             q = lambda k: '"%s"' % cfg[k].replace('\\', '/')
             code = self.bash('COOP_SKIP_REGEN=1 tools/build-mcs.sh %s %s %s' % (q('managed'), q('harmony'), q('umm')), build_log, work)
         if code != 0 or not os.path.exists(dll):
-            open(build_log, 'w', encoding='utf-8').write(tail(build_log, 60))
+            keep_tail(build_log, 60)
             return 'BUILD-FAILED', 'build of %s exit %s' % (st['sha'], code)
-        open(build_log, 'w', encoding='utf-8').write(tail(build_log, 40))
+        keep_tail(build_log, 40)
         # 2. the runner (tools/fullsuite/fullsuite.py of that checkout): preflight, skip-passed and rerun-failed are its defaults
         kind = job.get('kind', 'scenarios')
         env = dict(os.environ)
@@ -451,7 +457,7 @@ class Runner:
         plan_log = os.path.join(res_dir, 'plan.txt')
         with open(plan_log, 'wb') as pf:
             subprocess.call(argv + ['--plan'], stdout=pf, stderr=subprocess.STDOUT, env=env, cwd=work)
-        open(plan_log, 'w', encoding='utf-8').write(tail(plan_log, 120))
+        keep_tail(plan_log, 120)
         log_path = os.path.join(res_dir, 'fullsuite.log')
         timeout = float(job.get('timeout_hours', 14)) * 3600
         t0 = time.time()
@@ -486,7 +492,7 @@ class Runner:
         for f in ('done.tsv', 'summary.md', 'times.tsv'):
             if os.path.exists(os.path.join(out_dir, f)):
                 shutil.copy(os.path.join(out_dir, f), res_dir)
-        open(log_path, 'w', encoding='utf-8').write(tail(log_path, 300))
+        keep_tail(log_path, 300)
         chunks = os.path.join(res_dir, 'chunks')
         total = 0
         for f in sorted(glob.glob(os.path.join(out_dir, '*.out'))):
@@ -650,6 +656,10 @@ def selftest():
         sh(['git', 'remote', 'add', 'origin', remote], cwd=repo)
         sh(['git', 'push', '--quiet', 'origin', 'main'], cwd=repo)
         sh(['git', 'fetch', '--quiet', 'origin'], cwd=repo)
+        t = os.path.join(tmp, 'tail.log')
+        open(t, 'w').write('\n'.join(str(i) for i in range(100)) + '\n')
+        keep_tail(t, 5)
+        check(open(t).read().split() == ['95', '96', '97', '98', '99'], 'keep_tail keeps the last lines (it once emptied the file)')
         # validation
         check(job_problems({'id': 'ok-1', 'scenarios': ['a', 'b']}) == [], 'a plain job is accepted')
         check(job_problems({'id': 'x'}) != [], 'a short id is refused')

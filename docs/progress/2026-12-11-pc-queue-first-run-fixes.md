@@ -1,0 +1,3 @@
+## 2026-12-11 — PC queue first run: three fixes
+
+The first two queue jobs ended RED before any game started (PC report). Fixed: (1) `env_gate()` in fullsuite.py no longer demands equal builds on the copies (each chunk installs the run's build first), (2) pcqueue.py kept build.log/plan.txt/fullsuite.log empty (`open(f,'w').write(tail(f))` truncated first; now `keep_tail`), (3) tools/preflight/run.sh no longer ends under `set -e` when `/usr/lib/mono/gac` is missing (Windows). Ran: `pcqueue.py --selftest`, `fullsuite.py --selftest`, `envcheck.py --selftest`. Not run on the PC. Open: the PC's `data` setting turns on the data check (78 findings), left to the owner.
