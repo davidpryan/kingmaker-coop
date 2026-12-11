@@ -1,0 +1,11 @@
+{
+ "attempt": 1,
+ "counts": {},
+ "detail": "the runner did not finish (exit 2); 0 scenarios finished",
+ "finished": "2026-12-11T04:17:26Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-10-early4-table",
+ "sha": "6dfc461f",
+ "started": "2026-12-11T04:16:39Z",
+ "state": "RED"
+}
