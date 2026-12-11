@@ -2,7 +2,7 @@
  "force": true,
  "id": "2026-12-11-early4-pairs-b",
  "kind": "scenarios",
- "ref": "6dfc461f2743074ea45df1ac9bb5dbfdf186f6df",
+ "ref": "origin/main",
  "scenarios": [
   "ch1-oleg-defence",
   "ch1-end-chapter-switch"
