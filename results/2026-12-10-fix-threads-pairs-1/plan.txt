@@ -1,0 +1,6 @@
+run: full (every scenario)
+chunk scripts: 2 checked, 0 misread
+13 pair scenarios in 2 chunks (~25 chunk-min, ~12 min on 2 pair(s)); 0 table scenarios in 0 chunks; 0 left out
+  longest: ~15 min attack-wait camp-watch drop-hold-cutscene drop-hold-dialog drop-hold-fight drop-hold-load host-stall reports
+  longest: ~10 min rest-encounter rng-gens ch1-thornford-akiros ch2-audience-stuck dlc2-centaur-check
+tables: 

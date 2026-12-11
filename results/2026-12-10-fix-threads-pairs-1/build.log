@@ -1,0 +1,40 @@
+src/Pitwire.cs(8,35): warning CS0414: The private field `KingmakerCoop.HookOwners.PitwireOwners' is assigned but its value is never used
+src/Poolsync.cs(10,35): warning CS0414: The private field `KingmakerCoop.HookOwners.PoolsyncOwners' is assigned but its value is never used
+src/Restdrift.cs(11,35): warning CS0414: The private field `KingmakerCoop.HookOwners.RestdriftOwners' is assigned but its value is never used
+src/Rewardhost.cs(10,35): warning CS0414: The private field `KingmakerCoop.HookOwners.RewardhostOwners' is assigned but its value is never used
+src/Savebuff.cs(6,35): warning CS0414: The private field `KingmakerCoop.HookOwners.SavebuffSkillOwners' is assigned but its value is never used
+src/Savekeep.cs(11,35): warning CS0414: The private field `KingmakerCoop.HookOwners.SavekeepOwners' is assigned but its value is never used
+src/Scenesets.cs(11,35): warning CS0414: The private field `KingmakerCoop.HookOwners.ScenesetsOwners' is assigned but its value is never used
+src/Scenestep.cs(10,35): warning CS0414: The private field `KingmakerCoop.HookOwners.ScenestepOwners' is assigned but its value is never used
+src/Spawnpick.cs(6,35): warning CS0414: The private field `KingmakerCoop.HookOwners.SpawnpickOwners' is assigned but its value is never used
+src/Srwait.cs(10,35): warning CS0414: The private field `KingmakerCoop.HookOwners.SrwaitOwners' is assigned but its value is never used
+src/Zonesync.cs(11,35): warning CS0414: The private field `KingmakerCoop.HookOwners.ZonesyncOwners' is assigned but its value is never used
+src/Session.cs(1606,51): warning CS0414: The private field `KingmakerCoop.Session._recvBytes' is assigned but its value is never used
+src/TestBot.cs(171,24): warning CS0414: The private field `KingmakerCoop.TestBot._lastC' is assigned but its value is never used
+src/Deathloot.cs(136,35): warning CS0414: The private field `KingmakerCoop.Topicdrift.DeathlootTopics' is assigned but its value is never used
+src/Loottrig.cs(118,35): warning CS0414: The private field `KingmakerCoop.Topicdrift.LoottrigTopics' is assigned but its value is never used
+src/Neglsync.cs(229,35): warning CS0414: The private field `KingmakerCoop.Topicdrift.NeglsyncTopics' is assigned but its value is never used
+src/Topicdrift.cs(124,35): warning CS0414: The private field `KingmakerCoop.Topicdrift.Core' is assigned but its value is never used
+src/Framecost.cs(44,20): warning CS0414: The private field `KingmakerCoop.Framecost._wWorstFramePart' is assigned but its value is never used
+src/Game/GameBridge.Itemstate.cs(93,16): warning CS0414: The private field `KingmakerCoop.GameBridge._itemstateSentHash' is assigned but its value is never used
+src/Game/GameBridge.Motion.cs(55,31): warning CS0414: The private field `KingmakerCoop.GameBridge._motionIds' is assigned but its value is never used
+src/Game/GameBridge.Hookcheck.cs(59,39): warning CS0414: The private field `KingmakerCoop.GameBridge._hookcheckSource' is assigned but its value is never used
+Compilation succeeded - 50 warning(s)
+Built /d/kingmaker-coop/local/pcqueue/checkout/bin/mcs/KingmakerCoop.dll
+Core game types the mod's root classes need at load (15):
+  Kingmaker.DialogSystem.Blueprints.BlueprintAnswer
+  Kingmaker.DialogSystem.Blueprints.BlueprintCueBase
+  Kingmaker.DialogSystem.Blueprints.BlueprintDialog
+  Kingmaker.EntitySystem.Entities.MapObjectEntityData
+  Kingmaker.EntitySystem.Entities.UnitEntityData
+  Kingmaker.EntitySystem.Entities.UnitReference
+  Kingmaker.EntitySystem.Persistence.SaveInfo
+  Kingmaker.Items.ItemEntity
+  Kingmaker.Items.ItemsCollection
+  Kingmaker.Items.Slots.ItemSlot
+  Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff
+  Kingmaker.UnitLogic.Commands.Base.UnitCommand
+  Kingmaker.UnitLogic.Commands.UnitCommands
+  Kingmaker.View.MapObjects.AreaTransition
+  Kingmaker.View.MapObjects.InteractionComponent
+coretypes: ok, no feature-only game type at class level
