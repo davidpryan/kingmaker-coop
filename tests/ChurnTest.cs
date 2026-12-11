@@ -24,8 +24,10 @@ static class ChurnTest
         {
             if (Allocated() < 0) { Console.WriteLine("info [churn] this runtime does not count allocations; nothing measured"); return 0; }
             SameAsCarried();
-            Snapshots(1);
-            Snapshots(3);
+            long one = Snapshots(1);
+            long three = Snapshots(3);
+            // audit item 1: players on the same base share one delta, so three cost about what one does on the host
+            Check(three <= one * 3 / 2, "3 players: the host allocates at most 1.5 times what it does for one player per snapshot (" + three / 1024 + " KB against " + one / 1024 + " KB)");
             Small();
         }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
@@ -118,7 +120,7 @@ static class ChurnTest
         Check(kept0 > steps * 30, "and keeps most unchanged units as the same object (" + kept0 + " kept over " + steps + " snapshots of 60 units)");
     }
 
-    static void Snapshots(int players)
+    static long Snapshots(int players)
     {
         const int N = 160, Warm = 20, Count = 200;
         var w = new World(N);
@@ -157,6 +159,7 @@ static class ChurnTest
         Check(deltas >= Count * players * 8 / 10, players + " player(s): the run sent deltas, not keyframes, most of the time (" + deltas + ")");
         Check(hostPer / players <= HostCeiling, players + " player(s): the host allocates at most " + HostCeiling / 1024 + " KB per player per snapshot (" + hostPer / players / 1024 + " KB)");
         Check(clientPer <= ClientCeiling, players + " player(s): the joined copy allocates at most " + ClientCeiling / 1024 + " KB per snapshot (" + clientPer / 1024 + " KB)");
+        return hostPer;
     }
 
     // Ceilings: this stage's measured figures with about 25% room (see the info lines and PROGRESS.md).

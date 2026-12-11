@@ -284,6 +284,64 @@ static class SnapdeltaTest
             Check(Snapdelta.Carry(0.2f, 100, 100 + 1 / 3600.0) == 0 && Snapdelta.Carry(-1, 1, 2) == -1, "carry: a timed buff never turns permanent, a permanent one stays");
         }
 
+        // ---- audit item 1: links on the same base share one delta per snapshot; each link gets exactly the bytes the
+        // host would send it without sharing, every frame it rebuilds is the host's, and links that drifted apart share
+        // again after the next periodic keyframe (three players: two acknowledging in step, one late and lossy for a
+        // while, keys forced now and then, an area change)
+        {
+            var w = new World(21, 40);
+            var r = new Random(77);
+            var shared = new SnapdeltaHost();
+            var plain = new SnapdeltaHost { NoShare = true };
+            var clients = new[] { new SnapdeltaClient(), new SnapdeltaClient(), new SnapdeltaClient() };
+            var frames = new Dictionary<int, SnapFrame>();
+            int compared = 0, differ = 0, keysSeen = 0, rebuilt = 0, hitsAt350 = 0;
+            int[] keysOf = new int[3];
+            string firstDiff = null, wrong = null;
+            double now = 0;
+            for (int tick = 0; tick < 400; tick++)
+            {
+                now += 0.25;
+                if (tick == 200) { w.Area = "area-2"; w.Units.RemoveRange(0, w.Units.Count / 3); }
+                w.Step(0.25);
+                var f = new SnapFrame { Seq = shared.NextSeq(), Area = w.Area, HostTime = now, GameHours = w.GameSeconds / 3600.0, Units = w.Snapshot() };
+                plain.NextSeq();
+                frames[f.Seq] = f;
+                byte[] kb = Protocol.Encode(Snapdelta.AsSnapshot(f));
+                if (tick < 300 && r.Next(60) == 0) { int p = r.Next(3); shared.ForceKey(p + 1); plain.ForceKey(p + 1); }
+                if (tick == 350) hitsAt350 = shared.MemoHits;
+                for (int p = 0; p < 3; p++)
+                {
+                    bool k1, k2;
+                    byte[] a = shared.For(p + 1, f, () => kb, now, out k1);
+                    byte[] b = plain.For(p + 1, f, () => kb, now, out k2);
+                    compared++;
+                    if (k1) { keysSeen++; keysOf[p]++; }
+                    if (k1 != k2 || !a.SequenceEqual(b)) { differ++; if (firstDiff == null) firstDiff = "tick " + tick + " player " + (p + 1) + (k1 != k2 ? " key/delta" : " bytes"); }
+                    // player 3 loses a quarter of its snapshots and acknowledges late until tick 300; the others miss every ninth ack
+                    bool lost = p == 2 && tick < 300 && r.Next(4) == 0;
+                    if (lost) continue;
+                    Message m = Protocol.Decode(a);
+                    SnapFrame got;
+                    if (m.Type == MsgType.Snapshot) got = clients[p].OnKey(m) ? new SnapFrame { Seq = m.Seq, Units = m.Units, GameHours = m.HostGameHours } : null;
+                    else { bool ask; got = clients[p].OnDelta(m, out ask); if (ask) { shared.AskedKey(p + 1); plain.AskedKey(p + 1); } }
+                    if (got == null) continue;
+                    rebuilt++;
+                    string d = Differ(frames[got.Seq].Units, got.Units, false, got.GameHours);
+                    if (d != null && wrong == null) wrong = "player " + (p + 1) + " frame " + got.Seq + ": " + d;
+                    if (p < 2 && tick < 300 && tick % 9 == 8) continue;
+                    double at = now + (p == 2 && tick < 300 ? 0.1 + 0.25 * r.Next(3) : 0.1);
+                    shared.Ack(p + 1, got.Seq, at); plain.Ack(p + 1, got.Seq, at);
+                }
+            }
+            Check(differ == 0, "shared delta: every player got exactly the bytes the host makes it without sharing (" + compared + " sends, " + keysSeen + " keys" + (firstDiff != null ? "; first difference " + firstDiff : "") + ")");
+            Check(wrong == null && rebuilt > 1000, "shared delta: every frame the players rebuilt is the host's (" + rebuilt + " frames" + (wrong != null ? "; " + wrong : "") + ")");
+            Check(shared.MemoHits > 100, "shared delta: players on the same base shared one delta (" + shared.MemoHits + " shared)");
+            Check(shared.MemoHits - hitsAt350 == 2 * 50, "shared delta: once the late player keeps up, the periodic keyframes bring all three onto one base (" + (shared.MemoHits - hitsAt350) + " of 100 possible shares in the last 50 snapshots)");
+            int maxKeys = keysOf.Max();
+            Check(maxKeys <= 400 * 0.25 / Snapdelta.KeyEverySeconds * 2 + 12, "shared delta: lining up periodic keyframes costs few extra ones (keys per player " + string.Join(", ", keysOf.Select(k => k.ToString()).ToArray()) + ")");
+        }
+
         // ---- the host's keyframe rules
         {
             var w = new World(9, 30);
