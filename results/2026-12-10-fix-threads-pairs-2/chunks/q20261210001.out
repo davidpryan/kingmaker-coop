@@ -1,0 +1,15 @@
+booted 2
+alive 2
+run q20261210001 finished: 226 passed, 2 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO attack-wait: 29 passed, 1 failed
+SCENARIO camp-watch: 31 passed, 0 failed
+SCENARIO drop-hold-cutscene: 20 passed, 0 failed
+SCENARIO drop-hold-dialog: 31 passed, 0 failed
+SCENARIO drop-hold-fight: 29 passed, 0 failed
+SCENARIO drop-hold-load: 14 passed, 0 failed
+SCENARIO host-stall: 17 passed, 0 failed
+SCENARIO reports: 28 passed, 1 failed
+FAIL step 31 [attack-wait:22]: retry 5 C attack-log expect-agree 5 -> fail: only 2 attacks from the host's dice paired (want 5); attacks from the host's dice agreed 2 of 2 (differs 0); own attack results agreed with the host's 0 of 0; host lines 2, here 2, unpaired host 0, unpaired here 0 (try 2)
+FAIL step 294 [reports:18]: retry 90 C statehash-expect-same -> fail: player: no result yet; party: no result yet; area: no result yet; rounds compared 0; no result yet; cost here: player: 10 items, deep, 147 KB of JSON, serialize 95 ms + normalize 459 ms over 7 frames (2.3 s), longest item camping 255 ms (try 35)
+kept 2 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-10-fix-threads-pairs-2/rec/q20261210001

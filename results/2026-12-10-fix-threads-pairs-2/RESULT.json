@@ -1,0 +1,13 @@
+{
+ "attempt": 1,
+ "counts": {
+  "NO-STEPS": 8
+ },
+ "detail": "the runner did not finish (exit 4294967295); 8 scenarios finished",
+ "finished": "2026-12-11T05:22:54Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-10-fix-threads-pairs-2",
+ "sha": "71bfac04",
+ "started": "2026-12-11T05:10:10Z",
+ "state": "RED"
+}

@@ -1,0 +1,6 @@
+run: full (every scenario)
+chunk scripts: 2 checked, 0 misread
+10 pair scenarios in 2 chunks (~20 chunk-min, ~10 min on 2 pair(s)); 0 table scenarios in 0 chunks; 0 left out
+  longest: ~15 min area-moving-target attack-agree castwait dialog-check-decide fizzle loot-differs ray-wait zone-edge
+  longest: ~5 min zone-fight camp-cutscene-interrupt
+tables: 
