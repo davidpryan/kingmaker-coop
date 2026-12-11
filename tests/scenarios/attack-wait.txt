@@ -6,6 +6,7 @@
 # features: attackhost, attackwait, visiblehold, clog, summonids, enternow
 # Needs: the same save as attack-agree (a party in an area in the normal mode), AND a simulated slow network on both
 #   copies: autotest/lag.txt holding "bad-link" (or "good-wifi"; see docs/steam-bot.md) before the two copies start.
+#   For the runner: BEFORE writing run.txt, put a file autotest/lag.txt on both copies containing: bad-link
 #   Without lag the host's result is often there in time and the check below fails with "no swing was held": that is the
 #   scenario saying it did not test what it is for. Run it a second time with "C feature attackwait off" in place of
 #   "on" (and the last check removed): the late count then equals the number of player 2's own swings (the bug shown).
