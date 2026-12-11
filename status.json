@@ -1,12 +1,6 @@
 {
- "attempt": 1,
- "counts": {},
- "finished": 0,
+ "hold": "local HOLD file (pcqueue.py release takes it away)",
  "host": "BIG-DIPPER",
- "job": null,
- "job_started": "2026-12-11T05:10:10Z",
- "last_lines": "",
- "note": "last job: 2026-12-10-fix-threads-pairs-2 RED the runner did not finish (exit 4294967295); 8 scenarios finished",
  "queued": [
   "2026-12-10-fix-threads-table3",
   "2026-12-10-fix-threads-table4",
@@ -32,8 +26,6 @@
   ]
  ],
  "runner_started": "2026-12-11T04:25:51Z",
- "sha": "71bfac04",
- "state": "idle",
- "title": "fix threads: pairs, PR 964/968",
- "updated": "2026-12-11T05:23:02Z"
+ "state": "hold",
+ "updated": "2026-12-11T05:38:14Z"
 }
