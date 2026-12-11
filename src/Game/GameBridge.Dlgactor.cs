@@ -129,15 +129,45 @@ namespace KingmakerCoop
             Game game = Game.Instance;
             if (Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.IsLoadingInProcess) return "skip: still loading";
             if (Dialogs.Dialog != null) return "fail: a conversation is open already ('" + Dialogs.Dialog.name + "')";
+            BotDialogOpenRelease();
             if (_botgiveBackupWriting != null) return "fail: the backup save is still being written; wait a few seconds";
             if (_botgiveBackupName != w[2]) return "fail: this changes the story for good; first `H backup-save " + w[2] + "` in this run and wait for it";
             BlueprintDialog dialog = BotsceneLib.FindDialog(w[1]);
             if (dialog == null) return "skip: no conversation named '" + w[1] + "'";
+            // 2026-12-11 (dlc2-centaur-check: "no conversation opened", PC run 2026-12-10-fix-threads-pairs-1): BlueprintCue.CanShow
+            //   is false for a cue whose speaker is a unit blueprint when no such unit stands in the area (2.1.7b IL; a dialog
+            //   with only NoSpeaker cues, like Dialogue_StrenghtCheck, does not care), so the first cue was never selected and the
+            //   conversation ended before it began. DialogController.MakeSpeakersNotRequired() sets the static IgnoreRequiredSpeakers
+            //   (Dispose clears it); the start runs on the game's next tick (Game.ScheduleAction), so it stays on until the
+            //   conversation has been seen and has ended (BotDialogOpenRelease from dialog-state) or 30 s have passed.
+            _botDlgOpenAt = UnityEngine.Time.realtimeSinceStartup;
+            _botDlgOpenSeen = false;
+            _botDlgOpenToken = Kingmaker.Controllers.Dialog.DialogController.MakeSpeakersNotRequired();
             try { Dialogs.StartDialogWithoutTarget(dialog, null, game.Player.MainCharacter.Value); }
-            catch (Exception ex) { return "fail: the game's StartDialogWithoutTarget threw " + ex.GetType().Name + ": " + ex.Message + " (go back: H backup-load " + w[2] + ")"; }
+            catch (Exception ex) { BotDialogOpenRelease(); return "fail: the game's StartDialogWithoutTarget threw " + ex.GetType().Name + ": " + ex.Message + " (go back: H backup-load " + w[2] + ")"; }
             _dlgactorSeekTaken = 0;
             Log("Co-op: test bot: opened conversation " + dialog.name + " (" + dialog.Type + ") out of its story place (backup '" + w[2] + "')");
             return "ok: opening " + dialog.name + " (" + dialog.Type + "); chapter " + game.Player.Chapter;
+        }
+
+        IDisposable _botDlgOpenToken;
+        float _botDlgOpenAt;
+        bool _botDlgOpenSeen;
+
+        /// <summary>Gives the "speakers not required" setting of the last dialog-open back (see there).</summary>
+        void BotDialogOpenRelease()
+        {
+            var token = _botDlgOpenToken;
+            _botDlgOpenToken = null;
+            if (token != null) token.Dispose();
+        }
+
+        /// <summary>Called by dialog-state: releases once the opened conversation has ended, or after 30 s.</summary>
+        void BotDialogOpenTick()
+        {
+            if (_botDlgOpenToken == null) return;
+            if (Dialogs.Dialog != null) _botDlgOpenSeen = true;
+            else if (_botDlgOpenSeen || UnityEngine.Time.realtimeSinceStartup - _botDlgOpenAt > 30f) BotDialogOpenRelease();
         }
 
         const int MaxSeekAnswers = 8;

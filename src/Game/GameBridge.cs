@@ -3680,6 +3680,7 @@ namespace KingmakerCoop
             if (w[0] == "dialog-state")
             {
                 var d = Dialogs;
+                BotDialogOpenTick();
                 // q886 rerun 2026-12-09 (dialog-check-twice): a spawned talker's conversation can end for good the first time
                 // (its story flags are set), so a second "talk" opens nothing; "open-or-skip" skips the rest of the scenario then.
                 // Run 934 (epilogue-end): "open-or-note" goes on when nothing opened (a book opened out of its story place closes
