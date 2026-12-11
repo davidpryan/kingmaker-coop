@@ -1,0 +1,28 @@
+{
+ "bring_back": [
+  "a unit frozen mid-move by the pause gets the standing position allowance",
+  "DESYNC",
+  "in step only after an automatic resend",
+  "summon-side",
+  "ids-stats",
+  "neglsync",
+  "kingdom-loads"
+ ],
+ "id": "2026-12-11-fix-threads-pairs-2b",
+ "kind": "scenarios",
+ "min_sha_after": "a6b827b",
+ "scenarios": [
+  "camp-cutscene-interrupt",
+  "castwait",
+  "fizzle",
+  "dialog-check-decide",
+  "zone-edge",
+  "zone-fight",
+  "ray-wait",
+  "attack-agree",
+  "area-moving-target",
+  "loot-differs"
+ ],
+ "submitted": "2026-12-11T05:54:30Z",
+ "title": "fix threads: pairs, PR 964/968 (rerun of pairs-2)"
+}
