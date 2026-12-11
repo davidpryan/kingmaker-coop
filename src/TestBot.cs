@@ -776,7 +776,11 @@ namespace KingmakerCoop
                 string result;
                 try { result = _game.BotAction(new[] { "mode-check", modes }, _session); }
                 catch (Exception ex) { result = "fail: " + ex.Message; }
-                if (ModeRefused(result)) { ModeStop("host", result); _step++; _nextAt = _clock; return; }
+                if (ModeRefused(result))
+                {
+                    if (ModeRetryLater()) return;   // 2026-12-11: a load or area change from the scenario before may still be settling
+                    ModeStop("host", result); _step++; _nextAt = _clock; return;
+                }
                 _modeHost = result ?? "";
                 SendDo(AllLetters(), "mode-check " + modes);
                 _replyDeadline = _clock + 30;
@@ -1183,7 +1187,11 @@ namespace KingmakerCoop
                 foreach (var r in replies)
                 {
                     string answer = string.Join(" ", r.Value.Skip(2).ToArray());
-                    if (!stopped && r.Value[0] == "done" && ModeRefused(answer)) { ModeStop(many ? "C" + r.Key : "client", answer); stopped = true; }
+                    if (!stopped && r.Value[0] == "done" && ModeRefused(answer))
+                    {
+                        if (ModeRetryLater()) { _waitingReply = false; return; }
+                        ModeStop(many ? "C" + r.Key : "client", answer); stopped = true;
+                    }
                 }
                 if (!stopped) Say("scenario " + ScenarioOf(_step) + ": host " + Short(_modeHost) + "; " + string.Join("; ", replies.Select(r => (many ? "C" + r.Key : "client") + " " + Short(string.Join(" ", r.Value.Skip(2).ToArray()))).ToArray()));
                 _waitingReply = false; _step++; _nextAt = _clock;
@@ -1464,6 +1472,25 @@ namespace KingmakerCoop
         }
 
         string _modeHost;
+        int _modeStep = -1;
+        float _modeSince;
+
+        /// <summary>
+        /// 2026-12-11 (rng-gens NOT-RUN after rest-encounter: "the host's copy was not in the mode this scenario starts in",
+        /// PC run 2026-12-10-fix-threads-pairs-1): the mode check used to refuse at the first look, though the scenario before
+        /// ends with a backup-load and its "wait 45" can be shorter than a load plus its arrival cutscene. A refused check is
+        /// asked again every 3 s for <see cref="ModeSettleSeconds"/> before it stops the scenario. True: asked again.
+        /// </summary>
+        bool ModeRetryLater()
+        {
+            if (_modeStep != _step) { _modeStep = _step; _modeSince = _clock; }
+            if (_clock - _modeSince >= ModeSettleSeconds * _slow) return false;
+            _nextAt = _clock + 3f;
+            return true;
+        }
+
+        /// <summary>How long a refused mode check is repeated before the scenario is skipped.</summary>
+        public static float ModeSettleSeconds = 60f;
 
         /// <summary>A mode-check answer without its "ok: ", cut to a line's length.</summary>
         static string Short(string answer)
