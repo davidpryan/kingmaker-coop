@@ -9,6 +9,10 @@
 #                                           plus WiringTest and TestfilesTest; the whole suite when a shared file
 #                                           (src/Session.cs, src/Net/, tests/LoopbackTest.cs, ...) changed
 #   tools/test-quiet.sh --list-changed      print the suites --changed would run, and stop
+#   tools/test-quiet.sh --par [N]           the whole suite split into N shards (default 4) run at the same time on this
+#                                           machine, as CI splits it over machines (COOP_TEST_SHARD=i/N, each with its own
+#                                           COOP_TEST_PORT_OFFSET = yours + 1000 * i); the shards together are the whole
+#                                           suite, so this counts as the run before a commit. Shard logs in local/test-logs/.
 #
 # COOP_TEST_PORT_OFFSET, COOP_TEST_SLOW and the other COOP_TEST_* settings pass through unchanged.
 set -uo pipefail
@@ -40,7 +44,10 @@ changed_suites() {
   printf '%s\n' "${suites[@]}" | sort -u | paste -sd, -
 }
 
+par=0
 case "${1:-}" in
+  --par) par="${2:-4}"; case "$par" in ''|*[!0-9]*) echo "test-quiet: --par needs a number of shards" >&2; exit 2 ;; esac
+    [ "$par" -ge 2 ] && [ "$par" -le 15 ] || { echo "test-quiet: --par takes 2 to 15 shards" >&2; exit 2; } ;;
   --list-changed) changed_suites "${2:-}"; exit 0 ;;
   --changed)
     only=$(changed_suites "${2:-}")
@@ -54,8 +61,25 @@ mkdir -p local/test-logs
 log="local/test-logs/test-$(date +%Y%m%d-%H%M%S)-$$.log"
 echo "test-quiet: ${COOP_TEST_ONLY:+suites $COOP_TEST_ONLY; }full output in $log"
 start=$(date +%s)
-tools/test.sh > "$log" 2>&1
-code=$?
+if [ "$par" -gt 0 ]; then
+  base="${COOP_TEST_PORT_OFFSET:-0}"
+  [ $(( base + 1000 * (par - 1) )) -le 15000 ] || { echo "test-quiet: COOP_TEST_PORT_OFFSET $base leaves no room for $par shards (ports up to +15000)" >&2; exit 2; }
+  tools/test.sh --build > "$log" 2>&1
+  code=$?
+  if [ "$code" = 0 ]; then
+    pids=()
+    for (( i = 0; i < par; i++ )); do
+      COOP_TEST_SHARD="$i/$par" COOP_TEST_PORT_OFFSET=$(( base + 1000 * i )) mono test.exe > "$log.shard$i" 2>&1 &
+      pids+=($!)
+    done
+    for (( i = 0; i < par; i++ )); do wait "${pids[$i]}" || code=1; done
+    for (( i = 0; i < par; i++ )); do echo "==== shard $i/$par"; cat "$log.shard$i"; done >> "$log"
+    rm -f "$log".shard*
+  fi
+else
+  tools/test.sh > "$log" 2>&1
+  code=$?
+fi
 cp "$log" local/test-logs/last.log 2>/dev/null
 ok=$(grep -c '^ok ' "$log")
 fail=$(grep -c '^FAIL' "$log")
