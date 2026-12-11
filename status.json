@@ -24,7 +24,8 @@
   ]
  ],
  "runner_started": "2026-12-11T04:25:51Z",
+ "sha": "71bfac04",
  "state": "running",
  "title": "fix threads: pairs, PR 964/968",
- "updated": "2026-12-11T05:10:10Z"
+ "updated": "2026-12-11T05:10:15Z"
 }
