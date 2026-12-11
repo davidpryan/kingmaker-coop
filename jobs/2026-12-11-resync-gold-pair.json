@@ -1,0 +1,19 @@
+{
+ "after": [
+  "2026-12-10-fix-threads-table4"
+ ],
+ "bring_back": [
+  "DESYNC",
+  "DESYNC recovered",
+  "in step only after an automatic resend",
+  "resync-stats"
+ ],
+ "id": "2026-12-11-resync-gold-pair",
+ "kind": "scenarios",
+ "min_sha_after": "939ac98",
+ "scenarios": [
+  "resync-gold"
+ ],
+ "submitted": "2026-12-11T00:18:23Z",
+ "title": "resync-gold pair"
+}
