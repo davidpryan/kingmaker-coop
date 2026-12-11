@@ -1,0 +1,16 @@
+{
+ "bring_back": [
+  "Co-op: attacks",
+  "statehash",
+  "attack-log"
+ ],
+ "id": "2026-12-11-combat-reports-attackwait",
+ "kind": "scenarios",
+ "min_sha_after": "cf25f41",
+ "scenarios": [
+  "reports",
+  "attack-wait"
+ ],
+ "submitted": "2026-12-11T06:01:50Z",
+ "title": "combat: reports and attack-wait (attack-wait with bad-link lag)"
+}
