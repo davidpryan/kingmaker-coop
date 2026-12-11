@@ -401,6 +401,7 @@ class Runner:
 
     def execute(self, job, st, attempt):
         cfg, jid = self.cfg, job['id']
+        self.job_t0 = time.time()
         out_rel = 'pcqueue/out/' + jid
         out_dir = os.path.join(cfg['_local'], out_rel)
         os.makedirs(out_dir, exist_ok=True)
@@ -568,7 +569,7 @@ class Runner:
                 dirs[:] = [d for d in dirs if d != 'rec']
                 files += [os.path.join(root, n) for n in names if n.endswith(('.out', '.txt', '.log', '.md'))]
             for g in self.cfg.get('logGlobs') or []:   # the copies' own logs, e.g. D:\kc\copy-a\Mods\KingmakerCoop\logs\*.log
-                files += glob.glob(g)
+                files += [f for f in glob.glob(g) if os.path.getmtime(f) >= getattr(self, 'job_t0', 0) - 60]   # only logs written during this job
             for f in sorted(files):
                 if os.path.getsize(f) > 200_000_000:
                     continue
@@ -790,6 +791,18 @@ def selftest():
         r.sync()
         r.loop(once=True)
         check(result_state(ex_clone(remote), '2026-12-10-d') == 'ABANDONED', 'a job interrupted past maxAttempts is abandoned')
+        lg = os.path.join(tmp, 'copylogs'); os.makedirs(lg)
+        old_l, new_l = os.path.join(lg, 'old.log'), os.path.join(lg, 'new.log')
+        open(old_l, 'w').write('standing position allowance old\n'); os.utime(old_l, (1, 1))
+        r.job_t0 = time.time() - 5
+        open(new_l, 'w').write('standing position allowance new\n')
+        r.cfg['logGlobs'] = [os.path.join(lg, '*.log')]
+        rd, od = os.path.join(tmp, 'rd'), os.path.join(tmp, 'od'); os.makedirs(rd); os.makedirs(od)
+        open(os.path.join(od, 'x.log'), 'w').write('x\n')
+        r.collect({'bring_back': ['standing position allowance']}, od, rd, os.path.join(od, 'x.log'))
+        bbt = open(os.path.join(rd, 'bring-back.txt')).read()
+        check('allowance new' in bbt and 'allowance old' not in bbt, 'logGlobs: only the copies logs written during the job are scanned')
+        r.cfg['logGlobs'] = []
         # a soak job: a fake tablerun writes the result; the fake report script passes
         fakesoak = os.path.join(tmp, 'fake-soak.py')
         open(fakesoak, 'w').write("import os\nd=os.environ['PCQ_SOAK_ID']\nL=os.environ['PCQ_LOCAL']\nos.makedirs(L+'/autotest',exist_ok=True)\nopen(L+'/autotest/result-'+d+'.txt','w').write('SOAK ok\\n')\nprint('soak ran')\n")
