@@ -2,6 +2,8 @@
  "hold": "local HOLD file (pcqueue.py release takes it away)",
  "host": "BIG-DIPPER",
  "queued": [
+  "2026-12-10-early4-pairs",
+  "2026-12-10-early4-table",
   "2026-12-10-fix-threads-pairs-1",
   "2026-12-10-fix-threads-pairs-2",
   "2026-12-10-fix-threads-table3",
@@ -13,5 +15,5 @@
  "recent": [],
  "runner_started": "2026-12-10T23:52:23Z",
  "state": "hold",
- "updated": "2026-12-10T23:52:24Z"
+ "updated": "2026-12-11T00:07:37Z"
 }
