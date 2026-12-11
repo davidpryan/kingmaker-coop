@@ -4,7 +4,8 @@
 #
 #   tools/cloud-check.sh [--base <ref>] [--all]
 #
-# 1. the whole test suite (tools/test-quiet.sh; the run a commit needs)
+# 1. the whole test suite (tools/test-quiet.sh --par 4: its shards at the same time, ~4 min instead of ~12; the run a commit
+#    needs; COOP_TEST_PAR=1 runs it in one process as before, another number sets the shards)
 # 2. scenario preflight on the scenarios changed since <base> (tools/preflight; all with --all)
 # 3. replay corpus, when tools/replay/corpus.sh and /mnt/project-files/replay-corpus exist (golden master of sync rules)
 # 4. savemodel: every fixture save loaded with the game's own code and the mod's statehash run on it twice, when the
@@ -25,7 +26,8 @@ have_game() { [ -f "$M/Assembly-CSharp.dll" ]; }
 changed() { git diff --name-only "$BASE" -- "$@" 2>/dev/null; git ls-files --others --exclude-standard -- "$@"; }
 
 step "1/5 whole test suite"
-tools/test-quiet.sh || FAILED+=("test suite")
+PAR="${COOP_TEST_PAR:-4}"
+if [ "$PAR" -ge 2 ] 2>/dev/null; then tools/test-quiet.sh --par "$PAR" || FAILED+=("test suite"); else tools/test-quiet.sh || FAILED+=("test suite"); fi
 
 step "2/5 scenario preflight"
 if ! have_game; then SKIPPED+=("preflight (no game dlls at $M)")
