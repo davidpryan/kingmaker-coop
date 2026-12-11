@@ -170,6 +170,27 @@ namespace KingmakerCoop
         /// dialog.speaker, dialog.suggested (client) and dialog.hand (host). True when the topic was one of them.
         /// dialog.answer is only looked at (a joined copy's suggestion line for that line goes) and returns false.
         /// </summary>
+        /// <summary>A dialog step kind of this file only: the host's "conversation over", queued (sync review O1).</summary>
+        const string SpeakerEndStep = "dialog.speakerend";
+
+        /// <summary>Client: applies the queued "conversation over" of steps that are being dropped (a load, a guard pause),
+        /// so the view does not keep a speaker of a conversation that is over.</summary>
+        void DlgspeakerEndsBeforeClear()
+        {
+            foreach (DialogStep st in _dialogSteps) if (st.Kind == SpeakerEndStep) _dlgspeakerView.OnSpeaker(st.Values);
+        }
+
+        bool DlgspeakerEndStepKind(DialogStep step) { return step.Kind == SpeakerEndStep; }
+
+        /// <summary>Client, from DialogTick: the queued "conversation over" at the head of the steps. True when it was one.</summary>
+        bool DlgspeakerEndStep(DialogStep step)
+        {
+            if (step.Kind != SpeakerEndStep) return false;
+            _dialogSteps.RemoveAt(0);
+            if (_dlgspeakerView.OnSpeaker(step.Values)) Log("Conversation over on the host; no speaker any more");
+            return true;
+        }
+
         bool DlgspeakerMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
             if (topic == "dialog.speaker")   // DialogSpeaker.SpeakerTopic
@@ -177,6 +198,8 @@ namespace KingmakerCoop
                 if (Session.Mode != SessionMode.Client) return true;
                 if (DialogSpeakerView.IsEnd(v))
                 {
+                    // sync review O1: in order behind the steps still to play (an answer that raises a story box)
+                    if (DialogSpeakerView.EndWaitsForSteps(_dialogSteps.Count)) { _dialogSteps.Add(new DialogStep { Kind = SpeakerEndStep, Values = v, Due = 0f }); return true; }
                     if (_dlgspeakerView.OnSpeaker(v)) Log("Conversation over on the host; no speaker any more");
                     return true;
                 }

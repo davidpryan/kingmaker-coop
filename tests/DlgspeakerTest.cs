@@ -234,6 +234,20 @@ static class DlgspeakerTest
         v.OnSpeaker(DialogSpeaker.SpeakerMessage(Bo, "Bo", DialogSpeaker.WhyStarted, "dlg-7"));
         Check(!v.OnSpeaker(DialogSpeakerView.EndMessage("dlg-6")) && v.Speaker == Bo, "end: the end of another conversation leaves the next one's speaker");
         Check(v.OnSpeaker(DialogSpeakerView.EndMessage("dlg-7")) && v.Speaker == -1 && v.WindowLine(Ann) == "", "end: the host's end of this conversation clears the view");
+        {
+            // sync review O1: Ann's last answer (still a step to play here) raises a story box; the host's end arrives
+            // before that step plays. The end waits behind it, so the box finds Ann as the speaker on her copy.
+            var view = new DialogSpeakerView();
+            view.OnSpeaker(DialogSpeaker.SpeakerMessage(Ann, "Ann", DialogSpeaker.WhyStarted, "dlg-9"));
+            var steps = new List<Dictionary<string, string>> { new Dictionary<string, string> { { "kind", "answer" } } };
+            Dictionary<string, string> end = DialogSpeakerView.EndMessage("dlg-9");
+            if (DialogSpeakerView.EndWaitsForSteps(steps.Count)) steps.Add(end); else view.OnSpeaker(end);
+            bool shows = StoryBoxOwners.SpeakerShows("box-key", view.Speaker, Ann, Session.HostId);   // the answer step plays: the box
+            steps.RemoveAt(0);
+            foreach (var st in steps) view.OnSpeaker(st);
+            Check(shows && view.Speaker == -1, "end after the last answer: the box that answer raises shows on the speaker's copy, and the view ends after it (mutation twin dlgspeaker_end_overtakes)");
+            Check(!DialogSpeakerView.EndWaitsForSteps(0), "end with no step left to play: applied at once");
+        }
         Check(!v.OnSpeaker(DialogSpeakerView.EndMessage("dlg-7")) && DialogSpeakerView.IsEnd(DialogSpeakerView.EndMessage("x")) && !DialogSpeakerView.IsEnd(DialogSpeaker.SpeakerMessage(Ann, "Ann", "")), "end: a second end is no change; only s=-1 is an end");
         // D8: the host's dialog.answer for the line spends the suggestion shown for it
         v.OnSpeaker(DialogSpeaker.SpeakerMessage(Ann, "Ann", DialogSpeaker.WhyStarted, "dlg-1"));

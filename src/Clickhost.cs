@@ -281,6 +281,20 @@ namespace KingmakerCoop
         /// arrivals for that tag and user outnumber those the joined copy had heard when it asked (one is still on the
         /// wire); the host's own arrival is a second use when a fallback ran for it first and no arrival came since.
         /// </summary>
+        /// <summary>
+        /// Host (sync review O2): a joined player's relayed walk-up that the one-use rule (n-edge A4, Recentuse) did not
+        /// run still counts as that order's arrival. Before, it was neither announced nor counted: the joined copy's
+        /// watch saw no state change (a statue, an inspect point), fell back after a few seconds, and the host, past the
+        /// two-second window, used the object a second time.
+        /// </summary>
+        public static bool RefusedArrivalCounts(bool switchOn, bool inRelayedOrder, int userOwner, int hostId)
+        {
+#if COOP_MUT
+            if (Mut.On("clickhost_refused_arrival_silent")) return false;   // twin: a refused walk-up is not counted, its fallback uses the object again
+#endif
+            return switchOn && inRelayedOrder && userOwner >= 0 && userOwner != hostId;
+        }
+
         public sealed class HostLedger
         {
             readonly Dictionary<string, int> _arrivals = new Dictionary<string, int>(StringComparer.Ordinal);

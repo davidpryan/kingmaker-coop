@@ -1783,7 +1783,7 @@ namespace KingmakerCoop
                 if (save == null) { _loadSaveWhy = "the game read no save from " + Path.GetFileName(path ?? ""); Log("Co-op: telemetry: load refused: " + _loadSaveWhy); return false; }
                 if (!DlcsaveMayLoad(save)) { _loadSaveWhy = "a DLC campaign this copy does not have"; Log("Co-op: telemetry: load refused: " + _loadSaveWhy + " (" + Path.GetFileName(path ?? "") + ")"); return false; }   // a DLC campaign this copy does not have: the game's own rule
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasMadeAt.Clear(); _pendingBuffChanges.Clear();
-                _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
+                DlgspeakerEndsBeforeClear(); _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
                 SrWaitForget();   // switch "srwait": effects held in the area before the load go
                 CastwaitForget();   // switch "castwait"
                 ScriptRealign();   // #429: run counts start again after a load; each scripted element is paired with the host's runs anew
@@ -2152,8 +2152,9 @@ namespace KingmakerCoop
             // no clock running, and plays them once it has arrived; a save it loads instead clears them (LoadSave).
             if (DialogScope.HoldForArea(Session.AreaMismatch)) return;
             DialogStep step = _dialogSteps[0];
-            if (Guard.IsPaused("dialog.outofstep")) { _dialogSteps.Clear(); _hostChecks.Clear(); return; }   // guard: not mirrored while paused
+            if (Guard.IsPaused("dialog.outofstep")) { DlgspeakerEndsBeforeClear(); _dialogSteps.Clear(); _hostChecks.Clear(); return; }   // guard: not mirrored while paused
             if (_dialogClock < step.Due) return;
+            if (DlgspeakerEndStep(step)) return;   // sync review O1
             if (step.Since < 0) step.Since = _dialogClock;
             var dialogs = Dialogs;
             bool waitedTooLong = _dialogClock - step.Since > DialogStepPatience;
@@ -2276,6 +2277,7 @@ namespace KingmakerCoop
             // Give up this conversation only: keep a later one the host has started since (no longer cleared on arrival).
             int next = -1;
             for (int i = 1; i < _dialogSteps.Count; i++) if (_dialogSteps[i].Kind == "dialog.start") { next = i; break; }
+            for (int i = 0; i < (next > 0 ? next : _dialogSteps.Count); i++) if (DlgspeakerEndStepKind(_dialogSteps[i])) _dlgspeakerView.OnSpeaker(_dialogSteps[i].Values);   // sync review O1: an end dropped here still ends the view
             if (next > 0) _dialogSteps.RemoveRange(0, next); else _dialogSteps.Clear();
             _hostChecks.Clear();
             if (Dialogs.Dialog != null) StopLocalDialog();
