@@ -2,7 +2,7 @@
 # Made by tools/hook-inventory (do not edit by hand). At load the mod compares each line with the running game.
 format	1
 game	2.1.7b
-made	2026-12-10 by tools/hook-inventory
+made	2026-12-11 by tools/hook-inventory
 il	normalized: opcodes, operands that are tokens written as the names they stand for, locals; SHA-1, first 16 hex digits
 asm	Assembly-CSharp	3e9e31ac-0a2a-4a4f-aaff-18be5a4ce5be
 asm	Assembly-CSharp-firstpass	f2685bce-296a-447d-bce5-f5782a32c830
@@ -344,6 +344,8 @@ R	combatcheck	Kingmaker.EntitySystem.Entities.AreaEffectEntityData::m_Duration	t
 R	core	Kingmaker.Designers.Mechanics.Facts.ModifyD20::m_Roll	type=Kingmaker.Designers.Mechanics.Facts.ModifyD20	asm=Assembly-CSharp	member=m_Roll	mk=field	params=*	sig=static=0 | vis=nonpublic | type=Kingmaker.RuleSystem.Rules.RuleRollD20	over=0	il=-	len=-1	src=lookup field ModifyD20::m_Roll	label=D20RollField
 R	dlcitems	Kingmaker.Blueprints.Root.DlcRoot+DlcData::m_Enabled	type=Kingmaker.Blueprints.Root.DlcRoot+DlcData	asm=Assembly-CSharp	member=m_Enabled	mk=field	params=*	sig=static=0 | vis=nonpublic | type=System.Nullable`1<System.Boolean>	over=0	il=-	len=-1	src=lookup field DlcRoot.DlcData::m_Enabled	label=DlcsaveEnabledField
 R	core	SteamManager::s_instance	type=SteamManager	asm=Assembly-CSharp	member=s_instance	mk=field	params=*	sig=static=1 | vis=nonpublic | type=SteamManager	over=0	il=-	len=-1	src=lookup field SteamManager::s_instance	label=DlcsaveSteamInstance
+R	factdata	Kingmaker.UnitLogic.FactLogic.AddDamageResistanceBase::m_RemainPool	type=Kingmaker.UnitLogic.FactLogic.AddDamageResistanceBase	asm=Assembly-CSharp	member=m_RemainPool	mk=field	params=*	sig=static=0 | vis=nonpublic | type=System.Int32	over=0	il=-	len=-1	src=lookup field AddDamageResistanceBase::m_RemainPool	label=FactdataPoolField
+R	factdata	Kingmaker.UnitLogic.Class.Kineticist.UnitPartKineticist::AcceptedBurn	type=Kingmaker.UnitLogic.Class.Kineticist.UnitPartKineticist	asm=Assembly-CSharp	member=AcceptedBurn	mk=property	params=*	sig=static=0 | type=System.Int32 | get=public | set=nonpublic	over=0	il=-	len=-1	src=lookup property UnitPartKineticist::AcceptedBurn	label=FactdataBurnSetter
 R	fizzlehost	Kingmaker.UnitLogic.Commands.UnitUseAbility::ConcentrationCheckFailed	type=Kingmaker.UnitLogic.Commands.UnitUseAbility	asm=Assembly-CSharp	member=ConcentrationCheckFailed	mk=property	params=*	sig=static=0 | type=System.Boolean | get=public | set=nonpublic	over=0	il=-	len=-1	src=lookup property UnitUseAbility::ConcentrationCheckFailed	label=p
 R	inspecthost	Kingmaker.Inspect.InspectUnitsManager::m_UnitInfos	type=Kingmaker.Inspect.InspectUnitsManager	asm=Assembly-CSharp	member=m_UnitInfos	mk=field	params=*	sig=static=0 | vis=nonpublic | type=System.Collections.Generic.List`1<Kingmaker.Inspect.InspectUnitsManager+UnitInfo>	over=0	il=-	len=-1	src=lookup field InspectUnitsManager::m_UnitInfos	label=_inspectListField
 R	killhost	Kingmaker.UnitLogic.Mechanics.Actions.ContextAction::Target	type=Kingmaker.UnitLogic.Mechanics.Actions.ContextAction	asm=Assembly-CSharp	member=Target	mk=property	params=*	sig=static=0 | type=Kingmaker.Utility.TargetWrapper | get=nonpublic | set=none	over=0	il=-	len=-1	src=lookup property Kingmaker.UnitLogic.Mechanics.Actions.ContextAction::Target	label=_killhostTarget
@@ -420,6 +422,7 @@ S	patch Main.cs original	Hook()'s own Patch call (its hooks are listed one by on
 S	lookup field ::Alignment	the receiver is not a type the source names (dynamic)
 S	lookup property ::AssetGuid	the receiver is not a type the source names (dynamic)
 S	lookup property ::Guid	the receiver is not a type the source names (dynamic)
+S	lookup field ::m_Modifier	the receiver is not a type the source names (dynamic)
 S	lookup field ::EventId	the receiver is not a type the source names (dynamic)
 S	lookup field ::Day	the receiver is not a type the source names (dynamic)
 S	lookup field ::DidTrigger	the receiver is not a type the source names (dynamic)

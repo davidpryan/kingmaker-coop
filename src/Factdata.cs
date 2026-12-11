@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace KingmakerCoop
+{
+    public static partial class HookOwners
+    {
+        /// <summary>The fact-data part (src/Game/GameBridge.Factdata.cs) belongs to the switch "factdata" (see OwnerPart).</summary>
+        static readonly OwnerPart FactdataOwners = new OwnerPart(FeatureSwitches.FactData, "src/Factdata.cs")
+            .Files("GameBridge.Factdata.cs");
+    }
+
+    /// <summary>
+    /// Thread "factdata" (switch "factdata", both copies), free of game types. Found by the never-synced audit of
+    /// 2026-12-11 (docs/research/never-synced.md), the same shape as the negative-levels bug (PR 950): the corrections copy
+    /// a buff by its blueprint, but some buffs and characters carry numbers of their own that only the game's damage rule
+    /// or a cast changes, and a joined copy skips RuleDealDamage.OnTrigger, so on that copy they never move:
+    /// - temporary hit points (False Life, Aid, Vampiric Touch, ...): the buff's TemporaryHitPoints* component keeps a
+    ///   modifier whose value the host's damage takes down (ModifiableValueTemporaryHitPoints.HandleDamage); a joined copy
+    ///   showed the buff's full temporary hit points for its whole duration;
+    /// - damage-resistance pools (Stoneskin, Protection from Energy, Resist Energy, ...): AddDamageResistanceBase.m_RemainPool,
+    ///   spent by the host's damage (OnSpendPool), full on a joined copy;
+    /// - kineticist burn (UnitPartKineticist.AcceptedBurn): taken on each copy's own run of a cast, compared by nothing,
+    ///   and it decides on that copy whether a blast can be used at all.
+    ///
+    /// The host looks once a second at the party and every unit in combat and sends each unit's values as one line of
+    /// "key=value" pairs: "burn", and "&lt;buff guid&gt;.t&lt;n&gt;" / "&lt;buff guid&gt;.p&lt;n&gt;" for the n-th
+    /// temporary-hit-points / pool component of that buff (0 when spent, so "spent" and "no such buff" differ). A line is
+    /// sent when it changes, party members again every <see cref="Abil.ResendSeconds"/> s, all lines when a player arrives
+    /// or loads (lesson 8). A joined copy compares the keys both copies have (a buff only one copy has is MatchBuffs' job)
+    /// and, when the same difference is seen two looks running, sets its value to the host's; after
+    /// <see cref="MaxTries"/> tries that change nothing it stops until the host's line changes.
+    /// </summary>
+    public sealed class Factdata
+    {
+        public const string Topic = "factdata";
+        public const double TickSeconds = 1;
+        public const int MaxTries = 3;
+        /// <summary>Largest value carried (hit points, pools and burn are far below it); a bigger one is a bad line.</summary>
+        public const int MaxValue = 100000;
+        /// <summary>Most keys on one unit (a bad line cannot grow without end).</summary>
+        public const int MaxKeys = 64;
+        public const string BurnKey = "burn";
+
+        /// <summary>The key of the n-th temporary-hit-points component of a buff.</summary>
+        public static string TempKey(string buffGuid, int n) { return buffGuid + ".t" + n.ToString(CultureInfo.InvariantCulture); }
+        /// <summary>The key of the n-th damage-resistance pool component of a buff.</summary>
+        public static string PoolKey(string buffGuid, int n) { return buffGuid + ".p" + n.ToString(CultureInfo.InvariantCulture); }
+
+        /// <summary>What a key names, for the log and the game part: "burn", "temp" or "pool" (null for anything else).</summary>
+        public static string KindOf(string key, out string buffGuid, out int n)
+        {
+            buffGuid = null; n = 0;
+            if (key == BurnKey) return "burn";
+            if (string.IsNullOrEmpty(key)) return null;
+            int dot = key.LastIndexOf('.');
+            if (dot <= 0 || dot + 2 >= key.Length) return null;
+            char k = key[dot + 1];
+            if (k != 't' && k != 'p') return null;
+            if (!int.TryParse(key.Substring(dot + 2), NumberStyles.None, CultureInfo.InvariantCulture, out n) || n > 99) return null;
+            buffGuid = key.Substring(0, dot);
+            return k == 't' ? "temp" : "pool";
+        }
+
+        static bool KeyOk(string key)
+        {
+            string g; int n;
+            if (KindOf(key, out g, out n) == null) return false;
+            foreach (char c in key) if (c == ';' || c == '=' || c == ' ') return false;
+            return true;
+        }
+
+        /// <summary>The line sent and compared: keys sorted, "k=v;k=v"; "" for none.</summary>
+        public static string Line(IDictionary<string, int> values)
+        {
+            if (values == null || values.Count == 0) return "";
+            var keys = new List<string>(values.Keys);
+            keys.Sort(StringComparer.Ordinal);
+            var sb = new StringBuilder();
+            foreach (string k in keys)
+            {
+                if (sb.Length > 0) sb.Append(';');
+                sb.Append(k).Append('=').Append(Math.Max(0, values[k]).ToString(CultureInfo.InvariantCulture));
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>A sent line back; "" is none. False for anything unreadable (then nothing changes).</summary>
+        public static bool TryParse(string line, out Dictionary<string, int> values)
+        {
+            values = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (line == null) return false;
+            if (line == "") return true;
+            string[] parts = line.Split(';');
+            if (parts.Length > MaxKeys) return false;
+            foreach (string p in parts)
+            {
+                int eq = p.IndexOf('=');
+                if (eq <= 0) return false;
+                string k = p.Substring(0, eq), v = p.Substring(eq + 1);
+                int n;
+                if (!KeyOk(k) || v.Length == 0 || v.Length > 6 || !int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n) || n > MaxValue) return false;
+                if (values.ContainsKey(k)) return false;
+                values[k] = n;
+            }
+            return true;
+        }
+
+        // ---- host
+        public struct HostUnit
+        {
+            public string Id; public bool Party; public IDictionary<string, int> Values;
+            public HostUnit(string id, bool party, IDictionary<string, int> values) { Id = id; Party = party; Values = values; }
+        }
+
+        readonly AbilTable _sent = new AbilTable();
+        int _sentPoint = -1;
+        public int Sent { get; private set; }
+
+        /// <summary>Host, once a second with two or more players: the lines to send (unit id = line), or null.</summary>
+        public Dictionary<string, string> HostLook(double now, int resendPoint, IEnumerable<HostUnit> units)
+        {
+            if (resendPoint != _sentPoint) { _sentPoint = resendPoint; _sent.Forget(); }
+            var here = new HashSet<string>(StringComparer.Ordinal);
+            Dictionary<string, string> send = null;
+            foreach (HostUnit u in units)
+            {
+                if (string.IsNullOrEmpty(u.Id) || !here.Add(u.Id)) continue;
+                string line = Line(u.Values);
+                if (!_sent.Due(u.Id, line, u.Party, now)) continue;
+                if (send == null) send = new Dictionary<string, string>(StringComparer.Ordinal);
+                send[u.Id] = line;
+            }
+            _sent.Trim(here);
+            if (send != null) Sent++;
+            return send;
+        }
+
+        // ---- joined copy
+        readonly Dictionary<string, Dictionary<string, int>> _host = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+        readonly Dictionary<string, string> _seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        readonly Dictionary<string, int> _tries = new Dictionary<string, int>(StringComparer.Ordinal);
+        readonly Dictionary<string, string> _triedSig = new Dictionary<string, string>(StringComparer.Ordinal);
+        public int Received { get; private set; }
+        public int Bad { get; private set; }
+        public int Fixes { get; private set; }
+        public int GaveUp { get; private set; }
+
+        public ICollection<string> Units { get { return _host.Keys; } }
+
+        public bool HostHas(string id, out Dictionary<string, int> values) { return _host.TryGetValue(id ?? "", out values); }
+
+        /// <summary>Joined copy: the host's message. Returns how many lines were read.</summary>
+        public int OnMessage(Dictionary<string, string> v)
+        {
+            if (v == null) return 0;
+            int read = 0;
+            foreach (var kv in v)
+            {
+                Dictionary<string, int> values;
+                if (string.IsNullOrEmpty(kv.Key) || !TryParse(kv.Value, out values)) { Bad++; continue; }
+                Dictionary<string, int> old;
+                if (!_host.TryGetValue(kv.Key, out old) || Line(old) != Line(values)) { _tries.Remove(kv.Key); _triedSig.Remove(kv.Key); }
+                _host[kv.Key] = values;
+                read++;
+            }
+            if (read > 0) Received++;
+            return read;
+        }
+
+        /// <summary>The values that differ, as the host has them: keys both copies have only.</summary>
+        public static Dictionary<string, int> Differences(IDictionary<string, int> here, IDictionary<string, int> host)
+        {
+            var d = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (here == null || host == null) return d;
+            foreach (var kv in host)
+            {
+                int mine;
+                if (!here.TryGetValue(kv.Key, out mine)) continue;   // a buff only the host has: MatchBuffs adds it first
+#if COOP_MUT
+                if (Mut.On("factdata_ignore_burn") && kv.Key == BurnKey) continue;
+#endif
+                if (mine != kv.Value) d[kv.Key] = kv.Value;
+            }
+            return d;
+        }
+
+        /// <summary>
+        /// Joined copy, once a second per unit the host has a line for: the values to set now (key = host's value), or
+        /// null. Acted on when the same difference was seen at the last look too.
+        /// </summary>
+        public Dictionary<string, int> ClientLook(string id, IDictionary<string, int> here)
+        {
+            Dictionary<string, int> host;
+            if (string.IsNullOrEmpty(id) || !_host.TryGetValue(id, out host)) return null;
+            Dictionary<string, int> diff = Differences(here, host);
+            if (diff.Count == 0) { _seen.Remove(id); _tries.Remove(id); _triedSig.Remove(id); return null; }
+            var mine = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string k in diff.Keys) mine[k] = here[k];
+            string sig = Line(mine) + "|" + Line(diff);
+            string last;
+            bool twice = _seen.TryGetValue(id, out last) && last == sig;
+#if COOP_MUT
+            if (Mut.On("factdata_no_wait")) twice = true;
+#endif
+            _seen[id] = sig;
+            if (!twice) return null;
+            string tried; int tries;
+            if (!_triedSig.TryGetValue(id, out tried) || tried != sig) { _triedSig[id] = sig; _tries.Remove(id); }
+            _tries.TryGetValue(id, out tries);
+            if (tries > MaxTries) return null;
+            if (tries == MaxTries) { _tries[id] = MaxTries + 1; GaveUp++; return null; }
+            _tries[id] = tries + 1;
+            _seen.Remove(id);
+            Fixes++;
+            return diff;
+        }
+
+        public void Missing(string id) { if (id != null) _seen.Remove(id); }
+
+        public void Reset()
+        {
+            _sent.Forget(); _sentPoint = -1; Sent = 0;
+            _host.Clear(); _seen.Clear(); _tries.Clear(); _triedSig.Clear(); Received = 0; Bad = 0; Fixes = 0; GaveUp = 0;
+        }
+    }
+
+    public static partial class Topicdrift
+    {
+        static readonly TopicPart FactdataTopics = new TopicPart("src/Factdata.cs").Add(
+            T(Factdata.Topic, TopicKind.State).Resent(Abil.ResendSeconds));
+    }
+}
