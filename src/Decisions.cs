@@ -883,6 +883,19 @@ namespace KingmakerCoop
         public void Announce(long epoch, long nextSeq, Dictionary<string, long> table, bool cut, bool willLoad, bool welcome, bool unknown = false)
         {
             bool firstLink = welcome && !_seqKnown;   // a fresh store (Session.Join): this copy has never counted with this host
+            // Sync review O4: a reconnect kept this store, but the host's numbering went back (it stopped and hosted again,
+            // so its counts started over): nothing counted here pairs with the new host's. Start again as a first join.
+            bool restarted = welcome && _seqKnown && nextSeq <= _lastSeq;
+#if COOP_MUT
+            if (Mut.On("decide_host_restart_kept")) restarted = false;   // twin: the old counts stay after the host started again
+#endif
+            if (restarted)
+            {
+                if (Log != null) Log("Co-op: host decisions: the host's numbering started again (its seq " + nextSeq + ", this copy had " + _lastSeq + "): this copy's counts are dropped and taken from the host");
+                _s.Clear(); _waiting.Clear(); _owns.Clear();
+                Epoch = 0; Unsynced = false; _seqKnown = false; _lastSeq = -1;
+                firstLink = true;
+            }
             if (welcome)
             {
                 // A new link: a save that was on its way with the old one will not be loaded.

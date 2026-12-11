@@ -13934,6 +13934,7 @@ namespace KingmakerCoop
         readonly Dictionary<int, Dictionary<string, string>> _theirs = new Dictionary<int, Dictionary<string, string>>();
         readonly Dictionary<int, double> _pongMs = new Dictionary<int, double>();
         readonly Dictionary<int, Dictionary<string, string>> _done = new Dictionary<int, Dictionary<string, string>>();
+        List<int> _runPeers = new List<int>();
         int _seq;
 
         public PrecheckExchange(Session session, Func<double> clock)
@@ -13970,6 +13971,7 @@ namespace KingmakerCoop
             if (Running) return false;
             Running = true; BotRun = botRun; Auto = auto; AutoWhy = auto ? why ?? "" : "";
             _startedAt = Now; _theirs.Clear(); _pongMs.Clear(); _done.Clear(); _asked.Clear(); _owe.Clear();
+            _runPeers = Peers();   // sync review O3: the copies this run is between, fixed now (a player who joins meanwhile gets the next run)
             if (asker >= 0) _owe.Add(asker);
             _mine = Collect();
             if (Joined)
@@ -14062,7 +14064,13 @@ namespace KingmakerCoop
         public void Tick()
         {
             if (!Running) return;
-            List<int> peers = Peers();
+            List<int> now = Peers();
+            // Sync review O3: only the copies asked when the run began, and still here. Before, a player who joined during
+            // a run was waited for but never asked, so the run took its full time and ended with "No answer from" them.
+            List<int> peers = _runPeers.Where(now.Contains).ToList();
+#if COOP_MUT
+            if (Mut.On("precheck_waits_newcomer")) peers = now;   // twin: a player who joined mid-run is waited for
+#endif
             bool timeUp = Now - _startedAt > AnswerSeconds;
             bool all = peers.All(p => _theirs.ContainsKey(p) && _pongMs.ContainsKey(p) && (!_asked.Contains(p) || _owe.Contains(p) || _done.ContainsKey(p)));
             if (!all && !timeUp) return;

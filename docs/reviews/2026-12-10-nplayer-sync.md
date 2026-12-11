@@ -19,14 +19,17 @@ Known items (N-PLAYER.md F3, F6, F7, F9) were not re-reported.
 | S8 | `GameBridge.DialogTick`, `dialog.ask` | A copy still on the world map (host entered a location that opens with a conversation; the start overtakes the save) or left behind by travel opened the host's conversation where it stood; the start was used up and later answers went out of step; its clicks could move everyone's conversation | Steps wait while `AreaMismatch` (`DialogScope.HoldForArea`); the host refuses answers from another area | `DlgscopeTest` other area; twin `dialog_plays_in_other_area` |
 | S9 | `GameBridge.ApplyCampAsk` | A camp ask from a player still in another area placed a fire at that area's coordinates in the host's area | Refused with `CampNotes.OtherAreaRefusal` | by reading (game side) |
 
-## Open (not fixed here)
+## Fixed in the follow-up pull request (the four open rows)
 
-| # | Where | What | Why open |
-|---|---|---|---|
-| O1 | `Storybox` / `Dlgspeaker` end message | A story box raised by the answer that ends a conversation: the speaker's copy applies the end (not a step) before it plays the answer, so the box goes to the host after 45 s | Whether such boxes exist in the game's content is a guess; fix shape: queue the end as a step |
-| O2 | `Clickhost` walk-up fallback | Two players' characters walk up to the same object with no state change: the second watch falls back after ~6 s and the host uses the object again (A4's one use per lever undone) | Needs the game's object states; fix: note the refused arrival in the ledger |
-| O3 | `Precheck` (`Session.cs` PrecheckExchange) | A player who joins during a check is waited for but never asked: a misleading "no answer" line | Cosmetic and slower only |
-| O4 | `Decisions` | A reconnect that keeps the store while the host restarted hosting (its counts back at 0) | Rare; drop/rejoin thread |
+| # | Where | What went wrong | Fix | Test |
+|---|---|---|---|---|
+| O1 | `GameBridge.Dlgspeaker` end message | The host's "conversation over" was applied at once, before the answer step it follows: a story box raised by the last answer found no speaker on the speaker's copy and went to the host after 45 s | The end waits behind the steps still to play (`DialogSpeakerView.EndWaitsForSteps`); a load, a guard pause or an out-of-step drop still applies a queued end | `DlgspeakerTest` end after the last answer; twin `dlgspeaker_end_overtakes` |
+| O2 | `GameBridge.RecentuseArrival` | A joined player's walk-up refused by the one-use rule was neither counted nor announced; with no state change the joined copy fell back after ~6 s and the host used the object again | The refused arrival is counted in the ledger and announced (`Clickhost.RefusedArrivalCounts`) | `ClickhostTest` statue; twin `clickhost_refused_arrival_silent` |
+| O3 | `PrecheckExchange` | A player who joined during a check was waited for but never asked: the run took its full 8 s and ended with "no answer from" them | The run's peers are fixed when it begins (those still here) | `PrecheckautoTest` mid-check joiner; twin `precheck_waits_newcomer` |
+| O4 | `DecisionStore.Announce` | A reconnect kept the store while the host had stopped and hosted again (its numbering started over): every new result was "late" and dropped | A Welcome whose seq went back drops the kept counts and takes the new host's table | `DecisionsTest` host restart; twin `decide_host_restart_kept` |
+
+Not fixed (low, no wrong outcome found): `Clickhost.ArrivalWatch` early arrivals kept on copies that do not own the
+unit; after a stand-in the first walk-up of the new controller can count as arrived at once and gets no fallback.
 
 Checked and found right by the readers (so nobody re-checks): order relay (sender excluded, host first, host's area
 only), pause echo and auto-pause/hold relays, held-while-saving replay, snapshot holds per connection, records and
