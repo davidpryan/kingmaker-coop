@@ -98,8 +98,15 @@ def job_problems(j):
     if not re.match(r'^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$', str(j.get('id', ''))):
         p.append('id must be 3-80 letters, digits, . _ -')
     kind = j.get('kind', 'scenarios')
-    if kind not in ('scenarios', 'rerun-failed', 'suite', 'full'):
-        p.append('kind must be scenarios, rerun-failed, suite or full')
+    if kind not in ('scenarios', 'rerun-failed', 'suite', 'full', 'soak'):
+        p.append('kind must be scenarios, rerun-failed, suite, full or soak')
+    if kind == 'soak':
+        if not isinstance(j.get('minutes', 240), int) or not 10 <= j.get('minutes', 240) <= 720:
+            p.append('soak minutes must be 10-720')
+        if j.get('size', 4) not in (2, 3, 4):
+            p.append('soak size must be 2, 3 or 4')
+        if not re.match(r'^[A-Za-z0-9 ,=._:/-]*$', str(j.get('options') or '')):
+            p.append('soak options: letters, digits, space and , = . _ : / - only')
     if kind == 'scenarios':
         sc = j.get('scenarios')
         if not sc or not all(re.match(r'^[A-Za-z0-9._-]+$', str(s)) for s in sc):
@@ -420,6 +427,8 @@ class Runner:
             keep_tail(build_log, 60)
             return 'BUILD-FAILED', 'build of %s exit %s' % (st['sha'], code)
         keep_tail(build_log, 40)
+        if job.get('kind') == 'soak':
+            return self.run_soak(job, st, dll, work, res_dir)
         # 2. the runner (tools/fullsuite/fullsuite.py of that checkout): preflight, skip-passed and rerun-failed are its defaults
         kind = job.get('kind', 'scenarios')
         env = dict(os.environ)
@@ -486,6 +495,49 @@ class Runner:
                 return 'NOTHING-TO-RUN', 'the runner finished with no scenario to run (all passed last round, or preflight left them out); see plan.txt'
             return 'RED', 'the runner did not finish (exit %s); %d scenarios finished' % (proc.returncode, len(last))
         return ('FAIL' if bad else 'PASS'), '%d scenarios: %s' % (len(last), json.dumps(counts, sort_keys=True))
+
+    def run_soak(self, job, st, dll, work, res_dir):
+        """A soak (docs/soak.md): tablerun.ps1 starts the table's copies with the fixtures, writes `soak: <min> <options>` as
+        the run, waits for result-<id>.txt and closes the copies; tools/soak-report.py reads the result. Not yet run on the PC."""
+        cfg = self.cfg
+        minutes, size = int(job.get('minutes', 240)), int(job.get('size', 4))
+        options = job.get('options') or 'seed 1 guard go-on check-every 3'
+        sid = 'soak-q' + re.sub(r'[^0-9a-z]', '', job['id'].lower())[-24:]
+        local = cfg['_local']
+        argv = cfg.get('soakCmd') or ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+                                      os.path.join(work, 'tools', 'fullsuite', 'tablerun.ps1'), '-Local', local, '-Id', sid,
+                                      '-Size', str(size), '-Fixtures', '-Dll', dll, '-Scenarios', 'soak: %d %s' % (minutes, options),
+                                      '-TimeoutMin', str(minutes + 45)]
+        env = dict(os.environ)
+        env.update({str(k): str(v) for k, v in cfg['fullsuiteEnv'].items()})
+        env['PCQ_SOAK_ID'] = sid
+        log_path = os.path.join(res_dir, 'soak-run.log')
+        t0 = time.time()
+        with open(log_path, 'wb') as lf:
+            proc = subprocess.Popen(argv, stdout=lf, stderr=subprocess.STDOUT, env=env, cwd=work)
+            while proc.poll() is None:
+                time.sleep(20 if not cfg.get('fastPoll') else 0.2)
+                st.update(finished=0, counts={}, last_lines=tail(log_path, 8) or 'soak of %d min, %s' % (minutes, options))
+                self.beat(st)
+                if time.time() - t0 > (minutes + 90) * 60:
+                    proc.kill()
+                    return 'RED', 'soak did not end within %d min' % (minutes + 90)
+        keep_tail(log_path, 200)
+        result = os.path.join(local, 'autotest', 'result-%s.txt' % sid)
+        if not os.path.exists(result):
+            return 'RED', 'no soak result file (see soak-run.log)'
+        shutil.copy(result, res_dir)
+        for d in glob.glob(os.path.join(local, 'autotest', 'desync-%s-*.txt' % sid)):
+            shutil.copy(d, res_dir)
+        rep = os.path.join(res_dir, 'soak-report.txt')
+        with open(rep, 'wb') as rf:
+            code = subprocess.call([cfg['python'], os.path.join(work, 'tools', 'soak-report.py'), result], stdout=rf, stderr=subprocess.STDOUT, cwd=work)
+        keep_tail(rep, 120)
+        desyncs = glob.glob(os.path.join(res_dir, 'desync-*.txt'))
+        st['counts'] = {'desync reports': len(desyncs)}
+        if desyncs:
+            return 'FAIL', 'soak: %d desync report(s)' % len(desyncs)
+        return ('PASS' if code == 0 else 'FAIL'), 'soak of %d min on %d copies, report exit %d' % (minutes, size, code)
 
     def collect(self, job, out_dir, res_dir, log_path):
         """Copy the small result files, the failing chunks' outputs and the lines the job asked to bring back."""
@@ -583,6 +635,12 @@ def cmd_submit(a):
                  ('min_sha_after', a.min_sha_after), ('bring_back', a.bring_back or None), ('done_tsv', a.done_tsv)):
         if v:
             j[k] = v
+    if a.minutes:
+        j['minutes'] = a.minutes
+    if a.size:
+        j['size'] = a.size
+    if a.options:
+        j['options'] = a.options
     if a.force:
         j['force'] = True
     if a.env:
@@ -670,7 +728,7 @@ def selftest():
         # submit from the "cloud", two jobs, order by priority then id
         for jid, pr in (('2026-12-10-b', 0), ('2026-12-10-a', 0), ('2026-12-10-z', 5)):
             ns = argparse.Namespace(id=jid, title='t', kind=None, scenarios='s1,s2', ref=None, table=None, priority=pr, prelude=None, after=None,
-                                    min_sha_after=None, bring_back=['Story flag'], done_tsv=None, force=False, env=None, repo=remote)
+                                    min_sha_after=None, bring_back=['Story flag'], done_tsv=None, force=False, env=None, repo=remote, minutes=None, size=None, options=None)
             check(cmd_submit(ns) == 0, 'submit %s' % jid)
         ns.id = '2026-12-10-b'
         check(cmd_submit(ns) == 2, 'a second job with the same id is refused')
@@ -724,6 +782,25 @@ def selftest():
         r.sync()
         r.loop(once=True)
         check(result_state(ex_clone(remote), '2026-12-10-d') == 'ABANDONED', 'a job interrupted past maxAttempts is abandoned')
+        # a soak job: a fake tablerun writes the result; the fake report script passes
+        fakesoak = os.path.join(tmp, 'fake-soak.py')
+        open(fakesoak, 'w').write("import os\nd=os.environ['PCQ_SOAK_ID']\nL=os.environ['PCQ_LOCAL']\nos.makedirs(L+'/autotest',exist_ok=True)\nopen(L+'/autotest/result-'+d+'.txt','w').write('SOAK ok\\n')\nprint('soak ran')\n")
+        os.makedirs(os.path.join(repo, 'tools'), exist_ok=True)
+        open(os.path.join(repo, 'tools', 'soak-report.py'), 'w').write("import sys\nprint('report of', sys.argv[1])\n")
+        sh(['git', 'add', '-A'], cwd=repo); sh(['git', 'commit', '--quiet', '-m', 'soak report'], cwd=repo)
+        sh(['git', 'push', '--quiet', 'origin', 'main'], cwd=repo); sh(['git', 'fetch', '--quiet', 'origin'], cwd=repo)
+        r.cfg['soakCmd'] = [sys.executable, fakesoak]
+        os.environ['PCQ_LOCAL'] = cfg['_local']
+        sns = argparse.Namespace(**vars(ns))
+        sns.id, sns.kind, sns.scenarios, sns.after, sns.minutes, sns.size, sns.options = '2026-12-11-soak', 'soak', None, None, 60, 4, 'seed 1 guard go-on'
+        check(cmd_submit(sns) == 0, 'submit a soak job')
+        sns.id, sns.minutes = '2026-12-11-soak-bad', 5
+        check(cmd_submit(sns) == 2, 'a soak of 5 minutes is refused')
+        r.sync()
+        r.loop(once=True)
+        ex3 = ex_clone(remote)
+        check(result_state(ex3, '2026-12-11-soak') == 'PASS', 'a soak job runs through the soak command and its report')
+        check(os.path.exists(os.path.join(ex3, 'results', '2026-12-11-soak', 'soak-report.txt')), 'the soak report is pushed')
         # a job whose `after` is not finished waits; control/cancel works
         ns.id, ns.after = '2026-12-10-e', '2026-12-10-nope'
         cmd_submit(ns)
@@ -758,6 +835,7 @@ def main():
     p.add_argument('--ref'); p.add_argument('--table', type=int); p.add_argument('--priority', type=int); p.add_argument('--prelude')
     p.add_argument('--after'); p.add_argument('--min-sha-after', dest='min_sha_after'); p.add_argument('--bring-back', action='append', dest='bring_back')
     p.add_argument('--done-tsv', dest='done_tsv'); p.add_argument('--force', action='store_true'); p.add_argument('--env', action='append')
+    p.add_argument('--minutes', type=int); p.add_argument('--size', type=int); p.add_argument('--options')
     p.add_argument('--repo')
     for n in ('status', 'results'):
         p = sub.add_parser(n)

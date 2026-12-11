@@ -1,0 +1,3 @@
+## 2026-12-11 — PC queue: soak jobs, test copies start windowed
+
+`tools/pcqueue`: new job kind `soak` (minutes, size, options): tablerun.ps1 runs `soak: <min> <options>` on a table, `tools/soak-report.py` reads the result; desync reports or red flags make the job FAIL. onepair.ps1 and tablerun.ps1 start the copies with `-screen-fullscreen 0 -screen-width 1024 -screen-height 768`: the registry setting is shared with the owner's Steam game, and a full-screen copy covered the others (0-3 fps for most of the first queue job, PC report). Ran: `pcqueue.py --selftest`, `fullsuite.py --selftest`. Not run on the PC: the soak path and the launch arguments.

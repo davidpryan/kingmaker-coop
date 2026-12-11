@@ -28,6 +28,8 @@ Options: `--ref <branch|sha>` (default `origin/main`, built at job start), `--mi
 
 Defaults come from `tools/fullsuite`: preflight gate first, the stable tier (a scenario whose latest run passed is not run again, owner's
 rule), rerun-failed for `--kind rerun-failed`, longest first, at most 4 copies (a job cannot raise it). A job that finishes with nothing to run is `NOTHING-TO-RUN`.
+A soak: `submit --id ID --kind soak --minutes 240 --size 4 --options "seed 1 guard go-on check-every 3 fuzz fixtures a,b" --after <last job>` runs `tablerun.ps1` with `soak: <minutes> <options>` (docs/soak.md), then `tools/soak-report.py`; any desync report or red flag makes the job FAIL. Results: `soak-report.txt`, the result file and `desync-*.txt`. Not yet run on the PC.
+
 Job states: `PASS`, `FAIL` (a scenario failed, hung or gave no steps), `RED` (the runner or preflight broke, or the ref lacks `min_sha_after`),
 `BUILD-FAILED`, `ABANDONED` (interrupted by a reboot more than `maxAttempts` times), `CANCELLED`, `NOTHING-TO-RUN`.
 

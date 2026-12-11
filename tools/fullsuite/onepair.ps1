@@ -25,7 +25,7 @@ try {
         New-Item -ItemType Directory -Force "$l\old-saves\$Id\$n" | Out-Null
         Get-ChildItem -LiteralPath "$g\KcSaves-$Pair" -File | Where-Object Name -ne 'Manual_11_Coop_sync_party.zks' | Move-Item -Destination "$l\old-saves\$Id\$n" -Force
         Get-ChildItem "$l\fixtures\built\*.zks" -ErrorAction SilentlyContinue | Copy-Item -Destination "$g\KcSaves-$Pair" -Force
-        Start-Process "$g\Kingmaker.exe" -WorkingDirectory $g -ArgumentList '-logFile', "$l\logs\$n-$Id.log"
+        Start-Process "$g\Kingmaker.exe" -WorkingDirectory $g -ArgumentList '-logFile', "$l\logs\$n-$Id.log", '-screen-fullscreen', '0', '-screen-width', '1024', '-screen-height', '768'   # windowed whatever the shared registry setting says (the owner's Steam game uses it too), 2026-12-11
     }
     $end = (Get-Date).AddMinutes(5)
     do { Start-Sleep 3; $r = @($names | Where-Object { Select-String -Path "$l\logs\$_-$Id.log" -SimpleMatch 'Not in a game' -Quiet -ErrorAction SilentlyContinue }).Count } until ($r -eq 2 -or (Get-Date) -gt $end)
