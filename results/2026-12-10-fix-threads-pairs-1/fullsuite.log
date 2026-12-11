@@ -1,0 +1,3 @@
+preflight: not run: mono not found on this machine (KC_PREFLIGHT=off hides this)
+fixture audit: 44 fixture(s) found, 44 ok, 0 wrong, 5 in the manifest but not here
+run: full (every scenario)

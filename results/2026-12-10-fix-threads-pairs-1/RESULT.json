@@ -1,0 +1,16 @@
+{
+ "attempt": 1,
+ "counts": {
+  "FAIL": 3,
+  "HUNG-OR-CRASHED": 1,
+  "NOT-RUN": 1,
+  "PASS": 8
+ },
+ "detail": "13 scenarios: {\"FAIL\": 3, \"HUNG-OR-CRASHED\": 1, \"NOT-RUN\": 1, \"PASS\": 8}",
+ "finished": "2026-12-11T05:10:04Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-10-fix-threads-pairs-1",
+ "sha": "43838866",
+ "started": "2026-12-11T04:26:55Z",
+ "state": "FAIL"
+}
