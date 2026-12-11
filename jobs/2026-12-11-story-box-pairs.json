@@ -1,0 +1,22 @@
+{
+ "after": [
+  "2026-12-11-resync-gold-table4"
+ ],
+ "bring_back": [
+  "story box",
+  "walkup"
+ ],
+ "id": "2026-12-11-story-box-pairs",
+ "kind": "scenarios",
+ "min_sha_after": "bd90256",
+ "scenarios": [
+  "box-speaker",
+  "story-box",
+  "walkup-chest",
+  "p2-lever",
+  "precheck",
+  "precheck-auto"
+ ],
+ "submitted": "2026-12-11T01:52:49Z",
+ "title": "story box and walkup pairs (PR 973)"
+}
