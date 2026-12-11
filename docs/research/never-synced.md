@@ -27,7 +27,7 @@ Risk = how often it comes up in play x how visible or harmful the difference is.
 | 3 | **Kineticist burn** (player kineticists, Kalikke) | `UnitPartKineticist.AcceptedBurn` (private setter); taken by each copy's own run of a cast (`AbilityKineticist`, `AbilityAcceptBurnOnCast`, `ContextActionAcceptBurn`), healed by `ContextActionHealBurn`, cleared on rest (`KineticistController.HandleUnitRest`, raised by `RestController.ApplyRest`, so the copied rest clears it too) | No sync and no state-check key. Burn decides on that copy whether a blast can be used at all (`LeftBurnThisRound`, `MaxBurn`); a refused or fizzled cast on one copy leaves them apart for the rest of the day | **Medium** | switch `factdata` |
 | 4 | Poison progress (`BuffPoisonStatDamage`: ticks, saves passed, bonus DC; 66 uses) | per-fact data | The stat damage is the host's (`statdamage`), the poison's end follows the host's buff list | Low | no |
 | 5 | Regeneration suppressed by fire/acid (`AddEffectRegeneration.m_RegenerationActive`, `m_DisableTimestamp`; trolls) | per-fact data | Hit points and deaths are the host's (`hpgap`, snapshot); only the joined copy's own regeneration tick is cosmetic | Low | no |
-| 6 | Grapple and swallow-whole links (`UnitPartGrappleInitiator/Target`, `UnitPartSwallowed/SwallowWhole`) | unit parts holding the other unit and the buff | Not named in `src/`. The grappled/swallowed buffs are copied bare, so a joined copy has the condition without the part (break-free attempts are host's anyway) | Low-Medium (few monsters; not seen in a run) | no: needs a grappling enemy in a fixture to test |
+| 6 | Grapple and swallow-whole links (done in the second audit, below) (`UnitPartGrappleInitiator/Target`, `UnitPartSwallowed/SwallowWhole`) | unit parts holding the other unit and the buff | Not named in `src/`. The grappled/swallowed buffs are copied bare, so a joined copy has the condition without the part (break-free attempts are host's anyway) | Low-Medium (few monsters; not seen in a run) | no: needs a grappling enemy in a fixture to test |
 | 7 | Sticky touch charge (`UnitPartTouch`: the held touch spell) | unit part | A joined player's held charge is the joined copy's own; the host's discharge is not sent | Low | no |
 | 8 | Kingdom-buff daily triggers (`EveryDayTrigger.m_LastTrigger`, 105 uses) | per-fact data on kingdom buffs (`IKingdomDayHandler`) | Kingdom days run on the host only; joined values are repaired (`kingdom`, `kingdomdeep`) | Low | no |
 | 9 | Once-only area triggers (`ActivateTrigger.m_AlreadyTriggered`, 682) and `RestTrigger` | per-fact data | Firings go on the host decision channel (`docs/sync-lessons.md`); `docs/risks/blueprint-scan-state.md` S5 | covered elsewhere | no |
@@ -53,3 +53,27 @@ full when a player arrives or loads (up to 4 players). Scenario `tests/scenarios
 
 Not done here, as follow-ups: row 6 (needs a grapple fixture) and a state-check key for burn and temporary hit points so
 drift without the switch is reported (`info.party.<who>.factdata`).
+
+## Second audit (2026-12-11, later): every hooked method a joined copy skips, and the other systems
+
+Method: the 238 game methods in `hooks/hooks-2.1.7b.txt` were split in three; for each one a prefix skips or replaces on
+a joined copy, its IL was read for what else it writes (fields, parts, events), and that was checked against the
+snapshot, the topics in `src/Topicdrift.cs` and the state-check keys. A fourth sweep went through grapple and
+swallow-whole, items, unit descriptor, `Player`, kingdom and area save data.
+
+Result: nothing else of the size of the damage rule. `RuleDealDamage.OnTrigger`'s other listeners (`IDamageHandler`) are
+UI, sound and the health triggers (`healthtrig`). Ranked, with what was done:
+
+| # | State | Finding | Risk | Done |
+|---|---|---|---|---|
+| 10 | Grapple and swallow-whole conditions | `UnitPartGrappleTarget.Init` adds `CantMove` with no buff, `UnitPartGrappleInitiator.Init` `CantAct` and `CantMove`, `UnitPartSwallowed.Init` those two plus `State.IsUntargetable` [IL]. Joined copies got the buffs (MatchBuffs), never the parts, so a grappled or swallowed character could still walk and act there, and a swallowed one stayed targetable. Sources: Shambling Mound, Autumn Golem, Mimic Ooze, Purple Worm, the kineticist's Grappling Infusion | Medium (rare, severe) | `factdata` "hold.*" keys: the joined copy holds the same conditions while the host's part does |
+| 11 | Buff flags on copied buffs | `ContextActionApplyBuff.RunAction` sets `IsFromSpell`, `IsNotDispelable`, `SourceAreaEffectId` [IL]; `MatchBuffs` adds the buff without them | Low: dispels are the host's (`dispelhost`), area buffs follow `areafollow` | no |
+| 12 | Stealth spotters | `UnitStealth.SpottedBy` is never filled on a joined copy (`stealthhost` copies `IsInStealth` only) [IL] | Low: spotted markers and barks only | no |
+| 13 | Enemy spell slots and ability uses | spent on the host only; `castcheck` covers the party [code] | Low: matters only after a host change | no |
+| 14 | Poison and save-or-die counters (`m_TicksPassed`, `m_SavesSucceeded`, `m_StackDC`) | skipped with the round saves (`roundsavehost`) [IL] | Low: the host decides and ends the buff | no |
+| 15 | `MarkedForDeath` from stat damage to 0 | `RuleDealStatDamage` skipped (`statdamage`) [IL] | Low: the death comes with the snapshot | no |
+| 16 | Companion alignment, `RespecsUsed`, formations, map-object effects (`FxActive`), `FreeformData`, perception roll ranks, guard detected sets, `TimedObjectiveTrigger.DidTrigger` | per copy, not compared [code] | Low or cosmetic | no |
+
+Checked and wrong on a closer look: timed item enchantments (`ItemEnchantment.IsTemporary` does exist in 2.1.7b, so
+`itemenchant` leaves temporary ones to the buffs that make them) and non-lethal damage (no damage rule writes
+`Stats.DamageNonLethal` in 2.1.7b; it comes from fact modifiers, which the buff copying carries) [IL].
