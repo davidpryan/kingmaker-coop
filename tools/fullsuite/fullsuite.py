@@ -738,7 +738,8 @@ def env_gate():
         return []
     finally:
         sys.path.pop(0)
-    return envcheck.check(L, tuple(PAIRS), TABLE or 4, allow_stray=tuple(x for x in os.environ.get('KC_ALLOW_STRAY', '').split(',') if x))
+    return envcheck.check(L, tuple(PAIRS), TABLE or 4, allow_stray=tuple(x for x in os.environ.get('KC_ALLOW_STRAY', '').split(',') if x),
+                          builds_must_match=False)   # the copies get this run's build before each chunk (2026-12-11, PC queue: stale copies stopped every job)
 
 
 def fixture_gate(folder=None):
