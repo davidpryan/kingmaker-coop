@@ -1,0 +1,13 @@
+{
+ "bring_back": [
+  "factdata"
+ ],
+ "id": "2026-12-11-fact-data",
+ "kind": "scenarios",
+ "min_sha_after": "71bfac0",
+ "scenarios": [
+  "fact-data"
+ ],
+ "submitted": "2026-12-11T06:16:42Z",
+ "title": "fact-data pair (PR 975)"
+}
