@@ -409,7 +409,15 @@ namespace KingmakerCoop
         int _seq;
         int _keyDecodedSeq = -1;
         SnapFrame _keyDecoded;
-        public int Keys, Deltas, Acks, KeysAsked, AckWindowKeys;
+        public int Keys, Deltas, Acks, KeysAsked, AckWindowKeys, MemoHits;
+        /// <summary>Tests only: make every link's delta itself, to show that sharing changes no byte.</summary>
+        public bool NoShare;
+
+        // Audit item 1: the last delta made, by frame and base object, so links on the same base share one Make/Encode/
+        // Decode/Merge per snapshot. Held only until the next frame's first delta; Clear lets go of it.
+        SnapFrame _memoFrame, _memoBase, _memoKeep;
+        DeltaBody _memoDelta;
+        byte[] _memoData;
         public long KeyBytes, DeltaBytes;
 
         public int NextSeq() { return ++_seq; }
@@ -456,10 +464,16 @@ namespace KingmakerCoop
             return sb.ToString();
         }
 
+        // Audit item 1 (a): links take their periodic keyframes together, so they hold the same base object afterwards and
+        // share their deltas again. Each link still gets one at least every KeyEverySeconds (its own clock, as before); when
+        // one link's falls due, every link whose last keyframe is at least half that old takes the same frame's keyframe
+        // too. A link that drifted apart (a late ack, a forced key) costs at most one early keyframe to come back.
+        int _periodicSeq = -1, _scanSeq = -1;
+
         Link L(int conn) { Link l; if (!_links.TryGetValue(conn, out l)) _links[conn] = l = new Link(); return l; }
 
         public void Drop(int conn) { _links.Remove(conn); }
-        public void Clear() { _links.Clear(); }
+        public void Clear() { _links.Clear(); _periodicSeq = _scanSeq = -1; _memoFrame = _memoBase = _memoKeep = null; _memoDelta = null; _memoData = null; }
         public void ForceKey(int conn) { L(conn).ForceKey = true; }
         public void AskedKey(int conn) { KeysAsked++; L(conn).ForceKey = true; }
         public bool Capable(int conn) { Link l; return _links.TryGetValue(conn, out l) && l.Capable; }
@@ -482,9 +496,15 @@ namespace KingmakerCoop
         public byte[] For(int conn, SnapFrame f, Func<byte[]> key, double now, out bool isKey)
         {
             Link l = L(conn);
+            if (f.Seq != _scanSeq)   // the frame's first link: is any link's own periodic keyframe due on it?
+            {
+                _scanSeq = f.Seq;
+                foreach (Link o in _links.Values) if (o.Capable && now - o.LastKeyAt >= Snapdelta.KeyEverySeconds) { _periodicSeq = f.Seq; break; }
+            }
             SnapFrame b = null;
             bool sendKey = !l.Capable || l.ForceKey || l.Base < 0 || !l.Sent.TryGetValue(l.Base, out b) || b.Area != f.Area
-                || now - l.LastKeyAt >= Snapdelta.KeyEverySeconds;
+                || now - l.LastKeyAt >= Snapdelta.KeyEverySeconds
+                || (f.Seq == _periodicSeq && now - l.LastKeyAt >= Snapdelta.KeyEverySeconds / 2);
 #if COOP_MUT
             if (!Mut.On("snapdelta_ack_window_ignored"))
 #endif
@@ -493,19 +513,35 @@ namespace KingmakerCoop
             SnapFrame keep = f;
             if (!sendKey)
             {
-                DeltaBody d = Snapdelta.Make(b, f);
-                if (d == null || d.Units.Count >= Math.Max(1, f.Units.Count * Snapdelta.KeyShare)) sendKey = true;
+                DeltaBody d;
+                if (!NoShare && ReferenceEquals(f, _memoFrame) && ReferenceEquals(b, _memoBase))
+                {
+                    // Audit item 1: another link holds the very same base object for this very frame, so Make, Encode,
+                    // Decode and Merge would give the same bytes and the same record; take them from that link's turn.
+                    // Neither the bytes nor the kept frame is changed after this (Merge copies before it changes a unit).
+                    d = _memoDelta; data = _memoData; keep = _memoKeep;
+                    MemoHits++;
+                }
                 else
                 {
-                    foreach (DeltaUnit du in d.Units)   // audit P6: which fields change
+                    d = Snapdelta.Make(b, f);
+                    if (d != null && d.Units.Count < Math.Max(1, f.Units.Count * Snapdelta.KeyShare))
+                    {
+                        data = Protocol.Encode(new Message { Type = MsgType.SnapDelta, Area = f.Area, HasClock = true, HostTime = f.HostTime, HostGameHours = f.GameHours, Seq = f.Seq, BaseSeq = b.Seq, Delta = d });
+                        // what the player will have: the same decode and merge it runs, so the two never drift apart
+                        Message back = Protocol.Decode(data);
+                        keep = new SnapFrame { Seq = f.Seq, Area = f.Area, HostTime = f.HostTime, GameHours = back.HostGameHours, Units = Snapdelta.Merge(b, back.Delta, back.HostGameHours, false) };
+                    }
+                    _memoFrame = f; _memoBase = b; _memoDelta = d; _memoData = data; _memoKeep = keep;
+                }
+                if (data == null) { sendKey = true; keep = f; }
+                else
+                {
+                    foreach (DeltaUnit du in d.Units)   // audit P6: which fields change (counted per link, as before)
                     {
                         _windowDeltaUnits++;
                         for (int i = 0; i < FieldNames.Length; i++) if ((du.Mask & (1 << i)) != 0) _windowFields[i]++;
                     }
-                    data = Protocol.Encode(new Message { Type = MsgType.SnapDelta, Area = f.Area, HasClock = true, HostTime = f.HostTime, HostGameHours = f.GameHours, Seq = f.Seq, BaseSeq = b.Seq, Delta = d });
-                    // what the player will have: the same decode and merge it runs, so the two never drift apart
-                    Message back = Protocol.Decode(data);
-                    keep = new SnapFrame { Seq = f.Seq, Area = f.Area, HostTime = f.HostTime, GameHours = back.HostGameHours, Units = Snapdelta.Merge(b, back.Delta, back.HostGameHours, false) };
                 }
             }
             if (sendKey)
@@ -529,7 +565,7 @@ namespace KingmakerCoop
         public string Stats()
         {
             return "keyframes " + Keys + " (" + KeyBytes / 1024 + " KB), deltas " + Deltas + " (" + DeltaBytes / 1024 + " KB"
-                + (Deltas > 0 ? ", avg " + DeltaBytes / Deltas + " B" : "") + "), acks " + Acks + ", keys asked " + KeysAsked + ", keys after a missed ack " + AckWindowKeys;
+                + (Deltas > 0 ? ", avg " + DeltaBytes / Deltas + " B" : "") + "), acks " + Acks + ", keys asked " + KeysAsked + ", keys after a missed ack " + AckWindowKeys + (MemoHits > 0 ? ", deltas shared by players on one base " + MemoHits : "");
         }
     }
 
