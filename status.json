@@ -12,10 +12,12 @@
   "2026-12-10-late-4p",
   "2026-12-10-late-fixtures",
   "2026-12-11-resync-gold-pair",
-  "2026-12-11-resync-gold-table4"
+  "2026-12-11-resync-gold-table4",
+  "2026-12-11-story-box-pairs",
+  "2026-12-11-walkup-lever-table4"
  ],
  "recent": [],
  "runner_started": "2026-12-10T23:52:23Z",
  "state": "hold",
- "updated": "2026-12-11T01:38:46Z"
+ "updated": "2026-12-11T01:53:56Z"
 }
