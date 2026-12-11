@@ -1,0 +1,18 @@
+{
+ "after": [
+  "2026-12-11-story-box-pairs"
+ ],
+ "bring_back": [
+  "story box",
+  "walkup"
+ ],
+ "id": "2026-12-11-walkup-lever-table4",
+ "kind": "scenarios",
+ "min_sha_after": "bd90256",
+ "scenarios": [
+  "walkup-lever"
+ ],
+ "submitted": "2026-12-11T01:52:51Z",
+ "table": 4,
+ "title": "walkup-lever table of 4 (PR 973)"
+}
