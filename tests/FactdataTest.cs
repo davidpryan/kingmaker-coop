@@ -87,6 +87,11 @@ static class FactdataTest {
             && Factdata.KindOf(B, out g, out n) == "burn", "keys: temporary hit points, pool and burn told apart");
         var diff = Factdata.Differences(D(T, 20, P, 50, B, 1), D(T, 7, B, 1, Factdata.TempKey("other", 0), 5));
         Check(diff.Count == 1 && diff[T] == 7, "differences: only keys both copies have (a buff only on the host is MatchBuffs' job)");
+        diff = Factdata.Differences(D(T, 7), D(T, 7, Factdata.HoldCantMove, 1, Factdata.HoldCantAct, 1));
+        Check(diff.Count == 2 && diff[Factdata.HoldCantMove] == 1 && diff[Factdata.HoldCantAct] == 1, "hold keys: a condition only the host holds counts (missing is 0)");
+        diff = Factdata.Differences(D(Factdata.HoldUntargetable, 1), D());
+        Check(diff.Count == 1 && diff[Factdata.HoldUntargetable] == 0, "hold keys: one held only here is let go");
+        Check(Factdata.KindOf(Factdata.HoldCantAct, out g, out n) == "hold" && Factdata.TryParse("hold.cm=1;hold.ut=1", out v) && v.Count == 2, "hold keys parse");
         var info = FeatureSwitches.Find(FeatureSwitches.FactData);
         Check(info != null && info.Side == "both" && info.On && info.MustMatchOnAll && Array.IndexOf(FeatureSwitches.BothCopies, FeatureSwitches.FactData) >= 0,
             "the switch 'factdata' exists (both copies, on by default, compared at join)");
@@ -154,6 +159,18 @@ static class FactdataTest {
         hg.Hit("u-amiri", T, 50); hg.Buff("u-main", B, 0);
         run(4);
         Check(players.All(g => g.Get("u-amiri", T) == 0 && g.Get("u-main", B) == 0), "spent to 0 and burn cleared: every copy follows");
+
+        // second audit: the host's shambling mound grapples Amiri (CantMove from the part, no buff behind it), then a
+        // purple worm swallows Valerie (CantMove, CantAct, untargetable); the joined copies hold the same, then let go
+        hg.Buff("u-amiri", Factdata.HoldCantMove, 1);
+        hg.Buff("u-valerie", Factdata.HoldCantMove, 1); hg.Buff("u-valerie", Factdata.HoldCantAct, 1); hg.Buff("u-valerie", Factdata.HoldUntargetable, 1);
+        run(4);
+        Check(players.All(g => g.Get("u-amiri", Factdata.HoldCantMove) == 1 && g.Get("u-valerie", Factdata.HoldUntargetable) == 1 && g.Get("u-valerie", Factdata.HoldCantAct) == 1),
+            "grapple and swallow: every joined copy holds the host's conditions within 4 s");
+        hg.Units["u-amiri"].Remove(Factdata.HoldCantMove);
+        foreach (string k in new[] { Factdata.HoldCantMove, Factdata.HoldCantAct, Factdata.HoldUntargetable }) hg.Units["u-valerie"].Remove(k);
+        run(4);
+        Check(players.All(g => g.Get("u-amiri", Factdata.HoldCantMove) == 0 && g.Get("u-valerie", Factdata.HoldUntargetable) == 0), "grapple and swallow ended on the host: every copy lets go");
 
         // a buff only one copy has is left alone (MatchBuffs adds or removes it first)
         players[0].Buff("u-linzi", T, 15);

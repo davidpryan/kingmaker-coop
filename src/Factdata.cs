@@ -23,7 +23,9 @@ namespace KingmakerCoop
     /// - damage-resistance pools (Stoneskin, Protection from Energy, Resist Energy, ...): AddDamageResistanceBase.m_RemainPool,
     ///   spent by the host's damage (OnSpendPool), full on a joined copy;
     /// - kineticist burn (UnitPartKineticist.AcceptedBurn): taken on each copy's own run of a cast, compared by nothing,
-    ///   and it decides on that copy whether a blast can be used at all.
+    ///   and it decides on that copy whether a blast can be used at all;
+    /// - (second audit) the conditions a grapple or swallow-whole part sets without a buff (see <see cref="HoldCantMove"/>):
+    ///   a grappled or swallowed character could still walk and act on a joined copy, and a swallowed one stayed targetable.
     ///
     /// The host looks once a second at the party and every unit in combat and sends each unit's values as one line of
     /// "key=value" pairs: "burn", and "&lt;buff guid&gt;.t&lt;n&gt;" / "&lt;buff guid&gt;.p&lt;n&gt;" for the n-th
@@ -43,6 +45,14 @@ namespace KingmakerCoop
         /// <summary>Most keys on one unit (a bad line cannot grow without end).</summary>
         public const int MaxKeys = 64;
         public const string BurnKey = "burn";
+        /// <summary>
+        /// Conditions a grapple or swallow-whole part puts on a unit by itself, not through a buff (second audit,
+        /// 2026-12-11): UnitPartGrappleTarget.Init adds CantMove, UnitPartGrappleInitiator.Init CantAct and CantMove,
+        /// UnitPartSwallowed.Init CantMove, CantAct and State.IsUntargetable. The parts' buffs reach joined copies through
+        /// MatchBuffs, the conditions never did. These keys are present (=1) only while held; a missing one is 0.
+        /// </summary>
+        public const string HoldCantMove = "hold.cm", HoldCantAct = "hold.ca", HoldUntargetable = "hold.ut";
+        public static bool IsHoldKey(string key) { return key == HoldCantMove || key == HoldCantAct || key == HoldUntargetable; }
 
         /// <summary>The key of the n-th temporary-hit-points component of a buff.</summary>
         public static string TempKey(string buffGuid, int n) { return buffGuid + ".t" + n.ToString(CultureInfo.InvariantCulture); }
@@ -54,6 +64,7 @@ namespace KingmakerCoop
         {
             buffGuid = null; n = 0;
             if (key == BurnKey) return "burn";
+            if (IsHoldKey(key)) return "hold";
             if (string.IsNullOrEmpty(key)) return null;
             int dot = key.LastIndexOf('.');
             if (dot <= 0 || dot + 2 >= key.Length) return null;
@@ -175,8 +186,15 @@ namespace KingmakerCoop
         {
             var d = new Dictionary<string, int>(StringComparer.Ordinal);
             if (here == null || host == null) return d;
+            foreach (string k in new[] { HoldCantMove, HoldCantAct, HoldUntargetable })
+            {
+                int a, b;
+                here.TryGetValue(k, out a); host.TryGetValue(k, out b);   // hold keys: missing is 0
+                if (a != b) d[k] = b;
+            }
             foreach (var kv in host)
             {
+                if (IsHoldKey(kv.Key)) continue;
                 int mine;
                 if (!here.TryGetValue(kv.Key, out mine)) continue;   // a buff only the host has: MatchBuffs adds it first
 #if COOP_MUT
@@ -198,7 +216,7 @@ namespace KingmakerCoop
             Dictionary<string, int> diff = Differences(here, host);
             if (diff.Count == 0) { _seen.Remove(id); _tries.Remove(id); _triedSig.Remove(id); return null; }
             var mine = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (string k in diff.Keys) mine[k] = here[k];
+            foreach (string k in diff.Keys) { int m; here.TryGetValue(k, out m); mine[k] = m; }
             string sig = Line(mine) + "|" + Line(diff);
             string last;
             bool twice = _seen.TryGetValue(id, out last) && last == sig;

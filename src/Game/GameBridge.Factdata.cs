@@ -8,7 +8,9 @@ using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
+using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Parts;
 using Kingmaker.UnitLogic.Class.Kineticist;
 using Kingmaker.UnitLogic.FactLogic;
 #endif
@@ -38,6 +40,13 @@ namespace KingmakerCoop
     //   ContextActionAcceptBurn on each copy's own run of the cast, HealBurn, ClearAcceptedBurn on a rest
     //   (KineticistController.HandleUnitRest; RestController.ApplyRest raises it, so the copied rest clears it too).
     // - Fact.Components (public List<GameLogicComponent>) holds the fact's own component instances.
+    // - Second audit (2026-12-11): UnitPartGrappleTarget.Init adds UnitCondition.CantMove (19) with no buff;
+    //   UnitPartGrappleInitiator.Init CantAct (28) and CantMove; UnitPartSwallowed.Init State.IsUntargetable.Retain(),
+    //   CantMove and CantAct. A joined copy gets the parts' buffs through MatchBuffs but not the parts, so it holds the same
+    //   conditions itself ("hold.*" keys): UnitState.AddCondition(cond, null) / RemoveCondition(cond) (public; one count off, the private (cond, all) with all = false),
+    //   CountableFlag Retain / Release, each remembered in _factdataHeld and let go when the host's ends, when the switch
+    //   goes off or the session ends. GUESSED: that one AddCondition with a null source is taken off by one RemoveCondition(cond)
+    //   (m_Conditions is a count per condition).
     // GUESSED (not run in the game): that a component's place in that list is the same on every copy (both build it from
     // the same blueprint), and that setting ModValue then UpdateValue() is all the UI needs to show the new number.
     //
@@ -49,6 +58,8 @@ namespace KingmakerCoop
     public partial class GameBridge
     {
         readonly Factdata _factdata = new Factdata();
+        /// <summary>Joined copy: "unit id|hold key" of the grapple/swallow conditions this copy holds for the host.</summary>
+        readonly HashSet<string> _factdataHeld = new HashSet<string>(StringComparer.Ordinal);
         float _factdataAt = -100f;
         int _factdataLogged;
 
@@ -106,6 +117,67 @@ namespace KingmakerCoop
             return slots;
         }
 
+        /// <summary>The grapple/swallow conditions this unit's own parts hold (UnitPartGrappleTarget/Initiator.Init,
+        /// UnitPartSwallowed.Init), as hold keys = 1.</summary>
+        static void FactdataPartHolds(UnitEntityData unit, Dictionary<string, int> into)
+        {
+            bool target = unit.Get<UnitPartGrappleTarget>() != null, initiator = unit.Get<UnitPartGrappleInitiator>() != null, swallowed = unit.Get<UnitPartSwallowed>() != null;
+            if (target || initiator || swallowed) into[Factdata.HoldCantMove] = 1;
+            if (initiator || swallowed) into[Factdata.HoldCantAct] = 1;
+            if (swallowed) into[Factdata.HoldUntargetable] = 1;
+        }
+
+        /// <summary>This copy's whole line for a unit: the slots, the parts' holds, and on a joined copy the holds it keeps for the host.</summary>
+        Dictionary<string, int> FactdataLine(UnitEntityData unit, Dictionary<string, FactdataSlot> slots)
+        {
+            Dictionary<string, int> d = FactdataRead(slots);
+            FactdataPartHolds(unit, d);
+            foreach (string k in new[] { Factdata.HoldCantMove, Factdata.HoldCantAct, Factdata.HoldUntargetable })
+                if (_factdataHeld.Contains(unit.UniqueId + "|" + k)) d[k] = 1;
+            return d;
+        }
+
+        /// <summary>Joined copy: hold or let go of one grapple/swallow condition for the host. False when this copy's own part holds it.</summary>
+        bool FactdataHold(UnitEntityData unit, string key, bool on)
+        {
+            string mark = unit.UniqueId + "|" + key;
+            UnitState st = unit.Descriptor.State;
+            if (on)
+            {
+                if (_factdataHeld.Contains(mark)) return true;
+                if (key == Factdata.HoldUntargetable) st.IsUntargetable.Retain();
+                else st.AddCondition(key == Factdata.HoldCantAct ? UnitCondition.CantAct : UnitCondition.CantMove, null);
+                _factdataHeld.Add(mark);
+                return true;
+            }
+            if (!_factdataHeld.Remove(mark)) return false;   // held by this copy's own part: the game lets go with it
+            FactdataRelease(st, key);
+            return true;
+        }
+
+        static void FactdataRelease(UnitState st, string key)
+        {
+            if (key == Factdata.HoldUntargetable) st.IsUntargetable.Release();
+            else st.RemoveCondition(key == Factdata.HoldCantAct ? UnitCondition.CantAct : UnitCondition.CantMove);
+        }
+
+        /// <summary>Lets go of every condition held for the host (a session ends, the switch goes off).</summary>
+        void FactdataReleaseAll()
+        {
+            if (_factdataHeld.Count == 0) return;
+            try
+            {
+                foreach (string mark in _factdataHeld)
+                {
+                    int bar = mark.LastIndexOf('|');
+                    UnitEntityData unit = FindCharacter(mark.Substring(0, bar));
+                    if (unit != null && unit.Descriptor != null) FactdataRelease(unit.Descriptor.State, mark.Substring(bar + 1));
+                }
+            }
+            catch (Exception ex) { Once("factdata-release", "Co-op: grapple/swallow conditions held for the host could not all be let go: " + ex.Message); }
+            _factdataHeld.Clear();
+        }
+
         static int FactdataValue(FactdataSlot s)
         {
             if (s.Kind == "burn") return Math.Max(0, ((UnitPartKineticist)s.Burn).AcceptedBurn);
@@ -138,23 +210,28 @@ namespace KingmakerCoop
 
         void FactdataTick(Session session)
         {
-            if (session == null || session.Mode == SessionMode.Offline) { if (_factdata.Sent > 0 || _factdata.Received > 0) _factdata.Reset(); return; }
+            if (session == null || session.Mode == SessionMode.Offline) {
+#if !COOP_STUBS
+                if (InGame) FactdataReleaseAll(); else _factdataHeld.Clear();
+#endif
+                if (_factdata.Sent > 0 || _factdata.Received > 0) _factdata.Reset(); return; }
             float now = Time.realtimeSinceStartup;
             if (now - _factdataAt < (float)Factdata.TickSeconds) return;
             _factdataAt = now;
 #if !COOP_STUBS
-            if (!InGame || !FactdataOn) return;
+            if (!InGame) return;
+            if (!FactdataOn) { FactdataReleaseAll(); return; }
             if (session.Mode == SessionMode.Host)
             {
                 if (session.PlayerCount < 2) return;
                 var units = new List<Factdata.HostUnit>();
                 var party = new HashSet<string>(StringComparer.Ordinal);
                 foreach (UnitEntityData unit in RealAll(Game.Instance.Player))
-                    if (unit != null && party.Add(unit.UniqueId)) units.Add(new Factdata.HostUnit(unit.UniqueId, true, FactdataRead(FactdataSlots(unit))));
+                    if (unit != null && party.Add(unit.UniqueId)) units.Add(new Factdata.HostUnit(unit.UniqueId, true, FactdataLine(unit, FactdataSlots(unit))));
                 foreach (UnitEntityData unit in Game.Instance.State.Units)
                 {
                     if (unit == null || !unit.IsInGame || !unit.IsInCombat || party.Contains(unit.UniqueId)) continue;
-                    units.Add(new Factdata.HostUnit(unit.UniqueId, false, FactdataRead(FactdataSlots(unit))));
+                    units.Add(new Factdata.HostUnit(unit.UniqueId, false, FactdataLine(unit, FactdataSlots(unit))));
                 }
                 Dictionary<string, string> msg = _factdata.HostLook(now, session.ResendPoint, units);
                 if (msg == null) return;
@@ -169,7 +246,7 @@ namespace KingmakerCoop
                 if (unit == null || unit.Descriptor == null) { _factdata.Missing(id); continue; }
                 if (unit.Descriptor.State.IsDead) continue;
                 Dictionary<string, FactdataSlot> slots = FactdataSlots(unit);
-                Dictionary<string, int> set = _factdata.ClientLook(id, FactdataRead(slots));
+                Dictionary<string, int> set = _factdata.ClientLook(id, FactdataLine(unit, slots));
                 if (set == null || set.Count == 0) continue;
                 FactdataApply(unit, slots, set);
             }
@@ -186,6 +263,7 @@ namespace KingmakerCoop
             {
                 foreach (var kv in set)
                 {
+                    if (Factdata.IsHoldKey(kv.Key)) { if (FactdataHold(unit, kv.Key, kv.Value > 0)) done.Add(kv.Key + " " + (kv.Value > 0 ? "held" : "let go")); continue; }
                     FactdataSlot s;
                     if (!slots.TryGetValue(kv.Key, out s)) continue;
                     int was = FactdataValue(s);
@@ -231,7 +309,7 @@ namespace KingmakerCoop
             if (w.Length < 2) return "ok: factdata " + counters;
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
-            string here = Factdata.Line(FactdataRead(FactdataSlots(unit)));
+            string here = Factdata.Line(FactdataLine(unit, FactdataSlots(unit)));
             Dictionary<string, int> host;
             string hostText = session != null && session.Mode == SessionMode.Client ? (_factdata.HostHas(HostId(unit), out host) ? "; host [" + Factdata.Line(host) + "]" : "; no host line yet") : "";
             return "ok: factdata [" + here + "] " + unit.CharacterName + hostText + "; " + counters;
