@@ -1,0 +1,12 @@
+{
+ "force": true,
+ "id": "2026-12-11-early4-pairs-b",
+ "kind": "scenarios",
+ "ref": "6dfc461f2743074ea45df1ac9bb5dbfdf186f6df",
+ "scenarios": [
+  "ch1-oleg-defence",
+  "ch1-end-chapter-switch"
+ ],
+ "submitted": "2026-12-10T23:56:22Z",
+ "title": "early chapters: 2-copy reruns after PR 969"
+}
