@@ -172,8 +172,7 @@ namespace KingmakerCoop
         float MovingTolerance(UnitEntityData unit, bool own)
         {
             double rtt = Session != null ? Session.RoundTripSeconds : 0;
-            double lead = own ? Math.Max(OwnMovingLeadSeconds, rtt + SnapshotSeconds) : rtt / 2 + SnapshotSeconds;
-            return Math.Min(OwnMovingCap, PositionTolerance + Math.Max(0f, unit.CurrentSpeedMps) * (float)lead);
+            return Movetol.MovingMetres(own, unit.CurrentSpeedMps, rtt, PositionTolerance, OwnMovingCap, OwnMovingLeadSeconds, SnapshotSeconds);   // src/Movetol.cs
         }
 #endif
 

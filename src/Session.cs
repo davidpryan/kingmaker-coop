@@ -361,6 +361,7 @@ namespace KingmakerCoop
         {
             if (_joinedInAreaWaiting.Count == 0 || Mode != SessionMode.Host) { _joinedInAreaWaiting.Clear(); return; }
             if (!_game.InGame) return;
+            if (_kingdomFrom != null) return;   // droprejoin: back from the kingdom screens first; the units are those of the area left from
             var ids = _joinedInAreaWaiting.ToList();
             _joinedInAreaWaiting.Clear();
             if (JoinedInArea == null) return;
@@ -2124,13 +2125,15 @@ namespace KingmakerCoop
         void PartsResendTick()
         {
             if (_partsResend.Count == 0 || _saveQueue.Count > 0) return;
+            if (_handoff == Handoff.Saving) return;   // review 2026-12-10: the save being written goes first (HandoffTick); this follows once it has been sent
             var only = new HashSet<int>(_partsResend.Where(id => _connToPlayer.Values.Any(p => p.Id == id)));
             _partsResend.Clear();
             if (only.Count == 0) return;
             if (_partsLastPath != null && File.Exists(_partsLastPath)) { SendSaveFile(new FileInfo(_partsLastPath), only, true); return; }
             foreach (int id in only) _needSave.Add(id);
             _newcomerWaiting = true;
-            RequestHandoff("a player could not rebuild the save from its parts and the file is gone");
+            // Review 2026-12-10: for those players only (switch resyncaskers), not a save and a loading screen for everyone.
+            foreach (int id in only) RequestHandoff("a player could not rebuild the save from its parts and the file is gone", id);
         }
 
         /// <summary>Joined copy: the host's save from the payload in <paramref name="partsFile"/> and the kept copy; null and why when it cannot be.</summary>
@@ -2742,12 +2745,16 @@ namespace KingmakerCoop
                 // #162: while the host writes a save its game is briefly "not in a game", but it is still in the area it
                 // was in (#42); a player who rejoins from that area in that moment needs no save either.
                 bool hostSaving = !_game.InGame && _game.SaveInProgress;
-                if (!string.IsNullOrEmpty(m.Area) && (_game.InGame ? m.Area == _game.AreaId : hostSaving && m.Area == _lastInGameArea))
+                // Thread "droprejoin": while the host manages the kingdom (#268), everyone else stays in the area it left
+                // from; a player who comes back from there is where the others are, not "in another area". A save made
+                // in the kingdom screen would put them alone into it and make the host's return travel for every player.
+                bool kingdomHome = KingdomRejoinHome(m.Area);
+                if (!string.IsNullOrEmpty(m.Area) && (kingdomHome || (_game.InGame ? m.Area == _game.AreaId : hostSaving && m.Area == _lastInGameArea)))
                 {
                     // Already in the same place (a rejoin, or both loaded the same save): no save, no loading screen.
                     // The state check that follows makes the newcomer ask for one if its story differs after all.
                     _digestUrgent = true;
-                    _game.Log(player.Name + " joined, already in this area" + (hostSaving ? " (the host is writing a save)" : "") + ": comparing state instead of sending a save");
+                    _game.Log(player.Name + " joined, already in " + (kingdomHome ? "the area the host left for the kingdom screens (" + m.Area + ")" : "this area") + (hostSaving ? " (the host is writing a save)" : "") + ": comparing state instead of sending a save");
                     // switch "rejoinunits": the units the host made while this copy was away reach it without a save
                     // (now, or once the host's save is written: the game layer reads its units only in a game)
                     if (!_joinedInAreaWaiting.Contains(player.Id)) _joinedInAreaWaiting.Add(player.Id);
@@ -2881,6 +2888,14 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Ready:
+                    // Review 2026-12-10: a copy says Ready on every arrival in the game, its own area change too. While the
+                    // save sent to it is still on its way (not had whole: save.got comes first on the same lane), the arrival
+                    // is not that save loaded: the host keeps waiting, and keeps snapshots held, until it is.
+#if COOP_MUT
+                    if (!Mut.On("ready_before_save"))   // twin: an arrival before the save came counts as having loaded it
+#endif
+                    if (_awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id) && (SaveGoingTo(player.Id) || BulkUnsent(_net as ISendLanes, conn) > 0))
+                    { _game.Log("Co-op: " + player.Name + " arrived in the game while the save sent to them is still on its way; still waiting for them to load it"); break; }
                     if (_awaitingReady.Remove(player.Id)) { _game.Log(player.Name + " is back in the game after loading" + ReadyTiming(player.Id)); LoadedArrivals++; }
                     break;
 
@@ -3573,7 +3588,12 @@ namespace KingmakerCoop
         /// (everyone), as before.</summary>
         HashSet<int> HandoffRecipients()
         {
-            if (_handoffForAll || _handoffFor.Count == 0) return null;
+            if (_handoffForAll) return null;
+            // Review 2026-12-10 (N-player): a player named here who left while the save was written is no recipient. When
+            // every named player has gone, the save is for nobody but those still waiting for one (an empty set sends
+            // nothing): before, an empty list fell through to null, so the players in step loaded a save made for nobody.
+            List<int> named = _handoffFor.Where(id => _connToPlayer.Values.Any(p => p.Id == id)).ToList();
+            if (named.Count == 0 && !_handoffForSome) return null;
             // Only when every player it was asked for is joining from elsewhere. A state check's ask (a story change)
             // kept going to everyone: the others were thought usually out of step too, and a copy that opted out of
             // automatic loading still gets the save to load by hand.
@@ -3582,12 +3602,15 @@ namespace KingmakerCoop
             // minute, while the three in-step players' own moves made during it were undone by the load). Now the save
             // goes to whoever asked; a copy that differs too asks by itself (state checks reach every player at once, so
             // their asks land in the same settle window, or in the save's while it is written: RequestHandoff adds them).
-            if (!FeatureSwitches.On(FeatureSwitches.ResyncAskers) && !_handoffFor.All(id => _joining.Contains(id))) return null;
+            if (!FeatureSwitches.On(FeatureSwitches.ResyncAskers) && !named.All(id => _joining.Contains(id))) return null;
             var to = new HashSet<int>();
             bool askers = FeatureSwitches.On(FeatureSwitches.ResyncAskers);
             foreach (PlayerInfo p in _connToPlayer.Values)
                 if (_handoffFor.Contains(p.Id) || _joining.Contains(p.Id) || _needSave.Contains(p.Id) || (askers && LightSaysDiffers(p.Id))) to.Add(p.Id);
-            return to.Count == 0 ? null : to;
+#if COOP_MUT
+            if (Mut.On("handoff_gone_to_all") && to.Count == 0) return null;   // twin: a save made for a player who left goes to everyone
+#endif
+            return to;
         }
 
         /// <summary>Host (switch resyncaskers): the player's last sync light says its state check keeps differing from the
@@ -3678,10 +3701,16 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: the game will not save now; send the best existing save to the players who cannot play on without one (#22, #37).</summary>
-        void SendFallbackSave()
+        HashSet<int> SendFallbackSave()
         {
             var only = new HashSet<int>(_joining.Concat(_needSave).Where(id => _connToPlayer.Values.Any(p => p.Id == id)));
             _needSave.Clear();
+            SendFallbackSaveTo(only);
+            return only;
+        }
+
+        void SendFallbackSaveTo(HashSet<int> only)
+        {
             if (only.Count == 0) { _game.Log("Co-op: nobody is waiting for a save any more; none sent"); return; }
             try
             {
@@ -6103,6 +6132,9 @@ namespace KingmakerCoop
         /// (DropPlayer): the others are in step and would otherwise load a save made for nobody.</summary>
         readonly HashSet<int> _handoffFor = new HashSet<int>();
         bool _handoffForAll;
+        /// <summary>Host: the due save was asked for named players (a join or a resync), so it stays theirs after they leave
+        /// (HandoffRecipients: an empty set, never "everyone").</summary>
+        bool _handoffForSome;
 
         public void RequestHandoff(string reason, int forPlayer = 0)
         {
@@ -6112,9 +6144,9 @@ namespace KingmakerCoop
             _handoffReason = reason;
             // n-edge B1 (with audit F1, PR 717): an asker who arrives while the save is being written is a recipient of
             // that save. Before B1 the save went to everyone anyway; now a save made only for joiners would miss them.
-            if (_handoff == Handoff.Saving) { if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true; return; }
-            if (_handoff == Handoff.Idle) { _handoffRefusedSince = -1; _handoffFor.Clear(); _handoffForAll = false; }   // #233: a fresh request, not yet refused
-            if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true;
+            if (_handoff == Handoff.Saving) { if (forPlayer > 0) { _handoffFor.Add(forPlayer); _handoffForSome = true; } else _handoffForAll = true; return; }
+            if (_handoff == Handoff.Idle) { _handoffRefusedSince = -1; _handoffFor.Clear(); _handoffForAll = false; _handoffForSome = false; }   // #233: a fresh request, not yet refused
+            if (forPlayer > 0) { _handoffFor.Add(forPlayer); _handoffForSome = true; } else _handoffForAll = true;
             _handoff = Handoff.Settling;
             _handoffTimer = 0;
         }
@@ -6188,7 +6220,14 @@ namespace KingmakerCoop
                     _handoff = Handoff.Idle;
                     _handoffRefusedSince = -1;
                     _game.Log("Cannot save now (" + _handoffReason + "); sending an existing save so the newcomer need not wait");
-                    SendFallbackSave();
+                    HashSet<int> fellBack = SendFallbackSave();
+                    // Review 2026-12-10: a player who asked for a fresh save without being urgent (a story difference,
+                    // switch resyncaskers) is only named in _handoffFor; the fallback did not go to them, so their save is still owed.
+                    bool owedOthers = _handoffFor.Any(id => !fellBack.Contains(id) && _connToPlayer.Values.Any(p => p.Id == id));
+#if COOP_MUT
+                    if (Mut.On("fallback_drops_askers")) owedOthers = false;   // twin: their asks are forgotten after a newcomer's fallback
+#endif
+                    if (owedOthers && !_travelDue && !_handoffForAll) { _handoffFor.IntersectWith(_handoffFor.Where(id => !fellBack.Contains(id)).ToList()); _handoff = Handoff.Settling; _handoffTimer = 0; }
                     if (_travelDue || _handoffForAll) { _handoff = Handoff.Settling; _handoffTimer = 0; }   // #187: the travel save is still owed to the others; n-edge B2: so is any save for everyone (camp, hire, a loaded save)
                     _digestUrgent = true;
                 }
@@ -6206,9 +6245,18 @@ namespace KingmakerCoop
             {
                 if (!_game.SaveInProgress)
                 {
+                    // Review 2026-12-10: a whole save that started while this one was written (a parts resend, the send
+                    // button) is still going: SendLatestSave would refuse ("still sending") and this fresh save would never
+                    // go. It waits for the queue instead; nothing new starts meanwhile (PartsResendTick waits for Saving).
+#if COOP_MUT
+                    if (!Mut.On("handoff_drop_when_busy"))   // twin: the fresh save is dropped when another is still being sent
+#endif
+                    if (_saveQueue.Count > 0) { SaveNotice = "Saved for the others; waiting for the previous save to finish sending..."; return; }
                     _handoff = Handoff.Idle;
                     RecoverSaveFinished();
-                    SendLatestSave(HandoffRecipients());   // n-edge B1: a save made for a newcomer goes to them, not to everyone
+                    HashSet<int> recipients = HandoffRecipients();
+                    if (recipients != null && recipients.Count == 0) { _game.Log("Co-op: the save was made for players who have left since; it is sent to nobody"); SaveNotice = "Nobody is waiting for the save any more."; }
+                    else SendLatestSave(recipients);   // n-edge B1: a save made for a newcomer goes to them, not to everyone
                 }
                 else if (_handoffTimer > HandoffSaveTimeout)
                 {
@@ -6246,6 +6294,17 @@ namespace KingmakerCoop
         public bool InKingdomScreens { get { return Mode == SessionMode.Host && _kingdomFrom != null; } }
         /// <summary>Host: the area left for the kingdom screens (null while not in them); a return there needs no save in its loading screen.</summary>
         public string KingdomLeftFrom { get { return Mode == SessionMode.Host ? _kingdomFrom : null; } }
+
+        /// <summary>Host (thread "droprejoin"): a player joins or rejoins from the area the host left for the kingdom screens.
+        /// They are where every other player is, so they get no save; the state check holds kingdom-only differences
+        /// until the host is back (KingdomHold), and the return is quiet for them too.</summary>
+        bool KingdomRejoinHome(string area)
+        {
+#if COOP_MUT
+            if (Mut.On("droprejoin_kingdom_save")) return false;   // twin: a rejoin during a kingdom visit gets a save of the kingdom screen
+#endif
+            return _kingdomFrom != null && !string.IsNullOrEmpty(area) && area == _kingdomFrom && FeatureSwitches.On(FeatureSwitches.KingdomHold);
+        }
 
         void ResetKingdomScreens() { _kingdomFrom = null; _kingdomHolding = false; KingdomVisits = 0; KingdomQuietReturns = 0; KingdomHolds = 0; }
 
@@ -8153,7 +8212,8 @@ namespace KingmakerCoop
             }
             PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
-            if (_handoff == Handoff.Settling && !_handoffForAll && !_travelDue && _handoffFor.Remove(gone.Id) && _handoffFor.Count == 0 && _saveQueue.Count == 0)
+            bool wasNamed = _handoffFor.Remove(gone.Id);   // always: a save being written for them is no longer theirs (HandoffRecipients)
+            if (_handoff == Handoff.Settling && !_handoffForAll && !_travelDue && wasNamed && _handoffFor.Count == 0 && _saveQueue.Count == 0)
             {
                 // the save was due only for this player's join or resync and has not started: nobody is waiting for it
                 _handoff = Handoff.Idle; _newcomerWaiting = false; _blockedFor = 0; _handoffRefusedSince = -1; _blockLogged = false;
@@ -8167,6 +8227,10 @@ namespace KingmakerCoop
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);
+#if COOP_MUT
+            if (!Mut.On("droprejoin_activity_kept"))   // twin: a gone player's window (level-up, vendor) is still shown to the others
+#endif
+            _playerAct.Remove(gone.Id);   // droprejoin: what they were doing is not shown to the others (activity rows) once they are gone
             if (_bothTheirs.Remove(gone.Id)) BothSwitchesWarn(gone.Name, null);   // #394
             _lobbyDirty = true;
             LeaveNotice = gone.Name + " left the session (" + how + "). "
@@ -9042,6 +9106,22 @@ namespace KingmakerCoop
 
         public int CatchUpsAsked { get; private set; }
         public int CatchUpsApplied { get; private set; }
+        // ---- thread "resyncparts" (src/Resyncparts.cs): the automatic catch-up asks only for the parts that differ
+        /// <summary>Client: seconds between two automatic resends of some parts only (the whole package keeps AutoCatchUpGapSeconds).</summary>
+        public double TargetedCatchUpGapSeconds = 30;
+        /// <summary>Client: automatic resends applied (targeted or whole), ever: each one is a sync bug the live sync missed.</summary>
+        public int AutoResyncs { get; private set; }
+        /// <summary>Client: automatic resends that named some parts only, and those that put the copy in step.</summary>
+        public int TargetedResyncs { get; private set; }
+        public int TargetedResyncsFixed { get; private set; }
+        /// <summary>Client: what the newest automatic resend was for, in words ("" before the first).</summary>
+        public string LastAutoResync { get; private set; } = "";
+        List<string> _catchUpParts;           // the parts the running catch-up asked for (null: everything)
+        List<string> _catchUpKeys;            // the keys the running automatic catch-up was for
+        bool _catchUpAuto;
+        readonly HashSet<string> _targetedFailed = new HashSet<string>(StringComparer.Ordinal);   // keys a targeted resend did not mend
+        // host: a package made for one player is reused for another who asks for the same parts within a second (4 players)
+        string _packKey; double _packAt = -1000; Dictionary<string, string> _pack;
         public int CatchUpsFixed { get; private set; }
         public int CatchUpFallbacks { get; private set; }
         public int ReadySavesMade { get; private set; }
@@ -9630,19 +9710,24 @@ namespace KingmakerCoop
         /// <summary>Client: ask the host for its full current state now (test bot and window). False if not possible.</summary>
         public bool CatchUpNow() { return _catchUp == CatchUpPhase.Idle && StartCatchUp("asked for directly", false); }
 
-        bool StartCatchUp(string reason, bool fromButton)
+        bool StartCatchUp(string reason, bool fromButton, List<string> parts = null, List<string> keys = null)
         {
             if (fromButton && !CatchUpFirst) return false;
             if (!(_game is IRecoverGame) || Mode != SessionMode.Client || !_welcomed || !_game.InGame || AreaMismatch || ReceivingSave) return false;
             _catchUpId = LocalId + "-" + (++_catchUpSerial);
             _catchUp = CatchUpPhase.Asked; _catchUpSince = _now; _catchUpFromButton = fromButton; _catchUpFirstDiffs = null;
+            _catchUpAuto = keys != null; _catchUpKeys = keys;
+            _catchUpParts = parts == null || parts.Contains(Resyncparts.All) ? null : parts;
             CatchUpsAsked++;
             var story = new List<string>();
             if (_lastHostDigest != null && _lastMyDigest != null)
                 foreach (string line in DigestDifferences(_lastHostDigest, _lastMyDigest)) { string k = KeyOf(line); if (k.StartsWith(StoryPrefix)) story.Add(k); }
-            _game.Log("Co-op: asking the host for its full current state, to catch up without a reload (" + reason + ")");
+            string partsValue = Resyncparts.Encode(_catchUpParts);
+            _game.Log("Co-op: asking the host for " + (partsValue == "" ? "its full current state" : "its current " + partsValue.Replace(",", ", ")) + ", to catch up without a reload (" + reason + ")");
             SaveNotice = "Catching up with the host's current state" + (fromButton ? " (its save only if that is not enough)..." : "...");
-            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = CatchUpAskTopic, Values = new Dictionary<string, string> { { "id", _catchUpId }, { "story", string.Join(",", story.ToArray()) } } }));
+            var ask = new Dictionary<string, string> { { "id", _catchUpId }, { "story", string.Join(",", story.ToArray()) } };
+            if (partsValue != "") ask["parts"] = partsValue;   // an older host ignores it and sends everything
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = CatchUpAskTopic, Values = ask }));
             return true;
         }
 
@@ -9667,6 +9752,12 @@ namespace KingmakerCoop
             if (!ok) { CatchUpFailed("refused here: " + summary); return; }
             CatchUpsApplied++;
             LastCatchUp = summary ?? "";
+            if (_catchUpAuto)
+            {
+                AutoResyncs++;
+                if (_catchUpParts != null) TargetedResyncs++;
+                LastAutoResync = (_catchUpParts == null ? "everything" : string.Join(", ", _catchUpParts.ToArray())) + " for " + string.Join(", ", (_catchUpKeys ?? new List<string>()).Take(6).ToArray());
+            }
             _game.Log("Co-op: caught up from the host's current state: " + LastCatchUp + "; checking whether that was enough");
             _catchUp = CatchUpPhase.Verifying; _catchUpSince = _now; _catchUpFirstDiffs = null;
             AskCheck();
@@ -9675,6 +9766,11 @@ namespace KingmakerCoop
         void CatchUpFailed(string why)
         {
             bool fromButton = _catchUpFromButton;
+            if (_catchUpAuto && _catchUpParts != null && _catchUpKeys != null)
+            {
+                foreach (string k in _catchUpKeys) _targetedFailed.Add(k);
+                _game.Log("Co-op: DESYNC not mended by resending " + string.Join(", ", _catchUpParts.ToArray()) + " (" + why + "); the next automatic catch-up for these values asks for the host's whole state");
+            }
             _catchUp = CatchUpPhase.Idle;
             LastCatchUp = "not enough: " + why;
             if (fromButton)
@@ -9712,7 +9808,10 @@ namespace KingmakerCoop
                 {
                     _catchUp = CatchUpPhase.Idle;
                     CatchUpsFixed++;
+                    if (_catchUpAuto && _catchUpParts != null) TargetedResyncsFixed++;
+                    if (_catchUpAuto && _catchUpKeys != null) foreach (string k in _catchUpKeys) _targetedFailed.Remove(k);
                     _game.Log("Co-op: in step with the host again after catching up; no reload needed");
+                    if (_catchUpAuto) _game.Log("Co-op: DESYNC recovered: in step again after the host resent " + (_catchUpParts == null ? "its whole state" : string.Join(", ", _catchUpParts.ToArray())) + " (" + string.Join(", ", (_catchUpKeys ?? new List<string>()).Take(6).ToArray()) + "); the live sync of these values still has a bug");
                     SaveNotice = "Caught up with the host without a reload.";
                 }
                 else if (_catchUpFirstDiffs == null) { _catchUpFirstDiffs = new HashSet<string>(keys); AskCheck(); }
@@ -9730,15 +9829,11 @@ namespace KingmakerCoop
                 RecoverReport("a state check failed twice in a row (" + string.Join(", ", nonStory.Where(k => _keyStreak[k] >= 2).Take(8).ToArray()) + ")", host, mine);
             }
 
-            if (AutoCatchUp && FeatureSwitches.On(FeatureSwitches.CatchUp) && _catchUp == CatchUpPhase.Idle && !_game.StoryBusy && !ReceivingSave && _now >= _resyncAnswerDue && !AutoCatchUpBusy()
-                && _now - _arrivedAt >= ClientSettleSeconds && _now - _lastAutoCatchUp >= AutoCatchUpGapSeconds)
+            if (AutoCatchUp && FeatureSwitches.On(FeatureSwitches.CatchUp) && _catchUp == CatchUpPhase.Idle && !_game.StoryBusy && !ReceivingSave && _now >= _resyncAnswerDue
+                && _now - _arrivedAt >= ClientSettleSeconds)
             {
                 var lasting = nonStory.Where(k => _keyStreak[k] >= AutoCatchUpChecks).ToList();
-                if (lasting.Count > 0 && Guards.Allow("catchup.auto"))
-                {
-                    _lastAutoCatchUp = _now;
-                    StartCatchUp(lasting.Count + " value(s) differed in " + AutoCatchUpChecks + " checks in a row: " + string.Join(", ", lasting.Take(6).ToArray()), false);
-                }
+                if (lasting.Count > 0) AutoResend(lasting, differences);
             }
         }
 
@@ -9820,6 +9915,32 @@ namespace KingmakerCoop
             _oneSidedAskedFor = null;
         }
 
+        /// <summary>
+        /// Client, thread "resyncparts": values that kept differing are asked for again from the host's live state. With
+        /// the switch on (and a game that can single parts out) only the parts behind those keys; otherwise, or for a key
+        /// no part is known for, or after a targeted resend that did not mend them, everything (as before). Units are not
+        /// resent in a fight; the other parts are.
+        /// </summary>
+        void AutoResend(List<string> lasting, List<string> differences)
+        {
+            bool targeted = FeatureSwitches.On(FeatureSwitches.ResyncParts) && _game is IRecoverParts;
+#if COOP_MUT
+            if (Mut.On("resyncparts_always_all")) targeted = false;   // twin: every automatic catch-up asks for everything
+#endif
+            List<string> unmendable;
+            List<string> parts = targeted ? Resyncparts.Ladder(Resyncparts.Plan(lasting, out unmendable), lasting, _targetedFailed) : new List<string> { Resyncparts.All };
+            if (parts.Count == 0) return;   // only values no resend mends (the area, the pause): their own paths decide
+            bool whole = parts.Contains(Resyncparts.All);
+            if (_now - _lastAutoCatchUp < (whole ? AutoCatchUpGapSeconds : TargetedCatchUpGapSeconds)) return;
+            if (!Resyncparts.MayResendNow(parts, AutoCatchUpBusy())) return;
+            if (!Guards.Allow(whole ? "catchup.auto" : "catchup.part")) return;
+            _lastAutoCatchUp = _now;
+            var lines = differences.Where(d => lasting.Contains(KeyOf(d))).ToList();
+            _game.Log(Resyncparts.DesyncLine(parts, lines, AutoCatchUpChecks));
+            Blackbox.Note(_net, "desync", string.Join(",", lasting.Take(8).ToArray()) + " -> " + string.Join(",", parts.ToArray()));
+            StartCatchUp(lasting.Count + " value(s) differed in " + AutoCatchUpChecks + " checks in a row: " + string.Join(", ", lasting.Take(6).ToArray()), false, parts, lasting);
+        }
+
         bool AutoCatchUpBusy()
         {
             try { var rg = _game as IRecoverGame; return rg == null || rg.BusyForAutoCatchUp; } catch (Exception) { return true; }
@@ -9828,6 +9949,8 @@ namespace KingmakerCoop
         static string KeyOf(string differenceLine) { int i = differenceLine.IndexOf(": ", StringComparison.Ordinal); return i < 0 ? differenceLine : differenceLine.Substring(0, i); }
 
         // ---- catch-up, host
+
+        string _askedParts;   // AnswerCatchUp: the parts of the ask being answered, for its log line
 
         void AnswerCatchUp(int conn, PlayerInfo player, Dictionary<string, string> v)
         {
@@ -9843,15 +9966,28 @@ namespace KingmakerCoop
                 _catchUpAnsweredAt[player.Id] = _now;
                 string story; v.TryGetValue("story", out story);
                 var storyKeys = string.IsNullOrEmpty(story) ? new List<string>() : story.Split(',').Where(k => k.StartsWith(StoryPrefix)).Distinct().ToList();
+                string partsText; v.TryGetValue("parts", out partsText);
+                HashSet<string> parts = Resyncparts.Decode(partsText);   // null: everything
+                var rp = _game as IRecoverParts;
+                if (rp == null) parts = null;
+                string packKey = (parts == null ? "*" : string.Join(",", parts.OrderBy(x => x, StringComparer.Ordinal).ToArray())) + "|" + string.Join(",", storyKeys.OrderBy(x => x, StringComparer.Ordinal).ToArray());
                 Dictionary<string, string> package = null;
-                try { package = rg.GetCatchUp(storyKeys); }
-                catch (Exception ex) { _game.Log("Co-op: could not collect the state for " + player.Name + "'s catch-up: " + ex.Message); }
+                if (packKey == _packKey && _now - _packAt < 1 && _pack != null) package = new Dictionary<string, string>(_pack);   // another player's ask of the same moment (4 players)
+                else
+                {
+                    try { package = parts == null ? rg.GetCatchUp(storyKeys) : rp.GetCatchUpParts(storyKeys, parts); }
+                    catch (Exception ex) { _game.Log("Co-op: could not collect the state for " + player.Name + "'s catch-up: " + ex.Message); }
+                    _packKey = package == null ? null : packKey; _packAt = _now; _pack = package == null ? null : new Dictionary<string, string>(package);
+                }
                 if (package == null) answer["refuse"] = "its state could not be collected now";
-                else answer = package;
+                else { answer = package; if (parts != null) answer["parts"] = Resyncparts.Encode(parts); }
+                if (parts != null) _askedParts = Resyncparts.Encode(parts);
             }
             answer["id"] = id ?? "";
             string refused; answer.TryGetValue("refuse", out refused);
-            _game.Log("Co-op: " + player.Name + " asked for the full current state to catch up; " + (refused != null ? "refused: " + refused : "sending " + answer.Count + " values"));
+            string askedFor = _askedParts == null ? "the full current state" : "its current " + _askedParts.Replace(",", ", ") + " only";
+            _askedParts = null;
+            _game.Log("Co-op: " + player.Name + " asked for " + askedFor + " to catch up; " + (refused != null ? "refused: " + refused : "sending " + answer.Count + " values"));
             SendBulk(conn, CatchUpPackTopic, answer);
         }
 
@@ -10629,6 +10765,7 @@ namespace KingmakerCoop
             }
             if (ReceivingSave) { why = "the host's save is arriving"; return SessionPhase.ReceivingSave; }
             if (_botHeldTarget != null) { why = "the host's save is here and waits for the test bot's 'menu-hold off'"; return SessionPhase.ReceivingSave; }   // received, not handed to the game yet
+            if (_soloLoadTarget != null) { why = "the host's save is here and waits for the backup of this copy's solo play (#550)"; return SessionPhase.ReceivingSave; }   // droprejoin: received, not handed to the game yet
             if (_loadingHostSave) { why = "the host's save was handed to the game to load"; return SessionPhase.LoadingHostSave; }
             if (!_wasInGame) { why = "not in a game (main menu or loading screen); waiting for the host's save"; return SessionPhase.AtMenuWaitingForSave; }
             if (HostArea != "")
@@ -12279,6 +12416,8 @@ namespace KingmakerCoop
         public const string NeglSync = "neglsync";
         /// <summary>Thread "factdata" (src/Factdata.cs): temporary hit points, damage-resistance pools and kineticist burn follow the host's (never-synced audit, 2026-12-11).</summary>
         public const string FactData = "factdata";
+        /// <summary>Thread "resyncparts" (src/Resyncparts.cs): the automatic catch-up asks the host for the differing parts only.</summary>
+        public const string ResyncParts = "resyncparts";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
         public const string DlgCross = "dlgcross";
         /// <summary>Thread "dlgspeaker" (N-PLAYER D1): the player who started a conversation picks its answers; the others suggest.</summary>
@@ -12466,6 +12605,7 @@ namespace KingmakerCoop
             F(Settle, "Skip values still settling", "both", "the state check skips values that changed in the last second or two; off: every value is judged at once"),
             F(QuietSample, "Read the state summary less often while nothing changes", "both", "the once-a-second reading that dates changes drops to once per check while the last one showed no change; off: every second (a difference that appears after a quiet stretch is then judged one check sooner)"),
             F(CatchUp, "Automatic catch-up", "client", "a value that keeps differing is fetched from the host's state by itself; off: only the button does it"),
+            F(ResyncParts, "Resend only what differs", "client", "an automatic catch-up asks the host only for the parts of its state behind the values that kept differing (the units, the inventory and gold, equipment, experience, story flags), at most every 30 s, and parts other than the units also during a fight; the host sends them to that player only, so the others' traffic is not touched; a value no part is known for, or one a part did not mend, gets the host's whole state as before; each one is logged as 'DESYNC' (a sync bug the live sync missed) and fails the test bot's next state check; off: the whole state every 2 minutes, never in a fight, as before; never run in the game yet"),
             F(ReadySave, "Keep a co-op save ready", "host", "the host makes a save at quiet moments to answer a resync at once; off: a fresh save each time"),
             F(PauseLoad, "Pause while someone loads", "host", "the host pauses while a player loads a save (the options above say when); off: no pause"),
             F(LoadScale, "Loading limits follow measured loads", "both", "how long a copy waits for a player or host that is loading (before dropping them, playing on alone, ending the loading pause or sending the next save) is twice the longest of the last few loads measured on either computer, never less than before and at most 30 min; off: the fixed limits (4-5 min)"),
@@ -13797,6 +13937,7 @@ namespace KingmakerCoop
         readonly Dictionary<int, Dictionary<string, string>> _theirs = new Dictionary<int, Dictionary<string, string>>();
         readonly Dictionary<int, double> _pongMs = new Dictionary<int, double>();
         readonly Dictionary<int, Dictionary<string, string>> _done = new Dictionary<int, Dictionary<string, string>>();
+        List<int> _runPeers = new List<int>();
         int _seq;
 
         public PrecheckExchange(Session session, Func<double> clock)
@@ -13833,6 +13974,7 @@ namespace KingmakerCoop
             if (Running) return false;
             Running = true; BotRun = botRun; Auto = auto; AutoWhy = auto ? why ?? "" : "";
             _startedAt = Now; _theirs.Clear(); _pongMs.Clear(); _done.Clear(); _asked.Clear(); _owe.Clear();
+            _runPeers = Peers();   // sync review O3: the copies this run is between, fixed now (a player who joins meanwhile gets the next run)
             if (asker >= 0) _owe.Add(asker);
             _mine = Collect();
             if (Joined)
@@ -13925,7 +14067,13 @@ namespace KingmakerCoop
         public void Tick()
         {
             if (!Running) return;
-            List<int> peers = Peers();
+            List<int> now = Peers();
+            // Sync review O3: only the copies asked when the run began, and still here. Before, a player who joined during
+            // a run was waited for but never asked, so the run took its full time and ended with "No answer from" them.
+            List<int> peers = _runPeers.Where(now.Contains).ToList();
+#if COOP_MUT
+            if (Mut.On("precheck_waits_newcomer")) peers = now;   // twin: a player who joined mid-run is waited for
+#endif
             bool timeUp = Now - _startedAt > AnswerSeconds;
             bool all = peers.All(p => _theirs.ContainsKey(p) && _pongMs.ContainsKey(p) && (!_asked.Contains(p) || _owe.Contains(p) || _done.ContainsKey(p)));
             if (!all && !timeUp) return;
@@ -14037,6 +14185,7 @@ namespace KingmakerCoop
             { "object.fix",       new Rule(6,   "object",    "a door, lever, lock, trap or hidden cache corrected after someone used it", "the object is left as it is here") },
             { "part.follow",      new Rule(4,   "",          "a move between floors (stairs) followed; a few a minute at most", "the move is not followed (the state check asks for the save)") },
             { "catchup.auto",     new Rule(1,   "",          "an automatic catch-up at most every 2 minutes (AutoCatchUpGapSeconds)", "no automatic catch-up (the button still works)") },
+            { "catchup.part",     new Rule(2,   "",          "an automatic resend of some parts only at most every 30 s (TargetedCatchUpGapSeconds, thread resyncparts)", "no automatic resend (the button still works)") },
             { "save.ask",         new Rule(2,   "",          "the host's save asked for: one at a time, each waits up to 90 s for an answer", "the save is not asked for automatically (a stuck copy still asks)") },
             { "repair.ask",       new Rule(6,   "",          "a story repair asked for: one at a time, 10 s answer, 2 tries a key", "no repair: the host's save as before") },
             { "kingdom.patch",    new Rule(2,   "",          "the kingdom corrected in place after a kingdom turn or event", "refused in place: the host's save as before") },

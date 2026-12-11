@@ -11,7 +11,7 @@ New-Item -ItemType Directory -Force $pq | Out-Null
 if (-not (Test-Path (Join-Path $pq "HOLD"))) { Set-Content (Join-Path $pq "HOLD") "held by install.ps1 $(Get-Date -Format s); release after the old queue finishes" }
 $script = Join-Path $PSScriptRoot "pcqueue.py"
 $action = New-ScheduledTaskAction -Execute $Python -Argument "`"$script`" run --config `"$Config`"" -WorkingDirectory (Split-Path (Split-Path $PSScriptRoot))
-$trigger = New-ScheduledTaskTrigger -AtLogOn
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"   # this user only: a trigger for any user needs admin
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
 Get-ScheduledTask -TaskName $name | Select-Object TaskName, State

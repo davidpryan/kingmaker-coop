@@ -30,6 +30,10 @@ Where to go next:
 - Every unit order passes through `UnitCommands.Run(UnitCommand)`, which forwards to a non-public
   `Run(UnitCommand, bool, bool)`; that inner overload is the one hooked (also reached from
   `RemoveFinishedAndUpdateQueue` and `TryUseCustomHandler`). [IL, compiler 2026-11-27]
+- `UnitCommand.Tick` acts (sets `m_IsAnimationActHandled`, calls `OnAction`) when the command's animation has acted, or
+  it finished without acting (an error is logged and it acts anyway), or `IsOneFrameCommand`, or there is no animation
+  handle and the private `m_PretendActTime` (above 0) has passed, or the protected `HasAnimation` flag is off. Only `Tick`
+  calls `OnAction`. [IL 2026-12-10, round h attack-wait]
 - 18 order types exist. Relayed by the owner: MoveTo, Attack, UseAbility, InteractWithObject, LootUnit,
   ActivateAbility, SwitchHandEquipmentSet. Host-decided and replayed: AttackOfOpportunity, RunAway, SelfHarm,
   DoNothing. The rest are host only. [run 2026-11-27]
@@ -64,6 +68,12 @@ Where to go next:
   (`UnitConfusionController`, `UnitInPitController`, `UnitStealthController`, ...) with its own dice; the mod moves
   each to the host behind a switch (several opt-in). Pit and stealth details: comments at the top of
   `GameBridge.Pit.cs`, `GameBridge.Stealth.cs`. [IL]; confusion and deaths-door scenarios passed [run 2026-12-02].
+- A dismembering death: `UnitEntityView.PlayDeathEffect` calls `UnitEntityData.DropLootToGround(true)` (every item with
+  `IsLootable` and not `NeedSkinningForCollect` moves into a new `DroppedLoot` bag) and then `EntityDataBase.Destroy()`
+  (sets `ShouldBeDestroyed`). Whether a death dismembers depends on the copy's own `LastHandledDamage`. [IL 2026-12-10]
+- `DroppedLoot.EntityData.m_SavedPosition` (also `CampPlaceData`, `DynamicMapObjectView.EntityData`) is written only by
+  `PreSave` and read only by `CreateViewForData` (a load). `UnitEntityData.m_IsDeathRevealed` is set only by the view
+  (`HandleDeath`, `OnVisibilityChanged`). [IL 2026-12-10]
 
 ## Rules and dice
 

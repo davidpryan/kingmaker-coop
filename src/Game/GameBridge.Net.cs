@@ -62,7 +62,7 @@ namespace KingmakerCoop
         // characters is really moving, allow for OwnMovingLeadSeconds of its speed on top (at most OwnMovingCap).
         const float OwnMovingLeadSeconds = 1f, OwnMovingCap = 10f;
 #if !COOP_STUBS
-        int _ownMovingAllowed;
+        int _ownMovingAllowed, _pausedMovingStanding;
 #endif
 
         float PositionToleranceFor(UnitEntityData unit, string hostUnitId)
@@ -71,10 +71,19 @@ namespace KingmakerCoop
             try
             {
                 if (Session == null || Session.Mode != SessionMode.Client) return PositionTolerance;
-                if (Session.OwnerOf(hostUnitId) == Session.LocalId && TurnsOwnTurnNow(unit)) return OwnMovingCap;   // turn-based: this player's own turn here leads the host's
+                bool own = Session.OwnerOf(hostUnitId) == Session.LocalId;
                 Kingmaker.View.UnitMovementAgent agent = unit.View != null ? unit.View.AgentASP : null;
-                if (agent == null || !agent.IsReallyMoving) return PositionTolerance;
-                if (Session.OwnerOf(hostUnitId) != Session.LocalId) return MovingTolerance(unit, false);   // [time] the host's position is late by the network
+                bool moving = agent != null && agent.IsReallyMoving;
+                // src/Movetol.cs: turn-based own turn leads the host's; a running unit's host position is late by the
+                // network; paused here (round h: the auto-pause froze the wolf mid-run) it is a standing unit.
+                Movetol.Kind kind = Movetol.Pick(true, own, own && TurnsOwnTurnNow(unit), moving, Paused);
+                if (kind == Movetol.Kind.OwnTurn) return OwnMovingCap;
+                if (kind == Movetol.Kind.Standing)
+                {
+                    if (moving && _pausedMovingStanding++ == 0) Log("Co-op: a unit frozen mid-move by the pause gets the standing position allowance (first: " + unit.CharacterName + ")");
+                    return PositionTolerance;
+                }
+                if (kind == Movetol.Kind.Moving) return MovingTolerance(unit, false);   // [time] the host's position is late by the network
                 if (_ownMovingAllowed++ == 0) Log("Co-op: this player's own moving characters get a wider position allowance (network delay), first: " + unit.CharacterName);
                 return MovingTolerance(unit, true);
             }

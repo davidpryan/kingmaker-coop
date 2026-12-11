@@ -1,16 +1,38 @@
 #!/usr/bin/env python3
 """Self-test of check.py on a tiny made-up data set (runs anywhere, also in CI: needs no game data)."""
-import gzip, json, os, subprocess, sys, tempfile
+import gzip, json, os, subprocess, sys, tempfile, zipfile
 here = os.path.dirname(os.path.abspath(__file__))
 with tempfile.TemporaryDirectory() as d:
     os.makedirs(os.path.join(d, 'bpdump-out2'))
     G = lambda c: c * 32
     names = [(G('a'), 'BlueprintBuff', 'GoodBuff'), (G('b'), 'BlueprintUnit', 'Kobold'), (G('c'), 'BlueprintAreaEnterPoint', 'Cave_Enter'),
              (G('d'), 'BlueprintBuff', 'Calm'), (G('f'), 'BlueprintDialog', 'Talk'), (G('1'), 'BlueprintUnlockableFlag', 'DoorOpen'),
-             (G('2'), 'BlueprintKingdomEvent', 'ArcaneRankUpto2')]
+             (G('2'), 'BlueprintKingdomEvent', 'ArcaneRankUpto2'), (G('5'), 'BlueprintAnswer', 'Answer_0001'), (G('6'), 'BlueprintAnswer', 'Answer_0002'),
+             (G('7'), 'BlueprintAbility', 'HoldPerson'), (G('8'), 'BlueprintAbility', 'HoldMonster'), (G('0'), 'BlueprintAbility', 'HoldAnimal'),
+             (G('4'), 'BlueprintCue', 'Cue_0001'), (G('3'), 'Cutscene', 'Intro'), (G('9'), 'BlueprintQuest', 'Q_Main'), ('d' * 31 + '1', 'BlueprintDialog', 'Gate1'), ('d' * 31 + '2', 'BlueprintCue', 'Cue_0009'),
+             ('d' * 31 + '3', 'BlueprintDialog', 'Gate2'), ('d' * 31 + '4', 'BlueprintCue', 'Cue_0010'), ('d' * 31 + '5', 'BlueprintDialog', 'Gate3'), ('d' * 31 + '6', 'BlueprintCue', 'Cue_0011')]
     open(os.path.join(d, 'blueprint-names.tsv'), 'w').write(''.join('\t'.join(n) + '\n' for n in names))
     buff = {'guid': G('d'), 'type': 'BlueprintBuff', 'name': 'Calm', 'components': [{'$type': 'BuffStatusCondition', 'Condition': 'Confusion'}]}
     with gzip.open(os.path.join(d, 'bpdump-out2', 'abilities.jsonl.gz'), 'wt') as f: f.write(json.dumps(buff) + '\n')
+    def rec(t, g, n, fields): return json.dumps({'guid': g, 'type': t, 'name': n, 'fields': fields}) + '\n'
+    ref = lambda t, g, n: {'$ref': g, '$type': t, '$name': n}
+    with gzip.open(os.path.join(d, 'bpdump-out2', 'quests.jsonl.gz'), 'wt') as f:
+        f.write(rec('BlueprintQuestObjective', G('b'), '01_Start', {'m_Quest': ref('BlueprintQuest', G('9'), 'Q_Main')}))
+    with gzip.open(os.path.join(d, 'bpdump-out2', 'dialog.jsonl.gz'), 'wt') as f:   # Talk -> Cue_0001 (needs flag DoorOpen) -> Answer_0001
+        f.write(rec('BlueprintDialog', G('f'), 'Talk', {'FirstCue': {'Cues': [ref('BlueprintCue', G('4'), 'Cue_0001')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
+        f.write(rec('BlueprintCue', G('4'), 'Cue_0001', {'Answers': [ref('BlueprintAnswer', G('5'), 'Answer_0001')], 'Conditions': {'$type': 'ConditionsChecker', 'Operation': 'And', 'Conditions': [
+            {'$type': 'FlagUnlocked', 'Not': False, 'ConditionFlag': ref('BlueprintUnlockableFlag', G('1'), 'DoorOpen'), 'ExceptSpecifiedValues': False, 'SpecifiedValues': []}]}}))
+        D = lambda n: 'd' * 31 + str(n)
+        chk = lambda c: {'$type': 'ConditionsChecker', 'Operation': 'And', 'Conditions': [c]}
+        for dn, cn, cond in ((1, 2, {'$type': 'CurrentChapter', 'Not': False, 'Chapter': 3}),
+                             (3, 4, {'$type': 'QuestStatus', 'Not': False, 'Quest': ref('BlueprintQuest', G('9'), 'Q_Main'), 'State': 'Started'}),
+                             (5, 6, {'$type': 'CurrentChapter', 'Not': True, 'Chapter': 3})):   # Gate1 needs chapter 3, Gate2 a started Q_Main, Gate3 not chapter 3
+            f.write(rec('BlueprintDialog', D(dn), 'Gate%d' % ((dn + 1) // 2), {'FirstCue': {'Cues': [ref('BlueprintCue', D(cn), 'C')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
+            f.write(rec('BlueprintCue', D(cn), 'C%d' % cn, {'Conditions': chk(cond)}))
+        f.write(rec('BlueprintAnswer', G('5'), 'Answer_0001', {})); f.write(rec('BlueprintAnswer', G('6'), 'Answer_0002', {}))
+    os.makedirs(os.path.join(d, 'fixtures'))
+    with zipfile.ZipFile(os.path.join(d, 'fixtures', 'Manual_1_Coop_fixture_in-cave.zks'), 'w') as z:   # a save with no flags
+        z.writestr('header.json', json.dumps({'Area': G('9'), 'SystemSaveTime': '2026'})); z.writestr('player.json', json.dumps({'Chapter': 1, 'm_QuestBook': {'PersistentQuests': []}, 'm_UnlockableFlags': {'m_UnlockedFlags': []}}))
     with gzip.open(os.path.join(d, 'areas.jsonl.gz'), 'wt') as f:
         f.write(json.dumps({'guid': G('9'), 'type': 'BlueprintArea', 'name': 'Cave', 'fields': {}}) + '\n')
         f.write(json.dumps({'guid': G('c'), 'type': 'BlueprintAreaEnterPoint', 'name': 'Cave_Enter', 'fields': {'m_Area': {'$name': 'Cave'}}}) + '\n')
@@ -32,6 +54,22 @@ with tempfile.TemporaryDirectory() as d:
         ('# fixture: in-cave chapter 1\nH goto-area Cave_Enter\nH goto-area home', 'goto-same-area'),   # gate-area-needs-companion, run 9e3c674a
         ('# fixture: in-hall chapter 1\nH goto-area Cave_Enter\nH goto-area home', None),
         ('H goto-area Cave_Enter\nH goto-area home', None), ('# assume: exists BlueprintUnit Dragon', 'assume-exists'),
+        # second batch (2026-12-10): names against the game data
+        ('H get-flag doorOPEN', None), ('H get-flag DoorShut', 'flag-missing'), ('H set-flag Nope 1', 'flag-missing'),
+        ('H fixture-set objective 01_Start give', None), ('H fixture-set objective Q_Main/01_Start give', None), ('H fixture-set objective 99_Start give', 'objective-missing'),
+        ('H dialog-open Talk bk', None), ('H dialog-open Chat bk', 'dialog-missing'),
+        ('H dialog-open Talk bk\nH answer Answer_0001 walk', None), ('H dialog-open Talk bk\nH answer Answer_0002 walk', 'answer-unreachable'), ('H answer Answer_0009', 'answer-missing'),
+        ('H play-cutscene Intro force', None), ('H play-cutscene Outro force', 'cutscene-missing'), ('H play-cutscene last', None),
+        ('H ability-use {c} HoldPerson at enemy', None), ('H ability-use {c} Nope at enemy', 'ability-missing'), ('H ability-add {c} Hold', 'ability-ambiguous'), ('H ability-add {c} ' + G('7'), None),
+        ('H ability-add {c} ' + G('b'), 'guid-type'), ('H npc-fate Kob', None), ('H npc-fate Zzz', 'unit-part-missing'),
+        ('H flags-print Door|zzz', None), ('H flags-print zzz|yyy', 'filter-empty'), ('H quest-print Q_Ma', None), ('H quest-print Nope', 'filter-empty'),
+        ('H list-dialogs book Tal', None), ('H list-dialogs book Zzz', 'filter-empty'), ('H kingdom-assign RankUpto2', None), ('H kingdom-roll audience', 'kingdom-event-missing'),
+        ('H give ' + G('a') + ' 2', 'guid-type'), ('H play-cutscene ' + G('3'), None),
+        ('# fixture: in-cave chapter 1\nH dialog-open Talk bk', 'dialog-closed'),   # the save holds no DoorOpen flag: Cue_0001 cannot play
+        ('# fixture: in-cave chapter 1\nH dialog-open Gate1 bk', 'dialog-closed'), ('# fixture: in-cave chapter 1\nH dialog-open Gate2 bk', 'dialog-closed'),
+        ('# fixture: in-cave chapter 1\nH dialog-open Gate3 bk', None),
+        ('# fixture: in-cave chapter 1\nH set-flag DoorOpen 1\nH dialog-open Talk bk', None),
+        ('# fixture: in-cave chapter 1\nH fixture-set flag DoorOpen\nH dialog-open Talk bk', None),
     ]
     bad = 0
     for line, want in cases:

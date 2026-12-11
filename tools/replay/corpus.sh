@@ -18,7 +18,7 @@ DIR="${1%/}"; MODE="${2:-}"
 if [ ! -f tools/replay/replay.exe ] || [ -n "$(find src tools/replay -name '*.cs' -newer tools/replay/replay.exe | head -1)" ]; then
     log=$(mktemp); tools/replay/build.sh > "$log" 2>&1 || { grep -v 'warning CS' "$log" >&2; exit 2; }; rm -f "$log"
 fi
-norm() { sed -E -e '/clocks: the host.s UTC clock/d' -e 's#managed [0-9]+/[0-9]+/[0-9]+ MB#managed N MB#g' -e 's#[0-9]+ frame\(s\) sampled#N frame(s) sampled#g' -e 's/[0-9]+\.[0-9]+/N.N/g' -e 's/round trip of [0-9]+ ms/round trip of N ms/g'; }
+norm() { sed -E -e '/clocks: the host.s UTC clock/d' -e '/clocks: player [0-9]+.s UTC clock read/d' -e 's#managed [0-9]+/[0-9]+/[0-9]+ MB#managed N MB#g' -e 's#[0-9]+ frame\(s\) sampled#N frame(s) sampled#g' -e 's/[0-9]+\.[0-9]+/N.N/g' -e 's/round trip of [0-9]+ ms/round trip of N ms/g'; }
 n=0; changed=0; new=0
 while IFS= read -r rec; do
     base=$(basename "$rec"); key=${base%.s000.bbx}; key=${key%.bbx}

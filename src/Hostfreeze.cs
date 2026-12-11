@@ -95,5 +95,35 @@ namespace KingmakerCoop
             lines.Add("FAIL step " + step + " [" + (scenario ?? "main") + ":-1]: the host's game froze: " + (why ?? "") + " (written by the stall watch; the run cannot go on)");
             return lines;
         }
+
+        /// <summary>Joined copy's bot (PC run q940g001, host-stall): true when a step for this copy is the "rejoin [s]"
+        /// verb (leave, then come back). The first word must be exactly "rejoin": a prefix match took "rejoinhold-mark" and
+        /// "rejoinhold-expect ..." for it, so the copy left and rejoined on each and the scenario checked nothing.</summary>
+        public static bool IsRejoinStep(string doText)
+        {
+#if COOP_MUT
+            if (Mut.On("rejoin_prefix")) return (doText ?? "").StartsWith("rejoin");   // twin: the old prefix match (q940g001)
+#endif
+            string[] w = (doText ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            return w.Length > 0 && w[0] == "rejoin";
+        }
+
+        /// <summary>The joined copies count a silent host as lost after this long (Session.HostLostSeconds' default).</summary>
+        public const double HostLostSeconds = 30;
+        /// <summary>After a stall that drops them, the joined copies get this long to come back by themselves (the rejoin
+        /// hold's attempts, or a plain rejoin with a save) before the host's bot counts a missing copy as gone.</summary>
+        public const double AwayAfterStallSeconds = 180;
+
+        /// <summary>Host bot (PC run q940g001, host-stall): how long after its own "stall N" step the joined copies may be
+        /// out of the session (0: not at all). A stall near or past the joined copies' lost-host time drops them on
+        /// purpose; the host's bot failed the run at once with "the client left before step 62" while the copy was
+        /// reconnecting by itself. A short stall drops nobody, so a copy gone after it is still a failure.</summary>
+        public static double ClientAwayAfterStall(double stallSeconds)
+        {
+#if COOP_MUT
+            if (Mut.On("stall_no_away")) return 0;   // twin: no allowance (q940g001 failed the run on the expected drop)
+#endif
+            return stallSeconds >= HostLostSeconds - 5 ? AwayAfterStallSeconds : 0;
+        }
     }
 }

@@ -1,0 +1,50 @@
+# Scenario: vendor-buyers-4 - three joined players buy from the vendor in the same moment (N-player goal, from the
+#   3-copy draft n-two-buyers, n-edge E2, PR 715, and vendor.txt): C1, C2 and C3 each send a buy at once; the host
+#   makes all three; within 10 s every copy's gold and inventory match the host's and every joined copy shows the
+#   host's stock (before PR 715 each joined copy held its own gold for 10-16 s, so expect-instep failed).
+# players: 4
+# features: vendorstock
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line), the Oleg's Trading Post save (the scenario goes there itself, as vendor.txt does, and goes back at the end;
+#   a vendor with goods within 300 m, else the rest is SKIPped by "needs vendor 300"), gold for three cheap items (the
+#   scenario gives 1500), a party of four or more (a smaller party SKIPs at the pick lines). A member is given to each
+#   of C1, C2, C3 and back at the end. Not part of "all". Never run in the game (written 2026-12-10).
+# Passing: every step PASS. The three buys go out together (C*); no joined copy has a new refusal (refusals-new 0 on
+#   C1, C2 and C3: the host took all three); within 10 s all four copies are in step and C1, C2 and C3 show the host's
+#   stock fingerprint (expect-same fingerprint).
+H backup-save vendorstage
+wait 15
+H goto-area OlegsTradingPost_Enter try
+wait 8
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 120
+H needs vendor 300
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H reward gold 1500
+wait 5
+expect-instep 40
+H people
+H vendor-stock nearest
+C* vendor-stock nearest
+expect-same fingerprint
+C* refusals-mark
+C* buy
+wait 4
+expect-instep 10
+C* refusals-new 0
+H vendor-stock nearest
+C* vendor-stock nearest
+expect-same fingerprint
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H backup-load vendorstage
+always wait 45

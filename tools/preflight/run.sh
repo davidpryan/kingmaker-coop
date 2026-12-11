@@ -58,8 +58,9 @@ if [ -z "${KC_PREFLIGHT_NOBUILD:-}" ] && { [ ! -f "$DLL" ] || [ -n "$(find src -
     git checkout -q -- hooks/ 2>/dev/null || true   # the build regenerates the hook list; preflight changes nothing
 fi
 
-CECIL=$(ls /usr/lib/mono/gac/Mono.Cecil/0.11.*/Mono.Cecil.dll 2>/dev/null | head -1)
-[ -n "$CECIL" ] || CECIL=$(find / -name Mono.Cecil.dll -path '*gac*' 2>/dev/null | head -1)
+CECIL=$(ls /usr/lib/mono/gac/Mono.Cecil/0.11.*/Mono.Cecil.dll 2>/dev/null | head -1 || true)   # || true: set -e + pipefail ended the script where the folder is missing (Windows, 2026-12-11)
+[ -n "$CECIL" ] || CECIL=$(find / -name Mono.Cecil.dll -path '*gac*' 2>/dev/null | head -1 || true)
+[ -n "$CECIL" ] || CECIL=$(find "$(dirname "$(command -v mono)")/.." -name Mono.Cecil.dll 2>/dev/null | head -1 || true)
 [ -n "$CECIL" ] || { echo "preflight: Mono.Cecil.dll not found (it comes with mono-devel)" >&2; exit 2; }
 RUN="$TMP/run"; mkdir -p "$RUN"
 for f in "$M"/*.dll; do case "$(basename "$f")" in mscorlib.dll|System.dll|System.Core.dll|System.Xml.dll|System.Configuration.dll|System.Security.dll|Mono.Security.dll|Mono.Posix.dll) ;; *) cp "$f" "$RUN/";; esac; done

@@ -16,7 +16,7 @@ static class DecisionsTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[decisions] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Wire(); HostBatch(); Pairing(); Issue429(); Late(); Waits(); Epochs(); OlderSave(); SeqCheck(); Drift(); Logs(); Dialog(); Drain(); Fuzz(); SessionFlow(12991); }
+        try { Wire(); HostBatch(); Pairing(); Issue429(); Late(); Waits(); Epochs(); OlderSave(); SeqCheck(); Drift(); Logs(); Dialog(); Drain(); Fuzz(); HostRestart(); SessionFlow(12991); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "DECISIONS PASSED" : "DECISIONS: " + failed + " FAILED");
         return failed;
@@ -599,6 +599,30 @@ static class DecisionsTest {
     // Step 2: the store on the wire (real Sessions, fake games, TCP on this machine).
 
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.1) { foreach (var x in s) x.Update(0.1f); TW.Nap(3); } }
+
+    /// <summary>Sync review O4: a reconnect kept the store, but the host stopped and hosted again (its numbering started
+    /// over). The copy drops its counts and takes the new host's table, so the new host's results pair again.</summary>
+    static void HostRestart()
+    {
+        var h1 = new DecisionHost(); var s = new DecisionStore();
+        s.Announce(h1.Epoch, 0, new Dictionary<string, long>(), false, false, true);
+        for (int i = 0; i < 5; i++) h1.Decide(Decisions.ZoneDomain, "Z|u", "v" + i, 0);
+        foreach (var m in h1.Flush(0, int.MaxValue)) { long e; List<DecisionItem> got; if (Decisions.Decode(m, out e, out got)) s.Arrive(e, got); }
+        for (int i = 0; i < 5; i++) s.Ask(Decisions.ZoneDomain, "Z|u", false, 0, 0);
+        Check(s.Next(Decisions.ZoneDomain, "Z|u") == 5, "five zone results used before the host stopped");
+        var h2 = new DecisionHost();   // the host hosts again: counts from 0
+        h2.Decide(Decisions.ZoneDomain, "Z|u", "w0", 0); h2.Decide(Decisions.ZoneDomain, "Z|u", "w1", 0);
+        h2.Flush(0, int.MaxValue);   // went to nobody (this copy was away)
+        var w = h2.EpochMessage("");
+        long ep, next; string loads; Dictionary<string, long> table; bool cut;
+        Decisions.DecodeEpoch(w, out ep, out next, out loads, out table, out cut);
+        s.Announce(ep, next, table, cut, false, true);
+        Check(s.Next(Decisions.ZoneDomain, "Z|u") == 2, "after the host started again, the kept store counts on from the new host's table (" + s.Next(Decisions.ZoneDomain, "Z|u") + "; mutation twin decide_host_restart_kept)");
+        h2.Decide(Decisions.ZoneDomain, "Z|u", "w2", 0);
+        foreach (var m in h2.Flush(0, int.MaxValue)) { long e; List<DecisionItem> got; if (Decisions.Decode(m, out e, out got)) s.Arrive(e, got); }
+        var a = s.Ask(Decisions.ZoneDomain, "Z|u", false, 0, 0);
+        Check(a.Verdict == DecisionVerdict.Use && a.Value == "w2", "and the new host's next result is used (" + a.Verdict + " " + a.Value + ")");
+    }
 
     static void SessionFlow(int port)
     {

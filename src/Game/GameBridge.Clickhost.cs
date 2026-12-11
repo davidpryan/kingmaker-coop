@@ -90,6 +90,12 @@ namespace KingmakerCoop
                 string what = c.MapObject != null ? c.MapObject.name : c.name;
                 Log("Co-op: " + executor.CharacterName + " reached '" + what + "' but did not use it: " + session.PlayerName(by) + " used it a moment ago");
                 if (who != KingmakerCoop.Session.HostId) session.Refuse(who, "'" + what + "' was not used again: " + session.PlayerName(by) + " used it a moment ago", new Dictionary<string, string> { { "kind", "local.interact" } });
+                if (Clickhost.RefusedArrivalCounts(FeatureSwitches.On(FeatureSwitches.ClickHost), ClickhostInOrder(executor), who, KingmakerCoop.Session.HostId))
+                {
+                    // sync review O2: this order's arrival happened (refused, not run): counted, and the joined copies' watches end
+                    _clickLedger.Arrival(tag, HostId(executor));
+                    session.SendGame("clickhost.arrived", new Dictionary<string, string> { { "tag", tag }, { "user", HostId(executor) } });
+                }
                 return false;
             }
             _recentUse.Used(tag, who, now);

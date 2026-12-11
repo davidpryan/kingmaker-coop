@@ -98,6 +98,8 @@ class FakeGame : IGame, IBotGame {
     public int PartyLevelSum { get; set; }
     public double GameHours { get; set; }
     public int SavesStarted; public bool CanSave = true;
+    /// <summary>Called when a save starts (a test holds SaveInProgress to look at the host while it writes).</summary>
+    public Action OnBeginSave;
     /// <summary>The mod's own save (what tests set); SaveInProgress also counts the game's own save (#361), as GameBridge does.</summary>
     bool _modSaving; public bool SaveInProgress { get { return HostSave.Writing(_modSaving, false, GameSaveRunning); } set { _modSaving = value; } }
     /// <summary>#361: the game's own quicksave or autosave is running (its loading process says Save); set InGame false with it.</summary>
@@ -107,6 +109,7 @@ class FakeGame : IGame, IBotGame {
         if (!CanSave) return false;
         SavesStarted++;
         File.WriteAllBytes(Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"), NextSave ?? new byte[] { (byte)SavesStarted, 7, 7 });
+        if (OnBeginSave != null) OnBeginSave();
         return true;
     }
     public bool StoryBusy { get; set; }
@@ -951,7 +954,7 @@ static class Suites {
     }
 
     /// <summary>COOP_TEST_SHARD=i/n (CI): split the whole suite over n machines: shard 0 runs only LoopbackTest's own checks (the longest single
-    /// piece), shards 1..n-1 take every (n-1)-th suite. ShardIndex is -1 when unset. Not for the run before a commit.</summary>
+    /// piece), shards 1..n-1 share the suites by weight (AssignShards). ShardIndex is -1 when unset. Not for the run before a commit.</summary>
     public static readonly int ShardIndex = ReadShard(0), ShardCount = ReadShard(1);
     static int ReadShard(int part) {
         string v = Environment.GetEnvironmentVariable("COOP_TEST_SHARD");
@@ -987,6 +990,30 @@ static class Suites {
     }
 
 
+    /// <summary>Rough seconds of the slow suites at COOP_TEST_SLOW=3 (CI timings, 2026-12-10); every suite not named is counted as 3 s. Only used to
+    /// share the suites over the CI shards evenly: a wrong number makes a shard slower, never a suite skipped.</summary>
+    static readonly Dictionary<string, double> ShardWeights = new Dictionary<string, double>(StringComparer.Ordinal) {
+        { "P2PTest", 260 }, { "P2PLobbyTest", 315 }, { "BotTest", 130 }, { "LagTest", 120 }, { "AutobackupTest", 70 }, { "RescueTest", 59 }, { "TimeTest", 52 },
+        { "LanesTest", 50 }, { "FuzzTest", 40 }, { "SaveStoreTest", 35 }, { "SoakTest", 32 }, { "OnesidedTest", 23 }, { "RecoverTest", 22 },
+        { "KingdomTest", 22 }, { "WiringTest", 25 }, { "StoryfixFlowTest", 14 }, { "SaveworkerTest", 14 }, { "LeaveTest", 13 }, { "FieldtripTest", 12 },
+        { "SyncpanelTest", 11 }, { "RestdriftTest", 11 }, { "HostfreezeTest", 11 }, { "FixtureTest", 10 }, { "PhaseTest", 15 }, { "PortraitTest", 8 },
+        { "SaveHoldTest", 9 }, { "BlackboxTest", 8 }, { "MapkeyTest", 8 }, { "SwitchesTest", 8 }, { "LifeTest", 7 }, { "PrecheckTest", 7 }, { "SolobackupTest", 7 },
+    };
+
+    /// <summary>Which shard (1..n-1) runs each suite: heaviest first, each to the shard with the least weight so far (ties: the lower shard). Every shard
+    /// computes the same answer from the same suite list, so the shards cover the suites exactly once. P2PTest alone is as long as all the rest of a
+    /// shard, so it gets a shard to itself.</summary>
+    public static Dictionary<string, int> AssignShards(List<Type> all, int n) {
+        var load = new double[n]; var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        Func<Type, double> w = t => { double v; return ShardWeights.TryGetValue(t.Name, out v) ? v : 3; };
+        foreach (Type t in all.OrderByDescending(w).ThenBy(t => t.Name, StringComparer.Ordinal)) {
+            int best = 1;
+            for (int i = 2; i < n; i++) if (load[i] < load[best]) best = i;
+            load[best] += w(t); result[t.Name] = best;
+        }
+        return result;
+    }
+
     /// <summary>The suites in the order they run (LoopbackTest itself is not one: its Main runs them).</summary>
     public static List<Type> Discover() {
         var found = typeof(Suites).Assembly.GetTypes().Where(t => t.Name.EndsWith("Test", StringComparison.Ordinal) && t.DeclaringType == null && t != typeof(LoopbackTest) && RunOf(t) != null).ToList();
@@ -1001,10 +1028,11 @@ static class Suites {
         var all = Discover();
         int idx = -1;
         var took = new Dictionary<string, double>(StringComparer.Ordinal);
+        var shardOf = ShardCount > 1 ? AssignShards(all, ShardCount) : new Dictionary<string, int>();
         foreach (Type t in all) {
             idx++;
             if (Only != null && !Only.Contains(t.Name)) continue;
-            if (ShardIndex >= 0 && ShardCount > 1 && (ShardIndex == 0 || idx % (ShardCount - 1) != ShardIndex - 1)) continue;
+            if (ShardIndex >= 0 && ShardCount > 1 && (ShardIndex == 0 || shardOf[t.Name] != ShardIndex)) continue;
             if (!seen.Add(t.Name)) { Console.WriteLine("FAIL [suites] " + t.Name + " was found twice"); bad++; continue; }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             SwitchesToDefaults();

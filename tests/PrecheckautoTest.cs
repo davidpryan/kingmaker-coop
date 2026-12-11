@@ -144,6 +144,21 @@ static class PrecheckautoTest
             Check(until(() => host.A.Runs == 3, 10), "once allowed, the waiting newcomer is checked");
             Check(until(() => cy.A.Results == 1 && !host.G.Check.Running, PrecheckExchange.AnswerSeconds + 5) && cy.A.LastNotice.Contains("languages differ"), "and told about the language (" + cy.A.LastNotice + ")");
 
+            // Sync review O3: a player who joins while a check runs is not waited for (they were never asked); the
+            // run ends once the copies it asked have answered, with no "no answer from" line for the newcomer.
+            Check(until(() => !host.G.Check.Running && !players.Any(p => p.G.Check.Running), 20), "no check running");
+            step(1);
+            host.S.MaxPlayers = 4;   // a fourth joined player for this case
+            players.Remove(ann);   // Ann's copy is busy for a moment: the run waits for her answer
+            double started = Clock;
+            Check(host.G.Check.Start(false), "the host presses Check before playing");
+            P di = join("Di", "enGB");
+            Check(until(() => di.S.Welcomed && host.S.Players.Count == 5, 5), "Di joins while the check waits for Ann");
+            players.Add(ann);
+            bool ended = until(() => !host.G.Check.Running, PrecheckExchange.AnswerSeconds + 5);
+            Check(ended && Clock - started < PrecheckExchange.AnswerSeconds - 1 && !host.G.Check.Lines.Any(l => l.Text.Contains("from Di")),
+                "a player who joins mid-check is not waited for: the run ends at once without a 'no answer from Di' line (" + (Clock - started).ToString("0.0") + " s; mutation twin precheck_waits_newcomer)");
+
             // A joined copy never starts one itself.
             Check(players.All(p => p.A.Runs == 0), "joined copies never start an automatic run");
         }

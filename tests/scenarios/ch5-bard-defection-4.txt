@@ -1,0 +1,96 @@
+# Scenario: ch5-bard-defection-4 - ch5-bard-defection (risks-late/ch5.md items 21 and 28: in the Littletown battle bards leave
+#   Trebricent's side mid-fight, some walking away and some joining the party) on a table of four: the host's enemy group shrinks
+#   mid-fight by the bot's own steps (mid-side neutral, mid-side player, mid-vanish; each made on the host only), while C1, C2 and
+#   C3 each own one party member and order it to attack the changing group. Every joined copy must show the same units, sides,
+#   hit points and end of the fight, and each relayed attack must be taken (a unit that went neutral or left the fight under an
+#   order is where a joined copy could fall out of step). The 2-player scenario has the host alone act.
+# features: npccheck, summonids, spawnpace
+# players: 4
+# Needs: any save in an area in the normal mode, no fight, every copy's bot running. A table of 4 copies (autotest/table.txt
+#   "size 4"; with fewer the players line skips the whole scenario), a party of four or more (members 1-3 are given to C1, C2,
+#   C3 and given back at the end). Units are the game's test enemy (BlueprintRoot.Cheats.Enemy) at 20 hit points. Not part of
+#   "all". Never run in the game (written 2026-12-10).
+# Passing: every step PASS. As ch5-bard-defection: after each change (neutral, party side, gone) mid-state "n" and "fpi" and
+#   crowd-count are the same on the host and all three joined copies; after the kills crowd-count is the same (living 0) and
+#   every copy is in step. An "Cn attack" may answer "no target" once the last hostile is gone or neutral (note it, not a
+#   failure of the sync); one refused as "does not belong to this player" is the finding.
+H pick mine 0|any
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H protect all
+H cleanup fight
+wait 2
+H crowd-spawn 3 near {mine} dist 12 gap 2 enemy hp 20
+wait 3
+retry 20 C* crowd-count at-least 3
+H spawn enemy near {mine} dist 10 enemy hp 20
+wait 3
+H unpause
+retry 20 C* spawn-check
+retry 20 H spawn-check
+C* ids-expect-same 4
+C1 attack {a}
+C2 attack {b}
+C3 attack {c}
+wait 5
+H crowd-count
+C* crowd-count
+expect-same living
+H mid-side neutral
+wait 4
+H mid-state all
+C* mid-state all
+expect-same n
+expect-same fpi
+H spawn enemy near {mine} dist 10 enemy hp 20
+wait 3
+H unpause
+retry 20 C* spawn-check
+retry 20 H spawn-check
+C* ids-expect-same 5
+C1 attack {a}
+C2 attack {b}
+C3 attack {c}
+H mid-side player
+wait 4
+H mid-state all
+C* mid-state all
+expect-same n
+expect-same fpi
+H spawn enemy near {mine} dist 10 enemy hp 20
+wait 3
+H unpause
+retry 20 C* spawn-check
+retry 20 H spawn-check
+C1 attack {a}
+C2 attack {b}
+C3 attack {c}
+H mid-vanish
+wait 4
+H mid-state all
+C* mid-state all
+expect-same n
+expect-same fpi
+H crowd-count
+C* crowd-count
+expect-same living
+expect-instep 40
+H kill-enemy {mine} if-any
+wait 4
+H clear-enemies 60
+wait 4
+H crowd-count
+C* crowd-count
+expect-same living
+expect-instep 40
+always H clear-enemies 60
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H cleanup
+always H protect all off

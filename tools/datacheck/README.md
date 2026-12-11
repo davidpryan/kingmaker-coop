@@ -2,7 +2,7 @@
 
 ```
 python3 -I tools/datacheck/check.py /mnt/project-files [scenario.txt ...]   all 513 scenarios in ~3 s
-python3 -I tools/datacheck/selftest.py                                      made-up data, 27 cases; needs no game data (CI)
+python3 -I tools/datacheck/selftest.py                                      made-up data, 64 cases; needs no game data (CI)
 ```
 The data folder holds `blueprint-names.tsv`, `areas.jsonl.gz` and `bpdump-out2/*.jsonl.gz` (the project files; they are not
 in git, so only the selftest can run in GitHub CI). Rules: a guid in a step exists and has the type its verb needs; `spawn`,
@@ -10,3 +10,19 @@ in git, so only the selftest can run in GitHub CI). Rules: a guid in a step exis
 at least one buff; `start-dialog <Name>` names a BlueprintDialog (`dialog-missing`) and `fixture-set flag <Name>` a BlueprintUnlockableFlag (`flag-missing`); `goto-same-area`: a `# fixture:` scenario whose first `goto-area` goes to the area the manifest says the fixture already stands in starts no trip, so its later `goto-area home` skips (PC run 9e3c674a, gate-area-needs-companion); `# assume:` header lines (`exists <Type> <Name>`, `buff-condition <Buff> <Condition>`,
 `area-has-entry <Area>`); `kingdom-event start <part>` matches a kingdom event, project, upgrade or claim blueprint name (not its display title). Unfixed findings go in `known.txt` as `<scenario>:<line>: <rule>`; a stale entry is an error.
 First run on main (2026-12-10): 0 findings in 513 scenarios; berserk-round now states the two facts its q886 fix rests on.
+
+Second batch (2026-12-10, "lint scenarios against game data"): `set-flag`/`get-flag`/`unflag` flag names (`flag-missing`); `fixture-set objective`
+(`objective-missing`, `objective-state`) and `fixture-check quest/objective` (`quest-missing`); `dialog-open` (`dialog-missing`);
+`answer Answer_NNNN` exists (`answer-missing`) and is reachable from the last conversation the scenario opened by name
+(`answer-unreachable`); `play-cutscene` name or guid (`cutscene-missing`); `ability-use`/`ability-add` name as the bot's resolver reads it
+(`ability-missing`, `ability-ambiguous`; guids by type); `give <guid>` is an item; `npc-fate <part>` (`unit-part-missing`); and
+`dialog-closed`: the first conversation a `# fixture:` scenario opens by name is evaluated (flag conditions only, other conditions count as
+"can't tell") against the flags of the newest fixture save in `<data>/fixtures` plus the flags the scenario set before; if no first cue can play
+the conversation ends at once on the PC. First run: 1 finding (dlc2-centaur-check: the new-game fixture never met the centaurs; now sets
+CentaurIntroAttacked). The dump has no condition types besides flags, chapter, quest/objective status, companions and a few more, so
+a "closed" verdict is certain only when every first cue fails on a flag.
+
+
+`dialog-closed` now also reads `CurrentChapter` (Player.Chapter == Chapter, the game's own 11/21/... numbers), `QuestStatus` and `ObjectiveStatus` (state equality; a quest or
+objective missing from the save is `None`) from the fixture save, as the game's IL compares them (Assembly-CSharp, 2026-12-10). Companion conditions are not readable from
+the save and stay "can't tell". A scenario that moves the story before the dialog (goto-area, answer, load, fixture-set chapter/objective) switches the check off.

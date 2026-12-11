@@ -882,6 +882,20 @@ namespace KingmakerCoop
         /// </summary>
         public void Announce(long epoch, long nextSeq, Dictionary<string, long> table, bool cut, bool willLoad, bool welcome, bool unknown = false)
         {
+            bool firstLink = welcome && !_seqKnown;   // a fresh store (Session.Join): this copy has never counted with this host
+            // Sync review O4: a reconnect kept this store, but the host's numbering went back (it stopped and hosted again,
+            // so its counts started over): nothing counted here pairs with the new host's. Start again as a first join.
+            bool restarted = welcome && _seqKnown && nextSeq <= _lastSeq;
+#if COOP_MUT
+            if (Mut.On("decide_host_restart_kept")) restarted = false;   // twin: the old counts stay after the host started again
+#endif
+            if (restarted)
+            {
+                if (Log != null) Log("Co-op: host decisions: the host's numbering started again (its seq " + nextSeq + ", this copy had " + _lastSeq + "): this copy's counts are dropped and taken from the host");
+                _s.Clear(); _waiting.Clear(); _owns.Clear();
+                Epoch = 0; Unsynced = false; _seqKnown = false; _lastSeq = -1;
+                firstLink = true;
+            }
             if (welcome)
             {
                 // A new link: a save that was on its way with the old one will not be loaded.
@@ -891,6 +905,24 @@ namespace KingmakerCoop
                 _lastSeq = nextSeq - 1; _seqKnown = true;
             }
             if (willLoad) { PendingEpoch = epoch; _pendingTable = unknown ? null : table; _pendingCut = cut; _pendingUnknown = unknown; return; }
+            // Sync review 2026-12-10: a first join that loads nothing (the player joined in the host's area: "already in
+            // this area", no save) starts counting where the host is. Before, its fresh store asked for occurrence 0 of
+            // every subject while the host's results came numbered from the host's own count, so zone, health-trigger and
+            // pit results never paired on that copy until it loaded a save. A save sent later brings its own table (Loaded).
+#if COOP_MUT
+            if (!Mut.On("decide_first_join_from_zero"))   // twin: a first join in the host's area keeps counting from 0
+#endif
+            if (firstLink && table != null && table.Count > 0 && !unknown && _s.Count == 0)
+            {
+                foreach (var kv in table)
+                {
+                    int bar = kv.Key.IndexOf('|');
+                    if (bar <= 0) continue;
+                    Get(kv.Key.Substring(0, bar), kv.Key.Substring(bar + 1)).Next = kv.Value;
+                }
+                if (Log != null) Log("Co-op: host decisions: joined in the host's area without a save: counting on from the host's table (" + table.Count + " subjects, epoch " + epoch + ")");
+                return;
+            }
             // Not loading: occurrence counts go on across epochs and this copy's world did not change, so its waiting
             // results stay good; the epoch is taken when it loads one.
             if (table != null && welcome && epoch == Epoch && !Unsynced)

@@ -1,0 +1,69 @@
+# Scenario: twins-switch-4 - twins-switch (Wildcards DLC, risk items 12 and C10 of risks-late/dlc-varnhold-wildcards.md and gap-dlc.md;
+#   Kalikke and Kanerah are two linked units, the switch ability puts the waiting sister in the party in the other's place) on a
+#   table of four: C1 plays Kalikke (and so Kanerah after the switch, "dualowner"), while C2 and C3 each own another party member
+#   and must keep it through both switches; C1 orders the switches, sent to the host like any ability. On every copy the active
+#   sister, the party and the owners must agree after each switch. The 2-player scenario has one joined player.
+# features: dualowner
+# players: 4
+# Shortcuts: as twins-switch (twins-link, twins-state, twins-follow, ability-add, ability-use, owners-expect, owner-is).
+# Needs: the Wildcards DLC on all four copies ("H dlc-print" lists Tieflings; one without it is dlc-missing-guest-4), any save out of
+#   combat with a party of five or fewer including at least two members besides Kalikke and the main character. A table of 4
+#   copies (autotest/table.txt "size 4"; with fewer the players line skips the whole scenario). IT CHANGES THE PARTY: the
+#   always lines load the backup. Not part of "all". Never run in the game (written 2026-12-10).
+# Passing: every step PASS. As twins-switch, on every joined copy: before the switch Kalikke is C1's (owners-expect mine on C1,
+#   owner-is ... C1 on the host) and the members of C2 and C3 are theirs; after C1's switch Kanerah is the active sister on H,
+#   C1, C2 and C3, she is C1's, the host's twins-follow counts 1 and its log says "Kanerah took Kalikke's place and stays
+#   <player>'s character", C2 and C3 still own theirs; then back to Kalikke the same way.
+H backup-save twinsswitch
+wait 15
+H twins-link
+wait 20
+expect-instep 120
+# a party of six put Kalikke in the reserve on the PC run (2026-12-08): twins-link now makes room; she must be in the party
+retry 60 C* party-has Kalikke
+H twins-state expect-active Kalikke
+C* twins-state expect-active Kalikke
+expect-same linked
+H pick twin Kalikke
+H assign {twin} C1
+H pick b 1|any owned H not-main
+H assign {b} C2
+H pick c 2|any owned H not-main
+H assign {c} C3
+wait 3
+C1 owners-expect Kalikke mine
+C2 owners-expect {b} mine
+C3 owners-expect {c} mine
+H ability-add Kalikke SwitchTo_Kanerah_Ability
+C1 ability-add Kalikke SwitchTo_Kanerah_Ability
+C1 ability-use Kalikke SwitchTo_Kanerah_Ability at self
+retry 30 H twins-state expect-active Kanerah
+retry 30 C* twins-state expect-active Kanerah
+H twins-follow
+retry 10 H log-seen took Kalikke's place and stays
+H owner-is Kanerah C1
+retry 10 C1 owners-expect Kanerah mine
+C2 owners-expect {b} mine
+C3 owners-expect {c} mine
+expect-instep 60
+H ability-add Kanerah SwitchTo_Kalikke_Ability
+C1 ability-add Kanerah SwitchTo_Kalikke_Ability
+C1 ability-use Kanerah SwitchTo_Kalikke_Ability at self
+retry 30 H twins-state expect-active Kalikke
+retry 30 C* twins-state expect-active Kalikke
+H owner-is Kalikke C1
+retry 10 C1 owners-expect Kalikke mine
+C2 owners-expect {b} mine
+C3 owners-expect {c} mine
+H twins-state
+C* twins-state
+expect-same active
+expect-same party
+expect-instep 60
+always H ability-add Kalikke SwitchTo_Kanerah_Ability off
+always C1 ability-add Kalikke SwitchTo_Kanerah_Ability off
+always H assign {twin} {twin.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H backup-load twinsswitch
+always wait 45

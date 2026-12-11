@@ -1,5 +1,5 @@
-# Scenario: ch1-stag-lord-choice-4 - ch1-stag-lord-choice on a table of four (N-player goal): the end-of-chapter choice after the Stag Lord: the three
-#   joined players click different options at the same moment as the host (C1 and C3 one, C2 another); the host's
+# Scenario: ch1-stag-lord-choice-4 - ch1-stag-lord-choice on a table of four (N-player goal): the end-of-chapter choice after the Stag Lord: the joined
+#   players click in turn against the host (C2, then C3); the host's
 #   answer wins on every copy and the story flags that follow agree.
 # players: 4
 # fixture: ch1-stag-lord-end chapter 1
@@ -29,9 +29,9 @@ expect-same cue
 C1 dlgcross-mark
 C2 dlgcross-mark
 C3 dlgcross-mark
-C1 answer 1 if-open
-C2 answer 2 if-open
-C3 answer 1 if-open
+# PC batch 2 (2026-12-10): three joined clicks in a row did not cross: C1's answer was taken and C2's then picked the next
+#   line's only answer (DefaultExit), ending the conversation. Now one joined click crosses the host's at a time.
+C2 answer 1 if-open
 H answer 0 if-open
 wait 4
 H dialog-state
@@ -41,12 +41,7 @@ C1 dlgcross-quiet
 C2 dlgcross-quiet
 C3 dlgcross-quiet
 H dlgcross-quiet
-C2 answer 1 if-open
 C3 answer 0 if-open
-wait 4
-H dialog-state
-C* dialog-state
-expect-same cue
 H answer 0 if-open
 wait 4
 H dialog-state

@@ -1,0 +1,38 @@
+# Scenario: n-drop-map - tables of 3 copies (owner's list 2026-12-10): on the world map, C1 leaves and rejoins while
+#   the host's party travels (C1 is gone about 25 s, past the hold), and C2's connection blips (soak-drop) during the
+#   same journey. Both come back knowing the host travels (map.state is sent again while moving), their map clicks
+#   meanwhile are refused, and after arrival every copy is in step with the host's place on the map (C1 by one save at
+#   most); C2 loads nothing.
+# players: 3
+# features: maptravel, mappawn, mapcheck, rejoinhold, seats
+# mode: GlobalMap, Default
+# Needs: a table of 3 copies (autotest/table.txt "size 3"; with fewer SKIPPED by the players line); as map-travel-4: a
+#   world-map save with a revealed location some way off with a known road, or the "map-ready road" shortcut from the
+#   early save (the backup lines undo it). The journey must outlast C1's 25 s away; "map-go far" picks the farthest.
+#   Not part of "all": it moves the host's clock and may roll an encounter (then expect-instep waits for the fight's
+#   save). Never run in the game (written 2026-12-10; checked game-free in tests/DroprejoinTest.cs, "world map").
+# Passing: every step PASS. C2 "rejoinhold-expect resumed" and "noload"; after C1's return "host travelling yes" on
+#   C1 (or "no" when the journey ended while it was away; the retry allows either through map-state arrived); every
+#   copy in step after arrival.
+H backup-save mapreturn
+wait 15
+retry 300 H map-ready road
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+expect-instep 120
+expect-instep 30
+C* rejoinhold-mark
+H map-go far
+retry 10 C1 map-note expect host travelling yes
+retry 10 C2 map-note expect host travelling yes
+C1 rejoin 25
+C2 soak-drop
+C2 rejoinhold-expect resumed
+C2 rejoinhold-expect noload
+retry 10 C2 map-note expect host travelling yes
+retry 180 H map-state arrived
+retry 30 C1 map-note expect host travelling no
+retry 30 C2 map-note expect host travelling no
+expect-instep 120
+always H backup-load mapreturn
+always wait 45

@@ -232,6 +232,22 @@ static class ClickhostTest
         Check(!h2.Arrival("door", "u1") && h2.Fallback("door", "u1", 0) && !h2.Fallback("door", "u1", 1),
             "host: an arrival still on the wire covers the fallback; once heard, the next fallback is a new use");
 
+        // Sync review O2: Ann's and Bo's characters walk up to the same statue (its state never changes). The host runs
+        // Ann's arrival; Bo's comes within the one-use window and is refused, but still counted and announced, so Bo's
+        // watch ends; a fallback that crossed the announcement is a double, not a second use.
+        {
+            var host = new Clickhost.HostLedger(); var bo = new Clickhost.ArrivalWatch();
+            bo.Start("statue", "u-bo", "Statue", Clickhost.Route.HostOrder, 0, "p;0=s");
+            Check(!host.Arrival("statue", "u-ann"), "statue: Ann's arrival uses it");
+            bool counts = Clickhost.RefusedArrivalCounts(true, true, 3, Session.HostId);
+            if (counts) { host.Arrival("statue", "u-bo"); bo.Arrived("statue", "u-bo"); }
+            var boDue = bo.Due(Clickhost.FallbackMaxSeconds + 1, Clickhost.FallbackSeconds, tag => "p;0=s");
+            Check(boDue.Count == 0, "statue: Bo's refused arrival is announced, so his watch ends without a fallback (mutation twin clickhost_refused_arrival_silent)");
+            Check(counts && host.Fallback("statue", "u-bo", 0), "statue: a fallback sent before the announcement came is skipped on the host (the arrival was counted)");
+            Check(!Clickhost.RefusedArrivalCounts(true, false, 3, Session.HostId) && !Clickhost.RefusedArrivalCounts(true, true, Session.HostId, Session.HostId) && !Clickhost.RefusedArrivalCounts(false, true, 3, Session.HostId),
+                "statue: only a joined player's relayed walk-up counts, and only with the switch on");
+        }
+
         // Third review pass M1, use lost: arrival opens the door; the player uses it again 10 s later and the host's copy of
         // that order is cut short; the fallback 6 s on must run (it was skipped by the 30 s window).
         var hl = new Clickhost.HostLedger(); var jl = new Clickhost.ArrivalWatch();

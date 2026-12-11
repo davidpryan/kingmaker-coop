@@ -27,6 +27,10 @@ H crowd-waves 2 6 every 20 near {hosts} dist 14 gap 1.5
 wait 3
 H unpause
 retry 75 H crowd-wave-tick
+# PC batch 2 (2026-12-10): the game's auto-pause at combat start paused the host after wave 1; wave 2 waited outside the
+#   host's area while the joined copies already showed it (host living 6, every joined copy 12). Unpause before counting.
+H unpause
+wait 5
 retry 40 C1 crowd-count at-least 4
 retry 20 C2 crowd-count at-least 4
 retry 20 C3 crowd-count at-least 4
@@ -42,6 +46,7 @@ H owners
 C* owners
 expect-same party
 H clear-enemies 60
+H unpause
 wait 8
 H crowd-count
 C* crowd-count

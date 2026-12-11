@@ -194,6 +194,11 @@ static class SaveworkerTest {
                     if (cms > st.ClientWorst) st.ClientWorst = cms;
                     Thread.Sleep(1);
                 }
+                // The joined copy tells the host what it keeps ("have") only after its worker stored the save; on a slow machine that is
+                // later than 12 short pumps, and the next save then went whole (saveworker flake, CI 2026-12-09). Wait for the store first.
+                string keptFile = Path.Combine(a.SaveBaseFolder, Session.SaveBaseFile);
+                var haveWatch = Stopwatch.StartNew();
+                while (haveWatch.ElapsedMilliseconds < 30000 && !(a.SaveWorker.Pending == 0 && File.Exists(keptFile))) { host.Update(0.05f); a.Update(0.05f); Thread.Sleep(2); }
                 for (int i = 0; i < 12; i++) { host.Update(0.25f); a.Update(0.25f); TW.Nap(3); }   // the "have" reaches the host
                 same &= ag.LoadedBytes != null && ag.LoadedBytes.SequenceEqual(save);
                 st.Lines.AddRange(hg.Logs.Skip(logsBefore).Where(l => l.StartsWith("Co-op: save parts: sending")));

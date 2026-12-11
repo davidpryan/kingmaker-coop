@@ -15,11 +15,22 @@ Reads the blueprint names list and the blueprint dumps (project files) and check
        # assume: exists BlueprintBuff SongOfDiscordEnragedBuff
        # assume: buff-condition SongOfDiscordEnragedBuff AttackNearest   (a BuffStatusCondition with that Condition)
        # assume: area-has-entry OldSycamoreOutdoor
+  5. (2026-12-10, "lint scenarios against game data") `set-flag`/`get-flag`/`unflag` name a BlueprintUnlockableFlag (flag-missing);
+     `fixture-set objective` and the `quest`/`objective` pairs of `fixture-check` name a quest objective as the bot's resolver
+     would (objective-missing, quest-missing); `dialog-open` names a BlueprintDialog (dialog-missing); `answer <Answer_NNNN>` names a
+     BlueprintAnswer (answer-missing) that can be reached from the last conversation the scenario opened by name
+     (answer-unreachable); `play-cutscene <name|guid>` a Cutscene (cutscene-missing); `ability-use`/`ability-add` a
+     BlueprintAbility the bot's resolver finds (ability-missing, ability-ambiguous); `give <guid>` an item (guid-type); `npc-fate <part>`
+     a part of some unit blueprint name (unit-part-missing);
+  6. dialog entry (dialog-closed): `start-dialog`/`dialog-open <Dialog>` in a scenario with `# fixture: <tag>`: the dialog's own
+     conditions and its first-cue choices are evaluated against the flags, chapter and objectives the fixture save holds
+     (/mnt/project-files/fixtures, read like tools/fixtures/audit.py does) plus what the scenario itself sets before; a dialog
+     that is certainly closed on that save (every first cue's condition fails on a known flag) is a finding.
 Usage: check.py <data-dir> [scenario ...]   (data dir holds blueprint-names.tsv and bpdump-out2/; default: all scenarios)
 Known findings that are not fixed yet go in tools/datacheck/known.txt as "<scenario>:<line>: <rule>" and are reported
 as "known"; a known entry that no longer fires is an error (so the list shrinks).
 """
-import gzip, json, os, re, sys, glob
+import gzip, json, os, re, sys, glob, zipfile
 
 HEX = re.compile(r'\b[0-9a-f]{32}\b')
 KINGDOM_EVENT_TYPES = {'BlueprintKingdomEvent', 'BlueprintKingdomProject', 'BlueprintKingdomUpgrade', 'BlueprintKingdomClaim'}   # BlueprintKingdomEventBase's kinds
@@ -96,10 +107,11 @@ def enter_area(name, areas):
     return None
 
 
-def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None):
+def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None, ctx=None):
     scen = os.path.basename(path)[:-4]
     def err(i, rule, msg): report.append((scen, i, rule, msg))
     fixture_area, trips, left = None, 0, False
+    state = {'fixture': None}
     for i, raw, s in steps(path):
         if not s: continue
         if s.startswith('#'):
@@ -113,6 +125,7 @@ def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None):
                 elif g not in by_guid: err(i, 'claim-guid', '%s: guid %s not in the names list' % (n, g))
             m = re.match(r'#\s*fixture:\s*(\S+)', s)
             if m and manifest: fixture_area = manifest.get(m.group(1))
+            if m: state['fixture'] = m.group(1)
             m = re.match(r'#\s*assume:\s*(\S+)\s*(.*)', s)
             if m: check_assume(m.group(1), m.group(2).split(), by_name, buffs, areas, err, i)
             continue
@@ -120,10 +133,13 @@ def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None):
         parts = body.split()
         if not parts: continue
         verb, args = parts[0], parts[1:]
-        want = {'buff': 'BlueprintBuff', 'buff-give': 'BlueprintBuff', 'buff-apply': 'BlueprintBuff', 'spawn': 'BlueprintUnit',
+        if ctx is not None: check_data_rules(ctx, scen, i, verb, args, err, state)
+        want = {'buff': 'BlueprintBuff', 'ability-add': 'BlueprintAbility', 'ability-use': 'BlueprintAbility', 'buff-give': 'BlueprintBuff', 'buff-apply': 'BlueprintBuff', 'spawn': 'BlueprintUnit',
                 'area-spawn': 'BlueprintAbilityAreaEffect'}.get(verb)
         for g in HEX.findall(body):
             if g not in by_guid: err(i, 'guid-missing', '%s: %s is not in the names list' % (verb, g))
+            elif verb == 'give' and not by_guid[g][0].startswith('BlueprintItem'): err(i, 'guid-type', 'give wants an item, %s is %s %s' % (g, by_guid[g][0], by_guid[g][1]))
+            elif verb == 'play-cutscene' and by_guid[g][0] not in ('Cutscene', 'Gate'): err(i, 'guid-type', 'play-cutscene wants a Cutscene, %s is %s %s' % (g, by_guid[g][0], by_guid[g][1]))
             elif want and by_guid[g][0] != want: err(i, 'guid-type', '%s wants %s, %s is %s %s' % (verb, want, g, by_guid[g][0], by_guid[g][1]))
         if verb in ('spawn', 'spawn-fight') and args and not HEX.fullmatch(args[0]) and args[0] not in KEYWORDS and not args[0].startswith('{'):
             n = args[0]
@@ -160,6 +176,254 @@ def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None):
                 err(i, 'buff-filter-empty', '%s %s: no buff name contains it' % (verb, args[1]))
 
 
+def cond_holds(c, env):
+    """Three-valued: True, False, or None (cannot tell from the save alone). env: flags {guid: value} (absent = locked), chapter (the
+    game's own number, 11 21 ...), quests {guid: state}, objectives {guid: state} (absent = None). The game's own code (IL, 2026-12-10):
+    CurrentChapter is Player.Chapter == Chapter; QuestStatus/ObjectiveStatus compare the state for equality; the base Condition applies Not.
+    Companions are not readable from the save: None."""
+    t = (c or {}).get('$type')
+    flags = env['flags']
+    if t == 'FlagUnlocked':
+        g = (c.get('ConditionFlag') or {}).get('$ref')
+        if g is None: return None
+        r = g in flags
+        if r and c.get('SpecifiedValues'):
+            hit = flags.get(g) in c['SpecifiedValues']
+            r = (not hit) if c.get('ExceptSpecifiedValues') else hit
+    elif t == 'FlagInRange':
+        g = (c.get('Flag') or {}).get('$ref')
+        if g is None: return None
+        r = c.get('MinValue', 0) <= (flags.get(g, 0) or 0) <= c.get('MaxValue', 0)
+    elif t == 'CurrentChapter':
+        if env.get('chapter') is None: return None
+        r = env['chapter'] == c.get('Chapter')
+    elif t in ('QuestStatus', 'ObjectiveStatus'):
+        ref = c.get('Quest') if t == 'QuestStatus' else c.get('QuestObjective')
+        g = (ref or {}).get('$ref')
+        table = env.get('quests') if t == 'QuestStatus' else env.get('objectives')
+        if g is None or table is None or c.get('State') is None: return None
+        r = table.get(g, 'none').lower() == str(c['State']).lower()
+    elif t == 'ConditionsChecker':
+        return checker_holds(c, env)
+    else:
+        return None
+    return (not r) if c.get('Not') else r
+
+
+def checker_holds(chk, flags):
+    cs = (chk or {}).get('Conditions') or []
+    if not cs: return True
+    vals = [cond_holds(x, flags) for x in cs]   # `flags` is the env
+    if (chk.get('Operation') or 'And') == 'Or':
+        return True if any(v is True for v in vals) else (None if any(v is None for v in vals) else False)
+    return False if any(v is False for v in vals) else (None if any(v is None for v in vals) else True)
+
+
+OBJ_STATES = ('give', 'complete', 'fail', 'reset')
+
+
+def resolve_name(all_names, wanted):
+    """Fixtureedit.Resolve / BotgiveLib.Spell: an exact match (any case) wins, else the single name containing it. -> (name|None, count)."""
+    exact = [n for n in all_names if n.lower() == wanted.lower()]
+    if len(exact) == 1: return exact[0], 1
+    if exact: return None, len(exact)
+    part = [n for n in all_names if wanted.lower() in n.lower()]
+    return (part[0], 1) if len(part) == 1 else (None, len(part))
+
+
+class Ctx:
+    """Data the second batch of rules needs (built once in main; every field may be empty in a selftest)."""
+    def __init__(self):
+        self.flags = set(); self.flag_lc = set(); self.objectives = {}; self.quests = set(); self.abilities = []; self.units = []
+        self.dialogs = set(); self.answers = set(); self.dialog_dir = None; self._graph = None; self.fixture_state = {}
+        self.dialog_cache = {}; self.flag_guid = {}; self.kingdom_events = []; self.kingdom_events_norm = ''; self.cutscene_guids = set(); self.cutscene_lc = set()
+
+    def dialog_graph(self):
+        """guid -> (type, name, [child guids]) of the dialog dump, loaded when a scenario needs it."""
+        if self._graph is None:
+            g = {}
+            path = os.path.join(self.dialog_dir, 'bpdump-out2', 'dialog.jsonl.gz') if self.dialog_dir else None
+            if path and os.path.exists(path):
+                with gzip.open(path, 'rt', encoding='utf-8') as f:
+                    for line in f:
+                        try: o = json.loads(line)
+                        except ValueError: continue
+                        if o['type'] not in ('BlueprintDialog', 'BlueprintCue', 'BlueprintAnswer', 'BlueprintAnswersList', 'BlueprintCueSequence',
+                                              'BlueprintSequenceExit', 'BlueprintCheck', 'BlueprintBookPage'): continue
+                        fl = o.get('fields') or {}
+                        kids = []
+                        for key in ('FirstCue', 'Answers', 'Continue', 'NextCue', 'Cues', 'Exit', 'Success', 'Fail'):
+                            collect_refs(fl.get(key), kids)
+                        g[o['guid']] = (o['type'], o['name'], kids, fl.get('Conditions'), fl.get('ShowConditions'))
+            self._graph = g
+        return self._graph
+
+    def fixture_flags(self, tag):
+        """{flag guid: value} of the newest fixture save of this tag in <data>/fixtures, or None (no save, not readable)."""
+        if tag in self.fixture_state: return self.fixture_state[tag]
+        out = None
+        fdir = os.path.join(self.dialog_dir or '', 'fixtures')
+        best = None
+        if os.path.isdir(fdir):
+            for n in os.listdir(fdir):
+                m = re.search(r'Coop_fixture_([A-Za-z0-9_-]+?)\.zks$', n)
+                if m and m.group(1).replace('_', '-') == tag:
+                    try:
+                        with zipfile.ZipFile(os.path.join(fdir, n)) as z:
+                            h = json.loads(z.read('header.json').decode('utf-8-sig')); pl = json.loads(z.read('player.json').decode('utf-8-sig'))
+                    except Exception: continue
+                    when = str(h.get('SystemSaveTime') or '')
+                    if best is None or when > best[0]: best = (when, pl)
+        if best:
+            flags = {}
+            for kv in ((best[1].get('m_UnlockableFlags') or {}).get('m_UnlockedFlags') or []):
+                if isinstance(kv, dict) and 'Key' in kv: flags[kv['Key']] = kv.get('Value')
+            quests, objectives = {}, {}
+            for q in (best[1].get('m_QuestBook') or {}).get('PersistentQuests') or []:
+                if not isinstance(q, dict): continue
+                quests[q.get('Blueprint')] = str(q.get('m_State') or 'None')
+                for o in q.get('PersistentObjectives') or []:
+                    if isinstance(o, dict): objectives[o.get('Blueprint')] = str(o.get('m_State') or 'None')
+            out = dict(flags=flags, chapter=int(best[1].get('Chapter') or 0), quests=quests, objectives=objectives)
+        self.fixture_state[tag] = out
+        return out
+
+    def dialog_closed(self, name, state):
+        """Why the dialog certainly ends at once on the scenario's fixture save (plus the flags it set itself), or None."""
+        fx = state.get('fixture')
+        if not fx or state.get('moved'): return None
+        info = self.fixture_flags(fx)
+        if info is None: return None
+        env = dict(info); flags = dict(info['flags']); env['flags'] = flags
+        for n, v in (state.get('flags_set') or {}).items():
+            g = self.flag_guid.get(n)
+            if g is None: continue
+            try: val = int(v)
+            except ValueError: val = 1
+            if val: flags[g] = val
+            else: flags.pop(g, None)
+        g = self.dialog_graph()
+        ds = [v for v in g.values() if v[0] == 'BlueprintDialog' and v[1].lower() == name.lower()]
+        if len(ds) != 1: return None
+        d = ds[0]
+        if checker_holds(d[3], env) is False: return 'its own Conditions fail on the %s fixture save (flags it needs are unset)' % fx
+        firsts = [k for k in d[2] if k in g]
+        if not firsts: return None
+        verdicts = [checker_holds(g[k][3], env) for k in firsts]
+        if all(v is False for v in verdicts):
+            need = sorted(self.flag_names_in(g[k][3]) for k in firsts)
+            return 'no first cue can play on the %s fixture save: each needs %s' % (fx, '; '.join(', '.join(n) or '?' for n in need))
+        return None
+
+    def flag_names_in(self, o):
+        out = []
+        def walk(x):
+            if isinstance(x, dict):
+                if x.get('$type') in ('FlagUnlocked', 'FlagInRange'):
+                    ref = x.get('ConditionFlag') or x.get('Flag') or {}
+                    out.append(('not ' if x.get('Not') else '') + str(ref.get('$name')))
+                elif x.get('$type') == 'CurrentChapter': out.append(('not ' if x.get('Not') else '') + 'chapter %s' % x.get('Chapter'))
+                elif x.get('$type') in ('QuestStatus', 'ObjectiveStatus'):
+                    ref = x.get('Quest') or x.get('QuestObjective') or {}
+                    out.append('%s%s %s' % ('not ' if x.get('Not') else '', ref.get('$name'), x.get('State')))
+                for v in x.values(): walk(v)
+            elif isinstance(x, list):
+                for v in x: walk(v)
+        walk(o)
+        return out
+
+    def reachable_answers(self, dialog_name):
+        if dialog_name in self.dialog_cache: return self.dialog_cache[dialog_name]
+        g = self.dialog_graph()
+        start = [k for k, v in g.items() if v[0] == 'BlueprintDialog' and v[1].lower() == dialog_name.lower()]
+        seen, todo, names = set(), list(start), set()
+        while todo:
+            k = todo.pop()
+            if k in seen or k not in g: continue
+            seen.add(k)
+            if g[k][0] == 'BlueprintAnswer': names.add(g[k][1])
+            todo.extend(g[k][2])
+        self.dialog_cache[dialog_name] = names if start else None
+        return self.dialog_cache[dialog_name]
+
+
+def collect_refs(o, out):
+    if isinstance(o, dict):
+        if '$ref' in o: out.append(o['$ref'])
+        else:
+            for v in o.values(): collect_refs(v, out)
+    elif isinstance(o, list):
+        for v in o: collect_refs(v, out)
+
+
+def check_data_rules(ctx, scen, i, verb, args, err, state):
+    """The second batch (see the docstring, 5 and 6). `state` carries what earlier lines of the scenario set."""
+    if verb in ('set-flag', 'get-flag', 'unflag') and args and ctx.flags:
+        if re.fullmatch(r'[A-Za-z0-9_]+', args[0]) and args[0].lower() not in ctx.flag_lc:
+            err(i, 'flag-missing', '%s %s: no BlueprintUnlockableFlag with that name (the bot matches the whole name, any case)' % (verb, args[0]))
+        if verb == 'set-flag' and len(args) > 1: state.setdefault('flags_set', {})[args[0].lower()] = args[1]
+    if verb == 'fixture-set' and len(args) >= 2 and args[0] == 'flag' and ctx.flags:
+        state.setdefault('flags_set', {})[args[1].lower()] = args[2] if len(args) > 2 else '1'
+    if verb == 'fixture-set' and len(args) >= 2 and args[0] == 'unflag':
+        state.setdefault('flags_set', {})[args[1].lower()] = '0'
+    if verb == 'fixture-set' and len(args) >= 2 and args[0] == 'objective' and ctx.objectives:
+        keys = sorted(ctx.objectives)
+        w = args[1]
+        if '/' in w:
+            ok = sum(1 for k in keys if k.lower() == w.lower()) == 1
+        else:
+            plain = [k for k in keys if k.split('/', 1)[1].lower() == w.lower()]
+            ok = len(plain) == 1 or (not plain and sum(1 for k in keys if w.lower() in k.split('/', 1)[1].lower()) == 1)
+            if len(plain) > 1: err(i, 'objective-missing', 'fixture-set objective %s: an objective of %d quests, write Quest/Objective' % (w, len(plain))); ok = True
+        if not ok: err(i, 'objective-missing', 'fixture-set objective %s: no single quest objective matches (the bot resolves like Fixtureedit.ResolveObjective)' % w)
+        if len(args) > 2 and args[2] not in OBJ_STATES: err(i, 'objective-state', 'fixture-set objective %s %s: state is one of %s' % (w, args[2], '/'.join(OBJ_STATES)))
+    if verb == 'fixture-check' and ctx.quests:
+        for j, a in enumerate(args[:-1]):
+            if a == 'quest' and re.fullmatch(r'[A-Za-z0-9_]+', args[j + 1]) and args[j + 1] not in ctx.quests:
+                err(i, 'quest-missing', 'fixture-check quest %s: no BlueprintQuest with that name' % args[j + 1])
+            if a == 'objective' and re.fullmatch(r'[A-Za-z0-9_]+', args[j + 1]) and not any(k.split('/', 1)[1] == args[j + 1] for k in ctx.objectives):
+                err(i, 'objective-missing', 'fixture-check objective %s: no quest objective with that name' % args[j + 1])
+    if verb == 'dialog-open' and args and ctx.dialogs and args[0].lower() not in ctx.dialogs:
+        err(i, 'dialog-missing', 'dialog-open %s: no BlueprintDialog with that name' % args[0])
+    if verb in ('dialog-open', 'start-dialog') and args and re.fullmatch(r'[A-Za-z0-9_]+', args[0]):
+        state['dialog'] = args[0]
+        if not state.get('opened'):   # only the first conversation: later ones follow story steps that change flags
+            state['opened'] = True
+            why = ctx.dialog_closed(args[0], state)
+            if why: err(i, 'dialog-closed', '%s %s: %s' % (verb, args[0], why))
+    if verb in ('talk', 'spawn-talk', 'scene-talk', 'guard-near', 'play-cutscene', 'goto-area', 'fixture-load', 'backup-load', 'load-save'): state['dialog'] = None
+    if verb in ('goto-area', 'backup-load', 'load-save', 'answer', 'play-cutscene', 'fixture-set') and not (verb == 'fixture-set' and args[:1] in (['flag'], ['unflag'])): state['moved'] = True
+    if verb == 'answer' and args and re.fullmatch(r'Answer_[0-9A-Za-z_]+', args[0]) and ctx.answers:
+        if args[0] not in ctx.answers: err(i, 'answer-missing', 'answer %s: no BlueprintAnswer with that name' % args[0])
+        elif state.get('dialog'):
+            reach = ctx.reachable_answers(state['dialog'])
+            if reach is not None and args[0] not in reach:
+                err(i, 'answer-unreachable', 'answer %s: not an answer anywhere in %s' % (args[0], state['dialog']))
+    if verb == 'play-cutscene' and args and args[0] not in ('pick', 'last') and not args[0] in ('here', 'force', 'rest'):
+        a = args[0]
+        if (HEX.fullmatch(a) and a not in ctx.cutscene_guids) or (not HEX.fullmatch(a) and re.fullmatch(r'[A-Za-z0-9_]+', a) and a.lower() not in ctx.cutscene_lc):
+            if ctx.cutscene_lc: err(i, 'cutscene-missing', 'play-cutscene %s: no Cutscene with that %s' % (a, 'guid' if HEX.fullmatch(a) else 'name'))
+    if verb in ('ability-use', 'ability-add') and len(args) >= 2 and ctx.abilities:
+        a = args[1]
+        if HEX.fullmatch(a): pass   # the type of a guid is checked above
+        elif re.fullmatch(r'[A-Za-z0-9_]+', a):
+            n, c = resolve_name(ctx.abilities, a)
+            if n is None: err(i, 'ability-missing' if c == 0 else 'ability-ambiguous', '%s %s: %s' % (verb, a, 'no BlueprintAbility name holds it' if c == 0 else '%d ability names match, the bot refuses (write the full name or the guid)' % c))
+    if verb == 'flags-print' and args and ctx.flags:
+        parts = [x.strip() for x in ' '.join(args).split('|') if x.strip()]   # alternatives: one live part is enough
+        if parts and not any(part.lower() in n.lower() for part in parts for n in ctx.flags): err(i, 'filter-empty', 'flags-print %s: no story flag name contains any part, so it always prints nothing' % ' '.join(args))
+    if verb == 'quest-print' and args and ctx.quests:
+        if not any(' '.join(args).lower() in n.lower() for n in ctx.quests): err(i, 'filter-empty', 'quest-print %s: no BlueprintQuest name contains it' % ' '.join(args))
+    if verb == 'list-dialogs' and len(args) >= 2 and ctx.dialogs:
+        if not any(args[1].lower() in n for n in ctx.dialogs): err(i, 'filter-empty', 'list-dialogs %s %s: no BlueprintDialog name contains it' % (args[0], args[1]))
+    if verb in ('kingdom-assign', 'kingdom-roll', 'kingdom-resolve') and args and ctx.kingdom_events:
+        for alt in args[0].split('|'):
+            if re.fullmatch(r'[A-Za-z0-9_-]+', alt) and alt not in KEYWORDS and alt.lower().replace('_', '').replace('-', '') not in ctx.kingdom_events_norm:
+                err(i, 'kingdom-event-missing', '%s %s: no kingdom event blueprint name contains it' % (verb, alt))
+    if verb == 'npc-fate' and args and len(args[0]) >= 3 and ctx.units:
+        if not any(args[0].lower() in u for u in ctx.units): err(i, 'unit-part-missing', 'npc-fate %s: no BlueprintUnit name contains it' % args[0])
+
+
 def check_assume(kind, a, by_name, buffs, areas, err, i):
     if kind == 'exists' and len(a) == 2:
         if not any(t == a[0] for t, _ in by_name.get(a[1], [])): err(i, 'assume-exists', 'no %s named %s' % (a[0], a[1]))
@@ -171,6 +435,26 @@ def check_assume(kind, a, by_name, buffs, areas, err, i):
         if a[0] not in areas or not areas[a[0]]: err(i, 'assume-area', 'area %s has no entry point' % a[0])
     else:
         err(i, 'assume-syntax', 'unknown assume: %s %s' % (kind, ' '.join(a)))
+
+
+def build_ctx(d, by_guid, by_name):
+    c = Ctx()
+    c.dialog_dir = d
+    of = lambda t: {n for n, v in by_name.items() if any(x == t for x, _ in v)}
+    c.flags = of('BlueprintUnlockableFlag'); c.flag_lc = {n.lower() for n in c.flags}
+    c.flag_guid = {n.lower(): g for n, v in by_name.items() for t, g in v if t == 'BlueprintUnlockableFlag'}
+    c.kingdom_events = sorted(n for n, v in by_name.items() if any(t in KINGDOM_EVENT_TYPES for t, _ in v))
+    c.kingdom_events_norm = '\n'.join(n.lower().replace('_', '').replace('-', '') for n in c.kingdom_events)
+    c.quests = of('BlueprintQuest'); c.dialogs = {n.lower() for n in of('BlueprintDialog')}
+    c.answers = of('BlueprintAnswer'); c.abilities = sorted(of('BlueprintAbility')); c.units = [n.lower() for n in of('BlueprintUnit')]
+    cs = {(t, g) for n, v in by_name.items() for t, g in v if t == 'Cutscene'}
+    c.cutscene_guids = {g for _, g in cs}; c.cutscene_lc = {n.lower() for n, v in by_name.items() if any(t == 'Cutscene' for t, _ in v)}
+    for objs in load_dump(d, ['quests']).values():
+        for o in objs:
+            if o['type'] != 'BlueprintQuestObjective': continue
+            q = ((o.get('fields') or {}).get('m_Quest') or {}).get('$name')
+            if q: c.objectives[q + '/' + o['name']] = o['guid']
+    return c
 
 
 def main(argv):
@@ -195,7 +479,8 @@ def main(argv):
                     if isinstance(ref, dict) and ref.get('$name'): areas.setdefault(ref['$name'], []).append(o['name'])
     report = []
     manifest = load_manifest(here)
-    for p in files: check_file(p, by_guid, by_name, buffs, areas, report, manifest)
+    ctx = build_ctx(d, by_guid, by_name)
+    for p in files: check_file(p, by_guid, by_name, buffs, areas, report, manifest, ctx)
     known = set()
     kp = os.path.join(here, 'known.txt')
     if os.path.exists(kp):

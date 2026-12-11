@@ -78,6 +78,9 @@ namespace KingmakerCoop
 
         /// <summary>The answer when the request's spot is missing a part or is not a number (#325).</summary>
         public const string BadSpotRefusal = "fail: the camp spot sent was not a position";
+        /// <summary>Sync review 2026-12-10: the asker is not in the host's area (still loading, following, or left behind),
+        /// so the spot it sent is a position in another area; the host places no fire there.</summary>
+        public const string OtherAreaRefusal = "fail: you are not in the host's area yet, so the camp spot is not one there; ask again once you have arrived";
 
         /// <summary>
         /// Reads a position sent as "x", "y", "z" (invariant culture, as both sides write it). False, with all three 0,

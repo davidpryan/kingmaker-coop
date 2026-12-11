@@ -241,11 +241,22 @@ namespace KingmakerCoop
             session.StateChecked = report =>
             {
                 _lastReport = report;
-                if (_checkStep >= 0 && report.StartsWith("State check: in step")) { session.SendBot("state|" + Mine(_checkStep.ToString()) + "|ok|" + report); _checkStep = -1; }
+                if (_checkStep >= 0 && report.StartsWith("State check: in step")) { session.SendBot("state|" + Mine(_checkStep.ToString()) + "|ok|" + report + ResyncNote()); _checkStep = -1; }
             };
         }
 
         void Say(string text) { _game.Log("BOT " + text); Status = text; }
+
+        int _resyncsSeen;   // thread "resyncparts": the session's AutoResyncs at this copy's last state-check answer
+
+        /// <summary>Joined copy, thread "resyncparts": " RESYNCED: ..." when an automatic resend was applied since the last
+        /// state-check answer (the host's bot fails the check unless the scenario drifts on purpose), else "".</summary>
+        string ResyncNote()
+        {
+            int now = _session.AutoResyncs, before = _resyncsSeen;
+            _resyncsSeen = now;
+            return now > before ? " " + Resyncparts.Marker + " " + (now - before) + " automatic resend(s) from the host since the last check (last: " + _session.LastAutoResync + ")" : "";
+        }
 
         public void Tick(float dt)
         {
@@ -884,6 +895,12 @@ namespace KingmakerCoop
                 if (_stepHeld) { _stepHeld = false; _nextAt = _clock + 0.25f; return; }   // #450: the action is not done yet (cleanup letting deaths settle)
                 if (RetryAgain(retry, result)) return;
                 _lastH = result;
+                if (w[1] == "stall" && result != null && result.StartsWith("ok"))
+                {
+                    // q940g001: a stall past the joined copies' lost-host time drops them on purpose; they come back by themselves
+                    double away = Hostfreeze.ClientAwayAfterStall(Number(w, 2, 0));
+                    if (away > 0) { _clientAwayUntil = Math.Max(_clientAwayUntil, _clock + (float)away); Say("the joined copies may be out of the session for up to " + away.ToString("0") + " s after this stall (they reconnect by themselves)"); }
+                }
                 if (w[1] == "fixture-check") { bool held = result != null && result.StartsWith("ok"); _fixtureCheckFailedIn = held ? null : ScenarioOf(_step); _fixtureCheckFailedWhy = held ? null : result; }
                 if (w[1] == "fixture-verify" && w.Length > 2 && result != null && !result.StartsWith("ok") && !IsSkip(result))
                 {
@@ -1181,6 +1198,11 @@ namespace KingmakerCoop
                 string[] p = r.Value;
                 bool ok = p[0] == "done" ? p[2].StartsWith("ok") : p[2] == "ok";
                 string text = string.Join(" ", p.Skip(2).ToArray());
+                if (ok && p[0] == "state" && text.Contains(Resyncparts.Marker) && !Resyncparts.DeliberateDrift(ScenarioLines(_step)))
+                {
+                    ok = false;   // thread "resyncparts": in step only because the host resent what drifted: the drift is a sync bug
+                    text += " -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)";
+                }
                 if (p[0] == "done")
                 {
                     last[r.Key] = text;
@@ -1587,7 +1609,7 @@ namespace KingmakerCoop
                     _rejoinStep = p[1]; _rejoinAt = _clock; _phaseSince = _clock + 600;
                     return;
                 }
-                if (p[0] == "do" && p[2].StartsWith("rejoin"))
+                if (p[0] == "do" && Hostfreeze.IsRejoinStep(p[2]))   // q940g001: not rejoinhold-*
                 {
                     // Leave and come back: the answer is sent once this copy is joined and in the game again.
                     float pause = Number(p[2].Split(' '), 1, 5);
@@ -2065,6 +2087,13 @@ namespace KingmakerCoop
             return builtIn ?? copy;
         }
 
+        /// <summary>The script lines of the scenario the given step belongs to.</summary>
+        IEnumerable<string> ScenarioLines(int step)
+        {
+            string name = ScenarioOf(step);
+            for (int i = 0; i < _script.Count && i < _lineScenario.Count; i++) if (_lineScenario[i] == name) yield return _script[i];
+        }
+
         string ScenarioOf(int step) { return step >= 0 && step < _lineScenario.Count ? _lineScenario[step] : _lineScenario.Count > 0 ? _lineScenario[_lineScenario.Count - 1] : "main"; }
 
         /// <summary>Turns run.txt's lines into the script: "include x" and "scenarios: x,y" pull in scenario files.</summary>
@@ -2226,6 +2255,9 @@ namespace KingmakerCoop
             m["catchup.asked"] = _session.CatchUpsAsked;
             m["catchup.applied"] = _session.CatchUpsApplied;
             m["catchup.fallback"] = _session.CatchUpFallbacks;
+            m["resync.auto"] = _session.AutoResyncs;   // thread "resyncparts"
+            m["resync.targeted"] = _session.TargetedResyncs;
+            m["resync.targeted.fixed"] = _session.TargetedResyncsFixed;
             m["refusals.sent"] = _session.RefusalsSent;
             m["refusals.received"] = _session.RefusalsReceived;
             m["statecheck.done"] = _session.StateChecksDone;

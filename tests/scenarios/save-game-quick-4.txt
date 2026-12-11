@@ -1,0 +1,53 @@
+# Scenario: save-game-quick-4 - save-game-quick on a table of four (N-player goal): the game's own quicksave (what F5
+#   calls) on the host while all three joined players move, switch a toggle and pause in turn at the same time (#331
+#   item 1, #354 F; the save holds of #23 and the loading refusal of #344). Port of save-game-quick.txt (read its
+#   header for how the burst runs and what the report lines say).
+# players: 4
+# features: savehold, toggles
+# Shortcuts: none (the save is started with the game's own call, Game.MakeQuickSave, not by a key press).
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line), any save in the normal mode, outside combat (the Oleg's Trading Post save does); a party of four or more
+#   (a smaller party SKIPs at the pick lines) whose three picked members each have a toggle whose blueprint name
+#   contains "FightDefensively" (change the name part if not, as in "toggles"). Lasting state: one more quicksave in
+#   the host's test save folder, nothing else; the characters are given back at the end. Not part of "all".
+#   Never run in the game (written 2026-12-10).
+# How it runs: as save-game-quick, but the host's quicksave starts 3 s later while C1, C2 and C3 each start their own
+#   10 s burst at once (a move, a toggle switch or a pause every 0.4 s, ending back at the start point, the toggle on
+#   and unpaused), so three players' orders land in the save together; held orders are replayed after it.
+# Passing: every step PASS. "game-save-report nogap" and "norefused" PASS on the host (no "order not done: the host was
+#   loading"), every joined copy's burst report is ok, all four copies are in step afterwards and the same toggle and
+#   pause state shows on the host and on C1, C2, C3.
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+expect-instep 40
+H game-save quick 3
+C1 save-burst {a} FightDefensively 0 10 0.4
+C2 save-burst {b} FightDefensively 0 10 0.4
+C3 save-burst {c} FightDefensively 0 10 0.4
+wait 18
+retry 90 H game-save-report
+H game-save-report tagged
+H game-save-report nogap
+H game-save-report norefused
+retry 45 C1 save-burst-report
+retry 45 C2 save-burst-report
+retry 45 C3 save-burst-report
+wait 4
+expect-instep 45
+H toggle-is {a} FightDefensively on
+C* toggle-is {a} FightDefensively on
+H toggle-is {b} FightDefensively on
+C* toggle-is {b} FightDefensively on
+H toggle-is {c} FightDefensively on
+C* toggle-is {c} FightDefensively on
+H lanes-expect-paused off
+C* lanes-expect-paused off
+always C* unpause
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}

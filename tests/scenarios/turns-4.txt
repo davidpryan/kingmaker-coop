@@ -1,0 +1,98 @@
+# Scenario: turns-4 - turns on a table of four (N-player goal): a turn-based fight started from a script, with one
+#   member owned by each of the three joined players. All four copies switch the game's turn-based mode on, each
+#   joined player orders their own member to attack, the initiative order and the turns are compared on every copy,
+#   each owner in turn ends their own turn (the host's members too), the host switches the mode off in the middle of
+#   the fight and every joined copy takes the host's setting. Port of turns.txt (read its header for the details of
+#   the words and of #379).
+# players: 4
+# features: turns, tbhost
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players
+#   line), a living enemy within 120 m of the first joined member (`H units` lists who is here; the scenario spawns
+#   its own, 2000 hp, so three joined swings do not kill it), a party of four or more (a smaller party SKIPs at the
+#   pick lines). The members are given to C1, C2, C3 and back at the end. Turn-based mode need NOT be on beforehand.
+#   Not part of "all". Never run in the game (written 2026-12-10).
+# Passing: every step PASS. After the attacks every tb-state says "setting on, turn-based combat yes" with the same
+#   order on the host and on C1, C2, C3 (expect-same order 3). "tb-end-mine" answers "ended ...'s turn" on the copy
+#   whose member's turn it is and "nothing to end here" on the others (not a failure), so one pass over H, C1, C2, C3
+#   passes each owner's turn on in its turn; the copies stay in step after each. "C* tb-set on" answers "not changed:
+#   the host decides turn-based mode" (#379), "C1/C2/C3 tb-toggle" each answer "ok: refused: the host decides
+#   turn-based mode" and the setting stays; "H tb-set off" puts all four copies on "setting off, turn-based combat no";
+#   "H tb-set restore" answers "(back to the default, off)" and the joined copies' "tb-set restore" answer "not changed".
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H unpause
+wait 2
+H protect all
+H spawn enemy near {a} dist 8 hp 2000
+wait 3
+H unpause
+wait 1
+retry 20 C1 spawn-check
+retry 20 C2 spawn-check
+retry 20 C3 spawn-check
+retry 20 H spawn-check
+H tb-set on
+C* tb-set on
+wait 4
+H tb-state
+C* tb-state
+H units
+C1 attack {a}
+C2 attack {b}
+C3 attack {c}
+wait 10
+H tb-state
+C* tb-state
+expect-same order 3
+H tb-end-mine
+C1 tb-end-mine
+C2 tb-end-mine
+C3 tb-end-mine
+wait 5
+H tb-end-mine
+C1 tb-end-mine
+C2 tb-end-mine
+C3 tb-end-mine
+wait 5
+H tb-state
+C* tb-state
+expect-same order 3
+H tbm-state
+C* tbm-state
+expect-instep 40
+C1 tb-toggle
+C2 tb-toggle
+C3 tb-toggle
+wait 3
+H tb-state
+C* tb-state
+expect-same setting 1
+expect-same turn-based 2
+expect-instep 40
+H tb-set off
+wait 4
+H tb-state
+C* tb-state
+expect-same setting 1
+expect-same turn-based 2
+C* tb-set off
+C1 tb-toggle
+C2 tb-toggle
+C3 tb-toggle
+wait 4
+H tb-state
+C* tb-state
+expect-same setting 1
+expect-instep 40
+always H tb-set restore
+always C* tb-set restore
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H cleanup
+always H protect all off

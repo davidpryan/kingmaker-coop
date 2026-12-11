@@ -1784,7 +1784,7 @@ namespace KingmakerCoop
                 if (save == null) { _loadSaveWhy = "the game read no save from " + Path.GetFileName(path ?? ""); Log("Co-op: telemetry: load refused: " + _loadSaveWhy); return false; }
                 if (!DlcsaveMayLoad(save)) { _loadSaveWhy = "a DLC campaign this copy does not have"; Log("Co-op: telemetry: load refused: " + _loadSaveWhy + " (" + Path.GetFileName(path ?? "") + ")"); return false; }   // a DLC campaign this copy does not have: the game's own rule
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasMadeAt.Clear(); _pendingBuffChanges.Clear();
-                _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
+                DlgspeakerEndsBeforeClear(); _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
                 SrWaitForget();   // switch "srwait": effects held in the area before the load go
                 CastwaitForget();   // switch "castwait"
                 ScriptRealign();   // #429: run counts start again after a load; each scripted element is paired with the host's runs anew
@@ -2094,6 +2094,14 @@ namespace KingmakerCoop
                     Session.Refuse(fromPlayer, DlgmenuNotInGameReason());
                     return;
                 }
+                if (!Session.PlayerInHostArea(fromPlayer))
+                {
+                    // Sync review 2026-12-10: a player still in another area (loading, following, on the world map) does not
+                    // take part in this conversation; their copy holds its steps until it arrives (DialogTick).
+                    Log("Answer '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " from another area; refused");
+                    Session.Refuse(fromPlayer, DialogScope.OtherAreaRefusal);
+                    return;
+                }
                 var answer = ResourcesLibrary.TryGetBlueprint<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer>(Value(v, "answer"));
                 var dialogs = Dialogs;
                 if (answer == null || dialogs.Dialog == null || GuidOf(dialogs.CurrentCue) != Value(v, "cue") || !(IsSystemAnswer(answer) || dialogs.Answers.Contains(answer)))
@@ -2141,9 +2149,14 @@ namespace KingmakerCoop
             if (InGame) SceneTalkTick();   // switch "scenetalk": a cutscene waiting for a conversation the host has ended goes on
             if (InGame) DialogBeginTick();   // switch "scenetalk": a start played here that the game did not begin is played again
             if (_dialogSteps.Count == 0 || !InGame) return;
+            // Sync review 2026-12-10: the host's conversation is in the host's area. A copy still elsewhere (on the world map
+            // while the host entered a location, left behind by a travel the host could not save for) holds the steps, with
+            // no clock running, and plays them once it has arrived; a save it loads instead clears them (LoadSave).
+            if (DialogScope.HoldForArea(Session.AreaMismatch)) return;
             DialogStep step = _dialogSteps[0];
-            if (Guard.IsPaused("dialog.outofstep")) { _dialogSteps.Clear(); _hostChecks.Clear(); return; }   // guard: not mirrored while paused
+            if (Guard.IsPaused("dialog.outofstep")) { DlgspeakerEndsBeforeClear(); _dialogSteps.Clear(); _hostChecks.Clear(); return; }   // guard: not mirrored while paused
             if (_dialogClock < step.Due) return;
+            if (DlgspeakerEndStep(step)) return;   // sync review O1
             if (step.Since < 0) step.Since = _dialogClock;
             var dialogs = Dialogs;
             bool waitedTooLong = _dialogClock - step.Since > DialogStepPatience;
@@ -2266,6 +2279,7 @@ namespace KingmakerCoop
             // Give up this conversation only: keep a later one the host has started since (no longer cleared on arrival).
             int next = -1;
             for (int i = 1; i < _dialogSteps.Count; i++) if (_dialogSteps[i].Kind == "dialog.start") { next = i; break; }
+            for (int i = 0; i < (next > 0 ? next : _dialogSteps.Count); i++) if (DlgspeakerEndStepKind(_dialogSteps[i])) _dlgspeakerView.OnSpeaker(_dialogSteps[i].Values);   // sync review O1: an end dropped here still ends the view
             if (next > 0) _dialogSteps.RemoveRange(0, next); else _dialogSteps.Clear();
             _hostChecks.Clear();
             if (Dialogs.Dialog != null) StopLocalDialog();
@@ -3720,8 +3734,12 @@ namespace KingmakerCoop
                     // reaches a named answer without knowing how many lines come first (Oleg's OlegDialog_OTPnormal).
                     if (pick < 0 && w.Length > 2 && w[2] == "walk")
                     {
-                        if (answers.Count > 0) return "fail: not yet: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + ")";
-                        d.SelectAnswer(BlueprintRoot.Instance.Dialog.ContinueAnswer, null);
+                        // PC batch 2 (2026-12-10): a line with a Continue offers the game's continue answer as the one
+                        // answer (Oleg's Cue_0045: "1 offered"), not an empty list; that one is taken as a Continue too.
+                        var cont = BlueprintRoot.Instance.Dialog.ContinueAnswer;
+                        bool onlyContinue = answers.Count == 0 || (answers.Count == 1 && answers[0] != null && (answers[0] == cont || answers[0].name.IndexOf("Continue", StringComparison.Ordinal) >= 0));
+                        if (!onlyContinue) return "fail: not yet: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + ": " + string.Join(", ", answers.Where(a => a != null).Select(a => a.name).ToArray()) + ")";
+                        d.SelectAnswer(answers.Count == 1 ? answers[0] : cont, null);
                         return "fail: not yet: continued in '" + d.Dialog.name + "', waiting for answer '" + w[1] + "'";
                     }
                     if (pick < 0) return "skip: no answer '" + w[1] + "' offered here (" + answers.Count + " offered in '" + d.Dialog.name + "')";
@@ -4599,6 +4617,7 @@ namespace KingmakerCoop
             }
             float px, py, pz;
             if (!CampNotes.TryReadPosition(v, out px, out py, out pz)) { Log("Co-op: player " + fromPlayer + " asks to camp, but the spot sent is not a position; refused"); CampnoteAnswer(fromPlayer, CampNotes.BadSpotRefusal); return; }   // #325
+            if (Session != null && !Session.PlayerInHostArea(fromPlayer)) { Log("Co-op: player " + fromPlayer + " asks to camp from another area than the host's; refused (the spot is not one here)"); CampnoteAnswer(fromPlayer, CampNotes.OtherAreaRefusal); return; }   // sync review 2026-12-10
             var p = new Vector3(px, py, pz);
             ask.InCombat = game.Player.IsInCombat;
             if (ask.InCombat) { Log("Player " + fromPlayer + " asks to camp, but the party is in combat"); CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }

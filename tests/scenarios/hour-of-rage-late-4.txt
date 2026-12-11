@@ -1,0 +1,62 @@
+# Scenario: hour-of-rage-late-4 - hour-of-rage-late (risk rows "Addendum 5 Hour of Rage late page: 13 groups, outcome by elapsed
+#   time or route" and "Addendum middle item 5", docs/risks/walkthrough-middle.md) on a table of four: the host kills the
+#   Brevoy pools (kill-pool, in one frame, so the allied-group death triggers a joined copy runs itself can count in another
+#   order than on the host) while C1, C2 and C3 each own one party member. The lasting outcome (flags, quests, objectives) is
+#   the host's by the story repair, and it must be the same on all three joined copies after each kill step; none of them
+#   runs the deadline itself ("C* quest-clock expect-fails 0"). The reading of the area's triggers is in hour-of-rage-late.
+# features: repair, scriptunits, poolsync, questclock
+# fixture: ch4-rage chapter 4
+# players: 4
+# Needs: a save named "Coop fixture ch4-rage" in the HOST test copy's save folder (build-ch4-rage.txt); without it SKIPPED. A table
+#   of 4 copies (autotest/table.txt "size 4"; with fewer the players line skips the whole scenario), a party of four or more
+#   (members 1-3 are given to C1, C2, C3 and given back before the backup loads). IT CHANGES THE STORY FOR GOOD: test copies
+#   only; the "always" lines go back with `H backup-load rage`. Not part of "all". A SKIP from kill-pool ("not in this area",
+#   "no living member") is the fixture's limit, not a sync bug. Never run in the game (written 2026-12-10).
+# Passing: every step PASS or SKIP; expect-same flags and quests agree (H and all joined copies) before and after each kill
+#   step; "C* quest-clock expect-fails 0". A one-copy cutscene shows as different "cutscene-last" answers (printed, not compared).
+H backup-save rage
+wait 15
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H unpause
+H pool-state FirstBrevoyGroup
+C* pool-state FirstBrevoyGroup
+expect-same members 2
+H flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+C* flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+expect-same flags
+H quest-print
+C* quest-print
+expect-same quests
+H kill-pool FirstBrevoyGroup|SecondBrevoyGroup|ThirdBrevoyGroup|BarbarianGateDefenders
+wait 10
+expect-instep 90
+H cutscene-last
+C* cutscene-last
+H flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+C* flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+expect-same flags
+H quest-print
+C* quest-print
+expect-same quests
+H kill-pool EvilLebedaGroup|GiantsGroup|LargeLootersGroup|ManticoresGroup|FirstBarbarianAttack|SecondBarbarianAttack|ThirdBarbarianAttack|ReinforcedBarbariansBad|VandalsVsBrevoyGroup
+wait 10
+expect-instep 90
+H flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+C* flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
+expect-same flags
+H quest-print
+C* quest-print
+expect-same quests
+C* quest-clock expect-fails 0
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H cleanup
+always H backup-load rage
+always wait 45

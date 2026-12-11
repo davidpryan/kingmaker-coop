@@ -390,6 +390,20 @@ namespace KingmakerCoop
         /// </summary>
         public static Dictionary<string, string> EndMessage(string dialog) { return DialogSpeaker.SpeakerMessage(-1, "", "", dialog); }
 
+        /// <summary>
+        /// Sync review O1: the host's "conversation over" waits behind the conversation steps this copy has still to play
+        /// (they are played 0.4 s after they arrive; the end message was applied at once). The answer that ends a
+        /// conversation can raise a story box; played after the end, the box found no speaker here and waited 45 s for
+        /// the host to take it back, although this copy's player picked that answer.
+        /// </summary>
+        public static bool EndWaitsForSteps(int stepsQueued)
+        {
+#if COOP_MUT
+            if (Mut.On("dlgspeaker_end_overtakes")) return false;   // twin: the end is applied before the answer it follows
+#endif
+            return stepsQueued > 0;
+        }
+
         /// <summary>True for a dialog.speaker that says the conversation is over (see <see cref="EndMessage"/>).</summary>
         public static bool IsEnd(Dictionary<string, string> v) { return DialogSpeaker.Id(v, "s") < 0; }
 
