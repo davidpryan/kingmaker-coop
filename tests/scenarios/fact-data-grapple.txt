@@ -1,0 +1,40 @@
+# Scenario: fact-data-grapple (never-synced audit 2026-12-11, docs/research/never-synced.md row 10) - a grapple on
+#   player 2's character holds on every copy and lets go on every copy.
+#   A joined copy skips the grapple's outcome (UnitPartGrappleInitiator/Target are made by ContextActionGrapple on the
+#   host only), so before switch "factdata" carried the holds, player 2's character could walk out of a grapple on its
+#   own copy. The AI's own grapple is a dice roll, so the host forces one with factdata-grab (the same two Init calls
+#   the game's ContextActionGrapple makes) on a Shambling Mound spawned beside the character.
+# shortcuts: spawn (Botspawn), factdata / factdata-grab (GameBridge.Factdata.cs).
+# features: factdata
+# Needs: any save with a party of two or more, out of combat, where enemies may be spawned; both bots running. No
+#   fixture save: the spawn makes the grappler.
+# Passing: every step PASS; while held, both copies' "factdata [...]" lines for the character name hold.cm=1 and agree
+#   (expect-same); after factdata-grab off both lines agree again with no hold key.
+H backup-save factgrab
+H pick mine 0|any
+H handoff
+expect-instep 120
+H assign {mine} C
+wait 2
+H protect all
+H unpause
+H spawn CR6_ShamblingMound near {mine} dist 2 enemy
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H factdata-grab {mine} on
+wait 4
+H factdata {mine}
+C factdata {mine}
+expect-same factdata 1
+H factdata-grab {mine} off
+wait 4
+H factdata {mine}
+C factdata {mine}
+expect-same factdata 1
+always H factdata-grab {mine} off
+always H protect all off
+always H assign {mine} {mine.owner}
+always H cleanup
+always retry 120 H backup-load factgrab
+always wait 30
