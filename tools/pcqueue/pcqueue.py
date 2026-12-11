@@ -207,6 +207,13 @@ def tail(path, n):
         return ''
 
 
+def run_prefix(jid, attempt):
+    """Run-id prefix of a job's chunks: unique per job and attempt. It was the first 8 letters of the id, i.e. the date, so
+    two jobs of one day got the same run ids and the second took the first's result files (PC, 2026-12-11)."""
+    import hashlib
+    return 'q%s%d' % (hashlib.sha1(jid.encode()).hexdigest()[:8], attempt)
+
+
 def keep_tail(path, n):
     """Cut a file down to its last n lines. The tail is read first: open(path, 'w') truncates before it is read."""
     t = tail(path, n)
@@ -434,7 +441,7 @@ class Runner:
         env = dict(os.environ)
         env.update({str(k): str(v) for k, v in cfg['fullsuiteEnv'].items()})
         env.update({str(k): str(v) for k, v in (job.get('env') or {}).items()})
-        env.update(KC_ROOT=work, KC_LOCAL=cfg['_local'], KC_OUT=out_rel, KC_PREFIX='q' + re.sub(r'[^0-9a-z]', '', jid.lower())[:8],
+        env.update(KC_ROOT=work, KC_LOCAL=cfg['_local'], KC_OUT=out_rel, KC_PREFIX=run_prefix(jid, attempt),
                    KC_MAX_COPIES=str(min(4, int(cfg['maxCopies']))), KC_REF='origin/main' if ref == 'origin/main' else ref)
         if cfg.get('managed'):
             env.setdefault('KC_MANAGED', cfg['managed'])
@@ -718,6 +725,7 @@ def selftest():
         open(t, 'w').write('\n'.join(str(i) for i in range(100)) + '\n')
         keep_tail(t, 5)
         check(open(t).read().split() == ['95', '96', '97', '98', '99'], 'keep_tail keeps the last lines (it once emptied the file)')
+        check(run_prefix('2026-12-10-fix-threads-pairs-1', 1) != run_prefix('2026-12-10-fix-threads-pairs-2', 1) and run_prefix('a-job-1', 1) != run_prefix('a-job-1', 2), 'run prefixes differ per job and per attempt')
         # validation
         check(job_problems({'id': 'ok-1', 'scenarios': ['a', 'b']}) == [], 'a plain job is accepted')
         check(job_problems({'id': 'x'}) != [], 'a short id is refused')
