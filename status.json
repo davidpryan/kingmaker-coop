@@ -1,10 +1,13 @@
 {
  "attempt": 1,
+ "counts": {},
+ "finished": 0,
  "host": "BIG-DIPPER",
- "job": "2026-12-10-early4-pairs",
+ "job": null,
  "job_started": "2026-12-11T04:15:33Z",
+ "last_lines": "",
+ "note": "last job: 2026-12-10-early4-pairs RED the runner did not finish (exit 2); 0 scenarios finished",
  "queued": [
-  "2026-12-10-early4-pairs",
   "2026-12-10-early4-table",
   "2026-12-10-fix-threads-pairs-1",
   "2026-12-10-fix-threads-pairs-2",
@@ -18,10 +21,15 @@
   "2026-12-11-story-box-pairs",
   "2026-12-11-walkup-lever-table4"
  ],
- "recent": [],
+ "recent": [
+  [
+   "2026-12-10-early4-pairs",
+   "RED"
+  ]
+ ],
  "runner_started": "2026-12-10T23:52:23Z",
  "sha": "6dfc461f",
- "state": "running",
+ "state": "idle",
  "title": "early chapters: 2-copy reruns after PR 969",
- "updated": "2026-12-11T04:15:38Z"
+ "updated": "2026-12-11T04:16:34Z"
 }
