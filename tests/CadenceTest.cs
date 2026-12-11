@@ -15,10 +15,43 @@ static class CadenceTest
 
     public static int Run()
     {
-        try { Rules(); Benchmark(); Wired(); }
+        try { Rules(); SlowFrames(); Benchmark(); Wired(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CADENCE PASSED" : "CADENCE: " + failed + " FAILED");
         return failed;
+    }
+
+    // ---------------------------------------------------------------- work held for a frame without the snapshot step
+    // PC run 2026-12-10-fix-threads-pairs-1, scenario "reports" (copies at 0-3 fps): "statehash-expect-same -> player: no
+    // result yet; party: no result yet; area: no result yet" for 90 tries, while the joined copy had hashed its half
+    // ("serialize 95 ms + normalize 459 ms over 7 frames (2.3 s)"). The host's deep step waited for a frame without the
+    // 0.25 s snapshot lane; below 4 fps that lane is due in every frame, so the step never ran.
+    static void SlowFrames()
+    {
+        foreach (float fps in new[] { 1f, 3f, 3.9f, 10f, 60f })
+        {
+            var c = new Cadence();
+            c.Add("snapshot", 0.25f, heavy: true);
+            bool waited = false;
+            int steps = 0, heavyFrames = 0, runInARowHeld = 0, worst = 0;
+            const int frames = 120;
+            for (int i = 0; i < frames; i++)
+            {
+                c.Frame(1f / fps);
+                if (c.HeavyDue) heavyFrames++;
+                if (c.HoldsWork(ref waited)) { runInARowHeld++; if (runInARowHeld > worst) worst = runInARowHeld; }
+                else { steps++; runInARowHeld = 0; }
+            }
+            int oldSteps = frames - heavyFrames;   // the old rule: a step only in a frame without the snapshot lane
+            Check(worst <= 1 && steps >= frames / 2, N(fps) + " fps: the deep step runs at least every other frame (" + steps + " of " + frames + "; old rule " + oldSteps + ")");
+            if (fps < 4f) Check(oldSteps == 0, N(fps) + " fps: the old rule never ran it (the run's 'no result yet')");
+        }
+        // Short frames: a heavy frame is still skipped once, as stage 4 wants.
+        var d = new Cadence();
+        d.Add("snapshot", 0.05f, heavy: true);
+        bool w = false;
+        d.Frame(0.05f);
+        Check(d.HeavyDue && d.HoldsWork(ref w) && !d.HoldsWork(ref w), "a short heavy frame is skipped once, the next one is not");
     }
 
     // ---------------------------------------------------------------- the rules

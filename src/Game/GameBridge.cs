@@ -1077,6 +1077,8 @@ namespace KingmakerCoop
         /// Puts the unit on the same side and in or out of combat as on the host. Joining is immediate;
         /// leaving waits for two corrections in a row, so a unit is not pulled out of a fight by one late message.
         /// </summary>
+        readonly CombatEntry _combatEntry = new CombatEntry();
+
         void MatchCombat(UnitEntityData unit, UnitSnapshot s, HashSet<string> stillPending)
         {
             try
@@ -1093,16 +1095,22 @@ namespace KingmakerCoop
                 }
 
                 CombatcheckLeave(unit, s.UnitId, s.InCombat);   // #324 item 2, report only: this copy left a fight the host is still in
-                if (s.InCombat && !unit.IsInCombat)
+                // Thread "combatentry" (src/Combatentry.cs): join at once; leave after two corrections, or, for a fight this
+                // copy started on its own before the host's "in combat" could arrive, after a network grace.
+                bool on = FeatureSwitches.On(FeatureSwitches.CombatEntry);
+                double grace = on && Session != null ? Session.HostWait("combat", CombatEntry.BaseGrace, CombatEntry.MaxGrace) : CombatEntry.BaseGrace;
+                int held = _combatEntry.Held;
+                CombatEntry.Act act = _combatEntry.Decide(s.UnitId, s.InCombat, unit.IsInCombat, UnityEngine.Time.realtimeSinceStartup, grace, on);
+                if (_combatEntry.Held > held && (_combatEntry.Held <= 10 || _combatEntry.Held % 100 == 0))
+                    Log("Co-op: " + unit.CharacterName + " is in a fight on this copy that the host has not reported yet; kept for up to " + grace.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s (" + _combatEntry.Held + " this session)");
+                if (act == CombatEntry.Act.Join)
                 {
                     unit.JoinCombat();
                     _combatJoins++;
                     Once("join-" + unit.UniqueId, unit.CharacterName + ": put into combat to match the host (first time for this unit)");
                 }
-                else if (!s.InCombat && unit.IsInCombat)
+                else if (act == CombatEntry.Act.Leave)
                 {
-                    string key = s.UnitId + "|leave";
-                    if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); return; }
                     unit.LeaveCombat();
                     _combatLeaves++;
                 }
@@ -3680,6 +3688,7 @@ namespace KingmakerCoop
             if (w[0] == "dialog-state")
             {
                 var d = Dialogs;
+                BotDialogOpenTick();
                 // q886 rerun 2026-12-09 (dialog-check-twice): a spawned talker's conversation can end for good the first time
                 // (its story flags are set), so a second "talk" opens nothing; "open-or-skip" skips the rest of the scenario then.
                 // Run 934 (epilogue-end): "open-or-note" goes on when nothing opened (a book opened out of its story place closes

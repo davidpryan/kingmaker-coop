@@ -843,6 +843,7 @@ static class BotTest
     static readonly Dictionary<string, string> NoScenarioYet = new Dictionary<string, string>
     {
         { "savekeep", "acts only when the game's own save thread fails (the PC's kingdom-weeks crash); a bot cannot make a save fail, so kingdom-weeks reruns show it by its log lines" },
+        { "combatentry", "acts when a joined player's own character walks into enemies' sight before the host's copy does; every fight a run starts that way shows it by its log line ('kept for up to'), and the kept logs' 'combat ended/started on this copy' telemetry counts the restarts it removes (CombatentryTest has the host and three joined players)" },
     };
 
     /// <summary>Issue #54: the "# needs:" and "# features:" lines of the real scenario files, and which switches no scenario covers.</summary>
@@ -1648,6 +1649,7 @@ static class BotTest
             File.WriteAllText(Path.Combine(scen, "stuck.txt"), "# Scenario: stuck\nH hit 0\nC hit 0\n");
             File.WriteAllText(Path.Combine(scen, "onmap.txt"), "# mode: GlobalMap, Default\nH hit 1\n");
             g2.ModeAnswer = modes => g2.BotModes.Count == 1 ? "fail: the game is in mode FullScreenUi, not Default; mode FullScreenUi (active: Default, FullScreenUi), trading with a vendor" : null;
+            float savedModeSettle = TestBot.ModeSettleSeconds; TestBot.ModeSettleSeconds = 0;   // 2026-12-11: no repeat of a refused check in this one (the next block tests it)
             int before279h = g1.BotDid.Count, before279c = g2.BotDid.Count, modesH = g1.BotModes.Count;
             g2.BotModes.Clear();
             File.WriteAllText(Path.Combine(auto, "run.txt"), "modes1\ninclude stuck\ninclude onmap\n");
@@ -1661,6 +1663,19 @@ static class BotTest
                 "#279: a copy left in a window fails one line naming the mode, the rest of that scenario is skipped, the next scenario runs (" + string.Join(" | ", r279.Where(l => !l.StartsWith("METRICS")).Take(6).ToArray()) + (r279.Length == 0 ? "no result; " + b1.Status + " / " + b2.Status : "") + ")");
             Check(g1.BotModes.Skip(modesH).SequenceEqual(new[] { "Default", "GlobalMap,Default" }) && g2.BotModes.SequenceEqual(new[] { "Default", "GlobalMap,Default" }),
                 "#279: both copies are asked, with the modes the scenario's '# mode:' line names (host " + string.Join(" | ", g1.BotModes.Skip(modesH).ToArray()) + "; client " + string.Join(" | ", g2.BotModes.ToArray()) + ")");
+
+            // 2026-12-11 (rng-gens NOT-RUN after a backup-load): a refusal that clears within the settle time does not stop the scenario
+            TestBot.ModeSettleSeconds = 60;
+            File.WriteAllText(Path.Combine(scen, "settling.txt"), "# Scenario: settling\nH hit 7\n");
+            int askedC = 0;
+            g2.ModeAnswer = modes => ++askedC <= 2 ? "fail: the game is in mode Dialog, not Default; mode Dialog (active: Default, Dialog)" : null;
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "modes2\ninclude settling\n");
+            runUntil(300, () => resultOf("modes2") != null);
+            g2.ModeAnswer = null;
+            string[] r279b = resultOf("modes2") != null ? File.ReadAllLines(resultOf("modes2")) : new string[0];
+            Check(r279b.Length > 0 && r279b[0].Contains("finished: 1 passed, 0 failed") && r279b.Contains("SCENARIO settling: 1 passed, 0 failed") && askedC >= 3,
+                "mode check: a copy still settling after the last scenario's load (Dialog twice, then Default) is asked again and the scenario runs (asked " + askedC + "x; " + string.Join(" | ", r279b.Where(l => !l.StartsWith("METRICS")).Take(4).ToArray()) + ")");
+            TestBot.ModeSettleSeconds = savedModeSettle;
 
             // (b) include lines inside run.txt and inside a scenario file
             File.WriteAllText(Path.Combine(auto, "run.txt"), "inc1\nH pause\ninclude outer\nC move 0 1 0\n");

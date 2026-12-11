@@ -12330,6 +12330,8 @@ namespace KingmakerCoop
         public const string CastCheck = "castcheck";
         /// <summary>Thread "combatcheck" (step 1 of #368, #324, #216): compare area effects, party buffs' ends and casters, and stealth (report only).</summary>
         public const string CombatCheck = "combatcheck";
+        /// <summary>Unhooked-drift row 1 (src/Combatentry.cs): a fight a joined copy starts before the host's "in combat" arrives is kept for a network grace instead of being ended and restarted.</summary>
+        public const string CombatEntry = "combatentry";
         /// <summary>Issue #324 item 1: a buff both the host and a joined copy have ends when the host's does. Opt-in until a game run.</summary>
         public const string BuffEnds = "buffends";
         public const string BuffStacks = "buffstacks";
@@ -12641,6 +12643,7 @@ namespace KingmakerCoop
             F(CopyItem, "Copy scrolls and recipes on the host", "both", "a scroll you copy into a spellbook, or a recipe you learn, is copied by the host's game and the learned spell is sent back, so it survives the host's saves and the scroll is used up once; off: copied on your copy only as before (lost with the host's next save)"),
             F(PartyMemory, "Remember who controls whom", "host", "the host keeps a small file per campaign of which player had which characters, and gives them back when that player joins a later session; off: forgotten when hosting stops"),
             F(CastCheck, "Compare spell slots and ability uses", "both", "the state check also lists, per party member, ability uses left, spell slots and known spells that differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
+            F(CombatEntry, "Keep a fight your copy starts first", "client", "when your copy sees the enemy and starts a fight a moment before the host's word that the fight began arrives (your own character walks ahead of the host's copy by one trip), the fight is kept for up to 1.5-4 s (more on a slow link) instead of being ended and started again every half second; a fight the host never starts still ends after that; off: ended after two corrections as before"),
             F(CombatCheck, "Compare areas, buffs and stealth", "both", "the state check also lists lingering area effects (Grease, Web, pits: kind, caster, end, units inside), each party member's buffs with their end and caster, and who of the party is in stealth, where they differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
             F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host', with the host's damage and healing numbers over the units (display only); off: not sent and not written"),
             F(ClogQuiet, "Hide your own dice in the combat log", "client", "while the host's combat results arrive (needs 'Host's combat log' on both copies), your copy's own attack lines and its floating miss and saving-throw texts, rolled with dice the host ignores, are not shown, and the host's misses are shown over the units instead (display only); off: both are shown"),

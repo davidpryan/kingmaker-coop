@@ -38,6 +38,22 @@ static class DlgactorTest
         Check(Dlgactor.Report(false, 0, 3, 0, null).StartsWith("ok: joined: 3 from the host") && Dlgactor.Report(false, 0, 3, 1, null).StartsWith("fail:"), "bot word on a joined copy fails when it drew its own");
 
         Check(FeatureSwitches.Find(FeatureSwitches.DialogActor) != null && FeatureSwitches.On(FeatureSwitches.DialogActor), "the switch dlgactor exists and is on by default");
+        // 2026-12-11 (dlc2-centaur-check, PC run 2026-12-10-fix-threads-pairs-1): the game's BlueprintCue.CanShow refuses a cue whose speaker
+        // unit is not in the area, so "dialog-open" of such a conversation never began. The bot word must start it with the
+        // speakers not required (and give that back), the way the game's own tools do.
+        string root = System.IO.Directory.GetCurrentDirectory();
+        while (root != null && !System.IO.File.Exists(System.IO.Path.Combine(root, "AGENTS.md"))) root = System.IO.Path.GetDirectoryName(root);
+        if (root == null) Check(false, "no repository folder (AGENTS.md) above the current folder");
+        else
+        {
+            string part = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Game/GameBridge.Dlgactor.cs"));
+            int open = part.IndexOf("string BotDialogOpen(", StringComparison.Ordinal);
+            int end = open < 0 ? -1 : part.IndexOf("string BotDlgactorSeek(", open, StringComparison.Ordinal);
+            string body = open < 0 || end < 0 ? "" : part.Substring(open, end - open);
+            int make = body.IndexOf("MakeSpeakersNotRequired()", StringComparison.Ordinal), start = body.IndexOf("StartDialogWithoutTarget(", StringComparison.Ordinal);
+            Check(make > 0 && start > make && part.Contains("BotDialogOpenRelease()") && part.Contains("token.Dispose()"),
+                "dialog-open turns the game's required-speaker rule off before it starts the conversation and gives it back later (a cue whose speaker unit is absent cannot be shown)");
+        }
         return failed;
     }
 }
