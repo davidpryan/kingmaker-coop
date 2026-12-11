@@ -1,0 +1,14 @@
+{
+ "bring_back": [
+  "standing position allowance",
+  "DESYNC"
+ ],
+ "id": "2026-12-11-rng-gens-alone",
+ "kind": "scenarios",
+ "min_sha_after": "1a4202a",
+ "scenarios": [
+  "rng-gens"
+ ],
+ "submitted": "2026-12-11T05:54:36Z",
+ "title": "rng-gens alone (cascade in pairs-1)"
+}
