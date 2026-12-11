@@ -41,7 +41,7 @@ using NumberStyles = System.Globalization.NumberStyles;
 namespace KingmakerCoop
 {
     // Part of GameBridge: the "recover" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs.
-    public partial class GameBridge
+    public partial class GameBridge : IRecoverParts   // thread "resyncparts"
     {
         #region recover
         // ---------------------------------------------------------------- recover: catch-up package, difference reports, the save kept ready
@@ -56,6 +56,7 @@ namespace KingmakerCoop
         /// <summary>Show the small sync light in a corner of the screen while in a session (mod window toggle).</summary>
         public static bool ShowSyncLight = true;
 
+        int _resyncStatsBase;   // bot "resync-stats": TargetedResyncsFixed at the last plain call
         bool _recoverFull;   // Snapshot(): every unit's buffs and side, not only those in a fight
         bool _recoverWasInGame;
         readonly Queue<string> _recentLog = new Queue<string>();
@@ -96,33 +97,48 @@ namespace KingmakerCoop
             finally { _recoverFull = false; }
         }
 
-        public Dictionary<string, string> GetCatchUp(ICollection<string> storyKeys)
+        public Dictionary<string, string> GetCatchUp(ICollection<string> storyKeys) { return CatchUpPackage(storyKeys, null); }
+
+        /// <summary>Thread "resyncparts": the package with only the named parts (src/Resyncparts.cs).</summary>
+        public Dictionary<string, string> GetCatchUpParts(ICollection<string> storyKeys, ICollection<string> parts) { return CatchUpPackage(storyKeys, parts ?? new List<string>()); }
+
+        /// <summary>The catch-up package; parts null: everything (and a full map-object list to every client, as before).</summary>
+        Dictionary<string, string> CatchUpPackage(ICollection<string> storyKeys, ICollection<string> parts)
         {
             if (!InGame || StoryBusy || Session == null) return null;
+            Func<string, bool> want = part => parts == null || parts.Contains(part);
             var p = new Dictionary<string, string>();
             string area = AreaId;
             p["area"] = area;
-            p["units"] = Convert.ToBase64String(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = area, Units = RecoverFullSnapshot() }));
-            InventoryState inv = GetInventory();
-            if (inv != null) p["inv"] = Convert.ToBase64String(Protocol.Encode(new Message { Type = MsgType.Inventory, Inventory = inv }));
-            foreach (PartySlot slot in GetParty())
+            if (want(Resyncparts.Units))
+                p["units"] = Convert.ToBase64String(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = area, Units = RecoverFullSnapshot() }));
+            if (want(Resyncparts.Inv))
             {
-                List<string> worn = GetEquipment(slot.UnitId);
-                if (worn != null) p["eq:" + slot.UnitId] = string.Join("|", worn.ToArray());
+                InventoryState inv = GetInventory();
+                if (inv != null) p["inv"] = Convert.ToBase64String(Protocol.Encode(new Message { Type = MsgType.Inventory, Inventory = inv }));
             }
+            if (want(Resyncparts.Equip))
+                foreach (PartySlot slot in GetParty())
+                {
+                    List<string> worn = GetEquipment(slot.UnitId);
+                    if (worn != null) p["eq:" + slot.UnitId] = string.Join("|", worn.ToArray());
+                }
 #if !COOP_STUBS
-            PartyxpCatchUp(p);   // #432: "xp:<unit>"
+            if (want(Resyncparts.Xp)) PartyxpCatchUp(p);   // #432: "xp:<unit>"
 #endif
-            foreach (var kv in GetFlags()) p["f:" + kv.Key] = kv.Value;
-            p["flags"] = "1";
-            var keys = (storyKeys ?? new List<string>()).Where(k => PatchableStoryKeys.Contains(k)).ToList();
+            if (want(Resyncparts.Flags))
+            {
+                foreach (var kv in GetFlags()) p["f:" + kv.Key] = kv.Value;
+                p["flags"] = "1";
+            }
+            var keys = (storyKeys ?? new List<string>()).Where(k => PatchableStoryKeys.Contains(k) && (want(Resyncparts.Story) || (k == "story.flags" && want(Resyncparts.Flags)))).ToList();
             if (keys.Count > 0)
             {
                 p["storykeys"] = string.Join(",", keys.ToArray());
                 foreach (var kv in GetStoryDetail(keys)) p["s:" + kv.Key] = kv.Value;
             }
 #if !COOP_STUBS
-            _objFullAsked = true; _identAsked = true;   // map objects and identified items: a full list to everyone, as for local.ask
+            if (parts == null) { _objFullAsked = true; _identAsked = true; }   // map objects and identified items: a full list to everyone, as for local.ask
 #endif
             return p;
         }
@@ -260,7 +276,7 @@ namespace KingmakerCoop
             catch (Exception) { }
         }
 
-        /// <summary>Bot actions: recover-catchup, recover-ask-save, recover-light, recover-report, recover-ready-save, recover-stats. Null: not one of these.</summary>
+        /// <summary>Bot actions: recover-catchup, drift-gold, resync-stats, recover-ask-save, recover-light, recover-report, recover-ready-save, recover-stats. Null: not one of these.</summary>
         string BotRecover(string[] w, Session session)
         {
             switch (w[0])
@@ -304,6 +320,25 @@ namespace KingmakerCoop
                 }
                 case "recover-ready-save":
                     return session.MakeReadySaveNow() ? "ok: the host makes a save to keep ready at the next quiet moment" : "fail: only a host keeps a save ready (and only while the readysave switch is on)";
+                case "drift-gold":   // thread "resyncparts": "drift-gold <amount>" adds gold on this joined copy only, so the state check sees a drift
+                {
+                    if (session.Mode != SessionMode.Client) return "fail: drift-gold is for a joined copy only";
+                    long amount;
+                    if (w.Length < 2 || !long.TryParse(w[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out amount) || amount <= 0) return "fail: drift-gold <amount above 0>";
+                    long before = Game.Instance.Player.Money;
+                    Game.Instance.Player.GainMoney(amount);
+                    Log("Co-op: test bot added " + amount + " gold on this copy only (" + before + " -> " + Game.Instance.Player.Money + ")");
+                    return Game.Instance.Player.Money == before + amount ? "ok: gold " + before + " -> " + Game.Instance.Player.Money + " on this copy only" : "fail: gold stayed at " + Game.Instance.Player.Money;
+                }
+                case "resync-stats":   // thread "resyncparts": "resync-stats [targeted <n>]" - automatic resends; with a number, fails until n targeted resends put this copy in step
+                {
+                    string line = "automatic resends=" + session.AutoResyncs + " targeted=" + session.TargetedResyncs + " targeted in step after=" + session.TargetedResyncsFixed + "; last: " + (session.LastAutoResync == "" ? "none" : session.LastAutoResync) + "; state=" + session.CatchUpState;
+                    int want;
+                    if (w.Length >= 3 && w[1] == "targeted" && int.TryParse(w[2], out want))
+                        return session.TargetedResyncsFixed - _resyncStatsBase >= want ? "ok: " + line : "fail: " + line + " (waiting for " + want + " since the last plain resync-stats)";
+                    _resyncStatsBase = session.TargetedResyncsFixed;   // the plain form also sets where "targeted <n>" counts from
+                    return "ok: " + line;
+                }
                 case "recover-stats":
                     return "ok: catch-ups asked=" + session.CatchUpsAsked + " applied=" + session.CatchUpsApplied + " fixed=" + session.CatchUpsFixed + " fell back to a save=" + session.CatchUpFallbacks
                         + "; ready saves made=" + session.ReadySavesMade + " sent=" + session.ReadySavesSent + " skipped=" + session.ReadySavesSkipped + " last took=" + session.LastReadySaveSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s; reports=" + session.DiffReportsWritten + "; state=" + session.CatchUpState + "; last: " + session.LastCatchUp;

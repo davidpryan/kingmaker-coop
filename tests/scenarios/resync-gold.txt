@@ -1,0 +1,19 @@
+# Scenario: resync-gold (thread "resyncparts", owner's list 2026-12-10 item 2) - a joined copy whose gold drifted is put
+#   back in step by the host resending its inventory only, to that copy only, with no save loaded.
+# features: resyncparts, catchup
+# Needs: any save where the party stands in an area in the normal mode, outside combat. Two to four copies; every
+#   joined copy drifts and is resent on its own.
+# How: each joined copy adds 37 gold on its own copy only (drift-gold). The host does not see it, so "gold" differs in
+#   the state check. After three checks in a row (about 15 s) the joined copy logs
+#   "Co-op: DESYNC (a sync bug the live sync missed): 1 value(s) differed in 3 checks in a row - gold: host=... here=...;
+#   asking the host to resend only inv", the host logs "<player> asked for its current inv only to catch up", and the
+#   joined copy logs "Co-op: DESYNC recovered: in step again after the host resent inv (gold)".
+# Passing: every step PASS. `retry 90 C resync-stats targeted 1` passes once one targeted resend put the copy in step;
+#   the last expect-instep passes (this scenario drifts on purpose, so the RESYNCED mark does not fail it).
+#   No "Loading the host's save" line on any copy.
+expect-instep 30
+C resync-stats
+C drift-gold 37
+wait 5
+retry 90 C resync-stats targeted 1
+expect-instep 60

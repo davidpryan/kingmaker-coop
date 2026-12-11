@@ -993,7 +993,7 @@ static class Suites {
     /// <summary>Rough seconds of the slow suites at COOP_TEST_SLOW=3 (CI timings, 2026-12-10); every suite not named is counted as 3 s. Only used to
     /// share the suites over the CI shards evenly: a wrong number makes a shard slower, never a suite skipped.</summary>
     static readonly Dictionary<string, double> ShardWeights = new Dictionary<string, double>(StringComparer.Ordinal) {
-        { "P2PTest", 300 }, { "P2PLobbyTest", 275 }, { "BotTest", 130 }, { "LagTest", 120 }, { "AutobackupTest", 70 }, { "RescueTest", 59 }, { "TimeTest", 52 },
+        { "P2PTest", 260 }, { "P2PLobbyTest", 315 }, { "BotTest", 130 }, { "LagTest", 120 }, { "AutobackupTest", 70 }, { "RescueTest", 59 }, { "TimeTest", 52 },
         { "LanesTest", 50 }, { "FuzzTest", 40 }, { "SaveStoreTest", 35 }, { "SoakTest", 32 }, { "OnesidedTest", 23 }, { "RecoverTest", 22 },
         { "KingdomTest", 22 }, { "WiringTest", 25 }, { "StoryfixFlowTest", 14 }, { "SaveworkerTest", 14 }, { "LeaveTest", 13 }, { "FieldtripTest", 12 },
         { "SyncpanelTest", 11 }, { "RestdriftTest", 11 }, { "HostfreezeTest", 11 }, { "FixtureTest", 10 }, { "PhaseTest", 15 }, { "PortraitTest", 8 },

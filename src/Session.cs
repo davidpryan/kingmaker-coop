@@ -9106,6 +9106,22 @@ namespace KingmakerCoop
 
         public int CatchUpsAsked { get; private set; }
         public int CatchUpsApplied { get; private set; }
+        // ---- thread "resyncparts" (src/Resyncparts.cs): the automatic catch-up asks only for the parts that differ
+        /// <summary>Client: seconds between two automatic resends of some parts only (the whole package keeps AutoCatchUpGapSeconds).</summary>
+        public double TargetedCatchUpGapSeconds = 30;
+        /// <summary>Client: automatic resends applied (targeted or whole), ever: each one is a sync bug the live sync missed.</summary>
+        public int AutoResyncs { get; private set; }
+        /// <summary>Client: automatic resends that named some parts only, and those that put the copy in step.</summary>
+        public int TargetedResyncs { get; private set; }
+        public int TargetedResyncsFixed { get; private set; }
+        /// <summary>Client: what the newest automatic resend was for, in words ("" before the first).</summary>
+        public string LastAutoResync { get; private set; } = "";
+        List<string> _catchUpParts;           // the parts the running catch-up asked for (null: everything)
+        List<string> _catchUpKeys;            // the keys the running automatic catch-up was for
+        bool _catchUpAuto;
+        readonly HashSet<string> _targetedFailed = new HashSet<string>(StringComparer.Ordinal);   // keys a targeted resend did not mend
+        // host: a package made for one player is reused for another who asks for the same parts within a second (4 players)
+        string _packKey; double _packAt = -1000; Dictionary<string, string> _pack;
         public int CatchUpsFixed { get; private set; }
         public int CatchUpFallbacks { get; private set; }
         public int ReadySavesMade { get; private set; }
@@ -9694,19 +9710,24 @@ namespace KingmakerCoop
         /// <summary>Client: ask the host for its full current state now (test bot and window). False if not possible.</summary>
         public bool CatchUpNow() { return _catchUp == CatchUpPhase.Idle && StartCatchUp("asked for directly", false); }
 
-        bool StartCatchUp(string reason, bool fromButton)
+        bool StartCatchUp(string reason, bool fromButton, List<string> parts = null, List<string> keys = null)
         {
             if (fromButton && !CatchUpFirst) return false;
             if (!(_game is IRecoverGame) || Mode != SessionMode.Client || !_welcomed || !_game.InGame || AreaMismatch || ReceivingSave) return false;
             _catchUpId = LocalId + "-" + (++_catchUpSerial);
             _catchUp = CatchUpPhase.Asked; _catchUpSince = _now; _catchUpFromButton = fromButton; _catchUpFirstDiffs = null;
+            _catchUpAuto = keys != null; _catchUpKeys = keys;
+            _catchUpParts = parts == null || parts.Contains(Resyncparts.All) ? null : parts;
             CatchUpsAsked++;
             var story = new List<string>();
             if (_lastHostDigest != null && _lastMyDigest != null)
                 foreach (string line in DigestDifferences(_lastHostDigest, _lastMyDigest)) { string k = KeyOf(line); if (k.StartsWith(StoryPrefix)) story.Add(k); }
-            _game.Log("Co-op: asking the host for its full current state, to catch up without a reload (" + reason + ")");
+            string partsValue = Resyncparts.Encode(_catchUpParts);
+            _game.Log("Co-op: asking the host for " + (partsValue == "" ? "its full current state" : "its current " + partsValue.Replace(",", ", ")) + ", to catch up without a reload (" + reason + ")");
             SaveNotice = "Catching up with the host's current state" + (fromButton ? " (its save only if that is not enough)..." : "...");
-            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = CatchUpAskTopic, Values = new Dictionary<string, string> { { "id", _catchUpId }, { "story", string.Join(",", story.ToArray()) } } }));
+            var ask = new Dictionary<string, string> { { "id", _catchUpId }, { "story", string.Join(",", story.ToArray()) } };
+            if (partsValue != "") ask["parts"] = partsValue;   // an older host ignores it and sends everything
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = CatchUpAskTopic, Values = ask }));
             return true;
         }
 
@@ -9731,6 +9752,12 @@ namespace KingmakerCoop
             if (!ok) { CatchUpFailed("refused here: " + summary); return; }
             CatchUpsApplied++;
             LastCatchUp = summary ?? "";
+            if (_catchUpAuto)
+            {
+                AutoResyncs++;
+                if (_catchUpParts != null) TargetedResyncs++;
+                LastAutoResync = (_catchUpParts == null ? "everything" : string.Join(", ", _catchUpParts.ToArray())) + " for " + string.Join(", ", (_catchUpKeys ?? new List<string>()).Take(6).ToArray());
+            }
             _game.Log("Co-op: caught up from the host's current state: " + LastCatchUp + "; checking whether that was enough");
             _catchUp = CatchUpPhase.Verifying; _catchUpSince = _now; _catchUpFirstDiffs = null;
             AskCheck();
@@ -9739,6 +9766,11 @@ namespace KingmakerCoop
         void CatchUpFailed(string why)
         {
             bool fromButton = _catchUpFromButton;
+            if (_catchUpAuto && _catchUpParts != null && _catchUpKeys != null)
+            {
+                foreach (string k in _catchUpKeys) _targetedFailed.Add(k);
+                _game.Log("Co-op: DESYNC not mended by resending " + string.Join(", ", _catchUpParts.ToArray()) + " (" + why + "); the next automatic catch-up for these values asks for the host's whole state");
+            }
             _catchUp = CatchUpPhase.Idle;
             LastCatchUp = "not enough: " + why;
             if (fromButton)
@@ -9776,7 +9808,10 @@ namespace KingmakerCoop
                 {
                     _catchUp = CatchUpPhase.Idle;
                     CatchUpsFixed++;
+                    if (_catchUpAuto && _catchUpParts != null) TargetedResyncsFixed++;
+                    if (_catchUpAuto && _catchUpKeys != null) foreach (string k in _catchUpKeys) _targetedFailed.Remove(k);
                     _game.Log("Co-op: in step with the host again after catching up; no reload needed");
+                    if (_catchUpAuto) _game.Log("Co-op: DESYNC recovered: in step again after the host resent " + (_catchUpParts == null ? "its whole state" : string.Join(", ", _catchUpParts.ToArray())) + " (" + string.Join(", ", (_catchUpKeys ?? new List<string>()).Take(6).ToArray()) + "); the live sync of these values still has a bug");
                     SaveNotice = "Caught up with the host without a reload.";
                 }
                 else if (_catchUpFirstDiffs == null) { _catchUpFirstDiffs = new HashSet<string>(keys); AskCheck(); }
@@ -9794,15 +9829,11 @@ namespace KingmakerCoop
                 RecoverReport("a state check failed twice in a row (" + string.Join(", ", nonStory.Where(k => _keyStreak[k] >= 2).Take(8).ToArray()) + ")", host, mine);
             }
 
-            if (AutoCatchUp && FeatureSwitches.On(FeatureSwitches.CatchUp) && _catchUp == CatchUpPhase.Idle && !_game.StoryBusy && !ReceivingSave && _now >= _resyncAnswerDue && !AutoCatchUpBusy()
-                && _now - _arrivedAt >= ClientSettleSeconds && _now - _lastAutoCatchUp >= AutoCatchUpGapSeconds)
+            if (AutoCatchUp && FeatureSwitches.On(FeatureSwitches.CatchUp) && _catchUp == CatchUpPhase.Idle && !_game.StoryBusy && !ReceivingSave && _now >= _resyncAnswerDue
+                && _now - _arrivedAt >= ClientSettleSeconds)
             {
                 var lasting = nonStory.Where(k => _keyStreak[k] >= AutoCatchUpChecks).ToList();
-                if (lasting.Count > 0 && Guards.Allow("catchup.auto"))
-                {
-                    _lastAutoCatchUp = _now;
-                    StartCatchUp(lasting.Count + " value(s) differed in " + AutoCatchUpChecks + " checks in a row: " + string.Join(", ", lasting.Take(6).ToArray()), false);
-                }
+                if (lasting.Count > 0) AutoResend(lasting, differences);
             }
         }
 
@@ -9884,6 +9915,32 @@ namespace KingmakerCoop
             _oneSidedAskedFor = null;
         }
 
+        /// <summary>
+        /// Client, thread "resyncparts": values that kept differing are asked for again from the host's live state. With
+        /// the switch on (and a game that can single parts out) only the parts behind those keys; otherwise, or for a key
+        /// no part is known for, or after a targeted resend that did not mend them, everything (as before). Units are not
+        /// resent in a fight; the other parts are.
+        /// </summary>
+        void AutoResend(List<string> lasting, List<string> differences)
+        {
+            bool targeted = FeatureSwitches.On(FeatureSwitches.ResyncParts) && _game is IRecoverParts;
+#if COOP_MUT
+            if (Mut.On("resyncparts_always_all")) targeted = false;   // twin: every automatic catch-up asks for everything
+#endif
+            List<string> unmendable;
+            List<string> parts = targeted ? Resyncparts.Ladder(Resyncparts.Plan(lasting, out unmendable), lasting, _targetedFailed) : new List<string> { Resyncparts.All };
+            if (parts.Count == 0) return;   // only values no resend mends (the area, the pause): their own paths decide
+            bool whole = parts.Contains(Resyncparts.All);
+            if (_now - _lastAutoCatchUp < (whole ? AutoCatchUpGapSeconds : TargetedCatchUpGapSeconds)) return;
+            if (!Resyncparts.MayResendNow(parts, AutoCatchUpBusy())) return;
+            if (!Guards.Allow(whole ? "catchup.auto" : "catchup.part")) return;
+            _lastAutoCatchUp = _now;
+            var lines = differences.Where(d => lasting.Contains(KeyOf(d))).ToList();
+            _game.Log(Resyncparts.DesyncLine(parts, lines, AutoCatchUpChecks));
+            Blackbox.Note(_net, "desync", string.Join(",", lasting.Take(8).ToArray()) + " -> " + string.Join(",", parts.ToArray()));
+            StartCatchUp(lasting.Count + " value(s) differed in " + AutoCatchUpChecks + " checks in a row: " + string.Join(", ", lasting.Take(6).ToArray()), false, parts, lasting);
+        }
+
         bool AutoCatchUpBusy()
         {
             try { var rg = _game as IRecoverGame; return rg == null || rg.BusyForAutoCatchUp; } catch (Exception) { return true; }
@@ -9892,6 +9949,8 @@ namespace KingmakerCoop
         static string KeyOf(string differenceLine) { int i = differenceLine.IndexOf(": ", StringComparison.Ordinal); return i < 0 ? differenceLine : differenceLine.Substring(0, i); }
 
         // ---- catch-up, host
+
+        string _askedParts;   // AnswerCatchUp: the parts of the ask being answered, for its log line
 
         void AnswerCatchUp(int conn, PlayerInfo player, Dictionary<string, string> v)
         {
@@ -9907,15 +9966,28 @@ namespace KingmakerCoop
                 _catchUpAnsweredAt[player.Id] = _now;
                 string story; v.TryGetValue("story", out story);
                 var storyKeys = string.IsNullOrEmpty(story) ? new List<string>() : story.Split(',').Where(k => k.StartsWith(StoryPrefix)).Distinct().ToList();
+                string partsText; v.TryGetValue("parts", out partsText);
+                HashSet<string> parts = Resyncparts.Decode(partsText);   // null: everything
+                var rp = _game as IRecoverParts;
+                if (rp == null) parts = null;
+                string packKey = (parts == null ? "*" : string.Join(",", parts.OrderBy(x => x, StringComparer.Ordinal).ToArray())) + "|" + string.Join(",", storyKeys.OrderBy(x => x, StringComparer.Ordinal).ToArray());
                 Dictionary<string, string> package = null;
-                try { package = rg.GetCatchUp(storyKeys); }
-                catch (Exception ex) { _game.Log("Co-op: could not collect the state for " + player.Name + "'s catch-up: " + ex.Message); }
+                if (packKey == _packKey && _now - _packAt < 1 && _pack != null) package = new Dictionary<string, string>(_pack);   // another player's ask of the same moment (4 players)
+                else
+                {
+                    try { package = parts == null ? rg.GetCatchUp(storyKeys) : rp.GetCatchUpParts(storyKeys, parts); }
+                    catch (Exception ex) { _game.Log("Co-op: could not collect the state for " + player.Name + "'s catch-up: " + ex.Message); }
+                    _packKey = package == null ? null : packKey; _packAt = _now; _pack = package == null ? null : new Dictionary<string, string>(package);
+                }
                 if (package == null) answer["refuse"] = "its state could not be collected now";
-                else answer = package;
+                else { answer = package; if (parts != null) answer["parts"] = Resyncparts.Encode(parts); }
+                if (parts != null) _askedParts = Resyncparts.Encode(parts);
             }
             answer["id"] = id ?? "";
             string refused; answer.TryGetValue("refuse", out refused);
-            _game.Log("Co-op: " + player.Name + " asked for the full current state to catch up; " + (refused != null ? "refused: " + refused : "sending " + answer.Count + " values"));
+            string askedFor = _askedParts == null ? "the full current state" : "its current " + _askedParts.Replace(",", ", ") + " only";
+            _askedParts = null;
+            _game.Log("Co-op: " + player.Name + " asked for " + askedFor + " to catch up; " + (refused != null ? "refused: " + refused : "sending " + answer.Count + " values"));
             SendBulk(conn, CatchUpPackTopic, answer);
         }
 
@@ -12342,6 +12414,8 @@ namespace KingmakerCoop
         public const string DrainWake = "drainwake";
         /// <summary>Thread "neglsync" (src/Neglsync.cs): every unit's negative levels follow the host's (PC runs q944-2, q940x002/x003).</summary>
         public const string NeglSync = "neglsync";
+        /// <summary>Thread "resyncparts" (src/Resyncparts.cs): the automatic catch-up asks the host for the differing parts only.</summary>
+        public const string ResyncParts = "resyncparts";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
         public const string DlgCross = "dlgcross";
         /// <summary>Thread "dlgspeaker" (N-PLAYER D1): the player who started a conversation picks its answers; the others suggest.</summary>
@@ -12529,6 +12603,7 @@ namespace KingmakerCoop
             F(Settle, "Skip values still settling", "both", "the state check skips values that changed in the last second or two; off: every value is judged at once"),
             F(QuietSample, "Read the state summary less often while nothing changes", "both", "the once-a-second reading that dates changes drops to once per check while the last one showed no change; off: every second (a difference that appears after a quiet stretch is then judged one check sooner)"),
             F(CatchUp, "Automatic catch-up", "client", "a value that keeps differing is fetched from the host's state by itself; off: only the button does it"),
+            F(ResyncParts, "Resend only what differs", "client", "an automatic catch-up asks the host only for the parts of its state behind the values that kept differing (the units, the inventory and gold, equipment, experience, story flags), at most every 30 s, and parts other than the units also during a fight; the host sends them to that player only, so the others' traffic is not touched; a value no part is known for, or one a part did not mend, gets the host's whole state as before; each one is logged as 'DESYNC' (a sync bug the live sync missed) and fails the test bot's next state check; off: the whole state every 2 minutes, never in a fight, as before; never run in the game yet"),
             F(ReadySave, "Keep a co-op save ready", "host", "the host makes a save at quiet moments to answer a resync at once; off: a fresh save each time"),
             F(PauseLoad, "Pause while someone loads", "host", "the host pauses while a player loads a save (the options above say when); off: no pause"),
             F(LoadScale, "Loading limits follow measured loads", "both", "how long a copy waits for a player or host that is loading (before dropping them, playing on alone, ending the loading pause or sending the next save) is twice the longest of the last few loads measured on either computer, never less than before and at most 30 min; off: the fixed limits (4-5 min)"),
@@ -14107,6 +14182,7 @@ namespace KingmakerCoop
             { "object.fix",       new Rule(6,   "object",    "a door, lever, lock, trap or hidden cache corrected after someone used it", "the object is left as it is here") },
             { "part.follow",      new Rule(4,   "",          "a move between floors (stairs) followed; a few a minute at most", "the move is not followed (the state check asks for the save)") },
             { "catchup.auto",     new Rule(1,   "",          "an automatic catch-up at most every 2 minutes (AutoCatchUpGapSeconds)", "no automatic catch-up (the button still works)") },
+            { "catchup.part",     new Rule(2,   "",          "an automatic resend of some parts only at most every 30 s (TargetedCatchUpGapSeconds, thread resyncparts)", "no automatic resend (the button still works)") },
             { "save.ask",         new Rule(2,   "",          "the host's save asked for: one at a time, each waits up to 90 s for an answer", "the save is not asked for automatically (a stuck copy still asks)") },
             { "repair.ask",       new Rule(6,   "",          "a story repair asked for: one at a time, 10 s answer, 2 tries a key", "no repair: the host's save as before") },
             { "kingdom.patch",    new Rule(2,   "",          "the kingdom corrected in place after a kingdom turn or event", "refused in place: the host's save as before") },
