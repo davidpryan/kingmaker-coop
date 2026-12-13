@@ -1,0 +1,20 @@
+{
+ "bring_back": [
+  "Co-op: attacks",
+  "statehash",
+  "attack-log",
+  "DESYNC",
+  "in step only after an automatic resend"
+ ],
+ "id": "2026-12-13-verify-combat-raywait",
+ "kind": "scenarios",
+ "min_sha_after": "cf25f41",
+ "priority": 10,
+ "scenarios": [
+  "reports",
+  "attack-wait",
+  "ray-wait"
+ ],
+ "submitted": "2026-12-13T23:10:28Z",
+ "title": "verify merged fixes first: reports (area hash), attack-wait (hold, bad-link lag), ray-wait"
+}
