@@ -1,0 +1,16 @@
+{
+ "after": [
+  "2026-12-13-verify-combat-raywait",
+  "2026-12-13-fact-data-grapple"
+ ],
+ "bring_back": [
+  "DESYNC",
+  "NullReferenceException",
+  "in step only after an automatic resend"
+ ],
+ "id": "2026-12-13-nightly",
+ "kind": "suite",
+ "priority": 1,
+ "submitted": "2026-12-13T23:23:06Z",
+ "title": "nightly fast run (stable tier: every failure, new and 1-in-5 rotation; pair first)"
+}
