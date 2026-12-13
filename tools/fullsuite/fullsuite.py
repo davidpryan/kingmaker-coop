@@ -32,6 +32,8 @@
 #               KC_STABLE_DAYS (default 7) brings back one whose last result is older; one a change touches runs too.
 #               History: <KC_LOCAL>/test-history.tsv (--seed-history
 #               fills it from the autotest folders' result files). "full" (or --full) runs every scenario.
+#   KC_PAIR_FIRST  1 (default): in a non-full run a table port (x-4, x-3) waits while its pair version x runs in the
+#               same run (pair_first(); owner 2026-12-13: most real bugs show with two players). 0 runs both.
 #
 # Results: <KC_LOCAL>/<KC_OUT>/ (done.tsv, summary.md, times.tsv, one .out per chunk). times.tsv keeps each scenario's
 # seconds (the result files' SCENARIOTIME lines) for the next run's longest-first order. Design notes and the
@@ -64,6 +66,7 @@ PRELUDE = [x.strip() for x in os.environ.get('KC_PRELUDE', '').split(';') if x.s
 STABLE_RUNS = int(os.environ.get('KC_STABLE_RUNS', '1'))    # clean passes in a row that leave a scenario out (owner, 2026-12-10: 1)
 STABLE_EVERY = int(os.environ.get('KC_STABLE_EVERY', '5'))  # a passed scenario comes back at least every this many runs
 STABLE_DAYS = int(os.environ.get('KC_STABLE_DAYS', '7'))    # ... and when its last result is older than this (drift guard)
+PAIR_FIRST = os.environ.get('KC_PAIR_FIRST', '1') != '0'   # a table port waits while its pair version runs (owner, 2026-12-13)
 MAIN_RUN = REF == 'origin/main' and not PRELUDE     # only plain runs of main go into the pass history and tested-ref.txt
 
 LAST = ('epilogue-end', 'dungeon-run-end', 'kingdom-gameover', 'party-wipe')
@@ -465,6 +468,20 @@ def clean_state(state, counts):
     return 'PASS' if m and m.group(3) == '0' else 'PASS-SKIPS'
 
 
+def pair_first(pairs, tables):
+    """{table scenario: reason} for the table ports (`x-4`, `x-3`) whose pair version `x` runs in the same run
+    (owner's ask, 2026-12-13: most real bugs show up with two players, and a table holds all four copies). The table waits
+    until the pair passes; it keeps its failing history, so the next run after that picks it up. --full or KC_TIER=full
+    (a job's --force) runs both; KC_PAIR_FIRST=0 turns the rule off."""
+    names = {p[0] for p in pairs}
+    out = {}
+    for t in tables:
+        twin = re.sub(r'-[34]$', '', t[0])
+        if twin != t[0] and twin in names:
+            out[t[0]] = 'pair first: %s runs in this run; the table follows once it passes (KC_PAIR_FIRST=0 or --full runs both)' % twin
+    return out
+
+
 def stable_plan(names, hist, runs=1, every=5, touched=None, max_days=None, now=None):
     """(scenarios to leave out of this run, the stable set). A scenario is stable when its last `runs` results are all
     a clean PASS (owner, 2026-12-10: one is enough, "don't rerun ones that pass in the previous round"). A failure, skip,
@@ -575,6 +592,8 @@ def selftest():
     check(affected(['src/Odd.cs'], sc, srcs.get, set())[0] is None, 'affected: a file that maps to nothing runs everything')
     check(affected(['docs/a.md', 'tools/x.sh'], sc, srcs.get, set())[0] == ['precheck'], 'affected: docs and tools alone run the smoke set only')
     check(workers([1, 2, 3], 4) == ([], [1, 2]), 'cap 4: two pairs, the table alone, no third pair')
+    pf = pair_first([('castwait', None, 2), ('fizzle', None, 2)], [('castwait-4', None, 4), ('turns-4', None, 4), ('n-join', None, 4), ('fizzle-3', None, 3)])
+    check(sorted(pf) == ['castwait-4', 'fizzle-3'], 'pair first: a table port waits while its pair version runs; one without a pair in the run, or with no pair version, runs (%s)' % sorted(pf))
     check(workers([1, 2, 3], 6) == ([3], [1, 2]), 'cap 6: pair 3 beside the table')
     check(workers([1, 2], 4) == ([], [1, 2]) and workers([1, 3], 4) == ([], [1, 3]), 'cap 4 with two pairs named')
     check(workers([1, 2, 3], 2) == ([], [1]), 'cap 2: one pair')
@@ -870,6 +889,12 @@ def main():
         if TABLE > 2:
             size = min(TABLE, 4)
         (tables if size > 2 else pairs).append((n, tag, size))
+
+    if tier() == 'stable' and PAIR_FIRST and TABLE <= 2:
+        for n, why in pair_first(pairs, tables).items():
+            skipped[n] = why
+        tables = [t for t in tables if t[0] not in skipped]
+        print('pair first: %d table scenario(s) wait for their pair version in this run' % sum(1 for w in skipped.values() if w.startswith('pair first')))
 
     order = lambda s: (s[0] in LAST, s[1] != 'ch1-olegs', s[1] or '', s[0])
     pairs.sort(key=order)

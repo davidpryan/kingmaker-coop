@@ -30,6 +30,13 @@ Defaults come from `tools/fullsuite`: preflight gate first, the stable tier (a s
 rule), rerun-failed for `--kind rerun-failed`, longest first, at most 4 copies (a job cannot raise it). A job that finishes with nothing to run is `NOTHING-TO-RUN`.
 A soak: `submit --id ID --kind soak --minutes 240 --size 4 --options "seed 1 guard go-on check-every 3 fuzz fixtures a,b" --after <last job>` runs `tablerun.ps1` with `soak: <minutes> <options>` (docs/soak.md), then `tools/soak-report.py`; any desync report or red flag makes the job FAIL. Results: `soak-report.txt`, the result file and `desync-*.txt`. Not yet run on the PC.
 
+**Batches and build reuse (2026-12-13).** When the runner takes a plain scenario job, every other ready scenario job with the same
+ref, table size, prelude, environment and time limit joins it (up to `batchMaxScenarios`, 40): one build, one fullsuite run with the
+union of their scenarios (a scenario named twice runs once), spread over both pairs. Each job still gets its own `RESULT.json` (with
+`batch`: the ids that ran together), its own `done.tsv` cut to its scenarios and its state from them alone; the other files are copies of
+the lead job's. A job whose `min_sha_after` is missing is refused alone. A build of a commit already built is reused from
+`local/pcqueue/builds/<sha>/` (newest four kept). `batchJobs: false` / `reuseBuilds: false` in the config turn them off.
+
 Job states: `PASS`, `FAIL` (a scenario failed, hung or gave no steps), `RED` (the runner or preflight broke, or the ref lacks `min_sha_after`),
 `BUILD-FAILED`, `ABANDONED` (interrupted by a reboot more than `maxAttempts` times), `CANCELLED`, `NOTHING-TO-RUN`.
 

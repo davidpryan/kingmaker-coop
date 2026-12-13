@@ -323,7 +323,7 @@ class Runner:
             elif ready and game_running(self.cfg):
                 st.update(state='waiting', note='a game copy that this runner did not start is running; not starting a job until it is gone')
             elif ready:
-                self.run_job(ready[0], st)
+                self.run_job(ready[0], st, self.batch_for(ready[0], ready))
                 if once:
                     return
                 continue
@@ -342,53 +342,139 @@ class Runner:
             return
         if s.get('current'):
             self.log('job %s was running when the runner stopped (attempt %s)' % (s['current'], s.get('attempt')))
-            s['interrupted'] = s['current']
+            s['interrupted'] = s.get('batch') or s['current']   # every job of the batch that was running
             write_json(self.state_file, s)
 
-    # ---- one job
-    def run_job(self, job, st):
-        cfg, jid = self.cfg, job['id']
+    # ---- one job (or one batch of jobs that can share a run)
+    def batch_for(self, lead, ready):
+        """The ready jobs that can run in one fullsuite run with `lead` (2026-12-13): plain scenario jobs with the same ref,
+        table size, prelude, environment and time limit. One build and one boot serve them all, the scenarios are shared
+        out over both pairs instead of one small job leaving a pair idle, and a scenario named by two jobs runs once.
+        Each job still gets its own RESULT.json and done.tsv (filtered to its scenarios). `batchJobs: false` turns it off."""
+        def key(j):
+            return (j.get('kind', 'scenarios'), j.get('ref') or 'origin/main', int(j.get('table') or 0), j.get('prelude') or '',
+                    json.dumps(j.get('env') or {}, sort_keys=True), float(j.get('timeout_hours', 14)))
+        if not self.cfg.get('batchJobs', True) or lead.get('kind', 'scenarios') != 'scenarios' or job_problems(lead):
+            return [lead]
+        out, names = [lead], set(lead['scenarios'])
+        for j in ready:
+            if j is lead or key(j) != key(lead) or job_problems(j):
+                continue
+            if len(names | set(j['scenarios'])) > int(self.cfg.get('batchMaxScenarios', 40)):
+                continue
+            out.append(j)
+            names |= set(j['scenarios'])
+        return out
+
+    def finish(self, job, state, detail, started, attempt, st, extra=None):
+        res_dir = os.path.join(self.ex, 'results', job['id'])
+        res = {'id': job['id'], 'state': state, 'detail': detail, 'started': started, 'finished': now(), 'attempt': attempt,
+               'sha': st.get('sha'), 'counts': st.get('counts', {}), 'host': self.host}
+        res.update(extra or {})
+        os.makedirs(res_dir, exist_ok=True)
+        write_json(os.path.join(res_dir, 'RESULT.json'), res)
+        self.recent.append((job['id'], state))
+        self.log('job %s: %s %s' % (job['id'], state, detail))
+
+    def run_job(self, job, st, batch=None):
+        cfg = self.cfg
+        batch = batch or [job]
         try:
             s = json.load(open(self.state_file, encoding='utf-8'))
         except Exception:
             s = {}
-        attempt = (s.get('attempts') or {}).get(jid, 0) + 1
-        s.setdefault('attempts', {})[jid] = attempt
-        s['current'], s['attempt'] = jid, attempt
+        attempts = {}
+        for j in batch:
+            attempts[j['id']] = (s.get('attempts') or {}).get(j['id'], 0) + 1
+            s.setdefault('attempts', {})[j['id']] = attempts[j['id']]
+        jid = job['id']
+        interrupted = s.get('interrupted')
+        interrupted = set(interrupted if isinstance(interrupted, list) else [interrupted] if interrupted else [])
+        s['current'], s['attempt'], s['batch'] = jid, attempts[jid], [j['id'] for j in batch]
         write_json(self.state_file, s)
-        res_dir = os.path.join(self.ex, 'results', jid)
-        state, detail = 'FAIL', ''
         started = now()
-        st.update(state='running', job=jid, title=job.get('title', ''), job_started=started, attempt=attempt)
+        ids = [j['id'] for j in batch]
+        st.update(state='running', job=jid, title=job.get('title', '') + (' (+ %d merged: %s)' % (len(batch) - 1, ', '.join(ids[1:])) if len(batch) > 1 else ''),
+                  job_started=started, attempt=attempts[jid])
         self.beat(st, force=True)
+        run = []
         try:
-            probs = job_problems(job)
-            if probs:
-                state, detail = 'RED', 'job refused: ' + '; '.join(probs)
-            elif s.get('interrupted') == jid and attempt > cfg['maxAttempts']:
-                state, detail = 'ABANDONED', 'interrupted %d times (reboot or crash)' % (attempt - 1)
-            elif os.path.exists(os.path.join(self.ex, 'control', 'cancel-' + jid)):
-                state, detail = 'CANCELLED', 'control/cancel-%s' % jid
-            else:
-                state, detail = self.execute(job, st, attempt)
+            for j in batch:   # refused, abandoned or cancelled jobs end at once; the rest run together
+                probs = job_problems(j)
+                if probs:
+                    self.finish(j, 'RED', 'job refused: ' + '; '.join(probs), started, attempts[j['id']], st)
+                elif j['id'] in interrupted and attempts[j['id']] > cfg['maxAttempts']:
+                    self.finish(j, 'ABANDONED', 'interrupted %d times (reboot or crash)' % (attempts[j['id']] - 1), started, attempts[j['id']], st)
+                elif os.path.exists(os.path.join(self.ex, 'control', 'cancel-' + j['id'])):
+                    self.finish(j, 'CANCELLED', 'control/cancel-%s' % j['id'], started, attempts[j['id']], st)
+                else:
+                    run.append(j)
+            if run:
+                lead = run[0]
+                outcome = self.execute(lead, st, attempts[lead['id']], members=run)
+                self.split_results(run, outcome, started, attempts, st)
         except Exception as e:
-            state, detail = 'RED', 'runner error: %s' % e
+            detail = 'runner error: %s' % e
             self.log(detail)
+            done = {j for j, _ in self.recent}
+            for j in run:
+                if j['id'] not in done:
+                    self.finish(j, 'RED', detail, started, attempts[j['id']], st)
         finally:
             s = json.load(open(self.state_file, encoding='utf-8')) if os.path.exists(self.state_file) else {}
             s['current'] = None
             s.pop('interrupted', None)
+            s.pop('batch', None)
             write_json(self.state_file, s)
-        res = {'id': jid, 'state': state, 'detail': detail, 'started': started, 'finished': now(), 'attempt': attempt,
-               'sha': st.get('sha'), 'counts': st.get('counts', {}), 'host': self.host}
-        os.makedirs(res_dir, exist_ok=True)
-        write_json(os.path.join(res_dir, 'RESULT.json'), res)
-        self.recent.append((jid, state))
         self.publish_history()
-        st.update(state='idle', job=None, finished=0, counts={}, last_lines='', note='last job: %s %s %s' % (jid, state, detail))
+        last = self.recent[-1] if self.recent else (jid, '?')
+        st.update(state='idle', job=None, finished=0, counts={}, last_lines='', note='last job: %s %s' % last)
         st['queued'] = [j['id'] for j in pending_jobs(self.ex)[1]]
         self.beat(st, force=True)
-        self.log('job %s: %s %s' % (jid, state, detail))
+
+    def split_results(self, run, outcome, started, attempts, st):
+        """One RESULT.json per job of a batch. The lead's folder has every file; each other job gets the same files with
+        done.tsv cut down to its own scenarios, and its state from those scenarios alone."""
+        state, detail, out_dir, refused = outcome
+        lead = run[0]
+        lead_dir = os.path.join(self.ex, 'results', lead['id'])
+        merged = [j['id'] for j in run] if len(run) > 1 else None
+        last, _ = count_states(os.path.join(out_dir, 'done.tsv')) if out_dir else ({}, {})
+        for j in run:
+            if j['id'] in refused:
+                self.finish(j, 'RED', refused[j['id']], started, attempts[j['id']], st, {'batch': merged})
+                continue
+            res_dir = os.path.join(self.ex, 'results', j['id'])
+            if j is not lead and os.path.isdir(lead_dir):
+                os.makedirs(res_dir, exist_ok=True)
+                for root, dirs, names in os.walk(lead_dir):
+                    for n in names:
+                        if n in ('RESULT.json', 'done.tsv'):
+                            continue
+                        src = os.path.join(root, n)
+                        dst = os.path.join(res_dir, os.path.relpath(src, lead_dir))
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.copy(src, dst)
+            if len(run) == 1 or state in ('BUILD-FAILED',) or (state == 'RED' and not last):
+                self.finish(j, state, detail, started, attempts[j['id']], st, {'batch': merged})
+                continue
+            mine = set(j['scenarios'])
+            src = os.path.join(out_dir, 'done.tsv')
+            lines = [l for l in open(src, encoding='utf-8', errors='replace') if l.split('\t', 1)[0] in mine] if os.path.exists(src) else []
+            open(os.path.join(res_dir, 'done.tsv'), 'w', encoding='utf-8').writelines(lines)
+            own = {k: v for k, v in last.items() if k in mine}
+            counts = {}
+            for v in own.values():
+                counts[v] = counts.get(v, 0) + 1
+            bad = sum(n for k, n in counts.items() if k in ('FAIL', 'HUNG-OR-CRASHED', 'NO-STEPS'))
+            if state == 'RED':
+                js, jd = 'RED', detail
+            elif not own:
+                js, jd = 'NOTHING-TO-RUN', 'none of its scenarios ran in the batch (preflight or a skip left them out); see plan.txt'
+            else:
+                js, jd = ('FAIL' if bad else 'PASS'), '%d scenarios: %s' % (len(own), json.dumps(counts, sort_keys=True))
+            st['counts'] = counts
+            self.finish(j, js, jd + ' (batch of %d jobs led by %s)' % (len(run), lead['id']), started, attempts[j['id']], st, {'batch': merged})
 
     def bash(self, cmd, logname, checkout):
         cfg = self.cfg
@@ -399,12 +485,20 @@ class Runner:
         with open(logname, 'wb') as lf:
             return subprocess.call([cfg.get('bash', 'bash'), to_bash(sh_path)], stdout=lf, stderr=subprocess.STDOUT)
 
-    def execute(self, job, st, attempt):
+    def execute(self, job, st, attempt, members=None):
+        """(state, detail, out folder or None, {job id: reason} of batch members refused after the checkout)."""
+        self.refused = {}
+        self.out_dir = None
+        r = self._execute(job, st, attempt, members or [job])
+        return r[0], r[1], self.out_dir, self.refused
+
+    def _execute(self, job, st, attempt, members):
         cfg, jid = self.cfg, job['id']
         self.job_t0 = time.time()
         out_rel = 'pcqueue/out/' + jid
         out_dir = os.path.join(cfg['_local'], out_rel)
         os.makedirs(out_dir, exist_ok=True)
+        self.out_dir = out_dir
         res_dir = os.path.join(self.ex, 'results', jid)
         os.makedirs(res_dir, exist_ok=True)
         repo = cfg['repo']
@@ -419,14 +513,35 @@ class Runner:
         else:
             sh(['git', 'checkout', '-qf', '--detach', ref if ref.startswith('origin/') or re.match('^[0-9a-f]{7,40}$', ref) else 'origin/' + ref], cwd=work)
         st['sha'] = sh(['git', 'rev-parse', '--short', 'HEAD'], cwd=work)[1].strip()
-        if job.get('min_sha_after'):   # a job that needs a fix: refuse a ref that does not have it yet
-            rc, _ = sh(['git', 'merge-base', '--is-ancestor', job['min_sha_after'], 'HEAD'], cwd=work, check=False)
-            if rc:
-                return 'RED', '%s is not in %s (%s) yet' % (job['min_sha_after'], ref, st['sha'])
+        full_sha = sh(['git', 'rev-parse', 'HEAD'], cwd=work)[1].strip()
+        keep = []
+        for m in members:   # a job that needs a fix: refuse a ref that does not have it yet (each job of a batch on its own)
+            if m.get('min_sha_after'):
+                rc, _ = sh(['git', 'merge-base', '--is-ancestor', m['min_sha_after'], 'HEAD'], cwd=work, check=False)
+                if rc:
+                    self.refused[m['id']] = '%s is not in %s (%s) yet' % (m['min_sha_after'], ref, st['sha'])
+                    continue
+            keep.append(m)
+        if not keep:
+            return 'RED', self.refused.get(jid, 'no job of the batch can run on %s' % st['sha'])
+        if len(members) > 1 or keep != members:
+            names, back = [], []
+            for m in keep:
+                names += [x for x in m.get('scenarios') or [] if x not in names]
+                back += [x for x in m.get('bring_back') or [] if x not in back]
+            job = dict(job, scenarios=names, bring_back=back)
         self.beat(st, force=True)
         dll = os.path.join(work, 'bin', 'mcs', 'KingmakerCoop.dll')
         build_log = os.path.join(res_dir, 'build.log')
-        if cfg.get('buildCmd'):
+        # 2026-12-13: a build of the same commit is reused (scenarios are inside the dll, so the same sha is the same dll);
+        # jobs queued together on origin/main mostly share one, and a build with coretypes takes minutes on the PC.
+        cache = os.path.join(self.pq, 'builds', full_sha, 'KingmakerCoop.dll')
+        if full_sha and os.path.exists(cache) and cfg.get('reuseBuilds', True):
+            os.makedirs(os.path.dirname(dll), exist_ok=True)
+            shutil.copy(cache, dll)
+            open(build_log, 'w', encoding='utf-8').write('reused the build of %s from %s\n' % (full_sha, cache))
+            code = 0
+        elif cfg.get('buildCmd'):
             code = self.bash(cfg['buildCmd'], build_log, work)
         else:
             q = lambda k: '"%s"' % cfg[k].replace('\\', '/')
@@ -435,6 +550,12 @@ class Runner:
             keep_tail(build_log, 60)
             return 'BUILD-FAILED', 'build of %s exit %s' % (st['sha'], code)
         keep_tail(build_log, 40)
+        if full_sha and not os.path.exists(cache):
+            os.makedirs(os.path.dirname(cache), exist_ok=True)
+            shutil.copy(dll, cache)
+            olds = sorted(glob.glob(os.path.join(self.pq, 'builds', '*')), key=os.path.getmtime)[:-4]   # keep the newest four
+            for d in olds:
+                shutil.rmtree(d, ignore_errors=True)
         if job.get('kind') == 'soak':
             return self.run_soak(job, st, dll, work, res_dir)
         # 2. the runner (tools/fullsuite/fullsuite.py of that checkout): preflight, skip-passed and rerun-failed are its defaults
@@ -748,6 +869,7 @@ def selftest():
             "out=os.environ['KC_LOCAL']+'/'+os.environ['KC_OUT']; os.makedirs(out,exist_ok=True)\n"
             "if '--plan' in sys.argv: print('plan: '+os.environ.get('KC_ONLY','')); sys.exit(0)\n"
             "only=[x for x in os.environ.get('KC_ONLY','').split(',') if x]\n"
+            "open(os.environ['KC_LOCAL']+'/calls.txt','a').write(os.environ.get('KC_ONLY','')+'|'+os.environ.get('KC_TABLE','')+'\\n')\n"
             "open(out+'/done.tsv','w').write(''.join('%s\\t%s\\n'%(s,'FAIL' if s=='s2' else 'PASS') for s in only))\n"
             "open(out+'/s1.out','w').write('line\\nStory flag AlarmFlag +1\\n'+('FAIL here\\n' if 's2' in only else ''))\n"
             "open(out+'/summary.md','w').write('# s\\n'); open(out+'/finished.txt','w').write('done\\n')\n")
@@ -822,6 +944,34 @@ def selftest():
         ex3 = ex_clone(remote)
         check(result_state(ex3, '2026-12-11-soak') == 'PASS', 'a soak job runs through the soak command and its report')
         check(os.path.exists(os.path.join(ex3, 'results', '2026-12-11-soak', 'soak-report.txt')), 'the soak report is pushed')
+        # batches (2026-12-13): ready scenario jobs with the same ref/table/prelude/env share one run and one build
+        calls = os.path.join(cfg['_local'], 'calls.txt')
+        if os.path.exists(calls):
+            os.remove(calls)
+        for jid, sc, extra in (('2026-12-12-b1', 's1', {}), ('2026-12-12-b2', 's2,s1', {}), ('2026-12-12-b3', 's3', {'min_sha_after': 'deadbeef'}),
+                               ('2026-12-12-b4', 's1', {'table': 4})):
+            bns = argparse.Namespace(**vars(ns))
+            bns.id, bns.scenarios, bns.after, bns.kind, bns.minutes, bns.size, bns.options, bns.priority = jid, sc, None, None, None, None, None, 9
+            bns.table, bns.min_sha_after = extra.get('table'), extra.get('min_sha_after')
+            check(cmd_submit(bns) == 0, 'submit batch job %s' % jid)
+        r.sync()
+        ready = pending_jobs(r.ex)[0]
+        check([j['id'] for j in r.batch_for(ready[0], ready)] == ['2026-12-12-b1', '2026-12-12-b2', '2026-12-12-b3'], 'batch: same ref and table merge; a table job does not')
+        r.loop(once=True)
+        ex4 = ex_clone(remote)
+        cl = open(calls).read().split()
+        check(cl == ['s1,s2|'], 'batch: one fullsuite run with the union of the scenarios, each once (%s)' % cl)
+        check(result_state(ex4, '2026-12-12-b1') == 'PASS' and result_state(ex4, '2026-12-12-b2') == 'FAIL', 'batch: each job gets its state from its own scenarios')
+        check(result_state(ex4, '2026-12-12-b3') == 'RED', 'batch: a job whose min_sha_after is missing is refused alone')
+        d1 = open(os.path.join(ex4, 'results', '2026-12-12-b1', 'done.tsv')).read()
+        check(d1.split() == ['s1', 'PASS'], 'batch: done.tsv is cut to the job\'s own scenarios (%r)' % d1)
+        check(json.load(open(os.path.join(ex4, 'results', '2026-12-12-b2', 'RESULT.json'))).get('batch') == ['2026-12-12-b1', '2026-12-12-b2', '2026-12-12-b3'], 'batch: RESULT.json names the batch')
+        check(os.path.exists(os.path.join(ex4, 'results', '2026-12-12-b2', 'bring-back.txt')), 'batch: the other jobs get the shared files')
+        check('reused the build' in open(os.path.join(ex4, 'results', '2026-12-12-b1', 'build.log')).read(), 'build: the same commit is not built again')
+        r.sync()
+        r.loop(once=True)
+        cl = open(calls).read().split()
+        check(cl[-1:] == ['s1|4'] and result_state(ex_clone(remote), '2026-12-12-b4') == 'PASS', 'batch: the table job runs on its own afterwards (%s)' % cl)
         # a job whose `after` is not finished waits; control/cancel works
         ns.id, ns.after = '2026-12-10-e', '2026-12-10-nope'
         cmd_submit(ns)
