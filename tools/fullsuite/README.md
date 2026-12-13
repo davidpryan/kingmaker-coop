@@ -105,6 +105,17 @@ in the previous round"; it was 3) results are all a clean PASS: no failed and no
 Risk: a regression in a passed scenario that no change selection names (a core file) is found up to four runs or seven
 days later. Run `--full` before each release and about weekly.
 
+## Pair first (owner's ask, 2026-12-13)
+
+In the game runs of 2026-12-07..12, most real bugs were found by two-copy pair scenarios; the tables found the bugs
+that need three or four copies (host frame lag on dice waits, remote cast queues, summon ids, the 4-copy soak's
+one-sided deaths). A table holds all four copies while it runs, so in a non-full run a table port (`x-4`, `x-3`) waits
+while its pair version `x` is in the same run: the fix is checked on the pair first, and the table comes back in the
+next run after the pair passes (its failing history keeps it selected). Tables with no pair version (`n-*`, `turns-4`)
+and tables whose pair passed run as before. `--full` / `KC_TIER=full` (a queue job's `--force`) runs both; `KC_PAIR_FIRST=0`
+turns the rule off. 4-player coverage stays: failing tables without a pair twin every run, passed tables in the 1-in-5
+rotation and after 7 days, everything in the weekly full run.
+
 ## Lighter graphics (to measure)
 
 `KC_TESTFX` writes `autotest/testfx.txt` before the copies start; a copy with the bot on caps its frame rate (vsync
