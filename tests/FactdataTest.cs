@@ -92,6 +92,14 @@ static class FactdataTest {
         diff = Factdata.Differences(D(Factdata.HoldUntargetable, 1), D());
         Check(diff.Count == 1 && diff[Factdata.HoldUntargetable] == 0, "hold keys: one held only here is let go");
         Check(Factdata.KindOf(Factdata.HoldCantAct, out g, out n) == "hold" && Factdata.TryParse("hold.cm=1;hold.ut=1", out v) && v.Count == 2, "hold keys parse");
+        // smaller gaps (rows 11-16)
+        Check(Factdata.KindOf(Factdata.FlagsKey(FalseLife), out g, out n) == "flags" && Factdata.KindOf(Factdata.CounterKey(FalseLife, 2), out g, out n) == "counter" && n == 2
+            && Factdata.KindOf(Factdata.SpotKey("u-guard"), out g, out n) == "spot" && g == "u-guard" && Factdata.KindOf(Factdata.ResourceKey(Stoneskin), out g, out n) == "res"
+            && Factdata.KindOf(Factdata.MarkKey, out g, out n) == "mark" && Factdata.KindOf(Factdata.AlignX, out g, out n) == "align" && Factdata.KindOf(Factdata.RespecsKey, out g, out n) == "respecs"
+            && Factdata.KindOf("spot.", out g, out n) == null && Factdata.KindOf("r.", out g, out n) == null, "keys: flags, counters, spotters, resources, death mark, alignment, respecs");
+        diff = Factdata.Differences(D(Factdata.SpotKey("u-a"), 1), D(Factdata.SpotKey("u-b"), 1, Factdata.MarkKey, 1));
+        Check(diff.Count == 3 && diff[Factdata.SpotKey("u-a")] == 0 && diff[Factdata.SpotKey("u-b")] == 1 && diff[Factdata.MarkKey] == 1, "presence keys: spotters and the death mark counted when only one copy has them");
+        Check(Factdata.AlignValue(-1f) == 0 && Factdata.AlignValue(1f) == 20000 && Math.Abs(Factdata.AlignFloat(Factdata.AlignValue(0.3333f)) - 0.3333f) < 0.0001f, "alignment axis carried to 1/10000");
         var info = FeatureSwitches.Find(FeatureSwitches.FactData);
         Check(info != null && info.Side == "both" && info.On && info.MustMatchOnAll && Array.IndexOf(FeatureSwitches.BothCopies, FeatureSwitches.FactData) >= 0,
             "the switch 'factdata' exists (both copies, on by default, compared at join)");
@@ -171,6 +179,19 @@ static class FactdataTest {
         foreach (string k in new[] { Factdata.HoldCantMove, Factdata.HoldCantAct, Factdata.HoldUntargetable }) hg.Units["u-valerie"].Remove(k);
         run(4);
         Check(players.All(g => g.Get("u-amiri", Factdata.HoldCantMove) == 0 && g.Get("u-valerie", Factdata.HoldUntargetable) == 0), "grapple and swallow ended on the host: every copy lets go");
+
+        // the smaller gaps: a copied buff's flags and poison counters, an enemy's uses left, a stealthy scout spotted,
+        // the death mark from stat damage, a companion's alignment, the respecs used
+        string poison = "a1b2c3d4e5f60718293a4b5c6d7e8f90", breath = Factdata.ResourceKey("d1d2d3d4d5d6d7d8d9d0e1e2e3e4e5e6");
+        foreach (var g in all) { g.Buff("u-linzi", Factdata.FlagsKey(poison), 0); g.Buff("u-linzi", Factdata.CounterKey(poison, 0), 0); g.Buff("dragon", breath, 3); g.Buff("u-jaethal", Factdata.AlignX, 10000); g.Buff(Factdata.PlayerId, Factdata.RespecsKey, 0); }
+        hg.Buff("u-linzi", Factdata.FlagsKey(poison), Factdata.FlagFromSpell | Factdata.FlagNotDispelable); hg.Buff("u-linzi", Factdata.CounterKey(poison, 0), 4);
+        hg.Buff("dragon", breath, 1); hg.Buff("u-valerie", Factdata.SpotKey("dragon"), 1); hg.Buff("u-harrim", Factdata.MarkKey, 1);
+        hg.Buff("u-jaethal", Factdata.AlignX, 6000); hg.Buff(Factdata.PlayerId, Factdata.RespecsKey, 1);
+        run(4);
+        Check(players.All(g => g.Get("u-linzi", Factdata.FlagsKey(poison)) == 3 && g.Get("u-linzi", Factdata.CounterKey(poison, 0)) == 4), "a copied buff gets the host's flags and its poison counter");
+        Check(players.All(g => g.Get("dragon", breath) == 1), "an enemy's uses left follow the host's");
+        Check(players.All(g => g.Get("u-valerie", Factdata.SpotKey("dragon")) == 1 && g.Get("u-harrim", Factdata.MarkKey) == 1), "who spotted a scout, and the death mark, follow the host's");
+        Check(players.All(g => g.Get("u-jaethal", Factdata.AlignX) == 6000 && g.Get(Factdata.PlayerId, Factdata.RespecsKey) == 1), "a companion's alignment and the respecs used follow the host's");
 
         // a buff only one copy has is left alone (MatchBuffs adds or removes it first)
         players[0].Buff("u-linzi", T, 15);

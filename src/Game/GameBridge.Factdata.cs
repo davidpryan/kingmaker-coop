@@ -9,6 +9,7 @@ using Kingmaker.Blueprints;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Alignments;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Parts;
 using Kingmaker.UnitLogic.Class.Kineticist;
@@ -55,6 +56,12 @@ namespace KingmakerCoop
     //                              ("ok: factdata [<line>] <name> ...": `expect-same factdata 1` compares the lines)
     //   factdata-hit <member> <n>  host: the game's own RuleDealDamage, n points of direct damage (temporary hit points
     //                              take it first), as Botmid's mid-hp
+    //   factdata-grab <member> on|off  host: the nearest living enemy grapples the member, or lets go. The same two
+    //                              calls ContextActionGrapple.RunAction makes (UnitPartGrappleInitiator.Init and
+    //                              UnitPartGrappleTarget.Init), with no buff and no context: UnitGrappleController's
+    //                              break-free roll passes the context to UnitHelper.TryBreakFree, whose context is
+    //                              [CanBeNull] (IL). "off" removes both parts as the controller does when the hold ends.
+    //                              The AI's own grapple is a dice roll; this makes the hold happen on cue for a scenario.
     public partial class GameBridge
     {
         readonly Factdata _factdata = new Factdata();
@@ -87,10 +94,42 @@ namespace KingmakerCoop
         }
 
         /// <summary>One thing this copy can read and set, found by its key.</summary>
-        sealed class FactdataSlot { public string Kind; public object Component; public FieldInfo Field; public object Burn; }   // Burn: the UnitPartKineticist, as object (coretypes)
+        sealed class FactdataSlot { public string Kind; public object Component; public FieldInfo Field; public object Burn; public UnitEntityData Unit; }   // Burn: the UnitPartKineticist or a resource blueprint, as object (coretypes)
 
         /// <summary>Every key of the unit with where it lives here.</summary>
-        static Dictionary<string, FactdataSlot> FactdataSlots(UnitEntityData unit)
+        /// <summary>Counter fields of buff components that the host's round ticks move (skipped on a joined copy by
+        /// roundsavehost / statdamage): component type name, then its private int fields, in this order.</summary>
+        static readonly string[][] FactdataCounterFields = {
+            new[] { "BuffPoisonStatDamage", "m_TicksPassed", "m_SavesSucceeded", "m_BonusDC" },
+            new[] { "BuffSaveOrDieEachRound", "m_StackDC" },
+            new[] { "BuffSaveEachRound", "m_StackDC" },
+            new[] { "Afterbuff", "m_TicksPassed" },
+            new[] { "AfterbuffIfHasFact", "m_TicksPassed" },
+            new[] { "BuffDamageEachRound", "rounds" },
+        };
+        static readonly Dictionary<Type, FieldInfo[]> _factdataCounters = new Dictionary<Type, FieldInfo[]>();
+
+        static FieldInfo[] FactdataCounters(Type t)
+        {
+            FieldInfo[] fs;
+            if (_factdataCounters.TryGetValue(t, out fs)) return fs;
+            fs = null;
+            foreach (string[] row in FactdataCounterFields)
+            {
+                if (row[0] != t.Name) continue;
+                var list = new List<FieldInfo>();
+                for (int i = 1; i < row.Length; i++)
+                {
+                    FieldInfo f = t.GetField(row[i], BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+                    if (f != null && f.FieldType == typeof(int)) list.Add(f);
+                }
+                fs = list.ToArray();
+            }
+            _factdataCounters[t] = fs;
+            return fs;
+        }
+
+        static Dictionary<string, FactdataSlot> FactdataSlots(UnitEntityData unit, bool party)
         {
             var slots = new Dictionary<string, FactdataSlot>(StringComparer.Ordinal);
             if (unit == null || unit.Descriptor == null) return slots;
@@ -102,18 +141,29 @@ namespace KingmakerCoop
                 if (!seen.Add(guid)) continue;   // a stacking buff: its first instance only (the same on every copy)
                 List<GameLogicComponent> comps = buff.Components;
                 if (comps == null) continue;
-                int t = 0, p = 0;
+                slots[Factdata.FlagsKey(guid)] = new FactdataSlot { Kind = "flags", Component = buff };
+                int t = 0, p = 0, k = 0;
                 foreach (GameLogicComponent c in comps)
                 {
                     if (c == null) continue;
+                    FieldInfo[] counters = FactdataCounters(c.GetType());
+                    if (counters != null) { foreach (FieldInfo cf in counters) slots[Factdata.CounterKey(guid, k++)] = new FactdataSlot { Kind = "counter", Component = c, Field = cf }; continue; }
                     FieldInfo mf = FactdataModField(c.GetType());
                     if (mf != null) { slots[Factdata.TempKey(guid, t++)] = new FactdataSlot { Kind = "temp", Component = c, Field = mf }; continue; }
                     var dr = c as AddDamageResistanceBase;
                     if (dr != null && dr.UsePool && FactdataPoolField != null) slots[Factdata.PoolKey(guid, p++)] = new FactdataSlot { Kind = "pool", Component = c, Field = FactdataPoolField };
                 }
             }
-            UnitPartKineticist k = unit.Get<UnitPartKineticist>();
-            if (k != null) slots[Factdata.BurnKey] = new FactdataSlot { Kind = "burn", Burn = k };
+            UnitPartKineticist kin = unit.Get<UnitPartKineticist>();
+            if (kin != null) slots[Factdata.BurnKey] = new FactdataSlot { Kind = "burn", Burn = kin };
+            if (!party && unit.Descriptor.Resources != null)
+                foreach (BlueprintScriptableObject bp in unit.Descriptor.Resources)
+                    if (bp != null) slots[Factdata.ResourceKey(bp.AssetGuid)] = new FactdataSlot { Kind = "res", Burn = bp, Unit = unit };
+            if (party && unit != Game.Instance.Player.MainCharacter.Value && unit.Descriptor.Alignment != null && AlignVectorSetter != null)
+            {
+                slots[Factdata.AlignX] = new FactdataSlot { Kind = "alx", Unit = unit };
+                slots[Factdata.AlignY] = new FactdataSlot { Kind = "aly", Unit = unit };
+            }
             return slots;
         }
 
@@ -132,6 +182,10 @@ namespace KingmakerCoop
         {
             Dictionary<string, int> d = FactdataRead(slots);
             FactdataPartHolds(unit, d);
+            if (unit.Descriptor.State.MarkedForDeath) d[Factdata.MarkKey] = 1;
+            if (unit.Stealth != null)
+                foreach (UnitEntityData by in unit.Stealth.SpottedBy)
+                    if (by != null) d[Factdata.SpotKey(HostId(by))] = 1;
             foreach (string k in new[] { Factdata.HoldCantMove, Factdata.HoldCantAct, Factdata.HoldUntargetable })
                 if (_factdataHeld.Contains(unit.UniqueId + "|" + k)) d[k] = 1;
             return d;
@@ -152,6 +206,21 @@ namespace KingmakerCoop
             }
             if (!_factdataHeld.Remove(mark)) return false;   // held by this copy's own part: the game lets go with it
             FactdataRelease(st, key);
+            return true;
+        }
+
+        static readonly FieldInfo FactdataSpottedField = HookcheckTry(() => typeof(UnitStealth).GetField("m_SpottedBy", BindingFlags.NonPublic | BindingFlags.Instance));   // null-safe (hookcheck)
+
+        /// <summary>Joined copy: the host's spotter of a stealthy unit added (UnitStealth.AddSpottedBy) or taken off (m_SpottedBy).</summary>
+        bool FactdataSpot(UnitEntityData unit, string spotterHostId, bool on)
+        {
+            UnitEntityData by = FindUnit(spotterHostId);
+            if (by == null || unit.Stealth == null) return false;
+            if (on) { unit.Stealth.AddSpottedBy(by); return true; }
+            var list = FactdataSpottedField == null ? null : FactdataSpottedField.GetValue(unit.Stealth) as System.Collections.IList;
+            if (list == null) return false;
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (list[i] is UnitReference && ((UnitReference)list[i]).Value == by) list.RemoveAt(i);
             return true;
         }
 
@@ -181,10 +250,20 @@ namespace KingmakerCoop
         static int FactdataValue(FactdataSlot s)
         {
             if (s.Kind == "burn") return Math.Max(0, ((UnitPartKineticist)s.Burn).AcceptedBurn);
+            if (s.Kind == "flags") { var b = (Buff)s.Component; return (b.IsFromSpell ? Factdata.FlagFromSpell : 0) | (b.IsNotDispelable ? Factdata.FlagNotDispelable : 0); }
+            if (s.Kind == "counter") return Math.Max(0, (int)s.Field.GetValue(s.Component));
+            if (s.Kind == "res") return Math.Max(0, s.Unit.Descriptor.Resources.GetResourceAmount((BlueprintScriptableObject)s.Burn));
+            if (s.Kind == "alx") return Factdata.AlignValue(s.Unit.Descriptor.Alignment.Vector.x);
+            if (s.Kind == "aly") return Factdata.AlignValue(s.Unit.Descriptor.Alignment.Vector.y);
             object v = s.Field.GetValue(s.Component);
             if (s.Kind == "pool") return Math.Max(0, (int)v);
             var mod = v as ModifiableValue.Modifier;
             return mod == null ? 0 : Math.Max(0, mod.ModValue);
+        }
+
+        static Dictionary<string, int> FactdataPlayerLine()
+        {
+            return new Dictionary<string, int>(StringComparer.Ordinal) { { Factdata.RespecsKey, Math.Max(0, Game.Instance.Player.RespecsUsed) } };
         }
 
         static Dictionary<string, int> FactdataRead(Dictionary<string, FactdataSlot> slots)
@@ -197,6 +276,25 @@ namespace KingmakerCoop
         /// <summary>Sets one value to the host's; false when this copy cannot (a modifier already removed here).</summary>
         static bool FactdataSet(FactdataSlot s, int value)
         {
+            if (s.Kind == "flags") { var b = (Buff)s.Component; b.IsFromSpell = (value & Factdata.FlagFromSpell) != 0; b.IsNotDispelable = (value & Factdata.FlagNotDispelable) != 0; return true; }
+            if (s.Kind == "counter") { s.Field.SetValue(s.Component, value); return true; }
+            if (s.Kind == "res")
+            {
+                var bp = (BlueprintScriptableObject)s.Burn;
+                int have = s.Unit.Descriptor.Resources.GetResourceAmount(bp);
+                if (value > have) s.Unit.Descriptor.Resources.Restore(bp, value - have);
+                else if (value < have) s.Unit.Descriptor.Resources.Spend(bp, have - value);
+                return true;
+            }
+            if (s.Kind == "alx" || s.Kind == "aly")
+            {
+                UnitAlignment al = s.Unit.Descriptor.Alignment;
+                Vector2 v = al.Vector;
+                if (s.Kind == "alx") v.x = Factdata.AlignFloat(value); else v.y = Factdata.AlignFloat(value);
+                AlignVectorSetter.Invoke(al, new object[] { v });
+                al.UpdateValue();
+                return true;
+            }
             if (s.Kind == "burn") { if (FactdataBurnSetter == null) return false; FactdataBurnSetter.Invoke(s.Burn, new object[] { value }); return true; }
             if (s.Kind == "pool") { s.Field.SetValue(s.Component, value); return true; }
             var mod = s.Field.GetValue(s.Component) as ModifiableValue.Modifier;
@@ -227,12 +325,13 @@ namespace KingmakerCoop
                 var units = new List<Factdata.HostUnit>();
                 var party = new HashSet<string>(StringComparer.Ordinal);
                 foreach (UnitEntityData unit in RealAll(Game.Instance.Player))
-                    if (unit != null && party.Add(unit.UniqueId)) units.Add(new Factdata.HostUnit(unit.UniqueId, true, FactdataLine(unit, FactdataSlots(unit))));
+                    if (unit != null && party.Add(unit.UniqueId)) units.Add(new Factdata.HostUnit(unit.UniqueId, true, FactdataLine(unit, FactdataSlots(unit, true))));
                 foreach (UnitEntityData unit in Game.Instance.State.Units)
                 {
                     if (unit == null || !unit.IsInGame || !unit.IsInCombat || party.Contains(unit.UniqueId)) continue;
-                    units.Add(new Factdata.HostUnit(unit.UniqueId, false, FactdataLine(unit, FactdataSlots(unit))));
+                    units.Add(new Factdata.HostUnit(unit.UniqueId, false, FactdataLine(unit, FactdataSlots(unit, false))));
                 }
+                units.Add(new Factdata.HostUnit(Factdata.PlayerId, true, FactdataPlayerLine()));   // Player.RespecsUsed
                 Dictionary<string, string> msg = _factdata.HostLook(now, session.ResendPoint, units);
                 if (msg == null) return;
                 session.SendGame("factdata", msg);   // Factdata.Topic (a literal for the wiring check)
@@ -240,12 +339,21 @@ namespace KingmakerCoop
                 return;
             }
             if (session.Mode != SessionMode.Client || !session.Welcomed) return;
+            HashSet<UnitEntityData> partyHere = null;
             foreach (string id in new List<string>(_factdata.Units))
             {
+                if (id == Factdata.PlayerId)
+                {
+                    Dictionary<string, int> pset = _factdata.ClientLook(id, FactdataPlayerLine());
+                    int respecs;
+                    if (pset != null && pset.TryGetValue(Factdata.RespecsKey, out respecs)) { Game.Instance.Player.RespecsUsed = respecs; Log("Co-op: respecs used set to the host's " + respecs); }
+                    continue;
+                }
                 UnitEntityData unit = FindCharacter(id);
                 if (unit == null || unit.Descriptor == null) { _factdata.Missing(id); continue; }
                 if (unit.Descriptor.State.IsDead) continue;
-                Dictionary<string, FactdataSlot> slots = FactdataSlots(unit);
+                if (partyHere == null) partyHere = new HashSet<UnitEntityData>(RealAll(Game.Instance.Player));
+                Dictionary<string, FactdataSlot> slots = FactdataSlots(unit, partyHere.Contains(unit));
                 Dictionary<string, int> set = _factdata.ClientLook(id, FactdataLine(unit, slots));
                 if (set == null || set.Count == 0) continue;
                 FactdataApply(unit, slots, set);
@@ -264,6 +372,8 @@ namespace KingmakerCoop
                 foreach (var kv in set)
                 {
                     if (Factdata.IsHoldKey(kv.Key)) { if (FactdataHold(unit, kv.Key, kv.Value > 0)) done.Add(kv.Key + " " + (kv.Value > 0 ? "held" : "let go")); continue; }
+                    if (kv.Key == Factdata.MarkKey) { unit.Descriptor.State.MarkedForDeath = kv.Value > 0; done.Add("death mark " + (kv.Value > 0 ? "set" : "cleared")); continue; }
+                    if (kv.Key.StartsWith(Factdata.SpotPrefix, StringComparison.Ordinal)) { if (FactdataSpot(unit, kv.Key.Substring(Factdata.SpotPrefix.Length), kv.Value > 0)) done.Add(kv.Key + "=" + kv.Value); continue; }
                     FactdataSlot s;
                     if (!slots.TryGetValue(kv.Key, out s)) continue;
                     int was = FactdataValue(s);
@@ -288,7 +398,7 @@ namespace KingmakerCoop
 
         string FactdataBotAction(string[] w, Session session)
         {
-            if (w.Length == 0 || w[0] != "factdata" && w[0] != "factdata-hit") return null;
+            if (w.Length == 0 || w[0] != "factdata" && w[0] != "factdata-hit" && w[0] != "factdata-grab") return null;
 #if COOP_STUBS
             return "skip: no game";
 #else
@@ -301,15 +411,43 @@ namespace KingmakerCoop
                 if (w.Length < 3 || !int.TryParse(w[2], out amount) || amount < 1 || amount > 1000) return "fail: factdata-hit <member> <n>";
                 UnitEntityData target = BotUnit(w[1]);
                 if (target == null) return "fail: no party member '" + w[1] + "'";
-                string before = Factdata.Line(FactdataRead(FactdataSlots(target)));
+                string before = Factdata.Line(FactdataRead(FactdataSlots(target, true)));
                 var description = new Kingmaker.RuleSystem.Rules.Damage.DamageDescription { TypeDescription = new Kingmaker.RuleSystem.Rules.Damage.DamageTypeDescription { Type = Kingmaker.RuleSystem.Rules.Damage.DamageType.Direct }, Dice = new Kingmaker.RuleSystem.DiceFormula(0, Kingmaker.RuleSystem.DiceType.Zero), Bonus = amount };
                 Kingmaker.RuleSystem.Rulebook.Trigger(new Kingmaker.RuleSystem.Rules.Damage.RuleDealDamage(target, target, new Kingmaker.RuleSystem.Rules.Damage.DamageBundle(description.CreateDamage())));
-                return "ok: " + amount + " damage to " + target.CharacterName + "; [" + before + "] -> [" + Factdata.Line(FactdataRead(FactdataSlots(target))) + "], hit points left " + target.HPLeft;
+                return "ok: " + amount + " damage to " + target.CharacterName + "; [" + before + "] -> [" + Factdata.Line(FactdataRead(FactdataSlots(target, true))) + "], hit points left " + target.HPLeft;
+            }
+            if (w[0] == "factdata-grab")
+            {
+                if (session == null || session.Mode == SessionMode.Client) return "fail: factdata-grab is for the host (a joined copy's holds come from the host)";
+                if (w.Length < 3 || w[2] != "on" && w[2] != "off") return "fail: factdata-grab <member> on|off";
+                UnitEntityData target = BotUnit(w[1]);
+                if (target == null) return "fail: no party member '" + w[1] + "'";
+                if (w[2] == "off")
+                {
+                    UnitPartGrappleTarget held = target.Get<UnitPartGrappleTarget>();
+                    UnitEntityData by = held != null ? held.Initiator.Value : null;
+                    target.Remove<UnitPartGrappleTarget>();
+                    if (by != null) by.Remove<UnitPartGrappleInitiator>();
+                    return "ok: " + target.CharacterName + " let go" + (by != null ? " by " + by.CharacterName : " (was not held)") + "; [" + Factdata.Line(FactdataLine(target, FactdataSlots(target, true))) + "]";
+                }
+                if (target.Get<UnitPartGrappleTarget>() != null) return "fail: " + target.CharacterName + " is already held";
+                UnitEntityData grabber = null;
+                float best = float.MaxValue;
+                foreach (UnitEntityData u in Game.Instance.State.Units)
+                {
+                    if (u == null || !u.IsInGame || !u.IsPlayersEnemy || u.Descriptor.State.IsDead || u.Get<UnitPartGrappleInitiator>() != null) continue;
+                    float d = UnityEngine.Vector3.Distance(u.Position, target.Position);
+                    if (d < best) { best = d; grabber = u; }
+                }
+                if (grabber == null || best > 15f) return "fail: no living enemy within 15 m of " + target.CharacterName + " (spawn one first: spawn <blueprint> near <member> enemy)";
+                grabber.Ensure<UnitPartGrappleInitiator>().Init(target, null, null);
+                target.Ensure<UnitPartGrappleTarget>().Init(grabber, null, null);
+                return "ok: " + grabber.CharacterName + " (" + grabber.Blueprint.name + ") holds " + target.CharacterName + "; [" + Factdata.Line(FactdataLine(target, FactdataSlots(target, true))) + "]";
             }
             if (w.Length < 2) return "ok: factdata " + counters;
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
-            string here = Factdata.Line(FactdataLine(unit, FactdataSlots(unit)));
+            string here = Factdata.Line(FactdataLine(unit, FactdataSlots(unit, true)));
             Dictionary<string, int> host;
             string hostText = session != null && session.Mode == SessionMode.Client ? (_factdata.HostHas(HostId(unit), out host) ? "; host [" + Factdata.Line(host) + "]" : "; no host line yet") : "";
             return "ok: factdata [" + here + "] " + unit.CharacterName + hostText + "; " + counters;
