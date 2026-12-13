@@ -1,0 +1,13 @@
+{
+ "bring_back": [
+  "factdata"
+ ],
+ "id": "2026-12-13-fact-data-grapple",
+ "kind": "scenarios",
+ "min_sha_after": "77a9576",
+ "scenarios": [
+  "fact-data-grapple"
+ ],
+ "submitted": "2026-12-13T22:59:33Z",
+ "title": "fact-data-grapple pair (PR 982)"
+}
