@@ -1,0 +1,15 @@
+{
+ "attempt": 1,
+ "counts": {
+  "FAIL": 1,
+  "HUNG-OR-CRASHED": 1,
+  "PASS": 2
+ },
+ "detail": "4 scenarios: {\"FAIL\": 1, \"HUNG-OR-CRASHED\": 1, \"PASS\": 2}",
+ "finished": "2026-12-13T23:19:19Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-10-fix-threads-table3",
+ "sha": "77a95765",
+ "started": "2026-12-13T23:00:45Z",
+ "state": "FAIL"
+}
