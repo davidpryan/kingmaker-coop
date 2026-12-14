@@ -93,10 +93,29 @@ def lint_text(name, text, manifest=None):
     arrival = None         # line of a 'goto-area' into an area that opens a conversation on arrival, not yet closed
     won = None             # line of a 'gameover-run Won' (the game then goes to the main menu)
     near = {}              # member word -> (line, metres) of the last 'spawn ... near <member> dist <m>'
+    spawn_at = None        # line of the last 'H spawn enemy' not yet made immortal
+    spawn_gap = None       # line of the first wait/unpause/retry after it (the party may fight and kill it there)
+    immortal = False       # 'area-immortal spawned' came after the last spawn
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
         rest = w[1:]
+        # [immortal-late] 'H spawn enemy' near the party, then a wait/unpause before 'area-immortal spawned' (or no immortal
+        # at all before 'ability-buffs spawned ... expect on'): the party fights the spawned enemy in that gap and can kill it,
+        # so the step that needs it alive fails with "it is dead" (nightly 2026-12-13 roundsave, savebuff: Kobold Sentinel
+        # dead at hp -3). Make it immortal on the line right after the spawn, as gaze-random-pick does.
+        if not always and role == 'H' and v == 'spawn' and rest[:1] == ['enemy']:
+            spawn_at, spawn_gap, immortal = line, None, False
+        elif not always and spawn_at is not None and not immortal and spawn_gap is None and v in ('wait', 'unpause'):
+            spawn_gap = line
+        if not always and role == 'H' and v == 'area-immortal' and rest[:1] == ['spawned'] and 'off' not in rest and spawn_at is not None:
+            if spawn_gap is not None and not immortal:
+                add(line, 'immortal-late', "'area-immortal spawned' comes after a wait/unpause (line %d) that follows the spawn (line %d): the party can kill the enemy in between (nightly 2026-12-13 roundsave); put it on the line right after the spawn" % (spawn_gap, spawn_at))
+            immortal = True
+        if not always and role == 'H' and v == 'area-immortal' and rest[:1] == ['spawned'] and 'off' in rest: immortal, spawn_at = False, None
+        if not always and role and v == 'ability-buffs' and rest[:1] == ['spawned'] and 'on' in rest and spawn_at is not None and not immortal and spawn_gap is not None:
+            add(line, 'immortal-late', "'ability-buffs spawned ... expect on' on an enemy spawned at line %d and never made immortal: the party can kill it first (nightly 2026-12-13 savebuff); add 'H area-immortal spawned' right after the spawn" % spawn_at)
+            spawn_at = None
         # [cast-walk] 'ability-use <m> <ability> at spawned|enemy' when the target was spawned near <m> farther than the
         # ability reaches: the caster walks first, and a fight that starts on the way drops the cast (the party AI gives the
         # caster an attack instead). q930002 roundsave: Hold Person (Medium, ~12 m) at a kobold 24 m away never landed.
@@ -325,6 +344,11 @@ def selftest():
         ('kv-remarked', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nC kingdom-loads at-most 1\nC kingdom-loads mark\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', []),
         ('kv-look-only', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-stats\nH kingdom-leave\nC kingdom-loads at-most 0\n', []),
         ('kv-gameover', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nH kingdom-leave\nH kingdom-enter\nH kingdom-day 4\nH kingdom-leave\nretry 30 C expect-host-activity gameover\nC kingdom-loads at-most 1\n', []),
+        ('immortal-late', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nretry 20 H spawn-check\nH area-immortal spawned\n', ['immortal-late']),
+        ('immortal-early', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nwait 3\nH unpause\n', []),
+        ('immortal-buff-mortal', 'H spawn enemy near 1 dist 12\nwait 3\nH ability-use 1 Sleep at spawned\nretry 20 H ability-buffs spawned Sleep expect on\n', ['immortal-late']),
+        ('immortal-buff-ok', 'H spawn enemy near 1 dist 12\nH area-immortal spawned\nwait 3\nretry 20 H ability-buffs spawned Sleep expect on\n', []),
+        ('immortal-off-again', 'H spawn enemy near 1 dist 6\nH area-immortal spawned\nwait 2\nH area-immortal spawned off\nwait 2\nH area-immortal spawned\n', []),
         ('cast-self', 'H pick a 1\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0

@@ -35,6 +35,7 @@ RULES = [
     ("host-out-of-game", "game", r"the host has been out of the game for \d+ s", "the host copy crashed or sat at the menu: read its log tail"),
     ("mode-not-start", "cascade", r"cannot start: the .* copy|not in the mode this scenario starts in", "the scenario before left a window or conversation open"),
     ("statehash-round-dropped", "known", r"statehash-expect-same -> fail: (player|party|area): no result yet", "a state hash round began on the host while the joined copy still hashed the one before, and was dropped there (q886x015, run 906b); fixed by src/Shbegins.cs: rerun"),
+    ("spawned-target-dead", "setup", r"(area-immortal|ability-buffs) spawned.*(it is dead|\[dead,)", "the spawned enemy was killed by the party before the step: 'H area-immortal spawned' on the line right after the spawn (scenariolint immortal-late; nightly 2026-12-13 roundsave/savebuff)"),
     ("no-advisor", "setup", r"no free appointed advisor|needs no advisor|advisors \d+ of \d+ seats", "the kingdom has no advisor for this event: skip, not a fault"),
 ]
 
@@ -177,6 +178,9 @@ def selftest():
     r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'only 0 attacks paired')
     if relabel(r0, 'turn-based setting (on) x3')[3] != 'tb-setting-on' or relabel(('c1', 'tb-join') + r0[2:], 'turn-based setting (on) x3')[3] != 'unknown' or relabel(r0, 'Tutorial_1 zone x2')[3] != 'unknown':
         print('selftest FAIL: tb-setting-on relabel'); return 1
+    # roundsave of the nightly 2026-12-13 (its name is taken by q886x014 in testdata): the immortal step on a dead enemy
+    if classify("step 124 [roundsave:14]: H area-immortal spawned -> fail: Kobold Sentinel (e297) can be killed now; it is dead")[0] != 'spawned-target-dead':
+        print('selftest FAIL: spawned-target-dead on roundsave'); return 1
     bad = [(s, exp.get(s), got.get(s)) for s in sorted(set(exp) | set(got)) if exp.get(s) != got.get(s)]
     for s, e, g in bad: print("selftest FAIL: %s expected %s got %s" % (s, e, g))
     print("triage selftest: %d scenario(s), %d wrong" % (len(exp), len(bad)))

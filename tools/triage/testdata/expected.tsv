@@ -103,3 +103,4 @@ prologue-split-travel	wrong-fixture
 reload-state	unknown
 time-weather-leg	tutorial-esc-menu
 toggles	tutorial-esc-menu
+savebuff	spawned-target-dead
