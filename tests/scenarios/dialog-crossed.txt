@@ -21,17 +21,24 @@ H people
 H feature dlgspeaker off
 H start-dialog OlegDialog_OTPnormal Oleg
 wait 4
+# 2026-12-14 (PC rerun round 3: "C answer 0 -> fail: no conversation is open here" at the client's second click): "answer 0" is the
+#   first answer offered, and in Oleg's hub list (AnswersList_0005) that is the trade answer (Answer_0006: its cues' OnStop is
+#   StartTrade), so the client's first click of the pair ended the conversation and the second found none (blueprint dump; the
+#   header's "an answer can open the trade window"). Every click now names Answer_0026, the hub answer with no conditions whose cue
+#   (Cue_0027) offers the same hub list again: the conversation stays open whoever's click runs. The host walks the lines before the
+#   hub with "walk" (as ch1-end-chapter-switch does in this conversation). A client click on a line the host has already left is the
+#   crossed click this scenario is about.
 C dlgcross-mark
-H answer 0
-C answer 0
+retry 30 H answer Answer_0026 walk
+C answer Answer_0026
 wait 4
 C dlgcross-quiet
 H dlgcross-quiet
 H dialog-state
 C dialog-state
 expect-same cue
-C answer 0
-C answer 0
+C answer Answer_0026
+C answer Answer_0026
 wait 4
 C dlgcross-quiet
 H dialog-state
