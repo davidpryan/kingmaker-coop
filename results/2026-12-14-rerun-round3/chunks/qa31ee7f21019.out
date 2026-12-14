@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qa31ee7f21019 finished: 181 passed, 1 failed, 130 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO auto-check-memory: 19 passed, 0 failed, 29 skipped (no answer here leads to a check (1 offered in 'Dialogue_StrenghtCheck'))
+SCENARIO boss-phase: 31 passed, 0 failed, 4 skipped (this area has no health trigger with a living owner listening (needs a save in an area that has one))
+SCENARIO buffparams: 25 passed, 1 failed
+SCENARIO candle-puzzle: 8 passed, 0 failed, 12 skipped (no party member like 'candle' (party: Vyleen=C, Valerie=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Dog=H))
+SCENARIO castcheck: 0 passed, 0 failed, 15 skipped (Vyleen has no ability resource (level-up <member> may give one)) -- NOT TESTED
+SCENARIO castwait: 33 passed, 0 failed, 1 skipped (Valerie has no buff named like 'EntangleBuff')
+SCENARIO ch1-envoy-choice: 3 passed, 0 failed, 58 skipped (no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 48 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44))
+SCENARIO ch5-dominate-owned: 35 passed, 0 failed, 11 skipped (Valerie has no buff named like 'Dominate')
+FAIL step 147 [buffparams:21]: retry 20 H ability-buffs spawned HoldPerson expect on -> fail: Kobold Sentinel has 0 buff(s) from HoldPerson here [alive, hp 18, game running, mode Default, 3 buff(s) of all kinds] (try 10)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round3/rec/qa31ee7f21019

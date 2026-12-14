@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qa31ee7f21017 finished: 193 passed, 1 failed, 66 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO cutscene-buff: 9 passed, 0 failed, 6 skipped (TartukCutscene: command CommandAddFogOfWarRevealer may change the story or needs its scene (add 'force' to play it all the same))
+SCENARIO cutscene-steps: 3 passed, 0 failed, 25 skipped (LinziQ2_BardsFear: a track repeats (it would not end by itself) (add 'force' to play it all the same))
+SCENARIO day-triggered-talk: 24 passed, 0 failed, 8 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO dialog-check: 14 passed, 0 failed, 13 skipped (no answer here leads to a check (1 offered in 'Dialogue_Start-NEW_Oleg-Tuskgutter'))
+SCENARIO dialog-check-chain: 38 passed, 0 failed, 6 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO dialog-check-decide: 37 passed, 0 failed
+SCENARIO dialog-crossed: 26 passed, 1 failed
+SCENARIO dialog-cue: 15 passed, 0 failed, 8 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+FAIL step 299 [dialog-crossed:18]: C answer 0 -> fail: no conversation is open here
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round3/rec/qa31ee7f21017

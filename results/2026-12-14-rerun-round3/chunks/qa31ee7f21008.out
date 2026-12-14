@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qa31ee7f21008 finished: 157 passed, 1 failed, 19 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO size-change: 27 passed, 0 failed
+SCENARIO skipautosave: 6 passed, 0 failed
+SCENARIO sleep-death: 5 passed, 0 failed
+SCENARIO spawn-dialog: 32 passed, 0 failed, 13 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO spawn-fight: 23 passed, 1 failed, 6 skipped (no body with anything on it within 40 m of Vyleen)
+SCENARIO spawn-onesided: 11 passed, 0 failed
+SCENARIO spellcast: 11 passed, 0 failed
+SCENARIO spellcast-converted: 15 passed, 0 failed
+FAIL step 163 [spawn-fight:17]: C attack {mine} -> fail: no living enemy within 120 m of Vyleen
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round3/rec/qa31ee7f21008

@@ -1,0 +1,10 @@
+booted 3
+run qa31ee7f21028 finished: 101 passed, 2 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 9 passed, 0 failed
+SCENARIO ch5-dream-party: 69 passed, 1 failed
+SCENARIO n-drop-map: 23 passed, 1 failed
+FAIL step 42 [ch5-dream-party:32]: C2 move {cut} 2 0 -> fail: Linzi does not belong to this player
+FAIL step 95 [n-drop-map:16]: retry 180 H map-state arrived -> fail: not on the world map (try 87)
+restored; table.txt present: False
+kept 7 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round3/rec/qa31ee7f21028

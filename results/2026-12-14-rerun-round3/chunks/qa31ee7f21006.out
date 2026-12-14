@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qa31ee7f21006 finished: 176 passed, 1 failed, 4 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO poison-stack: 20 passed, 0 failed
+SCENARIO polymorph: 22 passed, 0 failed
+SCENARIO pool-wave: 20 passed, 0 failed
+SCENARIO portal-oneway: 19 passed, 1 failed
+SCENARIO portraits: 9 passed, 0 failed
+SCENARIO precheck-autopause: 21 passed, 0 failed
+SCENARIO prone: 23 passed, 0 failed
+SCENARIO quest-deadline: 15 passed, 0 failed, 4 skipped (no started objective with a deadline (AutoFailDays) on this copy)
+FAIL step 119 [portal-oneway:15]: expect-instep 90 -> ok State check: in step with the host (89 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units for units.oneSided) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round3/rec/qa31ee7f21006

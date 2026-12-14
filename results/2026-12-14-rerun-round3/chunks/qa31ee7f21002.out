@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qa31ee7f21002 finished: 191 passed, 1 failed, 184 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 23 passed, 0 failed
+SCENARIO ch1-stag-lord-choice: 26 passed, 0 failed, 10 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch1-thornford-akiros: 38 passed, 1 failed
+SCENARIO ch2-taxes-alignment: 19 passed, 0 failed, 19 skipped (nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer)
+SCENARIO ch5-irovetti-revive: 23 passed, 0 failed, 29 skipped (no body with anything on it within 40 m of Vyleen)
+SCENARIO ch5-war-clock: 47 passed, 0 failed, 44 skipped (PitaxInfluenceI has not started (an advisor starts with the next kingdom day: `H kingdom-day 1`))
+SCENARIO deadline-ladder-ch4: 2 passed, 0 failed, 38 skipped (no save named 'Coop fixture ch4-rage' in this copy's save folder (make one with `H fixture-save ch4-rage` at that point of a test copy's game); 51 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44); near misses (case, '-', '_' ignored): Manual_224_Coop_fixture_ch4_rage_end.zks)
+SCENARIO dlc-event-guest: 13 passed, 0 failed, 24 skipped (DLC2-KT-MaegarVarn cannot start in any claimed region now (the game's own check))
+SCENARIO dungeon-deeper: 0 passed, 0 failed, 20 skipped (no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 52 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44)) -- NOT TESTED
+FAIL step 86 [ch1-thornford-akiros:24]: expect-instep 30 -> differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round3/rec/qa31ee7f21002

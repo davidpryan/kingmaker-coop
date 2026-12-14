@@ -1,0 +1,12 @@
+booted 2
+alive 2
+run qa31ee7f21001 finished: 341 passed, 1 failed, 103 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 25 passed, 0 failed
+SCENARIO ch7-prize-choice: 46 passed, 0 failed
+SCENARIO ch6-house-bosses: 107 passed, 0 failed, 7 skipped (the host has sent no confusion round and this copy is not confused: nobody was confused here (nothing to follow); Valerie: confused no, state none, orders free (PreventDirectControl 0), order none, host round none yet)
+SCENARIO ch6-house-companions: 65 passed, 0 failed, 29 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch6-house-mirrors: 44 passed, 1 failed, 43 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO dlc2-bulette-flag: 15 passed, 0 failed, 24 skipped (no choose-character answer can be reached from cue Cue_0008 of 'Bulette_DLC2_GMBE')
+SCENARIO dlc2-centaur-check: 39 passed, 0 failed
+FAIL step 390 [ch6-house-mirrors:44]: retry 10 H dialog-state open -> fail: no conversation is open here (it ended at once or never began); cue none (mode Default, mirrored 0, out of step 0, checks sent 0 forced 0, in combat False, trading False, starts replayed 0, given up 0) (try 5)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round3/rec/qa31ee7f21001
