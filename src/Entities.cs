@@ -31,6 +31,13 @@ namespace KingmakerCoop
         readonly Dictionary<string, LinkedListNode<string>> _parentNode = new Dictionary<string, LinkedListNode<string>>();
         readonly Dictionary<string, Grant> _grant = new Dictionary<string, Grant>();
         readonly Dictionary<string, int> _epoch = new Dictionary<string, int>();
+        // Units the table no longer tracks (no owner, parent or grant) whose epoch is still kept, oldest first. Their epochs
+        // keep a request made before the removal stale, but only for the newest MaxForgotten of them: without a bound every
+        // summon of a long session stayed in _epoch after its parent link was evicted (lessons: tables that only grow).
+        readonly LinkedList<string> _forgotten = new LinkedList<string>();
+        readonly HashSet<string> _forgottenSet = new HashSet<string>();
+        /// <summary>Epochs kept for units the table no longer tracks.</summary>
+        public const int MaxForgotten = 512;
 
         struct Grant { public int Player; public string Reason; }
 
@@ -56,7 +63,20 @@ namespace KingmakerCoop
             _epoch.TryGetValue(unit, out e);
             _epoch[unit] = e + 1;
             Version++;
+            if (Tracked(unit) || !_forgottenSet.Add(unit)) return;
+            _forgotten.AddLast(unit);
+            while (_forgotten.Count > MaxForgotten)
+            {
+                string oldest = _forgotten.First.Value;
+                _forgotten.RemoveFirst(); _forgottenSet.Remove(oldest);
+                if (!Tracked(oldest)) _epoch.Remove(oldest);
+            }
         }
+
+        bool Tracked(string unit) { return _owner.ContainsKey(unit) || _parent.ContainsKey(unit) || _grant.ContainsKey(unit); }
+
+        /// <summary>Units with an epoch (tracked ones and at most MaxForgotten others).</summary>
+        public int EpochCount { get { return _epoch.Count; } }
 
         /// <summary>The unit's epoch: 0 until something about it changed.</summary>
         public int EpochOf(string unit)
@@ -95,8 +115,9 @@ namespace KingmakerCoop
         public void ClearOwners()
         {
             if (_owner.Count == 0) return;
-            foreach (string u in _owner.Keys.ToList()) Touch(u);
-            _owner.Clear();
+            List<string> units = _owner.Keys.ToList();
+            _owner.Clear();   // first, so Touch sees which units are no longer tracked
+            foreach (string u in units) Touch(u);
         }
 
         /// <summary>The units owned directly (not through a summoner) by the player.</summary>
@@ -152,8 +173,9 @@ namespace KingmakerCoop
         public void ClearParents()
         {
             if (_parent.Count == 0) return;
-            foreach (string u in _parent.Keys.ToList()) Touch(u);
+            List<string> units = _parent.Keys.ToList();
             _parent.Clear(); _parentOrder.Clear(); _parentNode.Clear();
+            foreach (string u in units) Touch(u);
         }
 
         /// <summary>The unit's parent, its parent's parent, ... (at most MaxDepth, never the unit itself).</summary>
@@ -252,8 +274,9 @@ namespace KingmakerCoop
         public void ClearGrants()
         {
             if (_grant.Count == 0) return;
-            foreach (string u in _grant.Keys.ToList()) Touch(u);
+            List<string> units = _grant.Keys.ToList();
             _grant.Clear();
+            foreach (string u in units) Touch(u);
         }
 
         // ------------------------------------------------------------ comparing copies

@@ -69,6 +69,27 @@ other copy" or a single "player 2". A fallback goes to the first present player,
 alone. A set of recipients is made when the action starts. Test every new rule with a host and three joined players
 (the fake party has six members, `FakeGame.FullParty`).
 
+## Second survey: the fixes of 2026-12-13 and 2026-12-14 (PRs 992-1034)
+
+Seven real sync bugs, read from PC runs; each fix is in the cloud only so far. What they have in common, and where else the
+same shape was looked for (sweep of 2026-12-14, `docs/progress/2026-12-14-lessons-sweep.md`):
+
+| # | Shape | Bugs | Rule for new code |
+|---|---|---|---|
+| 9 | An order names an object the receiving copy does not have yet | attack at a kobold not yet in the host's area (orderwait, 992) | a relayed order waits, with a limit, for its target to exist here; a newer order replaces it |
+| 10 | The game changes an order without making a new one | an attack moves to another enemy when its target dies (UnitAttack.UpdateTarget, 1021) | for every hooked command, check in the IL whether it can change its target or end itself inside the command; send that change as an order |
+| 11 | A value is spent or changed on one copy only, by a path the sync does not watch | the host's character's toggle spent a use only on the host (party resources, 1010) | every counter (uses, charges, slots, xp, gold) has one sender for every character, not only for the units a feature first thought of |
+| 12 | The host's figure is written once, then the copy's own game adds the same change on top | party xp after a conversation's GainExp (xphold, 1016) | a counter the game also changes locally is held to the host's last figure every tick while it differs (as `Alignsync.ClientTick`), not written once per message |
+| 13 | A value is computed from a start captured at an event this copy missed | turn-based clock from a zero start (tbclock, 998) | a "start" field written only by a lifecycle event is checked when the state is entered another way |
+| 14 | The host's game changes state another copy is the truth for | the host sold a shield worn by a joined player's character (geargone, this survey) | owner-truth state (equipment, toggles) needs a path for changes the host's game makes: detect, tell the owner, repeat until it is gone |
+| 15 | Tables that only grow | joined copies' tables 473 -> 2000 in the 4-hour soak (1034 names the largest); the entity table kept an epoch for every summon ever made (bounded in this survey) | every per-unit, per-item or per-event table has a removal or a bound; ModTables counts only the session's own fields, so tables inside helper objects need their own bound and a count |
+
+Also a test-side lesson (switch restore, 997): a memory of settings must read the values, not the text a file prints them as.
+
+Places the sweep found with the shape of 12 (written once per host message, value the joined copy's own game could change),
+not yet shown to drift: `stash.contents`, `lootwin.bag`, `local.ident` (item counts, each also under the item comparison) and
+`spellprep.result`. Look at these first if a RESYNCED line names items in a stash, a dropped bag, identified items or prepared slots.
+
 ## Checklist for a pull request that touches sync
 
 - [ ] New message topic: declared in `src/Topicdrift.cs`, or in a `TopicPart` beside the feature, with how drift is caught.
@@ -78,6 +99,10 @@ alone. A set of recipients is made when the action starts. Test every new rule w
 - [ ] New unit or id: owner set on purpose (lesson 4).
 - [ ] A removal, death or end: a live path on every copy (lessons 5 and 6).
 - [ ] Tested with a host and three joined players (lesson 8).
+- [ ] A relayed order: its target may not exist yet here (9), and the game may change it without a new order (10).
+- [ ] A counter: the joined copy holds the host's figure every tick while it differs (12); every character has a sender (11).
+- [ ] Owner-truth state: a change the host's game makes reaches the owner (14).
+- [ ] A new table keyed by unit, item, event or time: removal or bound (15).
 - [ ] A fix for a bug seen in a game run: a fake-game test that fails without the fix came first, and the run's kept
       recordings were replayed against the fix (`tools/replay/corpus.sh <KC_OUT>/rec/<chunk>`; docs/fast-verification.md).
 - [ ] The replay corpus still matches, or its changed outputs are the fix's intended effect (`tools/replay/corpus.sh

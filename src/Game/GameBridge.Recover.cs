@@ -172,6 +172,8 @@ namespace KingmakerCoop
             string partyxp = PartyxpFromCatchUp(p);   // #432: before the inventory, so the main character matches there
             if (partyxp != null) done.Add(partyxp);
 #endif
+            InventoryState hostInv = null;   // src/Geargone.cs: this player's own character keeps no item the host has none of
+            string[] hostKeep = null;
             if (p.TryGetValue("inv", out text))
             {
                 try
@@ -180,6 +182,7 @@ namespace KingmakerCoop
                     if (m.Inventory != null)
                     {
                         var keep = Value(p, "keep").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                        hostInv = m.Inventory; hostKeep = keep;
                         ApplyInventory(m.Inventory, keep, Value(p, "keepgold") == "1");
                         done.Add("inventory and gold");
                     }
@@ -190,7 +193,20 @@ namespace KingmakerCoop
             foreach (var kv in p.Where(x => x.Key.StartsWith("eq:", StringComparison.Ordinal)).ToList())
             {
                 string unit = kv.Key.Substring(3);
-                if (Session != null && Session.OwnerOf(unit) == Session.LocalId) continue;   // this player's own: they are the truth
+                if (Session != null && Session.OwnerOf(unit) == Session.LocalId)
+                {
+                    // This player's own: they are the truth, except for an item the host's game no longer has at all
+                    // (sold or used there): "DESYNC not mended by resending inv, eq" (2026-12-13 nightly, vendor-buyback).
+                    if (hostInv == null) continue;
+                    try
+                    {
+                        List<string> worn = GetEquipment(unit);
+                        List<Wearer.Pick> gone = Session.GearGoneAfterCatchUp(unit, worn, hostInv.Items, hostKeep);
+                        if (gone.Count > 0) { ApplyEquipment(unit, Wearer.Without(worn, gone)); Session.NoteGearGoneTakenOff(unit); done.Add("took off " + gone.Count + " item(s) the host has none of"); }
+                    }
+                    catch (Exception ex) { Log("Co-op: catch-up: could not check own equipment of " + unit + ": " + ex.Message); }
+                    continue;
+                }
                 try { ApplyEquipment(unit, kv.Value.Split('|').ToList()); equipped++; }
                 catch (Exception ex) { Log("Co-op: catch-up: equipment of " + unit + " could not be applied: " + ex.Message); }
             }
