@@ -334,6 +334,9 @@ namespace KingmakerCoop
         /// <summary>The line that asks the bot to put a scenario's lines in (the bot expands it; kind "cycle.&lt;name&gt;").</summary>
         public const string IncludeWord = "include";
 
+        /// <summary>Soak 2026-12-14: one stack of the party's cheapest loose item into the container nearest party member `unit` (bot action fill-container).</summary>
+        public static string FillLine(int unit) { return "fill-container near " + unit.ToString(CultureInfo.InvariantCulture) + " cheapest 1"; }
+
         public SoakGenerator(SoakPlan plan)
         {
             Plan = plan;
@@ -485,6 +488,12 @@ namespace KingmakerCoop
                     break;
                 case "loot.host":
                 case "loot.client":
+                    // Soak 2026-12-14: 418 loot steps, every one "no container with anything in it" (the fixture's area
+                    // has none left, and a looted chest stays empty through every handoff). fill-container (#142) puts one
+                    // stack of the party's cheapest loose item into the container nearest that member on every copy first,
+                    // as the loot-chest scenario does; it skips only when no container at all stands within 40 m.
+                    lines.Add(new SoakLine("H " + FillLine(unit), kind));
+                    lines.Add(new SoakLine((table ? "C* " : "C ") + FillLine(unit), kind));
                     lines.Add(new SoakLine(side + " loot-chest " + unit, kind));
                     lines.Add(new SoakLine("wait 6", kind));
                     lines.Add(new SoakLine(side + " take-all", kind));
@@ -1113,6 +1122,8 @@ namespace KingmakerCoop
                 i += group.Count - 1;
             }
         }
+        /// <summary>Soak 2026-12-14: a kind skipped this often and never done is a set-up fault (loot: 418 skips, 0 done).</summary>
+        public const int NeverRanSkips = 10;
 
         public static List<string> Build(IEnumerable<string> progress)
         {
@@ -1157,6 +1168,8 @@ namespace KingmakerCoop
                     last.V.TryGetValue("act." + k + ".ok", out o); last.V.TryGetValue("act." + k + ".skipped", out s); last.V.TryGetValue("act." + k + ".failed", out f);
                     ok += (int)o; skipped += (int)s; failed += (int)f;
                     outp.Add("SOAK action " + k + " ok=" + F(o, "0") + " skipped=" + F(s, "0") + " failed=" + F(f, "0"));
+                    if (o == 0 && f == 0 && s >= NeverRanSkips)
+                        flags.Add("SETUP-ERROR " + k + " was skipped every time (" + F(s, "0") + " steps, nothing to do there): the soak's save or area gives it nothing, so it was never tested (a set-up fault, not a pass; see its first skip note)");
                 }
             }
             outp.Add("SOAK steps ok=" + ok + " skipped=" + skipped + " failed=" + failed);
@@ -1389,7 +1402,7 @@ namespace KingmakerCoop
             }
             _soakPlan = plan;
             _soakGen = new SoakGenerator(plan);
-            _soakStats = new SoakStats();
+            _soakStats = new SoakStats(); _soakSkipNoted.Clear();
             if (plan.LagEveryMinutes > 0 && plan.Profiles.Count > 0)
             {
                 // Lag changes need a simulated network under this copy's session: put one under every session started
@@ -1658,6 +1671,8 @@ namespace KingmakerCoop
             string kind = SoakKindOf(scenario);
             bool check = _step < _script.Count && _script[_step].StartsWith("expect-instep", StringComparison.Ordinal);
             string verdict = _soakStats.Note(kind, ok, text, check, skipped);
+            if (verdict == "skipped" && _soakFile != null && _soakSkipNoted.Add(kind))   // soak 2026-12-14: why a kind did nothing, once per kind
+                SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " first skip of " + kind + ": " + (text.Length > 300 ? text.Substring(0, 300) : text));
             if (verdict == "failed" && _soakFile != null) SoakFiles.Append(_soakFile, "SOAK-FAIL m=" + _soakMinute + " kind=" + kind + " " + (text.Length > 400 ? text.Substring(0, 400) : text));
             string stepLine = _step < _script.Count ? _script[_step] : line;
             if (verdict == "failed" && FuzzPlay.IsCompare(stepLine)) SoakDesync(kind, stepLine, text);
@@ -1666,6 +1681,7 @@ namespace KingmakerCoop
         }
 
         readonly Queue<string> _soakTrail = new Queue<string>();
+        readonly HashSet<string> _soakSkipNoted = new HashSet<string>(StringComparer.Ordinal);
         int _soakDesyncs;
 
         /// <summary>Host: a check that found the copies apart writes autotest/desync-&lt;id&gt;-&lt;n&gt;.txt (at most FuzzPlay.MaxReports a soak).</summary>

@@ -19,8 +19,9 @@ time and writes what happened. Code: `src/Soak.cs` (game-free, tests in `tests/S
   game for a minute.
 - Actions (weights in brackets; change with `kind=weight` in the soak line, 0 = never): walks to a random point
   within `radius` m of where each character stood at the start (walk.host 20, walk.client 20), a state check (check 8),
-  pause/unpause (pause.host 4, pause.client 4), open the nearest chest with items and take all (loot.host 3,
-  loot.client 5), one plain item (not notable, removable, not gold) into the shared stash and back (stash.host 3,
+  pause/unpause (pause.host 4, pause.client 4), put one stack of the party's cheapest loose item into the container
+  nearest that character on every copy (`fill-container`, since the 2026-12-14 soak found nothing to loot in 418 steps),
+  then open it and take all (loot.host 3, loot.client 5), one plain item (not notable, removable, not gold) into the shared stash and back (stash.host 3,
   stash.client 5), the host's ready save (save 2), a full handoff save (handoff 1), the host's instant rest (rest 2),
   the client leaving and rejoining (rejoin 1), and with `parts` a same-area move to another enter point (parts 3).
   Every fifth action is followed by a state check. The random actions never do (cycle scenarios may, see below): conversation answers, buying or selling, area changes,
@@ -145,7 +146,8 @@ It prints the plan, how it ended, steps ok/skipped/failed per kind (skipped = no
 per copy: state checks and mismatch rate per half, repairs, resyncs, saves loaded, catch-ups, refusals, glides and
 glide teleports, guard trips, problem lines in the Co-op log and Unity exceptions (those from the mod apart), round
 trip max/avg, memory (GC, Mono heap, Unity) first/last/max/slope per hour, frame time first/last/worst, then the
-problem lines, failed steps and **RED FLAGS**. Exit code 1 when there is a flag. Flags: stopped early, any guard trip,
+problem lines, failed steps and **RED FLAGS**. Exit code 1 when there is a flag. A kind skipped 10 times or more and never done is flagged `SETUP-ERROR <kind>`
+(the save or area gives it nothing; the progress file's `first skip of <kind>` note says why). Flags: stopped early, any guard trip,
 any exception from the mod, memory up more than 25 % and 100 MB after 30 minutes, mismatch rate in the second half
 above 5 % and twice the first half's, frames 1.5 times slower at the end, more than 10 % of steps failed.
 Frame times count only frames inside a game; seconds on loading screens are given apart (`loading_s`). With lag-every
