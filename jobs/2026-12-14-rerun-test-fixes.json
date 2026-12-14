@@ -1,0 +1,24 @@
+{
+ "after": [
+  "2026-12-13-nightly"
+ ],
+ "bring_back": [
+  "from the kingdom screens",
+  "Loading the host",
+  "DESYNC"
+ ],
+ "force": true,
+ "id": "2026-12-14-rerun-test-fixes",
+ "kind": "scenarios",
+ "priority": 1,
+ "scenarios": [
+  "jaethal-news-day",
+  "ch5-war-clock",
+  "ch5-bard-defection",
+  "jaethal-news-day-4",
+  "ch5-bard-defection-4",
+  "ch1-end-chapter-switch"
+ ],
+ "submitted": "2026-12-14T01:11:58Z",
+ "title": "rerun after PRs 989-991: jaethal kingdom loads, bard paused looks, ch5-war-clock, ch1-end switch (needs the rebuilt ch1-end fixture)"
+}
