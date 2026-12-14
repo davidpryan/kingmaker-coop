@@ -1,0 +1,18 @@
+{
+ "bring_back": [
+  "Co-op: attacks",
+  "statehash",
+  "attack-log",
+  "DESYNC"
+ ],
+ "force": true,
+ "id": "2026-12-14-rerun-attackwait-1021",
+ "kind": "scenarios",
+ "min_sha_after": "b3aae7e5",
+ "priority": 1,
+ "scenarios": [
+  "attack-wait"
+ ],
+ "submitted": "2026-12-14T11:49:07Z",
+ "title": "attack-wait (bad-link) after PR 1021"
+}
