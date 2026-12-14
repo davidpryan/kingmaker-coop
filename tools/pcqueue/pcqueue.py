@@ -111,6 +111,9 @@ def job_problems(j):
         sc = j.get('scenarios')
         if not sc or not all(re.match(r'^[A-Za-z0-9._-]+$', str(s)) for s in sc):
             p.append('kind scenarios needs a list of scenario names')
+    if kind != 'scenarios' and j.get('scenarios'):
+        # 2026-12-14: a 'suite' job with --scenarios ran the whole suite (200+ tests) instead of the 7 named
+        p.append('scenarios are only for kind scenarios (kind %s runs its own list)' % kind)
     if j.get('table') not in (None, 0, 3, 4):
         p.append('table must be 3 or 4')
     for k, v in (j.get('env') or {}).items():
@@ -877,6 +880,8 @@ def selftest():
         check(job_problems({'id': 'abc', 'scenarios': ['a'], 'env': {'KC_MAX_COPIES': '9'}}) != [], 'a job cannot raise the copy cap')
         check(job_problems({'id': 'abc', 'scenarios': ['a'], 'env': {'PATH': 'x'}}) != [], 'a job cannot set non-KC environment')
         check(job_problems({'id': 'abc', 'kind': 'suite', 'bring_back': ['(']}) != [], 'a bad regex is refused')
+        check(job_problems({'id': 'abc', 'kind': 'suite', 'scenarios': ['x']}) != [], 'scenarios on a suite job are refused')
+        check(job_problems({'id': 'abc', 'kind': 'scenarios', 'scenarios': ['x']}) == [], 'scenarios on a scenarios job are fine')
         # submit from the "cloud", two jobs, order by priority then id
         for jid, pr in (('2026-12-10-b', 0), ('2026-12-10-a', 0), ('2026-12-10-z', 5)):
             ns = argparse.Namespace(id=jid, title='t', kind=None, scenarios='s1,s2', ref=None, table=None, priority=pr, prelude=None, after=None,
