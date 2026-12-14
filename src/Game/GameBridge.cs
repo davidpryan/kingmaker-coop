@@ -3792,14 +3792,9 @@ namespace KingmakerCoop
             if (w.Length < 2) return "fail: '" + w[0] + "' needs a party member";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
-            // level-up xp (the host hands out experience for anyone) and level-up window (a joined copy trying another
-            // player's character, which the mod itself must refuse) skip the owner check: seen in the game 2026-12-02,
-            // the bot refused both itself and levelup-owner never reached the mod's refusal.
-            bool levelUpAny = w[0] == "level-up" && w.Length > 2 && (w[2] == "xp" || w[2] == "window");
-            // full suite 2026-12-09: the host's kill-enemy is a cheat that only uses the member as the place to look
-            // around (and as the killer named for experience); it gives that member no order, so any owner will do.
-            bool hostCheat = w[0] == "kill-enemy" && session.Mode == SessionMode.Host;
-            if (w[0] != "stock" && !levelUpAny && !hostCheat && session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
+            // The bot's owner guard (src/Botowner.cs): level-up xp/window, the host's kill-enemy and hurt (cheats with no order)
+            // and stock take any member; every other member action needs one this player controls.
+            if (session.Mode != SessionMode.Offline && Botowner.NeedsOwner(w, session.Mode == SessionMode.Host) && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
 
             switch (w[0])
             {
