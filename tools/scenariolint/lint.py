@@ -113,6 +113,8 @@ def lint_text(name, text, manifest=None):
     main_joined = None     # line of an 'H assign {main} C..' still in force
     joined_speaker = None  # line of a 'dialog-open' while the main character was a joined player's, not handed to the host
     speaker_rule = True    # 'feature dlgspeaker off' turns the rule off
+    road_short = None      # line of an 'H map-ready road' without 'far' (the one road it opens can be a few seconds long)
+    journey = None         # line of an 'H map-go' not yet followed by 'H map-state arrived'
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
@@ -172,6 +174,16 @@ def lint_text(name, text, manifest=None):
         if not role and v == 'expect-instep' and not always and arrival is not None:
             add(line, 'arrival-dialog', "expect-instep after 'goto-area' (line %d) into an area that opens a conversation on arrival, with no 'H fixture-dialog-close' between: no state check is made while it is open (run 906b dlc-scene-capital)" % arrival)
             arrival = None
+        # [short-journey] a joined copy leaves or drops during a world-map journey made on the road 'map-ready road' opened
+        # without 'far': that road can be one waypoint, a few seconds of travel, so the journey is over before the copy is
+        # back, and every joined copy loads the host's arrival save (PC rerun 2026-12-14 n-drop-map: journey 4 s, C2's
+        # "rejoinhold-expect noload" met that load). 'map-ready road far' opens a road up to 3 roads away (ch2-map-travel).
+        if not always and role == 'H' and v == 'map-ready' and rest[:1] == ['road']: road_short = None if 'far' in rest else line
+        if not always and role == 'H' and v == 'map-go': journey = line
+        if role == 'H' and v == 'map-state' and rest[:1] == ['arrived']: journey = None
+        if not always and role == 'C' and v in ('rejoin', 'soak-drop', 'leave') and journey is not None and road_short is not None:
+            add(line, 'short-journey', "'%s' during the journey of 'map-go' (line %d) on the road 'map-ready road' opened without 'far' (line %d): it may end before the copy is back, and the arrival save loads everywhere (PC rerun 2026-12-14 n-drop-map); use 'map-ready road far'" % (v, journey, road_short))
+            road_short = None
         # [camp-order] camp-note expect needs a camp that was started and is not ended
         if v in ('camp-start', 'camp-area') and role == 'H': camp = 'started' if v == 'camp-start' else camp
         if v == 'camp-end' and role == 'H': camp = 'ended'
@@ -423,6 +435,9 @@ def selftest():
         ('ids-no-spawn', 'H units\nC ids-expect-same 1\n', ['ids-no-summon']),
         ('ids-spawn', 'H spawn enemy near 1 dist 8\nretry 20 C spawn-check\nC ids-expect-same 1\n', []),
         ('ids-after-mark', 'H spawn enemy near 1 dist 8\nC ids-mark\nC ids-expect-same 1\n', ['ids-no-summon']),
+        ('short-journey', 'retry 300 H map-ready road\nH map-go far\nC1 rejoin 25\nretry 180 H map-state arrived\n', ['short-journey']),
+        ('far-journey', 'retry 300 H map-ready road far\nH map-go far\nC2 soak-drop\nretry 180 H map-state arrived\n', []),
+        ('drop-after-arrival', 'retry 300 H map-ready road\nH map-go far\nretry 180 H map-state arrived\nC2 soak-drop\n', []),
         ('arrival-open', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 120 C expect-with-host\nexpect-instep 60\n', ['arrival-dialog']),
         ('arrival-closed', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 60 H fixture-dialog-close after-cutscene\nexpect-instep 60\n', []),
         ('arrival-other-area', 'H goto-area OldSycamoreOutdoor_Enter try\nexpect-instep 60\n', []),
