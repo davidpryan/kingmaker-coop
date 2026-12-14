@@ -960,13 +960,22 @@ namespace KingmakerCoop
                 // {name.owner} for H or C (who controlled it when picked: "H assign {name} {name.owner}" gives it back).
                 // #427: a last word "not-main" passes over the main character while another member fits (deaths-door: a
                 // death's door mark on the main character ended the game in a later scenario).
-                bool notMain = w.Length > 3 && w[w.Length - 1] == "not-main";
-                if (notMain) w = w.Take(w.Length - 1).ToArray();
+                // PC rerun round 4: a last word "caster" passes over members who cannot cast spells or have a toggle whose buff
+                // forbids them (rage), while another member fits (src/Castready.cs, the game's "cast-blocked").
+                bool notMain = false, caster = false;
+                while (w.Length > 3 && (w[w.Length - 1] == "not-main" || w[w.Length - 1] == "caster"))
+                {
+                    if (w[w.Length - 1] == "caster") caster = true; else notMain = true;
+                    w = w.Take(w.Length - 1).ToArray();
+                }
                 int ownedLetter;
                 if (w.Length < 3 || (w.Length > 3 && (w.Length != 5 || w[3] != "owned" || (w[4] != "H" && !(ClientRole(w[4], out ownedLetter) && ownedLetter > 0)))))
-                    return "fail: pick <name> <member|member|...|any> [owned H|C|C1|C2|C3] [not-main]";
+                    return "fail: pick <name> <member|member|...|any> [owned H|C|C1|C2|C3] [not-main] [caster]";
                 string mainId = notMain ? MainCharacterId() : null;
-                int index; string why = PickMember(_session.Party, w[2], w.Length == 5 ? w[4] : null, out index, mainId);
+                List<Net.PartySlot> party = _session.Party;
+                var blocked = new Dictionary<int, string>();
+                Func<int, bool> avoid = i => (mainId != null && party[i].UnitId == mainId) || (caster && CastBlocked(i, blocked));
+                int index; string why = PickMember(party, w[2], w.Length == 5 ? w[4] : null, out index, notMain || caster ? avoid : null);
                 if (index < 0) return "skip: " + why;
                 Net.PartySlot slot = _session.Party[index];
                 string owner = RoleOf(OwnerOfSlot(slot));
@@ -974,7 +983,8 @@ namespace KingmakerCoop
                 _vars[scope + w[1]] = index.ToString(); _vars[scope + w[1] + ".owner"] = owner;
                 _pickUnit[scope + w[1]] = slot.UnitId;   // PC rerun round 4 ch5-dream-party: {name} follows the member when the party is reordered
                 _vars[scope + w[1] + ".name"] = slot.Name;   // run B: {name.name} still finds a member moved to the reserve (its index is gone)
-                return "ok: {" + w[1] + "} = " + index + " (" + slot.Name + ", controlled by " + _session.PlayerName(OwnerOfSlot(slot)) + ", " + owner + ")";
+                string castNote = caster && CastBlocked(index, blocked) ? "; no other member fits, and this one may not cast: " + blocked[index] : "";
+                return "ok: {" + w[1] + "} = " + index + " (" + slot.Name + ", controlled by " + _session.PlayerName(OwnerOfSlot(slot)) + ", " + owner + ")" + castNote;
             }
             if (w[0] == "owner-is" && w.Length == 3 && (w[2] == "H" || w[2] == "C")) return _session.BotOwnerIs(SlotFor(w[1]), w[2]);
             { int ol; if (w[0] == "owner-is" && w.Length == 3 && ClientRole(w[2], out ol) && ol > 0) return OwnerIsLetter(SlotFor(w[1]), ol); }
@@ -1322,17 +1332,18 @@ namespace KingmakerCoop
         /// order; each is a party index, a name (exact, then contained, case ignored) or "any". <paramref name="owned"/>:
         /// "H" only the host's characters, "C" only another player's, null any. Returns null and the index, or why not.
         /// </summary>
-        string PickMember(List<Net.PartySlot> party, string wanted, string owned, out int index, string avoidId = null)
+        string PickMember(List<Net.PartySlot> party, string wanted, string owned, out int index, Func<int, bool> avoid = null)
         {
             index = -1;
-            // #427: with avoidId (the main character) every alternative is tried without it first, then with it.
-            for (int pass = avoidId == null ? 1 : 0; pass < 2; pass++)
+            // #427: with avoid (the main character; PC rerun round 4: a member who may not cast) every alternative is tried
+            // without the avoided members first, then with them.
+            for (int pass = avoid == null ? 1 : 0; pass < 2; pass++)
             {
                 bool allowAvoided = pass == 1;
 #if COOP_MUT
                 if (Mut.On("bot_pick_main_not_avoided")) allowAvoided = true;
 #endif
-                Func<int, bool> fits = i => OwnedFits(OwnerOfSlot(party[i]), owned) && (allowAvoided || party[i].UnitId != avoidId);
+                Func<int, bool> fits = i => OwnedFits(OwnerOfSlot(party[i]), owned) && (allowAvoided || !avoid(i));
                 foreach (string alt in wanted.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     int n;
@@ -1344,6 +1355,19 @@ namespace KingmakerCoop
             }
             return "no party member like '" + wanted + "'" + (owned == null ? "" : " controlled by " + (owned == "H" ? "the host" : owned == "C" ? "a joined player" : owned))
                 + " (party: " + string.Join(", ", party.Select(p => p.Name + "=" + RoleOf(OwnerOfSlot(p))).ToArray()) + ")";
+        }
+
+        /// <summary>"pick ... caster": the game says the member at this index may not cast spells (src/Castready.cs); answers kept in <paramref name="seen"/>.</summary>
+        bool CastBlocked(int index, Dictionary<int, string> seen)
+        {
+            string answer;
+            if (!seen.TryGetValue(index, out answer))
+            {
+                try { answer = _game.BotAction(new[] { "cast-blocked", index.ToString(System.Globalization.CultureInfo.InvariantCulture) }, _session); }
+                catch (Exception ex) { answer = "fail: " + ex.Message; }
+                seen[index] = answer ?? "";
+            }
+            return Castready.Blocked(answer);
         }
 
         /// <summary>#253: puts the values "pick" chose into a script line ({name}, {name.owner}); unknown tokens stay.</summary>

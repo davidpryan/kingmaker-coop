@@ -13,7 +13,7 @@ H feature fizzlehost on
 C* feature fizzlehost on
 H feature castwait on
 C* feature castwait on
-H pick caster 1|any
+H pick caster 1|any caster
 H assign {caster} C
 H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
 C* ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564

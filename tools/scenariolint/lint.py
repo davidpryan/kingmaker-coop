@@ -135,6 +135,8 @@ def lint_text(name, text, manifest=None):
     enc_go = None          # line of an 'H map-go' made while random encounters were on
     kscreen = None         # line of an 'H kingdom-enter' not yet followed by a kingdom-leave or a load
     def add(line, rule, msg): f.append((name, line, rule, msg))
+    pick_line = {}         # pick name -> (line, words) (caster-pick)
+    caster_said = set()
     for line, always, role, w in st:
         v = w[0]
         rest = w[1:]
@@ -146,6 +148,15 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and v == 'map-state' and rest[:1] == ['arrived'] and enc_go is not None and not always:
             add(enc_go, 'journey-encounters', "'H map-go' with world-map random encounters on, then 'map-state arrived' (line %d): an encounter on the road leaves the party in its area and it never arrives (PC rerun round 4 n-drop-map, SE_TutorialEncounter); put 'H map-encounters off' before the journey and 'always H map-encounters restore'" % line)
             enc_go = None
+        # [caster-pick] 'ability-use {x} ...' where x was picked without 'caster': the pick can take a member who cannot cast
+        # (PC rerun round 4: "Amiri cannot use HoldPerson now" in buffparams, roundsave, timed-buff-clock; a barbarian's rage
+        # forbids spells). 'H pick x ... caster' passes over such members while another fits.
+        if role == 'H' and v == 'pick' and rest and not always: pick_line[rest[0]] = (line, rest)
+        if v == 'ability-use' and rest and not always:
+            m = re.fullmatch(r'\{([A-Za-z0-9_-]+)\}', rest[0])
+            if m and m.group(1) in pick_line and 'caster' not in pick_line[m.group(1)][1][1:] and m.group(1) not in caster_said:
+                caster_said.add(m.group(1))
+                add(pick_line[m.group(1)][0], 'caster-pick', "'pick %s' without 'caster', and line %d casts with it: the pick can take a member who cannot cast spells (PC rerun round 4 buffparams: \"Amiri cannot use HoldPerson now\"); end the pick with 'caster'" % (m.group(1), line))
         # [immortal-late] 'H spawn enemy' near the party, then a wait/unpause before 'area-immortal spawned' (or no immortal
         # at all before 'ability-buffs spawned ... expect on'): the party fights the spawned enemy in that gap and can kill it,
         # so the step that needs it alive fails with "it is dead" (nightly 2026-12-13 roundsave, savebuff: Kobold Sentinel
@@ -529,6 +540,9 @@ def selftest():
         ('journey-enc-off', 'H map-encounters off\nH map-go far\nretry 180 H map-state arrived\nalways H map-encounters restore\n', []),
         ('journey-enc-unrestored', 'H map-encounters off\nH map-go far\nretry 180 H map-state arrived\n', ['option-not-restored']),
         ('journey-enc-wanted', 'H map-go far\nretry 240 H encounter-check\n', []),
+        ('caster-missing', 'H pick hosts 2|1|any owned H\nH ability-use {hosts} HoldPerson at spawned\n', ['caster-pick']),
+        ('caster-given', 'H pick hosts 2|1|any owned H caster\nH ability-use {hosts} HoldPerson at spawned\n', []),
+        ('caster-notmain', 'H pick a 1|any owned H not-main caster\nH ability-use {a} Grease at spawned\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
         ('answer-ifopen', 'H answer 0 if-open\n', []),
         ('guard-then-open', 'H guard-near 2\nretry 20 C* dialog-state open\nH end-dialog\n', []),
@@ -573,10 +587,10 @@ def selftest():
         ('instep-in-dialog', 'H dialog-open X y\nH answer 0 if-open\nH dialog-state\nC dialog-state\nexpect-same cue\nexpect-instep 30\nalways H end-dialog\n', ['instep-in-dialog']),
         ('instep-after-end', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH end-dialog\nwait 4\nexpect-instep 30\nalways H end-dialog\n', []),
         ('instep-after-answer', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH answer 0 until-closed\nexpect-instep 30\nalways H end-dialog\n', []),
-        ('cast-far', 'H pick hosts 1\nH spawn enemy near {hosts} dist 24\nH ability-use {hosts} HoldPerson at spawned\n', ['cast-walk']),
-        ('cast-near', 'H pick hosts 1\nH spawn enemy near {hosts} dist 8\nH ability-use {hosts} HoldPerson at spawned\n', []),
-        ('cast-far-unknown', 'H pick a 1\nH spawn enemy near {a} dist 20\nH ability-use {a} 134cb6d492269aa4f8662700ef57449f at enemy\n', ['cast-walk']),
-        ('cast-other-anchor', 'H pick a 1\nH pick b 2\nH spawn enemy near {a} dist 24\nH ability-use {b} HoldPerson at spawned\n', []),
+        ('cast-far', 'H pick hosts 1 caster\nH spawn enemy near {hosts} dist 24\nH ability-use {hosts} HoldPerson at spawned\n', ['cast-walk']),
+        ('cast-near', 'H pick hosts 1 caster\nH spawn enemy near {hosts} dist 8\nH ability-use {hosts} HoldPerson at spawned\n', []),
+        ('cast-far-unknown', 'H pick a 1 caster\nH spawn enemy near {a} dist 20\nH ability-use {a} 134cb6d492269aa4f8662700ef57449f at enemy\n', ['cast-walk']),
+        ('cast-other-anchor', 'H pick a 1\nH pick b 2 caster\nH spawn enemy near {a} dist 24\nH ability-use {b} HoldPerson at spawned\n', []),
         ('kv-two-visits', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', ['kingdom-visit-loads']),
         ('kv-remarked', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nC kingdom-loads at-most 1\nC kingdom-loads mark\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', []),
         ('kv-look-only', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-stats\nH kingdom-leave\nC kingdom-loads at-most 0\nalways H kingdom-leave if-open\n', []),
@@ -606,7 +620,7 @@ def selftest():
         ('scene-enemy', 'H kill-enemy 1 if-any\n', ['scene-object-unguarded']),
         ('crowd-running', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', ['crowd-count-running']),
         ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
-        ('cast-self', 'H pick a 1\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
+        ('cast-self', 'H pick a 1 caster\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0
     for i, (text, want) in enumerate(mcases):

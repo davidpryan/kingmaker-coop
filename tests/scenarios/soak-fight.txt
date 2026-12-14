@@ -22,10 +22,10 @@
 # Passing: every step PASS. The summon exists on C1 and the host (summon-side) and the lists agree on every copy
 #   (expect-same lists); the cloud's buff is on as many enemies on every copy (expect-same with-buff). Never run in the game
 #   (written 2026-12-08 for the overnight 4-player soak).
-H pick sum 1|any owned H not-main
+H pick sum 1|any owned H not-main caster
 H assign {sum} C1
 wait 2
-H pick fire any owned H not-main
+H pick fire any owned H not-main caster
 H protect all
 H ability-add {sum} 8fd74eddd9b6c224693d9ab241f25e84
 C* ability-add {sum} 8fd74eddd9b6c224693d9ab241f25e84
@@ -60,7 +60,7 @@ C* crowd-count from 68a9e6d7256f1354289a39003a46d826
 expect-same with-buff 1
 expect-instep 45
 C2 crowd-count
-H pick slick 2|any owned H not-main
+H pick slick 2|any owned H not-main caster
 H assign {slick} C2
 wait 2
 H ability-add {slick} 95851f6e85fe87d4190675db0419d112

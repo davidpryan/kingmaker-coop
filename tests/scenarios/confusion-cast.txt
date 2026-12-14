@@ -26,7 +26,7 @@ H feature confusionhost on
 C feature confusionhost on
 H pick victim 0|any
 H assign {victim} C
-H pick hosts 2|1|any owned H
+H pick hosts 2|1|any owned H caster
 wait 2
 H unpause
 C move {victim} 8 0

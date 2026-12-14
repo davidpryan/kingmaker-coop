@@ -11,7 +11,7 @@
 #   off on the joined copy the buff comes with caster level 1 and DC 11: the bug shown.
 H feature buffparams on
 C feature buffparams on
-H pick hosts 2|1|any owned H
+H pick hosts 2|1|any owned H caster
 H protect all
 H unpause
 wait 2
