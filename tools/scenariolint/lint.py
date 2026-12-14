@@ -63,6 +63,10 @@ KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter'
 # kingdom steps that change the kingdom on the host (not prints, not the screens' enter/leave): a visit with one may cost a save
 KINGDOM_CHANGERS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-resolve', 'kingdom-roll', 'kingdom-assign', 'kingdom-claim',
                     'kingdom-build', 'kingdom-finish', 'kingdom-quit', 'kingdom-capital', 'kingdom-artisan-gift', 'kingdom-buff')
+# The bot's owner guard (src/Botowner.cs, tests/BotownerTest.cs keeps the two lists equal): member actions that need a
+# member the copy's player controls; NOT_OWNER_FREE are exempt on the host only (cheats with no order).
+MEMBER_ACTIONS = ('move', 'talk', 'cast', 'stock', 'travel', 'kill-enemy', 'down', 'revive', 'level-up', 'hurt', 'attack', 'loot-body', 'loot-chest', 'unequip')
+NOT_OWNER_FREE = ('kill-enemy', 'hurt')
 KINGDOM_MAKERS = ('kingdom-found', 'kingdom-setup', 'fixture-set', 'fixture-load', 'backup-load', 'load-save', 'fixture-save')
 
 SCENE_VERBS = {'trap': {'trap-stats', 'trap-show', 'trap-fire', 'find-traps'}, 'talker': {'talk'},
@@ -347,6 +351,34 @@ def lint_text(name, text, manifest=None):
             except (IndexError, ValueError): continue
             if len(counted) > most:
                 add(line, 'kingdom-visit-loads', "'kingdom-loads at-most %d' covers %d kingdom visits that change the kingdom since the mark (line %d; returns at lines %s): each may load the host's save once on its return (events, regions travel only in a save). Put 'kingdom-loads at-most 1' and a new 'kingdom-loads mark' between the visits (run qda2e6b4d1004 jaethal-news-day)" % (most, len(counted), mark, ', '.join(str(x) for x in counted)))
+    # [not-owner] a member action (the bot's owner guard, src/Botowner.cs) by a copy whose player does not control that member:
+    # the bot answers "fail: <name> does not belong to this player" before the mod sees anything. Two ways: the member was
+    # assigned to another role ('H assign {x} C' then 'H move {x}'; PC runs 2026-12-13/14 dungeon-hub-rest 'H hurt' before
+    # hurt became a host cheat), or a joined role orders a member it owns while that member is out of the party ('H party-screen
+    # toggle {x}' an odd number of times): a joined copy keeps owners for party members only (the host's lobby party list,
+    # Session MsgType.Lobby), so the member counts as the host's there (PC rerun 2026-12-14 ch5-dream-party, C2 move {cut}).
+    owner = {}; out = set()
+    def role_of(r): return 'C1' if r == 'C' else r
+    lines = text.splitlines()
+    for line, always, role, w in st:
+        if not role or always: continue
+        raw = lines[line - 1].split()
+        if raw[:1] == ['retry']: raw = raw[2:]
+        role = raw[0] if raw else role   # C1/C2/C3/C* kept apart (steps_of folds them into C)
+        v = w[0]
+        if role == 'H' and v == 'assign' and len(w) > 2 and w[1].startswith('{'):
+            owner[w[1]] = None if w[2].startswith('{') else role_of(w[2]) if w[2] not in ('host', 'H') else 'H'
+        # 'H owner-is {x} R' passing means R controls {x} now (a stand-in, n-standin): take it as the controller
+        if role == 'H' and v == 'owner-is' and len(w) > 2 and w[1].startswith('{'): owner[w[1]] = 'H' if w[2] in ('host', 'H') else role_of(w[2])
+        if role == 'H' and v == 'party-screen' and w[1:2] == ['toggle'] and len(w) > 2:
+            out.symmetric_difference_update([w[2]])
+        if v not in MEMBER_ACTIONS or len(w) < 2 or not re.fullmatch(r'H|C\d?', role): continue
+        if v == 'stock' or (v == 'level-up' and w[2:3] in (['xp'], ['window'])) or (role == 'H' and v in NOT_OWNER_FREE): continue
+        who = owner.get(w[1])
+        if who is not None and who != role_of(role):
+            add(line, 'not-owner', "'%s %s %s' while %s is assigned to %s: the bot refuses a member action for a member this player does not control (\"does not belong to this player\"; PC run 2026-12-14 dungeon-hub-rest); act from %s, or before the assign" % (role, v, w[1], w[1], who, who))
+        elif role != 'H' and w[1] in out:
+            add(line, 'not-owner', "'%s %s %s' while %s is out of the party (party-screen toggle): a joined copy keeps owners for party members only, so the bot refuses it there (PC rerun 2026-12-14 ch5-dream-party)" % (role, v, w[1], w[1]))
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -420,6 +452,13 @@ def selftest():
         ('camp-state-after-end', 'H camp-start\nH camp-end\nC camp-note expect host camping no\n', []),
         ('unpicked', 'H assign {mine} C\n', ['var-unpicked']),
         ('picked', 'H pick mine 0\nH assign {mine} C\n', []),
+        ('not-owner-host', 'H pick mine 0\nH assign {mine} C\nH move {mine} 2 0\n', ['not-owner']),
+        ('not-owner-hurt', 'H pick mine 0\nH assign {mine} C\nH hurt {mine} 5\nH kill-enemy {mine} if-any\nC move {mine} 1 0\n', ['scene-object-unguarded']),
+        ('not-owner-other-joined', 'H pick a 1\nH assign {a} C2\nC1 attack {a}\n', ['not-owner']),
+        ('not-owner-standin', 'H pick a 1\nH assign {a} C1\nC1 fullscreen EscapeMenu\nH owner-is {a} C2\nC2 move {a} 2 0\n', []),
+        ('not-owner-cut', 'H pick cut 2\nH assign {cut} C2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nC2 move {cut} 2 0\nH party-screen toggle {cut}\nC2 move {cut} 2 0\nalways H party-screen close\n', ['not-owner']),
+        ('not-owner-back', 'H pick mine 0\nH assign {mine} C\nH move {mine} 1 0\nalways H assign {mine} {mine.owner}\n', ['not-owner']),
+        ('not-owner-host-again', 'H pick mine 0\nH assign {mine} C\nC move {mine} 1 0\nH assign {mine} host\nH move {mine} 1 0\n', []),
         ('same-no-client', 'H x\nexpect-same y\n', ['expect-same-side']),
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
         ('fset-unsynced', 'H backup-save x\nH fixture-set objective A give\nwait 6\nH choice-print A\nC choice-print A\nexpect-same quests\n', ['fixture-set-unsynced']),
