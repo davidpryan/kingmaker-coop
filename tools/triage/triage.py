@@ -37,6 +37,7 @@ RULES = [
     ("runner-shape", "setup", r"no scenario named '(include|scenarios)'|cannot read script line", "the chunk's script shape is wrong (an include with no fixture line): runner fault"),
     ("order-cancelled-here", "setup", r"order was cancelled on this copy.*may-cancel", "the host decides this order: add may-cancel to the step if that is the point"),
     ("area-left-by-previous", "setup", r"crowd-count at-most 0 -> fail: wanted at most 0 living; living \d+", "hostiles where the fixture has none: the scenario before travelled (goto-area) and the fixture was not reloaded (fullsuite TRAVEL reloads it since 2026-12-14; nightly 2026-12-13 motion after lostlarn-illusion)"),
+    ("journey-encounter-rolled", "setup", r"not on the world map \(in (RE|SE)_", "the host's journey rolled a world-map encounter and the party stands in its area: 'H map-encounters off' before the journey (scenariolint journey-encounters; PC rerun round 4 n-drop-map, SE_TutorialEncounter)"),
     ("host-out-of-game", "game", r"the host has been out of the game for \d+ s", "the host copy crashed or sat at the menu: read its log tail"),
     ("mode-not-start", "cascade", r"cannot start: the .* copy|not in the mode this scenario starts in", "the scenario before left a window or conversation open"),
     ("statehash-round-dropped", "known", r"statehash-expect-same -> fail: (player|party|area): no result yet", "a state hash round began on the host while the joined copy still hashed the one before, and was dropped there (q886x015, run 906b); fixed by src/Shbegins.cs: rerun"),
@@ -232,6 +233,9 @@ def selftest():
     # roundsave of the nightly 2026-12-13 (its name is taken by q886x014 in testdata): the immortal step on a dead enemy
     if classify("step 124 [roundsave:14]: H area-immortal spawned -> fail: Kobold Sentinel (e297) can be killed now; it is dead")[0] != 'spawned-target-dead':
         print('selftest FAIL: spawned-target-dead on roundsave'); return 1
+    if classify("step 89 [n-drop-map:16]: retry 180 H map-state arrived -> fail: not on the world map (in SE_TutorialEncounter, mode Default, in combat no, world-map encounter no) (try 85)")[0] != 'journey-encounter-rolled' \
+            or classify("retry 180 H map-state arrived -> fail: not on the world map (in ThornRiverCamp, mode Default, in combat no, world-map encounter no)")[0] is not None:
+        print('selftest FAIL: journey-encounter-rolled (PC rerun round 4 n-drop-map)'); return 1
     bad = [(s, exp.get(s), got.get(s)) for s in sorted(set(exp) | set(got)) if exp.get(s) != got.get(s)]
     for s, e, g in bad: print("selftest FAIL: %s expected %s got %s" % (s, e, g))
     print("triage selftest: %d scenario(s), %d wrong" % (len(exp), len(bad)))
