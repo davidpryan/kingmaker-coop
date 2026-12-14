@@ -12,8 +12,17 @@ wait 1
 H mid-arena 15 0
 wait 6
 expect-instep 40
-H mid-state
-C mid-state
+# Nightly 2026-12-13 (q70d844631004): "expect-same fp -> host '2011514340', client '679582052'" after expect-instep passed.
+#   fp hashes the area's own units (not the party) with positions to 0.5 m; they were compared while the game ran, so a
+#   walking unit can differ between the two looks. Pause first, print every unit ("all": the line names the unit that
+#   differs), compare fpi (id, hit points, side) and then fp. If fp still differs while paused, bring back both
+#   "mid-state all" lines: that is a real position drift of a non-party unit after the party's jump.
+H pause
+wait 2
+H mid-state all
+C mid-state all
+expect-same fpi
 expect-same fp
+H unpause
 always H assign {mine} {mine.owner}
 always H cleanup
