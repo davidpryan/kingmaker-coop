@@ -75,15 +75,21 @@ H choice-print MirrorOrder|Mirror|WrigglingManState
 C choice-print MirrorOrder|Mirror|WrigglingManState
 expect-same flags
 # The whole chain: first, second, third.
+# 2026-12-14 (rerun round 3: "retry 10 H dialog-state open -> no conversation is open here" here, after PR 1015): the first mirror's
+#   only first cue (Cue_0001) is ShowOnce and was shown above, so the game cannot select a first cue ("could not select first cue",
+#   BlueprintCueBase.CanShow reads Player.Dialog.ShownCues; 2.1.7b IL) and runs FirstMirror_HATEOT_dialog's ReplaceActions instead:
+#   with MirrorOrder 0 and the quest started they bark and set MirrorOrder 1 (blueprint dump), the game's own way for a mirror used
+#   a second time. No start is sent then, so the joined copies take MirrorOrder 1 from the state check (datacheck dialog-replaced).
 H dialog-open FirstMirror_HATEOT_dialog housemirrors
-retry 10 H dialog-state open
+retry 10 H dialog-state open-or-note
 wait 4
-H answer 0 if-open
-wait 3
-H answer 0 if-open
-wait 3
 H end-dialog
-wait 6
+H get-flag MirrorOrder
+wait 10
+expect-instep 90
+H get-flag MirrorOrder
+C get-flag MirrorOrder
+expect-same flags
 H dialog-open SecondMirror_HATEOT_dialog housemirrors
 retry 10 H dialog-state open
 wait 4
