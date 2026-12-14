@@ -80,6 +80,11 @@ CHUNK_OVERHEAD = 90       # boot, the 20 s pause, the first fixture load and the
 
 # ------------------------------------------------------------------ planning (no game, no PC: --selftest runs these)
 
+def soak_picks(text):
+    """The soak's placeholders ($who, $unit, $a1 ...) in a scenario's steps: only the soak fills them in (src/Soak.cs)."""
+    return sorted(set(re.findall(r'\$[a-z][a-z0-9]*', '\n'.join(l for l in text.splitlines() if not l.lstrip().startswith('#')))))
+
+
 def classify(name, text, tags):
     """(skip reason or None, fixture tag or None, table size) of one scenario file."""
     head = '\n'.join(l for l in text.splitlines() if l.startswith('#'))
@@ -668,6 +673,8 @@ def selftest():
     check(lag_of(rd('lag-heavy')) == '400 150 10 256' and lag_of(rd('lag-moderate')) == '150 50 5' and lag_of(rd('gaze-random-pick')) == 'bad-link'
           and lag_of(rd('fight')) is None, 'lag: the lag.txt line comes from the header (q886: lag-heavy ran without it)')
     check(classify('scene-tour', rd('scene-tour'), set())[0] is not None, 'classify: scene-tour (one copy, hours) is left out of the suite (q886: hung a chunk)')
+    check(soak_picks(rd('fuzz-talk')) == ['$a1', '$a2', '$a3', '$unit', '$who'] and soak_picks('# $x in a comment\nH ping\n') == [] and soak_picks(rd('soak-fight')) == [],
+          'soak_picks: the soak placeholders of fuzz-talk; none in a comment or in soak-fight (PC rerun round 4: fuzz-talk ran with "$unit")')
     check(all(classify(n, rd(n), set())[0] is not None for n in ('negl-freeze-paused', 'negl-freeze-noprotect', 'negl-freeze-temporary', 'negl-freeze-incombat'))
           and classify('reload-state', rd('reload-state'), set())[0] is None, 'classify: the negl-freeze bisect runs ("Run it ALONE") are left out of the suite; reload-state is not')
     check(travels(rd('lostlarn-illusion')) and not travels('H goto-area list X\nH goto-area home\nC goto-area y') and travels('retry 30 H goto-area Foo try'),
@@ -913,7 +920,11 @@ def main():
             LAG[n] = lag_of(text)
         if travels(text):
             TRAVEL.add(n)
-        if why and not (ONLY and n in ONLY and why == 'run by the soak, not the suite'):   # named in KC_ONLY: run it
+        # named in KC_ONLY: run it, unless its steps hold the soak's placeholders, which only the soak fills in (PC rerun round 4:
+        # fuzz-talk, picked by KC_SELECT=changed after PR 1029 touched it, failed at "H need talker $unit")
+        if why == 'run by the soak, not the suite' and soak_picks(text):
+            why = 'run by the soak only: its steps use the soak\'s picks (%s), which nothing else fills in' % ' '.join(soak_picks(text))
+        if why and not (ONLY and n in ONLY and why == 'run by the soak, not the suite'):
             skipped[n] = why
             continue
         if TABLE > 2:
