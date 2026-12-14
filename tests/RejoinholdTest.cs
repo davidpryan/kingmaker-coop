@@ -63,6 +63,7 @@ static class RejoinholdTest
         public readonly List<P> Players = new List<P>();
         public bool Fight;
         public bool HostFrozen;
+        public Func<string, RecoverFakeGame> MakeGame;   // null: a plain RecoverFakeGame
         public Rig()
         {
             HG.Digest["area"] = "Oleg";
@@ -73,7 +74,7 @@ static class RejoinholdTest
         public P Join(string name) { return Join(name, "key-" + name); }
         public P Join(string name, string key)
         {
-            var p = new P { Name = name, G = new RecoverFakeGame("rh-" + name) };
+            var p = new P { Name = name, G = MakeGame != null ? MakeGame("rh-" + name) : new RecoverFakeGame("rh-" + name) };
             p.G.Digest["area"] = "Oleg";
             p.S = new Session(p.G) { PlayerKey = key };
             P me = p;
@@ -116,7 +117,7 @@ static class RejoinholdTest
         try
         {
             FeatureSwitches.Set(FeatureSwitches.RejoinHold, true);
-            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Silent(); RejoinFirst(); PauseWish(); SharedName(); SharedNameBoth(); Block(); Off(); Bot();
+            Rules(); Combat(); Two(); Expiry(); Unpause(); Story(); Loading(); HostStall(); OneWay(); Silent(); RejoinFirst(); PauseWish(); SharedName(); SharedNameBoth(); Block(); Off(); Bot(); WorldMap();
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.RejoinHold, was); }
@@ -241,6 +242,39 @@ static class RejoinholdTest
         r.Step(0.2);
         Check(!a.S.RejoinHolding && a.S.LeaveNotice.Contains("you unpaused"), "unpause: her unpause ends the hold (" + a.S.LeaveNotice + ")");
         Check(a.S.OnLocalCommand("u-amiri", Move("u-amiri")), "unpause: and her orders run again");
+        r.Stop();
+    }
+
+    /// <summary>
+    /// PC rerun 2026-12-14 n-drop-map (table of 3): C2's link blipped on the world map and its hold ended after 0.0 s with
+    /// "you unpaused": the game takes no pause over the world map ([IL] Game.DoStartMode starts Pause only over Default), so
+    /// IsPaused read false right after the hold set it. A pause the game never showed is not the player's unpause: the hold
+    /// goes on without it and Bo is back within it, loading nothing. A pause the game showed and lost still ends it (Unpause).
+    /// </summary>
+    static void WorldMap()
+    {
+        var r = new Rig { MakeGame = n => new MapPauseGame(n) { Refuse = true } };
+        P a = r.Join("Ann"), b = r.Join("Bo"), c = r.Join("Cy");
+        r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(2);
+        r.H.Assign("u-amiri", a.S.LocalId); r.H.Assign("u-linzi", b.S.LocalId); r.H.Assign("u-main", c.S.LocalId);
+        r.Step(2);
+        int loads = b.G.Loads;
+        b.S.RejoinHoldMark();
+        b.Blocked = true;   // the first tries fail: the hold lasts a few seconds
+        r.Cut(b);
+        r.Step(0.3);
+        Check(b.S.RejoinHolding && !b.G.Paused, "world map: Bo's copy holds although the game takes no pause (" + b.S.RejoinHoldReport + ")");
+        r.Step(1.5);
+        Check(b.S.RejoinHolding && !b.S.LeaveNotice.Contains("you unpaused"), "world map: the refused pause does not end the hold as an unpause (" + b.S.LeaveNotice + ")");
+        Check(b.G.Logs.Any(l => l == Rejoinhold.RefusedLine), "world map: it says once that the game would not pause");
+        Check(!b.S.OnLocalCommand("u-linzi", Move("u-linzi")) && Ran(b.G, "u-linzi") == 0, "world map: Bo's orders are still held (" + b.S.LastVerdict + ")");
+        b.Blocked = false;
+        bool back = r.Until(() => b.S.Welcomed && !b.S.RejoinHolding && r.H.OwnerOf("u-linzi") == b.S.LocalId, 15);
+        Check(back && b.S.RejoinHoldsResumedSinceMark == 1, "world map: Bo is back within the hold (" + b.S.LeaveNotice + ")");
+        r.Step(5);
+        Check(b.G.Loads == loads, "world map: Bo loaded nothing (" + (b.G.Loads - loads) + ")");
+        Check(Rejoinhold.WhyNotPaused(true, 0) == Rejoinhold.PauseGone.Unpaused && Rejoinhold.WhyNotPaused(false, 0.2) == Rejoinhold.PauseGone.Wait
+            && Rejoinhold.WhyNotPaused(false, 1.5) == Rejoinhold.PauseGone.Refused, "rules: shown then gone = unpaused; never shown = wait, then refused");
         r.Stop();
     }
 
@@ -532,4 +566,11 @@ sealed class OneWayEnd : ITransport
     public void Send(int conn, byte[] p) { if (!MuteSend) _end.Send(conn, p); }
     public void Disconnect(int conn) { _end.Disconnect(conn); }
     public void Dispose() { _end.Dispose(); }
+}
+
+/// <summary>A fake whose game refuses the pause, as the game does on the world map ([IL] Game.DoStartMode: Pause only over Default).</summary>
+class MapPauseGame : RecoverFakeGame, IGame {
+    public MapPauseGame(string n) : base(n) { }
+    public bool Refuse;
+    public new bool Paused { get { return base.Paused; } set { if (value && Refuse) return; base.Paused = value; } }
 }

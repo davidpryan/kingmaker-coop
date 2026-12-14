@@ -64,6 +64,33 @@ namespace KingmakerCoop
             return switchOn && (combat || outOfCombatToo) && inGame && !paused && !storyBusy;
         }
 
+        /// <summary>Joined copy, in the hold: how long the game may take to show a pause the hold asked for (the game can start
+        /// its Pause mode at its next tick, not at once) before the hold counts it as refused.</summary>
+        public const double PauseShowSeconds = 1.0;
+        /// <summary>Joined copy, in the hold: after a refused pause, the gap before the hold asks again.</summary>
+        public const double PauseRetrySeconds = 2.0;
+
+        public enum PauseGone { Wait, Refused, Unpaused }
+
+        /// <summary>
+        /// Joined copy, in the hold (PC rerun 2026-12-14 n-drop-map): the game is not paused although the hold paused it.
+        /// Before, that was always "you unpaused", and the hold ended at once. On the world map the game never takes the
+        /// pause: [IL 2.1.7b] Game.IsPaused = true starts GameModeType.Pause, and Game.DoStartMode refuses Pause unless the
+        /// current mode is Default ("Preventing starting {0} over {1}"), so IsPaused stays false over GlobalMap. Only a pause
+        /// the game showed and that then went away is the player's unpause; one it never showed is refused (or not shown yet).
+        /// </summary>
+        public static PauseGone WhyNotPaused(bool seenPaused, double sinceAsked)
+        {
+#if COOP_MUT
+            if (Mut.On("rejoinhold_refused_is_unpause")) return PauseGone.Unpaused;   // twin: the 2026-12-14 world-map hold that ended in 0.0 s
+#endif
+            if (seenPaused) return PauseGone.Unpaused;
+            return sinceAsked < PauseShowSeconds ? PauseGone.Wait : PauseGone.Refused;
+        }
+
+        /// <summary>Joined copy: the line said once when the game would not pause for the hold.</summary>
+        public const string RefusedLine = "Co-op: rejoin hold: the game would not pause here (the world map takes no pause); holding without a pause, orders held";
+
         static string Secs(double s) { return ((int)Math.Ceiling(Math.Max(0, s))).ToString(CultureInfo.InvariantCulture); }
 
         /// <summary>Joined copy: the window line while holding.</summary>

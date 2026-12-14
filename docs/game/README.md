@@ -267,6 +267,9 @@ Where to go next:
 
 - Pause is the game mode `Pause`; `Game.PauseBind()` is the key; auto-pause is `AutoPauseController`. A joined copy
   leaves auto-pauses to the host (#217). [run, partly failing on 0.8.9: #450]
+- `Game.IsPaused` is `IsModeActive(Pause)`; setting it true calls `StartMode(Pause)` (deferred to before the next tick while
+  the game ticks or switches modes), and `DoStartMode` refuses Pause unless the current mode is `Default` (also in
+  turn-based combat): on the world map, in a conversation or a cutscene `IsPaused = true` does nothing. [IL 2.1.7b, 2026-12-14]
 - The mod's own window is Unity Mod Manager's (Ctrl+F10); on-screen lines go to the combat log (`BattleLogManager`).
 
 ## Platform: Steam, Unity Mod Manager, Harmony
