@@ -131,6 +131,8 @@ def lint_text(name, text, manifest=None):
         # dead at hp -3). Make it immortal on the line right after the spawn, as gaze-random-pick does.
         if not always and role == 'H' and v == 'spawn' and rest[:1] == ['enemy']:
             spawn_at, spawn_gap, immortal = line, None, False
+            # 'hp <n>' of 100 or more raises its hit points out of a few seconds' reach (spawn-fight, PC rerun 2026-12-14)
+            if 'hp' in rest and rest.index('hp') + 1 < len(rest) and rest[rest.index('hp') + 1].isdigit() and int(rest[rest.index('hp') + 1]) >= 100: immortal = True
         elif not always and spawn_at is not None and not immortal and spawn_gap is None and v in ('wait', 'unpause'):
             spawn_gap = line
         if not always and role == 'H' and v == 'area-immortal' and rest[:1] == ['spawned'] and 'off' not in rest and spawn_at is not None:
@@ -138,6 +140,11 @@ def lint_text(name, text, manifest=None):
                 add(line, 'immortal-late', "'area-immortal spawned' comes after a wait/unpause (line %d) that follows the spawn (line %d): the party can kill the enemy in between (nightly 2026-12-13 roundsave); put it on the line right after the spawn" % (spawn_gap, spawn_at))
             immortal = True
         if not always and role == 'H' and v == 'area-immortal' and rest[:1] == ['spawned'] and 'off' in rest: immortal, spawn_at = False, None
+        # [attack-unprotected] the same gap before a joined player's attack order on it: "C attack {mine} -> fail: no living enemy within 120 m"
+        # (PC rerun 2026-12-14 spawn-fight). 'kill-enemy ... if-any' already passes with none left.
+        if not always and role == 'C' and v == 'attack' and spawn_at is not None and not immortal and spawn_gap is not None:
+            add(line, 'attack-unprotected', "'C attack' on an enemy spawned at line %d after a wait/unpause, never protected: the party can kill it first (PC rerun 2026-12-14 spawn-fight); add 'hp 300' to the spawn or 'H area-immortal spawned damage' right after it" % spawn_at)
+            spawn_at = None
         if not always and role and v == 'ability-buffs' and rest[:1] == ['spawned'] and 'on' in rest and spawn_at is not None and not immortal and spawn_gap is not None:
             add(line, 'immortal-late', "'ability-buffs spawned ... expect on' on an enemy spawned at line %d and never made immortal: the party can kill it first (nightly 2026-12-13 savebuff); add 'H area-immortal spawned' right after the spawn" % spawn_at)
             spawn_at = None
@@ -470,7 +477,7 @@ def selftest():
         ('# fixture: fx-cap chapter 6\nH pick mine 1\nC move {mine} 2 0 may-cancel\n', []),
     ]
     cases = [
-        ('ms-running', 'H spawn enemy near 1 dist 8\nH unpause\nC attack {mine}\nH mid-state\nC mid-state\nexpect-same n\n', ['mid-state-running', 'var-unpicked']),
+        ('ms-running', 'H spawn enemy near 1 dist 8\nH unpause\nC attack {mine}\nH mid-state\nC mid-state\nexpect-same n\n', ['mid-state-running', 'var-unpicked', 'attack-unprotected']),
         ('ms-paused', 'H spawn enemy near 1 dist 8\nH unpause\nH pause\nwait 3\nH mid-state\nC mid-state\nexpect-same n\nexpect-same fpi\n', []),
         ('ms-no-fight', 'H unpause\nH mid-state\nC mid-state\nexpect-same n\n', []),
         ('won-mode', 'H backup-save x\nH gameover-run Won\nretry 30 C* mode-check GameOver\n', ['won-not-gameover']),
@@ -544,6 +551,8 @@ def selftest():
         ('immortal-cheat-cast', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nH ability-use 1 HoldPerson at spawned\nretry 20 H ability-buffs spawned HoldPerson expect on\nalways H area-immortal spawned off\n', ['immortal-immune']),
         ('immortal-damage-cast', 'H spawn enemy near 1 dist 8\nH area-immortal spawned damage\nH ability-use 1 HoldPerson at spawned\nretry 20 H ability-buffs spawned HoldPerson expect on\n', []),
         ('immortal-off-cast', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nwait 1\nH area-immortal spawned off\nH ability-use 1 HoldPerson at enemy\n', []),
+        ('attack-mortal', 'H pick mine 0\nH assign {mine} C\nH spawn enemy near {mine} dist 8\nwait 3\nH unpause\nretry 20 C spawn-check\nC attack {mine}\n', ['attack-unprotected']),
+        ('attack-hp', 'H pick mine 0\nH assign {mine} C\nH spawn enemy near {mine} dist 8 hp 300\nwait 3\nH unpause\nretry 20 C spawn-check\nC attack {mine}\n', []),
         ('immortal-off-again', 'H spawn enemy near 1 dist 6\nH area-immortal spawned\nwait 2\nH area-immortal spawned off\nwait 2\nH area-immortal spawned\n', []),
         ('feature-left-off', 'H feature safe on\nC feature safe on\nalways H feature all on\n', ['option-not-restored']),
         ('feature-restored', 'H feature safe on\nC feature safe on\nalways H feature all on\nalways C feature all on\n', []),

@@ -17,6 +17,20 @@ ch1-oleg-defence:43: scene-object-unguarded
 ch1-oleg-defence-4:47: scene-object-unguarded
 soul-jar-choice:32: scene-object-unguarded
 soul-jar-choice-4:35: scene-object-unguarded
+# attack-unprotected (2026-12-14, PC rerun spawn-fight): a joined player's attack on a spawned enemy after waits, nothing
+# protecting it. Each passed in its last run (the race is timing); raising hp changes their fights, so each gets its own change.
+ch5-bard-defection-4:42: attack-unprotected
+ch5-bard-defection-4:64: attack-unprotected
+ch5-bard-defection-4:81: attack-unprotected
+ch7-curse-aura:69: attack-unprotected
+duel-lock:23: attack-unprotected
+forced-party-two:36: attack-unprotected
+link-cut-fight:27: attack-unprotected
+rejoin-fight:22: attack-unprotected
+rng-gens:37: attack-unprotected
+spawn-turns:33: attack-unprotected
+tb-scripted:24: attack-unprotected
+tb-surprise-round:26: attack-unprotected
 # crowd-count-running (2026-12-14, PC rerun ch1-oleg-defence-4): crowd-count compared in a running fight. Not seen failing yet;
 # a pause changes what their later steps meet (orders, kills, waves), so each gets its own change with a run.
 ch5-bard-defection-4:48: crowd-count-running

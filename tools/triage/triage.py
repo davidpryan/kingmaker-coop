@@ -40,7 +40,7 @@ RULES = [
     ("host-out-of-game", "game", r"the host has been out of the game for \d+ s", "the host copy crashed or sat at the menu: read its log tail"),
     ("mode-not-start", "cascade", r"cannot start: the .* copy|not in the mode this scenario starts in", "the scenario before left a window or conversation open"),
     ("statehash-round-dropped", "known", r"statehash-expect-same -> fail: (player|party|area): no result yet", "a state hash round began on the host while the joined copy still hashed the one before, and was dropped there (q886x015, run 906b); fixed by src/Shbegins.cs: rerun"),
-    ("spawned-target-dead", "setup", r"(area-immortal|ability-buffs) spawned.*(it is dead|\[dead,)", "the spawned enemy was killed by the party before the step: 'H area-immortal spawned' on the line right after the spawn (scenariolint immortal-late; nightly 2026-12-13 roundsave/savebuff)"),
+    ("spawned-target-dead", "setup", r"(area-immortal|ability-buffs) spawned.*(it is dead|\[dead,)|C\d? attack \S+ -> fail: no living enemy within", "the spawned enemy was killed by the party before the step: 'H area-immortal spawned' on the line right after the spawn, or 'hp 300' on the spawn (scenariolint immortal-late, attack-unprotected; nightly 2026-12-13 roundsave/savebuff, PC rerun 2026-12-14 spawn-fight)"),
     ("uncertain-event-asserted", "setup", r"\[ch6-house-bosses:\d+\].*confusion-state .* follows.*not confused on this copy.*host round none", "the step asserts a random event (confusion, a roll) that never happened on the host: 'if-host' / skip it (PR 1003 ch6-house-bosses)"),
     ("answer-only-suggestion", "setup", r"only a suggestion here|until-closed -> fail: chose .*still open at cue .*\(try \d{2,}\)", "the host's answer ran nothing: a joined player picks the answers (dlgspeaker; dialog-open makes the main character the initiator) or 'answer 0' goes round a hub list; 'H dlgspeaker hand host' after the open, 'answer fresh until-closed' (scenariolint answer-suggestion, rerun 2026-12-14)"),
     ("no-advisor", "setup", r"no free appointed advisor|needs no advisor|advisors \d+ of \d+ seats", "the kingdom has no advisor for this event: skip, not a fault"),
@@ -217,6 +217,8 @@ def selftest():
     if classify("step 60 [ch1-end-chapter-switch-4:49]: expect-instep 90 -> C1: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends]")[0] != 'instep-host-story-busy' \
             or classify("step 193 [ch1-end-chapter-switch:37]: expect-instep 90 -> differs (no state check arrived)")[0] != 'state-check-no-answer':
         print('selftest FAIL: instep-host-story-busy (PC rerun 2026-12-14 ch1-end-chapter-switch)'); return 1
+    if classify("step 163 [spawn-fight:17]: C attack {mine} -> fail: no living enemy within 120 m of Vyleen")[0] != 'spawned-target-dead':
+        print('selftest FAIL: spawned-target-dead for an attack (PC rerun 2026-12-14 spawn-fight)'); return 1
     if classify("step 74 [key-companion-death:18]: H revive 1 -> fail: Valerie is not down")[0] != 'revive-not-down':
         print('selftest FAIL: revive-not-down (nightly 2026-12-13 key-companion-death)'); return 1
     r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'only 0 attacks paired')
