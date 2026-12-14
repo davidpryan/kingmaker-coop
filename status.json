@@ -50,7 +50,8 @@
   ]
  ],
  "runner_started": "2026-12-13T23:20:08Z",
+ "sha": "11944100",
  "state": "running",
  "title": "nightly fast run (stable tier: every failure, new and 1-in-5 rotation; pair first)",
- "updated": "2026-12-14T00:08:46Z"
+ "updated": "2026-12-14T00:08:50Z"
 }
