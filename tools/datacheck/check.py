@@ -33,6 +33,12 @@ Reads the blueprint names list and the blueprint dumps (project files) and check
      `fixture-set flag X` (no expect-instep, no joined-copy set-flag between) where D's own or first-cue conditions name X: the joined
      copy cannot begin it; dialog-start-unread: when the fixture save is not readable, a flag D's own Conditions need that the scenario
      neither sets nor checks before the first dialog-open.
+  8. (2026-12-14, rerun round 2: ch6-house-mirrors) dialog-replaced: `H dialog-open D` followed by a wait for `dialog-state open`, where
+     D's own Conditions certainly fail on the flag values the scenario itself has made known (fixture-set flag, set-flag,
+     fixture-check flag, and the plain UnlockFlag/LockFlag of the Start/Finish/ReplaceActions of the conversations it opened before).
+     The game then opens no conversation and runs D's ReplaceActions instead (2.1.7b IL, StartScheduledDialogImmediately); a flag any
+     cue or answer of an opened conversation, or a nested action, may change becomes unknown. ThirdMirror_HATEOT_dialog needs
+     MirrorOrder 2; after the first mirror it is 1.
 Usage: check.py <data-dir> [scenario ...]   (data dir holds blueprint-names.tsv and bpdump-out2/; default: all scenarios)
 Known findings that are not fixed yet go in tools/datacheck/known.txt as "<scenario>:<line>: <rule>" and are reported
 as "known"; a known entry that no longer fires is an error (so the list shrinks).
@@ -143,6 +149,7 @@ def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None, ctx=
         if not parts: continue
         verb, args = parts[0], parts[1:]
         if ctx is not None: check_start_flags(ctx, s, i, verb, args, err, state)
+        if ctx is not None: check_replaced(ctx, s, i, verb, args, err, state)
         if ctx is not None: check_data_rules(ctx, scen, i, verb, args, err, state)
         want = {'buff': 'BlueprintBuff', 'ability-add': 'BlueprintAbility', 'ability-use': 'BlueprintAbility', 'buff-give': 'BlueprintBuff', 'buff-apply': 'BlueprintBuff', 'spawn': 'BlueprintUnit',
                 'area-spawn': 'BlueprintAbilityAreaEffect'}.get(verb)
@@ -246,6 +253,7 @@ class Ctx:
     def __init__(self):
         self.flags = set(); self.flag_lc = set(); self.objectives = {}; self.quests = set(); self.abilities = []; self.units = []
         self.dialogs = set(); self.answers = set(); self.dialog_dir = None; self._graph = None; self.fixture_state = {}
+        self.dialog_fields = {}; self.touches = {}
         self.dialog_cache = {}; self.flag_guid = {}; self.kingdom_events = []; self.kingdom_events_norm = ''; self.cutscene_guids = set(); self.cutscene_lc = set()
 
     def dialog_graph(self):
@@ -265,6 +273,8 @@ class Ctx:
                         for key in ('FirstCue', 'Answers', 'Continue', 'NextCue', 'Cues', 'Exit', 'Success', 'Fail'):
                             collect_refs(fl.get(key), kids)
                         g[o['guid']] = (o['type'], o['name'], kids, fl.get('Conditions'), fl.get('ShowConditions'))
+                        if o['type'] == 'BlueprintDialog': self.dialog_fields[o['guid']] = fl
+                        else: self.touches[o['guid']] = flag_actions(fl)
             self._graph = g
         return self._graph
 
@@ -436,6 +446,101 @@ def check_start_flags(ctx, s, i, verb, args, err, state):
         missing = sorted(own - named)
         if missing:
             err(i, 'dialog-start-unread', 'dialog-open %s begins only with flag(s) %s, and the fixture save is not readable here: set them (fixture-set flag) or check them (fixture-check flag ...) first' % (args[0], ', '.join(missing)))
+
+
+FLAG_ACTIONS = ('UnlockFlag', 'LockFlag', 'IncrementFlagValue')
+
+
+def flag_actions(o):
+    """Lower-case names of the flags any UnlockFlag/LockFlag/IncrementFlagValue anywhere in `o` changes."""
+    out = set()
+    def walk(x):
+        if isinstance(x, dict):
+            if x.get('$type') in FLAG_ACTIONS:
+                n = (x.get('flag') or x.get('Flag') or {}).get('$name') if isinstance(x.get('flag') or x.get('Flag'), dict) else None
+                if n: out.add(n.lower())
+            for v in x.values(): walk(v)
+        elif isinstance(x, list):
+            for v in x: walk(v)
+    walk(o)
+    return out
+
+
+def apply_actions(actions, known):
+    """The plain top-level flag actions of an ActionList on `known` ({lower-case flag: value, None = locked}); a flag a nested action
+    (Conditional, ...) changes becomes unknown (dropped)."""
+    for a in ((actions or {}).get('Actions') or []):
+        if not isinstance(a, dict): continue
+        t = a.get('$type')
+        ref = a.get('flag') or a.get('Flag')
+        n = ref.get('$name').lower() if isinstance(ref, dict) and ref.get('$name') else None
+        if t == 'UnlockFlag' and n: known[n] = a.get('flagValue', 0)
+        elif t == 'LockFlag' and n: known[n] = None
+        else:
+            for f in flag_actions(a): known.pop(f, None)
+
+
+def own_conditions_fail(conds, known):
+    """The flag of the first FlagUnlocked in an And of the dialog's own Conditions that certainly fails on `known`, or None."""
+    if not isinstance(conds, dict) or (conds.get('Operation') or 'And') != 'And': return None
+    for c in conds.get('Conditions') or []:
+        if not isinstance(c, dict) or c.get('$type') != 'FlagUnlocked': continue
+        ref = c.get('ConditionFlag') or {}
+        n = (ref.get('$name') or '').lower()
+        if n not in known: continue
+        v = known[n]
+        r = v is not None
+        if r and c.get('SpecifiedValues'):
+            hit = v in c['SpecifiedValues']
+            r = (not hit) if c.get('ExceptSpecifiedValues') else hit
+        if c.get('Not'): r = not r
+        if not r: return '%s is %s here, its Conditions need %s%s' % (ref.get('$name'), 'locked' if v is None else v, 'not ' if c.get('Not') or c.get('ExceptSpecifiedValues') else '', c.get('SpecifiedValues') or 'unlocked')
+    return None
+
+
+def check_replaced(ctx, s, i, verb, args, err, state):
+    """Rerun round 2, 2026-12-14 (ch6-house-mirrors: ThirdMirror_HATEOT_dialog opened with MirrorOrder 1): dialog-replaced, rule 8."""
+    if s.startswith('always'): return
+    m = re.match(r'^(retry\s+\d+\s+)?([HC][0-9*]*)\s', s)
+    role = m.group(2) if m else ''
+    known = state.setdefault('known_flags', {})
+    def val(x):
+        try: return int(x)
+        except (TypeError, ValueError): return 1
+    if role in ('H', ''):
+        if verb == 'set-flag' and args: known[args[0].lower()] = val(args[1] if len(args) > 1 else 1)
+        if verb == 'fixture-set' and len(args) >= 2 and args[0] == 'flag': known[args[1].lower()] = val(args[2] if len(args) > 2 else 1)
+        if verb == 'fixture-set' and len(args) >= 2 and args[0] == 'unflag': known[args[1].lower()] = None
+        if verb == 'fixture-check':
+            for j, a in enumerate(args[:-2]):
+                if a == 'flag': known[args[j + 1].lower()] = val(args[j + 2])
+    if verb in ('goto-area', 'backup-load', 'load-save', 'fixture-load', 'talk', 'spawn-talk', 'scene-talk', 'play-cutscene'):
+        known.clear(); state['replaced'] = None
+    if verb == 'dialog-state' and role == 'H' and args[:1] == ['open'] and state.get('replaced'):
+        at, name, why = state['replaced']
+        state['replaced'] = None
+        err(i, 'dialog-replaced', 'dialog-state open after dialog-open %s (line %d): %s, so the game opens no conversation and runs its ReplaceActions (wait with open-or-note and compare the flags instead)' % (name, at, why))
+    if verb != 'dialog-open' or role != 'H' or not args: return
+    state['replaced'] = None
+    g = ctx.dialog_graph()
+    ds = [k for k, v in g.items() if v[0] == 'BlueprintDialog' and v[1].lower() == args[0].lower()]
+    if len(ds) != 1 or ds[0] not in ctx.dialog_fields:
+        known.clear(); return
+    fl = ctx.dialog_fields[ds[0]]
+    why = own_conditions_fail(fl.get('Conditions'), known)
+    if why:
+        state['replaced'] = (i, args[0], why)
+        apply_actions(fl.get('ReplaceActions'), known)
+        return
+    seen, todo = set(), list(g[ds[0]][2])   # every cue and answer of the conversation: what they change is not known here
+    while todo:
+        k = todo.pop()
+        if k in seen or k not in g: continue
+        seen.add(k)
+        for f in ctx.touches.get(k, ()): known.pop(f, None)
+        todo.extend(g[k][2])
+    apply_actions(fl.get('StartActions'), known)
+    apply_actions(fl.get('FinishActions'), known)   # StopDialog (the bot's end-dialog) runs them too (2.1.7b IL)
 
 
 def check_data_rules(ctx, scen, i, verb, args, err, state):
