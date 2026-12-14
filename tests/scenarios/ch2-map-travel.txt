@@ -10,7 +10,7 @@
 #   scenario is SKIPPED with that reason. Fixtures are never committed (local/, *.zks ignored). Both copies joined.
 #   "map-ready road" leaves the area for the world map and opens a road if the fixture has none (a lasting change to
 #   the host's state: the "always" line loads the fixture again at the end, so the next scenario starts clean).
-# Not part of "all": it needs the fixture, and the journey moves the host's clock (and may roll an encounter).
+# Not part of "all": it needs the fixture, and the journey moves the host's clock (random encounters are off for it).
 # Never run in the game (written 2026-12-07 against the fake game). A FAIL on the first run is a scenario problem
 #   before it is a sync bug: compare with map-travel on the early save.
 # Passing: every step PASS; the client's "map-note" shows "host travelling yes" during the journey and "no" after,
@@ -29,6 +29,9 @@ retry 120 C expect-with-host
 expect-instep 120
 H map-state
 C map-note
+# PC rerun round 4 2026-12-14 (n-drop-map q31f34fd21004): the host's journey rolled the world-map encounter SE_TutorialEncounter
+#   and the party never arrived; random encounters are off for the journey (map-encounters, src/Mapencounters.cs).
+H map-encounters off
 H map-go far
 retry 10 C map-note expect host travelling yes
 C map-go
@@ -41,6 +44,7 @@ expect-instep 120
 H kingdom-state
 C kingdom-state
 expect-same day
+always H map-encounters restore
 always H fixture-load ch2-kingdom
 always wait 45
 always H backup-load mapreturn

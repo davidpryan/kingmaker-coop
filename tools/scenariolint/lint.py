@@ -36,6 +36,7 @@ def steps_of(text):
 OPTION_CLOSERS = (('tb-set', 'tb-set restore', (['on'], ['toggle'])), ('tb-toggle', 'tb-set restore', None),
                   ('autopause-set', 'autopause-set restore', None), ('fullscreen', 'fullscreen off', (['on'],)),
                   ('camp-chance', 'camp-chance restore', (['always'],)),
+                  ('map-encounters', 'map-encounters restore', (['off'],)),
                   # what a scenario opens or changes in the copy and must put back by an 'always' line (it runs after a skip too);
                   # the same list as tests/BotTest.cs "#323 sweep" plus 'feature' (nightly 2026-12-13: a scenario that left every
                   # switch off made time-weather-leg and toggles fail in the same chunk, PR 997)
@@ -130,11 +131,21 @@ def lint_text(name, text, manifest=None):
     speaker_rule = True    # 'feature dlgspeaker off' turns the rule off
     road_short = None      # line of an 'H map-ready road' without 'far' (the one road it opens can be a few seconds long)
     journey = None         # line of an 'H map-go' not yet followed by 'H map-state arrived'
+    enc_off = False        # 'map-encounters off' came before (journey-encounters)
+    enc_go = None          # line of an 'H map-go' made while random encounters were on
     kscreen = None         # line of an 'H kingdom-enter' not yet followed by a kingdom-leave or a load
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
         rest = w[1:]
+        # [journey-encounters] 'H map-go' and later 'map-state arrived' with random encounters on: the road's dice can take the
+        # party into an encounter's area and it never arrives (PC rerun round 4 n-drop-map: SE_TutorialEncounter, "not on the
+        # world map" for 170 s). 'H map-encounters off' before the journey (and 'always H map-encounters restore').
+        if role == 'H' and v == 'map-encounters' and not always: enc_off = rest[:1] == ['off']
+        if role == 'H' and v == 'map-go' and not always and not enc_off and enc_go is None: enc_go = line
+        if role == 'H' and v == 'map-state' and rest[:1] == ['arrived'] and enc_go is not None and not always:
+            add(enc_go, 'journey-encounters', "'H map-go' with world-map random encounters on, then 'map-state arrived' (line %d): an encounter on the road leaves the party in its area and it never arrives (PC rerun round 4 n-drop-map, SE_TutorialEncounter); put 'H map-encounters off' before the journey and 'always H map-encounters restore'" % line)
+            enc_go = None
         # [immortal-late] 'H spawn enemy' near the party, then a wait/unpause before 'area-immortal spawned' (or no immortal
         # at all before 'ability-buffs spawned ... expect on'): the party fights the spawned enemy in that gap and can kill it,
         # so the step that needs it alive fails with "it is dead" (nightly 2026-12-13 roundsave, savebuff: Kobold Sentinel
@@ -514,6 +525,10 @@ def selftest():
         ('same-word-getflag', 'H get-flag MirrorOrder\nC get-flag MirrorOrder\nexpect-same flags\n', ['expect-same-word']),
         ('same-word-choice', 'H get-flag MirrorOrder\nC get-flag MirrorOrder\nH choice-print Mirror\nC choice-print Mirror\nexpect-same flags\n', []),
         ('same-word-other', 'H get-flag MirrorOrder\nC get-flag MirrorOrder\nexpect-same MirrorOrder 2\n', []),
+        ('journey-enc-on', 'H map-go far\nretry 180 H map-state arrived\n', ['journey-encounters']),
+        ('journey-enc-off', 'H map-encounters off\nH map-go far\nretry 180 H map-state arrived\nalways H map-encounters restore\n', []),
+        ('journey-enc-unrestored', 'H map-encounters off\nH map-go far\nretry 180 H map-state arrived\n', ['option-not-restored']),
+        ('journey-enc-wanted', 'H map-go far\nretry 240 H encounter-check\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
         ('answer-ifopen', 'H answer 0 if-open\n', []),
         ('guard-then-open', 'H guard-near 2\nretry 20 C* dialog-state open\nH end-dialog\n', []),
@@ -548,9 +563,9 @@ def selftest():
         ('ids-no-spawn', 'H units\nC ids-expect-same 1\n', ['ids-no-summon']),
         ('ids-spawn', 'H spawn enemy near 1 dist 8\nretry 20 C spawn-check\nC ids-expect-same 1\n', []),
         ('ids-after-mark', 'H spawn enemy near 1 dist 8\nC ids-mark\nC ids-expect-same 1\n', ['ids-no-summon']),
-        ('short-journey', 'retry 300 H map-ready road\nH map-go far\nC1 rejoin 25\nretry 180 H map-state arrived\n', ['short-journey']),
-        ('far-journey', 'retry 300 H map-ready road far\nH map-go far\nC2 soak-drop\nretry 180 H map-state arrived\n', []),
-        ('drop-after-arrival', 'retry 300 H map-ready road\nH map-go far\nretry 180 H map-state arrived\nC2 soak-drop\n', []),
+        ('short-journey', 'retry 300 H map-ready road\nH map-encounters off\nH map-go far\nC1 rejoin 25\nretry 180 H map-state arrived\nalways H map-encounters restore\n', ['short-journey']),
+        ('far-journey', 'retry 300 H map-ready road far\nH map-encounters off\nH map-go far\nC2 soak-drop\nretry 180 H map-state arrived\nalways H map-encounters restore\n', []),
+        ('drop-after-arrival', 'retry 300 H map-ready road\nH map-encounters off\nH map-go far\nretry 180 H map-state arrived\nC2 soak-drop\nalways H map-encounters restore\n', []),
         ('arrival-open', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 120 C expect-with-host\nexpect-instep 60\n', ['arrival-dialog']),
         ('arrival-closed', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 60 H fixture-dialog-close after-cutscene\nexpect-instep 60\n', []),
         ('arrival-other-area', 'H goto-area OldSycamoreOutdoor_Enter try\nexpect-instep 60\n', []),

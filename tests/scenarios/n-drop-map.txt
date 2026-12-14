@@ -9,8 +9,8 @@
 # Needs: a table of 3 copies (autotest/table.txt "size 3"; with fewer SKIPPED by the players line); as map-travel-4: a
 #   world-map save with a revealed location some way off with a known road, or the "map-ready road" shortcut from the
 #   early save (the backup lines undo it). The journey must outlast C1's 25 s away; "map-go far" picks the farthest.
-#   Not part of "all": it moves the host's clock and may roll an encounter (then expect-instep waits for the fight's
-#   save). Never run in the game (written 2026-12-10; checked game-free in tests/DroprejoinTest.cs, "world map").
+#   Not part of "all": it moves the host's clock. Random encounters are off for the journey (map-encounters) since PC
+#   rerun round 4, where one took the party off the map. Never run in the game (written 2026-12-10; checked game-free in tests/DroprejoinTest.cs, "world map").
 # PC rerun 2026-12-14 (q861b7dea1007, main 002dd67a): "map-ready road" opened one road, Restov to its first waypoint, and the
 #   journey was over 4 s after map-go, before C1 left; C2 then loaded the host's save for the new map position (story.map
 #   differed) and its "noload" failed on that load, not on the drop. Now the road is "far" (up to 3 roads, as ch2-map-travel)
@@ -28,6 +28,9 @@ retry 120 C2 expect-with-host
 expect-instep 120
 expect-instep 30
 C* rejoinhold-mark
+# PC rerun round 4 2026-12-14 (n-drop-map q31f34fd21004): the host's journey rolled the world-map encounter SE_TutorialEncounter
+#   and the party never arrived; random encounters are off for the journey (map-encounters, src/Mapencounters.cs).
+H map-encounters off
 H map-go far
 retry 10 C1 map-note expect host travelling yes
 retry 10 C2 map-note expect host travelling yes
@@ -40,5 +43,6 @@ retry 180 H map-state arrived
 retry 30 C1 map-note expect host travelling no
 retry 30 C2 map-note expect host travelling no
 expect-instep 120
+always H map-encounters restore
 always H backup-load mapreturn
 always wait 45

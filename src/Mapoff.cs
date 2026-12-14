@@ -15,7 +15,8 @@ namespace KingmakerCoop
         public static string Answer(string area, string mode, bool loading, bool inCombat, bool encounter)
         {
             return "fail: not on the world map (in " + (string.IsNullOrEmpty(area) ? "(no area)" : area) + ", mode " + (mode ?? "?") + (loading ? ", loading" : "")
-                + ", in combat " + (inCombat ? "yes" : "no") + ", world-map encounter " + (encounter ? "yes" : "no") + ")";
+                + ", in combat " + (inCombat ? "yes" : "no") + ", world-map encounter " + (encounter ? "yes" : "no")
+                + (Mapencounters.IsEncounterArea(area) ? "; the area of a world-map encounter: 'H map-encounters off' before the journey keeps it free of them" : "") + ")";
         }
     }
 }

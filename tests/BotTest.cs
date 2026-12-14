@@ -1086,7 +1086,8 @@ static class BotTest
             new[] { "kingdom-enter", "kingdom-leave if-open" }, new[] { "sell-put", "close-trade" }, new[] { "mirror-give", "mirror-give" },
             new[] { "ability-add", "ability-add" }, new[] { "stealth-set", "stealth-set" },   // #354 E
             new[] { "crowd-waves", "crowd-stop" },   // crowd stress test
-            new[] { "protect", "protect all off" } };   // full suite 2026-12-09: a protect left on made the next scenarios' members immune
+            new[] { "protect", "protect all off" },   // full suite 2026-12-09: a protect left on made the next scenarios' members immune
+            new[] { "map-encounters", "map-encounters restore" } };   // PC rerun round 4: loaded game data, outlives the scenario
         // (field-* scenarios are a trip of their own that keeps the party protected until field-home; FieldtripTest pins their steps)
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
         {
