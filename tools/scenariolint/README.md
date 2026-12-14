@@ -14,7 +14,9 @@ may hold no gold, run 906b spawn-vendor), `won-not-gameover` (`mode-check GameOv
 menu, run 906b epilogue-end), `death-undone` (`down ... last-ok` without `final`: out of combat the game stands the member up
 again, run 906b party-wipe), `kingdom-visit-loads` (`kingdom-loads at-most N` over more than N kingdom visits that change the
 kingdom: each return may load the host's save once when an event started or ended; mark again between visits; run
-qda2e6b4d1004 jaethal-news-day; a visit followed by the host's game over sends no save and is not counted).
+qda2e6b4d1004 jaethal-news-day; a visit followed by the host's game over sends no save and is not counted), `mid-state-running` (`expect-same n|fpi|fp` over mid-state looks taken in a running fight, after an
+`unpause` or an attack order with no `H pause` since: a death between the host's look and a joined copy's differs by timing alone;
+run qda2e6b4d1001 ch5-bard-defection-4).
 Main at 2026-12-10: 0 findings in 513 scenarios. `known.txt` lists unfixed findings; a stale entry is an error.
 Add a rule + a selftest case whenever a run shows a new kind of scenario mistake (CONTEXT.md, "Every mistake becomes a check").
 Other static checks: preflight (words, sides; `--static`: log lines, fixtures), `fullsuite.py --budget` (time), datacheck (game data).

@@ -1,0 +1,11 @@
+# Known scenariolint findings not yet fixed: `<scenario>:<line>: <rule>` (a stale entry is an error).
+# mid-state-running (2026-12-14, run qda2e6b4d1001): these compare mid-state in a running fight too; not seen failing yet, and a
+# pause changes what their later steps (kill-enemy, refusals, expect-instep) meet, so each gets its own change with a run.
+boss-leaves:28: mid-state-running
+ch5-irovetti-revive:40: mid-state-running
+ch5-irovetti-revive:41: mid-state-running
+ch5-irovetti-revive:52: mid-state-running
+ch5-irovetti-revive:53: mid-state-running
+ch5-irovetti-revive:64: mid-state-running
+ch5-irovetti-revive:65: mid-state-running
+duel-lock:27: mid-state-running

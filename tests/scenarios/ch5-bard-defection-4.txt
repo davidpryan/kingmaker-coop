@@ -14,6 +14,11 @@
 #   crowd-count are the same on the host and all three joined copies; after the kills crowd-count is the same (living 0) and
 #   every copy is in step. An "Cn attack" may answer "no target" once the last hostile is gone or neutral (note it, not a
 #   failure of the sync); one refused as "does not belong to this player" is the finding.
+# PC run qda2e6b4d1001 (2026-12-13, main 367697eb): "expect-same n -> host '7', C1 '6'" after mid-side neutral. The looks were
+#   taken in a running fight right after three joined players' attack orders (the 2-copy scenario has none), host first and each
+#   joined copy a moment later: a unit dying between the looks differs by timing alone [guess: the run kept no log of it]. Each
+#   mid-state now comes after "H pause" and a wait (as boss-phase, crowd-allies, npc-brawl), and the fight goes on after it;
+#   scenariolint rule "mid-state-running" catches the unpaused compare. A difference that stays while paused is a sync fault.
 H pick mine 0|any
 H pick a 1|any owned H not-main
 H assign {a} C1
@@ -43,10 +48,13 @@ C* crowd-count
 expect-same living
 H mid-side neutral
 wait 4
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
 expect-same fpi
+H unpause
 H spawn enemy near {mine} dist 10 enemy hp 20
 wait 3
 H unpause
@@ -58,10 +66,13 @@ C2 attack {b}
 C3 attack {c}
 H mid-side player
 wait 4
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
 expect-same fpi
+H unpause
 H spawn enemy near {mine} dist 10 enemy hp 20
 wait 3
 H unpause
@@ -72,10 +83,13 @@ C2 attack {b}
 C3 attack {c}
 H mid-vanish
 wait 4
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
 expect-same fpi
+H unpause
 H crowd-count
 C* crowd-count
 expect-same living

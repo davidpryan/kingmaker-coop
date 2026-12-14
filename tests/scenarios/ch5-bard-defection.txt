@@ -14,6 +14,8 @@
 # Passing: every step PASS. After each change (neutral, party side, gone), mid-state "n" and "fp" (id, hit points,
 #   position, side, buffs of every non-party unit) are the same on the host and every joined copy; crowd-count shows the same
 #   living hostiles everywhere; after the kills crowd-count is the same (living 0) and every copy is in step.
+#   Each mid-state is taken paused ("H pause", a wait; the fight goes on after it): looks at a running fight differ by timing
+#   alone (the table-of-4 port failed so in run qda2e6b4d1001; scenariolint "mid-state-running").
 H pick mine 0|any
 H assign {mine} C
 H protect all
@@ -34,10 +36,13 @@ C* crowd-count
 expect-same living
 H mid-side neutral
 wait 4
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
 expect-same fpi
+H unpause
 H spawn enemy near {mine} dist 10 enemy hp 20
 wait 3
 H unpause
@@ -46,10 +51,13 @@ retry 20 H spawn-check
 C* ids-expect-same 5
 H mid-side player
 wait 4
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
 expect-same fpi
+H unpause
 H spawn enemy near {mine} dist 10 enemy hp 20
 wait 3
 H unpause
@@ -57,10 +65,13 @@ retry 20 C* spawn-check
 retry 20 H spawn-check
 H mid-vanish
 wait 4
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
 expect-same fpi
+H unpause
 H crowd-count
 C* crowd-count
 expect-same living

@@ -188,6 +188,19 @@ def lint_text(name, text, manifest=None):
         if w[0] == 'ids-expect-same' and not always and not spawned and w[1:2] != ['0']:
             add(line, 'ids-no-summon', "'ids-expect-same' with no host spawn/summon before it: it counts host summons only (encounter and story units are never counted; run 906b). Compare 'mid-state' with 'expect-same hostile' instead")
             break
+    # [mid-state-running] 'expect-same n|fpi|fp' over 'mid-state' looks taken while a fight runs (an 'unpause' or an attack
+    # order since the last 'H pause'): the host looks first and each joined copy a moment later, so a unit that dies (or is hit)
+    # between the looks differs without any sync fault. Run qda2e6b4d1001 (2026-12-13) ch5-bard-defection-4: three joined
+    # players' attack orders, then "expect-same n -> host '7', C1 '6'". Pause first (boss-phase, crowd-allies and npc-brawl do).
+    fight = False; running = None; looked = False
+    for line, always, role, w in st:
+        v = w[0]
+        if role == 'H' and v in ('spawn', 'spawn-first', 'crowd-spawn', 'crowd-waves') and 'neutral' not in w: fight = True
+        if role == 'H' and v == 'pause': running = None
+        if role and v in ('unpause', 'attack') and not always: running = line
+        if role and v == 'mid-state': looked = True
+        if not role and v == 'expect-same' and w[1:2] and w[1] in ('n', 'fpi', 'fp') and looked and fight and running is not None and not always:
+            add(line, 'mid-state-running', "'expect-same %s' compares mid-state looks taken in a running fight (line %d unpaused it or ordered an attack; no 'H pause' since): a death or hit between the host's look and a joined copy's differs by timing alone. Put 'H pause' and a short wait before the 'H mid-state' (run qda2e6b4d1001 ch5-bard-defection-4)" % (w[1], running))
     # [capital-orders] in a capital area (manifest area Capital*) the game lets only the main character take orders
     # (UnitEntityData.IsDirectlyControllable [IL]): a joined copy's order for another member is cancelled there (run 906b
     # ch7-curse-aura on ch6-cursed-king). The fixture is the '# fixture:' one, else the first fixture tag the header names
@@ -271,6 +284,9 @@ def selftest():
         ('# fixture: fx-cap chapter 6\nH pick mine 1\nC move {mine} 2 0 may-cancel\n', []),
     ]
     cases = [
+        ('ms-running', 'H spawn enemy near 1 dist 8\nH unpause\nC attack {mine}\nH mid-state\nC mid-state\nexpect-same n\n', ['mid-state-running', 'var-unpicked']),
+        ('ms-paused', 'H spawn enemy near 1 dist 8\nH unpause\nH pause\nwait 3\nH mid-state\nC mid-state\nexpect-same n\nexpect-same fpi\n', []),
+        ('ms-no-fight', 'H unpause\nH mid-state\nC mid-state\nexpect-same n\n', []),
         ('won-mode', 'H backup-save x\nH gameover-run Won\nretry 30 C* mode-check GameOver\n', ['won-not-gameover']),
         ('won-storyend', 'H backup-save x\nH gameover-run Won\nretry 30 C* story-end\n', []),
         ('quest-mode', 'H backup-save x\nH gameover-run QuestFailed\nretry 30 C* mode-check GameOver\n', []),
