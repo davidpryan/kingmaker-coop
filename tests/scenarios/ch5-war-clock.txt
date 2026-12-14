@@ -25,7 +25,7 @@
 #   "from 1000" words to it. IT ENDS THE HOST'S GAME in part 4 and changes the kingdom: test copies only; the "always" lines load the
 #   fixture again. Not part of "all". WRITTEN, NOT RUN in the game (2026-12-08).
 # Passing: every step PASS or SKIP; expect-same flags / stats / calendar / quests after each part on every joined copy; each joined
-#   copy's kingdom-loads at most 1 per part; "C* gameover-try" answers "ok: ... refused".
+#   copy's kingdom-loads at most 1 per part (part 4: per kingdom visit, scenariolint "kingdom-visit-loads"); "C* gameover-try" answers "ok: ... refused".
 H backup-save warclock
 wait 15
 H kingdom-advisors
@@ -109,6 +109,8 @@ expect-instep 90
 H quest-print WarStart
 C* quest-print WarStart
 expect-same quests
+C* kingdom-loads at-most 1
+C* kingdom-loads mark
 H calendar-jump rivers over from 1000 result 2 before 2
 wait 10
 expect-instep 90

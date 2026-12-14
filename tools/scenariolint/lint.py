@@ -54,6 +54,9 @@ CAST_RANGE_DEFAULT = 15.2
 MANIFEST = os.path.join(ROOT, 'src', 'FixtureManifest.cs')
 ENTRY = re.compile(r'^\s*E\("([^"]*)", "([^"]*)", (-?\d+), "([^"]*)", "([^"]*)", "([^"]*)", "((?:[^"\\]|\\.)*)"\),\s*$')
 KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter', 'kingdom-stat', 'kingdom-stats', 'kingdom-loads', 'kingdom-resolve', 'kingdom-leave')
+# kingdom steps that change the kingdom on the host (not prints, not the screens' enter/leave): a visit with one may cost a save
+KINGDOM_CHANGERS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-resolve', 'kingdom-roll', 'kingdom-assign', 'kingdom-claim',
+                    'kingdom-build', 'kingdom-finish', 'kingdom-quit', 'kingdom-capital', 'kingdom-artisan-gift', 'kingdom-buff')
 KINGDOM_MAKERS = ('kingdom-found', 'kingdom-setup', 'fixture-set', 'fixture-load', 'backup-load', 'load-save', 'fixture-save')
 
 def read_manifest(text=None):
@@ -214,6 +217,27 @@ def lint_text(name, text, manifest=None):
             if role == 'C' and w[0] in ('attack', 'move', 'cast', 'ability-use', 'use-ability', 'interact') and not always and 'may-cancel' not in w:
                 add(line, 'capital-orders', "'C %s' on fixture %s (area %s): in a capital area only the main character takes orders; add 'C need controllable <member>' before it, or name another fixture" % (w[0], capital[0], manifest[capital[0]]['area']))
                 break
+    # [kingdom-visit-loads] 'kingdom-loads at-most N' over more than N kingdom visits that change the kingdom (days, events,
+    # rolls, ...): each such visit may bring one host save on its return, by design (Session.KingdomScreenTravel: plain values
+    # are corrected in place, anything else - a new or resolved event, a region - loads the host's save once; KingdomPatch).
+    # Run qda2e6b4d1004 (2026-12-13) jaethal-news-day: two visits (the day pass started KTC41-JaethalQ2, the second resolved
+    # it), 'at-most 1' over both -> "2 since the mark". Mark again before each visit. A visit after which the host's game is
+    # over (expect-host-activity gameover / game-over-shown before the check) sends no save and is not counted.
+    mark = None; inside = False; changed = False; counted = []
+    for line, always, role, w in st:
+        v = w[0]
+        if v == 'kingdom-loads' and w[1:2] == ['mark']: mark = line; counted = []
+        if role == 'H' and v == 'kingdom-enter' and not inside: inside = True; changed = False
+        if role == 'H' and v in KINGDOM_CHANGERS and inside: changed = True
+        if role == 'H' and v == 'kingdom-leave' and inside:
+            inside = False
+            if changed: counted.append(line)
+        if (v == 'game-over-shown' or (v == 'expect-host-activity' and w[1:2] == ['gameover'])) and counted: counted.pop()
+        if v == 'kingdom-loads' and w[1:2] == ['at-most'] and mark is not None and not always:
+            try: most = int(w[2])
+            except (IndexError, ValueError): continue
+            if len(counted) > most:
+                add(line, 'kingdom-visit-loads', "'kingdom-loads at-most %d' covers %d kingdom visits that change the kingdom since the mark (line %d; returns at lines %s): each may load the host's save once on its return (events, regions travel only in a save). Put 'kingdom-loads at-most 1' and a new 'kingdom-loads mark' between the visits (run qda2e6b4d1004 jaethal-news-day)" % (most, len(counted), mark, ', '.join(str(x) for x in counted)))
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -297,6 +321,10 @@ def selftest():
         ('cast-near', 'H pick hosts 1\nH spawn enemy near {hosts} dist 8\nH ability-use {hosts} HoldPerson at spawned\n', []),
         ('cast-far-unknown', 'H pick a 1\nH spawn enemy near {a} dist 20\nH ability-use {a} 134cb6d492269aa4f8662700ef57449f at enemy\n', ['cast-walk']),
         ('cast-other-anchor', 'H pick a 1\nH pick b 2\nH spawn enemy near {a} dist 24\nH ability-use {b} HoldPerson at spawned\n', []),
+        ('kv-two-visits', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', ['kingdom-visit-loads']),
+        ('kv-remarked', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nC kingdom-loads at-most 1\nC kingdom-loads mark\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', []),
+        ('kv-look-only', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-stats\nH kingdom-leave\nC kingdom-loads at-most 0\n', []),
+        ('kv-gameover', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nH kingdom-leave\nH kingdom-enter\nH kingdom-day 4\nH kingdom-leave\nretry 30 C expect-host-activity gameover\nC kingdom-loads at-most 1\n', []),
         ('cast-self', 'H pick a 1\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0

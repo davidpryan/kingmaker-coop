@@ -19,7 +19,10 @@ Reads the blueprint names list and the blueprint dumps (project files) and check
      `fixture-set objective` and the `quest`/`objective` pairs of `fixture-check` name a quest objective as the bot's resolver
      would (objective-missing, quest-missing); `dialog-open` names a BlueprintDialog (dialog-missing); `answer <Answer_NNNN>` names a
      BlueprintAnswer (answer-missing) that can be reached from the last conversation the scenario opened by name
-     (answer-unreachable); `play-cutscene <name|guid>` a Cutscene (cutscene-missing); `ability-use`/`ability-add` a
+     (answer-unreachable); `# assume: answer-plays <Answer> <Cue>` (answer-plays): the cue that plays after the answer, given the
+     objectives the scenario's own `fixture-check ... objective X state` line names, is that cue (the first of its NextCue whose
+     conditions are not certainly false; 2026-12-14: Answer_0023 plays Cue_0038, the chapter switch, only with 07_ReportToKesten
+     completed and 10_ReturnToOTP not started); `play-cutscene <name|guid>` a Cutscene (cutscene-missing); `ability-use`/`ability-add` a
      BlueprintAbility the bot's resolver finds (ability-missing, ability-ambiguous); `give <guid>` an item (guid-type); `npc-fate <part>`
      a part of some unit blueprint name (unit-part-missing);
   6. dialog entry (dialog-closed): `start-dialog`/`dialog-open <Dialog>` in a scenario with `# fixture: <tag>`: the dialog's own
@@ -126,6 +129,8 @@ def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None, ctx=
             m = re.match(r'#\s*fixture:\s*(\S+)', s)
             if m and manifest: fixture_area = manifest.get(m.group(1))
             if m: state['fixture'] = m.group(1)
+            m = re.match(r'#\s*assume:\s*answer-plays\s+(\S+)\s+(\S+)\s*$', s)
+            if m: state.setdefault('plays', {})[m.group(1)] = (m.group(2), i); continue
             m = re.match(r'#\s*assume:\s*(\S+)\s*(.*)', s)
             if m: check_assume(m.group(1), m.group(2).split(), by_name, buffs, areas, err, i)
             continue
@@ -332,6 +337,24 @@ class Ctx:
         walk(o)
         return out
 
+    def answer_plays(self, dialog_name, answer, objs):
+        """The cue that plays after `answer` in that conversation when the objectives are `objs` ({objective name: state}, absent = none):
+        the answer's NextCue list, first cue (or sequence) whose Conditions are not certainly false (Strategy First). (name, None) or (None, why)."""
+        g = self.dialog_graph()
+        start = [k for k, v in g.items() if v[0] == 'BlueprintDialog' and v[1].lower() == dialog_name.lower()]
+        seen, todo, hits = set(), list(start), []
+        while todo:
+            k = todo.pop()
+            if k in seen or k not in g: continue
+            seen.add(k)
+            if g[k][0] == 'BlueprintAnswer' and g[k][1] == answer: hits.append(k)
+            todo.extend(g[k][2])
+        if len(hits) != 1: return None, '%d answers named %s in %s' % (len(hits), answer, dialog_name)
+        env = dict(flags={}, chapter=None, quests={}, objectives={self.objectives[q]: st for q, st in objs.items() if q in self.objectives})
+        for k in g[hits[0]][2]:
+            if k in g and checker_holds(g[k][3], env) is not False: return g[k][1], None
+        return None, 'no cue of its NextCue can play'
+
     def reachable_answers(self, dialog_name):
         if dialog_name in self.dialog_cache: return self.dialog_cache[dialog_name]
         g = self.dialog_graph()
@@ -377,6 +400,18 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
             if len(plain) > 1: err(i, 'objective-missing', 'fixture-set objective %s: an objective of %d quests, write Quest/Objective' % (w, len(plain))); ok = True
         if not ok: err(i, 'objective-missing', 'fixture-set objective %s: no single quest objective matches (the bot resolves like Fixtureedit.ResolveObjective)' % w)
         if len(args) > 2 and args[2] not in OBJ_STATES: err(i, 'objective-state', 'fixture-set objective %s %s: state is one of %s' % (w, args[2], '/'.join(OBJ_STATES)))
+    if verb == 'fixture-check':
+        for j, a in enumerate(args[:-2]):
+            if a == 'objective': state.setdefault('objs', {})[args[j + 1]] = args[j + 2]
+    if verb == 'answer' and args and (state.get('plays') or {}).get(args[0]) and state.get('dialog') and state.get('objs'):
+        want, at = state['plays'][args[0]]
+        objs = {}
+        for n, st in state['objs'].items():
+            for q, g in ctx.objectives.items():
+                if q.split('/', 1)[1] == n: objs[q] = st
+        got, why = ctx.answer_plays(state['dialog'], args[0], objs)
+        if got != want:
+            err(i, 'answer-plays', 'answer %s plays %s, not %s, with the objectives the scenario checks (%s)' % (args[0], got or why, want, ', '.join('%s %s' % kv for kv in sorted(state['objs'].items()))))
     if verb == 'fixture-check' and ctx.quests:
         for j, a in enumerate(args[:-1]):
             if a == 'quest' and re.fullmatch(r'[A-Za-z0-9_]+', args[j + 1]) and args[j + 1] not in ctx.quests:

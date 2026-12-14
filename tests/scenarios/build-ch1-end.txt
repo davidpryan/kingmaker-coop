@@ -13,6 +13,12 @@ retry 60 H fixture-set objective 12_DefeatStagLord complete
 # SwitchChapter, TeleportParty RestovJamandiOffice_Enter). OTP_State 2 loads OlegsTradingPost_DefaultState, the post with
 # Oleg in it; the early save has it unset, so the area had nobody to talk to (q923x002: ch1-end-chapter-switch-4 skipped 22 steps).
 retry 60 H fixture-set objective 13_ShareGoodNewsWithOleg give
+# The chapter switch's own cue (OlegDialog_OTPnormal Cue_0038, reached by Answer_0023) plays only with 07_ReportToKesten Completed
+# and 10_ReturnToOTP not Started (blueprint dump, 2026-12-14); otherwise Answer_0023 plays CueSequence_0034 (Cue_0036/0033) and
+# the conversation goes back to its answer list (SequenceExit_0035 -> Cue_0037 -> AnswersList_0005) without a switch. The early
+# save has 07 unset (PC run 2026-12-13, ch1-end-chapter-switch failed), so give it and complete it here.
+retry 60 H fixture-set objective 07_ReportToKesten give
+retry 60 H fixture-set objective 07_ReportToKesten complete
 retry 60 H fixture-set flag OTP_State 2
 H goto-area OlegsTradingPost_Enter
 wait 5
@@ -23,7 +29,7 @@ wait 4
 H fixture-dialog-close
 # an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 expect-instep 90
-H fixture-check chapter 1 area =OlegsTradingPost dlc none kingdom no flag OTP_State 2 objective 13_ShareGoodNewsWithOleg started
+H fixture-check chapter 1 area =OlegsTradingPost dlc none kingdom no flag OTP_State 2 objective 13_ShareGoodNewsWithOleg started objective 12_DefeatStagLord completed objective 07_ReportToKesten completed objective 10_ReturnToOTP none
 retry 30 H fixture-save ch1-end
 wait 25
 H fixture-list
