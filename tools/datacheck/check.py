@@ -257,6 +257,7 @@ class Ctx:
         self.dialogs = set(); self.answers = set(); self.dialog_dir = None; self._graph = None; self.fixture_state = {}
         self.dialog_fields = {}; self.touches = {}; self.show_once = set()
         self.dialog_cache = {}; self.flag_guid = {}; self.kingdom_events = []; self.kingdom_events_norm = ''; self.cutscene_guids = set(); self.cutscene_lc = set()
+        self.ability_objs = {}; self.buff_by_guid = {}   # BlueprintAbility by name, BlueprintBuff by guid (buff-ends-on-hit)
 
     def dialog_graph(self):
         """guid -> (type, name, [child guids]) of the dialog dump, loaded when a scenario needs it."""
@@ -623,6 +624,25 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
         elif re.fullmatch(r'[A-Za-z0-9_]+', a):
             n, c = resolve_name(ctx.abilities, a)
             if n is None: err(i, 'ability-missing' if c == 0 else 'ability-ambiguous', '%s %s: %s' % (verb, a, 'no BlueprintAbility name holds it' if c == 0 else '%d ability names match, the bot refuses (write the full name or the guid)' % c))
+    # [buff-ends-on-hit] 'ability-buffs <unit> <ability> expect on' for an ability whose buff ends itself at the first damage
+    # rule against its bearer (AddIncomingDamageTrigger -> ContextActionRemoveSelf; BuffSleeping), whatever the amount: a party
+    # that fights the target wakes it at once, so the step's result depends on whether a hit came first. PC rerun round 4
+    # savebuff: Sleep (CloakofDreamsEffectBuff) on an immortal kobold the party kept hitting, "0 buff(s) from Sleep" after two
+    # casts at DC 60. [IL 2.1.7b] AddIncomingDamageTrigger.OnEventDidTrigger(RuleDealDamage) runs its actions with no check.
+    if verb == 'ability-buffs' and len(args) >= 4 and args[2:4] == ['expect', 'on'] and ctx.ability_objs and re.fullmatch(r'[A-Za-z0-9_]+', args[1]):
+        n, c = resolve_name(sorted(ctx.ability_objs), args[1])
+        o = ctx.ability_objs.get(n) if n else None
+        if o is not None:
+            refs = set()
+            for m in re.finditer(r'"\$type": "ContextActionApplyBuff".{0,400}?"Buff": \{"\$ref": "([0-9a-f]{32})"', json.dumps(o)): refs.add(m.group(1))
+            for g in sorted(refs):
+                b = ctx.buff_by_guid.get(g)
+                if b is None: continue
+                why = [c.get('$type') for c in b.get('components') or [] if c.get('$type') == 'BuffSleeping'
+                       or (c.get('$type') == 'AddIncomingDamageTrigger' and 'ContextActionRemoveSelf' in json.dumps(c))]
+                if why:
+                    err(i, 'buff-ends-on-hit', 'ability-buffs %s %s expect on: its buff %s ends at the first damage rule on the target (%s), so a fight in between makes the step fail by timing; check that the host applied it (savebuff-state applied) or keep the target out of the fight' % (args[0], args[1], b.get('name'), why[0]))
+                    break
     if verb == 'flags-print' and args and ctx.flags:
         parts = [x.strip() for x in ' '.join(args).split('|') if x.strip()]   # alternatives: one live part is enough
         if parts and not any(part.lower() in n.lower() for part in parts for n in ctx.flags): err(i, 'filter-empty', 'flags-print %s: no story flag name contains any part, so it always prints nothing' % ' '.join(args))
@@ -678,7 +698,8 @@ def main(argv):
     files = argv[2:] or sorted(glob.glob(os.path.join(here, '..', '..', 'tests', 'scenarios', '*.txt')))
     by_guid, by_name = load_names(d)
     add_dump_guids(d, by_guid, by_name)
-    buffs = {k: v for k, v in load_dump(d, ['abilities', 'random', 'misc', 'dialog']).items() if any(o['type'] == 'BlueprintBuff' for o in v)}
+    dumps = load_dump(d, ['abilities', 'random', 'misc', 'dialog'])
+    buffs = {k: v for k, v in dumps.items() if any(o['type'] == 'BlueprintBuff' for o in v)}
     areas = {}
     ap = os.path.join(d, 'areas.jsonl.gz')
     if os.path.exists(ap):
@@ -694,6 +715,8 @@ def main(argv):
     report = []
     manifest = load_manifest(here)
     ctx = build_ctx(d, by_guid, by_name)
+    ctx.ability_objs = {o['name']: o for v in dumps.values() for o in v if o['type'] == 'BlueprintAbility'}
+    ctx.buff_by_guid = {o['guid']: o for v in dumps.values() for o in v if o['type'] == 'BlueprintBuff'}
     for p in files: check_file(p, by_guid, by_name, buffs, areas, report, manifest, ctx)
     known = set()
     kp = os.path.join(here, 'known.txt')

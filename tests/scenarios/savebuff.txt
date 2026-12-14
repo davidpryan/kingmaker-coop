@@ -8,10 +8,11 @@
 #   Confusion's does in confusion-cast, and that it applies its buff in a ContextActionConditionalSaved branch). The
 #   DC differs on purpose: 1 on the host (the victim passes there and stays awake) and 60 on the joined copy (its
 #   own save fails there). The enemy is spawned 12 m away so the burst misses the party.
-# Passing: every step PASS. "C ability-buffs spawned Sleep expect off" right after the casts: the joined copy never
+# Passing: every step PASS (or SKIP from "savebuff-state none" when the host's kobold failed its DC 1 save by a natural 1).
+#   "C ability-buffs spawned Sleep expect off" right after the casts: the joined copy never
 #   put the victim to sleep by its own dice; "C savebuff-state" shows "left to the host" above 0. With the switch off
 #   ("C feature savebuffhost off") those steps can fail: that is the bug shown (asleep on player 2's screen for about
-#   half a second). Second half: DC 60 on both: the host's kobold sleeps ("H ability-buffs ... expect on"); the
+#   half a second). Second half: DC 60 on both: the host's kobold sleeps ("H savebuff-state applied 1"); the
 #   joined copy gets the host's buff through the corrections (not through its own cast, so ability-buffs may not see
 #   it there: compare by eye, and "expect-instep").
 C feature savebuffhost on
@@ -34,26 +35,36 @@ retry 20 C spawn-check
 retry 20 H spawn-check
 H ability-add {hosts} Sleep dc 1
 C ability-add {hosts} Sleep dc 60
+# PC rerun round 4 (q31f34fd21002): "retry 20 H ability-buffs spawned Sleep expect on -> Kobold Sentinel has 0 buff(s) from Sleep
+#   here [alive, hp 18 ...]" after two casts at DC 60. Sleep's buff (CloakofDreamsEffectBuff) removes itself at the first damage
+#   rule on the sleeper, whatever the amount (AddIncomingDamageTrigger, 2.1.7b IL), and the party keeps hitting the immortal
+#   kobold, so "is it asleep now" is timing (datacheck buff-ends-on-hit). The host's own result is read from its save branches
+#   instead: "savebuff-state applied 1" = the host's save failed and the buff was applied there (src/Savebuffseen.cs).
+#   Saves: a natural 1 fails any save, a natural 20 passes any (RuleSavingThrow.IsSuccessRoll): at DC 1 the host's kobold sleeps
+#   one time in 20, and then "none" skips the rest instead of failing; at DC 60 two casts both pass one time in 400.
+H savebuff-state mark
 H unpause
 H ability-use {hosts} Sleep at spawned
+retry 10 H savebuff-state rolled 1
+H savebuff-state none
 wait 1
 C ability-buffs spawned Sleep expect off
 wait 1
 C ability-buffs spawned Sleep expect off
-H ability-buffs spawned Sleep expect off
+H ability-buffs spawned Sleep
 C savebuff-state
+H savebuff-state mark
 H ability-add {hosts} Sleep dc 60
 H unpause
 H ability-use {hosts} Sleep at spawned
 wait 4
-# Run D: Sleep did not land here (0 buffs at try 10; it had in run C). Unpause again and cast once more before judging:
-#   a second Sleep on a victim that already sleeps changes nothing. The plain "ability-buffs" line only reports (with the
-#   victim's and the game's state), so the result file shows whether the first cast landed.
+# Run D: Sleep did not land here (0 buffs at try 10; it had in run C). Unpause again and cast once more before judging
+#   (a natural 20 passes the first). The plain "ability-buffs" line only reports.
 H unpause
 H ability-buffs spawned Sleep
 H ability-use {hosts} Sleep at spawned
 wait 4
-retry 20 H ability-buffs spawned Sleep expect on
+retry 20 H savebuff-state applied 1
 C savebuff-state
 expect-instep 30
 always H ability-add {hosts} Sleep off
