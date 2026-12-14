@@ -1,0 +1,7 @@
+ch5-bard-defection-4	FAIL	qda2e6b4d1001	101/13/0 FAIL step 41 [ch5-bard-defection-4:31]: expect-same n -> host '7', C1 '6'
+ch7-lantern-clones-4	PASS	qda2e6b4d1001	50/0/0
+hour-of-rage-late-4	PASS	qda2e6b4d1001	1/0/37 SKIP step 154 [hour-of-rage-late-4:0]: H backup-save rage -> not run: no save named 'Coop fixture ch4-rage' in this copy's save folder (make one with `H fixture-save ch4-rage` at that point of a test copy's game); 46 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tus
+twins-switch-4	PASS	qda2e6b4d1001	70/0/0
+epilogue-end-4	PASS	qda2e6b4d1001	79/0/0
+nyrissa-forms-4	PASS	qda2e6b4d1002	149/0/0
+jaethal-news-day	FAIL	qda2e6b4d1004	39/1/0 FAIL step 345 [jaethal-news-day:47]: C kingdom-loads at-most 1 -> fail: more than 1 save load(s) since the mark; 2 since the mark; saves loaded 19, kingdom holds 0, the host in the kingdom screens no

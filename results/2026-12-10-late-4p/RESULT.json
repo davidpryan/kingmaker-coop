@@ -1,0 +1,24 @@
+{
+ "attempt": 1,
+ "batch": [
+  "2026-12-13-verify-combat-raywait",
+  "2026-12-10-late-4p",
+  "2026-12-11-combat-reports-attackwait",
+  "2026-12-11-early4-pairs-b",
+  "2026-12-11-fact-data",
+  "2026-12-11-fix-threads-pairs-2b",
+  "2026-12-11-rng-gens-alone",
+  "2026-12-13-fact-data-grapple"
+ ],
+ "counts": {
+  "FAIL": 2,
+  "PASS": 5
+ },
+ "detail": "7 scenarios: {\"FAIL\": 2, \"PASS\": 5} (batch of 8 jobs led by 2026-12-13-verify-combat-raywait)",
+ "finished": "2026-12-14T00:08:41Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-10-late-4p",
+ "sha": "367697eb",
+ "started": "2026-12-13T23:20:09Z",
+ "state": "FAIL"
+}

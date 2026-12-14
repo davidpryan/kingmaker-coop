@@ -1,0 +1,17 @@
+booted 2
+alive 2
+run qda2e6b4d1004 finished: 219 passed, 5 failed, 37 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 24 passed, 0 failed
+SCENARIO rng-gens: 37 passed, 0 failed
+SCENARIO zone-edge: 5 passed, 0 failed, 13 skipped (no quiet script zone within 60 m)
+SCENARIO zone-fight: 9 passed, 0 failed, 24 skipped (no quiet script zone within 60 m)
+SCENARIO camp-cutscene-interrupt: 35 passed, 0 failed
+SCENARIO ch1-end-chapter-switch: 34 passed, 4 failed
+SCENARIO ch1-oleg-defence: 33 passed, 0 failed
+SCENARIO jaethal-news-day: 42 passed, 1 failed
+FAIL step 213 [ch1-end-chapter-switch:20]: retry 30 H answer Answer_0023 walk -> fail: not yet: no answer 'Answer_0023' offered here (4 offered in 'OlegDialog_OTPnormal' at cue Cue_0004: Answer_0006, Answer_0020, Answer_0026, Answer_0019) (try 15)
+FAIL step 215 [ch1-end-chapter-switch:22]: retry 120 H answer 0 until-closed -> fail: chose 'Answer_0006' (4 offered) in 'OlegDialog_OTPnormal'; still open at cue Cue_0004 (try 60)
+FAIL step 217 [ch1-end-chapter-switch:24]: retry 120 H fixture-chapter 12 -> fail: chapter 11, the fixture should be at chapter 12 (try 60)
+FAIL step 227 [ch1-end-chapter-switch:34]: expect-instep 90 -> differs (no state check arrived)
+FAIL step 345 [jaethal-news-day:47]: C kingdom-loads at-most 1 -> fail: more than 1 save load(s) since the mark; 2 since the mark; saves loaded 19, kingdom holds 0, the host in the kingdom screens no
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-verify-combat-raywait/rec/qda2e6b4d1004

@@ -1,0 +1,2 @@
+ch1-end-chapter-switch	FAIL	qda2e6b4d1004	31/4/0 FAIL step 213 [ch1-end-chapter-switch:20]: retry 30 H answer Answer_0023 walk -> fail: not yet: no answer 'Answer_0023' offered here (4 offered in 'OlegDialog_OTPnormal' at cue Cue_0004: Answer_0006, Answer_0020, Answer_0026, Answer_0019) (try 15)
+ch1-oleg-defence	PASS	qda2e6b4d1004	30/0/0

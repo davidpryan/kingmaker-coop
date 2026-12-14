@@ -1,0 +1,9 @@
+run: full (every scenario)
+pair first: 1 table scenario(s) wait for their pair version in this run
+chunk scripts: 6 checked, 0 misread
+18 pair scenarios in 4 chunks (~36 chunk-min, ~18 min on 2 pair(s)); 6 table scenarios in 2 chunks; 1 left out
+  longest: ~15 min castwait dialog-check-decide fact-data fact-data-grapple fizzle loot-differs ray-wait reports
+  longest: ~13 min rng-gens zone-edge zone-fight camp-cutscene-interrupt ch1-end-chapter-switch ch1-oleg-defence jaethal-news-day
+  longest: ~5 min area-moving-target attack-agree
+  longest: ~3 min attack-wait
+tables: ch5-bard-defection-4 ch7-lantern-clones-4 hour-of-rage-late-4 twins-switch-4 epilogue-end-4 nyrissa-forms-4

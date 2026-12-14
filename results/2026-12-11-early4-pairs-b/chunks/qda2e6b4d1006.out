@@ -1,0 +1,7 @@
+booted 2
+alive 2
+run qda2e6b4d1006 finished: 33 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 4 passed, 0 failed
+SCENARIO attack-wait: 29 passed, 1 failed
+FAIL step 32 [attack-wait:23]: C attack-wait expect 0 -> fail: 1 host results came after this copy rolled its own since attack-log reset (allowed 0), 13 swing(s) held; in the session: wait swings asked 48 held 13 released 11 timedOut 1 frames 1041 longest 1.61 s waiting 1 delay mean 198 ms per swing, 730 ms per held swing, total 9.49 s; used 46 own 1 lateDiffers 1 lateSame 0 lateUnseen 0; host delay: attack p90 0.37 s of 40
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-verify-combat-raywait/rec/qda2e6b4d1006

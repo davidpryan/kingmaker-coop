@@ -1,0 +1,10 @@
+castwait	PASS	qda2e6b4d1003	33/0/1 SKIP step 44 [castwait:35]: H buff-drop 1 EntangleBuff -> skip: Valerie has no buff named like 'EntangleBuff'
+dialog-check-decide	PASS	qda2e6b4d1003	31/0/6 SKIP step 83 [dialog-check-decide:26]: C answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+fizzle	PASS	qda2e6b4d1003	28/0/1 SKIP step 211 [fizzle:29]: H buff-drop 2 EntangleBuff -> skip: Amiri has no buff named like 'EntangleBuff'
+loot-differs	PASS	qda2e6b4d1003	14/0/0
+ray-wait	PASS	qda2e6b4d1003	29/0/0
+area-moving-target	PASS	qda2e6b4d1005	29/0/0
+attack-agree	PASS	qda2e6b4d1005	27/0/0
+zone-edge	PASS	qda2e6b4d1004	5/0/13 SKIP step 70 [zone-edge:5]: H zone-pick -> skip: no quiet script zone within 60 m
+zone-fight	PASS	qda2e6b4d1004	9/0/24 SKIP step 100 [zone-fight:7]: H zone-pick -> skip: no quiet script zone within 60 m
+camp-cutscene-interrupt	PASS	qda2e6b4d1004	32/0/0
