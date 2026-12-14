@@ -5863,7 +5863,7 @@ namespace KingmakerCoop
                     _prevLocal.Items.TryGetValue(kv.Key, out before);
                     if (kv.Value > before) { picked.Items[kv.Key] = kv.Value - before; _lootGrace[kv.Key] = _now + LootGrace; }
                 }
-                if (local.Gold > _prevLocal.Gold) { picked.Gold = local.Gold - _prevLocal.Gold; _goldGraceUntil = _now + LootGrace; }
+                if (local.Gold > _prevLocal.Gold && !GoldDriftHeld) { picked.Gold = local.Gold - _prevLocal.Gold; _goldGraceUntil = _now + LootGrace; }
                 if (scripted != null)
                 {
                     int keptItems; long keptGold;
@@ -5879,9 +5879,19 @@ namespace KingmakerCoop
             }
 
             foreach (string expired in _lootGrace.Where(kv => kv.Value <= _now).Select(kv => kv.Key).ToList()) _lootGrace.Remove(expired);
-            _game.ApplyInventory(TradeHeld(local), _lootGrace.Keys, _goldGraceUntil > _now);
+            _game.ApplyInventory(TradeHeld(local), _lootGrace.Keys, _goldGraceUntil > _now || GoldDriftHeld);
             _prevLocal = _game.GetInventory();
         }
+
+        // Test bot "drift-gold" (resync-gold): gold added on a joined copy alone was a pick-up for the live sync, which asked
+        // the host for it and, finding none on the host, took it back within the loot grace (nightly 2026-12-13: resync-gold saw
+        // no drift in 90 s, so no targeted resend). For a while after the bot's drift the copy's own gold surplus is neither
+        // asked of the host nor taken back by the belongings tick, as when the live sync misses a change; the state check and
+        // its targeted resend (whose package carries no "keepgold" for it) then put it right.
+        double _goldDriftUntil = -1000;
+        /// <summary>Client, test bot only: hold this copy's gold surplus out of the live sync for this many seconds.</summary>
+        public void DriftGoldForTest(double seconds) { _goldDriftUntil = _now + seconds; }
+        bool GoldDriftHeld { get { return Mode == SessionMode.Client && _now < _goldDriftUntil; } }
 
         /// <summary>Client: the host's inventory to apply, with gold and traded items left as they are here while a
         /// local deal waits for the host's figures to show it (see NoteLocalTrade).</summary>

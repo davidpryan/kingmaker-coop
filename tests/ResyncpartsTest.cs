@@ -80,7 +80,7 @@ static class ResyncpartsTest {
     public static int Run()
     {
         failed = 0;
-        try { Rules(); Targeted(); InAFight(); Ladder(); Unknown(); SameMoment(); SwitchOff(); BotFlag(); }
+        try { Rules(); Targeted(); GoldDriftHold(); InAFight(); Ladder(); Unknown(); SameMoment(); SwitchOff(); BotFlag(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.ResyncParts, true); }
         Console.WriteLine(failed == 0 ? "RESYNCPARTS PASSED" : "RESYNCPARTS " + failed + " FAILED");
@@ -126,6 +126,27 @@ static class ResyncpartsTest {
         Check(g.Logs.Any(l => l.StartsWith("Co-op: DESYNC (a sync bug") && l.Contains("gold: host=100 here=90")) && g.Logs.Any(l => l.StartsWith("Co-op: DESYNC recovered") && l.Contains("gold")), "the client logs the DESYNC with both values, and that it recovered");
         Check(r.HG.Logs.Any(l => l.Contains("P3 asked for its current inv only")), "the host logs what was asked for");
         Check(g.Reports.Count >= 1, "a difference report was written for the drift (" + g.Reports.Count + ")");
+        r.Stop();
+    }
+
+    /// <summary>
+    /// Nightly 2026-12-13 resync-gold: gold the bot added on one joined copy was a pick-up for the live sync (asked of the
+    /// host, none found there, taken back within the loot grace), so the state check never saw a drift and no targeted
+    /// resend came in 90 s. "drift-gold" now holds the surplus out of the live sync (Session.DriftGoldForTest); the other
+    /// joined copy's same gain is still a pick-up and taken back.
+    /// </summary>
+    static void GoldDriftHold()
+    {
+        var r = new Rig(2);
+        Session held = r.C[0], plain = r.C[1];
+        long hostGold = r.HG.Inv.Gold;
+        held.DriftGoldForTest(120);
+        r.G[held].Inv.Gold += 37;
+        r.G[plain].Inv.Gold += 37;
+        r.Step(15);
+        Check(r.G[held].Inv.Gold == hostGold + 37, "drift-gold: the held copy keeps its own 37 gold for the state check to find (" + r.G[held].Inv.Gold + ", host " + hostGold + ")");
+        Check(r.HG.Inv.Gold == hostGold && !r.G[held].Logs.Any(l => l.StartsWith("Picked up here, asking the host") && l.Contains("gold 37")), "drift-gold: nothing is asked of the host for it and the host's gold is unchanged (" + r.HG.Inv.Gold + ")");
+        Check(r.G[plain].Inv.Gold == hostGold && r.G[plain].Logs.Any(l => l.StartsWith("Picked up here, asking the host") && l.Contains("gold 37")), "without the hold the same gain is a pick-up, and the host, finding no gold, has it taken back (" + r.G[plain].Inv.Gold + ")");
         r.Stop();
     }
 
