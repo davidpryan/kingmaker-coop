@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as d:
              (G('2'), 'BlueprintKingdomEvent', 'ArcaneRankUpto2'), (G('5'), 'BlueprintAnswer', 'Answer_0001'), (G('6'), 'BlueprintAnswer', 'Answer_0002'),
              (G('7'), 'BlueprintAbility', 'HoldPerson'), (G('8'), 'BlueprintAbility', 'HoldMonster'), (G('0'), 'BlueprintAbility', 'HoldAnimal'),
              (G('4'), 'BlueprintCue', 'Cue_0001'), (G('3'), 'Cutscene', 'Intro'), (G('9'), 'BlueprintQuest', 'Q_Main'), ('d' * 31 + '1', 'BlueprintDialog', 'Gate1'), ('d' * 31 + '2', 'BlueprintCue', 'Cue_0009'),
-             ('d' * 31 + '3', 'BlueprintDialog', 'Gate2'), ('d' * 31 + '4', 'BlueprintCue', 'Cue_0010'), ('d' * 31 + '5', 'BlueprintDialog', 'Gate3'), ('d' * 31 + '6', 'BlueprintCue', 'Cue_0011'), ('d' * 31 + '7', 'BlueprintDialog', 'Gate4')]
+             ('d' * 31 + '3', 'BlueprintDialog', 'Gate2'), ('d' * 31 + '4', 'BlueprintCue', 'Cue_0010'), ('d' * 31 + '5', 'BlueprintDialog', 'Gate3'), ('d' * 31 + '6', 'BlueprintCue', 'Cue_0011'), ('d' * 31 + '7', 'BlueprintDialog', 'Gate4'), ('d' * 31 + '9', 'BlueprintDialog', 'Gate5')]
     open(os.path.join(d, 'blueprint-names.tsv'), 'w').write(''.join('\t'.join(n) + '\n' for n in names))
     buff = {'guid': G('d'), 'type': 'BlueprintBuff', 'name': 'Calm', 'components': [{'$type': 'BuffStatusCondition', 'Condition': 'Confusion'}]}
     with gzip.open(os.path.join(d, 'bpdump-out2', 'abilities.jsonl.gz'), 'wt') as f: f.write(json.dumps(buff) + '\n')
@@ -31,8 +31,13 @@ with tempfile.TemporaryDirectory() as d:
             f.write(rec('BlueprintCue', D(cn), 'C%d' % cn, {'Conditions': chk(cond)}))
         # Gate4: its own Conditions need DoorOpen unlocked (FirstMirror_HATEOT_dialog and MirrorOrder, rerun 2026-12-14)
         f.write(rec('BlueprintDialog', D(7), 'Gate4', {'FirstCue': {'Cues': [ref('BlueprintCue', D(8), 'C')]}, 'Conditions': chk(
-            {'$type': 'FlagUnlocked', 'Not': False, 'ConditionFlag': ref('BlueprintUnlockableFlag', G('1'), 'DoorOpen'), 'ExceptSpecifiedValues': False, 'SpecifiedValues': [0]})}))
+            {'$type': 'FlagUnlocked', 'Not': False, 'ConditionFlag': ref('BlueprintUnlockableFlag', G('1'), 'DoorOpen'), 'ExceptSpecifiedValues': False, 'SpecifiedValues': [0]}),
+            'FinishActions': {'Actions': [{'$type': 'UnlockFlag', 'flag': ref('BlueprintUnlockableFlag', G('1'), 'DoorOpen'), 'flagValue': 1}]}}))
         f.write(rec('BlueprintCue', D(8), 'C8', {'Conditions': {'$type': 'ConditionsChecker', 'Operation': 'And', 'Conditions': []}}))
+        # Gate5 needs DoorOpen 2, else ReplaceActions set it to 0; Gate4's FinishActions set 1 (ThirdMirror after FirstMirror, rerun round 2)
+        f.write(rec('BlueprintDialog', 'd' * 31 + '9', 'Gate5', {'FirstCue': {'Cues': [ref('BlueprintCue', D(8), 'C')]}, 'Conditions': chk(
+            {'$type': 'FlagUnlocked', 'Not': False, 'ConditionFlag': ref('BlueprintUnlockableFlag', G('1'), 'DoorOpen'), 'ExceptSpecifiedValues': False, 'SpecifiedValues': [2]}),
+            'ReplaceActions': {'Actions': [{'$type': 'UnlockFlag', 'flag': ref('BlueprintUnlockableFlag', G('1'), 'DoorOpen'), 'flagValue': 0}]}}))
         # Answer_0001 -> CueX (needs objective 01_Start started) else CueY (answer-plays)
         f.write(rec('BlueprintAnswer', G('5'), 'Answer_0001', {'NextCue': {'Cues': [ref('BlueprintCue', '9' * 31 + 'e', 'CueX'), ref('BlueprintCue', '9' * 31 + 'f', 'CueY')]}}))
         f.write(rec('BlueprintCue', '9' * 31 + 'e', 'CueX', {'Conditions': chk({'$type': 'ObjectiveStatus', 'Not': False, 'QuestObjective': ref('BlueprintQuestObjective', G('b'), '01_Start'), 'State': 'Started'})}))
@@ -87,6 +92,12 @@ with tempfile.TemporaryDirectory() as d:
         ('H fixture-check flag DoorOpen 0\nH dialog-open Gate4 bk', None),
         ('H fixture-set flag DoorOpen 0\nwait 10\nexpect-instep 90\nH dialog-open Gate4 bk', None),
         ('# fixture: in-cave chapter 1\nH dialog-open Gate4 bk', 'dialog-closed'),
+        # dialog-replaced (rerun round 2, 2026-12-14: ch6-house-mirrors waited for ThirdMirror_HATEOT_dialog to open with MirrorOrder 1)
+        ('H fixture-check flag DoorOpen 0\nH dialog-open Gate4 bk\nH end-dialog\nH dialog-open Gate5 bk\nretry 10 H dialog-state open', 'dialog-replaced'),
+        ('H fixture-check flag DoorOpen 0\nH dialog-open Gate4 bk\nH end-dialog\nH dialog-open Gate5 bk\nH dialog-state open-or-note', None),
+        ('H fixture-check flag DoorOpen 0\nH dialog-open Gate4 bk\nH end-dialog\nH dialog-open Gate5 bk\nH dialog-open Gate4 bk\nretry 10 H dialog-state open', None),
+        ('H fixture-check flag DoorOpen 2\nH dialog-open Gate5 bk\nretry 10 H dialog-state open', None),
+        ('H fixture-check flag DoorOpen 0\nH dialog-open Gate4 bk\nH backup-load bk\nH dialog-open Gate5 bk\nretry 10 H dialog-state open', None),
         # answer-plays (2026-12-14, ch1-end-chapter-switch: Answer_0023 played the no-switch cues on a save without 07_ReportToKesten)
         ('# assume: answer-plays Answer_0001 CueX\nH fixture-check objective 01_Start started\nH dialog-open Talk bk\nH answer Answer_0001 walk', None),
         ('# assume: answer-plays Answer_0001 CueX\nH fixture-check objective 01_Start none\nH dialog-open Talk bk\nH answer Answer_0001 walk', 'answer-plays'),

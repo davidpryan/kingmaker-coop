@@ -57,13 +57,18 @@ C choice-print MirrorOrder|Mirror|WrigglingManState
 expect-same flags
 expect-same quests
 # Mirror 3 too early: the order goes back to 0 on every copy.
+# 2026-12-14 (rerun round 2: "retry 10 H dialog-state open -> no conversation is open here" at this mirror): ThirdMirror_HATEOT_dialog's
+#   own Conditions need MirrorOrder 2 (blueprint dump), and it is 1 here, so the game opens no conversation: StartScheduledDialogImmediately
+#   runs the dialog's ReplaceActions (a bark, MirrorOrder back to 0) and ends (2.1.7b IL). No start is sent to the joined copies then
+#   (the mod's "conversation begins" hook sees no open conversation), so they take MirrorOrder 0 from the state check: wait for it
+#   before comparing (datacheck dialog-replaced).
 H dialog-open ThirdMirror_HATEOT_dialog housemirrors
-retry 10 H dialog-state open
+retry 10 H dialog-state open-or-note
 wait 4
-H answer 0 if-open
-wait 3
 H end-dialog
-wait 6
+H get-flag MirrorOrder
+wait 10
+expect-instep 90
 H get-flag MirrorOrder
 C get-flag MirrorOrder
 H choice-print MirrorOrder|Mirror|WrigglingManState
