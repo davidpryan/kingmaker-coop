@@ -59,7 +59,8 @@ CAST_RANGE_DEFAULT = 15.2
 
 MANIFEST = os.path.join(ROOT, 'src', 'FixtureManifest.cs')
 ENTRY = re.compile(r'^\s*E\("([^"]*)", "([^"]*)", (-?\d+), "([^"]*)", "([^"]*)", "([^"]*)", "((?:[^"\\]|\\.)*)"\),\s*$')
-KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter', 'kingdom-stat', 'kingdom-stats', 'kingdom-loads', 'kingdom-resolve', 'kingdom-leave')
+KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter', 'kingdom-stat', 'kingdom-stats', 'kingdom-loads', 'kingdom-resolve', 'kingdom-leave',
+                 'calendar-print', 'calendar-jump')   # the calendar is the kingdom's day (PC rerun 2026-12-14 dungeon-hub-rest)
 # kingdom steps that change the kingdom on the host (not prints, not the screens' enter/leave): a visit with one may cost a save
 KINGDOM_CHANGERS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-resolve', 'kingdom-roll', 'kingdom-assign', 'kingdom-claim',
                     'kingdom-build', 'kingdom-finish', 'kingdom-quit', 'kingdom-capital', 'kingdom-artisan-gift', 'kingdom-buff')
@@ -467,6 +468,7 @@ def selftest():
     mf = read_manifest('E("fx-nok", "b", 1, "A", "none", "kingdom no", "w"),\nE("fx-yes", "b", 3, "A", "none", "kingdom yes", "w"),\nE("fx-cap", "b", 6, "CapitalSquare", "none", "kingdom yes", "w"),')
     mcases = [
         ('# fixture: fx-nok chapter 1\nH kingdom-day 1\n', ['fixture-no-kingdom']),
+        ('# fixture: fx-nok chapter 1\nH calendar-print\nC* calendar-print\nexpect-same calendar\n', ['fixture-no-kingdom']),   # PC rerun 2026-12-14 dungeon-hub-rest
         ('# fixture: fx-nok chapter 1\nH kingdom-found x\nH kingdom-day 1\n', []),
         ('# fixture: fx-yes chapter 3\nH kingdom-day 1\n', []),
         ('# fixture: nope chapter 3\nH wait\n', ['fixture-unknown']),

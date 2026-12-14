@@ -50,6 +50,7 @@ SKIP_RULES = [
     ("mode-not-start", "cascade", r"not in the mode this scenario starts in"),
     ("no-advisor", "setup", r"no free appointed advisor|needs no advisor"),
     ("no-vendor-or-npc", "setup", r"no vendor with goods|nobody within"),
+    ("no-kingdom-on-fixture", "setup", r"no kingdom founded on this copy"),   # PC rerun 2026-12-14 dungeon-hub-rest: calendar-print on a no-kingdom fixture
 ]
 
 def classify(text):

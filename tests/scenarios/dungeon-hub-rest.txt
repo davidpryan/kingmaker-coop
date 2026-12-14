@@ -11,23 +11,22 @@
 #   line loads the fixture again. Not part of "all".
 # Never run in the game (written 2026-12-08 against the fake game). The object's name part "Rest" comes from the area
 #   dump; if "pick" answers "fail: no usable object named like", run "H objects 40" and change the part.
-# Passing: every step PASS. After the rest: every copy shows the same calendar, party hit points, rest state and
-#   RestFlagRoguelike value; the second use is refused or does nothing on every copy (the same flag and calendar).
+# The clock is compared with clock-offset (each joined copy against the host's game clock), not calendar-print: the
+#   fixture holds no kingdom, and calendar-print is the kingdom's day (PC rerun 2026-12-14: 25 steps skipped, hollow pass).
+#   A rest that ran on one copy only leaves the other 8 hours (28800 s) apart.
+# Passing: every step PASS. After the rest: every copy shows the same game clock (within 60 s), party hit points, rest state and
+#   RestFlagRoguelike value; the second use is refused or does nothing on every copy (the same flag and clock).
 H pick mine 0
 H assign {mine} C
 wait 3
 H hurt {mine} 5
 wait 3
-H calendar-print
-C* calendar-print
-expect-same calendar
+retry 30 C* clock-offset within 60
 C pick {mine} Rest
 wait 20
 retry 180 C* expect-with-host
 expect-instep 120
-H calendar-print
-C* calendar-print
-expect-same calendar
+retry 30 C* clock-offset within 60
 H party-print
 C* party-print
 expect-same party 3
@@ -42,9 +41,7 @@ C* objects 15
 C pick {mine} Rest
 wait 10
 expect-instep 60
-H calendar-print
-C* calendar-print
-expect-same calendar
+retry 30 C* clock-offset within 60
 always H assign {mine} {mine.owner}
 always H fixture-load dlc3-endless
 always wait 45
