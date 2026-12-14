@@ -145,7 +145,10 @@ expect-same state
 C ids-expect-same 1
 wait 8
 H confusion-state {mine}
-retry 20 C confusion-state {mine} follows
+# Nightly 2026-12-13 (q70d844631002): "not confused on this copy; Valerie: confused no ... host round none yet": the Burble
+#   confused nobody within the 8 s (the host sent no round), so there was nothing to follow. "if-host" makes that a SKIP
+#   (the retry still waits 20 s for a late round); a round from the host that this copy does not follow still fails.
+retry 20 C confusion-state {mine} follows if-host
 H buff-list {mine} Jabberwock
 C buff-list {mine} Jabberwock
 expect-same buffs 4

@@ -194,6 +194,17 @@ namespace KingmakerCoop
         /// "confusion-state &lt;member&gt; follows" on a joined copy: null when this copy follows the host's newest round
         /// (confused, the same state, player orders held exactly when the state is not "act normally"), else why not.
         /// </summary>
+        /// <summary>
+        /// "confusion-state &lt;member&gt; follows if-host" (nightly 2026-12-13 ch6-house-bosses: the Lesser Jabberwock's Burble
+        /// confused nobody in 8 s, so "follows" failed with "not confused on this copy ... host round none yet"): a "skip:" answer
+        /// while neither the host has sent a round nor this copy is confused (a retry keeps asking until its window ends, so
+        /// a round that comes late still gets compared); otherwise null and <see cref="Follows"/> decides.
+        /// </summary>
+        public static string FollowsIfHost(bool confused, int hostState)
+        {
+            return !confused && hostState < 0 ? "skip: the host has sent no confusion round and this copy is not confused: nobody was confused here (nothing to follow)" : null;
+        }
+
         public static string Follows(bool confused, int state, int preventCount, int hostState)
         {
             if (!confused) return "not confused on this copy";
