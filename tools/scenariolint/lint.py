@@ -119,6 +119,7 @@ def lint_text(name, text, manifest=None):
     speaker_rule = True    # 'feature dlgspeaker off' turns the rule off
     road_short = None      # line of an 'H map-ready road' without 'far' (the one road it opens can be a few seconds long)
     journey = None         # line of an 'H map-go' not yet followed by 'H map-state arrived'
+    kscreen = None         # line of an 'H kingdom-enter' not yet followed by a kingdom-leave or a load
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
@@ -188,6 +189,15 @@ def lint_text(name, text, manifest=None):
         if not always and role == 'C' and v in ('rejoin', 'soak-drop', 'leave') and journey is not None and road_short is not None:
             add(line, 'short-journey', "'%s' during the journey of 'map-go' (line %d) on the road 'map-ready road' opened without 'far' (line %d): it may end before the copy is back, and the arrival save loads everywhere (PC rerun 2026-12-14 n-drop-map); use 'map-ready road far'" % (v, journey, road_short))
             road_short = None
+        # [save-in-kingdom] a save while the host is in the kingdom screens: game mode Kingdom is not a quiet moment for the mod's saves
+        # (GameBridge.QuietMoment: Default, Pause, or the world map standing still), although the game's own IsSaveAllowed says yes
+        # (PC rerun round 3, 2026-12-14 kingdom-finish: "H backup-save prefinish -> the game cannot be saved now ... game mode Kingdom").
+        # Leave the screens first ('H kingdom-leave', wait for the return) and enter them again after the save.
+        if not always and role == 'H' and v == 'kingdom-enter': kscreen = line
+        if role == 'H' and (v == 'kingdom-leave' or v in ('backup-load', 'fixture-load', 'load-save', 'load-latest')): kscreen = None
+        if not always and role == 'H' and v in ('backup-save', 'fixture-save', 'own-save') and kscreen is not None:
+            add(line, 'save-in-kingdom', "'H %s' while the host is in the kingdom screens ('kingdom-enter' at line %d, no 'kingdom-leave' since): mode Kingdom is no quiet moment and the save is refused (PC rerun 2026-12-14 kingdom-finish); leave the screens first" % (v, kscreen))
+            kscreen = None
         # [camp-order] camp-note expect needs a camp that was started and is not ended
         if v in ('camp-start', 'camp-area') and role == 'H': camp = 'started' if v == 'camp-start' else camp
         if v == 'camp-end' and role == 'H': camp = 'ended'
@@ -527,6 +537,9 @@ def selftest():
         ('protect-left-on', 'H protect all on\nC protect all off\n', ['option-not-restored']),
         ('kingdom-left-open', 'H kingdom-enter\nH kingdom-day 1\nH kingdom-leave if-open\n', ['option-not-restored']),
         ('kingdom-closed', 'H kingdom-enter\nalways H kingdom-leave if-open\n', []),
+        ('save-in-kingdom', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH backup-save b\nalways H kingdom-leave if-open\n', ['save-in-kingdom']),
+        ('save-after-leave', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH kingdom-leave\nwait 30\nH backup-save b\nalways H kingdom-leave if-open\n', []),
+        ('save-after-load', 'H backup-save a\nH kingdom-enter\nalways H kingdom-leave if-open\nH backup-load a\nH backup-save b\n', []),
         ('scene-trap', 'H trap-stats\n', ['scene-object-unguarded']),
         ('scene-trap-needed', 'H need trap 40\nH trap-stats\n', []),
         ('scene-vendor-spawned', 'H spawn-first Merchant near 1 dist 3\nH vendor-stock nearest\n', []),
