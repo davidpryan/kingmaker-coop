@@ -77,6 +77,11 @@ expect-same area
 H owners
 C* owners
 expect-same party
+# PC rerun 2026-12-14 (q861b7dea1001/1010): after the switch every copy stood in RestovThroneRoom with the next conversation open
+#   ("where": mode Dialog); the host sends no state check while one is open on its copy, so expect-instep timed out with "no state
+#   check arrived" on every joined copy. The conversation is closed first (the bot's FAIL line now names the host's conversation).
+retry 60 H fixture-dialog-close after-cutscene
+wait 10
 expect-instep 90
 always H end-dialog
 always H close-trade

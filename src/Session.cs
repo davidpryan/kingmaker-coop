@@ -4840,6 +4840,17 @@ namespace KingmakerCoop
                 return Checkwait.Why(Mode == SessionMode.Client, _heldDigest != null, busy, ReceivingSave, _welcomed && AreaMismatch);
             }
         }
+        /// <summary>PC rerun 2026-12-14: why this host sends no state check now ("" when it does), for the bot's expect-instep (src/Checkwait.cs).</summary>
+        public string HostDigestWhy
+        {
+            get
+            {
+                if (Mode != SessionMode.Host) return "";
+                bool inGame, busy;
+                try { inGame = _game.InGame; busy = inGame && _game.StoryBusy; } catch (Exception) { return ""; }
+                return Checkwait.HostWhy(inGame, busy);
+            }
+        }
         /// <summary>How many Welcomes this copy has had since it started: a rejoin counts one more, even when seats give it its old id back.</summary>
         public int WelcomeCount { get; private set; }
         public int PlayerCount { get { return Players.Count; } }
