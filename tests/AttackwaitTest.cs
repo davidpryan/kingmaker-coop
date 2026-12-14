@@ -18,7 +18,7 @@ static class AttackwaitTest
 
     public static int Run()
     {
-        try { Rule(); Pause(); Delay(); MarkSince(); Ready(); Extra(false); Extra(true); Lag(); Q930005(false); Q930005(true); Q940x002(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
+        try { Rule(); Pause(); Delay(); MarkSince(); Ready(); Extra(false); Extra(true); Lag(); Q930005(false); Q930005(true); Q940x002(); Q20261213(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "ATTACKWAIT PASSED" : "ATTACKWAIT: " + failed + " FAILED");
         return failed;
@@ -302,6 +302,33 @@ static class AttackwaitTest
     /// HasAnimation flag is off. The hold only looked at the first ("anim == null || !anim.IsActed: not held"), so a swing
     /// that acts by any other way rolled at once. Now the hold asks AttackWait.ActsThisTick, the same five ways.
     /// </summary>
+    // PC rerun 2026-12-13 (attack-wait, bad-link lag, normal frame rate): the host's Dog (owned by the host) swung 5.1 s after
+    // its order; this copy's Dog was at the target first and asked from client 94.3 s (timed out at 98.5 s, "after 4.2 s"),
+    // the host's result came at 100.3 s, 6.0 s after the ask: rolled its own, a late result that differed.
+    static void Q20261213()
+    {
+        double limitThen = AttackWait.LimitOf(4.2, null, AttackWait.BaseFor(false));   // what the run's wait was
+        double limitNow = AttackWait.LimitFor(null, false);
+        foreach (bool now in new[] { false, true })
+        {
+            var w = new AttackWait();
+            object swing = new object();
+            bool rolledOwn = false, released = false;
+            for (double t = 94.3; t <= 110; t += 1 / 60.0)
+            {
+                w.Limit = now ? limitNow : limitThen;
+                bool ready = t >= 100.3;
+                if (w.Hold(swing, ready, t)) continue;
+                if (ready) released = true; else rolledOwn = true;
+                break;
+            }
+            if (now) Check(released && !rolledOwn && w.TimedOut == 0, "rerun 2026-12-13: a swing of a character another player owns waits for the host's result 6 s after it asked (wait " + limitNow + " s)");
+            else Check(rolledOwn && w.TimedOut == 1, "rerun 2026-12-13: with the run's 4.2 s wait the same swing timed out (the failure shown)");
+        }
+        Check(AttackWait.LimitFor(null, true) == AttackWait.OwnBaseSeconds, "rerun 2026-12-13: this player's own character keeps its own wait (" + AttackWait.LimitFor(null, true) + " s)");
+        Check(AttackWait.OthersSeconds >= 8 && AttackWait.OthersSeconds <= 15, "rerun 2026-12-13: the wait for others' characters is long but finite");
+    }
+
     static void Q940x002()
     {
         Check(AttackWait.ActsThisTick(true, true, true, false, false, 0f, 0f), "acts: the swing's animation reached its act (as before)");

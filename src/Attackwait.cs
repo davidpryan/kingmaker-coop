@@ -57,17 +57,30 @@ namespace KingmakerCoop
         public const double BaseSeconds = 3.0, OwnBaseSeconds = 4.0;
 
         /// <summary>
-        /// The wait for one swing: the base (<see cref="OwnBaseSeconds"/> when this copy's player owns the attacker), grown
+        /// The wait for one swing. A character another player owns: <see cref="OthersSeconds"/>. This copy's player's own:
+        /// <see cref="OwnBaseSeconds"/>, grown
         /// with the round trip (Session.HostWait, up to <see cref="MaxLimitSeconds"/>) and with the host's measured delay
         /// (HostLag.WaitFor over every result, and HostLag.WaitForLate over the results that were not here when asked; up to
         /// HostLag.MaxWaitSeconds).
         /// </summary>
         public static double LimitFor(Session session, bool ownAttacker)
         {
+            if (!ownAttacker) return OthersSeconds;
             double b = BaseFor(ownAttacker);
             if (session == null) return b;
             return LimitOf(session.HostWait(Attackroll.Domain, b, MaxLimitSeconds), session.DecideStore == null ? null : session.DecideStore.Lag, b);
         }
+
+        /// <summary>
+        /// The wait for a swing of a character this copy's player does not own (the host's, a third player's, the host's AI
+        /// units). PC rerun (attack-wait, 2026-12-13, bad-link lag, normal frame rate): the host's Dog got its order at host
+        /// 96.45 s and swung at 101.59 s (5.1 s, walking from the kobold that had just died); this copy got the same order
+        /// 0.6 s later and its Dog reached the target first, timed out after 4.2 s, rolled its own (miss), and the host's hit
+        /// came 1.8 s later and was dropped. Such a swing is never this player's to time: its owner's copy decides when it
+        /// lands, and if that copy gives up the swing its next order replaces this command (nothing rolled here). So the
+        /// wait is long; it ends early only when the result is here. Kept finite for a lost message or a host that stalled.
+        /// </summary>
+        public const double OthersSeconds = 10.0;
 
         public static double BaseFor(bool ownAttacker) { return ownAttacker ? OwnBaseSeconds : BaseSeconds; }
 
