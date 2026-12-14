@@ -20,10 +20,12 @@ run qda2e6b4d1001 ch5-bard-defection-4), `fixture-set-unsynced` (`expect-same` a
 between: the edit is the host's alone until a state check brings it over; nightly 2026-12-14 ch6-house-mirrors), `answer-suggestion`
 (`H answer` after `dialog-open` while `H pick <x> 0...` + `H assign {x} C..` gave the main character, the conversation's initiator, to
 a joined player, with no `H dlgspeaker hand host` between: that player picks the answers and the host's only suggest; rerun 2026-12-14).
+`save-in-kingdom` (PC rerun 2026-12-14 kingdom-finish: `H backup-save|fixture-save|own-save` after `H kingdom-enter` with no `kingdom-leave` or load between: mode Kingdom is no quiet moment for the mod, the save is refused).
 `scene-object-unguarded` (2026-12-14: `trap-*`, `talk`, `kill-enemy`, `buy`... with no `H need`, `# needs:`, spawn or goto-area before it). `option-not-restored` now also covers `feature safe|off`, `protect`, `kingdom-enter`, `sell-put`, `ability-add`, `stealth-set`, `crowd-waves`, `mirror-give` (the list of tests/BotTest.cs "#323 sweep", plus feature). Rules in prose: `docs/scenario-rules.md`.
 Main at 2026-12-10: 0 findings in 513 scenarios. `known.txt` lists unfixed findings; a stale entry is an error.
 Add a rule + a selftest case whenever a run shows a new kind of scenario mistake (CONTEXT.md, "Every mistake becomes a check").
 Other static checks: preflight (words, sides; `--static`: log lines, fixtures), `fullsuite.py --budget` (time), datacheck (game data).
+`instep-in-dialog` (PC rerun 2026-12-14 ch1-thornford-akiros: `expect-instep` right after an `expect-same cue` with no answer, close, book step or load between: the scenario takes the conversation as open, and the host sends no state check until it ends).
 
 ## Fixture rules (read `src/FixtureManifest.cs`, PR 919; skipped when the file is absent)
 `fixture-unknown` (a `# fixture:` tag the manifest does not list) and `fixture-no-kingdom` (kingdom verbs on a fixture whose

@@ -32,6 +32,10 @@ C dialog-state
 expect-same cue
 H rolls-stats
 C rolls-stats
+# 2026-12-14 (scenariolint instep-in-dialog, from ch1-thornford-akiros): the host sends no state check while a conversation is open,
+#   so it is ended before the state check (it may have ended already: then end-dialog says so).
+H end-dialog
+wait 4
 expect-instep 30
 always H end-dialog
 always H close-trade

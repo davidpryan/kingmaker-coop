@@ -63,6 +63,10 @@ KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter'
 # kingdom steps that change the kingdom on the host (not prints, not the screens' enter/leave): a visit with one may cost a save
 KINGDOM_CHANGERS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-resolve', 'kingdom-roll', 'kingdom-assign', 'kingdom-claim',
                     'kingdom-build', 'kingdom-finish', 'kingdom-quit', 'kingdom-capital', 'kingdom-artisan-gift', 'kingdom-buff')
+# The bot's owner guard (src/Botowner.cs, tests/BotownerTest.cs keeps the two lists equal): member actions that need a
+# member the copy's player controls; NOT_OWNER_FREE are exempt on the host only (cheats with no order).
+MEMBER_ACTIONS = ('move', 'talk', 'cast', 'stock', 'travel', 'kill-enemy', 'down', 'revive', 'level-up', 'hurt', 'attack', 'loot-body', 'loot-chest', 'unequip')
+NOT_OWNER_FREE = ('kill-enemy', 'hurt')
 KINGDOM_MAKERS = ('kingdom-found', 'kingdom-setup', 'fixture-set', 'fixture-load', 'backup-load', 'load-save', 'fixture-save')
 
 SCENE_VERBS = {'trap': {'trap-stats', 'trap-show', 'trap-fire', 'find-traps'}, 'talker': {'talk'},
@@ -106,6 +110,7 @@ def lint_text(name, text, manifest=None):
     won = None             # line of a 'gameover-run Won' (the game then goes to the main menu)
     near = {}              # member word -> (line, metres) of the last 'spawn ... near <member> dist <m>'
     fset = None            # line of an 'H fixture-set' not yet followed by an expect-instep
+    cue_open = None        # line of an 'expect-same cue' (the scenario takes a conversation as open) with no answer/close since
     spawn_at = None        # line of the last 'H spawn enemy' not yet made immortal
     spawn_gap = None       # line of the first wait/unpause/retry after it (the party may fight and kill it there)
     immortal = False       # 'area-immortal spawned' came after the last spawn
@@ -115,6 +120,7 @@ def lint_text(name, text, manifest=None):
     speaker_rule = True    # 'feature dlgspeaker off' turns the rule off
     road_short = None      # line of an 'H map-ready road' without 'far' (the one road it opens can be a few seconds long)
     journey = None         # line of an 'H map-go' not yet followed by 'H map-state arrived'
+    kscreen = None         # line of an 'H kingdom-enter' not yet followed by a kingdom-leave or a load
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
@@ -125,6 +131,8 @@ def lint_text(name, text, manifest=None):
         # dead at hp -3). Make it immortal on the line right after the spawn, as gaze-random-pick does.
         if not always and role == 'H' and v == 'spawn' and rest[:1] == ['enemy']:
             spawn_at, spawn_gap, immortal = line, None, False
+            # 'hp <n>' of 100 or more raises its hit points out of a few seconds' reach (spawn-fight, PC rerun 2026-12-14)
+            if 'hp' in rest and rest.index('hp') + 1 < len(rest) and rest[rest.index('hp') + 1].isdigit() and int(rest[rest.index('hp') + 1]) >= 100: immortal = True
         elif not always and spawn_at is not None and not immortal and spawn_gap is None and v in ('wait', 'unpause'):
             spawn_gap = line
         if not always and role == 'H' and v == 'area-immortal' and rest[:1] == ['spawned'] and 'off' not in rest and spawn_at is not None:
@@ -132,6 +140,11 @@ def lint_text(name, text, manifest=None):
                 add(line, 'immortal-late', "'area-immortal spawned' comes after a wait/unpause (line %d) that follows the spawn (line %d): the party can kill the enemy in between (nightly 2026-12-13 roundsave); put it on the line right after the spawn" % (spawn_gap, spawn_at))
             immortal = True
         if not always and role == 'H' and v == 'area-immortal' and rest[:1] == ['spawned'] and 'off' in rest: immortal, spawn_at = False, None
+        # [attack-unprotected] the same gap before a joined player's attack order on it: "C attack {mine} -> fail: no living enemy within 120 m"
+        # (PC rerun 2026-12-14 spawn-fight). 'kill-enemy ... if-any' already passes with none left.
+        if not always and role == 'C' and v == 'attack' and spawn_at is not None and not immortal and spawn_gap is not None:
+            add(line, 'attack-unprotected', "'C attack' on an enemy spawned at line %d after a wait/unpause, never protected: the party can kill it first (PC rerun 2026-12-14 spawn-fight); add 'hp 300' to the spawn or 'H area-immortal spawned damage' right after it" % spawn_at)
+            spawn_at = None
         if not always and role and v == 'ability-buffs' and rest[:1] == ['spawned'] and 'on' in rest and spawn_at is not None and not immortal and spawn_gap is not None:
             add(line, 'immortal-late', "'ability-buffs spawned ... expect on' on an enemy spawned at line %d and never made immortal: the party can kill it first (nightly 2026-12-13 savebuff); add 'H area-immortal spawned' right after the spawn" % spawn_at)
             spawn_at = None
@@ -174,6 +187,16 @@ def lint_text(name, text, manifest=None):
         if not role and v == 'expect-instep' and not always and arrival is not None:
             add(line, 'arrival-dialog', "expect-instep after 'goto-area' (line %d) into an area that opens a conversation on arrival, with no 'H fixture-dialog-close' between: no state check is made while it is open (run 906b dlc-scene-capital)" % arrival)
             arrival = None
+        # [instep-in-dialog] 'expect-instep' right after an 'expect-same cue' with no answer, close or wait-for-close between: the
+        # scenario itself takes the conversation as open there, and the host sends no state check while a conversation or cutscene is
+        # open on its copy (Session digest tick: InGame && !StoryBusy), so the step can only fail (PC rerun round 3, 2026-12-14
+        # ch1-thornford-akiros: "expect-instep 30 -> differs (no state check arrived) [a conversation or cutscene is open on the host
+        # ...]"). Compare after the conversation ends instead.
+        if not role and v == 'expect-same' and rest[:1] == ['cue'] and not always: cue_open = line
+        if role and (v in DIALOG_ENDERS or v in OPENERS or v.startswith('book-') and v not in ('book-state',) or v in ('goto-area', 'backup-load', 'fixture-load', 'load-save')): cue_open = None
+        if not role and v == 'expect-instep' and not always and cue_open is not None:
+            add(line, 'instep-in-dialog', "expect-instep after 'expect-same cue' (line %d) with no answer or 'H end-dialog' between: the conversation is open, and the host sends no state check until it ends (PC rerun 2026-12-14 ch1-thornford-akiros); compare after it ends" % cue_open)
+            cue_open = None
         # [short-journey] a joined copy leaves or drops during a world-map journey made on the road 'map-ready road' opened
         # without 'far': that road can be one waypoint, a few seconds of travel, so the journey is over before the copy is
         # back, and every joined copy loads the host's arrival save (PC rerun 2026-12-14 n-drop-map: journey 4 s, C2's
@@ -184,6 +207,15 @@ def lint_text(name, text, manifest=None):
         if not always and role == 'C' and v in ('rejoin', 'soak-drop', 'leave') and journey is not None and road_short is not None:
             add(line, 'short-journey', "'%s' during the journey of 'map-go' (line %d) on the road 'map-ready road' opened without 'far' (line %d): it may end before the copy is back, and the arrival save loads everywhere (PC rerun 2026-12-14 n-drop-map); use 'map-ready road far'" % (v, journey, road_short))
             road_short = None
+        # [save-in-kingdom] a save while the host is in the kingdom screens: game mode Kingdom is not a quiet moment for the mod's saves
+        # (GameBridge.QuietMoment: Default, Pause, or the world map standing still), although the game's own IsSaveAllowed says yes
+        # (PC rerun round 3, 2026-12-14 kingdom-finish: "H backup-save prefinish -> the game cannot be saved now ... game mode Kingdom").
+        # Leave the screens first ('H kingdom-leave', wait for the return) and enter them again after the save.
+        if not always and role == 'H' and v == 'kingdom-enter': kscreen = line
+        if role == 'H' and (v == 'kingdom-leave' or v in ('backup-load', 'fixture-load', 'load-save', 'load-latest')): kscreen = None
+        if not always and role == 'H' and v in ('backup-save', 'fixture-save', 'own-save') and kscreen is not None:
+            add(line, 'save-in-kingdom', "'H %s' while the host is in the kingdom screens ('kingdom-enter' at line %d, no 'kingdom-leave' since): mode Kingdom is no quiet moment and the save is refused (PC rerun 2026-12-14 kingdom-finish); leave the screens first" % (v, kscreen))
+            kscreen = None
         # [camp-order] camp-note expect needs a camp that was started and is not ended
         if v in ('camp-start', 'camp-area') and role == 'H': camp = 'started' if v == 'camp-start' else camp
         if v == 'camp-end' and role == 'H': camp = 'ended'
@@ -267,6 +299,25 @@ def lint_text(name, text, manifest=None):
             if w[0] in verbs and kind not in guarded and kind not in needs_hdr and kind not in flagged:
                 flagged.add(kind)
                 add(line, 'scene-object-unguarded', "'%s' needs a %s in range, and nothing before it makes one exist or checks for one: add 'H need %s' (SKIP), a '# needs: %s' header, or spawn one (the fixture may stand where there is none)" % (w[0], kind, kind, kind))
+    # [immortal-immune] a spell cast at, or a buff expected on, a unit under the plain 'area-immortal' (the game's cheat buff:
+    # immune to Poison, Paralysis and Death buffs and to the Paralyzed condition, src/Immortalpick.cs): Hold Person and
+    # Phantasmal Killer never land (PC rerun 2026-12-14 buffparams: "0 buff(s) from HoldPerson" at DC 60, kobold alive).
+    # 'area-immortal <unit> damage' only stops damage.
+    cheat = {}
+    for line, always, role, w in st:
+        if always or role != 'H' and w[0] != 'ability-buffs' and w[0] != 'ability-use': continue
+        if role == 'H' and w[0] == 'area-immortal' and len(w) > 1:
+            if 'off' in w: cheat.pop(w[1], None)
+            elif 'damage' in w: cheat.pop(w[1], None)
+            else: cheat[w[1]] = line
+            continue
+        if role == 'H' and w[0] == 'spawn' and w[1:2] == ['enemy']: cheat.pop('spawned', None)
+        target = None
+        if w[0] == 'ability-use' and len(w) > 4 and w[3] == 'at': target = 'spawned' if w[4] in ('spawned', 'enemy') else w[4]
+        if w[0] == 'ability-buffs' and len(w) > 1 and 'on' in w[2:]: target = w[1]
+        if target in cheat:
+            add(line, 'immortal-immune', "'%s' at %s while 'H area-immortal %s' (line %d) holds: the cheat buff is immune to Poison, Paralysis and Death (Hold Person, Phantasmal Killer never land; PC rerun 2026-12-14 buffparams); use 'H area-immortal %s damage'" % (w[0], target, target, cheat[target], target))
+            cheat.pop(target, None)
     # [revive-unchecked] 'revive <m>' after 'down <m> final|dead' with no 'life <m> expect Dead' between: out of combat or while
     # paused the kill may not have taken yet (UnitLifeController does not tick in Pause; a non-final death is undone at once),
     # so revive answers "not down" (nightly 2026-12-13 key-companion-death; raise-after-death had it in the run of 2026-12-08)
@@ -308,6 +359,11 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and v == 'pause': running = None
         if role and v in ('unpause', 'attack') and not always: running = line
         if role and v == 'mid-state': looked = True
+        # crowd-count looks race the same way (PC rerun 2026-12-14 ch1-oleg-defence-4: "expect-same living 1 -> host '8', C1 '7'"
+        # on all three joined copies, 10 s into a running fight)
+        if role and v == 'crowd-count' and not w[1:2]: looked = True
+        if not role and v == 'expect-same' and w[1:2] and w[1] in ('living', 'hurt', 'dead') and looked and fight and running is not None and not always:
+            add(line, 'crowd-count-running', "'expect-same %s' compares crowd-count looks taken in a running fight (line %d unpaused it or ordered an attack; no 'H pause' since): a death between the host's look and a joined copy's differs by timing alone. Put 'H pause' and 'wait 3' before the 'H crowd-count' (PC rerun 2026-12-14 ch1-oleg-defence-4)" % (w[1], running))
         if not role and v == 'expect-same' and w[1:2] and w[1] in ('n', 'fpi', 'fp') and looked and fight and running is not None and not always:
             add(line, 'mid-state-running', "'expect-same %s' compares mid-state looks taken in a running fight (line %d unpaused it or ordered an attack; no 'H pause' since): a death or hit between the host's look and a joined copy's differs by timing alone. Put 'H pause' and a short wait before the 'H mid-state' (run qda2e6b4d1001 ch5-bard-defection-4)" % (w[1], running))
     # [capital-orders] in a capital area (manifest area Capital*) the game lets only the main character take orders
@@ -347,6 +403,34 @@ def lint_text(name, text, manifest=None):
             except (IndexError, ValueError): continue
             if len(counted) > most:
                 add(line, 'kingdom-visit-loads', "'kingdom-loads at-most %d' covers %d kingdom visits that change the kingdom since the mark (line %d; returns at lines %s): each may load the host's save once on its return (events, regions travel only in a save). Put 'kingdom-loads at-most 1' and a new 'kingdom-loads mark' between the visits (run qda2e6b4d1004 jaethal-news-day)" % (most, len(counted), mark, ', '.join(str(x) for x in counted)))
+    # [not-owner] a member action (the bot's owner guard, src/Botowner.cs) by a copy whose player does not control that member:
+    # the bot answers "fail: <name> does not belong to this player" before the mod sees anything. Two ways: the member was
+    # assigned to another role ('H assign {x} C' then 'H move {x}'; PC runs 2026-12-13/14 dungeon-hub-rest 'H hurt' before
+    # hurt became a host cheat), or a joined role orders a member it owns while that member is out of the party ('H party-screen
+    # toggle {x}' an odd number of times): a joined copy keeps owners for party members only (the host's lobby party list,
+    # Session MsgType.Lobby), so the member counts as the host's there (PC rerun 2026-12-14 ch5-dream-party, C2 move {cut}).
+    owner = {}; out = set()
+    def role_of(r): return 'C1' if r == 'C' else r
+    lines = text.splitlines()
+    for line, always, role, w in st:
+        if not role or always: continue
+        raw = lines[line - 1].split()
+        if raw[:1] == ['retry']: raw = raw[2:]
+        role = raw[0] if raw else role   # C1/C2/C3/C* kept apart (steps_of folds them into C)
+        v = w[0]
+        if role == 'H' and v == 'assign' and len(w) > 2 and w[1].startswith('{'):
+            owner[w[1]] = None if w[2].startswith('{') else role_of(w[2]) if w[2] not in ('host', 'H') else 'H'
+        # 'H owner-is {x} R' passing means R controls {x} now (a stand-in, n-standin): take it as the controller
+        if role == 'H' and v == 'owner-is' and len(w) > 2 and w[1].startswith('{'): owner[w[1]] = 'H' if w[2] in ('host', 'H') else role_of(w[2])
+        if role == 'H' and v == 'party-screen' and w[1:2] == ['toggle'] and len(w) > 2:
+            out.symmetric_difference_update([w[2]])
+        if v not in MEMBER_ACTIONS or len(w) < 2 or not re.fullmatch(r'H|C\d?', role): continue
+        if v == 'stock' or (v == 'level-up' and w[2:3] in (['xp'], ['window'])) or (role == 'H' and v in NOT_OWNER_FREE): continue
+        who = owner.get(w[1])
+        if who is not None and who != role_of(role):
+            add(line, 'not-owner', "'%s %s %s' while %s is assigned to %s: the bot refuses a member action for a member this player does not control (\"does not belong to this player\"; PC run 2026-12-14 dungeon-hub-rest); act from %s, or before the assign" % (role, v, w[1], w[1], who, who))
+        elif role != 'H' and w[1] in out:
+            add(line, 'not-owner', "'%s %s %s' while %s is out of the party (party-screen toggle): a joined copy keeps owners for party members only, so the bot refuses it there (PC rerun 2026-12-14 ch5-dream-party)" % (role, v, w[1], w[1]))
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -393,7 +477,7 @@ def selftest():
         ('# fixture: fx-cap chapter 6\nH pick mine 1\nC move {mine} 2 0 may-cancel\n', []),
     ]
     cases = [
-        ('ms-running', 'H spawn enemy near 1 dist 8\nH unpause\nC attack {mine}\nH mid-state\nC mid-state\nexpect-same n\n', ['mid-state-running', 'var-unpicked']),
+        ('ms-running', 'H spawn enemy near 1 dist 8\nH unpause\nC attack {mine}\nH mid-state\nC mid-state\nexpect-same n\n', ['mid-state-running', 'var-unpicked', 'attack-unprotected']),
         ('ms-paused', 'H spawn enemy near 1 dist 8\nH unpause\nH pause\nwait 3\nH mid-state\nC mid-state\nexpect-same n\nexpect-same fpi\n', []),
         ('ms-no-fight', 'H unpause\nH mid-state\nC mid-state\nexpect-same n\n', []),
         ('won-mode', 'H backup-save x\nH gameover-run Won\nretry 30 C* mode-check GameOver\n', ['won-not-gameover']),
@@ -420,6 +504,13 @@ def selftest():
         ('camp-state-after-end', 'H camp-start\nH camp-end\nC camp-note expect host camping no\n', []),
         ('unpicked', 'H assign {mine} C\n', ['var-unpicked']),
         ('picked', 'H pick mine 0\nH assign {mine} C\n', []),
+        ('not-owner-host', 'H pick mine 0\nH assign {mine} C\nH move {mine} 2 0\n', ['not-owner']),
+        ('not-owner-hurt', 'H pick mine 0\nH assign {mine} C\nH hurt {mine} 5\nH kill-enemy {mine} if-any\nC move {mine} 1 0\n', ['scene-object-unguarded']),
+        ('not-owner-other-joined', 'H pick a 1\nH assign {a} C2\nC1 attack {a}\n', ['not-owner']),
+        ('not-owner-standin', 'H pick a 1\nH assign {a} C1\nC1 fullscreen EscapeMenu\nH owner-is {a} C2\nC2 move {a} 2 0\n', []),
+        ('not-owner-cut', 'H pick cut 2\nH assign {cut} C2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nC2 move {cut} 2 0\nH party-screen toggle {cut}\nC2 move {cut} 2 0\nalways H party-screen close\n', ['not-owner']),
+        ('not-owner-back', 'H pick mine 0\nH assign {mine} C\nH move {mine} 1 0\nalways H assign {mine} {mine.owner}\n', ['not-owner']),
+        ('not-owner-host-again', 'H pick mine 0\nH assign {mine} C\nC move {mine} 1 0\nH assign {mine} host\nH move {mine} 1 0\n', []),
         ('same-no-client', 'H x\nexpect-same y\n', ['expect-same-side']),
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
         ('fset-unsynced', 'H backup-save x\nH fixture-set objective A give\nwait 6\nH choice-print A\nC choice-print A\nexpect-same quests\n', ['fixture-set-unsynced']),
@@ -442,6 +533,9 @@ def selftest():
         ('arrival-closed', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 60 H fixture-dialog-close after-cutscene\nexpect-instep 60\n', []),
         ('arrival-other-area', 'H goto-area OldSycamoreOutdoor_Enter try\nexpect-instep 60\n', []),
         ('arrival-list', 'H goto-area list CapitalSquare\nexpect-instep 60\n', []),
+        ('instep-in-dialog', 'H dialog-open X y\nH answer 0 if-open\nH dialog-state\nC dialog-state\nexpect-same cue\nexpect-instep 30\nalways H end-dialog\n', ['instep-in-dialog']),
+        ('instep-after-end', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH end-dialog\nwait 4\nexpect-instep 30\nalways H end-dialog\n', []),
+        ('instep-after-answer', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH answer 0 until-closed\nexpect-instep 30\nalways H end-dialog\n', []),
         ('cast-far', 'H pick hosts 1\nH spawn enemy near {hosts} dist 24\nH ability-use {hosts} HoldPerson at spawned\n', ['cast-walk']),
         ('cast-near', 'H pick hosts 1\nH spawn enemy near {hosts} dist 8\nH ability-use {hosts} HoldPerson at spawned\n', []),
         ('cast-far-unknown', 'H pick a 1\nH spawn enemy near {a} dist 20\nH ability-use {a} 134cb6d492269aa4f8662700ef57449f at enemy\n', ['cast-walk']),
@@ -453,7 +547,12 @@ def selftest():
         ('immortal-late', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nretry 20 H spawn-check\nH area-immortal spawned\n', ['immortal-late']),
         ('immortal-early', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nwait 3\nH unpause\n', []),
         ('immortal-buff-mortal', 'H spawn enemy near 1 dist 12\nwait 3\nH ability-use 1 Sleep at spawned\nretry 20 H ability-buffs spawned Sleep expect on\n', ['immortal-late']),
-        ('immortal-buff-ok', 'H spawn enemy near 1 dist 12\nH area-immortal spawned\nwait 3\nretry 20 H ability-buffs spawned Sleep expect on\n', []),
+        ('immortal-buff-ok', 'H spawn enemy near 1 dist 12\nH area-immortal spawned damage\nwait 3\nretry 20 H ability-buffs spawned Sleep expect on\n', []),
+        ('immortal-cheat-cast', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nH ability-use 1 HoldPerson at spawned\nretry 20 H ability-buffs spawned HoldPerson expect on\nalways H area-immortal spawned off\n', ['immortal-immune']),
+        ('immortal-damage-cast', 'H spawn enemy near 1 dist 8\nH area-immortal spawned damage\nH ability-use 1 HoldPerson at spawned\nretry 20 H ability-buffs spawned HoldPerson expect on\n', []),
+        ('immortal-off-cast', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nwait 1\nH area-immortal spawned off\nH ability-use 1 HoldPerson at enemy\n', []),
+        ('attack-mortal', 'H pick mine 0\nH assign {mine} C\nH spawn enemy near {mine} dist 8\nwait 3\nH unpause\nretry 20 C spawn-check\nC attack {mine}\n', ['attack-unprotected']),
+        ('attack-hp', 'H pick mine 0\nH assign {mine} C\nH spawn enemy near {mine} dist 8 hp 300\nwait 3\nH unpause\nretry 20 C spawn-check\nC attack {mine}\n', []),
         ('immortal-off-again', 'H spawn enemy near 1 dist 6\nH area-immortal spawned\nwait 2\nH area-immortal spawned off\nwait 2\nH area-immortal spawned\n', []),
         ('feature-left-off', 'H feature safe on\nC feature safe on\nalways H feature all on\n', ['option-not-restored']),
         ('feature-restored', 'H feature safe on\nC feature safe on\nalways H feature all on\nalways C feature all on\n', []),
@@ -461,10 +560,15 @@ def selftest():
         ('protect-left-on', 'H protect all on\nC protect all off\n', ['option-not-restored']),
         ('kingdom-left-open', 'H kingdom-enter\nH kingdom-day 1\nH kingdom-leave if-open\n', ['option-not-restored']),
         ('kingdom-closed', 'H kingdom-enter\nalways H kingdom-leave if-open\n', []),
+        ('save-in-kingdom', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH backup-save b\nalways H kingdom-leave if-open\n', ['save-in-kingdom']),
+        ('save-after-leave', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH kingdom-leave\nwait 30\nH backup-save b\nalways H kingdom-leave if-open\n', []),
+        ('save-after-load', 'H backup-save a\nH kingdom-enter\nalways H kingdom-leave if-open\nH backup-load a\nH backup-save b\n', []),
         ('scene-trap', 'H trap-stats\n', ['scene-object-unguarded']),
         ('scene-trap-needed', 'H need trap 40\nH trap-stats\n', []),
         ('scene-vendor-spawned', 'H spawn-first Merchant near 1 dist 3\nH vendor-stock nearest\n', []),
         ('scene-enemy', 'H kill-enemy 1 if-any\n', ['scene-object-unguarded']),
+        ('crowd-running', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', ['crowd-count-running']),
+        ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
         ('cast-self', 'H pick a 1\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0

@@ -29,7 +29,10 @@ H pick hosts 2|any owned H
 wait 2
 H unpause
 wait 2
-H spawn enemy near {mine} dist 8
+# PC rerun 2026-12-14 (qa31ee7f21008): "C attack {mine} -> fail: no living enemy within 120 m of Vyleen": the party killed the
+#   kobold in the waits after the spawn. 'hp 300' raises its hit points (the joined copies make the same raise) so it lives
+#   until 'kill-enemy' (a forced kill, no damage roll). scenariolint attack-unprotected.
+H spawn enemy near {mine} dist 8 hp 300
 wait 3
 C enter-stats
 H unpause

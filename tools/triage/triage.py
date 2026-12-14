@@ -17,7 +17,8 @@ import os, re, sys, glob, collections
 RULES = [
     ("settings-drift", "setup", r"settings drift", "an option differs from the baseline (tools: bot 'settings-guard'): 'did not take' = the reset failed, fix the copy by hand; else read which scenario before left it changed"),
     ("wrong-fixture", "setup", r"fixture does not hold:|fixture-chapter \d+ -> (fail: chapter )?\d+", "the loaded save is not the fixture the scenario names (area/chapter/DLC differs): rebuild or fix the header"),
-    ("fixture-missing-member", "setup", r"no party member '[^']+'|nobody here is named like|does not belong to this player", "the fixture lacks a character the scenario names"),
+    ("bot-owner-guard", "setup", r"does not belong to this player", "the bot's own owner guard (src/Botowner.cs) refused a member action: the member is another player's, or out of the party on a joined copy (owners there cover party members only); scenariolint not-owner (PC rerun 2026-12-14 dungeon-hub-rest, ch5-dream-party)"),
+    ("fixture-missing-member", "setup", r"no party member '[^']+'|nobody here is named like", "the fixture lacks a character the scenario names"),
     ("fixture-no-talker", "setup", r"nobody (in this area|within \d+ m of \S+ in \S+) has a conversation to offer", "the fixture does not stand at the person who talks: add 'H need talker' (SKIP)"),
     ("no-conversation", "setup", r"no conversation is open|expect-same cue -> host '\(no 'cue'\)'|dialog-state open", "the conversation never opened (wrong area/fixture, or it ended at once): open-or-skip, check the fixture"),
     ("tutorial-esc-menu", "cascade", r"mode EscMode|cannot spawn in mode Esc", "the game's tutorial or Esc menu holds the copy (TBMStarted=0, Tutorial_1 zones): see PR 897"),
@@ -27,6 +28,7 @@ RULES = [
     ("camp-over-before-attack", "setup", r"camp-note expect attacked.*Camp is over|Camp is over; loading", "the camp ended before the wanted line; a wait that can never succeed"),
     ("ambiguous-name", "setup", r"\d+ unit blueprints are named|enter points match|give one exact name|give the full name or the guid", "a name matches several blueprints/areas: use the guid or exact name"),
     ("goto-in-combat", "setup", r"goto-area .*the party is in combat|not now \(combat", "the party is in combat when the scenario moves: clean up the fight first"),
+    ("save-in-kingdom", "setup", r"the game cannot be saved now \(.*game mode Kingdom", "a save while the host is in the kingdom screens (mode Kingdom is no quiet moment for the mod): 'H kingdom-leave' first (PC rerun 2026-12-14 kingdom-finish; scenariolint save-in-kingdom)"),
     ("save-not-allowed", "cascade", r"the game cannot be saved now|IsSaveAllowed", "a conversation/combat/cutscene holds the game: end it before saving"),
     ("calendar-other-area", "known", r"expect-same calendar|this copy is in another area than the host", "the copies differ in day or area: PR 915 pattern, check the area first"),
     ("instep-host-story-busy", "setup", r"no state check arrived\) \[(a conversation or cutscene is open on the host|the host is not in a game)", "expect-instep while the host's own copy was in a conversation/cutscene or out of the game: the host sends no state check then; close it first ('retry 60 H fixture-dialog-close after-cutscene'; PC rerun 2026-12-14 ch1-end-chapter-switch, ch7-prize-choice)"),
@@ -38,7 +40,7 @@ RULES = [
     ("host-out-of-game", "game", r"the host has been out of the game for \d+ s", "the host copy crashed or sat at the menu: read its log tail"),
     ("mode-not-start", "cascade", r"cannot start: the .* copy|not in the mode this scenario starts in", "the scenario before left a window or conversation open"),
     ("statehash-round-dropped", "known", r"statehash-expect-same -> fail: (player|party|area): no result yet", "a state hash round began on the host while the joined copy still hashed the one before, and was dropped there (q886x015, run 906b); fixed by src/Shbegins.cs: rerun"),
-    ("spawned-target-dead", "setup", r"(area-immortal|ability-buffs) spawned.*(it is dead|\[dead,)", "the spawned enemy was killed by the party before the step: 'H area-immortal spawned' on the line right after the spawn (scenariolint immortal-late; nightly 2026-12-13 roundsave/savebuff)"),
+    ("spawned-target-dead", "setup", r"(area-immortal|ability-buffs) spawned.*(it is dead|\[dead,)|C\d? attack \S+ -> fail: no living enemy within", "the spawned enemy was killed by the party before the step: 'H area-immortal spawned' on the line right after the spawn, or 'hp 300' on the spawn (scenariolint immortal-late, attack-unprotected; nightly 2026-12-13 roundsave/savebuff, PC rerun 2026-12-14 spawn-fight)"),
     ("uncertain-event-asserted", "setup", r"\[ch6-house-bosses:\d+\].*confusion-state .* follows.*not confused on this copy.*host round none", "the step asserts a random event (confusion, a roll) that never happened on the host: 'if-host' / skip it (PR 1003 ch6-house-bosses)"),
     ("answer-only-suggestion", "setup", r"only a suggestion here|until-closed -> fail: chose .*still open at cue .*\(try \d{2,}\)", "the host's answer ran nothing: a joined player picks the answers (dlgspeaker; dialog-open makes the main character the initiator) or 'answer 0' goes round a hub list; 'H dlgspeaker hand host' after the open, 'answer fresh until-closed' (scenariolint answer-suggestion, rerun 2026-12-14)"),
     ("no-advisor", "setup", r"no free appointed advisor|needs no advisor|advisors \d+ of \d+ seats", "the kingdom has no advisor for this event: skip, not a fault"),
@@ -215,6 +217,8 @@ def selftest():
     if classify("step 60 [ch1-end-chapter-switch-4:49]: expect-instep 90 -> C1: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends]")[0] != 'instep-host-story-busy' \
             or classify("step 193 [ch1-end-chapter-switch:37]: expect-instep 90 -> differs (no state check arrived)")[0] != 'state-check-no-answer':
         print('selftest FAIL: instep-host-story-busy (PC rerun 2026-12-14 ch1-end-chapter-switch)'); return 1
+    if classify("step 163 [spawn-fight:17]: C attack {mine} -> fail: no living enemy within 120 m of Vyleen")[0] != 'spawned-target-dead':
+        print('selftest FAIL: spawned-target-dead for an attack (PC rerun 2026-12-14 spawn-fight)'); return 1
     if classify("step 74 [key-companion-death:18]: H revive 1 -> fail: Valerie is not down")[0] != 'revive-not-down':
         print('selftest FAIL: revive-not-down (nightly 2026-12-13 key-companion-death)'); return 1
     r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'only 0 attacks paired')
@@ -222,6 +226,9 @@ def selftest():
         print('selftest FAIL: tb-setting-on relabel'); return 1
     if classify("step 9 [ch6-house-bosses:31]: retry 20 C confusion-state {mine} follows -> not confused on this copy; Valerie: confused no, state none, orders free, host round none yet")[0] != 'uncertain-event-asserted':
         print('selftest FAIL: uncertain-event-asserted (nightly 2026-12-13 ch6-house-bosses)'); return 1
+    if classify("step 200 [kingdom-finish:13]: H backup-save prefinish -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Kingdom, the game's own save check says allowed; in combat False)")[0] != 'save-in-kingdom' \
+            or classify("H backup-save x -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Dialog, the game's own save check says allowed)")[0] != 'save-not-allowed':
+        print('selftest FAIL: save-in-kingdom (PC rerun 2026-12-14 kingdom-finish)'); return 1
     # roundsave of the nightly 2026-12-13 (its name is taken by q886x014 in testdata): the immortal step on a dead enemy
     if classify("step 124 [roundsave:14]: H area-immortal spawned -> fail: Kobold Sentinel (e297) can be killed now; it is dead")[0] != 'spawned-target-dead':
         print('selftest FAIL: spawned-target-dead on roundsave'); return 1
