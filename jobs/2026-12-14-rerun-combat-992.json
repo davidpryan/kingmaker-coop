@@ -1,0 +1,23 @@
+{
+ "after": [
+  "2026-12-13-nightly"
+ ],
+ "bring_back": [
+  "Co-op: attacks",
+  "statehash",
+  "attack-log",
+  "DESYNC"
+ ],
+ "force": true,
+ "id": "2026-12-14-rerun-combat-992",
+ "kind": "scenarios",
+ "min_sha_after": "084d09b",
+ "priority": 1,
+ "scenarios": [
+  "reports",
+  "attack-wait",
+  "ray-wait"
+ ],
+ "submitted": "2026-12-14T01:21:44Z",
+ "title": "rerun after PR 992: reports, attack-wait (bad-link), ray-wait"
+}
