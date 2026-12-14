@@ -1,0 +1,9 @@
+run: full (every scenario)
+chunk scripts: 10 checked, 0 misread
+22 pair scenarios in 5 chunks (~60 chunk-min, ~30 min on 2 pair(s)); 5 table scenarios in 5 chunks; 1 left out
+  longest: ~27 min sell-table-worn story-box vendor-buyback walkup-chest ch1-end-chapter-switch ch2-audience-stuck raven-refuse-name ch7-prize-choice
+  longest: ~19 min ch7-storyteller ch7-word-battle ch6-house-mirrors dlc2-centaur-check
+  longest: ~8 min ch1-envoy-choice key-companion-death p2-lever precheck precheck-auto ray-wait reports sell-table
+  longest: ~3 min epilogue-end
+  longest: ~3 min attack-wait
+tables: box-speaker map-travel-4 n-drop-map ch1-end-chapter-switch-4 n-drop-kingdom

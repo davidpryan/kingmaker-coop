@@ -1,0 +1,18 @@
+{
+ "attempt": 1,
+ "batch": [
+  "2026-12-14-rerun-round2",
+  "2026-12-11-story-box-pairs"
+ ],
+ "counts": {
+  "FAIL": 1,
+  "PASS": 5
+ },
+ "detail": "6 scenarios: {\"FAIL\": 1, \"PASS\": 5} (batch of 2 jobs led by 2026-12-14-rerun-round2)",
+ "finished": "2026-12-14T08:58:14Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-11-story-box-pairs",
+ "sha": "002dd67a",
+ "started": "2026-12-14T08:01:58Z",
+ "state": "FAIL"
+}

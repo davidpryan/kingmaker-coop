@@ -1,0 +1,6 @@
+p2-lever	PASS	q861b7dea1003	21/0/0
+precheck	PASS	q861b7dea1003	16/0/0
+precheck-auto	PASS	q861b7dea1003	7/0/0
+story-box	PASS	q861b7dea1001	17/0/0
+walkup-chest	FAIL	q861b7dea1001	20/1/0 FAIL step 135 [walkup-chest:18]: C clickhost-arrival held 1 -> fail: wanted 1; walk-up held 0
+box-speaker	PASS	q861b7dea1008	54/0/0

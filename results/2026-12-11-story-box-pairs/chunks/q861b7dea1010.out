@@ -1,0 +1,10 @@
+booted 4
+run q861b7dea1010 finished: 95 passed, 3 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 4 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18); C3 0.9.5 (protocol 18)
+SCENARIO main: 4 passed, 0 failed
+SCENARIO ch1-end-chapter-switch-4: 91 passed, 3 failed
+FAIL step 60 [ch1-end-chapter-switch-4:49]: expect-instep 90 -> C1: differs (no state check arrived)
+FAIL step 60 [ch1-end-chapter-switch-4:49]: expect-instep 90 -> C2: differs (no state check arrived)
+FAIL step 60 [ch1-end-chapter-switch-4:49]: expect-instep 90 -> C3: differs (no state check arrived)
+restored; table.txt present: False
+kept 7 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round2/rec/q861b7dea1010

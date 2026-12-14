@@ -1,0 +1,19 @@
+booted 2
+alive 2
+run q861b7dea1001 finished: 238 passed, 6 failed, 14 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 29 passed, 0 failed
+SCENARIO sell-table-worn: 14 passed, 0 failed
+SCENARIO story-box: 17 passed, 0 failed
+SCENARIO vendor-buyback: 36 passed, 0 failed
+SCENARIO walkup-chest: 20 passed, 1 failed
+SCENARIO ch1-end-chapter-switch: 40 passed, 1 failed
+SCENARIO ch2-audience-stuck: 19 passed, 0 failed
+SCENARIO raven-refuse-name: 20 passed, 0 failed, 14 skipped (no conversation is open here)
+SCENARIO ch7-prize-choice: 43 passed, 4 failed
+FAIL step 135 [walkup-chest:18]: C clickhost-arrival held 1 -> fail: wanted 1; walk-up held 0
+FAIL step 193 [ch1-end-chapter-switch:37]: expect-instep 90 -> differs (no state check arrived)
+FAIL step 339 [ch7-prize-choice:34]: expect-instep 90 -> differs (no state check arrived)
+FAIL step 351 [ch7-prize-choice:46]: H close-trade -> fail: not in a game
+FAIL step 352 [ch7-prize-choice:47]: always C* close-trade -> fail: not in a game
+FAIL step 353 [ch7-prize-choice:48]: H assign 0 H -> fail: no party member '0'
+kept 4 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round2/rec/q861b7dea1001

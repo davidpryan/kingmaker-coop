@@ -1,0 +1,11 @@
+booted 2
+alive 2
+run q861b7dea1002 finished: 181 passed, 2 failed, 52 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 17 passed, 0 failed
+SCENARIO ch7-storyteller: 35 passed, 0 failed
+SCENARIO ch7-word-battle: 57 passed, 0 failed
+SCENARIO ch6-house-mirrors: 34 passed, 1 failed, 52 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO dlc2-centaur-check: 38 passed, 1 failed
+FAIL step 174 [ch6-house-mirrors:32]: retry 10 H dialog-state open -> fail: no conversation is open here (it ended at once or never began); cue none (mode Default, mirrored 0, out of step 0, checks sent 2 forced 0, in combat False, trading False, starts replayed 0, given up 0) (try 5)
+FAIL step 303 [dlc2-centaur-check:38]: expect-instep 60 -> ok State check: in step with the host (107 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: xp, inv for xp, party.Valerie_Companion.xp, party.Amiri_Companion.xp, party.Linzi_Companion.xp, party.Harrim_Companion.xp, party.Ekun_Companion.xp) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round2/rec/q861b7dea1002
