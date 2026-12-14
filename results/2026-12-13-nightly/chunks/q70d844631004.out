@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q70d844631004 finished: 195 passed, 1 failed, 18 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO abil: 17 passed, 0 failed
+SCENARIO achievements-copy: 11 passed, 0 failed
+SCENARIO align-shift: 37 passed, 0 failed
+SCENARIO ambush-wave: 39 passed, 0 failed
+SCENARIO area-follow: 26 passed, 0 failed, 18 skipped (Amiri cannot use Web now)
+SCENARIO area-parts: 6 passed, 0 failed
+SCENARIO arena-teleport: 9 passed, 1 failed
+SCENARIO artisan-tier: 23 passed, 0 failed
+FAIL step 250 [arena-teleport:9]: expect-same fp -> host '2011514340', client '679582052'
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631004

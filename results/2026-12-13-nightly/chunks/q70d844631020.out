@@ -1,0 +1,16 @@
+booted 2
+alive 2
+run q70d844631020 finished: 300 passed, 3 failed, 81 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 29 passed, 0 failed
+SCENARIO ch6-house-keys: 62 passed, 0 failed
+SCENARIO ch6-house-mirrors: 18 passed, 2 failed, 64 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch6-house-phase: 63 passed, 0 failed
+SCENARIO ch6-nyrissa-final: 69 passed, 0 failed
+SCENARIO check-ch7-house: 11 passed, 0 failed
+SCENARIO check-dlc3-endless: 11 passed, 0 failed
+SCENARIO dungeon-state-same: 18 passed, 0 failed
+SCENARIO ch6-pludok-fate: 19 passed, 1 failed, 17 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+FAIL step 104 [ch6-house-mirrors:7]: expect-same quests -> host '5:be4e18e7', client '0:-'
+FAIL step 106 [ch6-house-mirrors:9]: retry 10 H dialog-state open -> fail: no conversation is open here (it ended at once or never began); cue none (mode Default, mirrored 0, out of step 0, checks sent 2 forced 0, in combat False, trading False, starts replayed 0, given up 0) (try 5)
+FAIL step 472 [ch6-pludok-fate:13]: expect-same cue -> host 'Cue_0001', client 'none'
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631020

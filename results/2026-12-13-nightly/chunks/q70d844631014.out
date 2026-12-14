@@ -1,0 +1,17 @@
+booted 2
+alive 2
+run q70d844631014 finished: 129 passed, 4 failed, 36 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO rest-drift: 10 passed, 0 failed, 4 skipped (no banter played and no recipe known here, nothing to change)
+SCENARIO rest-resources: 6 passed, 0 failed, 18 skipped (Vyleen has no resource with a charge left named like 'heal' (none))
+SCENARIO resync-gold: 4 passed, 1 failed
+SCENARIO romance-counter-sync: 6 passed, 0 failed, 6 skipped (no started romance counter on this copy)
+SCENARIO roundsave: 21 passed, 1 failed, 8 skipped (Amiri cannot use HoldPerson now)
+SCENARIO savebuff: 29 passed, 1 failed
+SCENARIO sell-table: 13 passed, 0 failed
+SCENARIO sell-table-worn: 13 passed, 1 failed
+FAIL step 76 [resync-gold:4]: retry 90 C resync-stats targeted 1 -> fail: automatic resends=0 targeted=0 targeted in step after=0; last: none; state=idle (waiting for 1 since the last plain resync-stats) (try 45)
+FAIL step 124 [roundsave:14]: H area-immortal spawned -> fail: Kobold Sentinel (e297f227-4266-49c8-8ec1-34a7d8b3a978) can be killed now; it is dead
+FAIL step 182 [savebuff:29]: retry 20 H ability-buffs spawned Sleep expect on -> fail: Kobold Sentinel has 0 buff(s) from Sleep here [dead, hp -3, game running, mode Default, 0 buff(s) of all kinds] (try 10)
+FAIL step 241 [sell-table-worn:15]: expect-instep 30 -> ok State check: in step with the host (89 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: inv for items.total, items.print) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631014

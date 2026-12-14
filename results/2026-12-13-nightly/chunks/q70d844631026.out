@@ -1,0 +1,11 @@
+booted 2
+alive 2
+run q70d844631026 finished: 56 passed, 4 failed, 24 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 7 passed, 0 failed
+SCENARIO dlc2-bulette-flag: 15 passed, 0 failed, 24 skipped (no choose-character answer can be reached from cue Cue_0008 of 'Bulette_DLC2_GMBE')
+SCENARIO dlc2-centaur-check: 34 passed, 4 failed
+FAIL step 78 [dlc2-centaur-check:9]: expect-same cue -> host 'Cue_0001', client 'none'
+FAIL step 83 [dlc2-centaur-check:14]: expect-same cue -> host 'Cue_0003', client 'none'
+FAIL step 88 [dlc2-centaur-check:19]: expect-same cue -> host 'Cue_0004', client 'none'
+FAIL step 93 [dlc2-centaur-check:24]: expect-same cue -> host 'Cue_0012', client 'none'
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631026

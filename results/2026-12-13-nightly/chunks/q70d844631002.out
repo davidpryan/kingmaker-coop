@@ -1,0 +1,20 @@
+booted 2
+alive 2
+run q70d844631002 finished: 419 passed, 7 failed, 125 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 31 passed, 0 failed
+SCENARIO jaethal-news-day: 42 passed, 1 failed
+SCENARIO throne-queue: 30 passed, 0 failed, 35 skipped (KTC41-Coronation needs no advisor)
+SCENARIO ch7-prize-choice: 26 passed, 1 failed, 18 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch7-storyteller: 20 passed, 1 failed, 12 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch7-word-battle: 23 passed, 1 failed, 31 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch6-firstworld-trials: 70 passed, 1 failed
+SCENARIO ch6-house-bosses: 113 passed, 1 failed
+SCENARIO ch6-house-companions: 64 passed, 1 failed, 29 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+FAIL step 60 [jaethal-news-day:47]: C kingdom-loads at-most 1 -> fail: more than 1 save load(s) since the mark; 2 since the mark; saves loaded 6, kingdom holds 1, the host in the kingdom screens no
+FAIL step 186 [ch7-prize-choice:21]: expect-same cue -> host 'Cue_0002', client 'none'
+FAIL step 241 [ch7-storyteller:15]: expect-same cue -> host 'Cue_0001', client 'none'
+FAIL step 293 [ch7-word-battle:18]: expect-same cue -> host 'Cue_0001', client 'none'
+FAIL step 405 [ch6-firstworld-trials:54]: expect-same cue -> host 'Cue_0027', client 'none'
+FAIL step 570 [ch6-house-bosses:122]: retry 20 C confusion-state {mine} follows -> fail: not confused on this copy; Valerie: confused no, state none, orders free (PreventDirectControl 0), order none, host round none yet (try 10)
+FAIL step 657 [ch6-house-companions:65]: expect-same cue -> host 'Cue_0001', client 'none'
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631002

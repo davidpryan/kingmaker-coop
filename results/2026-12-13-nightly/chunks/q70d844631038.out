@@ -1,0 +1,10 @@
+booted 3
+run q70d844631038 finished: 72 passed, 3 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 5 passed, 0 failed
+SCENARIO ch5-dream-party: 67 passed, 3 failed
+FAIL step 42 [ch5-dream-party:32]: C2 move {cut} 2 0 -> fail: Linzi does not belong to this player
+FAIL step 56 [ch5-dream-party:46]: H owner-is 2 C2 -> fail: Harrim is controlled by Pef486276, not C2
+FAIL step 60 [ch5-dream-party:50]: C2 move {cut} 2 0 -> fail: Harrim does not belong to this player
+restored; table.txt present: False
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631038

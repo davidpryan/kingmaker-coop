@@ -1,0 +1,11 @@
+booted 3
+run q70d844631035 finished: 39 passed, 3 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 9 passed, 0 failed
+SCENARIO n-drop-map: 21 passed, 3 failed
+SCENARIO n-notices: 9 passed, 0 failed
+FAIL step 23 [n-drop-map:13]: C2 rejoinhold-expect resumed -> fail: resumed (switch on, holding no, holds 1 (since mark 1), back within the hold 0 (0), held orders 0, saves loaded since mark 1, host drop pauses 0 (0), mode Client joined)
+FAIL step 24 [n-drop-map:14]: C2 rejoinhold-expect noload -> fail: noload (switch on, holding no, holds 1 (since mark 1), back within the hold 0 (0), held orders 0, saves loaded since mark 1, host drop pauses 0 (0), mode Client joined)
+FAIL step 25 [n-drop-map:15]: retry 10 C2 map-note expect host travelling yes -> fail: 'host travelling yes' is not in: host travelling no, states heard 10, journeys heard 1, clicks refused here 0, marker moved 10, line 'The host's party stopped on the world map', light 'Co-op client | 0 ms | in step' (try 5)
+restored; table.txt present: False
+kept 9 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631035

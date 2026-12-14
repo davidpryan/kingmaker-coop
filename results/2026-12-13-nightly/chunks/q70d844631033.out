@@ -1,0 +1,19 @@
+booted 4
+run q70d844631033 finished: 299 passed, 9 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 4 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18); C3 0.9.5 (protocol 18)
+SCENARIO main: 21 passed, 0 failed
+SCENARIO party-ask-4: 86 passed, 0 failed
+SCENARIO rest-encounter-4: 49 passed, 0 failed
+SCENARIO save-game-quick-4: 45 passed, 0 failed
+SCENARIO turns-4: 98 passed, 9 failed
+FAIL step 218 [turns-4:46]: expect-instep 40 -> C1: differs State check: 1 of 89 values differ in story 1 - story.hours: host=12.14 here=0.00
+FAIL step 218 [turns-4:46]: expect-instep 40 -> C2: differs State check: 1 of 89 values differ in story 1 - story.hours: host=12.14 here=0.00
+FAIL step 218 [turns-4:46]: expect-instep 40 -> C3: differs State check: 1 of 89 values differ in story 1 - story.hours: host=12.14 here=0.00
+FAIL step 227 [turns-4:55]: expect-instep 40 -> C1: differs State check: 1 of 89 values differ in story 1 - story.hours: host=12.14 here=0.00
+FAIL step 227 [turns-4:55]: expect-instep 40 -> C2: differs State check: 1 of 89 values differ in story 1 - story.hours: host=12.14 here=0.00
+FAIL step 227 [turns-4:55]: expect-instep 40 -> C3: differs State check: 1 of 89 values differ in story 1 - story.hours: host=12.14 here=0.00
+FAIL step 242 [turns-4:70]: expect-instep 40 -> C1: differs State check: 1 of 89 values differ in story 1 - story.hours: host=12.15 here=0.01
+FAIL step 242 [turns-4:70]: expect-instep 40 -> C2: differs State check: 1 of 89 values differ in story 1 - story.hours: host=12.15 here=0.01
+FAIL step 242 [turns-4:70]: expect-instep 40 -> C3: differs State check: 1 of 89 values differ in story 1 - story.hours: host=12.15 here=0.01
+restored; table.txt present: False
+kept 7 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631033

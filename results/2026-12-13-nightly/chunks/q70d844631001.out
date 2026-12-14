@@ -1,0 +1,26 @@
+booted 2
+alive 2
+run q70d844631001 finished: 216 passed, 13 failed, 43 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO vendor: 29 passed, 0 failed
+SCENARIO vendor-buyback: 27 passed, 7 failed
+SCENARIO vendor-price: 17 passed, 1 failed
+SCENARIO zone-edge: 5 passed, 0 failed, 13 skipped (no quiet script zone within 60 m)
+SCENARIO zone-fight: 9 passed, 0 failed, 24 skipped (no quiet script zone within 60 m)
+SCENARIO ch1-end-chapter-switch: 34 passed, 4 failed
+SCENARIO ch1-stag-lord-choice: 30 passed, 0 failed, 6 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch1-thornford-akiros: 38 passed, 1 failed
+FAIL step 69 [vendor-buyback:13]: C buyback -> fail: buying StandardHandaxe back costs 8, the party has 2
+FAIL step 77 [vendor-buyback:21]: expect-instep 30 -> differs State check: 4 of 89 values differ in items 3, party 1 - items.kinds: host=23 here=24; items.total: host=27 here=28; items.print: host=c13215a0 here=b32aef58; party.StartGamePregenRangerUnit.equip: host=0=StandardLongbow,8=StuddedStandard,18=PotionOfCureLightWounds,19=PotionOfShieldOfFaith here=0=StandardLongbow,3=LightShield,8=StuddedStandard,18=PotionOfCureLightWounds,19=PotionOfShieldOfFaith
+FAIL step 81 [vendor-buyback:25]: H buyback -> fail: buying LightShield back costs 10, the party has 4
+FAIL step 83 [vendor-buyback:27]: expect-instep 30 -> differs State check: 4 of 89 values differ in items 3, party 1 - items.kinds: host=23 here=24; items.total: host=27 here=28; items.print: host=c13215a0 here=b32aef58; party.StartGamePregenRangerUnit.equip: host=0=StandardLongbow,8=StuddedStandard,18=PotionOfCureLightWounds,19=PotionOfShieldOfFaith here=0=StandardLongbow,3=LightShield,8=StuddedStandard,18=PotionOfCureLightWounds,19=PotionOfShieldOfFaith
+FAIL step 89 [vendor-buyback:33]: expect-instep 30 -> differs State check: 4 of 89 values differ in items 3, party 1 - items.kinds: host=23 here=24; items.total: host=26 here=27; items.print: host=cae457b1 here=98153577; party.StartGamePregenRangerUnit.equip: host=0=StandardLongbow,8=StuddedStandard,18=PotionOfCureLightWounds,19=PotionOfShieldOfFaith here=0=StandardLongbow,3=LightShield,8=StuddedStandard,18=PotionOfCureLightWounds,19=PotionOfShieldOfFaith
+FAIL step 90 [vendor-buyback:34]: C buyback any -> fail: no sold goods (with a SellTime) in Bokken's stock on this copy
+FAIL step 92 [vendor-buyback:36]: expect-instep 30 -> differs State check: 4 of 89 values differ in items 3, party 1 - items.kinds: host=23 here=24; items.total: host=26 here=27; items.print: host=cae457b1 here=98153577; party.StartGamePregenRangerUnit.equip: host=0=StandardLongbow,8=StuddedStandard,18=PotionOfCureLightWounds,19=PotionOfShieldOfFaith here=0=StandardLongbow,3=LightShield,8=StuddedStandard,18=PotionOfCureLightWounds,19=PotionOfShieldOfFaith
+FAIL step 110 [vendor-price:5]: expect-instep 90 -> ok State check: in step with the host (89 values) RESYNCED: 2 automatic resend(s) from the host since the last check (last: everything for items.kinds, items.total, items.print, party.StartGamePregenRangerUnit.equip) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+FAIL step 240 [ch1-end-chapter-switch:20]: retry 30 H answer Answer_0023 walk -> fail: not yet: no answer 'Answer_0023' offered here (4 offered in 'OlegDialog_OTPnormal' at cue Cue_0004: Answer_0006, Answer_0020, Answer_0026, Answer_0019) (try 15)
+FAIL step 242 [ch1-end-chapter-switch:22]: retry 120 H answer 0 until-closed -> fail: chose 'Answer_0006' (4 offered) in 'OlegDialog_OTPnormal'; still open at cue Cue_0004 (try 60)
+FAIL step 244 [ch1-end-chapter-switch:24]: retry 120 H fixture-chapter 12 -> fail: chapter 11, the fixture should be at chapter 12 (try 60)
+FAIL step 254 [ch1-end-chapter-switch:34]: expect-instep 90 -> differs (no state check arrived)
+FAIL step 349 [ch1-thornford-akiros:24]: expect-instep 30 -> differs (no state check arrived)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631001

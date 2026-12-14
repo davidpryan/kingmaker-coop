@@ -1,0 +1,15 @@
+booted 2
+alive 2
+run q70d844631013 finished: 183 passed, 2 failed, 71 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO layout-keep: 4 passed, 0 failed, 9 skipped (slots 0 and 1 are both empty)
+SCENARIO load-combat-save: 16 passed, 0 failed, 32 skipped (the game refuses to save in combat (SaveManager.IsSaveAllowed is false); no combat save was made and nothing is left waiting)
+SCENARIO loot-area: 29 passed, 0 failed
+SCENARIO loot-chest: 25 passed, 0 failed
+SCENARIO loot-trigger-p2: 35 passed, 0 failed, 3 skipped (nothing of 'closes-sent' in this save)
+SCENARIO lostlarn-illusion: 6 passed, 0 failed, 13 skipped (no spawner named like 'FakeMaegar' in this area)
+SCENARIO motion: 34 passed, 2 failed
+SCENARIO p2-lever: 7 passed, 0 failed, 14 skipped (no Direct map object that does not roll within 30 m of Vyleen)
+FAIL step 261 [motion:1]: retry 20 H crowd-count at-most 0 -> fail: wanted at most 0 living; living 46 hurt 0 dead 0 hostile unit(s) in this area on the host copy (try 10)
+FAIL step 262 [motion:2]: retry 20 C crowd-count at-most 0 -> fail: wanted at most 0 living; living 46 hurt 0 dead 0 hostile unit(s) in this area on the client copy (try 10)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631013

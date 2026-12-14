@@ -1,0 +1,491 @@
+# Full suite
+93bd8641 ch5-bard-defection(-4): take mid-state looks paused; scenariolint mid-state-running (#991)
+204 of 204 scenarios run so far; 306 left out; pairs 1,2, at most 4 copies
+FAIL 31, HUNG-OR-CRASHED 2, PASS 163, SKIPPED 8
+
+## HUNG-OR-CRASHED
+- ch2-audience-stuck [q70d844631016] 7/1/0
+- n-drop-kingdom [q70d844631040] 12/1/0
+
+## FAIL
+- arena-teleport [q70d844631004] 9/1/0 FAIL step 250 [arena-teleport:9]: expect-same fp -> host '2011514340', client '679582052'
+- attack-wait [q70d844631032] 29/1/0 FAIL step 32 [attack-wait:23]: C attack-wait expect 0 -> fail: 3 host results came after this copy rolled its own since attack-log reset (allowed 0), 13 swing(s) held; in the session: wait swings asked 35 held 13 released 7 timedOut 2 frames 1954 longest 2.13 s waiting 4 delay mean 380 ms per swing, 1023 ms per held swing, total 13.30 s; used 29 own 3 lateDiffers 3 lateSame 0 lateUnseen 0; host de
+- ch1-end-chapter-switch [q70d844631001] 31/4/0 FAIL step 240 [ch1-end-chapter-switch:20]: retry 30 H answer Answer_0023 walk -> fail: not yet: no answer 'Answer_0023' offered here (4 offered in 'OlegDialog_OTPnormal' at cue Cue_0004: Answer_0006, Answer_0020, Answer_0026, Answer_0019) (try 15)
+- ch1-thornford-akiros [q70d844631001] 35/1/0 FAIL step 349 [ch1-thornford-akiros:24]: expect-instep 30 -> differs (no state check arrived)
+- ch5-dominate-owned [q70d844631022] 34/1/11 FAIL step 167 [ch5-dominate-owned:28]: C move {victim} 2 0 -> fail: Valerie ordered to 21.6,23.3; but the order was cancelled on this copy (cancelled here: the host decides this), so nothing ran (add may-cancel to the step if that is the point)
+- ch5-dream-party [q70d844631038] 67/3/0 FAIL step 42 [ch5-dream-party:32]: C2 move {cut} 2 0 -> fail: Linzi does not belong to this player
+- ch6-firstworld-trials [q70d844631002] 67/1/0 FAIL step 405 [ch6-firstworld-trials:54]: expect-same cue -> host 'Cue_0027', client 'none'
+- ch6-house-bosses [q70d844631002] 110/1/0 FAIL step 570 [ch6-house-bosses:122]: retry 20 C confusion-state {mine} follows -> fail: not confused on this copy; Valerie: confused no, state none, orders free (PreventDirectControl 0), order none, host round none yet (try 10)
+- ch6-house-companions [q70d844631002] 61/1/29 FAIL step 657 [ch6-house-companions:65]: expect-same cue -> host 'Cue_0001', client 'none'
+- ch6-house-mirrors [q70d844631020] 15/2/64 FAIL step 104 [ch6-house-mirrors:7]: expect-same quests -> host '5:be4e18e7', client '0:-'
+- ch6-pludok-fate [q70d844631020] 16/1/17 FAIL step 472 [ch6-pludok-fate:13]: expect-same cue -> host 'Cue_0001', client 'none'
+- ch7-prize-choice [q70d844631002] 23/1/18 FAIL step 186 [ch7-prize-choice:21]: expect-same cue -> host 'Cue_0002', client 'none'
+- ch7-storyteller [q70d844631002] 17/1/12 FAIL step 241 [ch7-storyteller:15]: expect-same cue -> host 'Cue_0001', client 'none'
+- ch7-word-battle [q70d844631002] 20/1/31 FAIL step 293 [ch7-word-battle:18]: expect-same cue -> host 'Cue_0001', client 'none'
+- dialog-crossed [q70d844631021] 26/1/0 FAIL step 234 [dialog-crossed:18]: C answer 0 -> fail: no conversation is open here
+- dlc2-centaur-check [q70d844631026] 31/4/0 FAIL step 78 [dlc2-centaur-check:9]: expect-same cue -> host 'Cue_0001', client 'none'
+- dungeon-hub-rest [q70d844631017] 4/1/25 FAIL step 44 [dungeon-hub-rest:3]: H hurt 0 5 -> fail: Valerie does not belong to this player
+- jaethal-news-day [q70d844631002] 39/1/0 FAIL step 60 [jaethal-news-day:47]: C kingdom-loads at-most 1 -> fail: more than 1 save load(s) since the mark; 2 since the mark; saves loaded 6, kingdom holds 1, the host in the kingdom screens no
+- key-companion-death [q70d844631012] 18/1/0 FAIL step 74 [key-companion-death:18]: H revive 1 -> fail: Valerie is not down
+- kingdom-finish [q70d844631017] 16/1/10 FAIL step 231 [kingdom-finish:13]: H backup-save prefinish -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Kingdom, the game's own save check says allowed; in combat False, cutscene mode False, dialog mode False, encounter False, game over False)
+- motion [q70d844631013] 34/2/0 FAIL step 261 [motion:1]: retry 20 H crowd-count at-most 0 -> fail: wanted at most 0 living; living 46 hurt 0 dead 0 hostile unit(s) in this area on the host copy (try 10)
+- n-drop-map [q70d844631035] 21/3/0 FAIL step 23 [n-drop-map:13]: C2 rejoinhold-expect resumed -> fail: resumed (switch on, holding no, holds 1 (since mark 1), back within the hold 0 (0), held orders 0, saves loaded since mark 1, host drop pauses 0 (0), mode Client joined)
+- resync-gold [q70d844631014] 4/1/0 FAIL step 76 [resync-gold:4]: retry 90 C resync-stats targeted 1 -> fail: automatic resends=0 targeted=0 targeted in step after=0; last: none; state=idle (waiting for 1 since the last plain resync-stats) (try 45)
+- roundsave [q70d844631014] 21/1/8 FAIL step 124 [roundsave:14]: H area-immortal spawned -> fail: Kobold Sentinel (e297f227-4266-49c8-8ec1-34a7d8b3a978) can be killed now; it is dead
+- savebuff [q70d844631014] 29/1/0 FAIL step 182 [savebuff:29]: retry 20 H ability-buffs spawned Sleep expect on -> fail: Kobold Sentinel has 0 buff(s) from Sleep here [dead, hp -3, game running, mode Default, 0 buff(s) of all kinds] (try 10)
+- sell-table-worn [q70d844631014] 13/1/0 FAIL step 241 [sell-table-worn:15]: expect-instep 30 -> ok State check: in step with the host (89 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: inv for items.total, items.print) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+- time-weather-leg [q70d844631015] 17/2/0 FAIL step 189 [time-weather-leg:7]: C weather expect-host -> fail: this copy does not have the host's weather; weather Light (1), shown Clear, next change in 0.06 h, cap here Storm; the host sent Moderate (18 message(s), written here 1 time(s)); switch off
+- toggles [q70d844631015] 10/1/0 FAIL step 243 [toggles:5]: H toggle-is 0 FightDefensively on -> fail: FightDefensivelyToggleAbility is off
+- turns-4 [q70d844631033] 98/9/0 FAIL step 218 [turns-4:46]: expect-instep 40 -> C1: differs State check: 1 of 89 values differ in story 1 - story.hours: host=12.14 here=0.00
+- vendor-buyback [q70d844631001] 27/7/0 FAIL step 69 [vendor-buyback:13]: C buyback -> fail: buying StandardHandaxe back costs 8, the party has 2
+- vendor-price [q70d844631001] 17/1/0 FAIL step 110 [vendor-price:5]: expect-instep 90 -> ok State check: in step with the host (89 values) RESYNCED: 2 automatic resend(s) from the host since the last check (last: everything for items.kinds, items.total, items.print, party.StartGamePregenRangerUnit.equip) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+
+## NOT-RUN
+
+## NO-STEPS
+
+## SKIPPED
+- castcheck [q70d844631006] 0/0/15 SKIP step 217 [castcheck:0]: H uses 0 all restore -> skip: Vyleen has no ability resource (level-up <member> may give one)
+- check-ch4-rage [q70d844631019] 0/0/8 SKIP step 455 [check-ch4-rage:0]: retry 120 H fixture-check chapter 4 area BrevoyBorderlands kingdom yes dlc none -> not run: no save named 'Coop fixture ch4-rage' in this copy's save folder (make one with `H fixture-save ch4-rage` at that point of a test copy's game); 55 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, 
+- check-dungeon-stage [q70d844631022] 0/0/12 SKIP step 279 [check-dungeon-stage:0]: retry 120 H fixture-check dlc Endless kingdom no -> not run: no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 49 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, c
+- check-wildcards-taldor [q70d844631022] 0/0/8 SKIP step 303 [check-wildcards-taldor:0]: retry 120 H fixture-check area TaldorTower objective 02_GoToTaldorTower started companion Amiri -> not run: no save named 'Coop fixture wildcards-taldor' in this copy's save folder (make one with `H fixture-save wildcards-taldor` at that point of a test copy's game); 49 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defen
+- dungeon-deeper [q70d844631017] 0/0/17 SKIP step 10 [dungeon-deeper:0]: H dungeon-fingerprint -> not run: no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 46 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, 
+- dungeon-pack-loot [q70d844631017] 0/0/26 SKIP step 88 [dungeon-pack-loot:0]: H dungeon-fingerprint -> not run: no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 46 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornfor
+- dungeon-shrine [q70d844631017] 0/0/18 SKIP step 129 [dungeon-shrine:0]: H pick mine 0 -> not run: no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 46 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tus
+- prologue-hallway-trap [q70d844631017] 0/0/19 SKIP step 271 [prologue-hallway-trap:0]: H pick mine 1|any owned H -> not run: no save named 'Coop fixture prologue-hall' in this copy's save folder (make one with `H fixture-save prologue-hall` at that point of a test copy's game); 48 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1
+
+## HOLLOW (passed with skipped steps: not proof, fix the set-up)
+- alliance-projects [q70d844631019] 17/0/24 SKIP step 347 [alliance-projects:13]: H need talker 1 -> skip: nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+- area-follow [q70d844631004] 26/0/18 SKIP step 184 [area-follow:18]: H ability-use 2 134cb6d492269aa4f8662700ef57449f at enemy -> skip: Amiri cannot use Web now
+- auto-check-memory [q70d844631005] 19/0/29 SKIP step 24 [auto-check-memory:15]: H answer seek check if-open -> skip: no answer here leads to a check (1 offered in 'Dialogue_StrenghtCheck')
+- boss-phase [q70d844631005] 31/0/4 SKIP step 313 [boss-phase:34]: H healthtrig-hit half -> skip: this area has no health trigger with a living owner listening (needs a save in an area that has one)
+- buffparams [q70d844631006] 17/0/8 SKIP step 44 [buffparams:18]: H ability-use 2 HoldPerson at spawned -> skip: Amiri cannot use HoldPerson now
+- candle-puzzle [q70d844631006] 8/0/12 SKIP step 193 [candle-puzzle:8]: H pick 2 candle -> skip: no party member like 'candle' (party: Vyleen=C, Valerie=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Dog=H)
+- castwait [q70d844631022] 33/0/1 SKIP step 44 [castwait:35]: H buff-drop 1 EntangleBuff -> skip: Valerie has no buff named like 'EntangleBuff'
+- ch1-envoy-choice [q70d844631022] 3/0/53 SKIP step 61 [ch1-envoy-choice:0]: H backup-save envoychoice -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 46 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch
+- ch1-stag-lord-choice [q70d844631001] 27/0/6 SKIP step 298 [ch1-stag-lord-choice:25]: H answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+- ch2-taxes-alignment [q70d844631018] 16/0/19 SKIP step 121 [ch2-taxes-alignment:11]: H need talker 1 -> skip: nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+- ch3-sweep [q70d844631019] 25/0/53 SKIP step 149 [ch3-sweep:21]: C2 move 2 -4 0 -> skip: needs C2 (a table of 3 copies; this one has 2)
+- ch4-sweep [q70d844631019] 25/0/53 SKIP step 252 [ch4-sweep:21]: C2 move 2 -4 0 -> skip: needs C2 (a table of 3 copies; this one has 2)
+- ch5-irovetti-revive [q70d844631018] 20/0/29 SKIP step 186 [ch5-irovetti-revive:19]: C loot-body {mine} -> skip: no body with anything on it within 40 m of Vyleen
+- ch5-war-clock [q70d844631018] 44/0/42 SKIP step 289 [ch5-war-clock:50]: H kingdom-roll PitaxInfluence -> skip: PitaxInfluenceI has not started (an advisor starts with the next kingdom day: `H kingdom-day 1`)
+- choice-alliance [q70d844631019] 17/0/24 SKIP step 405 [choice-alliance:12]: H need talker 1 -> skip: nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+- choice-unrecruit [q70d844631022] 22/0/18 SKIP step 342 [choice-unrecruit:23]: H kingdom-day 7 -> skip: the game passes no kingdom day now (KingdomTimelineManager.CanAdvanceTime: the party's world-map place is not a claimed region's settlement; `H kingdom-capital` puts it there)
+- combat-check [q70d844631007] 35/0/18 SKIP step 137 [combat-check:27]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> skip: Amiri cannot use MirrorImage now
+- companion-required [q70d844631007] 28/0/1 SKIP step 207 [companion-required:27]: H goto-area home -> skip: no trip was made from here, so there is nothing to go back to (now in OlegsTradingPost)
+- confusion-cast [q70d844631007] 47/0/1 SKIP step 321 [confusion-cast:54]: H buff-drop 0 886c7407dc629dc499b9f1465ff382df -> skip: Vyleen has no buff named like '886c7407dc629dc499b9f1465ff382df'
+- copy-scroll [q70d844631025] 4/0/12 SKIP step 62 [copy-scroll:3]: H recruit Octavia|Regongar scribe -> skip: no companion like 'Octavia|Regongar' that fits 'scribe' (named like it: Octavia/Octavia_Companion none no-spells; Regongar/Regongar_Companion none no-spells)
+- coronation-stats [q70d844631019] 13/0/15 SKIP step 490 [coronation-stats:15]: H kingdom-assign KTC41-Coronation -> skip: KTC41-Coronation needs no advisor
+- cutscene [q70d844631008] 7/0/31 SKIP step 171 [cutscene:4]: H play-cutscene WereratLeader -> skip: WereratLeader: command CommandStartDialog may change the story or needs its scene (add 'force' to play it all the same)
+- cutscene-buff [q70d844631008] 9/0/6 SKIP step 224 [cutscene-buff:5]: H play-cutscene TartukCutscene -> skip: TartukCutscene: command CommandAddFogOfWarRevealer may change the story or needs its scene (add 'force' to play it all the same)
+- cutscene-steps [q70d844631008] 3/0/25 SKIP step 246 [cutscene-steps:1]: H play-cutscene LinziQ2_BardsFear -> skip: LinziQ2_BardsFear: a track repeats (it would not end by itself) (add 'force' to play it all the same)
+- day-triggered-talk [q70d844631008] 23/0/8 SKIP step 305 [day-triggered-talk:22]: C answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+- deadline-ladder-ch4 [q70d844631018] 2/0/35 SKIP step 364 [deadline-ladder-ch4:0]: H backup-save deadlineladderch4 -> not run: no save named 'Coop fixture ch4-rage' in this copy's save folder (make one with `H fixture-save ch4-rage` at that point of a test copy's game); 53 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thorn
+- dialog-check [q70d844631021] 14/0/13 SKIP step 69 [dialog-check:11]: H answer seek check if-open -> skip: no answer here leads to a check (1 offered in 'Dialogue_Start-NEW_Oleg-Tuskgutter')
+- dialog-check-chain [q70d844631021] 38/0/6 SKIP step 133 [dialog-check-chain:34]: C answer check if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+- dialog-check-decide [q70d844631021] 31/0/6 SKIP step 189 [dialog-check-decide:26]: C answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+- dialog-cue [q70d844631021] 15/0/8 SKIP step 268 [dialog-cue:12]: H answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+- dialog-pay [q70d844631009] 3/0/31 SKIP step 57 [dialog-pay:0]: H need trip -> skip: not on a field trip (no goto-area got anywhere; the party is in OlegsTradingPost)
+- dlc-event-guest [q70d844631018] 10/0/24 SKIP step 433 [dlc-event-guest:9]: H kingdom-event start DLC2-KT-MaegarVarn -> skip: DLC2-KT-MaegarVarn cannot start in any claimed region now (the game's own check)
+- dlc2-bulette-flag [q70d844631026] 12/0/24 SKIP step 25 [dlc2-bulette-flag:12]: retry 30 H book-to-choose -> skip: no choose-character answer can be reached from cue Cue_0008 of 'Bulette_DLC2_GMBE'
+- dlcitems [q70d844631023] 2/0/4 SKIP step 52 [dlcitems:1]: C dlc-item-add host -> skip: no item with a DLC restriction in the game's data
+- edge-split [q70d844631023] 17/0/3 SKIP step 84 [edge-split:19]: H goto-area home -> skip: no trip was made from here, so there is nothing to go back to (now in OlegsTradingPost)
+- fizzle [q70d844631023] 28/0/1 SKIP step 212 [fizzle:29]: H buff-drop 2 EntangleBuff -> skip: Amiri has no buff named like 'EntangleBuff'
+- healthtrig [q70d844631010] 3/0/5 SKIP step 11 [healthtrig:2]: H healthtrig-hit half -> skip: this area has no health trigger with a living owner listening (needs a save in an area that has one)
+- host-turns [q70d844631010] 6/0/3 SKIP step 134 [host-turns:6]: H turn-end -> skip: the host and Pe2958f03 share one account; who controls whom cannot be handed over apart
+- host-turns-swap [q70d844631010] 1/0/4 SKIP step 148 [host-turns-swap:1]: H turn-check -> skip: the host and Pe2958f03 share one account; who controls whom cannot be handed over apart
+- hour-of-rage-late [q70d844631011] 1/0/31 SKIP step 35 [hour-of-rage-late:0]: H backup-save rage -> not run: no save named 'Coop fixture ch4-rage' in this copy's save folder (make one with `H fixture-save ch4-rage` at that point of a test copy's game); 46 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgu
+- item-enchant [q70d844631011] 6/0/9 SKIP step 170 [item-enchant:6]: H itemstate-enchants Dagger -> skip: no item named like 'Dagger' in the party inventory
+- item-use-answers [q70d844631011] 2/0/11 SKIP step 192 [item-use-answers:3]: H pick mine any owned C -> skip: no party member like 'any' controlled by a joined player (party: Vyleen=H, Valerie=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Dog=H)
+- jaethal-quest-needs-party [q70d844631017] 15/0/21 SKIP step 174 [jaethal-quest-needs-party:11]: H need talker 1 -> skip: nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+- key-chest [q70d844631012] 3/0/17 SKIP step 27 [key-chest:3]: H keychest pick 30 -> skip: no Direct loot container behind a key, still locked, within 30 m
+- kingdom-artisan [q70d844631012] 13/0/17 SKIP step 181 [kingdom-artisan:16]: H kingdom-artisan-gift -> skip: the game made no gift for Enforcer/shop0/gift0/help0/master0/turns0/ends0 (its conditions are not met)
+- kingdom-projects [q70d844631024] 13/0/16 SKIP step 72 [kingdom-projects:16]: H kingdom-assign AllianceWithDarven -> skip: no free appointed advisor can take AllianceWithDarven (advisors 3 of 10 seats filled (GrandDiplomat Linzi, Magister Storyteller, Warden Ekundayo); run `H kingdom-advisors`)
+- kingdom-view [q70d844631024] 11/0/6 SKIP step 118 [kingdom-view:14]: C kingdom-try rename -> skip: a settlement's name is refused only in the kingdom screen (this copy is in mode Default)
+- lag-heavy [q70d844631030] 93/0/9
+- lag-moderate [q70d844631031] 85/0/13
+- layout-keep [q70d844631013] 4/0/9 SKIP step 13 [layout-keep:4]: C layout-swap {member} 0 1 -> skip: slots 0 and 1 are both empty
+- load-combat-save [q70d844631013] 16/0/32 SKIP step 46 [load-combat-save:15]: retry 60 H own-save combatplain in-combat -> skip: the game refuses to save in combat (SaveManager.IsSaveAllowed is false); no combat save was made and nothing is left waiting
+- loot-trigger-p2 [q70d844631013] 35/0/3 SKIP step 212 [loot-trigger-p2:33]: expect-min closes-sent 1 C or-skip -> client '0' (wanted at least 1) -> skip: nothing of 'closes-sent' here
+- lostlarn-illusion [q70d844631013] 6/0/13 SKIP step 236 [lostlarn-illusion:5]: H spawnpick-run FakeMaegar max 12 -> skip: no spawner named like 'FakeMaegar' in this area
+- p2-lever [q70d844631013] 7/0/14 SKIP step 318 [p2-lever:7]: C click {mine} direct 30 -> skip: no Direct map object that does not roll within 30 m of Vyleen
+- partymemory [q70d844631003] 5/0/6 SKIP step 13 [partymemory:4]: H memory-file 1 -> skip: the host and Pe2958f03 share one account; who controls whom cannot be handed over apart
+- perception-trigger [q70d844631003] 5/0/19 SKIP step 33 [perception-trigger:3]: H spot-hidden 60 -> skip: no hidden map object (Perception check, not found yet) within 60 m
+- pit [q70d844631003] 18/0/13 SKIP step 79 [pit:15]: H ability-use 2 29ccc62632178d344ad0be0865fd3113 at enemy -> skip: Amiri cannot use CreatePit now
+- prologue-join [q70d844631017] 12/0/17 SKIP step 316 [prologue-join:8]: H need talker 1 -> skip: nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+- quest-deadline [q70d844631003] 15/0/4 SKIP step 123 [quest-deadline:14]: C objective-deadline 10 -> skip: no started objective with a deadline (AutoFailDays) on this copy
+- quest-fails-event [q70d844631019] 4/0/35 SKIP step 16 [quest-fails-event:3]: H objective-start Amiri_Q1_TimeFail -> skip: no objective blueprint with a deadline that the quest book does not hold (named like 'Amiri_Q1_TimeFail'); 982 objective blueprint(s)
+- quest-party-gate [q70d844631003] 48/0/8 SKIP step 191 [quest-party-gate:49]: H pick theirs Valerie owned H -> skip: no party member like 'Valerie' controlled by the host (party: Vyleen=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Valerie=C, Dog=H)
+- raven-refuse-name [q70d844631019] 16/0/14 SKIP step 89 [raven-refuse-name:14]: retry 40 H dlgactor-seek -> skip: no answer with a random party member as speaker in the first 8 answers (last on offer 'Answer_0005'); the conversation is not a case for this check
+- rejoin-in-dungeon [q70d844631003] 18/0/2 SKIP step 281 [rejoin-in-dungeon:21]: H goto-area home -> skip: no trip was made from here, so there is nothing to go back to (now in OlegsTradingPost)
+- rest-drift [q70d844631014] 10/0/4 SKIP step 20 [rest-drift:11]: C restdrift-break camp -> skip: no banter played and no recipe known here, nothing to change
+- rest-resources [q70d844631014] 6/0/18 SKIP step 42 [rest-resources:6]: H resource-spend 0 heal -> skip: Vyleen has no resource with a charge left named like 'heal' (none)
+- romance-counter-sync [q70d844631014] 6/0/6 SKIP step 90 [romance-counter-sync:4]: C romance-bump 1 -> skip: no started romance counter on this copy
+- spawn-dialog [q70d844631015] 32/0/13 SKIP step 40 [spawn-dialog:31]: C answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+- spellcast-variant [q70d844631015] 10/0/5 SKIP step 81 [spellcast-variant:9]: C cast-variant {caster} a -> skip: Tristian has no ready spell or ability with a variant named like 'a'
+- throne-queue [q70d844631002] 27/0/35 SKIP step 106 [throne-queue:29]: H kingdom-assign KTC41-Coronation -> skip: KTC41-Coronation needs no advisor
+- timeskip-object [q70d844631015] 6/0/7 SKIP step 220 [timeskip-object:6]: C click {mine} water_clock 300 -> skip: no Direct map object named like 'water_clock' within 300 m of Vyleen
+- twins-taldor-leave [q70d844631039] 3/0/42 SKIP step 14 [twins-taldor-leave:0]: H backup-save twinstaldor -> not run: no save named 'Coop fixture wildcards-taldor' in this copy's save folder (make one with `H fixture-save wildcards-taldor` at that point of a test copy's game); 46 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, c
+- zone-edge [q70d844631001] 5/0/13 SKIP step 144 [zone-edge:5]: H zone-pick -> skip: no quiet script zone within 60 m
+- zone-fight [q70d844631001] 9/0/24 SKIP step 177 [zone-fight:7]: H zone-pick -> skip: no quiet script zone within 60 m
+
+## Skip reasons (first per scenario)
+- 6 x no conversation is open here (an earlier answer ended it or opened the trade window)
+- 5 x nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+- 3 x the host and Pe2958f03 share one account; who controls whom cannot be handed over apart
+- 3 x no trip was made from here, so there is nothing to go back to (now in OlegsTradingPost)
+- 2 x no quiet script zone within 60 m
+- 2 x KTC41-Coronation needs no advisor
+- 2 x this area has no health trigger with a living owner listening (needs a save in an area tha
+- 2 x needs C2 (a table of 3 copies; this one has 2)
+- 1 x no hidden map object (Perception check, not found yet) within 60 m
+- 1 x Amiri cannot use CreatePit now
+- 1 x no started objective with a deadline (AutoFailDays) on this copy
+- 1 x no party member like 'Valerie' controlled by the host (party: Vyleen=H, Amiri=H, Linzi=H, 
+- 1 x Amiri cannot use Web now
+- 1 x no answer here leads to a check (1 offered in 'Dialogue_StrenghtCheck')
+- 1 x Amiri cannot use HoldPerson now
+- 1 x no party member like 'candle' (party: Vyleen=C, Valerie=H, Amiri=H, Linzi=H, Harrim=H, Eku
+- 1 x Vyleen has no ability resource (level-up <member> may give one)
+- 1 x Amiri cannot use MirrorImage now
+- 1 x Vyleen has no buff named like '886c7407dc629dc499b9f1465ff382df'
+- 1 x WereratLeader: command CommandStartDialog may change the story or needs its scene (add 'fo
+- 1 x TartukCutscene: command CommandAddFogOfWarRevealer may change the story or needs its scene
+- 1 x LinziQ2_BardsFear: a track repeats (it would not end by itself) (add 'force' to play it al
+- 1 x not on a field trip (no goto-area got anywhere; the party is in OlegsTradingPost)
+- 1 x no item named like 'Dagger' in the party inventory
+- 1 x no party member like 'any' controlled by a joined player (party: Vyleen=H, Valerie=H, Amir
+- 1 x slots 0 and 1 are both empty
+- 1 x the game refuses to save in combat (SaveManager.IsSaveAllowed is false); no combat save wa
+- 1 x nothing of 'closes-sent' here
+- 1 x no spawner named like 'FakeMaegar' in this area
+- 1 x no Direct map object that does not roll within 30 m of Vyleen
+- 1 x no Direct loot container behind a key, still locked, within 30 m
+- 1 x the game made no gift for Enforcer/shop0/gift0/help0/master0/turns0/ends0 (its conditions 
+- 1 x no banter played and no recipe known here, nothing to change
+- 1 x Vyleen has no resource with a charge left named like 'heal' (none)
+- 1 x no started romance counter on this copy
+- 1 x Tristian has no ready spell or ability with a variant named like 'a'
+- 1 x no Direct map object named like 'water_clock' within 300 m of Vyleen
+- 1 x no body with anything on it within 40 m of Vyleen
+- 1 x PitaxInfluenceI has not started (an advisor starts with the next kingdom day: `H kingdom-d
+- 1 x DLC2-KT-MaegarVarn cannot start in any claimed region now (the game's own check)
+- 1 x no objective blueprint with a deadline that the quest book does not hold (named like 'Amir
+- 1 x no answer with a random party member as speaker in the first 8 answers (last on offer 'Ans
+- 1 x no answer here leads to a check (1 offered in 'Dialogue_Start-NEW_Oleg-Tuskgutter')
+- 1 x Valerie has no buff named like 'EntangleBuff'
+- 1 x the game passes no kingdom day now (KingdomTimelineManager.CanAdvanceTime: the party's wor
+- 1 x no item with a DLC restriction in the game's data
+- 1 x Amiri has no buff named like 'EntangleBuff'
+- 1 x no companion like 'Octavia|Regongar' that fits 'scribe' (named like it: Octavia/Octavia_Co
+- 1 x no free appointed advisor can take AllianceWithDarven (advisors 3 of 10 seats filled (Gran
+- 1 x a settlement's name is refused only in the kingdom screen (this copy is in mode Default)
+- 1 x no choose-character answer can be reached from cue Cue_0008 of 'Bulette_DLC2_GMBE'
+
+## Left out
+- advisor-row: stable tier: passed last time (2026-12-09T16:36:52); back every 5 runs, when a change touches it, or after 7 days
+- area-moving-target: stable tier: passed last time (2026-12-13T15:59:31); back every 5 runs, when a change touches it, or after 7 days
+- attack-agree: stable tier: passed last time (2026-12-13T15:59:31); back every 5 runs, when a change touches it, or after 7 days
+- auto-check-death: stable tier: passed last time (2026-12-09T20:58:41); back every 5 runs, when a change touches it, or after 7 days
+- autopause-damage: stable tier: passed last time (2026-12-09T16:36:52); back every 5 runs, when a change touches it, or after 7 days
+- autopause-name: stable tier: passed last time (2026-12-09T16:36:52); back every 5 runs, when a change touches it, or after 7 days
+- backup-events: stable tier: passed last time (2026-12-09T19:05:33); back every 5 runs, when a change touches it, or after 7 days
+- backup-restore: stable tier: passed last time (2026-12-09T16:36:52); back every 5 runs, when a change touches it, or after 7 days
+- berserk-round: stable tier: passed last time (2026-12-10T00:10:10); back every 5 runs, when a change touches it, or after 7 days
+- boss-leaves: stable tier: passed last time (2026-12-09T16:44:49); back every 5 runs, when a change touches it, or after 7 days
+- box-speaker: stable tier: passed last time (2026-12-09T07:03:56); back every 5 runs, when a change touches it, or after 7 days
+- camp-ambush: stable tier: passed last time (2026-12-10T01:30:40); back every 5 runs, when a change touches it, or after 7 days
+- camp-ask: stable tier: passed last time (2026-12-09T16:44:49); back every 5 runs, when a change touches it, or after 7 days
+- camp-ask-4: stable tier: passed last time (2026-12-10T02:39:39); back every 5 runs, when a change touches it, or after 7 days
+- camp-cutscene-interrupt: stable tier: passed last time (2026-12-13T16:08:38); back every 5 runs, when a change touches it, or after 7 days
+- camp-jobs: stable tier: passed last time (2026-12-10T01:30:40); back every 5 runs, when a change touches it, or after 7 days
+- camp-watch: stable tier: passed last time (2026-12-10T20:51:48); back every 5 runs, when a change touches it, or after 7 days
+- castwait-4: pair first: castwait runs in this run; the table follows once it passes (KC_PAIR_FIRST=0 or --full runs both)
+- ch1-end-chapter-switch-4: pair first: ch1-end-chapter-switch runs in this run; the table follows once it passes (KC_PAIR_FIRST=0 or --full runs both)
+- ch1-fort-checks: stable tier: passed last time (2026-12-10T01:36:12); back every 5 runs, when a change touches it, or after 7 days
+- ch1-oleg-defence: stable tier: passed last time (2026-12-13T16:08:38); back every 5 runs, when a change touches it, or after 7 days
+- ch1-stag-lord-choice-4: pair first: ch1-stag-lord-choice runs in this run; the table follows once it passes (KC_PAIR_FIRST=0 or --full runs both)
+- ch1-stag-lord-joiners: stable tier: passed last time (2026-12-09T21:26:50); back every 5 runs, when a change touches it, or after 7 days
+- ch1-stag-lord-wine: stable tier: passed last time (2026-12-10T01:36:12); back every 5 runs, when a change touches it, or after 7 days
+- ch1-thylacine-fork: stable tier: passed last time (2026-12-10T03:46:00); back every 5 runs, when a change touches it, or after 7 days
+- ch2-kingdom-day: stable tier: passed last time (2026-12-09T22:07:09); back every 5 runs, when a change touches it, or after 7 days
+- ch2-map-travel: stable tier: passed last time (2026-12-10T01:36:12); back every 5 runs, when a change touches it, or after 7 days
+- ch2-region-claim-skip: stable tier: passed last time (2026-12-09T18:49:42); back every 5 runs, when a change touches it, or after 7 days
+- ch2-region-claim-skip-4: stable tier: passed last time (2026-12-10T03:15:05); back every 5 runs, when a change touches it, or after 7 days
+- ch3-kingdom-queue: stable tier: passed last time (2026-12-10T01:47:12); back every 5 runs, when a change touches it, or after 7 days
+- ch5-bard-defection: stable tier: passed last time (2026-12-09T22:06:51); back every 5 runs, when a change touches it, or after 7 days
+- ch6-downtime-kingdom: stable tier: passed last time (2026-12-10T01:47:12); back every 5 runs, when a change touches it, or after 7 days
+- ch7-curse-aura: stable tier: passed last time (2026-12-10T03:51:41); back every 5 runs, when a change touches it, or after 7 days
+- ch7-curse-deadline: stable tier: passed last time (2026-12-09T19:21:39); back every 5 runs, when a change touches it, or after 7 days
+- ch7-curse-deadline-4: stable tier: passed last time (2026-12-10T03:15:05); back every 5 runs, when a change touches it, or after 7 days
+- ch7-lantern-clones-4: stable tier: passed last time (2026-12-13T15:37:59); back every 5 runs, when a change touches it, or after 7 days
+- check-ch2-goblin-shrines: stable tier: passed last time (2026-12-09T04:10:00); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-capital: stable tier: passed last time (2026-12-09T04:21:03); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-raven: stable tier: passed last time (2026-12-09T04:23:49); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-renown: stable tier: passed last time (2026-12-09T04:30:11); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-soul-jars: stable tier: passed last time (2026-12-09T04:32:14); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-synth: stable tier: passed last time (2026-12-09T04:34:21); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-tomb-exit: stable tier: passed last time (2026-12-09T04:44:01); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-varnhold: stable tier: passed last time (2026-12-09T05:21:22); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-armag-tomb: stable tier: passed last time (2026-12-09T04:53:11); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-battlefield: stable tier: passed last time (2026-12-09T04:58:06); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-heroes-fate: stable tier: passed last time (2026-12-09T05:02:22); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-rage-end: stable tier: passed last time (2026-12-09T05:13:20); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-synth: stable tier: passed last time (2026-12-09T05:29:27); back every 5 runs, when a change touches it, or after 7 days
+- check-ch5-pitax: stable tier: passed last time (2026-12-09T05:29:34); back every 5 runs, when a change touches it, or after 7 days
+- check-ch5-rushlight: stable tier: passed last time (2026-12-09T05:33:58); back every 5 runs, when a change touches it, or after 7 days
+- check-ch6-cursed-king: stable tier: passed last time (2026-12-09T06:04:38); back every 5 runs, when a change touches it, or after 7 days
+- check-ch6-dreamscape: stable tier: passed last time (2026-12-09T05:38:18); back every 5 runs, when a change touches it, or after 7 days
+- check-ch7-first-world: stable tier: passed last time (2026-12-09T05:57:13); back every 5 runs, when a change touches it, or after 7 days
+- check-dlc3-hub: stable tier: passed last time (2026-12-09T06:01:33); back every 5 runs, when a change touches it, or after 7 days
+- check-epilogue: stable tier: passed last time (2026-12-09T06:11:07); back every 5 runs, when a change touches it, or after 7 days
+- check-varnhold-lostlarn: stable tier: passed last time (2026-12-09T06:40:22); back every 5 runs, when a change touches it, or after 7 days
+- check-varnhold-lot: stable tier: passed last time (2026-12-10T00:21:49); back every 5 runs, when a change touches it, or after 7 days
+- check-varnhold-lot-road: stable tier: passed last time (2026-12-09T06:45:53); back every 5 runs, when a change touches it, or after 7 days
+- choice-curse-branch: stable tier: passed last time (2026-12-09T04:05:56); back every 5 runs, when a change touches it, or after 7 days
+- choice-curse-branch-4: stable tier: passed last time (2026-12-10T15:13:55); back every 5 runs, when a change touches it, or after 7 days
+- choice-exit-event: stable tier: passed last time (2026-12-09T22:06:51); back every 5 runs, when a change touches it, or after 7 days
+- choice-faction: stable tier: passed last time (2026-12-10T01:36:12); back every 5 runs, when a change touches it, or after 7 days
+- choice-faction-4: stable tier: passed last time (2026-12-10T15:13:55); back every 5 runs, when a change touches it, or after 7 days
+- climb-fail-p2: stable tier: passed last time (2026-12-09T20:58:41); back every 5 runs, when a change touches it, or after 7 days
+- companion-away: stable tier: passed last time (2026-12-09T16:44:49); back every 5 runs, when a change touches it, or after 7 days
+- crowd-allies: stable tier: passed last time (2026-12-09T16:52:22); back every 5 runs, when a change touches it, or after 7 days
+- deadline-ladder: stable tier: passed last time (2026-12-10T01:36:12); back every 5 runs, when a change touches it, or after 7 days
+- deadline-ladder-ch3: stable tier: passed last time (2026-12-10T01:36:12); back every 5 runs, when a change touches it, or after 7 days
+- deadline-ladder-late: stable tier: passed last time (2026-12-10T01:36:12); back every 5 runs, when a change touches it, or after 7 days
+- deadline-rest: stable tier: passed last time (2026-12-09T16:52:22); back every 5 runs, when a change touches it, or after 7 days
+- detach-reattach-owner: stable tier: passed last time (2026-12-09T16:52:22); back every 5 runs, when a change touches it, or after 7 days
+- dialog-check-twice: stable tier: passed last time (2026-12-09T22:27:53); back every 5 runs, when a change touches it, or after 7 days
+- dlc-missing-guest-4: stable tier: passed last time (2026-12-10T02:39:39); back every 5 runs, when a change touches it, or after 7 days
+- dlc-scene-capital: stable tier: passed last time (2026-12-10T01:30:40); back every 5 runs, when a change touches it, or after 7 days
+- dlc2-ending-tavern: stable tier: passed last time (2026-12-09T04:21:03); back every 5 runs, when a change touches it, or after 7 days
+- dlc2-hire-4: stable tier: passed last time (2026-12-10T03:35:08); back every 5 runs, when a change touches it, or after 7 days
+- dlc2-lostlarn-traps: stable tier: passed last time (2026-12-10T00:21:49); back every 5 runs, when a change touches it, or after 7 days
+- dlc2-lostlarn-traps-4: stable tier: passed last time (2026-12-10T15:13:55); back every 5 runs, when a change touches it, or after 7 days
+- dlc3-hub-state-4: stable tier: passed last time (2026-12-10T03:27:46); back every 5 runs, when a change touches it, or after 7 days
+- drop-hold-cutscene: stable tier: passed last time (2026-12-10T20:51:48); back every 5 runs, when a change touches it, or after 7 days
+- drop-hold-dialog: stable tier: passed last time (2026-12-10T20:51:48); back every 5 runs, when a change touches it, or after 7 days
+- drop-hold-fight: stable tier: passed last time (2026-12-10T20:51:48); back every 5 runs, when a change touches it, or after 7 days
+- drop-hold-load: stable tier: passed last time (2026-12-10T20:51:48); back every 5 runs, when a change touches it, or after 7 days
+- duel-lock: stable tier: passed last time (2026-12-09T16:57:13); back every 5 runs, when a change touches it, or after 7 days
+- dungeon-run-end: stable tier: passed last time (2026-12-10T15:51:22); back every 5 runs, when a change touches it, or after 7 days
+- dynscene-companion: stable tier: passed last time (2026-12-09T22:27:53); back every 5 runs, when a change touches it, or after 7 days
+- energy-drain: stable tier: passed last time (2026-12-10T14:16:17); back every 5 runs, when a change touches it, or after 7 days
+- epilogue-end: stable tier: passed last time (2026-12-10T04:15:34); back every 5 runs, when a change touches it, or after 7 days
+- epilogue-end-4: stable tier: passed last time (2026-12-13T15:37:59); back every 5 runs, when a change touches it, or after 7 days
+- fact-data: stable tier: passed last time (2026-12-13T15:55:55); back every 5 runs, when a change touches it, or after 7 days
+- fact-data-grapple: stable tier: passed last time (2026-12-13T15:55:55); back every 5 runs, when a change touches it, or after 7 days
+- faction-swap: stable tier: passed last time (2026-12-09T22:27:53); back every 5 runs, when a change touches it, or after 7 days
+- field-camp: needs a field trip set up first
+- field-camp-go: needs a field trip set up first
+- field-cave: needs a field trip set up first
+- field-cave-go: needs a field trip set up first
+- field-dialog: needs a field trip set up first
+- field-fight: needs a field trip set up first
+- field-home: needs a field trip set up first
+- field-loot: needs a field trip set up first
+- field-lootwin: needs a field trip set up first
+- field-sell: needs a field trip set up first
+- field-trap-hunt: needs a field trip set up first
+- field-traps: needs a field trip set up first
+- field-traps-go: needs a field trip set up first
+- field-traps-go2: needs a field trip set up first
+- field-traps-go3: needs a field trip set up first
+- field-vendor: needs a field trip set up first
+- fight: stable tier: passed last time (2026-12-09T16:57:13); back every 5 runs, when a change touches it, or after 7 days
+- fight-4: stable tier: passed last time (2026-12-10T02:39:39); back every 5 runs, when a change touches it, or after 7 days
+- forced-party-two: stable tier: passed last time (2026-12-09T16:57:13); back every 5 runs, when a change touches it, or after 7 days
+- fuzz-fight: run by the soak, not the suite
+- fuzz-kingdom: run by the soak, not the suite
+- fuzz-levelup: run by the soak, not the suite
+- fuzz-talk: run by the soak, not the suite
+- fuzz-travel: run by the soak, not the suite
+- gate-area-needs-companion: stable tier: passed last time (2026-12-10T14:24:02); back every 5 runs, when a change touches it, or after 7 days
+- gear-owner: stable tier: passed last time (2026-12-09T16:57:13); back every 5 runs, when a change touches it, or after 7 days
+- guard-detect: stable tier: passed last time (2026-12-10T03:56:30); back every 5 runs, when a change touches it, or after 7 days
+- host-stall: stable tier: passed last time (2026-12-10T20:51:48); back every 5 runs, when a change touches it, or after 7 days
+- hour-of-rage-late-4: pair first: hour-of-rage-late runs in this run; the table follows once it passes (KC_PAIR_FIRST=0 or --full runs both)
+- irovetti-forms: stable tier: passed last time (2026-12-09T19:41:44); back every 5 runs, when a change touches it, or after 7 days
+- irovetti-forms-4: stable tier: passed last time (2026-12-10T03:27:46); back every 5 runs, when a change touches it, or after 7 days
+- jaethal-news-day-4: pair first: jaethal-news-day runs in this run; the table follows once it passes (KC_PAIR_FIRST=0 or --full runs both)
+- join-handoff-rejoin: stable tier: passed last time (2026-12-09T10:52:00); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-auto: stable tier: passed last time (2026-12-09T19:34:17); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-gameover: stable tier: passed last time (2026-12-09T19:58:02); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-interrupt: stable tier: passed last time (2026-12-09T22:27:53); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-long: stable tier: passed last time (2026-12-10T01:47:41); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-roll: stable tier: passed last time (2026-12-08T22:31:33); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-screen: stable tier: passed last time (2026-12-09T17:15:16); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-table: stable tier: passed last time (2026-12-09T16:02:18); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-weeks: stable tier: passed last time (2026-12-09T08:08:17); back every 5 runs, when a change touches it, or after 7 days
+- lantern-curse-rolls: stable tier: passed last time (2026-12-08T22:50:36); back every 5 runs, when a change touches it, or after 7 days
+- lantern-forms: stable tier: passed last time (2026-12-08T22:50:36); back every 5 runs, when a change touches it, or after 7 days
+- lantern-phase-flags: stable tier: passed last time (2026-12-08T22:50:36); back every 5 runs, when a change touches it, or after 7 days
+- levelup-check: stable tier: passed last time (2026-12-08T22:50:36); back every 5 runs, when a change touches it, or after 7 days
+- levelup-owner: stable tier: passed last time (2026-12-08T22:50:36); back every 5 runs, when a change touches it, or after 7 days
+- levelup-owner-4: stable tier: passed last time (2026-12-10T02:39:39); back every 5 runs, when a change touches it, or after 7 days
+- link-cut-dialog: stable tier: passed last time (2026-12-08T23:05:34); back every 5 runs, when a change touches it, or after 7 days
+- link-cut-fight: stable tier: passed last time (2026-12-08T23:05:34); back every 5 runs, when a change touches it, or after 7 days
+- load-autosave: stable tier: passed last time (2026-12-08T23:05:34); back every 5 runs, when a change touches it, or after 7 days
+- load-manual-plain: stable tier: passed last time (2026-12-08T23:05:34); back every 5 runs, when a change touches it, or after 7 days
+- load-mem: stable tier: passed last time (2026-12-08T23:05:34); back every 5 runs, when a change touches it, or after 7 days
+- load-older-save: stable tier: passed last time (2026-12-08T23:05:34); back every 5 runs, when a change touches it, or after 7 days
+- load-older-save-4: stable tier: passed last time (2026-12-10T02:52:50); back every 5 runs, when a change touches it, or after 7 days
+- load-quicksave: stable tier: passed last time (2026-12-08T23:05:34); back every 5 runs, when a change touches it, or after 7 days
+- load-varnhold-save: stable tier: passed last time (2026-12-09T23:56:10); back every 5 runs, when a change touches it, or after 7 days
+- loot-differs: stable tier: passed last time (2026-12-13T15:55:55); back every 5 runs, when a change touches it, or after 7 days
+- lootwin: stable tier: passed last time (2026-12-09T21:01:57); back every 5 runs, when a change touches it, or after 7 days
+- map-catchup: stable tier: passed last time (2026-12-09T21:01:57); back every 5 runs, when a change touches it, or after 7 days
+- map-encounter: stable tier: passed last time (2026-12-08T23:20:52); back every 5 runs, when a change touches it, or after 7 days
+- map-hop: stable tier: passed last time (2026-12-09T21:01:57); back every 5 runs, when a change touches it, or after 7 days
+- map-travel: stable tier: passed last time (2026-12-09T17:12:35); back every 5 runs, when a change touches it, or after 7 days
+- map-travel-4: stable tier: passed last time (2026-12-10T04:20:38); back every 5 runs, when a change touches it, or after 7 days
+- menu-pause: stable tier: passed last time (2026-12-08T23:20:52); back every 5 runs, when a change touches it, or after 7 days
+- mercenary-ask: stable tier: passed last time (2026-12-08T23:20:52); back every 5 runs, when a change touches it, or after 7 days
+- mirror: stable tier: passed last time (2026-12-08T23:20:52); back every 5 runs, when a change touches it, or after 7 days
+- n-dialog: stable tier: passed last time (2026-12-09T20:24:57); back every 5 runs, when a change touches it, or after 7 days
+- n-drop: stable tier: passed last time (2026-12-09T07:25:35); back every 5 runs, when a change touches it, or after 7 days
+- n-drop-camp: stable tier: passed last time (2026-12-13T15:19:19); back every 5 runs, when a change touches it, or after 7 days
+- n-drop-fight-two: stable tier: passed last time (2026-12-13T15:19:19); back every 5 runs, when a change touches it, or after 7 days
+- n-exit-hold: stable tier: passed last time (2026-12-09T15:51:34); back every 5 runs, when a change touches it, or after 7 days
+- n-join: stable tier: passed last time (2026-12-09T07:25:35); back every 5 runs, when a change touches it, or after 7 days
+- n-join-menu: stable tier: passed last time (2026-12-09T20:32:00); back every 5 runs, when a change touches it, or after 7 days
+- n-pause: stable tier: passed last time (2026-12-09T07:55:39); back every 5 runs, when a change touches it, or after 7 days
+- n-playreport: stable tier: passed last time (2026-12-09T07:55:39); back every 5 runs, when a change touches it, or after 7 days
+- n-standin: stable tier: passed last time (2026-12-09T20:22:10); back every 5 runs, when a change touches it, or after 7 days
+- n-summon: stable tier: passed last time (2026-12-10T15:29:35); back every 5 runs, when a change touches it, or after 7 days
+- n-twins-switch: stable tier: passed last time (2026-12-09T20:22:10); back every 5 runs, when a change touches it, or after 7 days
+- negl-drainwake: a bisect run, by hand and alone (it may freeze the host)
+- negl-freeze-incombat: a bisect run, by hand and alone (it may freeze the host)
+- negl-freeze-noprotect: a bisect run, by hand and alone (it may freeze the host)
+- negl-freeze-paused: a bisect run, by hand and alone (it may freeze the host)
+- negl-freeze-temporary: a bisect run, by hand and alone (it may freeze the host)
+- npc-brawl: stable tier: passed last time (2026-12-09T21:01:57); back every 5 runs, when a change touches it, or after 7 days
+- nyrissa-branch-flags: stable tier: passed last time (2026-12-08T23:20:01); back every 5 runs, when a change touches it, or after 7 days
+- nyrissa-forms: stable tier: passed last time (2026-12-10T00:42:46); back every 5 runs, when a change touches it, or after 7 days
+- nyrissa-forms-4: stable tier: passed last time (2026-12-13T15:43:06); back every 5 runs, when a change touches it, or after 7 days
+- objects-same: stable tier: passed last time (2026-12-09T21:01:57); back every 5 runs, when a change touches it, or after 7 days
+- onesided-gone: stable tier: passed last time (2026-12-09T21:01:57); back every 5 runs, when a change touches it, or after 7 days
+- owner-table: stable tier: passed last time (2026-12-09T06:23:58); back every 5 runs, when a change touches it, or after 7 days
+- party-ai-p2: stable tier: passed last time (2026-12-09T17:12:35); back every 5 runs, when a change touches it, or after 7 days
+- party-ask: stable tier: passed last time (2026-12-08T23:20:01); back every 5 runs, when a change touches it, or after 7 days
+- party-ask-out: stable tier: passed last time (2026-12-08T23:20:01); back every 5 runs, when a change touches it, or after 7 days
+- party-ask-save: stable tier: passed last time (2026-12-09T17:22:21); back every 5 runs, when a change touches it, or after 7 days
+- party-change: stable tier: passed last time (2026-12-09T21:07:47); back every 5 runs, when a change touches it, or after 7 days
+- party-notes: stable tier: passed last time (2026-12-08T23:34:55); back every 5 runs, when a change touches it, or after 7 days
+- party-selection-gate: stable tier: passed last time (2026-12-08T23:34:55); back every 5 runs, when a change touches it, or after 7 days
+- party-wipe: stable tier: passed last time (2026-12-10T01:59:24); back every 5 runs, when a change touches it, or after 7 days
+- pause-load: stable tier: passed last time (2026-12-09T10:52:00); back every 5 runs, when a change touches it, or after 7 days
+- pet-growth: stable tier: passed last time (2026-12-08T23:34:55); back every 5 runs, when a change touches it, or after 7 days
+- pet-owner: stable tier: passed last time (2026-12-08T23:32:39); back every 5 runs, when a change touches it, or after 7 days
+- pet-rejoin: stable tier: passed last time (2026-12-08T23:32:39); back every 5 runs, when a change touches it, or after 7 days
+- pet-summon-rest: stable tier: passed last time (2026-12-09T17:22:21); back every 5 runs, when a change touches it, or after 7 days
+- playreport: stable tier: passed last time (2026-12-08T23:32:39); back every 5 runs, when a change touches it, or after 7 days
+- poison-stack: stable tier: passed last time (2026-12-08T23:32:39); back every 5 runs, when a change touches it, or after 7 days
+- polymorph: stable tier: passed last time (2026-12-08T23:32:39); back every 5 runs, when a change touches it, or after 7 days
+- pool-wave: stable tier: passed last time (2026-12-08T23:32:39); back every 5 runs, when a change touches it, or after 7 days
+- portal-oneway: stable tier: passed last time (2026-12-08T23:42:48); back every 5 runs, when a change touches it, or after 7 days
+- portraits: stable tier: passed last time (2026-12-08T23:42:48); back every 5 runs, when a change touches it, or after 7 days
+- precheck: stable tier: passed last time (2026-12-08T23:42:48); back every 5 runs, when a change touches it, or after 7 days
+- precheck-auto: stable tier: passed last time (2026-12-08T23:42:48); back every 5 runs, when a change touches it, or after 7 days
+- precheck-autopause: stable tier: passed last time (2026-12-08T23:42:48); back every 5 runs, when a change touches it, or after 7 days
+- prologue-split-travel: stable tier: passed last time (2026-12-09T18:49:42); back every 5 runs, when a change touches it, or after 7 days
+- prologue-split-travel-4: stable tier: passed last time (2026-12-10T03:15:05); back every 5 runs, when a change touches it, or after 7 days
+- prone: stable tier: passed last time (2026-12-08T23:42:48); back every 5 runs, when a change touches it, or after 7 days
+- proximity-buff: stable tier: passed last time (2026-12-08T23:42:48); back every 5 runs, when a change touches it, or after 7 days
+- quest-order: stable tier: passed last time (2026-12-08T23:47:56); back every 5 runs, when a change touches it, or after 7 days
+- raise-after-death: stable tier: passed last time (2026-12-09T21:07:47); back every 5 runs, when a change touches it, or after 7 days
+- random-ally-arrival: stable tier: passed last time (2026-12-08T23:47:56); back every 5 runs, when a change touches it, or after 7 days
+- random-pick-name: stable tier: passed last time (2026-12-09T17:22:21); back every 5 runs, when a change touches it, or after 7 days
+- ray-wait: stable tier: passed last time (2026-12-13T15:55:55); back every 5 runs, when a change touches it, or after 7 days
+- re-trader-pick: stable tier: passed last time (2026-12-08T23:47:56); back every 5 runs, when a change touches it, or after 7 days
+- refusal-during-own-save: stable tier: passed last time (2026-12-08T23:47:56); back every 5 runs, when a change touches it, or after 7 days
+- rejoin-fight: stable tier: passed last time (2026-12-09T17:22:21); back every 5 runs, when a change touches it, or after 7 days
+- reload-buffs: stable tier: passed last time (2026-12-09T17:24:39); back every 5 runs, when a change touches it, or after 7 days
+- reload-state: stable tier: passed last time (2026-12-10T14:16:17); back every 5 runs, when a change touches it, or after 7 days
+- reload-toggle: stable tier: passed last time (2026-12-09T17:49:47); back every 5 runs, when a change touches it, or after 7 days
+- repair-levels: stable tier: passed last time (2026-12-09T03:27:18); back every 5 runs, when a change touches it, or after 7 days
+- repair-party: stable tier: passed last time (2026-12-09T03:27:18); back every 5 runs, when a change touches it, or after 7 days
+- repair-roster: stable tier: passed last time (2026-12-09T00:08:19); back every 5 runs, when a change touches it, or after 7 days
+- requestwait: stable tier: passed last time (2026-12-09T00:08:19); back every 5 runs, when a change touches it, or after 7 days
+- respec: stable tier: passed last time (2026-12-09T00:08:19); back every 5 runs, when a change touches it, or after 7 days
+- rest-encounter: stable tier: passed last time (2026-12-10T21:06:30); back every 5 runs, when a change touches it, or after 7 days
+- rest-fatigue: stable tier: passed last time (2026-12-09T17:49:47); back every 5 runs, when a change touches it, or after 7 days
+- rng-gens: stable tier: passed last time (2026-12-13T16:08:38); back every 5 runs, when a change touches it, or after 7 days
+- romance-cutoff: stable tier: passed last time (2026-12-09T00:32:23); back every 5 runs, when a change touches it, or after 7 days
+- rules-midsession: stable tier: passed last time (2026-12-10T12:39:38); back every 5 runs, when a change touches it, or after 7 days
+- save-carry: stable tier: passed last time (2026-12-09T19:41:44); back every 5 runs, when a change touches it, or after 7 days
+- save-delta: stable tier: passed last time (2026-12-09T19:41:44); back every 5 runs, when a change touches it, or after 7 days
+- save-delta-4: stable tier: passed last time (2026-12-10T03:27:46); back every 5 runs, when a change touches it, or after 7 days
+- save-game-auto: stable tier: passed last time (2026-12-09T00:32:23); back every 5 runs, when a change touches it, or after 7 days
+- save-game-quick: stable tier: passed last time (2026-12-09T00:42:13); back every 5 runs, when a change touches it, or after 7 days
+- save-load-cross: stable tier: passed last time (2026-12-09T00:42:13); back every 5 runs, when a change touches it, or after 7 days
+- save-pack: stable tier: passed last time (2026-12-09T19:41:44); back every 5 runs, when a change touches it, or after 7 days
+- save-parts: stable tier: passed last time (2026-12-09T00:42:13); back every 5 runs, when a change touches it, or after 7 days
+- save-rescue: stable tier: passed last time (2026-12-09T17:35:32); back every 5 runs, when a change touches it, or after 7 days
+- save-stress: stable tier: passed last time (2026-12-09T00:46:25); back every 5 runs, when a change touches it, or after 7 days
+- savedie: stable tier: passed last time (2026-12-09T17:35:32); back every 5 runs, when a change touches it, or after 7 days
+- scene-here: stable tier: passed last time (2026-12-09T01:00:54); back every 5 runs, when a change touches it, or after 7 days
+- scene-reload-race: stable tier: passed last time (2026-12-09T01:00:54); back every 5 runs, when a change touches it, or after 7 days
+- scene-tour: needs one copy and hours (a dump tool, run by hand)
+- scenetalk-late: stable tier: passed last time (2026-12-09T07:55:39); back every 5 runs, when a change touches it, or after 7 days
+- script-lists: stable tier: passed last time (2026-12-09T01:04:31); back every 5 runs, when a change touches it, or after 7 days
+- script-move-p2: stable tier: passed last time (2026-12-09T01:04:31); back every 5 runs, when a change touches it, or after 7 days
+- script-roll: stable tier: passed last time (2026-12-09T01:04:31); back every 5 runs, when a change touches it, or after 7 days
+- script-teleport: stable tier: passed last time (2026-12-09T01:17:39); back every 5 runs, when a change touches it, or after 7 days
+- seen-cues: stable tier: passed last time (2026-12-09T01:17:39); back every 5 runs, when a change touches it, or after 7 days
+- seen-cues-4: stable tier: passed last time (2026-12-10T02:52:50); back every 5 runs, when a change touches it, or after 7 days
+- shrewish-gulch: stable tier: passed last time (2026-12-09T05:21:22); back every 5 runs, when a change touches it, or after 7 days
+- siding-choice: stable tier: passed last time (2026-12-09T01:17:39); back every 5 runs, when a change touches it, or after 7 days
+- size-change: stable tier: passed last time (2026-12-09T01:17:39); back every 5 runs, when a change touches it, or after 7 days
+- skip-catchup: stable tier: passed last time (2026-12-09T21:14:01); back every 5 runs, when a change touches it, or after 7 days
+- skipautosave: stable tier: passed last time (2026-12-09T01:17:39); back every 5 runs, when a change touches it, or after 7 days
+- sleep-death: stable tier: passed last time (2026-12-09T01:30:50); back every 5 runs, when a change touches it, or after 7 days
+- soak-camp: run by the soak, not the suite
+- soak-fight: run by the soak, not the suite
+- soak-saveload: run by the soak, not the suite
+- soak-talk: run by the soak, not the suite
+- soak-travel: run by the soak, not the suite
+- solo-backup: stable tier: passed last time (2026-12-09T17:41:37); back every 5 runs, when a change touches it, or after 7 days
+- soul-jar-choice: stable tier: passed last time (2026-12-09T19:05:33); back every 5 runs, when a change touches it, or after 7 days
+- soul-jar-choice-4: stable tier: passed last time (2026-12-10T03:15:05); back every 5 runs, when a change touches it, or after 7 days
+- spawn-fight: stable tier: passed last time (2026-12-09T01:30:50); back every 5 runs, when a change touches it, or after 7 days
+- spawn-onesided: stable tier: passed last time (2026-12-09T01:30:50); back every 5 runs, when a change touches it, or after 7 days
+- spawn-trade: stable tier: passed last time (2026-12-09T17:51:48); back every 5 runs, when a change touches it, or after 7 days
+- spawn-trade-4: stable tier: passed last time (2026-12-10T04:20:38); back every 5 runs, when a change touches it, or after 7 days
+- spawn-turns: stable tier: passed last time (2026-12-10T04:05:54); back every 5 runs, when a change touches it, or after 7 days
+- spawn-vendor: stable tier: passed last time (2026-12-09T23:56:10); back every 5 runs, when a change touches it, or after 7 days
+- spellcast: stable tier: passed last time (2026-12-09T01:39:28); back every 5 runs, when a change touches it, or after 7 days
+- spellcast-converted: stable tier: passed last time (2026-12-09T01:39:28); back every 5 runs, when a change touches it, or after 7 days
+- spellprep: stable tier: passed last time (2026-12-09T01:39:28); back every 5 runs, when a change touches it, or after 7 days
+- spellprep-metamagic: stable tier: passed last time (2026-12-09T01:39:28); back every 5 runs, when a change touches it, or after 7 days
+- sr-roll: stable tier: passed last time (2026-12-10T12:39:38); back every 5 runs, when a change touches it, or after 7 days
+- sr-wait: stable tier: passed last time (2026-12-09T23:52:09); back every 5 runs, when a change touches it, or after 7 days
+- stealth: stable tier: passed last time (2026-12-09T01:48:57); back every 5 runs, when a change touches it, or after 7 days
+- steam-join: needs Steam with a second account
+- steam-lobby-recreate: needs Steam with a second account
+- steam-markers: needs Steam with a second account
+- steam-public-approval: needs Steam with a second account
+- stophold: stable tier: passed last time (2026-12-09T17:51:48); back every 5 runs, when a change touches it, or after 7 days
+- story-box: stable tier: passed last time (2026-12-09T01:48:57); back every 5 runs, when a change touches it, or after 7 days
+- story-guest-leaves: stable tier: passed last time (2026-12-09T17:51:48); back every 5 runs, when a change touches it, or after 7 days
+- summon-death: stable tier: passed last time (2026-12-09T01:48:57); back every 5 runs, when a change touches it, or after 7 days
+- summon-owner: stable tier: passed last time (2026-12-09T01:48:57); back every 5 runs, when a change touches it, or after 7 days
+- summon-party: stable tier: passed last time (2026-12-09T01:48:57); back every 5 runs, when a change touches it, or after 7 days
+- sync-button: stable tier: passed last time (2026-12-09T01:58:21); back every 5 runs, when a change touches it, or after 7 days
+- sync-panel: stable tier: passed last time (2026-12-09T01:58:21); back every 5 runs, when a change touches it, or after 7 days
+- tb-init-compare: stable tier: passed last time (2026-12-10T04:05:54); back every 5 runs, when a change touches it, or after 7 days
+- tb-join: stable tier: passed last time (2026-12-10T04:05:54); back every 5 runs, when a change touches it, or after 7 days
+- tb-scripted: stable tier: passed last time (2026-12-10T04:05:54); back every 5 runs, when a change touches it, or after 7 days
+- tb-surprise: stable tier: passed last time (2026-12-10T04:05:54); back every 5 runs, when a change touches it, or after 7 days
+- tb-surprise-round: stable tier: passed last time (2026-12-10T04:05:54); back every 5 runs, when a change touches it, or after 7 days
+- throne-witnessed: stable tier: passed last time (2026-12-10T12:39:38); back every 5 runs, when a change touches it, or after 7 days
+- timed-buff-clock: stable tier: passed last time (2026-12-10T03:46:00); back every 5 runs, when a change touches it, or after 7 days
+- turns: stable tier: passed last time (2026-12-10T04:05:54); back every 5 runs, when a change touches it, or after 7 days
+- twins-switch: stable tier: passed last time (2026-12-10T01:16:39); back every 5 runs, when a change touches it, or after 7 days
+- twins-switch-4: stable tier: passed last time (2026-12-13T15:37:59); back every 5 runs, when a change touches it, or after 7 days
+- walkup-chest: stable tier: passed last time (2026-12-09T18:08:14); back every 5 runs, when a change touches it, or after 7 days
+- walkup-lever: stable tier: passed last time (2026-12-09T18:08:14); back every 5 runs, when a change touches it, or after 7 days
+- wearer: stable tier: passed last time (2026-12-09T02:22:16); back every 5 runs, when a change touches it, or after 7 days
+- weather: stable tier: passed last time (2026-12-09T18:08:14); back every 5 runs, when a change touches it, or after 7 days
+- who-paused: stable tier: passed last time (2026-12-09T18:08:14); back every 5 runs, when a change touches it, or after 7 days
+- zone-onoff: stable tier: passed last time (2026-12-09T18:08:14); back every 5 runs, when a change touches it, or after 7 days

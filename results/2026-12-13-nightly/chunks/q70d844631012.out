@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q70d844631012 finished: 181 passed, 1 failed, 34 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO journal-refresh: 6 passed, 0 failed
+SCENARIO key-chest: 3 passed, 0 failed, 17 skipped (no Direct loot container behind a key, still locked, within 30 m)
+SCENARIO key-companion-death: 18 passed, 1 failed
+SCENARIO kingdom: 19 passed, 0 failed
+SCENARIO kingdom-advisor-quit: 27 passed, 0 failed
+SCENARIO kingdom-artisan: 13 passed, 0 failed, 17 skipped (the game made no gift for Enforcer/shop0/gift0/help0/master0/turns0/ends0 (its conditions are not met))
+SCENARIO kingdom-chain: 33 passed, 0 failed
+SCENARIO kingdom-coronation: 35 passed, 0 failed
+FAIL step 74 [key-companion-death:18]: H revive 1 -> fail: Valerie is not down
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-13-nightly/rec/q70d844631012
