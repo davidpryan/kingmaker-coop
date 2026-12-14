@@ -267,6 +267,25 @@ def lint_text(name, text, manifest=None):
             if w[0] in verbs and kind not in guarded and kind not in needs_hdr and kind not in flagged:
                 flagged.add(kind)
                 add(line, 'scene-object-unguarded', "'%s' needs a %s in range, and nothing before it makes one exist or checks for one: add 'H need %s' (SKIP), a '# needs: %s' header, or spawn one (the fixture may stand where there is none)" % (w[0], kind, kind, kind))
+    # [immortal-immune] a spell cast at, or a buff expected on, a unit under the plain 'area-immortal' (the game's cheat buff:
+    # immune to Poison, Paralysis and Death buffs and to the Paralyzed condition, src/Immortalpick.cs): Hold Person and
+    # Phantasmal Killer never land (PC rerun 2026-12-14 buffparams: "0 buff(s) from HoldPerson" at DC 60, kobold alive).
+    # 'area-immortal <unit> damage' only stops damage.
+    cheat = {}
+    for line, always, role, w in st:
+        if always or role != 'H' and w[0] != 'ability-buffs' and w[0] != 'ability-use': continue
+        if role == 'H' and w[0] == 'area-immortal' and len(w) > 1:
+            if 'off' in w: cheat.pop(w[1], None)
+            elif 'damage' in w: cheat.pop(w[1], None)
+            else: cheat[w[1]] = line
+            continue
+        if role == 'H' and w[0] == 'spawn' and w[1:2] == ['enemy']: cheat.pop('spawned', None)
+        target = None
+        if w[0] == 'ability-use' and len(w) > 4 and w[3] == 'at': target = 'spawned' if w[4] in ('spawned', 'enemy') else w[4]
+        if w[0] == 'ability-buffs' and len(w) > 1 and 'on' in w[2:]: target = w[1]
+        if target in cheat:
+            add(line, 'immortal-immune', "'%s' at %s while 'H area-immortal %s' (line %d) holds: the cheat buff is immune to Poison, Paralysis and Death (Hold Person, Phantasmal Killer never land; PC rerun 2026-12-14 buffparams); use 'H area-immortal %s damage'" % (w[0], target, target, cheat[target], target))
+            cheat.pop(target, None)
     # [revive-unchecked] 'revive <m>' after 'down <m> final|dead' with no 'life <m> expect Dead' between: out of combat or while
     # paused the kill may not have taken yet (UnitLifeController does not tick in Pause; a non-final death is undone at once),
     # so revive answers "not down" (nightly 2026-12-13 key-companion-death; raise-after-death had it in the run of 2026-12-08)
@@ -453,7 +472,10 @@ def selftest():
         ('immortal-late', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nretry 20 H spawn-check\nH area-immortal spawned\n', ['immortal-late']),
         ('immortal-early', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nwait 3\nH unpause\n', []),
         ('immortal-buff-mortal', 'H spawn enemy near 1 dist 12\nwait 3\nH ability-use 1 Sleep at spawned\nretry 20 H ability-buffs spawned Sleep expect on\n', ['immortal-late']),
-        ('immortal-buff-ok', 'H spawn enemy near 1 dist 12\nH area-immortal spawned\nwait 3\nretry 20 H ability-buffs spawned Sleep expect on\n', []),
+        ('immortal-buff-ok', 'H spawn enemy near 1 dist 12\nH area-immortal spawned damage\nwait 3\nretry 20 H ability-buffs spawned Sleep expect on\n', []),
+        ('immortal-cheat-cast', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nH ability-use 1 HoldPerson at spawned\nretry 20 H ability-buffs spawned HoldPerson expect on\nalways H area-immortal spawned off\n', ['immortal-immune']),
+        ('immortal-damage-cast', 'H spawn enemy near 1 dist 8\nH area-immortal spawned damage\nH ability-use 1 HoldPerson at spawned\nretry 20 H ability-buffs spawned HoldPerson expect on\n', []),
+        ('immortal-off-cast', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nwait 1\nH area-immortal spawned off\nH ability-use 1 HoldPerson at enemy\n', []),
         ('immortal-off-again', 'H spawn enemy near 1 dist 6\nH area-immortal spawned\nwait 2\nH area-immortal spawned off\nwait 2\nH area-immortal spawned\n', []),
         ('feature-left-off', 'H feature safe on\nC feature safe on\nalways H feature all on\n', ['option-not-restored']),
         ('feature-restored', 'H feature safe on\nC feature safe on\nalways H feature all on\nalways C feature all on\n', []),
