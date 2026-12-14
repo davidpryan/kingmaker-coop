@@ -1,0 +1,18 @@
+{
+ "attempt": 1,
+ "batch": [
+  "2026-12-14-rerun-combat-992",
+  "2026-12-14-rerun-nightly-fixes"
+ ],
+ "counts": {
+  "FAIL": 2,
+  "PASS": 1
+ },
+ "detail": "3 scenarios: {\"FAIL\": 2, \"PASS\": 1} (batch of 2 jobs led by 2026-12-14-rerun-combat-992)",
+ "finished": "2026-12-14T06:25:34Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-14-rerun-combat-992",
+ "sha": "93506679",
+ "started": "2026-12-14T05:19:59Z",
+ "state": "FAIL"
+}

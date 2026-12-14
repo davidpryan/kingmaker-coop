@@ -1,0 +1,15 @@
+booted 2
+alive 2
+run q763451541005 finished: 209 passed, 2 failed, 21 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 29 passed, 0 failed
+SCENARIO buffparams: 18 passed, 0 failed, 8 skipped (Amiri cannot use HoldPerson now)
+SCENARIO key-companion-death: 25 passed, 1 failed
+SCENARIO lostlarn-illusion: 6 passed, 0 failed, 13 skipped (no spawner named like 'FakeMaegar' in this area)
+SCENARIO motion: 36 passed, 0 failed
+SCENARIO p2-lever: 21 passed, 0 failed
+SCENARIO proximity-buff: 17 passed, 0 failed
+SCENARIO ray-wait: 29 passed, 0 failed
+SCENARIO reports: 28 passed, 1 failed
+FAIL step 72 [key-companion-death:23]: H revive 1 -> fail: Valerie is not down
+FAIL step 290 [reports:18]: retry 90 C statehash-expect-same -> fail: party: round 2 party: 6 same; 1 differ: 7faa6eec-73b9-407c-8e83-122431f9ab31 [rechecked: 0 agree now, 1 still differ] first: Harrim: #shared.#ref:bp:aab03d0ab5262da498b32daa6a99b507.Resources.PersistantResources[Blueprint=9acceeadcc1538544ac5176eb168b4a1].Amount: host=2 here=3; rounds compared 3; round 1 player: in step (10 items); round 2 party: 6 same; 1 differ: 7faa6eec-73b9-407c-8e83-122431f9ab31 [rechecked: 0 agree now, 1 still differ]; round 3 area: in step (103 items); cost here: area: 103 items, deep, 655 KB of JSON, serialize 89 ms + normalize 310 ms over 16 frames (0.5 s), longest item MapObjectEntityData 244 ms (try 45)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-combat-992/rec/q763451541005

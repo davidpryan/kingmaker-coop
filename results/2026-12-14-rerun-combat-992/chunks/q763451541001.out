@@ -1,0 +1,19 @@
+booted 2
+alive 2
+run q763451541001 finished: 417 passed, 7 failed, 100 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 30 passed, 0 failed
+SCENARIO ch7-word-battle: 53 passed, 2 failed
+SCENARIO ch6-firstworld-trials: 71 passed, 0 failed
+SCENARIO ch6-house-bosses: 107 passed, 0 failed, 7 skipped (the host has sent no confusion round and this copy is not confused: nobody was confused here (nothing to follow); Valerie: confused no, state none, orders free (PreventDirectControl 0), order none, host round none yet)
+SCENARIO ch6-house-companions: 65 passed, 0 failed, 29 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch6-house-mirrors: 20 passed, 1 failed, 64 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO ch6-pludok-fate: 37 passed, 0 failed
+SCENARIO dlc2-centaur-check: 34 passed, 4 failed
+FAIL step 53 [ch7-word-battle:40]: retry 240 H answer check until-closed -> fail: chose 'Answer_0030' (2 offered) in 'LKBattle_FinalDungeon_dialog'; still open at cue Cue_0061 (try 120)
+FAIL step 55 [ch7-word-battle:42]: expect-instep 120 -> differs (no state check arrived)
+FAIL step 464 [ch6-house-mirrors:10]: retry 10 H dialog-state open -> fail: no conversation is open here (it ended at once or never began); cue none (mode Default, mirrored 0, out of step 0, checks sent 1 forced 0, in combat False, trading False, starts replayed 0, given up 0) (try 5)
+FAIL step 640 [dlc2-centaur-check:9]: expect-same cue -> host 'Cue_0001', client 'none'
+FAIL step 645 [dlc2-centaur-check:14]: expect-same cue -> host 'Cue_0003', client 'none'
+FAIL step 650 [dlc2-centaur-check:19]: expect-same cue -> host 'Cue_0004', client 'none'
+FAIL step 655 [dlc2-centaur-check:24]: expect-same cue -> host 'Cue_0012', client 'none'
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-combat-992/rec/q763451541001

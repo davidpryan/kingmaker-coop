@@ -1,0 +1,33 @@
+toggles	PASS	q763451541002	11/0/0
+turns	PASS	q763451541002	49/0/0
+vendor	PASS	q763451541002	29/0/0
+vendor-buyback	FAIL	q763451541002	35/1/0 FAIL step 186 [vendor-buyback:37]: C buyback any -> fail: no sold goods (with a SellTime) in Bokken's stock on this copy
+vendor-price	PASS	q763451541002	18/0/0
+ch2-audience-stuck	HUNG-OR-CRASHED	q763451541002	7/1/0
+ch7-word-battle	FAIL	q763451541001	50/2/0 FAIL step 53 [ch7-word-battle:40]: retry 240 H answer check until-closed -> fail: chose 'Answer_0030' (2 offered) in 'LKBattle_FinalDungeon_dialog'; still open at cue Cue_0061 (try 120)
+ch6-firstworld-trials	PASS	q763451541001	68/0/0
+ch6-house-bosses	PASS	q763451541001	104/0/7 SKIP step 308 [ch6-house-bosses:122]: retry 20 C confusion-state {mine} follows if-host -> skip: the host has sent no confusion round and this copy is not confused: nobody was confused here (nothing to follow); Valerie: confused no, state none, orders free (PreventDirectControl 0), order none, host round none yet
+ch6-house-companions	PASS	q763451541001	62/0/29 SKIP step 400 [ch6-house-companions:70]: H answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+ch6-house-mirrors	FAIL	q763451541001	17/1/64 FAIL step 464 [ch6-house-mirrors:10]: retry 10 H dialog-state open -> fail: no conversation is open here (it ended at once or never began); cue none (mode Default, mirrored 0, out of step 0, checks sent 1 forced 0, in combat False, trading False, starts replayed 0, given up 0) (try 5)
+ch6-pludok-fate	PASS	q763451541001	34/0/0
+dlc2-centaur-check	FAIL	q763451541001	31/4/0 FAIL step 640 [dlc2-centaur-check:9]: expect-same cue -> host 'Cue_0001', client 'none'
+ch7-prize-choice	FAIL	q763451541003	39/3/0 FAIL step 43 [ch7-prize-choice:30]: retry 180 H answer 0 until-closed -> fail: chose 'Answer_0008' (4 offered) in 'LK_FinalDungeon_FinalDialog'; still open at cue Cue_0003 (try 90)
+ch7-storyteller	FAIL	q763451541003	27/3/0 FAIL step 98 [ch7-storyteller:24]: retry 120 H answer 0 until-closed -> fail: chose 'Answer_0014' (4 offered) in 'Collector_FinalDungeon_dialog'; still open at cue Cue_0002 (try 60)
+resync-gold	PASS	q763451541004	5/0/0
+roundsave	PASS	q763451541004	22/0/8 SKIP step 41 [roundsave:18]: H ability-use 2 HoldPerson at spawned -> skip: Amiri cannot use HoldPerson now
+savebuff	PASS	q763451541004	31/0/0
+savedie	PASS	q763451541004	31/0/0
+sell-table-worn	FAIL	q763451541004	13/1/0 FAIL step 176 [sell-table-worn:15]: expect-instep 30 -> ok State check: in step with the host (89 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: inv for items.total, items.print) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+switches	PASS	q763451541004	31/0/0
+time-weather-leg	PASS	q763451541004	19/0/0
+timed-buff-clock	PASS	q763451541004	18/0/12 SKIP step 283 [timed-buff-clock:19]: H ability-use 2 HoldPerson at spawned -> skip: Amiri cannot use HoldPerson now
+buffparams	PASS	q763451541005	18/0/8 SKIP step 28 [buffparams:19]: H ability-use 2 HoldPerson at spawned -> skip: Amiri cannot use HoldPerson now
+key-companion-death	FAIL	q763451541005	25/1/0 FAIL step 72 [key-companion-death:23]: H revive 1 -> fail: Valerie is not down
+lostlarn-illusion	PASS	q763451541005	6/0/13 SKIP step 88 [lostlarn-illusion:5]: H spawnpick-run FakeMaegar max 12 -> skip: no spawner named like 'FakeMaegar' in this area
+motion	PASS	q763451541005	36/0/0
+p2-lever	PASS	q763451541005	21/0/0
+proximity-buff	PASS	q763451541005	17/0/0
+arena-teleport	PASS	q763451541007	13/0/0
+turns-4	PASS	q763451541008	107/0/0
+n-drop-map	FAIL	q763451541009	21/3/0 FAIL step 23 [n-drop-map:13]: C2 rejoinhold-expect resumed -> fail: resumed (switch on, holding no, holds 1 (since mark 1), back within the hold 0 (0), held orders 0, saves loaded since mark 1, host drop pauses 0 (0), mode Client joined)
+n-drop-kingdom	HUNG-OR-CRASHED	q763451541010	12/1/0

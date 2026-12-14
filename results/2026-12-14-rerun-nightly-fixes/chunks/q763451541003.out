@@ -1,0 +1,13 @@
+booted 2
+alive 2
+run q763451541003 finished: 79 passed, 6 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 7 passed, 0 failed
+SCENARIO ch7-prize-choice: 42 passed, 3 failed
+SCENARIO ch7-storyteller: 30 passed, 3 failed
+FAIL step 43 [ch7-prize-choice:30]: retry 180 H answer 0 until-closed -> fail: chose 'Answer_0008' (4 offered) in 'LK_FinalDungeon_FinalDialog'; still open at cue Cue_0003 (try 90)
+FAIL step 45 [ch7-prize-choice:32]: expect-instep 90 -> differs (no state check arrived)
+FAIL step 53 [ch7-prize-choice:40]: expect-same = -> host '(no '=')', client '(no '=')'
+FAIL step 98 [ch7-storyteller:24]: retry 120 H answer 0 until-closed -> fail: chose 'Answer_0014' (4 offered) in 'Collector_FinalDungeon_dialog'; still open at cue Cue_0002 (try 60)
+FAIL step 100 [ch7-storyteller:26]: expect-instep 90 -> differs (no state check arrived)
+FAIL step 103 [ch7-storyteller:29]: expect-same flags -> host '1:ab7aa2ef', client '0:-'
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-combat-992/rec/q763451541003
