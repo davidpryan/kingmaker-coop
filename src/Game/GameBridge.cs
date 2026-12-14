@@ -388,6 +388,7 @@ namespace KingmakerCoop
             try { EnterTick(); } catch (Exception) { }   // #235: a unit made for the host enters the area while paused too
             try { BotspawnTick(); } catch (Exception) { }   // test bot only (#179): nothing unless the bot spawned a unit
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); } Framecost.Lap(FcLoot, ref _fc);
+            try { OrderwaitTick(); } catch (Exception ex) { Once("orderwait-tick", "Co-op: orders waiting for their target failed: " + ex.Message); }
             try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); } Framecost.Lap(FcLootwin, ref _fc);
             try { JournalRefreshTick(); } catch (Exception ex) { Once("journal-tick", "Co-op: journal refresh failed: " + ex.Message); }   // #547
             try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); } Framecost.Lap(FcItemstate, ref _fc);
@@ -708,6 +709,7 @@ namespace KingmakerCoop
 
             var point = new Vector3(msg.X, msg.Y, msg.Z);
             UnitEntityData target = string.IsNullOrEmpty(msg.TargetUnitId) ? null : FindUnit(msg.TargetUnitId);
+            if (OrderwaitHolds(msg, unit, target)) return;   // thread "orderwait": its target is not in this copy's area yet
             UnitCommand cmd = null;
 
             switch (msg.Kind)

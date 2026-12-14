@@ -129,7 +129,7 @@ namespace KingmakerCoop
             return fs;
         }
 
-        static Dictionary<string, FactdataSlot> FactdataSlots(UnitEntityData unit, bool party)
+        static Dictionary<string, FactdataSlot> FactdataSlots(UnitEntityData unit, bool party, bool partyResources = false)
         {
             var slots = new Dictionary<string, FactdataSlot>(StringComparer.Ordinal);
             if (unit == null || unit.Descriptor == null) return slots;
@@ -156,7 +156,7 @@ namespace KingmakerCoop
             }
             UnitPartKineticist kin = unit.Get<UnitPartKineticist>();
             if (kin != null) slots[Factdata.BurnKey] = new FactdataSlot { Kind = "burn", Burn = kin };
-            if (!party && unit.Descriptor.Resources != null)
+            if (Factdata.HasResources(party, partyResources) && unit.Descriptor.Resources != null)
                 foreach (BlueprintScriptableObject bp in unit.Descriptor.Resources)
                     if (bp != null) slots[Factdata.ResourceKey(bp.AssetGuid)] = new FactdataSlot { Kind = "res", Burn = bp, Unit = unit };
             if (party && unit != Game.Instance.Player.MainCharacter.Value && unit.Descriptor.Alignment != null && AlignVectorSetter != null)
@@ -325,7 +325,7 @@ namespace KingmakerCoop
                 var units = new List<Factdata.HostUnit>();
                 var party = new HashSet<string>(StringComparer.Ordinal);
                 foreach (UnitEntityData unit in RealAll(Game.Instance.Player))
-                    if (unit != null && party.Add(unit.UniqueId)) units.Add(new Factdata.HostUnit(unit.UniqueId, true, FactdataLine(unit, FactdataSlots(unit, true))));
+                    if (unit != null && party.Add(unit.UniqueId)) units.Add(new Factdata.HostUnit(unit.UniqueId, true, FactdataLine(unit, FactdataSlots(unit, true, Factdata.HostSendsPartyResources))));
                 foreach (UnitEntityData unit in Game.Instance.State.Units)
                 {
                     if (unit == null || !unit.IsInGame || !unit.IsInCombat || party.Contains(unit.UniqueId)) continue;
@@ -353,7 +353,8 @@ namespace KingmakerCoop
                 if (unit == null || unit.Descriptor == null) { _factdata.Missing(id); continue; }
                 if (unit.Descriptor.State.IsDead) continue;
                 if (partyHere == null) partyHere = new HashSet<UnitEntityData>(RealAll(Game.Instance.Player));
-                Dictionary<string, FactdataSlot> slots = FactdataSlots(unit, partyHere.Contains(unit));
+                bool inParty = partyHere.Contains(unit);
+                Dictionary<string, FactdataSlot> slots = FactdataSlots(unit, inParty, inParty && Factdata.ClientTakesPartyResources(session.AuthorityOf(HostId(unit)) == session.LocalId));
                 Dictionary<string, int> set = _factdata.ClientLook(id, FactdataLine(unit, slots));
                 if (set == null || set.Count == 0) continue;
                 FactdataApply(unit, slots, set);
