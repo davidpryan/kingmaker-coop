@@ -1,8 +1,13 @@
 {
  "attempt": 1,
+ "counts": {
+  "PASS": 5
+ },
+ "finished": 5,
  "host": "BIG-DIPPER",
  "job": "2026-12-10-fix-threads-table4",
  "job_started": "2026-12-14T07:01:59Z",
+ "last_lines": "",
  "queued": [
   "2026-12-10-fix-threads-table4",
   "2026-12-10-four-player-systems",
@@ -51,5 +56,5 @@
  "sha": "69701360",
  "state": "running",
  "title": "fix threads: table of 4 (+ 2 merged: 2026-12-10-four-player-systems, 2026-12-11-early4-table-b)",
- "updated": "2026-12-14T07:02:02Z"
+ "updated": "2026-12-14T07:17:05Z"
 }
