@@ -17,7 +17,8 @@ import os, re, sys, glob, collections
 RULES = [
     ("settings-drift", "setup", r"settings drift", "an option differs from the baseline (tools: bot 'settings-guard'): 'did not take' = the reset failed, fix the copy by hand; else read which scenario before left it changed"),
     ("wrong-fixture", "setup", r"fixture does not hold:|fixture-chapter \d+ -> (fail: chapter )?\d+", "the loaded save is not the fixture the scenario names (area/chapter/DLC differs): rebuild or fix the header"),
-    ("fixture-missing-member", "setup", r"no party member '[^']+'|nobody here is named like|does not belong to this player", "the fixture lacks a character the scenario names"),
+    ("bot-owner-guard", "setup", r"does not belong to this player", "the bot's own owner guard (src/Botowner.cs) refused a member action: the member is another player's, or out of the party on a joined copy (owners there cover party members only); scenariolint not-owner (PC rerun 2026-12-14 dungeon-hub-rest, ch5-dream-party)"),
+    ("fixture-missing-member", "setup", r"no party member '[^']+'|nobody here is named like", "the fixture lacks a character the scenario names"),
     ("fixture-no-talker", "setup", r"nobody (in this area|within \d+ m of \S+ in \S+) has a conversation to offer", "the fixture does not stand at the person who talks: add 'H need talker' (SKIP)"),
     ("no-conversation", "setup", r"no conversation is open|expect-same cue -> host '\(no 'cue'\)'|dialog-state open", "the conversation never opened (wrong area/fixture, or it ended at once): open-or-skip, check the fixture"),
     ("tutorial-esc-menu", "cascade", r"mode EscMode|cannot spawn in mode Esc", "the game's tutorial or Esc menu holds the copy (TBMStarted=0, Tutorial_1 zones): see PR 897"),

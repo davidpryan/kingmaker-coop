@@ -197,9 +197,10 @@ namespace KingmakerCoop
         ///   area-spawn &lt;area blueprint guid&gt; on &lt;spawned|spawned-prev|member&gt; [secs N]
         ///       makes an area of that blueprint on the unit, cast by it, on this copy only (run it on every copy; the
         ///       unit must be one both copies know, such as one the host's bot spawned); default 120 s.
-        ///   area-immortal &lt;spawned|spawned-prev|member&gt; [off]
+        ///   area-immortal &lt;spawned|spawned-prev|member&gt; [damage] [off]
         ///       host: puts the game's invulnerability cheat buff (BlueprintRoot.Cheats.Iddqd, as "protect") on that unit
-        ///       or takes it off, so a spawned gazer is not killed by the party before its gaze has run its rounds
+        ///       or takes it off, so a spawned gazer is not killed by the party before its gaze has run its rounds;
+        ///       "damage": TestImmortalityBuff instead (no damage, but no spell immunity: src/Immortalpick.cs)
         ///   area-rounds        this copy's live areas with their tag's round count, the switch, and how many scripted
         ///       rolls ran inside area rounds here (keyed, or by the count because no unit or tag was found)
         ///   area-picks &lt;from&gt; &lt;to&gt; [only &lt;member&gt;] [expect-host]
@@ -258,19 +259,32 @@ namespace KingmakerCoop
             }
             if (w[0] == "area-immortal")
             {
-                if (w.Length < 2) return "fail: area-immortal <spawned|spawned-prev|member> [off]";
+                if (w.Length < 2) return "fail: area-immortal <spawned|spawned-prev|member> [damage] [off]";
                 if (session != null && session.Mode == SessionMode.Client) return "fail: only the host (its buffs are copied to the others)";
+                Immortalpick.Pick pick = Immortalpick.Read(w);
+                if (pick.Error != null) return pick.Error;
                 UnitEntityData who = BotUnitOrSpawned(w[1]);
                 if (who == null) return "fail: " + ArearoundNoUnit(w[1]);
                 var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance;
-                var iddqd = root != null && root.Cheats != null ? root.Cheats.Iddqd : null;
-                if (iddqd == null) return "skip: the game's data has no invulnerability cheat buff";
-                bool off = w.Length > 2 && w[2] == "off";
-                var has = who.Descriptor.Buffs.GetBuff(iddqd);
-                if (off) { if (has != null) has.Remove(); }
-                else if (has == null) who.Descriptor.Buffs.AddBuff(iddqd, who, (TimeSpan?)null);
-                bool now = who.Descriptor.Buffs.GetBuff(iddqd) != null;
-                return (now != off ? "ok: " : "fail: ") + who.CharacterName + " (" + HostId(who) + ") " + (now ? "cannot be killed now" : "can be killed now") + (who.Descriptor.State.IsDead ? "; it is dead" : "");
+                Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff cheat = root != null && root.Cheats != null ? root.Cheats.Iddqd : null;
+                Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff damageOnly = ResourcesLibrary.TryGetBlueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>(Immortalpick.DamageOnlyBuff);
+                if (pick.Off)
+                {
+                    // either protection comes off
+                    foreach (Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff b in new[] { cheat, damageOnly })
+                    {
+                        if (b == null) continue;
+                        var had = who.Descriptor.Buffs.GetBuff(b);
+                        if (had != null) had.Remove();
+                    }
+                    bool still = (cheat != null && who.Descriptor.Buffs.GetBuff(cheat) != null) || (damageOnly != null && who.Descriptor.Buffs.GetBuff(damageOnly) != null);
+                    return (still ? "fail: " : "ok: ") + who.CharacterName + " (" + HostId(who) + ") " + (still ? "cannot be killed now" : "can be killed now") + (who.Descriptor.State.IsDead ? "; it is dead" : "");
+                }
+                Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff buff = pick.Kind == Immortalpick.Kind.DamageOnly ? damageOnly : cheat;
+                if (buff == null) return "skip: the game's data has no " + (pick.Kind == Immortalpick.Kind.DamageOnly ? "TestImmortalityBuff (" + Immortalpick.DamageOnlyBuff + ")" : "invulnerability cheat buff");
+                if (who.Descriptor.Buffs.GetBuff(buff) == null) who.Descriptor.Buffs.AddBuff(buff, who, (TimeSpan?)null);
+                bool now = who.Descriptor.Buffs.GetBuff(buff) != null;
+                return (now ? "ok: " : "fail: ") + who.CharacterName + " (" + HostId(who) + ") " + (now ? "cannot be killed now: " + Immortalpick.Describe(pick.Kind) : "can be killed now") + (who.Descriptor.State.IsDead ? "; it is dead" : "");
             }
             if (w.Length < 4 || w[2] != "on") return "fail: area-spawn <area blueprint guid> on <spawned|spawned-prev|member> [secs N]";
             var bp = ResourcesLibrary.TryGetBlueprint<BlueprintAbilityAreaEffect>(w[1]);
