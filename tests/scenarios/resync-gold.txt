@@ -8,6 +8,9 @@
 #   "Co-op: DESYNC (a sync bug the live sync missed): 1 value(s) differed in 3 checks in a row - gold: host=... here=...;
 #   asking the host to resend only inv", the host logs "<player> asked for its current inv only to catch up", and the
 #   joined copy logs "Co-op: DESYNC recovered: in step again after the host resent inv (gold)".
+# Nightly 2026-12-13 (q70d844631014): "resync-stats targeted 1" failed after 90 s with no resend at all: the 37 gold was a
+#   pick-up for the live sync (asked of the host, none there, taken back within the loot grace), so no drift ever lasted
+#   three checks. drift-gold now holds the surplus out of the live sync for 120 s (Session.DriftGoldForTest; ResyncpartsTest).
 # Passing: every step PASS. `retry 90 C resync-stats targeted 1` passes once one targeted resend put the copy in step;
 #   the last expect-instep passes (this scenario drifts on purpose, so the RESYNCED mark does not fail it).
 #   No "Loading the host's save" line on any copy.

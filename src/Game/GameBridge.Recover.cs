@@ -326,6 +326,7 @@ namespace KingmakerCoop
                     long amount;
                     if (w.Length < 2 || !long.TryParse(w[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out amount) || amount <= 0) return "fail: drift-gold <amount above 0>";
                     long before = Game.Instance.Player.Money;
+                    session.DriftGoldForTest(120);   // nightly 2026-12-13: otherwise a pick-up for the live sync, taken back at once
                     Game.Instance.Player.GainMoney(amount);
                     Log("Co-op: test bot added " + amount + " gold on this copy only (" + before + " -> " + Game.Instance.Player.Money + ")");
                     return Game.Instance.Player.Money == before + amount ? "ok: gold " + before + " -> " + Game.Instance.Player.Money + " on this copy only" : "fail: gold stayed at " + Game.Instance.Player.Money;
