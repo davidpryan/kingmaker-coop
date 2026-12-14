@@ -1,6 +1,6 @@
 # PC test queue: running
 
-updated 2026-12-14T06:25:43Z on BIG-DIPPER, runner 2026-12-13T23:20:08Z
+updated 2026-12-14T06:40:48Z on BIG-DIPPER, runner 2026-12-13T23:20:08Z
 
 job `2026-12-14-rerun-test-fixes` (rerun after PRs 989-991: jaethal kingdom loads, bard paused looks, ch5-war-clock, ch1-end switch (needs the rebuilt ch1-end fixture) (+ 1 merged: 2026-12-10-late-fixtures)), started 2026-12-14T06:25:39Z, attempt 1, main 69701360
 scenarios finished so far: 0 {}

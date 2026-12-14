@@ -1,8 +1,11 @@
 {
  "attempt": 1,
+ "counts": {},
+ "finished": 0,
  "host": "BIG-DIPPER",
  "job": "2026-12-14-rerun-test-fixes",
  "job_started": "2026-12-14T06:25:39Z",
+ "last_lines": "",
  "queued": [
   "2026-12-10-fix-threads-table4",
   "2026-12-10-four-player-systems",
@@ -53,5 +56,5 @@
  "sha": "69701360",
  "state": "running",
  "title": "rerun after PRs 989-991: jaethal kingdom loads, bard paused looks, ch5-war-clock, ch1-end switch (needs the rebuilt ch1-end fixture) (+ 1 merged: 2026-12-10-late-fixtures)",
- "updated": "2026-12-14T06:25:43Z"
+ "updated": "2026-12-14T06:40:48Z"
 }
