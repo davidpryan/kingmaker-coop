@@ -149,8 +149,9 @@ def lint_text(name, text, manifest=None):
                 add(line, 'var-unpicked', "{%s} is used but no 'H pick %s' came before it in this scenario" % (m, m))
         # [buy-no-gold] a buy with no 'reward gold' before it: fixtures hold almost no gold (run 906b spawn-vendor: gold 0)
         if role == 'H' and v == 'reward' and 'gold' in rest: gold = True
-        if role and v == 'buy' and not always and not gold:
-            add(line, 'buy-no-gold', "'%s buy' with no 'H reward gold <n>' before it in this scenario (a fixture may hold no gold; run 906b spawn-vendor)" % role)
+        # nightly 2026-12-13 vendor-buyback: 'C buyback' with the party at 2 gold after the scenario 'vendor' had spent it
+        if role and v in ('buy', 'buyback') and not always and not gold:
+            add(line, 'buy-no-gold', "'%s %s' with no 'H reward gold <n>' before it in this scenario (a fixture may hold no gold; run 906b spawn-vendor, nightly 2026-12-13 vendor-buyback)" % (role, v))
         # [expect-same-side] compares a host and a client answer: both must have been asked
         if role == 'H' and v not in ('assign',): last_h = True
         if role == 'C': last_c = True
@@ -310,6 +311,8 @@ def selftest():
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
         ('buy-no-gold', 'C buy\n', ['buy-no-gold']),
         ('buy-gold', 'H reward gold 500\nC buy\n', []),
+        ('buyback-no-gold', 'C sell-mark\nC buyback\n', ['buy-no-gold']),
+        ('buyback-gold', 'H reward gold 500\nC sell-mark\nC buyback\n', []),
         ('ids-no-spawn', 'H units\nC ids-expect-same 1\n', ['ids-no-summon']),
         ('ids-spawn', 'H spawn enemy near 1 dist 8\nretry 20 C spawn-check\nC ids-expect-same 1\n', []),
         ('ids-after-mark', 'H spawn enemy near 1 dist 8\nC ids-mark\nC ids-expect-same 1\n', ['ids-no-summon']),

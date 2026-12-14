@@ -7,6 +7,10 @@
 # shortcuts: sell-mark, buyback [any] (src/Game/GameBridge.Botshop.cs), vendor-stock, expect-instep.
 # Needs: the Oleg's Trading Post save as for "vendor": a vendor with goods here, one sellable item in the party inventory and
 #   enough gold to buy it back.
+# Nightly 2026-12-13: "C buyback -> fail: buying StandardHandaxe back costs 8, the party has 2" (the scenario "vendor" before
+#   it spends the save's gold), and "H sell-mark" sold a LightShield the ranger held in a weapon set that was not in use
+#   (sell-mark took any item with no Wielder), which left it worn on the joined owner's copy. The host now gives 500 gold
+#   first (as field-vendor does) and sell-mark sells only an item in no equipment slot.
 # Passing: every step PASS: the fingerprint of the vendor's goods is the same on both copies after the sale and again after
 #   the buy-back (and the buy-back's own line says the item was bought back for a price), gold and inventory are in step
 #   after each deal. The last C buyback any may "fail: no sold goods ..." on the joined copy: that is the unknown (the
@@ -14,6 +18,9 @@
 H pick mine 0
 H assign {mine} C
 wait 2
+H reward gold 500
+wait 4
+expect-instep 30
 H people
 H vendor-stock nearest
 C vendor-stock nearest

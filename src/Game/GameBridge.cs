@@ -3676,7 +3676,7 @@ namespace KingmakerCoop
                     }
                     else
                     {
-                        ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0);
+                        ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && i.HoldingSlot == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0);
                         if (item == null) return "fail: nothing to sell";
                         what = item.Blueprint.name + " for " + trade.GetItemSellPrice(item);
                         trade.AddForSell(item, 1);
