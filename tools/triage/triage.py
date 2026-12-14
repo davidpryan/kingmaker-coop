@@ -21,6 +21,7 @@ RULES = [
     ("fixture-missing-member", "setup", r"no party member '[^']+'|nobody here is named like", "the fixture lacks a character the scenario names"),
     ("fixture-no-talker", "setup", r"nobody (in this area|within \d+ m of \S+ in \S+) has a conversation to offer", "the fixture does not stand at the person who talks: add 'H need talker' (SKIP)"),
     ("no-conversation", "setup", r"no conversation is open|expect-same cue -> host '\(no 'cue'\)'|dialog-state open", "the conversation never opened (wrong area/fixture, or it ended at once): open-or-skip, check the fixture"),
+    ("expect-same-no-word", "setup", r"expect-same (\S+) -> host '\(no '\1'\)', (C\d|client) '\(no '\1'\)'", "neither answer before 'expect-same' has the word it compares: the step before printed something else (get-flag before 'expect-same flags'); add the step that prints it (scenariolint expect-same-word; PC rerun round 4 ch6-house-mirrors)"),
     ("tutorial-esc-menu", "cascade", r"mode EscMode|cannot spawn in mode Esc", "the game's tutorial or Esc menu holds the copy (TBMStarted=0, Tutorial_1 zones): see PR 897"),
     ("game-over", "cascade", r"mode GameOver|expect-host-activity gameover|the game is over", "the party died / the game is over: every later step in the chunk fails on it"),
     ("deaths-not-applied", "cascade", r"deaths? still not applied by the host's game", "cleanup waited 15 s for deaths while the game was held (tutorial window, pause): look at the step before"),
@@ -219,6 +220,10 @@ def selftest():
         print('selftest FAIL: instep-host-story-busy (PC rerun 2026-12-14 ch1-end-chapter-switch)'); return 1
     if classify("step 163 [spawn-fight:17]: C attack {mine} -> fail: no living enemy within 120 m of Vyleen")[0] != 'spawned-target-dead':
         print('selftest FAIL: spawned-target-dead for an attack (PC rerun 2026-12-14 spawn-fight)'); return 1
+    if classify("step 360 [ch6-house-mirrors:52]: expect-same flags -> host '(no 'flags')', client '(no 'flags')'")[0] != 'expect-same-no-word' \
+            or classify("expect-same cue -> host '(no 'cue')', client '(no 'cue')'")[0] != 'no-conversation' \
+            or classify("expect-same flags -> host '(no 'flags')', client '3:abc'")[0] is not None:
+        print('selftest FAIL: expect-same-no-word (PC rerun round 4 ch6-house-mirrors)'); return 1
     if classify("step 74 [key-companion-death:18]: H revive 1 -> fail: Valerie is not down")[0] != 'revive-not-down':
         print('selftest FAIL: revive-not-down (nightly 2026-12-13 key-companion-death)'); return 1
     r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'only 0 attacks paired')

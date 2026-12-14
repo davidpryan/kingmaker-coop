@@ -57,6 +57,15 @@ DIALOG_ENDERS = ('fixture-dialog-close', 'end-dialog', 'answer')
 CAST_RANGE = {'holdperson': 12.2, 'c7104f7526c4c524f91474614054547e': 12.2}
 CAST_RANGE_DEFAULT = 15.2
 
+# Which verbs print each story section word that 'expect-same <word>' reads (every use on main, 2026-12-14); a verb not listed
+# answers in other words (get-flag: "story flag X = 1 here"). Add a verb here when it starts printing the word.
+_KINGDOM_PRINTS = {'kingdom-full', 'kingdom-state', 'kingdom-stats'}
+SECTION_SOURCES = {'flags': {'choice-print', 'flags-print', 'siding-state', 'soul-jar', 'throne-state'},
+                   'quests': {'choice-print', 'fixture-state', 'quest-print'},
+                   'events': {'choice-print'} | _KINGDOM_PRINTS,
+                   'roster': {'choice-print'},
+                   'align': {'choice-print', 'align-print', 'kingdom-full'}}
+
 MANIFEST = os.path.join(ROOT, 'src', 'FixtureManifest.cs')
 ENTRY = re.compile(r'^\s*E\("([^"]*)", "([^"]*)", (-?\d+), "([^"]*)", "([^"]*)", "([^"]*)", "((?:[^"\\]|\\.)*)"\),\s*$')
 KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter', 'kingdom-stat', 'kingdom-stats', 'kingdom-loads', 'kingdom-resolve', 'kingdom-leave')
@@ -105,6 +114,7 @@ def lint_text(name, text, manifest=None):
     camp = None            # 'started' after camp-start, 'ended' after camp-end
     picked = set(['host', 'client', 'c1', 'c2', 'c3', 'c4'])
     last_h = last_c = False
+    last_hv = last_cv = None   # verb of the newest H / C step (expect-same-word)
     gold = False           # a step of this scenario gave gold before any buy
     arrival = None         # line of a 'goto-area' into an area that opens a conversation on arrival, not yet closed
     won = None             # line of a 'gameover-run Won' (the game then goes to the main menu)
@@ -258,6 +268,15 @@ def lint_text(name, text, manifest=None):
         # [expect-same-side] compares a host and a client answer: both must have been asked
         if role == 'H' and v not in ('assign',): last_h = True
         if role == 'C': last_c = True
+        # [expect-same-word] 'expect-same flags|quests|events|roster|align' reads that word in the newest H and C answers; only
+        # the verbs in SECTION_SOURCES print it. PC rerun round 4 ch6-house-mirrors (after PR 1027): 'expect-same flags' right
+        # after 'get-flag' ("story flag MirrorOrder = 1 here") failed with "host '(no 'flags')', client '(no 'flags')'".
+        if role == 'H' and v not in ('assign',): last_hv = v
+        if role == 'C': last_cv = v
+        if not role and v == 'expect-same' and rest and rest[0] in SECTION_SOURCES and not always:
+            bad = [x for x in (last_hv, last_cv) if x and x not in SECTION_SOURCES[rest[0]]]
+            if bad:
+                add(line, 'expect-same-word', "'expect-same %s' after '%s', whose answer has no word '%s' (it is printed by %s): the step can only fail with \"(no '%s')\" (PC rerun round 4 ch6-house-mirrors); add the printing step for both sides first" % (rest[0], bad[0], rest[0], ', '.join(sorted(SECTION_SOURCES[rest[0]])), rest[0]))
         if not role and v == 'expect-same' and not (last_h and last_c):
             add(line, 'expect-same-side', "'expect-same' with no %s step before it in this scenario" % ('H' if not last_h else 'C'))
     # [option-not-restored] an option a scenario sets stays set in the copy's settings file for good (q886: turn-based combat
@@ -492,6 +511,9 @@ def selftest():
         ('cleanup-only', 'H pick f 1\nH down {f} final\nH unpause\nretry 20 H life {f} expect Dead\nH revive {f}\nalways H cleanup\n', []),
         ('tb-no-restore', 'H tb-set on\nC tb-set on\nalways H tb-set restore\n', ['option-not-restored']),
         ('tb-restored', 'H tb-set on\nC tb-set on\nalways H tb-set restore\nalways C tb-set restore\n', []),
+        ('same-word-getflag', 'H get-flag MirrorOrder\nC get-flag MirrorOrder\nexpect-same flags\n', ['expect-same-word']),
+        ('same-word-choice', 'H get-flag MirrorOrder\nC get-flag MirrorOrder\nH choice-print Mirror\nC choice-print Mirror\nexpect-same flags\n', []),
+        ('same-word-other', 'H get-flag MirrorOrder\nC get-flag MirrorOrder\nexpect-same MirrorOrder 2\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
         ('answer-ifopen', 'H answer 0 if-open\n', []),
         ('guard-then-open', 'H guard-near 2\nretry 20 C* dialog-state open\nH end-dialog\n', []),

@@ -89,6 +89,10 @@ wait 10
 expect-instep 90
 H get-flag MirrorOrder
 C get-flag MirrorOrder
+# PC rerun round 4 (q31f34fd21001, after PR 1027): "expect-same flags -> host '(no 'flags')', client '(no 'flags')'" here: get-flag
+#   answers "story flag MirrorOrder = 1 here", which has no word "flags"; only choice-print does (scenariolint expect-same-word).
+H choice-print MirrorOrder|Mirror|WrigglingManState
+C choice-print MirrorOrder|Mirror|WrigglingManState
 expect-same flags
 H dialog-open SecondMirror_HATEOT_dialog housemirrors
 retry 10 H dialog-state open
