@@ -15,6 +15,9 @@
 #   the load); C1, C2 and C3 each log "the host's save loaded in", follow within 120 s and show the host's flags
 #   (expect-same flags on all three); each joined player's own move is run by the host (expect-instep); the backup is
 #   made and "backup-restore" takes all four copies back to it, every joined copy with the host again.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H save-kinds
 H own-save Loadolda
 wait 15

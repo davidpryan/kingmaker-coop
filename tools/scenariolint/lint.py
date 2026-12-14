@@ -122,6 +122,17 @@ def lint_text(name, text, manifest=None):
     journey = None         # line of an 'H map-go' not yet followed by 'H map-state arrived'
     kscreen = None         # line of an 'H kingdom-enter' not yet followed by a kingdom-leave or a load
     def add(line, rule, msg): f.append((name, line, rule, msg))
+    # [owners-unknown] a table scenario (it hands members to C2/C3) that picks 'owned H' with no 'H assign all H' before: the
+    # owners at its start are whatever the scenario or chunk before left (PC rerun round 4 ch1-oleg-defence-4: every member was
+    # already a joined player's, "no party member like '3|any' controlled by the host"). Soak cycles keep the players' owners.
+    if not name.startswith(('soak-', 'fuzz-')):
+        table = any(r == 'H' and w[0] == 'assign' and len(w) > 2 and re.fullmatch(r'C[23]', w[2]) for _, a, r, w in st)
+        reset = False
+        for line, always, role, w in st:
+            if role == 'H' and w[:3] == ['assign', 'all', 'H']: reset = True
+            if table and not reset and not always and role == 'H' and w[0] == 'pick' and 'owned' in w and w[w.index('owned') + 1:w.index('owned') + 2] == ['H']:
+                add(line, 'owners-unknown', "'pick ... owned H' in a table scenario with no 'H assign all H' before it: the owners are whatever the one before left (PC rerun round 4 ch1-oleg-defence-4: every member was a joined player's); put 'H assign all H' first")
+                break
     for line, always, role, w in st:
         v = w[0]
         rest = w[1:]
@@ -492,6 +503,9 @@ def selftest():
         ('cleanup-only', 'H pick f 1\nH down {f} final\nH unpause\nretry 20 H life {f} expect Dead\nH revive {f}\nalways H cleanup\n', []),
         ('tb-no-restore', 'H tb-set on\nC tb-set on\nalways H tb-set restore\n', ['option-not-restored']),
         ('tb-restored', 'H tb-set on\nC tb-set on\nalways H tb-set restore\nalways C tb-set restore\n', []),
+        ('owners-unknown', 'H pick mine 0\nH assign {mine} C1\nH pick b 2|any owned H not-main\nH assign {b} C2\nalways H assign {b} {b.owner}\nalways H assign {mine} {mine.owner}\n', ['owners-unknown']),
+        ('owners-reset', 'H assign all H\nH pick mine 0\nH assign {mine} C1\nH pick b 2|any owned H not-main\nH assign {b} C2\nalways H assign {b} {b.owner}\nalways H assign {mine} {mine.owner}\n', []),
+        ('owners-pair', 'H pick mine 0\nH assign {mine} C\nH pick hosts 1|any owned H\nalways H assign {mine} {mine.owner}\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
         ('answer-ifopen', 'H answer 0 if-open\n', []),
         ('guard-then-open', 'H guard-near 2\nretry 20 C* dialog-state open\nH end-dialog\n', []),

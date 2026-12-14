@@ -11,6 +11,9 @@
 #   Never run in the game.
 # Passing: every step PASS or SKIP; alignment, flags, quests and events agree on all four copies at the start and after each
 #   week passed.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save choicefaction
 wait 15
 H pick mine 0

@@ -18,6 +18,9 @@
 #   the host decides turn-based mode" (#379), "C1/C2/C3 tb-toggle" each answer "ok: refused: the host decides
 #   turn-based mode" and the setting stays; "H tb-set off" puts all four copies on "setting off, turn-based combat no";
 #   "H tb-set restore" answers "(back to the default, off)" and the joined copies' "tb-set restore" answer "not changed".
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H pick a 1|any owned H not-main
 H assign {a} C1
 H pick b 2|any owned H not-main

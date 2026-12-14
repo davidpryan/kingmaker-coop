@@ -14,14 +14,14 @@ duel-lock:27: mid-state-running
 ch5-irovetti-revive:47: fixture-set-unsynced
 # scene-object-unguarded (2026-12-14): written when the rule was; each needs a 'H need <trap|talker>' once seen in a run which fixture holds it.
 ch1-oleg-defence:43: scene-object-unguarded
-ch1-oleg-defence-4:47: scene-object-unguarded
+ch1-oleg-defence-4:50: scene-object-unguarded
 soul-jar-choice:32: scene-object-unguarded
-soul-jar-choice-4:35: scene-object-unguarded
+soul-jar-choice-4:38: scene-object-unguarded
 # attack-unprotected (2026-12-14, PC rerun spawn-fight): a joined player's attack on a spawned enemy after waits, nothing
 # protecting it. Each passed in its last run (the race is timing); raising hp changes their fights, so each gets its own change.
-ch5-bard-defection-4:42: attack-unprotected
-ch5-bard-defection-4:64: attack-unprotected
-ch5-bard-defection-4:81: attack-unprotected
+ch5-bard-defection-4:45: attack-unprotected
+ch5-bard-defection-4:67: attack-unprotected
+ch5-bard-defection-4:84: attack-unprotected
 ch7-curse-aura:69: attack-unprotected
 duel-lock:23: attack-unprotected
 forced-party-two:36: attack-unprotected
@@ -33,9 +33,9 @@ tb-scripted:24: attack-unprotected
 tb-surprise-round:26: attack-unprotected
 # crowd-count-running (2026-12-14, PC rerun ch1-oleg-defence-4): crowd-count compared in a running fight. Not seen failing yet;
 # a pause changes what their later steps meet (orders, kills, waves), so each gets its own change with a run.
-ch5-bard-defection-4:48: crowd-count-running
-ch5-bard-defection-4:95: crowd-count-running
-ch5-bard-defection-4:103: crowd-count-running
+ch5-bard-defection-4:51: crowd-count-running
+ch5-bard-defection-4:98: crowd-count-running
+ch5-bard-defection-4:106: crowd-count-running
 ch5-bard-defection:36: crowd-count-running
 ch5-bard-defection:77: crowd-count-running
 ch5-bard-defection:85: crowd-count-running

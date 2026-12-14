@@ -13,6 +13,9 @@
 # Passing: every step PASS. C2 (who asked) shows "camp fire placed"; C1, C2 and C3 each show "host camping yes", one
 #   held order of their own ("orders held 1" on each: an order is held on the copy that gave it, not counted on the
 #   others), and "Camp is over" after camp-stop; every copy is in step after the host's save loads.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save mapreturn
 wait 15
 retry 300 H camp-area

@@ -15,6 +15,9 @@
 #   "C* camp-check" says every announced attacker is here under the host's id (0 missing; "under an own id" is
 #   tolerated). The camp's roll can also be taken by a camping encounter of the story or stopped by a guard's
 #   Perception: then the attack-check steps fail and the log line "Try roll camping RE" on the host tells why.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save mapreturn
 wait 15
 retry 300 H camp-area ambush

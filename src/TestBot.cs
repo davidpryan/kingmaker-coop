@@ -943,6 +943,16 @@ namespace KingmakerCoop
         string HostAction(string[] w)
         {
             if (w[0] == "fixture-verify") return w.Length == 2 ? FixtureManifest.Verify(w[1], a => _game.BotAction(a, _session)) : "fail: fixture-verify <tag>";
+            if (w[0] == "assign" && w.Length == 3 && w[1] == "all")
+            {
+                // PC rerun round 4 (ch1-end-chapter-switch-4, ch1-oleg-defence-4): the table's chunk began with every member already
+                // a joined player's (the campaign's party memory gives characters back at join), so "pick c 3|any owned H" found
+                // nobody. A scenario starts from a known state with "H assign all H" (src/Ownreset.cs).
+                if (w[2] != "H") return "fail: assign all H (every party member back to the host; a joined copy gets members by assign <member> C..)";
+                var back = Ownreset.Back(_session.Party.Select(p => new KeyValuePair<string, int>(p.UnitId, _session.OwnerOf(p.UnitId))).ToList(), Session.HostId);
+                foreach (string u in back) _session.Assign(u, Session.HostId);
+                return Ownreset.Answer(back.Select(u => { Net.PartySlot sl = _session.Party.FirstOrDefault(p => p.UnitId == u); return sl != null ? sl.Name : u; }).ToList(), _session.Party.Count);
+            }
             if (w[0] == "assign" && w.Length >= 3)
             {
                 Net.PartySlot slot = SlotFor(w[1]);

@@ -12,6 +12,9 @@
 # Passing: every step PASS. "C* camp-check" on each of C1, C2, C3 says every announced unit is here "under the host's
 #   id" (0 missing; "under an own id" is tolerated: the alias carries it). The three attack orders are carried out by
 #   the host and all four copies are in step while the fight goes on and after the host has killed an attacker.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H goto-area OldSycamoreOutdoor_Enter try
 wait 8
 retry 120 C1 expect-with-host

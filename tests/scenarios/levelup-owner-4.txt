@@ -19,6 +19,9 @@
 #   characters all four copies show the new levels; C2's level-up of {t1} is refused on C2 and {t1}'s level is
 #   unchanged everywhere; after the host's level-up of {t1} every copy agrees and C1 shows one more line. The host's log
 #   has "Level-up of <name> to <n> from <player>: refused ..." twice (C1's and C2's players) and "... applied" for C2 and C3.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save levelupowner4
 wait 15
 H pick t1 1|any owned H not-main
