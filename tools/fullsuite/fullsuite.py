@@ -110,6 +110,25 @@ def classify(name, text, tags):
     return None, tag, min(size, 4)
 
 
+# Scenarios that take the party to another area ('H goto-area <place>', not 'list' or 'home'): the next scenario of the chunk
+# gets its fixture loaded again, even with the same tag. Nightly 2026-12-13 q70d844631013: lostlarn-illusion went to
+# LostlarnKeep and left the party there; motion (fixture ch1-olegs, not reloaded) found 46 hostiles at its first step.
+TRAVEL = set()
+
+
+def travels(text):
+    """True when a scenario's own steps move the host's party to another area (an included scenario is not followed)."""
+    for line in text.splitlines():
+        w = line.split()
+        if w[:1] == ['always']:
+            w = w[1:]
+        if w[:1] == ['retry'] and len(w) > 2:
+            w = w[2:]
+        if len(w) > 2 and w[0] == 'H' and w[1] == 'goto-area' and w[2] not in ('list', 'home'):
+            return True
+    return False
+
+
 LAG = {}   # scenario -> its lag.txt line (lag_of); filled by main(). Such a scenario runs alone, with lag.txt written
 
 
@@ -166,7 +185,7 @@ def script(chunk, prelude=(), guard=False):
         if i:
             if guard: lines += OPTION_RESET   # what the scenario before changed in the options (see OPTION_RESET)
             lines.append('H unpause')   # a scenario that ends paused (sr-wait) must not stall the next; harmless when not paused
-        if tag and (i == 0 or tag != prev or (tag == 'ch1-olegs' and i % 4 == 0)):
+        if tag and (i == 0 or tag != prev or (tag == 'ch1-olegs' and i % 4 == 0) or chunk[i - 1][0] in TRAVEL):
             lines += ['H fixture-load ' + tag, 'wait 60']   # the bot ends this wait once every copy is in step (QuickSettle)
             # q886: the fixture against src/FixtureManifest.cs; when it is wrong the scenarios of this chunk fail at once, naming it
             lines.append('retry 30 H fixture-verify ' + tag)
@@ -651,6 +670,12 @@ def selftest():
     check(classify('scene-tour', rd('scene-tour'), set())[0] is not None, 'classify: scene-tour (one copy, hours) is left out of the suite (q886: hung a chunk)')
     check(all(classify(n, rd(n), set())[0] is not None for n in ('negl-freeze-paused', 'negl-freeze-noprotect', 'negl-freeze-temporary', 'negl-freeze-incombat'))
           and classify('reload-state', rd('reload-state'), set())[0] is None, 'classify: the negl-freeze bisect runs ("Run it ALONE") are left out of the suite; reload-state is not')
+    check(travels(rd('lostlarn-illusion')) and not travels('H goto-area list X\nH goto-area home\nC goto-area y') and travels('retry 30 H goto-area Foo try'),
+          'travel: a scenario whose host goes to another area is known (nightly 2026-12-13 motion after lostlarn-illusion)')
+    TRAVEL.add('a')
+    check(script([('a', 'ch1-olegs', 2), ('b', 'ch1-olegs', 2)]).count('H fixture-load ch1-olegs') == 2, 'script: the fixture is loaded again after a scenario that travelled')
+    TRAVEL.discard('a')
+    check(script([('a', 'ch1-olegs', 2), ('b', 'ch1-olegs', 2)]).count('H fixture-load ch1-olegs') == 1, 'script: no reload between two scenarios that stay')
     LAG['lag-x'] = '150 50 5'
     cs = list(chunks([('a', 't', 2), ('lag-x', 't', 2), ('b', 't', 2)]))
     check([[i[0] for i in c] for c in cs] == [['a'], ['lag-x'], ['b']], 'chunks: a lag scenario runs alone (lag.txt is for the whole session)')
@@ -886,6 +911,8 @@ def main():
             why = bad_fixtures[tag]   # q886: recorded as FAIL below, so --rerun-failed runs them once the fixture is rebuilt
         if lag_of(text) and not why:
             LAG[n] = lag_of(text)
+        if travels(text):
+            TRAVEL.add(n)
         if why and not (ONLY and n in ONLY and why == 'run by the soak, not the suite'):   # named in KC_ONLY: run it
             skipped[n] = why
             continue
