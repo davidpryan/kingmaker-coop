@@ -674,15 +674,7 @@ class Runner:
             if os.path.exists(os.path.join(out_dir, f)):
                 shutil.copy(os.path.join(out_dir, f), res_dir)
         keep_tail(log_path, 300)
-        chunks = os.path.join(res_dir, 'chunks')
-        total = 0
-        for f in sorted(glob.glob(os.path.join(out_dir, '*.out'))):
-            txt = open(f, encoding='utf-8', errors='replace').read()
-            if re.search(r'\bFAIL\b|HUNG|NO-STEPS|Exception', txt) and total < 1_500_000:
-                os.makedirs(chunks, exist_ok=True)
-                keep = txt[-24000:]
-                open(os.path.join(chunks, os.path.basename(f)), 'w', encoding='utf-8').write(keep)
-                total += len(keep)
+        collect_chunks(out_dir, os.path.join(res_dir, 'chunks'))
         pats = [re.compile(p) for p in (job.get('bring_back') or [])]
         if pats:
             found, files = [], []
@@ -821,6 +813,36 @@ def cmd_results(a):
 
 # ------------------------------------------------------------------ self-test
 
+def bad_chunks(out_dir):
+    """Chunk ids done.tsv marks as anything but PASS/SKIPPED (columns: scenario, status, chunk, ...)."""
+    p, out = os.path.join(out_dir, 'done.tsv'), set()
+    if os.path.exists(p):
+        for line in open(p, encoding='utf-8', errors='replace'):
+            c = line.rstrip('\n').split('\t')
+            if len(c) > 2 and c[2] and c[1] not in ('PASS', 'SKIPPED'): out.add(c[2])
+    return out
+
+def collect_chunks(out_dir, chunks, cap=1_500_000):
+    """Copy the last 24 KB of each failing chunk's .out into chunks/. A chunk is failing when its text says so OR done.tsv
+    marks one of its scenarios failed or HUNG-OR-CRASHED: a hung chunk's .out has no FAIL line (the runner judged it from
+    the missing result), so the nightly of 2026-12-13 brought back nothing for ch2-audience-stuck and n-drop-kingdom.
+    A failing chunk with no .out at all gets <chunk>.missing saying so. -> the names written."""
+    bad, total, wrote = bad_chunks(out_dir), 0, []
+    for f in sorted(glob.glob(os.path.join(out_dir, '*.out'))):
+        txt = open(f, encoding='utf-8', errors='replace').read()
+        name = os.path.basename(f)
+        if (re.search(r'\bFAIL\b|HUNG|NO-STEPS|Exception', txt) or name[:-4] in bad) and total < cap:
+            os.makedirs(chunks, exist_ok=True)
+            keep = txt[-24000:]
+            open(os.path.join(chunks, name), 'w', encoding='utf-8').write(keep)
+            total += len(keep); wrote.append(name)
+    for c in sorted(bad):
+        if not os.path.exists(os.path.join(out_dir, c + '.out')):
+            os.makedirs(chunks, exist_ok=True)
+            open(os.path.join(chunks, c + '.missing'), 'w', encoding='utf-8').write('done.tsv marks chunk %s failed or hung, but the runner wrote no %s.out\n' % (c, c))
+            wrote.append(c + '.missing')
+    return wrote
+
 def selftest():
     fails = []
 
@@ -896,6 +918,12 @@ def selftest():
         check('Story flag AlarmFlag' in bb, 'the lines to bring back are pushed')
         check(os.path.exists(os.path.join(ex2, 'results', '2026-12-10-a', 'chunks', 's1.out')), 'a failing chunk output is pushed')
         check(os.path.exists(os.path.join(ex2, 'history', 'test-history.tsv')), 'the pass history is pushed')
+        # a hung chunk: its .out has no FAIL line, only done.tsv says so (nightly 2026-12-13); a chunk with no .out at all
+        hd = os.path.join(tmp, 'hung-out')
+        os.makedirs(hd)
+        open(os.path.join(hd, 'done.tsv'), 'w').write('a\tPASS\tq1\t1/0/0\nb\tHUNG-OR-CRASHED\tq2\t7/1/0\nc\tFAIL\tq3\t1/1/0\n')
+        for c in ('q1', 'q2'): open(os.path.join(hd, c + '.out'), 'w').write('booted 2\nalive 2\n')
+        check(collect_chunks(hd, os.path.join(hd, 'res')) == ['q2.out', 'q3.missing'], 'a hung chunk is brought back, a missing one noted')
         check(pending_jobs(ex2)[1] == [], 'no job is left pending')
         st = json.load(open(os.path.join(ex2, 'status.json')))
         check(st['state'] == 'idle' and st['recent'], 'status.json says idle with the recent jobs')
