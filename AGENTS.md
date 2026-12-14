@@ -43,8 +43,9 @@ Read these before doing anything, in this order, and nothing more until the job 
 - `tools/test-quiet.sh` runs the same suite with only failures and a summary on screen (full log in `local/`);
   `tools/test-quiet.sh <Suite> ...` or `--changed` runs some suites only (`COOP_TEST_ONLY`), for iterating. Such a
   partial run does not count as the run before a commit.
-- Several copies of the suite can run at once if each sets its own `COOP_TEST_PORT_OFFSET` (e.g. 1000, 2000, ... up
-  to 15000; it shifts every TCP port the tests use): `COOP_TEST_PORT_OFFSET=1000 tools/test.sh`. Without it, only one
+- Several copies of the suite can run at once if each sets its own `COOP_TEST_PORT_OFFSET` (a multiple of 3000:
+  3000, 6000, ... up to 18000; it shifts every TCP port the tests use, and those span about 2200 numbers, so offsets
+  only 1000 apart can meet on one port): `COOP_TEST_PORT_OFFSET=3000 tools/test.sh`. Without it, only one
   copy may run at a time.
 - Lists that many changes add to are self-registering, so parallel pull requests do not edit the same lines: a hook's
   owner can be declared beside its feature's rule (`OwnerPart`, see `src/Pitwire.cs`) instead of in `HookOwners`

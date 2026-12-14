@@ -1,7 +1,7 @@
 #!/bin/bash
 # The test suite: builds test.exe from tools/test-files.sh (every game-free source file and every tests/*Test.cs)
-# and runs it. Run it from anywhere; it works in the repository folder. Set COOP_TEST_PORT_OFFSET (1000, 2000, ...
-# up to 15000) to run several copies at once; it is passed on to the tests unchanged.
+# and runs it. Run it from anywhere; it works in the repository folder. Set COOP_TEST_PORT_OFFSET (3000, 6000, ...
+# up to 18000; steps of 3000, wider than the tests' port span) to run several copies at once; it is passed on to the tests unchanged.
 #
 #   tools/test.sh            build and run the whole suite
 #   tools/test.sh --build    build test.exe only

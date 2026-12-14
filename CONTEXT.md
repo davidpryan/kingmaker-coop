@@ -85,7 +85,7 @@ tools/test-quiet.sh                    whole suite, short output; full log in lo
 tools/test-quiet.sh --par 4            whole suite as 4 shards at once (as CI splits it); counts as the whole suite (~4 min)
 tools/test-quiet.sh Fizzle Door        only those suites (COOP_TEST_ONLY)                      (seconds)
 tools/test-quiet.sh --changed          only the suites of files changed since origin/main
-COOP_TEST_PORT_OFFSET=2000 tools/test-quiet.sh   a second copy at the same time
+COOP_TEST_PORT_OFFSET=3000 tools/test-quiet.sh   a second copy at the same time
 python3 tools/gen-docs.py              make docs/generated/ (gitignored, not committed: run it after cloning/merging)
 tools/progress.sh [--all|--fold]       newest progress entry / all waiting / fold into PROGRESS.md (not in feature PRs)
 python3 tools/outline.py <file> [word] types, sections, members with line numbers
