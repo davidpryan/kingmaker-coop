@@ -3550,7 +3550,10 @@ namespace KingmakerCoop
             if (w[0] == "map-state")
             {
                 var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
-                if (rules == null) return "fail: not on the world map";
+                // PC rerun round 3 (n-drop-map): say where the party is instead (src/Mapoff.cs).
+                if (rules == null)
+                    return Mapoff.Answer(game.CurrentlyLoadedArea != null ? game.CurrentlyLoadedArea.name : null, game.CurrentMode.ToString(),
+                        LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess, game.Player.IsInCombat, game.Player.GlobalMap.CurrentEncounterData != null);
                 var state = Kingmaker.Globalmap.GlobalMapRules.State;
                 string where = "at " + (state.PartyLocation != null ? state.PartyLocation.name : "(road)") + ", travelling " + rules.PartyInTravel + ", game time " + game.TimeController.GameTime;
                 // #254: "map-state arrived" answers ok only once the journey is over: "retry 180 H map-state arrived".
