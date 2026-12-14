@@ -3,10 +3,10 @@
  "counts": {
   "FAIL": 22,
   "HUNG-OR-CRASHED": 1,
-  "PASS": 101,
+  "PASS": 108,
   "SKIPPED": 5
  },
- "finished": 129,
+ "finished": 136,
  "host": "BIG-DIPPER",
  "job": "2026-12-13-nightly",
  "job_started": "2026-12-14T00:08:46Z",
@@ -61,5 +61,5 @@
  "sha": "11944100",
  "state": "running",
  "title": "nightly fast run (stable tier: every failure, new and 1-in-5 rotation; pair first)",
- "updated": "2026-12-14T02:09:20Z"
+ "updated": "2026-12-14T02:24:23Z"
 }
