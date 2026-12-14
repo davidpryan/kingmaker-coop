@@ -1,0 +1,14 @@
+{
+ "attempt": 1,
+ "batch": null,
+ "counts": {
+  "desync reports": 0
+ },
+ "detail": "soak of 240 min on 4 copies, report exit 1",
+ "finished": "2026-12-14T18:16:29Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-14-soak",
+ "sha": "814994cd",
+ "started": "2026-12-14T14:12:30Z",
+ "state": "FAIL"
+}

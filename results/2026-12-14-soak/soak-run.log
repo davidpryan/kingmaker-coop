@@ -1,1 +1,3 @@
 booted 4
+run soak-q20261214soak finished: 4622 passed, 0 failed, 418 skipped
+restored; table.txt present: False

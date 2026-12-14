@@ -1,0 +1,74 @@
+run soak-q20261214soak finished: 4622 passed, 0 failed, 418 skipped
+plan:  minutes=240 seed=1 radius=6 lag-every=30 profiles=0/0/0,80/20/1,150/50/5,300/100/10 disconnect-every=60 check-every=3 guard=go-on
+ended: time is up (240 minutes)   (minutes=240.2 samples host=242 client=240)
+steps: 4622 ok, 418 skipped (nothing to do there), 0 failed
+actions per kind:
+  chaos.drop     ok    12  skipped    0  failed    0
+  chaos.lag      ok    56  skipped    0  failed    0
+  check          ok  1725  skipped    0  failed    0
+  handoff        ok   120  skipped    0  failed    0
+  loot.client    ok     0  skipped  248  failed    0
+  loot.host      ok     0  skipped  170  failed    0
+  pause.client   ok   188  skipped    0  failed    0
+  pause.host     ok   234  skipped    0  failed    0
+  rejoin         ok    92  skipped    0  failed    0
+  rest           ok    56  skipped    0  failed    0
+  save           ok    50  skipped    0  failed    0
+  setup          ok    10  skipped    0  failed    0
+  stash.client   ok   585  skipped    0  failed    0
+  stash.host     ok   440  skipped    0  failed    0
+  walk.client    ok   507  skipped    0  failed    0
+  walk.host      ok   547  skipped    0  failed    0
+host:
+  statechecks done=0 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=0
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=0 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=2833 avg=416
+  mem.gc_mb first=341 last=353 max=416 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+  mem.gc_floor_mb first=305 last=320 max=356 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+  mem.mono_mb first=341 last=353 max=416 slope_per_hour=4.3
+  mem.unity_mb first=871 last=875 max=877 slope_per_hour=0.6
+  frame_ms first=11.1 last=11.1 worst=1000
+  mod_ms avg=0.283 first=0.193 last=0.213 worst_in_play=24537.6 (session.messages, at 105 min) worst_around_loads=203.7
+  collections total=1384 per_min first=5.9 last=5.5
+  alloc_kb per sample first=35490 last=29516 total=7897360 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=223376 recv_kb=50254 recording_kb=105502 log_lines=15763
+  tables entries first=998 last=1637 max=1637
+  frame_ms under 300 ms/10 % first=11.2 last=11.1 samples=60
+  loading_s=165 (frames outside a game, not in frame_ms)
+client:
+  statechecks done=3243 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=30
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=208 teleported=0 corrections moved=1 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=4 (from the mod: 0)
+  rtt_ms max=1456 avg=376
+  mem.gc_mb first=351 last=404 max=459 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+  mem.gc_floor_mb first=309 last=360 max=361 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+  mem.mono_mb first=351 last=404 max=459 slope_per_hour=12.9
+  mem.unity_mb first=882 last=906 max=906 slope_per_hour=7.5
+  frame_ms first=11.1 last=11.1 worst=1000
+  mod_ms avg=0.249 first=0.166 last=0.158 worst_in_play=6283.2 (session.digest, at 101 min) worst_around_loads=44780.4
+  collections total=892 per_min first=5.5 last=3.1
+  alloc_kb per sample first=26769 last=19385 total=5365264 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=18905 recv_kb=74081 recording_kb=72033 log_lines=6305
+  tables entries first=473 last=2000 max=2003
+  frame_ms under 300 ms/10 % first=11.2 last=11.1 samples=59
+  loading_s=187 (frames outside a game, not in frame_ms)
+notes (12): save ok: on 'Coop fixture party' (Manual_11_Coop_sync_party.zks), area JamandisMansionThroneroom, test save folder; m=1 chaos.lag soak-lag 0 0 0; m=31 chaos.lag soak-lag 80 20 1; m=61 chaos.drop soak-drop (C2); m=61 chaos.lag soak-lag 150 50 5; m=91 chaos.lag soak-lag 300 100 10; m=121 chaos.drop soak-drop (C2); m=121 chaos.lag soak-lag 0 0 0 ...
+problem log lines (3 distinct):
+  side=client unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.View.ObstaclesHelper.TryConnectUnits (Kingmaker.View.UnitMovementAgentBase o1, Kingmaker.View.UnitMovementAgentBase o2) (at <07
+  side=C3 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.View.ObstaclesHelper.TryConnectUnits (Kingmaker.View.UnitMovementAgentBase o1, Kingmaker.View.UnitMovementAgentBase o2) (at <07
+  side=C2 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.View.ObstaclesHelper.TryConnectUnits (Kingmaker.View.UnitMovementAgentBase o1, Kingmaker.View.UnitMovementAgentBase o2) (at <07
+RED FLAGS (7)
+  host: worst in-play mod frame above 100 ms: 24538 ms (session.messages, at 105 min)
+  client: the live heap (after a collection) grew 299 -> 356 MB (13 MB/hour)
+  client: worst in-play mod frame above 100 ms: 6283 ms (session.digest, at 101 min)
+  C2: the live heap (after a collection) grew 299 -> 356 MB (13 MB/hour)
+  C2: worst in-play mod frame above 100 ms: 5868 ms (session.messages, at 101 min)
+  C3: the live heap (after a collection) grew 300 -> 356 MB (13 MB/hour)
+  C3: worst in-play mod frame above 100 ms: 7582 ms (bridge.autonomy, at 103 min)
