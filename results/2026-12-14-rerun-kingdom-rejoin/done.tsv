@@ -1,0 +1,5 @@
+ch2-audience-stuck	PASS	qb1e7cab31001	16/0/0
+n-drop-camp	PASS	qb1e7cab31002	33/0/0
+n-drop-fight-two	PASS	qb1e7cab31002	43/0/0
+n-drop-map	FAIL	qb1e7cab31002	21/3/0 FAIL step 118 [n-drop-map:13]: C2 rejoinhold-expect resumed -> fail: resumed (switch on, holding no, holds 2 (since mark 1), back within the hold 1 (0), held orders 0, saves loaded since mark 1, host drop pauses 0 (0), mode Client joined)
+n-drop-kingdom	PASS	qb1e7cab31002	34/0/0
