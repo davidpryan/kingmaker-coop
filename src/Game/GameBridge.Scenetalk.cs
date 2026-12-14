@@ -130,6 +130,52 @@ namespace KingmakerCoop
             else if (verdict == DialogBeginCheck.Verdict.GiveUp) OutOfStep(_dlgBegin.LastSaid);
         }
 
+        // ---- the host's conversation begun with speakers not required (rule and reasons in src/Dlgfree.cs)
+        readonly DialogSpeakerFree _dlgFree = new DialogSpeakerFree();
+        IDisposable _dlgFreeToken;
+
+        /// <summary>Host, AfterDialogBegan: mark the start when the game's DialogController.IgnoreRequiredSpeakers is on.</summary>
+        void DialogSpeakerFreeMark(Dictionary<string, string> v)
+        {
+            if (FeatureSwitches.On(FeatureSwitches.SceneTalk)) DialogSpeakerFree.Mark(v, Kingmaker.Controllers.Dialog.DialogController.IgnoreRequiredSpeakers);
+        }
+
+        /// <summary>DialogTick, a joined copy about to play the host's start.</summary>
+        void DialogSpeakerFreePlaying(Dictionary<string, string> v)
+        {
+            if (!SceneTalkOn) return;
+            DialogSpeakerFreeApply(_dlgFree.Playing(v, Time.realtimeSinceStartup), Value(v, "name"));
+        }
+
+        /// <summary>Every frame on a joined copy (from DialogTick): give the setting back once the conversation is over here.</summary>
+        void DialogSpeakerFreeTick()
+        {
+            if (!_dlgFree.Held) return;
+            DialogSpeakerFreeApply(_dlgFree.Tick(Dialogs.Dialog != null, Time.realtimeSinceStartup), null);
+        }
+
+        /// <summary>A load, or this copy is no longer a joined one: give a held setting back (whatever the switch says now).</summary>
+        void DialogSpeakerFreeReset()
+        {
+            if (_dlgFree.Held) DialogSpeakerFreeApply(_dlgFree.Reset(), null);
+        }
+
+        void DialogSpeakerFreeApply(DialogSpeakerFree.Act act, string name)
+        {
+            if (act == DialogSpeakerFree.Act.Take)
+            {
+                if (_dlgFreeToken == null) _dlgFreeToken = Kingmaker.Controllers.Dialog.DialogController.MakeSpeakersNotRequired();
+                Log("Co-op: the host began '" + name + "' with speakers not required; the same here until it is over");
+            }
+            else if (act == DialogSpeakerFree.Act.Release)
+            {
+                var token = _dlgFreeToken;
+                _dlgFreeToken = null;
+                if (token != null) token.Dispose();
+                Log("Co-op: speakers required again here (the host's conversation begun without them is over)");
+            }
+        }
+
         /// <summary>Bot "scene-talk [released|settled]".</summary>
         string SceneTalkBot(string[] w)
         {
