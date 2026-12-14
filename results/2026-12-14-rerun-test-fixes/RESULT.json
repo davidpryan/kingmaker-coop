@@ -1,0 +1,18 @@
+{
+ "attempt": 1,
+ "batch": [
+  "2026-12-14-rerun-test-fixes",
+  "2026-12-10-late-fixtures"
+ ],
+ "counts": {
+  "FAIL": 1,
+  "PASS": 5
+ },
+ "detail": "6 scenarios: {\"FAIL\": 1, \"PASS\": 5} (batch of 2 jobs led by 2026-12-14-rerun-test-fixes)",
+ "finished": "2026-12-14T07:01:53Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-14-rerun-test-fixes",
+ "sha": "69701360",
+ "started": "2026-12-14T06:25:39Z",
+ "state": "FAIL"
+}

@@ -1,0 +1,18 @@
+booted 2
+alive 2
+run q124bc8221001 finished: 219 passed, 5 failed, 139 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO ch1-end-chapter-switch: 35 passed, 4 failed
+SCENARIO ch5-war-clock: 47 passed, 0 failed, 44 skipped (PitaxInfluenceI has not started (an advisor starts with the next kingdom day: `H kingdom-day 1`))
+SCENARIO dungeon-deeper: 0 passed, 0 failed, 20 skipped (no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 49 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44)) -- NOT TESTED
+SCENARIO dungeon-hub-rest: 7 passed, 1 failed, 25 skipped (no kingdom founded on this copy (the calendar is the kingdom's day))
+SCENARIO dungeon-pack-loot: 0 passed, 0 failed, 29 skipped (no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 49 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44)) -- NOT TESTED
+SCENARIO dungeon-shrine: 0 passed, 0 failed, 21 skipped (no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 49 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44)) -- NOT TESTED
+SCENARIO jaethal-news-day: 45 passed, 0 failed
+SCENARIO ch5-bard-defection: 58 passed, 0 failed
+FAIL step 31 [ch1-end-chapter-switch:21]: retry 30 H answer Answer_0023 walk -> fail: not yet: no answer 'Answer_0023' offered here (4 offered in 'OlegDialog_OTPnormal' at cue Cue_0004: Answer_0006, Answer_0020, Answer_0026, Answer_0019) (try 15)
+FAIL step 33 [ch1-end-chapter-switch:23]: retry 120 H answer 0 until-closed -> fail: chose 'Answer_0006' (4 offered) in 'OlegDialog_OTPnormal'; still open at cue Cue_0004 (try 60)
+FAIL step 35 [ch1-end-chapter-switch:25]: retry 120 H fixture-chapter 12 -> fail: chapter 11, the fixture should be at chapter 12 (try 60)
+FAIL step 45 [ch1-end-chapter-switch:35]: expect-instep 90 -> differs (no state check arrived)
+FAIL step 225 [dungeon-hub-rest:3]: H hurt 0 5 -> fail: Valerie does not belong to this player
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-test-fixes/rec/q124bc8221001

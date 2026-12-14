@@ -1,0 +1,6 @@
+ch1-end-chapter-switch	FAIL	q124bc8221001	32/4/0 FAIL step 31 [ch1-end-chapter-switch:21]: retry 30 H answer Answer_0023 walk -> fail: not yet: no answer 'Answer_0023' offered here (4 offered in 'OlegDialog_OTPnormal' at cue Cue_0004: Answer_0006, Answer_0020, Answer_0026, Answer_0019) (try 15)
+ch5-war-clock	PASS	q124bc8221001	44/0/44 SKIP step 114 [ch5-war-clock:50]: H kingdom-roll PitaxInfluence -> skip: PitaxInfluenceI has not started (an advisor starts with the next kingdom day: `H kingdom-day 1`)
+jaethal-news-day	PASS	q124bc8221001	42/0/0
+ch5-bard-defection	PASS	q124bc8221001	58/0/0
+ch5-bard-defection-4	PASS	q124bc8221003	10/0/63 SKIP step 15 [ch5-bard-defection-4:5]: H pick c 3|any owned H not-main -> skip: no party member like '3|any' controlled by the host (party: Vyleen=C2, Valerie=C, Amiri=C3, Linzi=C, Harrim=C3, Ekundayo=C, Dog=C)
+jaethal-news-day-4	PASS	q124bc8221003	91/0/0
