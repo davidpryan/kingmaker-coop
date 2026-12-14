@@ -248,6 +248,16 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and w[0] == 'revive' and len(w) > 1 and w[1] in downed:
             add(line, 'revive-unchecked', "'revive %s' after 'down %s' (line %d) with no 'retry 20 H life %s expect Dead' between: the kill may not have taken (paused, or undone out of combat) and revive answers 'not down' (nightly 2026-12-13 key-companion-death)" % (w[1], w[1], downed[w[1]], w[1]))
             downed.pop(w[1], None)
+    # [always-revive-after-revive] 'always H revive <m>' after the scenario's own 'H revive <m>': when the scenario passed, the
+    # member already stands and the cleanup line answers "fail: ... is not down", which fails a run whose steps all passed
+    # (PC rerun 2026-12-14 key-companion-death, step tag :23 = the always line). 'H cleanup' stands up every member the bot
+    # downed (GameBridge.Botcleanup.cs), so the always line is not needed.
+    revived = {}
+    for line, always, role, w in st:
+        if role == 'H' and w[0] == 'revive' and len(w) > 1:
+            if not always: revived[w[1]] = line
+            elif w[1] in revived:
+                add(line, 'always-revive-after-revive', "'always H revive %s' after 'H revive %s' (line %d): once the scenario's revive took, this cleanup answers 'not down' and fails a passing run; 'always H cleanup' stands up the members the bot downed (PC rerun 2026-12-14 key-companion-death)" % (w[1], w[1], revived[w[1]]))
     # [ids-no-summon] 'ids-expect-same N' counts only HOST SUMMONS made on the joined copy (the bot's spawn and summon spells),
     # not encounter units or story units (run 906b: ch1-thylacine-fork, ch1-stag-lord-wine paired 0): a spawn must come first
     spawned = False
@@ -364,6 +374,8 @@ def selftest():
         ('revive-unchecked', 'H pick f 1\nH down {f} final\nwait 4\nH revive {f}\n', ['revive-unchecked']),
         ('revive-checked', 'H pick f 1\nH down {f} final\nH unpause\nretry 20 H life {f} expect Dead\nH revive {f}\n', []),
         ('revive-always', 'H pick f 1\nH down {f} out\nalways H revive {f}\n', []),
+        ('always-revive-after', 'H pick f 1\nH down {f} final\nH unpause\nretry 20 H life {f} expect Dead\nH revive {f}\nalways H revive {f}\nalways H cleanup\n', ['always-revive-after-revive']),
+        ('cleanup-only', 'H pick f 1\nH down {f} final\nH unpause\nretry 20 H life {f} expect Dead\nH revive {f}\nalways H cleanup\n', []),
         ('tb-no-restore', 'H tb-set on\nC tb-set on\nalways H tb-set restore\n', ['option-not-restored']),
         ('tb-restored', 'H tb-set on\nC tb-set on\nalways H tb-set restore\nalways C tb-set restore\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
