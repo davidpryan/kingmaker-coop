@@ -1,0 +1,6 @@
+run: full (every scenario)
+chunk scripts: 4 checked, 0 misread
+15 pair scenarios in 2 chunks (~20 chunk-min, ~10 min on 2 pair(s)); 4 table scenarios in 2 chunks; 1 left out
+  longest: ~13 min timed-buff-clock ch1-oleg-defence ch1-thornford-akiros dungeon-hub-rest fuzz-talk kingdom-finish ch6-house-mirrors
+  longest: ~7 min buffparams dialog-crossed dialog-cue portal-oneway roundsave savebuff savedie spawn-fight
+tables: ch5-dream-party n-drop-map ch1-end-chapter-switch-4 ch1-oleg-defence-4
