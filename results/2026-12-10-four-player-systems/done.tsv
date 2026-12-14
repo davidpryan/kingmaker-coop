@@ -1,0 +1,8 @@
+camp-ambush-4	PASS	qf6dccfb91001	22/0/15 SKIP step 25 [camp-ambush-4:15]: H pick c 3|any owned H not-main -> skip: no party member like '3|any' controlled by the host (party: Vyleen=C2, Valerie=C, Amiri=C3, Linzi=C, Harrim=C3, Ekundayo=C, Dog=C)
+kingdom-screen-4	PASS	qf6dccfb91001	43/0/0
+map-encounter-4	PASS	qf6dccfb91001	19/0/15 SKIP step 225 [map-encounter-4:13]: H pick hosts 4|any owned H -> skip: no party member like '4|any' controlled by the host (party: Vyleen=C3, Valerie=C, Amiri=C3, Linzi=C, Harrim=C3, Ekundayo=C, Dog=C2)
+party-ask-4	PASS	qf6dccfb91004	86/0/0
+rest-encounter-4	PASS	qf6dccfb91004	18/0/20 SKIP step 90 [rest-encounter-4:11]: H pick c 3|any owned H not-main -> skip: no party member like '3|any' controlled by the host (party: Vyleen=C2, Valerie=C, Amiri=C2, Linzi=C, Harrim=C2, Ekundayo=C, Dog=C)
+save-game-quick-4	PASS	qf6dccfb91004	45/0/0
+turns-4	PASS	qf6dccfb91004	107/0/0
+vendor-buyers-4	PASS	qf6dccfb91004	49/0/0

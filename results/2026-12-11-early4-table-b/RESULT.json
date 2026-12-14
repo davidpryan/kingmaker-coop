@@ -1,0 +1,18 @@
+{
+ "attempt": 1,
+ "batch": [
+  "2026-12-10-fix-threads-table4",
+  "2026-12-10-four-player-systems",
+  "2026-12-11-early4-table-b"
+ ],
+ "counts": {
+  "PASS": 3
+ },
+ "detail": "3 scenarios: {\"PASS\": 3} (batch of 3 jobs led by 2026-12-10-fix-threads-table4)",
+ "finished": "2026-12-14T07:41:15Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-11-early4-table-b",
+ "sha": "69701360",
+ "started": "2026-12-14T07:01:59Z",
+ "state": "PASS"
+}

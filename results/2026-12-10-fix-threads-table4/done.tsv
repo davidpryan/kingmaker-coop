@@ -1,0 +1,8 @@
+camp-ask-4	PASS	qf6dccfb91001	19/0/13 SKIP step 73 [camp-ask-4:12]: H pick c 3|any owned H not-main -> skip: no party member like '3|any' controlled by the host (party: Vyleen=C2, Valerie=C, Amiri=C3, Linzi=C, Harrim=C3, Ekundayo=C, Dog=C)
+castwait-4	PASS	qf6dccfb91001	23/0/33 SKIP step 114 [castwait-4:8]: H pick c 3|any owned H not-main -> skip: no party member like '3|any' controlled by the host (party: Vyleen=C2, Valerie=C, Amiri=C3, Linzi=C, Harrim=C3, Ekundayo=C, Dog=C)
+n-dialog	PASS	qf6dccfb91002	52/0/0
+n-drop	PASS	qf6dccfb91002	20/0/0
+n-join	PASS	qf6dccfb91002	16/0/0
+n-join-menu	PASS	qf6dccfb91002	18/0/0
+n-standin	PASS	qf6dccfb91002	25/0/0
+join-handoff-rejoin	PASS	qf6dccfb91003	24/0/0

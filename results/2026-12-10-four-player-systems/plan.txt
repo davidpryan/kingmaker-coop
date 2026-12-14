@@ -1,0 +1,4 @@
+run: full (every scenario)
+chunk scripts: 4 checked, 0 misread
+0 pair scenarios in 0 chunks (~0 chunk-min, ~0 min on 2 pair(s)); 19 table scenarios in 4 chunks; 0 left out
+tables: camp-ambush-4 camp-ask-4 castwait-4 kingdom-screen-4 map-encounter-4 n-dialog n-drop n-join n-join-menu n-standin party-ask-4 rest-encounter-4 save-game-quick-4 turns-4 vendor-buyers-4 ch1-end-chapter-switch-4 ch1-oleg-defence-4 ch1-stag-lord-choice-4 join-handoff-rejoin
