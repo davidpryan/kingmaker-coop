@@ -29,8 +29,16 @@ H kingdom-assign
 wait 3
 H kingdom-day 1
 wait 5
-H backup-save prefinish
+# 2026-12-14 (PC rerun round 3: "H backup-save prefinish -> the game cannot be saved now (... game mode Kingdom, the game's own save
+#   check says allowed ...)"): the mod saves only from Default, Pause or the world map standing still (GameBridge.QuietMoment), never
+#   from the kingdom screens. Leave them for the save, then enter again for the finish (scenariolint save-in-kingdom).
+H kingdom-leave
+wait 20
+retry 60 H backup-save prefinish
 wait 15
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
 H kingdom-finish
 wait 5
 H kingdom-state

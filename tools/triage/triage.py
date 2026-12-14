@@ -27,6 +27,7 @@ RULES = [
     ("camp-over-before-attack", "setup", r"camp-note expect attacked.*Camp is over|Camp is over; loading", "the camp ended before the wanted line; a wait that can never succeed"),
     ("ambiguous-name", "setup", r"\d+ unit blueprints are named|enter points match|give one exact name|give the full name or the guid", "a name matches several blueprints/areas: use the guid or exact name"),
     ("goto-in-combat", "setup", r"goto-area .*the party is in combat|not now \(combat", "the party is in combat when the scenario moves: clean up the fight first"),
+    ("save-in-kingdom", "setup", r"the game cannot be saved now \(.*game mode Kingdom", "a save while the host is in the kingdom screens (mode Kingdom is no quiet moment for the mod): 'H kingdom-leave' first (PC rerun 2026-12-14 kingdom-finish; scenariolint save-in-kingdom)"),
     ("save-not-allowed", "cascade", r"the game cannot be saved now|IsSaveAllowed", "a conversation/combat/cutscene holds the game: end it before saving"),
     ("calendar-other-area", "known", r"expect-same calendar|this copy is in another area than the host", "the copies differ in day or area: PR 915 pattern, check the area first"),
     ("instep-host-story-busy", "setup", r"no state check arrived\) \[(a conversation or cutscene is open on the host|the host is not in a game)", "expect-instep while the host's own copy was in a conversation/cutscene or out of the game: the host sends no state check then; close it first ('retry 60 H fixture-dialog-close after-cutscene'; PC rerun 2026-12-14 ch1-end-chapter-switch, ch7-prize-choice)"),
@@ -222,6 +223,9 @@ def selftest():
         print('selftest FAIL: tb-setting-on relabel'); return 1
     if classify("step 9 [ch6-house-bosses:31]: retry 20 C confusion-state {mine} follows -> not confused on this copy; Valerie: confused no, state none, orders free, host round none yet")[0] != 'uncertain-event-asserted':
         print('selftest FAIL: uncertain-event-asserted (nightly 2026-12-13 ch6-house-bosses)'); return 1
+    if classify("step 200 [kingdom-finish:13]: H backup-save prefinish -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Kingdom, the game's own save check says allowed; in combat False)")[0] != 'save-in-kingdom' \
+            or classify("H backup-save x -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Dialog, the game's own save check says allowed)")[0] != 'save-not-allowed':
+        print('selftest FAIL: save-in-kingdom (PC rerun 2026-12-14 kingdom-finish)'); return 1
     # roundsave of the nightly 2026-12-13 (its name is taken by q886x014 in testdata): the immortal step on a dead enemy
     if classify("step 124 [roundsave:14]: H area-immortal spawned -> fail: Kobold Sentinel (e297) can be killed now; it is dead")[0] != 'spawned-target-dead':
         print('selftest FAIL: spawned-target-dead on roundsave'); return 1
