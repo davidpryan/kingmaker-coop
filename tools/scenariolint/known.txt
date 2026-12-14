@@ -13,7 +13,28 @@ duel-lock:27: mid-state-running
 # fight with Irovetti at 1 hit point; an expect-instep there may meet the fight, so it gets its own change with a run.
 ch5-irovetti-revive:47: fixture-set-unsynced
 # scene-object-unguarded (2026-12-14): written when the rule was; each needs a 'H need <trap|talker>' once seen in a run which fixture holds it.
-ch1-oleg-defence:38: scene-object-unguarded
-ch1-oleg-defence-4:42: scene-object-unguarded
+ch1-oleg-defence:43: scene-object-unguarded
+ch1-oleg-defence-4:47: scene-object-unguarded
 soul-jar-choice:32: scene-object-unguarded
 soul-jar-choice-4:35: scene-object-unguarded
+# crowd-count-running (2026-12-14, PC rerun ch1-oleg-defence-4): crowd-count compared in a running fight. Not seen failing yet;
+# a pause changes what their later steps meet (orders, kills, waves), so each gets its own change with a run.
+ch5-bard-defection-4:48: crowd-count-running
+ch5-bard-defection-4:95: crowd-count-running
+ch5-bard-defection-4:103: crowd-count-running
+ch5-bard-defection:36: crowd-count-running
+ch5-bard-defection:77: crowd-count-running
+ch5-bard-defection:85: crowd-count-running
+ch5-irovetti-revive:73: crowd-count-running
+ch6-house-bosses:53: crowd-count-running
+ch6-house-bosses:64: crowd-count-running
+ch6-house-bosses:65: crowd-count-running
+ch6-house-bosses:99: crowd-count-running
+ch6-house-bosses:115: crowd-count-running
+crowd-100:29: crowd-count-running
+crowd-40:28: crowd-count-running
+crowd-aoe:36: crowd-count-running
+crowd-delta:31: crowd-count-running
+fuzz-fight:26: crowd-count-running
+motion:53: crowd-count-running
+soak-fight:72: crowd-count-running

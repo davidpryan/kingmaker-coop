@@ -32,6 +32,11 @@ wait 5
 retry 40 C crowd-count at-least 4
 retry 10 H crowd-count at-least 4
 wait 10
+# PC rerun 2026-12-14 (qa31ee7f21031, -4): "expect-same living 1 -> host '8', C1 '7'" on all three joined copies: the host looked
+#   first and a unit died before the joined copies looked. Compare only while paused (scenario rule 5; scenariolint
+#   crowd-count-running).
+H pause
+wait 3
 H crowd-count
 C crowd-count
 expect-same living 1
@@ -41,6 +46,8 @@ expect-instep 40
 H clear-enemies 60
 H unpause
 wait 8
+H pause
+wait 3
 H crowd-count
 C crowd-count
 expect-same living 1
