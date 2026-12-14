@@ -3,6 +3,7 @@ using System.Reflection;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using UnityEngine;
+using KingmakerCoop.Net;
 
 namespace KingmakerCoop
 {
@@ -32,6 +33,7 @@ namespace KingmakerCoop
         public static bool AttackWaitHolds(Kingmaker.UnitLogic.Commands.Base.UnitCommand cmd)
         {
             var attack = cmd as Kingmaker.UnitLogic.Commands.UnitAttack;
+            if (attack != null && AtkRole != null && FeatureSwitches.On(FeatureSwitches.AttackHost)) AttackRetargetCheck(attack);
             // Full suite 2026-12-09 (attack-wait: 5 late results, 3 timed out): an attack of opportunity is a UnitCommand of
             // its own, not a UnitAttack, and was never held. [IL 2.1.7b] It starts no command animation (OnRun plays one
             // through AnimationManager.ExecuteIfIdle), so UnitCommand.Tick acts on its first tick (HasAnimation false):
@@ -66,6 +68,36 @@ namespace KingmakerCoop
             if (hold && !_atkWaitSaid) { _atkWaitSaid = true; b.Log("Co-op: attacks: " + from.CharacterName + "'s swing at " + to.CharacterName + " waits for the host's dice (at most " + _atkWait.Limit.ToString("0.0") + " s; first time, counted)"); }
             if (_atkWait.TimedOut != timedOut) b.Once("atkwait-timeout", "Co-op: attacks: no host dice for " + from.CharacterName + "'s swing at " + to.CharacterName + " after " + _atkWait.Limit.ToString("0.0") + " s; it rolls its own (first time; counted)");
             return hold;
+        }
+
+        // Round-2 PC rerun (2026-12-14): UnitAttack.UpdateTarget moves a running attack to another enemy when its target
+        // dies; the other copies never hear of it (AttackWait.SendRetarget). The copy that decides the attacker's orders
+        // sends the new target as an Attack order, the same way OnLocalRun sends a new one.
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, string[]> _atkTargets = new System.Runtime.CompilerServices.ConditionalWeakTable<object, string[]>();
+        static int _atkRetargetsSent;
+
+        static void AttackRetargetCheck(Kingmaker.UnitLogic.Commands.UnitAttack attack)
+        {
+            GameBridge b = Main.Bridge;
+            UnitEntityData from = attack.Executor, to = attack.Target;
+            if (b == null || b.Session == null || from == null || to == null) return;
+            string toId = b.HostId(to);
+            string[] seen;
+            if (!_atkTargets.TryGetValue(attack, out seen)) { _atkTargets.Add(attack, new[] { toId }); return; }
+            if (seen[0] == toId) return;
+            string first = seen[0];
+            seen[0] = toId;
+            Session s = b.Session;
+            bool isParty = false;
+            foreach (UnitEntityData member in Game.Instance.Player.ControllableCharacters) if (ReferenceEquals(member, from)) { isParty = true; break; }
+            bool ownedHere = isParty ? s.AuthorityOf(b.HostId(from)) == s.LocalId : s.Mode == SessionMode.Host;
+            bool dead = to.Descriptor == null || to.Descriptor.State.IsDead;
+            if (!AttackWait.SendRetarget(ownedHere, first, toId, dead)) return;
+            CommandMsg msg = b.Describe(from, attack);
+            if (msg == null) return;
+            s.OnLocalCommand(b.HostId(from), msg, isParty);
+            _atkRetargetsSent++;
+            if (_atkRetargetsSent == 1) b.Log("Co-op: attacks: " + from.CharacterName + "'s attack went on at " + to.CharacterName + " after its target fell; the new target is sent to the others (first time; counted)");
         }
 
         // Rays and touch spells (coordinator's question, 2026-12-09): their attack roll is made by the ability's routine

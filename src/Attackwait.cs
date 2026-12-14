@@ -105,6 +105,22 @@ namespace KingmakerCoop
             return pretendActTime > 0f && timeSinceStart >= pretendActTime;
         }
 
+        /// <summary>
+        /// Whether a running attack whose target changed is sent to the others as a new order (round-2 PC rerun, 2026-12-14:
+        /// attack-wait, 2 late host results; and the first rerun's Dog). [IL 2.1.7b] UnitAttack.UpdateTarget, when its target
+        /// is dead (or out of reach in a full attack), takes another enemy from the group's memory and goes on in the same
+        /// command; nothing new is run, so OnLocalRun never sends it. Vyleen's attack at the first kobold went on at the
+        /// second on the joined copy when the first died there; on the host her command had ended, and she stood still
+        /// until her next order 5 s later, so the joined copy's swing timed out, rolled its own, and her next result was one
+        /// occurrence behind. Now the copy that owns the attacker sends the new target as an Attack order, once per change
+        /// (<paramref name="ownedHere"/>: this copy decides the unit's orders: its player's character, or the host for
+        /// the units the host decides; <paramref name="firstTarget"/>: the target when this copy first saw the command).
+        /// </summary>
+        public static bool SendRetarget(bool ownedHere, string firstTarget, string nowTarget, bool nowTargetDead)
+        {
+            return ownedHere && !string.IsNullOrEmpty(firstTarget) && !string.IsNullOrEmpty(nowTarget) && firstTarget != nowTarget && !nowTargetDead;
+        }
+
         /// <summary>Late results in a row that differ before the attack domain's drift rule puts a pair back in step.</summary>
         public const int DriftRun = 3;
 
