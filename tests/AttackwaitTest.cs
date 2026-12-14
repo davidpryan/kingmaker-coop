@@ -18,7 +18,7 @@ static class AttackwaitTest
 
     public static int Run()
     {
-        try { Rule(); Pause(); Delay(); MarkSince(); Ready(); Extra(false); Extra(true); Lag(); Q930005(false); Q930005(true); Q940x002(); Q20261213(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
+        try { Rule(); Pause(); Delay(); MarkSince(); Ready(); Extra(false); Extra(true); Lag(); Q930005(false); Q930005(true); Q940x002(); Q20261213(); Round2Retarget(); foreach (NetProfile p in NetProfile.All) { Swings(p, false); Swings(p, true); } Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "ATTACKWAIT PASSED" : "ATTACKWAIT: " + failed + " FAILED");
         return failed;
@@ -327,6 +327,24 @@ static class AttackwaitTest
         }
         Check(AttackWait.LimitFor(null, true) == AttackWait.OwnBaseSeconds, "rerun 2026-12-13: this player's own character keeps its own wait (" + AttackWait.LimitFor(null, true) + " s)");
         Check(AttackWait.OthersSeconds >= 8 && AttackWait.OthersSeconds <= 15, "rerun 2026-12-13: the wait for others' characters is long but finite");
+    }
+
+    // Round-2 PC rerun (2026-12-14): Vyleen's attack at the first kobold went on at the second on the joined copy
+    // (UnitAttack.UpdateTarget) and was never sent; the host's Vyleen stood still and the swing timed out.
+    static void Round2Retarget()
+    {
+        Check(AttackWait.SendRetarget(true, "c2577f7e", "e8b31c85", false), "round 2: an attack this copy decides that moved to another target is sent as a new order");
+        Check(!AttackWait.SendRetarget(false, "c2577f7e", "e8b31c85", false), "round 2: not by a copy that does not decide the attacker's orders (it would answer the owner's own order)");
+        Check(!AttackWait.SendRetarget(true, "c2577f7e", "c2577f7e", false), "round 2: not while the target is the same");
+        Check(!AttackWait.SendRetarget(true, null, "e8b31c85", false), "round 2: not on the first look at a command (its order was sent when it started)");
+        Check(!AttackWait.SendRetarget(true, "c2577f7e", "e8b31c85", true), "round 2: not at a target that is dead here");
+        string d = Directory.GetCurrentDirectory(), root = null;
+        for (int i = 0; i < 6 && d != null; i++) { if (File.Exists(Path.Combine(d, "src", "Attackwait.cs"))) { root = d; break; } d = Path.GetDirectoryName(d); }
+        if (root == null) return;
+        string g = File.ReadAllText(Path.Combine(root, "src", "Game", "GameBridge.Attackwait.cs"));
+        int hold = g.IndexOf("public static bool AttackWaitHolds(", StringComparison.Ordinal), check = g.IndexOf("AttackRetargetCheck(attack);", StringComparison.Ordinal), role = g.IndexOf("AtkRole != \"client\"", StringComparison.Ordinal);
+        Check(hold >= 0 && check > hold && check < role, "round 2 wiring: the Tick hook looks for a changed target on every copy, before the joined copy's hold");
+        Check(g.Contains("AttackWait.SendRetarget(") && g.Contains("s.OnLocalCommand(b.HostId(from), msg, isParty)"), "round 2 wiring: the new target goes out the way a new order does");
     }
 
     static void Q940x002()
