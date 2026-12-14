@@ -18,7 +18,8 @@ namespace KingmakerCoop
     // 2.1.7b libraries, NOT RUN in the game.
     //
     // Bot actions (run on the copy named in the scenario line, host or joined):
-    //   sell-mark          sells one sellable item to the nearest vendor the way "sell" does and remembers its blueprint, so
+    //   sell-mark          sells one sellable item in no equipment slot (nightly 2026-12-13: an item in a weapon set not in
+    //                      use has no Wielder but is worn; it was sold) to the nearest vendor the way "sell" does and remembers its blueprint, so
     //                      "buyback" can buy exactly that item back. "ok: sold <name> for <price> ...; gold a -> b".
     //   buyback [any]      buys the item "sell-mark" sold back from the vendor's stock (the game lists sold goods in the store with
     //                      a SellTime; the mod does not copy SellTime, NOTES 2026-12-07). "ok: bought back <name> for <price> (sold for
@@ -60,7 +61,7 @@ namespace KingmakerCoop
                 {
                     if (w[0] == "sell-mark")
                     {
-                        ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0);
+                        ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && i.HoldingSlot == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0);
                         if (item == null) return "fail: nothing to sell";
                         _botshopSoldGuid = item.Blueprint.AssetGuid; _botshopSoldName = item.Blueprint.name; _botshopSoldPrice = trade.GetItemSellPrice(item);
                         what = item.Blueprint.name + " for " + _botshopSoldPrice;

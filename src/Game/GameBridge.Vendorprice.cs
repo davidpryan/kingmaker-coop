@@ -124,7 +124,7 @@ namespace KingmakerCoop
                 foreach (var kv in sells)
                 {
                     int left = kv.Value;
-                    foreach (ItemEntity item in player.Inventory.Items.Where(i => i != null && i.Blueprint != null && i.Blueprint.AssetGuid == kv.Key && i.Wielder == null))
+                    foreach (ItemEntity item in player.Inventory.Items.Where(i => i != null && i.Blueprint != null && i.Blueprint.AssetGuid == kv.Key && i.Wielder == null && i.HoldingSlot == null))
                     {
                         if (left <= 0) break;
                         int give = Math.Min(left, item.Count);

@@ -403,7 +403,7 @@ namespace KingmakerCoop
             }
             // 2. The party still has what is sold (not worn).
             var carried = new Dictionary<string, int>();
-            VendorCountInto(carried, player.Inventory.Items.Where(i => i != null && i.Wielder == null));
+            VendorCountInto(carried, player.Inventory.Items.Where(i => i != null && i.Wielder == null && i.HoldingSlot == null));   // nightly 2026-12-13: an item in a weapon set not in use has no Wielder but is worn
             foreach (var kv in sells)
             {
                 int have; carried.TryGetValue(kv.Key, out have);
@@ -420,7 +420,7 @@ namespace KingmakerCoop
             foreach (var kv in sells)
             {
                 int left = kv.Value;
-                foreach (ItemEntity item in player.Inventory.Items.Where(i => i != null && i.Blueprint != null && i.Blueprint.AssetGuid == kv.Key && i.Wielder == null).ToList())
+                foreach (ItemEntity item in player.Inventory.Items.Where(i => i != null && i.Blueprint != null && i.Blueprint.AssetGuid == kv.Key && i.Wielder == null && i.HoldingSlot == null).ToList())
                 {
                     if (left <= 0) break;
                     int give = Math.Min(left, item.Count);
