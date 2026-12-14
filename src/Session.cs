@@ -721,7 +721,7 @@ namespace KingmakerCoop
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             ResetKingdomScreens();   // #268
-            _pauseEchoes = 0; _pauseWhileOut = false; PausesAppliedLate = 0;
+            _pauseEchoes = 0; _pauseWhileOut = false; PausesAppliedLate = 0; _pauseBack.Reset();
             ResetRecover();
             ResetLoadPause();
             PauseByNotice = ""; _pauseByAt = -1000;   // thread "whopaused"
@@ -2434,12 +2434,33 @@ namespace KingmakerCoop
 #if COOP_MUT
                 if (!Mut.On("pause_arrival_pushes"))   // twin: a client arriving from loading pushes its own pause on everyone
 #endif
-                if (_game.Paused != _hostPaused) _game.Paused = _hostPaused;
+                WritePause(_hostPaused);
                 return;
             }
+            if (PauseRefusedHere()) return;   // a pause the game would not take is not this player's unpause
             bool paused = _game.Paused;
             if (paused == _lastPaused) return;
             SendOwnPause(paused);
+        }
+
+        // src/Pauseback.cs: a pause the mod writes is read back before this copy's state is taken as the player's.
+        readonly Pauseback _pauseBack = new Pauseback();
+        /// <summary>Pauses written here that the game would not show (a conversation, a cutscene, the world map, the kingdom screens).</summary>
+        public int PauseRefusals { get { return _pauseBack.Refusals; } }
+
+        void WritePause(bool paused)
+        {
+            _pauseBack.Wrote(paused, _now);
+            if (_game.Paused != paused) _game.Paused = paused;
+        }
+
+        bool PauseRefusedHere()
+        {
+            bool retry, say;
+            if (!_pauseBack.Holds(_game.Paused, _now, out retry, out say)) return false;
+            if (retry) { try { _game.Paused = true; } catch (Exception ex) { _game.Log("Co-op: could not pause: " + ex.Message); } }
+            if (say) _game.Log(Pauseback.RefusedLine);
+            return true;
         }
 
         /// <summary>This copy's own pause change: sent to everyone (host) or to the host (client, which then waits for its echo).</summary>
@@ -2461,7 +2482,7 @@ namespace KingmakerCoop
         // the host's pause then), nor for an unpause of the mod's pause with the host's window (#251, never sent).
         bool OwnPauseUnsent()
         {
-            return Mode == SessionMode.Client && _welcomed && _game.InGame && _wasInGame && !_menuPauseOwned && _game.Paused != _lastPaused;
+            return Mode == SessionMode.Client && _welcomed && _game.InGame && _wasInGame && !_menuPauseOwned && _game.Paused != _lastPaused && !_pauseBack.Pending(_game.Paused);
         }
 
         // Client: pause changes sent to the host whose echo has not come back yet. Over a slow network the host's own
@@ -2501,7 +2522,7 @@ namespace KingmakerCoop
             NotePauseBy(_pauseWhileOutBy, paused);   // "Paused by Alice" on the host, if it changes the host's game
             _hostPaused = paused;
             _lastPaused = paused;   // SyncPause: not the host's own change
-            if (_game.Paused != paused) _game.Paused = paused;
+            WritePause(paused);
             ToPlayers(Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = HostId }));   // a copy that heard something else meanwhile (a joiner) agrees again
         }
 
@@ -2520,7 +2541,7 @@ namespace KingmakerCoop
                 else if (_game.Paused) { _lastPaused = true; return; }
             }
             _lastPaused = paused;
-            if (_game.Paused != paused) _game.Paused = paused;
+            WritePause(paused);
         }
 
         // ---------------------------------------------------------------- network events
