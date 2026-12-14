@@ -10,7 +10,7 @@
 #   KC_MAX_COPIES  most game copies running at once (default 4, the owner's cap of 2026-12-09): two pairs, or the
 #               table of up to four alone. 6 lets pair 3 run beside the table.
 #   KC_PAIRS    pairs that take pair chunks, e.g. "1,2,3" (default "1,2"); pairs 1 and 2 also make the table a-d,
-#               so the tables run first on them while pair 3 (when listed) starts on pair chunks at once
+#               so with pair 3 beside them the tables run first on them; at a cap of 4 they run after the pairs (KC_TABLES_LAST)
 #   KC_OUT, KC_ONLY, KC_PREFIX   output folder name under KC_LOCAL, a comma list of scenarios, run-id prefix
 #   KC_CHUNK    scenarios per pair chunk (default 8)
 #   KC_REF      the ref whose scenario files are planned (default origin/main), e.g. origin/<branch> for a job that tests
@@ -34,6 +34,8 @@
 #               fills it from the autotest folders' result files). "full" (or --full) runs every scenario.
 #   KC_PAIR_FIRST  1 (default): in a non-full run a table port (x-4, x-3) waits while its pair version x runs in the
 #               same run (pair_first(); owner 2026-12-13: most real bugs show with two players). 0 runs both.
+#   KC_TABLES_LAST  1 (default): when no pair can run beside the table (cap 4), the pair chunks run first and the tables
+#               after them, so pair results come back first. 0: tables first (the order before 2026-12-13).
 #
 # Results: <KC_LOCAL>/<KC_OUT>/ (done.tsv, summary.md, times.tsv, one .out per chunk). times.tsv keeps each scenario's
 # seconds (the result files' SCENARIOTIME lines) for the next run's longest-first order. Design notes and the
@@ -67,6 +69,7 @@ STABLE_RUNS = int(os.environ.get('KC_STABLE_RUNS', '1'))    # clean passes in a 
 STABLE_EVERY = int(os.environ.get('KC_STABLE_EVERY', '5'))  # a passed scenario comes back at least every this many runs
 STABLE_DAYS = int(os.environ.get('KC_STABLE_DAYS', '7'))    # ... and when its last result is older than this (drift guard)
 PAIR_FIRST = os.environ.get('KC_PAIR_FIRST', '1') != '0'   # a table port waits while its pair version runs (owner, 2026-12-13)
+TABLES_LAST = os.environ.get('KC_TABLES_LAST', '1') != '0'   # with no pair beside the table: pair chunks first, tables after
 MAIN_RUN = REF == 'origin/main' and not PRELUDE     # only plain runs of main go into the pass history and tested-ref.txt
 
 LAST = ('epilogue-end', 'dungeon-run-end', 'kingdom-gameover', 'party-wipe')
@@ -1060,8 +1063,22 @@ def main():
         for t in inner:
             t.join()
 
+    def pairs_then_tables():
+        # 2026-12-13 (pair first): with no pair beside the table, the pairs go first, so the results that check most fixes
+        # come back hours earlier and work on them can start while the tables run. Same total time.
+        inner = [threading.Thread(target=pair_worker, args=(p,)) for p in after]
+        for t in inner:
+            t.start()
+        for t in inner:
+            t.join()
+        for c in table_chunks:
+            while c:
+                c = run_chunk(c, next_id())
+            summary()
+
     beside, after = workers(PAIRS, MAX_COPIES)
-    threads = [threading.Thread(target=tables_then_pairs)] + [threading.Thread(target=pair_worker, args=(p,)) for p in beside]
+    first = pairs_then_tables if TABLES_LAST and not beside else tables_then_pairs
+    threads = [threading.Thread(target=first)] + [threading.Thread(target=pair_worker, args=(p,)) for p in beside]
     for t in threads:
         t.start()
     for t in threads:
