@@ -93,6 +93,7 @@ def lint_text(name, text, manifest=None):
     arrival = None         # line of a 'goto-area' into an area that opens a conversation on arrival, not yet closed
     won = None             # line of a 'gameover-run Won' (the game then goes to the main menu)
     near = {}              # member word -> (line, metres) of the last 'spawn ... near <member> dist <m>'
+    fset = None            # line of an 'H fixture-set' not yet followed by an expect-instep
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
@@ -151,6 +152,15 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and v == 'reward' and 'gold' in rest: gold = True
         if role and v == 'buy' and not always and not gold:
             add(line, 'buy-no-gold', "'%s buy' with no 'H reward gold <n>' before it in this scenario (a fixture may hold no gold; run 906b spawn-vendor)" % role)
+        # [fixture-set-unsynced] 'H fixture-set' edits the host's game only; joined copies get flags, quests, chapter and kingdom
+        # day only through the state check (a repair or the host's save), so a comparison before an 'expect-instep' meets the
+        # old value there (nightly 2026-12-14 ch6-house-mirrors: "expect-same quests -> host '5:be4e18e7', client '0:-'" 6 s after
+        # 'fixture-set objective ... give'). The scenarios that pass do 'wait 10' + 'expect-instep 90' first.
+        if role == 'H' and v == 'fixture-set' and not always: fset = line
+        if not role and v == 'expect-instep': fset = None
+        if not role and v == 'expect-same' and fset is not None and not always:
+            add(line, 'fixture-set-unsynced', "'expect-same' after 'H fixture-set' (line %d) with no 'expect-instep' between: the edit is the host's alone until a state check brings it to the joined copies (nightly 2026-12-14 ch6-house-mirrors); put 'wait 10' and 'expect-instep 90' after it" % fset)
+            fset = None
         # [expect-same-side] compares a host and a client answer: both must have been asked
         if role == 'H' and v not in ('assign',): last_h = True
         if role == 'C': last_c = True
@@ -308,6 +318,8 @@ def selftest():
         ('picked', 'H pick mine 0\nH assign {mine} C\n', []),
         ('same-no-client', 'H x\nexpect-same y\n', ['expect-same-side']),
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
+        ('fset-unsynced', 'H backup-save x\nH fixture-set objective A give\nwait 6\nH choice-print A\nC choice-print A\nexpect-same quests\n', ['fixture-set-unsynced']),
+        ('fset-instep', 'H backup-save x\nH fixture-set objective A give\nwait 10\nexpect-instep 90\nH choice-print A\nC choice-print A\nexpect-same quests\n', []),
         ('buy-no-gold', 'C buy\n', ['buy-no-gold']),
         ('buy-gold', 'H reward gold 500\nC buy\n', []),
         ('ids-no-spawn', 'H units\nC ids-expect-same 1\n', ['ids-no-summon']),

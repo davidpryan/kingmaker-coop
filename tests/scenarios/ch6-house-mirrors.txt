@@ -23,7 +23,9 @@
 H backup-save housemirrors
 wait 15
 H fixture-set objective 01_FindThreeMirrors give
-wait 6
+# 2026-12-14 (nightly): the edit is the host's only; joined copies get the quest through the state check.
+wait 10
+expect-instep 90
 H choice-print MirrorOrder|Mirror|WrigglingManState
 C choice-print MirrorOrder|Mirror|WrigglingManState
 expect-same flags

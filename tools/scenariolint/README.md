@@ -16,7 +16,8 @@ again, run 906b party-wipe), `kingdom-visit-loads` (`kingdom-loads at-most N` ov
 kingdom: each return may load the host's save once when an event started or ended; mark again between visits; run
 qda2e6b4d1004 jaethal-news-day; a visit followed by the host's game over sends no save and is not counted), `mid-state-running` (`expect-same n|fpi|fp` over mid-state looks taken in a running fight, after an
 `unpause` or an attack order with no `H pause` since: a death between the host's look and a joined copy's differs by timing alone;
-run qda2e6b4d1001 ch5-bard-defection-4).
+run qda2e6b4d1001 ch5-bard-defection-4), `fixture-set-unsynced` (`expect-same` after `H fixture-set` with no `expect-instep`
+between: the edit is the host's alone until a state check brings it over; nightly 2026-12-14 ch6-house-mirrors).
 Main at 2026-12-10: 0 findings in 513 scenarios. `known.txt` lists unfixed findings; a stale entry is an error.
 Add a rule + a selftest case whenever a run shows a new kind of scenario mistake (CONTEXT.md, "Every mistake becomes a check").
 Other static checks: preflight (words, sides; `--static`: log lines, fixtures), `fullsuite.py --budget` (time), datacheck (game data).
