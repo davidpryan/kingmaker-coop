@@ -308,6 +308,11 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and v == 'pause': running = None
         if role and v in ('unpause', 'attack') and not always: running = line
         if role and v == 'mid-state': looked = True
+        # crowd-count looks race the same way (PC rerun 2026-12-14 ch1-oleg-defence-4: "expect-same living 1 -> host '8', C1 '7'"
+        # on all three joined copies, 10 s into a running fight)
+        if role and v == 'crowd-count' and not w[1:2]: looked = True
+        if not role and v == 'expect-same' and w[1:2] and w[1] in ('living', 'hurt', 'dead') and looked and fight and running is not None and not always:
+            add(line, 'crowd-count-running', "'expect-same %s' compares crowd-count looks taken in a running fight (line %d unpaused it or ordered an attack; no 'H pause' since): a death between the host's look and a joined copy's differs by timing alone. Put 'H pause' and 'wait 3' before the 'H crowd-count' (PC rerun 2026-12-14 ch1-oleg-defence-4)" % (w[1], running))
         if not role and v == 'expect-same' and w[1:2] and w[1] in ('n', 'fpi', 'fp') and looked and fight and running is not None and not always:
             add(line, 'mid-state-running', "'expect-same %s' compares mid-state looks taken in a running fight (line %d unpaused it or ordered an attack; no 'H pause' since): a death or hit between the host's look and a joined copy's differs by timing alone. Put 'H pause' and a short wait before the 'H mid-state' (run qda2e6b4d1001 ch5-bard-defection-4)" % (w[1], running))
     # [capital-orders] in a capital area (manifest area Capital*) the game lets only the main character take orders
@@ -465,6 +470,8 @@ def selftest():
         ('scene-trap-needed', 'H need trap 40\nH trap-stats\n', []),
         ('scene-vendor-spawned', 'H spawn-first Merchant near 1 dist 3\nH vendor-stock nearest\n', []),
         ('scene-enemy', 'H kill-enemy 1 if-any\n', ['scene-object-unguarded']),
+        ('crowd-running', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', ['crowd-count-running']),
+        ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
         ('cast-self', 'H pick a 1\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0
