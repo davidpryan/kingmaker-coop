@@ -14,8 +14,15 @@ H pick fallen any owned H not-main
 H precheck
 C expect-host-activity none-or-away
 H protect all off
+# Nightly 2026-12-13 (q70d844631012): "H revive 1 -> fail: Valerie is not down" 6 s after the kill; both copies agreed on her
+#   life, but the scenario never said which. The kill is decided by the game's life tick, which does not run while paused
+#   (docs/game/README.md), and raise-after-death failed the same way on 2026-12-08. Unpause, then wait for Dead on each
+#   copy before going on (scenariolint revive-unchecked); the same for Conscious after the revive.
+H unpause
 H down {fallen} final
-wait 4
+H unpause
+retry 20 H life {fallen} expect Dead
+retry 10 C life {fallen} expect Dead
 H life {fallen}
 C life {fallen}
 expect-same life
@@ -23,7 +30,9 @@ H activity
 C activity
 C expect-host-activity none-or-away
 H revive {fallen}
-wait 4
+H unpause
+retry 20 H life {fallen} expect Conscious
+retry 10 C life {fallen} expect Conscious
 H life {fallen}
 C life {fallen}
 expect-same life
