@@ -6380,6 +6380,14 @@ namespace KingmakerCoop
             get { return Mode == SessionMode.Client && _welcomed && (_hostAct == Activity.Kingdom || IsKingdomScreenArea(HostArea)); }
         }
 
+        /// <summary>Client: in the game with the host, in the host's area or (the host in the kingdom screens, an area of their
+        /// own) in the area everyone else stays in meanwhile. The bot's join and rejoin wait on this: with plain !AreaMismatch
+        /// a rejoin during a kingdom visit never counted as back (nightly 2026-12-13: ch2-audience-stuck, n-drop-kingdom hung).</summary>
+        public bool WithHost
+        {
+            get { return Mode == SessionMode.Client && _welcomed && _game.InGame && (!AreaMismatch || HostInKingdomScreens); }
+        }
+
         // ---------------------------------------------------------------- travel into a fight or a cutscene (thread "travelsave", issue #187)
         //
         // The save for the others used to be made after the host arrived in a new area. When the party arrives in a

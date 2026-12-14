@@ -12,6 +12,9 @@
 //              "rejoinhold-expect" for "rejoin" (a prefix match) and left and rejoined on each; after the scenario's own
 //              40 s host stall the host's bot failed the run at once ("the client left before step 62") while the copy
 //              was reconnecting by itself, and the runner, seeing "stopped early", called it a hang
+//   kingdomrejoin nightly 2026-12-13 (ch2-audience-stuck, n-drop-kingdom, HUNG twice): a joined copy that leaves and
+//              rejoins (or drops) while the host is in the kingdom screens is back in the session, in the area the host
+//              left from; its bot waited for the host's area and gave up after 300 s, and the host's bot waited for ever
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,7 +30,7 @@ static class HostfreezeTest
     public static int Run()
     {
         failed = 0;
-        try { Rules(); Watch(); BotResult(); BusyHold(); BusyHoldOnce(); LongFreeze(); RejoinVerb(); HostStall(); }
+        try { Rules(); Watch(); BotResult(); BusyHold(); BusyHoldOnce(); LongFreeze(); RejoinVerb(); HostStall(); KingdomRejoin(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "HOSTFREEZE PASSED" : "HOSTFREEZE " + failed + " FAILED");
         return failed;
@@ -260,5 +263,30 @@ static class HostfreezeTest
             Check(r.Any(l => l.StartsWith("PASS") && l.Contains("rejoinhold-expect resumed")), "host stall: the joined copy held and was back with the host (" + string.Join(" | ", r.Where(l => l.Contains("rejoinhold-expect")).ToArray()) + ")");
         }
         finally { FeatureSwitches.Set(FeatureSwitches.RejoinHold, was); s1.Stop(); s2.Stop(); }
+    }
+
+    /// <summary>"C rejoin 5" while the host manages the kingdom (an area of its own): the joined copy is back with the host
+    /// although its area is not the host's, the step passes and the run finishes (it hung in the nightly).</summary>
+    static void KingdomRejoin()
+    {
+        string auto; FakeGame g1, g2; Session s1, s2; TestBot b1, b2;
+        Pair("hostfreeze-kingdom", out auto, out g1, out g2, out s1, out s2, out b1, out b2);
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "kr1\nH pause\nC rejoin 5\nH unpause\n");
+            string result = Path.Combine(auto, "result-kr1.txt");
+            bool inKingdom = false;
+            for (double t = 0; t < 600 && !File.Exists(result); t += 0.25)
+            {
+                if (!inKingdom && g1.BotDid.Count >= 1) { inKingdom = true; g1.AreaId = "KingdomArea"; s1.LocalActivity = Activity.Kingdom; }
+                s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2);
+            }
+            string[] r = File.Exists(result) ? File.ReadAllLines(result) : new string[0];
+            Check(g2.Logs.Any(l => l.Contains("rejoined")) && !g2.Logs.Any(l => l.Contains("could not rejoin")),
+                "kingdom rejoin: the joined copy counts itself back while the host is in the kingdom screens (" + string.Join(" | ", g2.Logs.Where(l => l.Contains("BOT") && l.Contains("rejoin")).ToArray()) + ")");
+            Check(r.Length > 0 && r[0].StartsWith("run kr1 finished") && r.Any(l => l.StartsWith("PASS") && l.Contains("rejoin 5")),
+                "kingdom rejoin: the rejoin step passes and the run finishes (" + (r.Length > 0 ? string.Join(" | ", r) : "no result") + ")");
+        }
+        finally { s1.Stop(); s2.Stop(); }
     }
 }

@@ -1545,7 +1545,7 @@ namespace KingmakerCoop
                 {
                     _nextAt = _clock + (ClientJoinNow() ? JoinEvery : 2);   // by TCP, or (Steam mode) through the lobby in steam-lobby.txt
                 }
-                if (_session.Mode == SessionMode.Client && _session.Welcomed && _game.InGame && !_session.AreaMismatch) { Say("joined and in the game"); Enter("serve"); }
+                if (_session.WithHost) { Say("joined and in the game"); Enter("serve"); }
                 else if (inPhase > 900) { Say("could not join and get into the game in fifteen minutes"); Finish(false); }
                 return;
             }
@@ -1568,7 +1568,7 @@ namespace KingmakerCoop
                 if (_clock < _rejoinAt) return;
                 // (a dropped connection reconnects by itself: Rejoining; joining anew then would cut that short)
                 if (_session.Mode == SessionMode.Offline && !_session.Rejoining && _clock >= _nextAt) _nextAt = _clock + (ClientJoinNow() ? JoinEvery : 2);
-                if (_session.Mode == SessionMode.Client && _session.Welcomed && _game.InGame && !_session.AreaMismatch)
+                if (_session.WithHost)
                 {
                     string answer = "ok: left and rejoined";
                     if (_turnSeen != null) answer = (!string.IsNullOrEmpty(_turnKept) ? "ok: kept '" + Path.GetFileName(_turnKept) + "'; " : "fail: no hand-over save kept; ") + _turnSeen;   // #396

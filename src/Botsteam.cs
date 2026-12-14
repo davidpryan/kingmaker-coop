@@ -324,7 +324,7 @@ namespace KingmakerCoop
         bool ClientAwayTick()
         {
             if (_away == null) return false;
-            bool inSession = _session.Mode == SessionMode.Client && _session.Welcomed && _game.InGame && !_session.AreaMismatch;
+            bool inSession = _session.WithHost;
             if (_awayLeaveAt >= 0)
             {
                 if (_clock < _awayLeaveAt) return false;   // the answer goes out first
