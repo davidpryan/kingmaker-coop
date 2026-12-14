@@ -22,6 +22,7 @@ try {
         $g = "$l\kc-test-$n"
         Copy-Item $Dll "$g\Mods\KingmakerCoop\KingmakerCoop.dll" -Force
         Copy-Item "$l\switches-master.txt" "$g\Mods\KingmakerCoop\switches.txt" -Force   # a scenario that stops half-way must not leave the next run with every switch off
+        Remove-Item -LiteralPath "$g\Mods\KingmakerCoop\switches.txt.before" -ErrorAction SilentlyContinue   # nightly 2026-12-13: a left-over before-file is put back at start and wins over the master file
         New-Item -ItemType Directory -Force "$l\old-saves\$Id\$n" | Out-Null
         Get-ChildItem -LiteralPath "$g\KcSaves-$Pair" -File | Where-Object Name -ne 'Manual_11_Coop_sync_party.zks' | Move-Item -Destination "$l\old-saves\$Id\$n" -Force
         Get-ChildItem "$l\fixtures\built\*.zks" -ErrorAction SilentlyContinue | Copy-Item -Destination "$g\KcSaves-$Pair" -Force

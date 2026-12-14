@@ -167,7 +167,7 @@ namespace KingmakerCoop
         int _resultsAtMark;
         bool _finishing;
         readonly Dictionary<string, string> _vars = new Dictionary<string, string>();   // #253: what "pick" chose
-        readonly Dictionary<string, bool> _switchesBefore = new Dictionary<string, bool>(StringComparer.Ordinal);   // 2026-12-08 review: switches a scenario changed, as they were before
+        readonly SwitchMemory _switchesBefore = new SwitchMemory();   // 2026-12-08 review: switches a scenario changed, as they were before (src/Switchmemory.cs)
         string _lastH, _lastC;         // newest result of a host step and of a client step (for expect-same)
         string _fixtureCheckFailedIn, _fixtureCheckFailedWhy;   // the scenario whose newest "H fixture-check" failed, and its answer
         readonly Dictionary<string, string> _badFixtures = new Dictionary<string, string>(StringComparer.Ordinal);   // q886: fixture tag -> why fixture-verify found it wrong in this run
@@ -1814,39 +1814,12 @@ namespace KingmakerCoop
         /// start on that test copy. Each copy puts them back itself before the next scenario named in run.txt and at the
         /// end of the run (RestoreSwitches); scenarios pulled in by "include" share one scenario's switches.
         /// </summary>
-        void RememberSwitches(string[] w)
-        {
-            if (w == null || w.Length < 3 || w[0] != "feature" || (w[2] != "on" && w[2] != "off")) return;
-            if (w[1] == "all" || w[1] == "safe")
-            {
-                foreach (string line in FeatureSwitches.Format().Split('\n'))
-                {
-                    int eq = line.IndexOf('=');
-                    if (line.StartsWith("#") || eq <= 0) continue;
-                    FeatureInfo f = FeatureSwitches.Find(line.Substring(0, eq).Trim());
-                    if (f != null && !_switchesBefore.ContainsKey(f.Name)) _switchesBefore[f.Name] = f.On;
-                }
-                FeatureSwitches.WriteBefore(_switchesBefore);   // full suite 2026-12-09: survives a game that stops mid-scenario
-                return;
-            }
-            FeatureInfo one = FeatureSwitches.Find(w[1]);
-            if (one != null && !_switchesBefore.ContainsKey(one.Name)) { _switchesBefore[one.Name] = one.On; FeatureSwitches.WriteBefore(_switchesBefore); }
-        }
+        void RememberSwitches(string[] w) { _switchesBefore.Remember(w); }   // nightly 2026-12-13: every switch, "#~" default lines too
 
         /// <summary>Puts back every switch a scenario changed (see RememberSwitches), one log line each; then forgets them.</summary>
         void RestoreSwitches()
         {
-            if (_switchesBefore.Count == 0) return;
-            var back = new List<string>();
-            foreach (var kv in _switchesBefore)
-            {
-                FeatureInfo f = FeatureSwitches.Find(kv.Key);
-                if (f == null || f.On == kv.Value) continue;
-                string r = _session.SetFeature(kv.Key, kv.Value, "test bot: back as the scenario found it");
-                back.Add(kv.Key + "=" + (kv.Value ? "on" : "off") + (r.StartsWith("ok") ? "" : " (" + r + ")"));
-            }
-            _switchesBefore.Clear();
-            FeatureSwitches.ClearBefore();
+            List<string> back = _switchesBefore.Restore((name, on) => _session.SetFeature(name, on, "test bot: back as the scenario found it"));
             if (back.Count > 0) Say("switches put back as the scenario found them: " + string.Join(", ", back.ToArray()));
         }
 

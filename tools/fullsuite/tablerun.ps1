@@ -18,6 +18,7 @@ try {
     $g = "$l\kc-test-$n"; $p = (Get-Content "$g\Mods\KingmakerCoop\pair.txt").Trim()
     Copy-Item $Dll "$g\Mods\KingmakerCoop\KingmakerCoop.dll" -Force
     Copy-Item "$l\switches-master.txt" "$g\Mods\KingmakerCoop\switches.txt" -Force
+    Remove-Item -LiteralPath "$g\Mods\KingmakerCoop\switches.txt.before" -ErrorAction SilentlyContinue   # nightly 2026-12-13: a left-over before-file is put back at start and wins over the master file
     New-Item -ItemType Directory -Force "$l\old-saves\$Id\$n" | Out-Null
     Get-ChildItem -LiteralPath "$g\KcSaves-$p" -File | Where-Object Name -ne 'Manual_11_Coop_sync_party.zks' | Move-Item -Destination "$l\old-saves\$Id\$n" -Force
     if ($Fixtures) { Get-ChildItem "$l\fixtures\built\*.zks" -ea 0 | Copy-Item -Destination "$g\KcSaves-$p" -Force }
