@@ -334,6 +334,28 @@ static class SoakTest
             "an older file's stalls are listed without times and not compared: " + string.Join(" | ", old.Where(x => x.StartsWith("SOAK stall")).ToArray()));
     }
 
+    // Soak 2026-12-14: the joined copies' tables grew 473 -> 2000 and their live heap 13 MB/hour; the samples had only
+    // the sum of the tables and no probe per load. The largest tables are named in each sample and the report, and the
+    // soak option "loadprobe" switches the heap probe per load on on every copy.
+    static void TablesAndProbe()
+    {
+        var l = new List<string> { "SOAK-START id=soak-t pid=5 started=x plan=minutes=30" };
+        for (int m = 0; m <= 30; m++)
+            l.Add(Min("C2", m, m * 60, "mod.table_entries=" + (400 + m * 50) + " mod.table.session._keyChangedAt=" + Math.Min(2000, 100 + m * 60) + " mod.table.bridge._saidOnce=" + (300 - m)
+                + (m < 10 ? " mod.table.bridge._early=500" : "")));
+        l.Add("SOAK-END reason=time_is_up_(30_minutes)");
+        List<string> r = SoakReport.Build(l);
+        Check(r.Contains("SOAK C2 tables largest session._keyChangedAt last=1900 first=100 max=1900, bridge._early last=500 first=500 max=500, bridge._saidOnce last=270 first=300 max=300"),
+            "the report names the largest tables with first, last and largest readings: " + r.FirstOrDefault(x => x.Contains("tables largest")));
+        string err;
+        SoakPlan p = SoakPlan.Parse("soak: 60 loadprobe", null, out err);
+        Check(p != null && p.LoadProbe && p.Describe().Contains("loadprobe") && !SoakPlan.Parse("soak: 60", null, out err).LoadProbe, "the soak option loadprobe is read and described (" + err + ")");
+        var two = SoakGenerator.Preamble(2, true).Select(x => x.Line).ToList();
+        var four = SoakGenerator.Preamble(4, true).Select(x => x.Line).ToList();
+        Check(two.Take(2).SequenceEqual(new[] { "H feature loadprobe on", "C feature loadprobe on" }) && four.Take(2).SequenceEqual(new[] { "H feature loadprobe on", "C* feature loadprobe on" })
+            && SoakGenerator.Preamble(2, false).Select(x => x.Line).SequenceEqual(SoakGenerator.Preamble().Select(x => x.Line)), "with loadprobe the preamble switches the probe on on every copy first; without it the preamble is as before");
+    }
+
     // #156: the heap's floor against the saw-tooth, the meter's keys, collections, tables.
     static List<string> ModSoak(int minutes, Func<int, string> host)
     {
@@ -430,6 +452,7 @@ static class SoakTest
         Check(rb.Any(l => l.StartsWith("FAILED m=50 kind=walk.host")), "failed steps are listed");
         ModReport();
         StallReport();
+        TablesAndProbe();
         // frames: a load is kept out of the frame average; "slower at the end" compares like with like under lag-every
         var fr = new SoakFrames();
         for (int i = 0; i < 100; i++) fr.Add(0.01f, true);

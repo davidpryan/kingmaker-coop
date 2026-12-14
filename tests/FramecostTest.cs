@@ -216,6 +216,11 @@ static class FramecostTest {
         Check(ModTables.Entries(o, out big) == 4 && big == "_set=2", "entries: the sum of Count over the collection fields, sets and static ones included, arrays and strings not (" + ModTables.Entries(o) + ", largest " + big + ")");
         for (int i = 0; i < 600; i++) { o.Foo["k" + i] = i * 10f; o.Bar[i] = 5000f + i; o.Other["k" + i] = i * 10f; }
         Check(ModTables.Entries(o) == 1804, "entries follow the tables (" + ModTables.Entries(o) + ")");
+        // soak 2026-12-14: the joined copies' tables grew 473 -> 2000 and only the sum was in the samples
+        var top = ModTables.Top(o, 2);
+        Check(top.Count == 2 && top[0].Key == "_barNoteAt" && top[1].Key == "_fooSaidAt" && top[0].Value == 600 && ModTables.Top(o, 99).Count == 6 && ModTables.Top(o, 99).Last().Key == "_queue",
+            "Top: the largest tables first, ties by name, empty ones left out (" + string.Join(", ", ModTables.Top(o, 99).Select(kv => kv.Key + "=" + kv.Value).ToArray()) + ")");
+        Check(ModTables.Top(null, 3).Count == 0 && ModTables.Top(o, 0).Count == 0, "Top: nothing for no owner or n 0");
         int gone = ModTables.TrimNamed(o, new[] { "SaidAt", "NoteAt" }, 1800f);
         // _fooSaidAt: newest 5990, keeps 4190..5990 = 181 entries; _barNoteAt: all within 600 s of its newest; _other: not named.
         Check(gone == 419 && o.Foo.Count == 181 && o.Foo.ContainsKey("k599") && !o.Foo.ContainsKey("k418") && o.Bar.Count == 600 && o.Other.Count == 600,

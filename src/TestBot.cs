@@ -373,7 +373,7 @@ namespace KingmakerCoop
             string[] body = IsScenarioList(lines[0]) || soak ? lines.Skip(soak ? 1 : 0).ToArray() : lines.Skip(1).ToArray();
             _wrappers.Clear();
             ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
-            if (soak) SoakAppend(SoakGenerator.Preamble(ReadTableSize()));   // tables: a character for each joined copy
+            if (soak) SoakAppend(SoakGenerator.Preamble(ReadTableSize(), _soakPlan != null && _soakPlan.LoadProbe));   // tables: a character for each joined copy
             _scenarioOrder.Clear(); _scenarioCounts.Clear(); _scenarioClock.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear(); _pickUnit.Clear();
             _hostCopy = null; _clientCopy = null; _letterOfCopy.Clear(); _playerOfLetter.Clear(); _clientCopies.Clear(); _awaitLetters.Clear(); _stepReplies.Clear(); _lastCs.Clear(); _tableSize = ReadTableSize(); _ownersAtStart = null; _turnEndStep = -1; _turnAwait = false; _turnSeen = null;   // #396
             _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _badFixtures.Clear(); _runFixture = null; _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;

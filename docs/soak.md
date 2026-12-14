@@ -33,6 +33,10 @@ time and writes what happened. Code: `src/Soak.cs` (game-free, tests in `tests/S
   With lag-every the soak puts its own simulated network under the sessions it starts; lag.txt is not needed.
   Copies that are still in a session from an earlier run leave it when the soak starts and host or join again, so
   the simulated network is there from minute 0.
+- `loadprobe` (2026-12-14): the preamble switches the feature `loadprobe` on on every copy, so the samples carry
+  `heap.load_delta_mb` (the settled heap's step per load) and the report its "load probe" line. Each load then costs a
+  hitch of up to a second (outside play). Use it when the joined copies' live heap grows: the 2026-12-14 soak's +13 MB/hour
+  on every joined copy (30 loads each, the host none and +4.7 MB/hour) points at loads.
 - `seed <n>` (default 1): the same seed, the same start save and the same build give the same sequence of picks.
   The game's answers (an empty chest, a refused rest) still differ from run to run, so the steps that follow are the
   same choices, not necessarily the same results.
@@ -172,7 +176,8 @@ the joined copy would put the 25 MB/hour on loads; about 0 would not (the log ha
 ran while the mod did) apart from the worst frame around loads (a loading screen now or in the last 3 s, or no game);
 `collections` (the runtime's count, total and per minute first/last); `alloc_kb` (heap growth while the mod ran, in
 frames without a collection); `traffic` (KB sent and received, KB of session recording, log lines); `tables` (entries
-in the mod's own tables). More flags: mod average above 2 ms a frame, a worst in-play mod frame above 100 ms,
+in the mod's own tables; since 2026-12-14 also `tables largest`: the four largest tables of the session and of the
+bridge in every sample, `mod.table.session.<field>` / `mod.table.bridge.<field>`, with first, last and largest readings). More flags: mod average above 2 ms a frame, a worst in-play mod frame above 100 ms,
 collections per minute at the end more than twice the start, tables more than doubled after minute 10.
 Since the 2026-12-14 PC soak (24.5 s in "session.messages" on the host, 6-7.6 s on the joined copies, each in another
 part, no log back): the worst in-play frame of each minute also carries the part inside its largest part
