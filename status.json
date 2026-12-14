@@ -41,7 +41,8 @@
   ]
  ],
  "runner_started": "2026-12-13T23:20:08Z",
+ "sha": "002dd67a",
  "state": "running",
  "title": "soak (4 copies, 4 h) after everything else",
- "updated": "2026-12-14T09:00:51Z"
+ "updated": "2026-12-14T09:00:54Z"
 }
