@@ -13,6 +13,9 @@
 #   copy. Each "Cn attack {x}" is "ordered to attack" on that copy (not cancelled: the member is that player's). After each
 #   kill every joined copy is in step. An attack refused as "does not belong to this player" is the finding (ownership on
 #   the third or fourth copy).
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H pick mine 0
 H pick a 1|any owned H not-main
 H assign {a} C1

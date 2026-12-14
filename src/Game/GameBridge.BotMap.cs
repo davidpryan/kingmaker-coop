@@ -79,6 +79,10 @@ namespace KingmakerCoop
     //                            host: the camp's encounter chance (RandomEncountersRoot.ChanceOnCamp and
     //                            ChanceOnCampSecondTime, read by RandomEncounterManager.CampEncounterChance) set so the
     //                            sleep's roll always hits, and back; also clears CampingState.DisableRandomEncountersOnce
+    //   map-encounters off|restore
+    //                            any copy: RandomEncountersRoot.EncountersEnabled false (no world-map travel encounter, random
+    //                            or custom, is rolled: RandomEncountersController.Tick returns before RollTravelEncounter), and
+    //                            back to what it was (src/Mapencounters.cs; PC rerun round 4 n-drop-map)
     //
     // Game members used (2.1.7b, read from the member lists and IL on the cloud machine; none of this has run in the game):
     //   BlueprintRoot.GlobalMap (GlobalMapRoot.GlobalMapEnterPoint), CheatsTransfer.Tp2GlobalMap -> Tp2Loc
@@ -109,7 +113,7 @@ namespace KingmakerCoop
             switch (w[0])
             {
                 case "to-map": case "map-road": case "map-enter": case "map-ready": case "camp-area": case "camp-start":
-                case "camp-go": case "camp-continue": case "camp-end": case "camp-leave": case "camp-jobs": case "camp-chance": break;
+                case "camp-go": case "camp-continue": case "camp-end": case "camp-leave": case "camp-jobs": case "camp-chance": case "map-encounters": break;
                 default: return null;
             }
 #if COOP_STUBS
@@ -118,6 +122,7 @@ namespace KingmakerCoop
             if (session == null) return "fail: no session";
             if (!InGame) return "fail: not in a game (loading?)";
             if (w[0] == "camp-jobs") return BotmapCampJobs(w, session);
+            if (w[0] == "map-encounters") return BotmapEncounters(w);   // any copy: loaded game data, only the host's travel rolls them
             if (session.Mode == SessionMode.Client) return "fail: only the host does '" + w[0] + "' (the others load its save)";
             switch (w[0])
             {
@@ -557,6 +562,21 @@ namespace KingmakerCoop
                 return "fail: on the way: " + BotmapCampContinue(new[] { "camp-continue", _botmapCampHours.ToString("R", CultureInfo.InvariantCulture), "short" });
             }
             return "fail: on the way: the camp is in phase " + phase;
+        }
+
+        static bool? _botmapEncSaved;                 // EncountersEnabled before "map-encounters off" (src/Mapencounters.cs)
+
+        /// <summary>"map-encounters off|restore": RandomEncountersRoot.EncountersEnabled, which RandomEncountersController.Tick
+        /// reads before every travel roll (2.1.7b IL); the rule and its reasons are in src/Mapencounters.cs.</summary>
+        string BotmapEncounters(string[] w)
+        {
+            BlueprintRoot root = BlueprintRoot.Instance;
+            RandomEncountersRoot re = root != null ? root.RE : null;
+            if (re == null) return "fail: the game's data has no random encounter settings (BlueprintRoot.RE)";
+            string answer;
+            bool? set = Mapencounters.Apply(w, re.EncountersEnabled, ref _botmapEncSaved, out answer);
+            if (set.HasValue) re.EncountersEnabled = set.Value;
+            return answer;
         }
 
         string BotmapCampChance(string[] w)

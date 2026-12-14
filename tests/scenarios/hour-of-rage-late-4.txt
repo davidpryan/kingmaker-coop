@@ -14,6 +14,9 @@
 #   "no living member") is the fixture's limit, not a sync bug. Never run in the game (written 2026-12-10).
 # Passing: every step PASS or SKIP; expect-same flags and quests agree (H and all joined copies) before and after each kill
 #   step; "C* quest-clock expect-fails 0". A one-copy cutscene shows as different "cutscene-last" answers (printed, not compared).
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save rage
 wait 15
 H pick a 1|any owned H not-main

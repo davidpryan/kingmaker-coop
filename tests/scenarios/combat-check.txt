@@ -21,7 +21,7 @@ H feature pithost off
 C feature pithost off
 H pick mine 0|any
 H assign {mine} C
-H pick caster 2|1|any owned H
+H pick caster 2|1|any owned H caster
 H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
 C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
 H ability-add {caster} 29ccc62632178d344ad0be0865fd3113

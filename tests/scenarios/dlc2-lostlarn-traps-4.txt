@@ -12,6 +12,9 @@
 #   Never run in the game.
 # Passing: every step PASS; each flag reads as the host set it on all four copies; zones and npc reports agree; after each
 #   travel C1, C2 and C3 are each with the host, the owner digest is the same, every copy in step.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save dlc2lostlarn
 wait 15
 H pick mine 0

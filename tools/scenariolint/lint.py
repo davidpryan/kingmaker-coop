@@ -36,6 +36,7 @@ def steps_of(text):
 OPTION_CLOSERS = (('tb-set', 'tb-set restore', (['on'], ['toggle'])), ('tb-toggle', 'tb-set restore', None),
                   ('autopause-set', 'autopause-set restore', None), ('fullscreen', 'fullscreen off', (['on'],)),
                   ('camp-chance', 'camp-chance restore', (['always'],)),
+                  ('map-encounters', 'map-encounters restore', (['off'],)),
                   # what a scenario opens or changes in the copy and must put back by an 'always' line (it runs after a skip too);
                   # the same list as tests/BotTest.cs "#323 sweep" plus 'feature' (nightly 2026-12-13: a scenario that left every
                   # switch off made time-weather-leg and toggles fail in the same chunk, PR 997)
@@ -68,7 +69,8 @@ SECTION_SOURCES = {'flags': {'choice-print', 'flags-print', 'siding-state', 'sou
 
 MANIFEST = os.path.join(ROOT, 'src', 'FixtureManifest.cs')
 ENTRY = re.compile(r'^\s*E\("([^"]*)", "([^"]*)", (-?\d+), "([^"]*)", "([^"]*)", "([^"]*)", "((?:[^"\\]|\\.)*)"\),\s*$')
-KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter', 'kingdom-stat', 'kingdom-stats', 'kingdom-loads', 'kingdom-resolve', 'kingdom-leave')
+KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter', 'kingdom-stat', 'kingdom-stats', 'kingdom-loads', 'kingdom-resolve', 'kingdom-leave',
+                 'calendar-print', 'calendar-jump')   # the calendar is the kingdom's day (PC rerun 2026-12-14 dungeon-hub-rest)
 # kingdom steps that change the kingdom on the host (not prints, not the screens' enter/leave): a visit with one may cost a save
 KINGDOM_CHANGERS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-resolve', 'kingdom-roll', 'kingdom-assign', 'kingdom-claim',
                     'kingdom-build', 'kingdom-finish', 'kingdom-quit', 'kingdom-capital', 'kingdom-artisan-gift', 'kingdom-buff')
@@ -130,11 +132,43 @@ def lint_text(name, text, manifest=None):
     speaker_rule = True    # 'feature dlgspeaker off' turns the rule off
     road_short = None      # line of an 'H map-ready road' without 'far' (the one road it opens can be a few seconds long)
     journey = None         # line of an 'H map-go' not yet followed by 'H map-state arrived'
+    enc_off = False        # 'map-encounters off' came before (journey-encounters)
+    enc_go = None          # line of an 'H map-go' made while random encounters were on
     kscreen = None         # line of an 'H kingdom-enter' not yet followed by a kingdom-leave or a load
     def add(line, rule, msg): f.append((name, line, rule, msg))
+    pick_line = {}         # pick name -> (line, words) (caster-pick)
+    caster_said = set()
+    # [owners-unknown] a table scenario (it hands members to C2/C3) that picks 'owned H' with no 'H assign all H' before: the
+    # owners at its start are whatever the scenario or chunk before left (PC rerun round 4 ch1-oleg-defence-4: every member was
+    # already a joined player's, "no party member like '3|any' controlled by the host"). Soak cycles keep the players' owners.
+    if not name.startswith(('soak-', 'fuzz-')):
+        table = any(r == 'H' and w[0] == 'assign' and len(w) > 2 and re.fullmatch(r'C[23]', w[2]) for _, a, r, w in st)
+        reset = False
+        for line, always, role, w in st:
+            if role == 'H' and w[:3] == ['assign', 'all', 'H']: reset = True
+            if table and not reset and not always and role == 'H' and w[0] == 'pick' and 'owned' in w and w[w.index('owned') + 1:w.index('owned') + 2] == ['H']:
+                add(line, 'owners-unknown', "'pick ... owned H' in a table scenario with no 'H assign all H' before it: the owners are whatever the one before left (PC rerun round 4 ch1-oleg-defence-4: every member was a joined player's); put 'H assign all H' first")
+                break
     for line, always, role, w in st:
         v = w[0]
         rest = w[1:]
+        # [journey-encounters] 'H map-go' and later 'map-state arrived' with random encounters on: the road's dice can take the
+        # party into an encounter's area and it never arrives (PC rerun round 4 n-drop-map: SE_TutorialEncounter, "not on the
+        # world map" for 170 s). 'H map-encounters off' before the journey (and 'always H map-encounters restore').
+        if role == 'H' and v == 'map-encounters' and not always: enc_off = rest[:1] == ['off']
+        if role == 'H' and v == 'map-go' and not always and not enc_off and enc_go is None: enc_go = line
+        if role == 'H' and v == 'map-state' and rest[:1] == ['arrived'] and enc_go is not None and not always:
+            add(enc_go, 'journey-encounters', "'H map-go' with world-map random encounters on, then 'map-state arrived' (line %d): an encounter on the road leaves the party in its area and it never arrives (PC rerun round 4 n-drop-map, SE_TutorialEncounter); put 'H map-encounters off' before the journey and 'always H map-encounters restore'" % line)
+            enc_go = None
+        # [caster-pick] 'ability-use {x} ...' where x was picked without 'caster': the pick can take a member who cannot cast
+        # (PC rerun round 4: "Amiri cannot use HoldPerson now" in buffparams, roundsave, timed-buff-clock; a barbarian's rage
+        # forbids spells). 'H pick x ... caster' passes over such members while another fits.
+        if role == 'H' and v == 'pick' and rest and not always: pick_line[rest[0]] = (line, rest)
+        if v == 'ability-use' and rest and not always:
+            m = re.fullmatch(r'\{([A-Za-z0-9_-]+)\}', rest[0])
+            if m and m.group(1) in pick_line and 'caster' not in pick_line[m.group(1)][1][1:] and m.group(1) not in caster_said:
+                caster_said.add(m.group(1))
+                add(pick_line[m.group(1)][0], 'caster-pick', "'pick %s' without 'caster', and line %d casts with it: the pick can take a member who cannot cast spells (PC rerun round 4 buffparams: \"Amiri cannot use HoldPerson now\"); end the pick with 'caster'" % (m.group(1), line))
         # [immortal-late] 'H spawn enemy' near the party, then a wait/unpause before 'area-immortal spawned' (or no immortal
         # at all before 'ability-buffs spawned ... expect on'): the party fights the spawned enemy in that gap and can kill it,
         # so the step that needs it alive fails with "it is dead" (nightly 2026-12-13 roundsave, savebuff: Kobold Sentinel
@@ -486,6 +520,7 @@ def selftest():
     mf = read_manifest('E("fx-nok", "b", 1, "A", "none", "kingdom no", "w"),\nE("fx-yes", "b", 3, "A", "none", "kingdom yes", "w"),\nE("fx-cap", "b", 6, "CapitalSquare", "none", "kingdom yes", "w"),')
     mcases = [
         ('# fixture: fx-nok chapter 1\nH kingdom-day 1\n', ['fixture-no-kingdom']),
+        ('# fixture: fx-nok chapter 1\nH calendar-print\nC* calendar-print\nexpect-same calendar\n', ['fixture-no-kingdom']),   # PC rerun 2026-12-14 dungeon-hub-rest
         ('# fixture: fx-nok chapter 1\nH kingdom-found x\nH kingdom-day 1\n', []),
         ('# fixture: fx-yes chapter 3\nH kingdom-day 1\n', []),
         ('# fixture: nope chapter 3\nH wait\n', ['fixture-unknown']),
@@ -514,6 +549,16 @@ def selftest():
         ('same-word-getflag', 'H get-flag MirrorOrder\nC get-flag MirrorOrder\nexpect-same flags\n', ['expect-same-word']),
         ('same-word-choice', 'H get-flag MirrorOrder\nC get-flag MirrorOrder\nH choice-print Mirror\nC choice-print Mirror\nexpect-same flags\n', []),
         ('same-word-other', 'H get-flag MirrorOrder\nC get-flag MirrorOrder\nexpect-same MirrorOrder 2\n', []),
+        ('journey-enc-on', 'H map-go far\nretry 180 H map-state arrived\n', ['journey-encounters']),
+        ('journey-enc-off', 'H map-encounters off\nH map-go far\nretry 180 H map-state arrived\nalways H map-encounters restore\n', []),
+        ('journey-enc-unrestored', 'H map-encounters off\nH map-go far\nretry 180 H map-state arrived\n', ['option-not-restored']),
+        ('journey-enc-wanted', 'H map-go far\nretry 240 H encounter-check\n', []),
+        ('caster-missing', 'H pick hosts 2|1|any owned H\nH ability-use {hosts} HoldPerson at spawned\n', ['caster-pick']),
+        ('caster-given', 'H pick hosts 2|1|any owned H caster\nH ability-use {hosts} HoldPerson at spawned\n', []),
+        ('caster-notmain', 'H pick a 1|any owned H not-main caster\nH ability-use {a} Grease at spawned\n', []),
+        ('owners-unknown', 'H pick mine 0\nH assign {mine} C1\nH pick b 2|any owned H not-main\nH assign {b} C2\nalways H assign {b} {b.owner}\nalways H assign {mine} {mine.owner}\n', ['owners-unknown']),
+        ('owners-reset', 'H assign all H\nH pick mine 0\nH assign {mine} C1\nH pick b 2|any owned H not-main\nH assign {b} C2\nalways H assign {b} {b.owner}\nalways H assign {mine} {mine.owner}\n', []),
+        ('owners-pair', 'H pick mine 0\nH assign {mine} C\nH pick hosts 1|any owned H\nalways H assign {mine} {mine.owner}\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
         ('answer-ifopen', 'H answer 0 if-open\n', []),
         ('guard-then-open', 'H guard-near 2\nretry 20 C* dialog-state open\nH end-dialog\n', []),
@@ -548,9 +593,9 @@ def selftest():
         ('ids-no-spawn', 'H units\nC ids-expect-same 1\n', ['ids-no-summon']),
         ('ids-spawn', 'H spawn enemy near 1 dist 8\nretry 20 C spawn-check\nC ids-expect-same 1\n', []),
         ('ids-after-mark', 'H spawn enemy near 1 dist 8\nC ids-mark\nC ids-expect-same 1\n', ['ids-no-summon']),
-        ('short-journey', 'retry 300 H map-ready road\nH map-go far\nC1 rejoin 25\nretry 180 H map-state arrived\n', ['short-journey']),
-        ('far-journey', 'retry 300 H map-ready road far\nH map-go far\nC2 soak-drop\nretry 180 H map-state arrived\n', []),
-        ('drop-after-arrival', 'retry 300 H map-ready road\nH map-go far\nretry 180 H map-state arrived\nC2 soak-drop\n', []),
+        ('short-journey', 'retry 300 H map-ready road\nH map-encounters off\nH map-go far\nC1 rejoin 25\nretry 180 H map-state arrived\nalways H map-encounters restore\n', ['short-journey']),
+        ('far-journey', 'retry 300 H map-ready road far\nH map-encounters off\nH map-go far\nC2 soak-drop\nretry 180 H map-state arrived\nalways H map-encounters restore\n', []),
+        ('drop-after-arrival', 'retry 300 H map-ready road\nH map-encounters off\nH map-go far\nretry 180 H map-state arrived\nC2 soak-drop\nalways H map-encounters restore\n', []),
         ('arrival-open', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 120 C expect-with-host\nexpect-instep 60\n', ['arrival-dialog']),
         ('arrival-closed', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 60 H fixture-dialog-close after-cutscene\nexpect-instep 60\n', []),
         ('arrival-other-area', 'H goto-area OldSycamoreOutdoor_Enter try\nexpect-instep 60\n', []),
@@ -558,10 +603,10 @@ def selftest():
         ('instep-in-dialog', 'H dialog-open X y\nH answer 0 if-open\nH dialog-state\nC dialog-state\nexpect-same cue\nexpect-instep 30\nalways H end-dialog\n', ['instep-in-dialog']),
         ('instep-after-end', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH end-dialog\nwait 4\nexpect-instep 30\nalways H end-dialog\n', []),
         ('instep-after-answer', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH answer 0 until-closed\nexpect-instep 30\nalways H end-dialog\n', []),
-        ('cast-far', 'H pick hosts 1\nH spawn enemy near {hosts} dist 24\nH ability-use {hosts} HoldPerson at spawned\n', ['cast-walk']),
-        ('cast-near', 'H pick hosts 1\nH spawn enemy near {hosts} dist 8\nH ability-use {hosts} HoldPerson at spawned\n', []),
-        ('cast-far-unknown', 'H pick a 1\nH spawn enemy near {a} dist 20\nH ability-use {a} 134cb6d492269aa4f8662700ef57449f at enemy\n', ['cast-walk']),
-        ('cast-other-anchor', 'H pick a 1\nH pick b 2\nH spawn enemy near {a} dist 24\nH ability-use {b} HoldPerson at spawned\n', []),
+        ('cast-far', 'H pick hosts 1 caster\nH spawn enemy near {hosts} dist 24\nH ability-use {hosts} HoldPerson at spawned\n', ['cast-walk']),
+        ('cast-near', 'H pick hosts 1 caster\nH spawn enemy near {hosts} dist 8\nH ability-use {hosts} HoldPerson at spawned\n', []),
+        ('cast-far-unknown', 'H pick a 1 caster\nH spawn enemy near {a} dist 20\nH ability-use {a} 134cb6d492269aa4f8662700ef57449f at enemy\n', ['cast-walk']),
+        ('cast-other-anchor', 'H pick a 1\nH pick b 2 caster\nH spawn enemy near {a} dist 24\nH ability-use {b} HoldPerson at spawned\n', []),
         ('kv-two-visits', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', ['kingdom-visit-loads']),
         ('kv-remarked', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nC kingdom-loads at-most 1\nC kingdom-loads mark\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', []),
         ('kv-look-only', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-stats\nH kingdom-leave\nC kingdom-loads at-most 0\nalways H kingdom-leave if-open\n', []),
@@ -591,7 +636,7 @@ def selftest():
         ('scene-enemy', 'H kill-enemy 1 if-any\n', ['scene-object-unguarded']),
         ('crowd-running', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', ['crowd-count-running']),
         ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
-        ('cast-self', 'H pick a 1\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
+        ('cast-self', 'H pick a 1 caster\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0
     for i, (text, want) in enumerate(mcases):

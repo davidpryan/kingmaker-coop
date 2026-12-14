@@ -28,6 +28,9 @@ expect-instep 120
 expect-instep 30
 H map-state
 C* map-note
+# PC rerun round 4 2026-12-14 (n-drop-map q31f34fd21004): the host's journey rolled the world-map encounter SE_TutorialEncounter
+#   and the party never arrived; random encounters are off for the journey (map-encounters, src/Mapencounters.cs).
+H map-encounters off
 H map-go far
 retry 10 C1 map-note expect host travelling yes
 C1 map-go
@@ -44,5 +47,6 @@ retry 20 C2 map-note expect host travelling no
 retry 20 C3 map-note expect host travelling no
 C* map-note
 expect-instep 120
+always H map-encounters restore
 always H backup-load mapreturn
 always wait 45

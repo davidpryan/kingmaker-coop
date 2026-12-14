@@ -20,7 +20,7 @@ C feature areafollow on
 H feature areahost on
 C feature areahost on
 C feature savebuffhost on
-H pick caster 2|1|any owned H
+H pick caster 2|1|any owned H caster
 H ability-add {caster} 134cb6d492269aa4f8662700ef57449f
 C ability-add {caster} 134cb6d492269aa4f8662700ef57449f
 H protect all

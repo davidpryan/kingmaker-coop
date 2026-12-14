@@ -10,6 +10,9 @@
 #   recipe and its notes. Not part of "all". Never run in the game.
 # Passing: every step PASS; "crowd-count" living and hurt counts match on all four copies after each phase; the owner
 #   digest is the same on every copy during the fight; every copy in step at the end.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H pick mine 0
 H assign {mine} C1
 H pick hosts 1|any owned H

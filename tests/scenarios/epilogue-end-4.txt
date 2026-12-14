@@ -17,6 +17,9 @@
 #   "expect-host-activity gameover-won" and go to the main menu themselves ("C* story-end" ok); "C* script-rolls" names no
 #   pick drawn by a joined copy itself. Each Cn also owns its member before the book (owners-expect mine); an ownership
 #   failure is the finding. Then the host loads the backup from the main menu and every joined copy follows its next co-op save.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save epilogueend
 wait 15
 H pick mine 0|any

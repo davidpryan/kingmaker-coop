@@ -16,7 +16,7 @@
 #   enemies. "C* area-notes" shows "moved N" (N >= 1 when the clouds landed apart; 0 is fine when they did not) and
 #   "strays ended 0". "C* attack-state" shows the attackwait delay counter (mean/longest delay per swing).
 #   Not yet run in the game.
-H pick fire any owned H
+H pick fire any owned H caster
 H protect all
 H ability-add {fire} 68a9e6d7256f1354289a39003a46d826
 C* ability-add {fire} 68a9e6d7256f1354289a39003a46d826

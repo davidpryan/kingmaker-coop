@@ -14,6 +14,9 @@
 #   Never run in the game (written 2026-12-10).
 # Passing: every step PASS or SKIP: the fixture-check "ok:" on H, C1, C2 and C3; every "expect-same" agrees between the
 #   host and each joined copy; each "Cn move" is ordered on its own copy; in step after the moves.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 retry 120 H fixture-check chapter 2 area DungeonStartHub kingdom yes quest Quest_DLC3_KillBosses started objective Obj_02_ExploreDungeon started dlc none
 retry 180 C1 fixture-check chapter 2 area DungeonStartHub kingdom yes quest Quest_DLC3_KillBosses started objective Obj_02_ExploreDungeon started dlc none
 retry 180 C2 fixture-check chapter 2 area DungeonStartHub kingdom yes quest Quest_DLC3_KillBosses started objective Obj_02_ExploreDungeon started dlc none

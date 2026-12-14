@@ -16,7 +16,7 @@ H feature roundsavehost on
 C feature roundsavehost on
 H autopause-set all off
 C autopause-set all off
-H pick hosts 2|1|any owned H
+H pick hosts 2|1|any owned H caster
 H protect all
 H unpause
 wait 2

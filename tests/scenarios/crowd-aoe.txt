@@ -10,8 +10,8 @@
 #   counts agree (expect-same living); after the cloud both copies count the same units carrying its buff
 #   (expect-same with-buff), also 10 s later while it lingers. If the caster's level is too low to hurt the test
 #   enemy, the hurt-at-least steps fail on both copies alike: that is the script, not the mod.
-H pick caster 0|any owned H
-H pick mine 1|any
+H pick caster 0|any owned H caster
+H pick mine 1|any caster
 H assign {mine} C
 H protect all
 H ability-add {caster} 2d81362af43aeac4387a3d4fced489c3

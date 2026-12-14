@@ -21,7 +21,7 @@
 #   roll differed from the host's (any number is fine), "own" counts casts that ran before the host's result was there.
 H feature srhost on
 C feature srhost on
-H pick caster 0
+H pick caster 0 caster
 H assign {caster} H
 H ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2
 C ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2

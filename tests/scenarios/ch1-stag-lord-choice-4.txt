@@ -11,6 +11,9 @@
 #   Never run in the game.
 # Passing: every step PASS; after the crossed clicks all four copies show the same cue, each joined copy's "dlgcross-quiet"
 #   reports no refusal other than "the host had already answered this line"; the host's answer is the one taken; every copy in step.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H pick mine 0
 H assign {mine} C1
 H pick hosts 1|any owned H

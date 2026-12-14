@@ -14,6 +14,9 @@
 #   living enemies. All four copies are in step during the fight (the enemies are paired by kind and distance on each
 #   joined copy: "C* ids-stats" shows the pairs) and after the host has killed one. The game refuses to save for the
 #   whole stay, so no save is expected before the party is back on the map.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save mapreturn
 wait 15
 retry 300 H map-ready

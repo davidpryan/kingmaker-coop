@@ -19,6 +19,9 @@
 #   joined copy a moment later: a unit dying between the looks differs by timing alone [guess: the run kept no log of it]. Each
 #   mid-state now comes after "H pause" and a wait (as boss-phase, crowd-allies, npc-brawl), and the fight goes on after it;
 #   scenariolint rule "mid-state-running" catches the unpaused compare. A difference that stays while paused is a sync fault.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H pick mine 0|any
 H pick a 1|any owned H not-main
 H assign {a} C1

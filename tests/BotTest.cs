@@ -582,7 +582,12 @@ static class BotTest
         File.WriteAllText(Path.Combine(auto, "scenarios", "p2.txt"), "H pick hosts Nobody owned H\nC drink {hosts}\nalways H assign {hosts} {hosts.owner}\n");
         File.WriteAllText(Path.Combine(auto, "scenarios", "p3.txt"), "C spellmark {caster}\n");
         File.WriteAllText(Path.Combine(auto, "scenarios", "p4.txt"), "H assign 0 C\nwait 1\nH pick mine any owned C\nH pick hosts any owned H\nC drink {hosts}\nC drink {mine}\n");
+        // PC rerun round 4 (buffparams, roundsave, timed-buff-clock): "caster" passes over a member the game says may not cast
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p5.txt"), "H pick c 1|any owned H caster\nC drink {c}\nH pick d 1 owned H caster\nC drink {d}\n");
+        // PC rerun round 4 (ch1-oleg-defence-4): a scenario takes every member back first ("assign all H"), whatever the one before left
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p6.txt"), "H assign all H\nH pick first 0 owned H\nC eat {first}\n");
         var g1 = new FakeGame("bot253-1"); var g2 = new FakeGame("bot253-2");
+        g1.BotAnswer = w => w[0] == "cast-blocked" && w.Length > 1 && w[1] == "1" ? "yes: Amiri: has a toggle that forbids spells (StandartRageActivateableAbility)" : null;
         var s1 = new Session(g1); var s2 = new Session(g2);
         s1.AutoSendSaves = false; s2.AutoSendSaves = false;
         var b1 = new TestBot(folder, null, s1, g1, 101);
@@ -591,7 +596,7 @@ static class BotTest
         float keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
         try
         {
-            File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: p1, p2, p3, p4\n");
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: p1, p2, p3, p4, p5, p6\n");
             for (double t = 0; t < 200 && !done(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
         }
         finally { TestBot.ScenarioSettleSeconds = keep; }
@@ -607,6 +612,12 @@ static class BotTest
             "#253: a pick that finds nobody skips its scenario, and an always line with nothing picked is left out, not failed");
         Check(g2.BotDid.Contains("spellmark {caster}"), "#253: a picked name holds only in its own scenario");
         Check(g2.BotDid.Contains("drink 1") && g2.BotDid.Contains("drink 0"), "#245: pick ... owned H|C chooses by who controls the member, not by index (" + string.Join(", ", g2.BotDid.ToArray()) + ")");
+        Check(g2.BotDid.Contains("drink 2") && r.Any(l => l.StartsWith("PASS") && l.Contains("pick c 1|any owned H caster -> ok: {c} = 2 (Linzi")),
+            "PC rerun round 4: 'caster' passes over the member the game says may not cast (Amiri) while another fits (" + all + ")");
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("pick d 1 owned H caster -> ok: {d} = 1 (Amiri") && l.Contains("may not cast: yes: Amiri")),
+            "PC rerun round 4: with no other member the old choice stands and the pick says why it may not cast");
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("H assign all H -> ok: all 6 party member(s) are the host's; handed back: Baron")) && g2.BotDid.Contains("eat 0") && s1.OwnerOf("u-main") == Session.HostId,
+            "PC rerun round 4: 'assign all H' gives back what the scenario before left with a joined player, so 'owned H' finds the main character (" + all + ")");
         s1.Stop(); s2.Stop();
     }
 
@@ -1086,7 +1097,8 @@ static class BotTest
             new[] { "kingdom-enter", "kingdom-leave if-open" }, new[] { "sell-put", "close-trade" }, new[] { "mirror-give", "mirror-give" },
             new[] { "ability-add", "ability-add" }, new[] { "stealth-set", "stealth-set" },   // #354 E
             new[] { "crowd-waves", "crowd-stop" },   // crowd stress test
-            new[] { "protect", "protect all off" } };   // full suite 2026-12-09: a protect left on made the next scenarios' members immune
+            new[] { "protect", "protect all off" },   // full suite 2026-12-09: a protect left on made the next scenarios' members immune
+            new[] { "map-encounters", "map-encounters restore" } };   // PC rerun round 4: loaded game data, outlives the scenario
         // (field-* scenarios are a trip of their own that keeps the party protected until field-home; FieldtripTest pins their steps)
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
         {

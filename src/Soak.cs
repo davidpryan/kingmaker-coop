@@ -74,6 +74,10 @@ namespace KingmakerCoop
         /// <summary>#329 item 8: "packets": the soak's simulated loss hits each Steam-sized packet
         /// (LagTransport.SteamPacketBytes) instead of whole messages. Off by default, so runs stay comparable with earlier ones.</summary>
         public bool Packets;
+        /// <summary>Soak 2026-12-14 (joined copies' live heap +13 MB/hour, 30 loads each): "loadprobe" switches the
+        /// "loadprobe" feature on on every copy in the preamble, so the samples carry heap.load_delta_mb (the settled heap's
+        /// step per load). Off by default: each load then costs a hitch of up to a second.</summary>
+        public bool LoadProbe;
         public Dictionary<string, double> Weights = new Dictionary<string, double>(StringComparer.Ordinal);
         /// <summary>"cycle a,b,c": scenario files run in turn between the random actions (fights, travel, conversations,
         /// camp, saves and loads that the random menu never does), one every CycleEveryMinutes. Empty: none.</summary>
@@ -145,6 +149,7 @@ namespace KingmakerCoop
                 double v;
                 if (k == "parts") { Parts = true; continue; }
                 if (k == "packets") { Packets = true; continue; }
+                if (k == "loadprobe") { LoadProbe = true; continue; }
                 if (k == "fuzz") { Fuzz = true; continue; }
                 if (k == "guard")
                 {
@@ -207,7 +212,7 @@ namespace KingmakerCoop
         }
 
         static readonly string[] ValueOptions = { "seed", "lag-every", "profiles", "disconnect-every", "radius", "cycle", "cycle-every", "check-every", "fixtures", "fixture", "fixture-every" };
-        const string OptionList = "seed, lag-every, profiles, disconnect-every, radius, cycle, cycle-every, check-every, fixtures, fixture-every, guard go-on|stop, parts, packets, fuzz, <kind>=<weight>";
+        const string OptionList = "seed, lag-every, profiles, disconnect-every, radius, cycle, cycle-every, check-every, fixtures, fixture-every, guard go-on|stop, parts, packets, loadprobe, fuzz, <kind>=<weight>";
 
         /// <summary>Minutes on each fixture: fixture-every, or the soak's minutes shared out evenly (one fixture: all of them).</summary>
         public double FixtureMinutes { get { return Fixtures.Count == 0 ? 0 : FixtureEveryMinutes > 0 ? FixtureEveryMinutes : Minutes / Fixtures.Count; } }
@@ -230,6 +235,7 @@ namespace KingmakerCoop
             if (DisconnectEveryMinutes > 0) parts.Add("disconnect-every=" + SoakProfile.Num(DisconnectEveryMinutes));
             if (Parts) parts.Add("parts");
             if (Packets) parts.Add("packets");
+            if (LoadProbe) parts.Add("loadprobe");
             if (Cycle.Count > 0) parts.Add("cycle=" + string.Join(",", Cycle.ToArray()) + " cycle-every=" + SoakProfile.Num(CycleEveryMinutes));
             if (CheckEveryMinutes > 0) parts.Add("check-every=" + SoakProfile.Num(CheckEveryMinutes));
             if (!GuardStops) parts.Add("guard=go-on");
@@ -334,6 +340,9 @@ namespace KingmakerCoop
         /// <summary>The line that asks the bot to put a scenario's lines in (the bot expands it; kind "cycle.&lt;name&gt;").</summary>
         public const string IncludeWord = "include";
 
+        /// <summary>Soak 2026-12-14: one stack of the party's cheapest loose item into the container nearest party member `unit` (bot action fill-container).</summary>
+        public static string FillLine(int unit) { return "fill-container near " + unit.ToString(CultureInfo.InvariantCulture) + " cheapest 1"; }
+
         public SoakGenerator(SoakPlan plan)
         {
             Plan = plan;
@@ -361,15 +370,20 @@ namespace KingmakerCoop
         /// The preamble for a table of <paramref name="tableSize"/> copies: every copy notes its start points, and the
         /// joined copies get a character each (party member 0 to C1, 1 to C2, 2 to C3; the host keeps the rest).
         /// </summary>
-        public static List<SoakLine> Preamble(int tableSize)
+        public static List<SoakLine> Preamble(int tableSize) { return Preamble(tableSize, false); }
+
+        /// <summary>As above; <paramref name="loadProbe"/> (soak option "loadprobe") first switches the heap probe per load on on every copy.</summary>
+        public static List<SoakLine> Preamble(int tableSize, bool loadProbe)
         {
+            var probe = new List<SoakLine>();
+            if (loadProbe) { probe.Add(new SoakLine("H feature " + FeatureSwitches.LoadProbe + " on", "setup")); probe.Add(new SoakLine((tableSize <= 2 ? "C" : "C*") + " feature " + FeatureSwitches.LoadProbe + " on", "setup")); }
             if (tableSize <= 2)
-                return new List<SoakLine>
+                return probe.Concat(new List<SoakLine>
                 {
                     new SoakLine("H soak-begin", "setup"), new SoakLine("C soak-begin", "setup"),
                     new SoakLine("H assign 0 C", "setup"), new SoakLine("wait 3", "setup"), new SoakLine("expect-instep 30", "setup"),
-                };
-            var lines = new List<SoakLine> { new SoakLine("H soak-begin", "setup"), new SoakLine("C* soak-begin", "setup") };
+                }).ToList();
+            var lines = new List<SoakLine>(probe) { new SoakLine("H soak-begin", "setup"), new SoakLine("C* soak-begin", "setup") };
             for (int letter = 1; letter < Math.Min(tableSize, 4); letter++) lines.Add(new SoakLine("H assign " + (letter - 1) + " C" + letter, "setup"));
             lines.Add(new SoakLine("wait 3", "setup"));
             lines.Add(new SoakLine("expect-instep 30", "setup"));
@@ -485,6 +499,12 @@ namespace KingmakerCoop
                     break;
                 case "loot.host":
                 case "loot.client":
+                    // Soak 2026-12-14: 418 loot steps, every one "no container with anything in it" (the fixture's area
+                    // has none left, and a looted chest stays empty through every handoff). fill-container (#142) puts one
+                    // stack of the party's cheapest loose item into the container nearest that member on every copy first,
+                    // as the loot-chest scenario does; it skips only when no container at all stands within 40 m.
+                    lines.Add(new SoakLine("H " + FillLine(unit), kind));
+                    lines.Add(new SoakLine((table ? "C* " : "C ") + FillLine(unit), kind));
                     lines.Add(new SoakLine(side + " loot-chest " + unit, kind));
                     lines.Add(new SoakLine("wait 6", kind));
                     lines.Add(new SoakLine(side + " take-all", kind));
@@ -1049,6 +1069,8 @@ namespace KingmakerCoop
                 double lastT = tables[tables.Count - 1];
                 if (ten >= 0 && ten < tables.Count - 1 && lastT >= 500 && lastT > 2 * tables[ten])
                     flags.Add(side + ": the mod's tables more than doubled after minute " + F(FloorMinutes, "0") + " (" + F(tables[ten], "0") + " -> " + F(lastT, "0") + " entries)");
+                string largest = LargestTables(s);
+                if (largest != null) outp.Add("SOAK " + side + " tables largest " + largest);
             }
         }
 
@@ -1113,6 +1135,33 @@ namespace KingmakerCoop
                 i += group.Count - 1;
             }
         }
+        /// <summary>Soak 2026-12-14: a kind skipped this often and never done is a set-up fault (loot: 418 skips, 0 done).</summary>
+        public const int NeverRanSkips = 10;
+        /// <summary>
+        /// Soak 2026-12-14 (joined copies' tables 473 -> 2000, nobody could say which): the tables the copy named largest
+        /// (mod.table.session.* and mod.table.bridge.*, the ModTables.TopShown largest of each in every sample), by their last
+        /// reading, each with its first and largest reading: "session._keyChangedAt last=1990 first=120 max=2001, ...".
+        /// Null when the samples name none.
+        /// </summary>
+        static string LargestTables(IList<Sample> s)
+        {
+            var first = new Dictionary<string, double>(StringComparer.Ordinal);
+            var last = new Dictionary<string, double>(StringComparer.Ordinal);
+            var max = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (Sample x in s)
+                foreach (var kv in x.V)
+                {
+                    if (!kv.Key.StartsWith("mod.table.", StringComparison.Ordinal)) continue;
+                    string name = kv.Key.Substring(10);
+                    if (!first.ContainsKey(name)) first[name] = kv.Value;
+                    last[name] = kv.Value;
+                    double m;
+                    if (!max.TryGetValue(name, out m) || kv.Value > m) max[name] = kv.Value;
+                }
+            if (last.Count == 0) return null;
+            return string.Join(", ", last.OrderByDescending(kv => max[kv.Key]).ThenBy(kv => kv.Key, StringComparer.Ordinal).Take(6)
+                .Select(kv => kv.Key + " last=" + F(kv.Value, "0") + " first=" + F(first[kv.Key], "0") + " max=" + F(max[kv.Key], "0")).ToArray());
+        }
 
         public static List<string> Build(IEnumerable<string> progress)
         {
@@ -1157,6 +1206,8 @@ namespace KingmakerCoop
                     last.V.TryGetValue("act." + k + ".ok", out o); last.V.TryGetValue("act." + k + ".skipped", out s); last.V.TryGetValue("act." + k + ".failed", out f);
                     ok += (int)o; skipped += (int)s; failed += (int)f;
                     outp.Add("SOAK action " + k + " ok=" + F(o, "0") + " skipped=" + F(s, "0") + " failed=" + F(f, "0"));
+                    if (o == 0 && f == 0 && s >= NeverRanSkips)
+                        flags.Add("SETUP-ERROR " + k + " was skipped every time (" + F(s, "0") + " steps, nothing to do there): the soak's save or area gives it nothing, so it was never tested (a set-up fault, not a pass; see its first skip note)");
                 }
             }
             outp.Add("SOAK steps ok=" + ok + " skipped=" + skipped + " failed=" + failed);
@@ -1389,7 +1440,7 @@ namespace KingmakerCoop
             }
             _soakPlan = plan;
             _soakGen = new SoakGenerator(plan);
-            _soakStats = new SoakStats();
+            _soakStats = new SoakStats(); _soakSkipNoted.Clear();
             if (plan.LagEveryMinutes > 0 && plan.Profiles.Count > 0)
             {
                 // Lag changes need a simulated network under this copy's session: put one under every session started
@@ -1561,6 +1612,7 @@ namespace KingmakerCoop
                 string largest;
                 d["mod.table_entries"] = ModTables.Entries(_session, out largest) + bridgeTables;
                 _soakTablesLargest = largest;   // soak 2026-12-14: a joined copy's tables went 473 -> 2000 with no name to go on
+                foreach (KeyValuePair<string, int> t in ModTables.Top(_session, ModTables.TopShown)) d["mod.table.session." + t.Key] = t.Value;   // soak 2026-12-14: which tables grew
             }
             catch (Exception) { }
             _soakFrames.TakeInto(d);
@@ -1658,6 +1710,8 @@ namespace KingmakerCoop
             string kind = SoakKindOf(scenario);
             bool check = _step < _script.Count && _script[_step].StartsWith("expect-instep", StringComparison.Ordinal);
             string verdict = _soakStats.Note(kind, ok, text, check, skipped);
+            if (verdict == "skipped" && _soakFile != null && _soakSkipNoted.Add(kind))   // soak 2026-12-14: why a kind did nothing, once per kind
+                SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " first skip of " + kind + ": " + (text.Length > 300 ? text.Substring(0, 300) : text));
             if (verdict == "failed" && _soakFile != null) SoakFiles.Append(_soakFile, "SOAK-FAIL m=" + _soakMinute + " kind=" + kind + " " + (text.Length > 400 ? text.Substring(0, 400) : text));
             string stepLine = _step < _script.Count ? _script[_step] : line;
             if (verdict == "failed" && FuzzPlay.IsCompare(stepLine)) SoakDesync(kind, stepLine, text);
@@ -1666,6 +1720,7 @@ namespace KingmakerCoop
         }
 
         readonly Queue<string> _soakTrail = new Queue<string>();
+        readonly HashSet<string> _soakSkipNoted = new HashSet<string>(StringComparer.Ordinal);
         int _soakDesyncs;
 
         /// <summary>Host: a check that found the copies apart writes autotest/desync-&lt;id&gt;-&lt;n&gt;.txt (at most FuzzPlay.MaxReports a soak).</summary>

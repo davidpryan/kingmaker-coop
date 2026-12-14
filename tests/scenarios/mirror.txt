@@ -12,7 +12,7 @@
 #   client shows the host's images. A client whose own roll was lower passes while it shows a part of the host's.
 H feature mirrorhost on
 C feature mirrorhost on
-H pick caster 0|any owned H
+H pick caster 0|any owned H caster
 H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
 C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
 H unpause

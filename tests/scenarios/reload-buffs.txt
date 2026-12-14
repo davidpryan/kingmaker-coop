@@ -13,7 +13,7 @@
 # Passing: every step PASS: "has 1 buff(s)" on both copies at each compare (0 or 2 on one copy is the finding: name the step),
 #   the area list the same. A buff missing on BOTH copies after the host's reload is the game's own bug, not the mod's: read
 #   the host line before calling it. Never run in the game (written 2026-12-08).
-H pick who 0|any owned H
+H pick who 0|any owned H caster
 H ability-add {who} 15ba44b3fcf48ce418dc72fadac6408a
 C ability-add {who} 15ba44b3fcf48ce418dc72fadac6408a
 H protect all

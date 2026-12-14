@@ -12,6 +12,9 @@
 # Passing: every step PASS. C1 "rejoinhold-expect resumed"; after each return "camp-note expect host camping yes" on that
 #   copy (camp.phase is the camp's heartbeat, so a copy that missed camp.start knows it within seconds); "Camp is over"
 #   on both after camp-stop; owner-is shows each character with its own player; every copy in step at the end.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save mapreturn
 wait 15
 retry 300 H camp-area
