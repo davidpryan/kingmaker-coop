@@ -1,0 +1,38 @@
+{
+ "bring_back": [
+  "DESYNC",
+  "oneSided",
+  "encounter",
+  "world map",
+  "Experience:.*host"
+ ],
+ "force": true,
+ "id": "2026-12-14-rerun-round4",
+ "kind": "scenarios",
+ "min_sha_after": "40acee6f",
+ "priority": 1,
+ "scenarios": [
+  "ch6-house-mirrors",
+  "kingdom-finish",
+  "ch1-thornford-akiros",
+  "dialog-crossed",
+  "n-drop-map",
+  "dialog-cue",
+  "field-dialog",
+  "fuzz-talk",
+  "dungeon-hub-rest",
+  "ch5-dream-party",
+  "buffparams",
+  "roundsave",
+  "timed-buff-clock",
+  "savedie",
+  "savebuff",
+  "spawn-fight",
+  "ch1-oleg-defence-4",
+  "ch1-oleg-defence",
+  "portal-oneway",
+  "ch1-end-chapter-switch-4"
+ ],
+ "submitted": "2026-12-14T16:02:35Z",
+ "title": "Round 4 fixes (PRs 1023-1032)"
+}
