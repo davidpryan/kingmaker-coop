@@ -52,7 +52,8 @@
   ]
  ],
  "runner_started": "2026-12-13T23:20:08Z",
+ "sha": "93506679",
  "state": "running",
  "title": "rerun after PR 992: reports, attack-wait (bad-link), ray-wait (+ 1 merged: 2026-12-14-rerun-nightly-fixes)",
- "updated": "2026-12-14T05:19:59Z"
+ "updated": "2026-12-14T05:20:02Z"
 }
