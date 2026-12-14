@@ -172,6 +172,16 @@ ran while the mod did) apart from the worst frame around loads (a loading screen
 frames without a collection); `traffic` (KB sent and received, KB of session recording, log lines); `tables` (entries
 in the mod's own tables). More flags: mod average above 2 ms a frame, a worst in-play mod frame above 100 ms,
 collections per minute at the end more than twice the start, tables more than doubled after minute 10.
+Since the 2026-12-14 PC soak (24.5 s in "session.messages" on the host, 6-7.6 s on the joined copies, each in another
+part, no log back): the worst in-play frame of each minute also carries the part inside its largest part
+(`mod.worst_play_sub.<name>`, e.g. `session.messages.game`, `session.digest.read`), when it ended on the wall clock
+(`mod.worst_play_utc`), the minute's slowest single message (`mod.msg_slowest_ms`, `mod.msg_slowest.<type_topic>`), the
+largest batch of one frame and the frames the message budget cut short, and `mod.play_frames_over_1s`. The report lists
+every in-play mod frame of a second or more as `SOAK stall <side> <ms> (<part> > <inside>, slowest message ..., at <min>,
+<time>Z)`, and a note when two or more copies stalled within 30 s of each other (copies on one machine: the machine is then
+the likelier cause; the flag stays). A PC-queue soak job now brings back the progress file
+(`soak-progress-<id>.txt`) and `soak-bring-back.txt`: the copies' slow-message, budget, table-trim and exception lines
+(needs `logGlobs` in the runner's config; the file says when it is not set).
 A soak the bot refused to start (for example a soak line it could not read) shows its `run <id> refused: <why>`
 line and one red flag with the reason, exit code 1. Exit code 2 means the file is not a soak result at all.
 Then look at both copies' logs around the times the flags name (`BOT SOAK minute` lines give the clock).

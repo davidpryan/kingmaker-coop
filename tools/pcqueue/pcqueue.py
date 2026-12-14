@@ -661,6 +661,7 @@ class Runner:
         shutil.copy(result, res_dir)
         for d in glob.glob(os.path.join(local, 'autotest', 'desync-%s-*.txt' % sid)):
             shutil.copy(d, res_dir)
+        self.soak_bring_back(job, local, sid, res_dir)
         rep = os.path.join(res_dir, 'soak-report.txt')
         with open(rep, 'wb') as rf:
             code = subprocess.call([cfg['python'], os.path.join(work, 'tools', 'soak-report.py'), result], stdout=rf, stderr=subprocess.STDOUT, cwd=work)
@@ -670,6 +671,41 @@ class Runner:
         if desyncs:
             return 'FAIL', 'soak: %d desync report(s)' % len(desyncs)
         return ('PASS' if code == 0 else 'FAIL'), 'soak of %d min on %d copies, report exit %d' % (minutes, size, code)
+
+    # Soak 2026-12-14: the 4-hour soak came back with its result only. Its red flags (a 24.5 s mod frame, the joined copies'
+    # tables and live heap growing) needed the per-minute samples and the copies' own log lines, which stayed on the PC.
+    SOAK_BACK = [r'Co-op: handling .* took \d+ ms', r'message\(s\) took \d+ ms in one frame', r'old entr(y|ies) from the mod', r'tables: bridge',
+                 r'Exception', r'BOT SOAK minute \d*[05] of', r'heap after a collection']
+    SOAK_PROGRESS_MAX = 4_000_000
+
+    def soak_bring_back(self, job, local, sid, res_dir):
+        """The soak's progress file (per-minute samples of every copy; the tail when it is very large) and the copies' log
+        lines that explain its flags (SOAK_BACK and the job's bring_back), from logs written during the job, into
+        soak-bring-back.txt."""
+        prog = os.path.join(local, 'autotest', 'soak-progress-%s.txt' % sid)
+        if os.path.exists(prog):
+            dest = os.path.join(res_dir, os.path.basename(prog))
+            if os.path.getsize(prog) <= self.SOAK_PROGRESS_MAX:
+                shutil.copy(prog, dest)
+            else:
+                with open(prog, 'rb') as f:
+                    f.seek(-self.SOAK_PROGRESS_MAX, os.SEEK_END)
+                    data = f.read()
+                with open(dest, 'wb') as f:
+                    f.write(b'(cut: the last %d bytes of %d)\n' % (len(data), os.path.getsize(prog)) + data[data.find(b'\n') + 1:])
+        pats = [re.compile(p) for p in self.SOAK_BACK + list(job.get('bring_back') or [])]
+        found = []
+        for g in self.cfg.get('logGlobs') or []:
+            for f in sorted(glob.glob(g)):
+                if os.path.getmtime(f) < getattr(self, 'job_t0', 0) - 60 or os.path.getsize(f) > 200_000_000:
+                    continue
+                n = 0
+                for line in open(f, encoding='utf-8', errors='replace'):
+                    if n < 400 and any(p.search(line) for p in pats):
+                        found.append('%s: %s' % ('/'.join(re.split(r'[\\/]', f)[-4:]), line.rstrip()[:300]))   # no home folder in a pushed file
+                        n += 1
+        open(os.path.join(res_dir, 'soak-bring-back.txt'), 'w', encoding='utf-8').write(
+            '\n'.join(found[:3000]) + '\n' if found else '(no copy log lines matched; logGlobs: %s)\n' % (self.cfg.get('logGlobs') or 'not set'))
 
     def collect(self, job, out_dir, res_dir, log_path):
         """Copy the small result files, the failing chunks' outputs and the lines the job asked to bring back."""
@@ -960,7 +996,9 @@ def selftest():
         r.cfg['logGlobs'] = []
         # a soak job: a fake tablerun writes the result; the fake report script passes
         fakesoak = os.path.join(tmp, 'fake-soak.py')
-        open(fakesoak, 'w').write("import os\nd=os.environ['PCQ_SOAK_ID']\nL=os.environ['PCQ_LOCAL']\nos.makedirs(L+'/autotest',exist_ok=True)\nopen(L+'/autotest/result-'+d+'.txt','w').write('SOAK ok\\n')\nprint('soak ran')\n")
+        open(fakesoak, 'w').write("import os\nd=os.environ['PCQ_SOAK_ID']\nL=os.environ['PCQ_LOCAL']\nos.makedirs(L+'/autotest',exist_ok=True)\nopen(L+'/autotest/result-'+d+'.txt','w').write('SOAK ok\\n')\nopen(L+'/autotest/soak-progress-'+d+'.txt','w').write('SOAK-MIN side=host m=1 t=60 mod.worst_play_ms=2\\n')\nprint('soak ran')\n")
+        open(os.path.join(lg, 'coop-soak.log'), 'w').write("Co-op: handling Game 'x' took 24500 ms (said once a minute per kind)\nnothing here\n")
+        r.cfg['logGlobs'] = [os.path.join(lg, 'coop-soak.log')]
         os.makedirs(os.path.join(repo, 'tools'), exist_ok=True)
         open(os.path.join(repo, 'tools', 'soak-report.py'), 'w').write("import sys\nprint('report of', sys.argv[1])\n")
         sh(['git', 'add', '-A'], cwd=repo); sh(['git', 'commit', '--quiet', '-m', 'soak report'], cwd=repo)
@@ -977,6 +1015,12 @@ def selftest():
         ex3 = ex_clone(remote)
         check(result_state(ex3, '2026-12-11-soak') == 'PASS', 'a soak job runs through the soak command and its report')
         check(os.path.exists(os.path.join(ex3, 'results', '2026-12-11-soak', 'soak-report.txt')), 'the soak report is pushed')
+        sdir = os.path.join(ex3, 'results', '2026-12-11-soak')
+        progs = glob.glob(os.path.join(sdir, 'soak-progress-*.txt'))
+        check(len(progs) == 1 and 'mod.worst_play_ms' in open(progs[0]).read(), 'the soak progress file (per-minute samples) is pushed')
+        sbb = open(os.path.join(sdir, 'soak-bring-back.txt')).read() if os.path.exists(os.path.join(sdir, 'soak-bring-back.txt')) else ''
+        check('took 24500 ms' in sbb and 'nothing here' not in sbb, 'the copies\' slow-message lines come back in soak-bring-back.txt: ' + sbb[:200])
+        r.cfg['logGlobs'] = []
         # batches (2026-12-13): ready scenario jobs with the same ref/table/prelude/env share one run and one build
         calls = os.path.join(cfg['_local'], 'calls.txt')
         if os.path.exists(calls):

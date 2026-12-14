@@ -1355,14 +1355,21 @@ namespace KingmakerCoop
                     {
                         if (Mode == SessionMode.Host && _connToPlayer.Count > 0 && _game.InGame && !_game.StoryBusy)
                         {
+                            long fcRead = Framecost.Begin();
                             sample = SampleDigest();
+                            Framecost.End(FcDigestRead, fcRead);
                             ToPlayers(Protocol.Encode(new Message { Type = MsgType.Digest, Values = sample, Urgent = _digestUrgent, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours(), Ages = RecentAges() }));
                             _digestUrgent = false;
                         }
                     }
                     catch (Exception ex) { _game.Log("Digest failed: " + ex); }
                 }
-                if (sample == null) try { SampleTick(); } catch (Exception ex) { TimeSay("sample", "Co-op: state sampling failed: " + ex.Message); }
+                if (sample == null)
+                {
+                    long fcRead = Framecost.Begin();
+                    try { SampleTick(); } catch (Exception ex) { TimeSay("sample", "Co-op: state sampling failed: " + ex.Message); }
+                    Framecost.End(FcDigestRead, fcRead);
+                }
                 Framecost.End(Framecost.Digest, fcDigest);
             }
 
@@ -1502,6 +1509,8 @@ namespace KingmakerCoop
         static readonly int FcGameMessages = Framecost.Register("session.messages.game");
         static readonly int FcCommandMessages = Framecost.Register("session.messages.orders");
         static readonly int FcSnapshotMessages = Framecost.Register("session.messages.snapshots");
+        // Inside session.digest: reading the state summary from the game (the host's send and the once-a-second sample).
+        static readonly int FcDigestRead = Framecost.Register("session.digest.read");
         byte _handledType; string _handledTopic;   // set by Handle for the slow-message line (no text made per message)
         /// <summary>Frames that left messages waiting for the next frame; messages handled in the largest batch; the slowest one (ms) and what it was.</summary>
         public int MessageFramesCapped { get; private set; }
@@ -1527,14 +1536,45 @@ namespace KingmakerCoop
         void NoteMessageTime(long ticks)
         {
             double ms = TicksToMs(ticks);
-            if (ms < SlowMessageMs && ms <= SlowestMessageMs) return;
+            if (ms < SlowMessageMs && ms <= SlowestMessageMs && ms <= _minuteSlowestMs) return;
             string what = _handledType == 0 ? "a connection event" : ((MsgType)_handledType).ToString() + (_handledTopic != null ? " '" + _handledTopic + "'" : "");
+            if (ms > _minuteSlowestMs) { _minuteSlowestMs = ms; _minuteSlowest = what; }
             if (ms > SlowestMessageMs) { SlowestMessageMs = ms; SlowestMessage = what; }
             if (ms >= SlowMessageMs)
                 TimeSay("slow-msg|" + what, "Co-op: handling " + what + " took " + ms.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " ms (said once a minute per kind)");
         }
 
-        void NoteBatch(int handled) { if (handled > MessageBatchMost) MessageBatchMost = handled; }
+        void NoteBatch(int handled) { if (handled > MessageBatchMost) MessageBatchMost = handled; if (handled > _minuteBatchMost) _minuteBatchMost = handled; }
+
+        // Soak 2026-12-14 (host 24.5 s in "session.messages" at minute 105; no log came back): the soak's sample says, per
+        // minute, which single message was slowest (its type and game topic, the time from its dequeue to after the phase
+        // refresh that follows it), the largest batch handled in one frame and the frames the budget cut short.
+        double _minuteSlowestMs; string _minuteSlowest; int _minuteBatchMost;
+
+        /// <summary>The soak's sample: this minute's slowest message as "mod.msg_slowest_ms" and "mod.msg_slowest.&lt;what&gt;" = 1
+        /// (spaces and quotes made '_'), the largest batch of one frame ("mod.msg_batch_most"), and the frames the message budget
+        /// cut short so far ("msg.capped_frames", a counter). Then starts a new minute.</summary>
+        public void TakeMessageMinute(Dictionary<string, double> sample)
+        {
+            if (sample == null) return;
+            sample["mod.msg_slowest_ms"] = Math.Round(_minuteSlowestMs, 1);
+            if (_minuteSlowest != null) sample["mod.msg_slowest." + SampleKeyWord(_minuteSlowest)] = 1;
+            sample["mod.msg_batch_most"] = _minuteBatchMost;
+            sample["msg.capped_frames"] = MessageFramesCapped;
+            _minuteSlowestMs = 0; _minuteSlowest = null; _minuteBatchMost = 0;
+        }
+
+        /// <summary>"Game 'loot.all'" -> "Game_loot.all": a sample key holds no space, '=', ';' or quote (SoakFiles.Decode splits on them).</summary>
+        public static string SampleKeyWord(string text)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in text ?? "")
+            {
+                if (c == '\'') continue;
+                sb.Append(char.IsWhiteSpace(c) || c == '=' || c == ';' ? '_' : c);
+            }
+            return sb.ToString();
+        }
 
         /// <summary>
         /// Host: hand the queued save to the players. Over a transport with a bulk lane, only as fast as that lane

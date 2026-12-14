@@ -14,11 +14,51 @@ static class FramecostTest {
     static void Spend(int slot, long us) { long b = Framecost.Begin(); _t += us; Framecost.End(slot, b); }
 
     public static int Run() {
-        try { _hook = Framecost.RegisterHook("test.hook"); Wiring(); Fake(); Text(); PlayLoadsCollector(); Tables(); Cost(); }
+        try { _hook = Framecost.RegisterHook("test.hook"); _sub = Framecost.Register("session.messages.game"); Wiring(); Fake(); Text(); PlayLoadsCollector(); StallKeys(); Tables(); Cost(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { Framecost.Heap = null; Framecost.Collections = null; Framecost.Clock = null; Framecost.TicksPerSecond = System.Diagnostics.Stopwatch.Frequency; Framecost.Enabled = true; Framecost.Reset(); }
+        finally { Framecost.WallClock = null; Framecost.Heap = null; Framecost.Collections = null; Framecost.Clock = null; Framecost.TicksPerSecond = System.Diagnostics.Stopwatch.Frequency; Framecost.Enabled = true; Framecost.Reset(); }
         Console.WriteLine(failed == 0 ? "FRAMECOST PASSED" : "FRAMECOST: " + failed + " FAILED");
         return failed;
+    }
+
+    static int _sub;
+
+    // Soak 2026-12-14: the host's 24.5 s frame was named only "session.messages" (the parent always outweighs its parts)
+    // and no log came back. The minute's worst in-play frame now also names the part inside it, when it ended on the wall
+    // clock, and how many in-play frames took a second or more.
+    static void StallKeys()
+    {
+        Framecost.Reset(); Framecost.Enabled = true;
+        Framecost.Clock = () => _t; Framecost.TicksPerSecond = Tps;
+        double wall = 1797264000;   // 2026-12-14 16:00:00Z
+        Framecost.WallClock = () => wall;
+        // Frame 1, in play: 3 ms in the messages.
+        long s0 = Framecost.Begin(); Spend(Framecost.Handle, 3000); Framecost.End(Framecost.Session, s0);
+        Framecost.FrameEnd(true, 1);
+        // Frame 2, in play, 5 s later on the wall clock: 24.5 s in the messages, 24.4 s of it in the game messages.
+        wall += 5;
+        s0 = Framecost.Begin(); long m0 = Framecost.Begin(); Spend(_sub, 24400000); _t += 100000; Framecost.End(Framecost.Handle, m0); Framecost.End(Framecost.Session, s0);
+        Framecost.FrameEnd(true, 1);
+        // Frame 3, around a load: 2 s, not a stall in play.
+        wall += 60;
+        s0 = Framecost.Begin(); Spend(Framecost.Digest, 2000000); Framecost.End(Framecost.Session, s0);
+        Framecost.FrameEnd(false, 1);
+        var d = new System.Collections.Generic.Dictionary<string, double>();
+        Framecost.TakeMinute(d);
+        Check(d["mod.worst_play_ms"] == 24500 && d.ContainsKey("mod.worst_play_part.session.messages") && d.ContainsKey("mod.worst_play_sub.session.messages.game"),
+            "the worst in-play frame names its part and the part inside it: " + string.Join(" ", d.Keys.Where(k => k.StartsWith("mod.worst_play")).ToArray()));
+        Check(d["mod.worst_play_utc"] == 1797264005 && d["mod.play_frames_over_1s"] == 1, "its wall-clock time and the count of in-play frames over 1 s (the load's frame is not one): "
+            + d["mod.worst_play_utc"] + ", " + d["mod.play_frames_over_1s"]);
+        var d2 = new System.Collections.Generic.Dictionary<string, double>();
+        Framecost.TakeMinute(d2);
+        Check(!d2.ContainsKey("mod.worst_play_utc") && !d2.Keys.Any(k => k.StartsWith("mod.worst_play_sub.")) && d2["mod.play_frames_over_1s"] == 0, "the next minute starts empty");
+        // A frame whose largest part has no part inside it gives no sub key.
+        s0 = Framecost.Begin(); Spend(Framecost.Apply, 5000); Framecost.End(Framecost.Session, s0);
+        Framecost.FrameEnd(true, 1);
+        var d3 = new System.Collections.Generic.Dictionary<string, double>();
+        Framecost.TakeMinute(d3);
+        Check(d3.ContainsKey("mod.worst_play_part.session.apply") && !d3.Keys.Any(k => k.StartsWith("mod.worst_play_sub.")), "no part inside: no sub key");
+        Framecost.WallClock = null;
     }
 
     static void Wiring()

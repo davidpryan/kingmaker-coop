@@ -298,6 +298,35 @@ static class SoakTest
 
     static string Min(string side, int m, double t, string rest) { return "SOAK-MIN side=" + side + " m=" + m + " t=" + t.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + rest; }
 
+    // Soak 2026-12-14: 24.5 s on the host, 6-7.6 s on three joined copies, each named by a different part and no log came
+    // back. The report now lists every in-play stall of a second or more with the part inside the part, the minute's
+    // slowest message and the wall-clock time, and says when copies of one machine stalled together.
+    static void StallReport()
+    {
+        const double t0 = 1797264000;
+        var l = new List<string> { "SOAK-START id=soak-s pid=5 started=x plan=minutes=10" };
+        for (int m = 0; m <= 10; m++)
+        {
+            string hostWorst = m == 5 ? "mod.worst_play_ms=24537.6 mod.worst_play_part.session.messages=1 mod.worst_play_sub.session.messages.game=1 mod.msg_slowest_ms=24500 mod.msg_slowest.Game_soak.loot=1 mod.worst_play_utc=" + (t0 + 300) : "mod.worst_play_ms=2";
+            string c2Worst = m == 5 ? "mod.worst_play_ms=5867.7 mod.worst_play_part.session.digest=1 mod.worst_play_sub.session.digest.read=1 mod.worst_play_utc=" + (t0 + 310) : m == 8 ? "mod.worst_play_ms=1500 mod.worst_play_part.bridge.autonomy=1 mod.worst_play_utc=" + (t0 + 480) : "mod.worst_play_ms=1";
+            l.Add(Min("host", m, m * 60, "statecheck.done=" + m + " mod.frames=3600 mod.avg_ms=0.2 " + hostWorst));
+            l.Add(Min("C2", m, m * 60, "statecheck.done=" + m + " mod.frames=3600 mod.avg_ms=0.2 " + c2Worst));
+        }
+        l.Add("SOAK-END reason=time_is_up_(10_minutes)");
+        List<string> r = SoakReport.Build(l);
+        Check(r.Contains("SOAK host mod_ms avg=0.2 first=0.2 last=0.2 worst_in_play=24537.6 (session.messages > session.messages.game, slowest message Game_soak.loot 24500 ms, at 5 min, 16:05:00Z) worst_around_loads=0"),
+            "the worst frame names the part inside, the slowest message and the time: " + r.FirstOrDefault(x => x.StartsWith("SOAK host mod_ms")));
+        Check(r.Count(x => x.StartsWith("SOAK stall ")) == 3 && r.Contains("SOAK stall C2 1500 ms (bridge.autonomy, at 8 min, 16:08:00Z)"),
+            "every in-play stall of a second or more is listed: " + string.Join(" | ", r.Where(x => x.StartsWith("SOAK stall")).ToArray()));
+        Check(r.Any(x => x.StartsWith("NOTE stalls on 2 copies within 30 s of each other (host 24538 ms at 16:05:00Z, C2 5868 ms at 16:05:10Z)")) && r.Count(x => x.StartsWith("NOTE stalls on")) == 1,
+            "two copies stalled within 30 s: a note says the machine is the likelier cause: " + string.Join(" | ", r.Where(x => x.StartsWith("NOTE")).ToArray()));
+        Check(r.Any(x => x.StartsWith("FLAG host: worst in-play mod frame above 100 ms: 24538 ms (session.messages > session.messages.game")), "the flag stays (a note is not a pass)");
+        // An older progress file (no wall clock, no sub part): listed as before, nothing compared.
+        List<string> old = SoakReport.Build(l.Select(x => System.Text.RegularExpressions.Regex.Replace(x, @" mod\.(worst_play_utc|worst_play_sub\.[^ =]+|msg_slowest[^ =]*)=[0-9.]+", "")).ToList());
+        Check(old.Count(x => x.StartsWith("SOAK stall ")) == 3 && !old.Any(x => x.StartsWith("NOTE stalls on")) && old.Contains("SOAK stall host 24538 ms (session.messages, at 5 min)"),
+            "an older file's stalls are listed without times and not compared: " + string.Join(" | ", old.Where(x => x.StartsWith("SOAK stall")).ToArray()));
+    }
+
     // #156: the heap's floor against the saw-tooth, the meter's keys, collections, tables.
     static List<string> ModSoak(int minutes, Func<int, string> host)
     {
@@ -386,6 +415,7 @@ static class SoakTest
         Check(rb.Contains("EXC side=host exception Co-op: snapshot failed: NullReferenceException"), "problem log lines are listed");
         Check(rb.Any(l => l.StartsWith("FAILED m=50 kind=walk.host")), "failed steps are listed");
         ModReport();
+        StallReport();
         // frames: a load is kept out of the frame average; "slower at the end" compares like with like under lag-every
         var fr = new SoakFrames();
         for (int i = 0; i < 100; i++) fr.Add(0.01f, true);
