@@ -1,0 +1,42 @@
+{
+ "bring_back": [
+  "fixture-check",
+  "world map",
+  "journey",
+  "arrived",
+  "rejoin hold",
+  "only a suggestion",
+  "DESYNC"
+ ],
+ "force": true,
+ "id": "2026-12-14-rerun-round2",
+ "kind": "scenarios",
+ "min_sha_after": "002dd67a",
+ "priority": 2,
+ "scenarios": [
+  "ch7-word-battle",
+  "ch7-prize-choice",
+  "ch7-storyteller",
+  "ch1-end-chapter-switch",
+  "ch1-envoy-choice",
+  "epilogue-end",
+  "raven-refuse-name",
+  "dlc2-centaur-check",
+  "ch6-house-mirrors",
+  "key-companion-death",
+  "sell-table-worn",
+  "sell-table",
+  "field-sell",
+  "vendor-buyback",
+  "n-drop-map",
+  "n-drop-kingdom",
+  "ch2-audience-stuck",
+  "reports",
+  "attack-wait",
+  "ray-wait",
+  "ch1-end-chapter-switch-4",
+  "map-travel-4"
+ ],
+ "submitted": "2026-12-14T07:58:33Z",
+ "title": "round 2 rerun after PRs 1007-1013 and 1010: dialogs, vendor, sell table, drop on map, combat"
+}
