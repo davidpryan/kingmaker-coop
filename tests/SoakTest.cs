@@ -527,6 +527,9 @@ static class SoakTest
             Func<bool> bothDone = () => Directory.GetFiles(auto, "done-soak-*-601.txt").Length > 0 && Directory.GetFiles(auto, "done-soak-*-602.txt").Length > 0;
             runUntil(600, bothDone);
             Console.WriteLine("(soak (a) took " + watch.Elapsed.TotalSeconds.ToString("0") + " s)");
+            string minuteLine = g1.Logs.Concat(g2.Logs).LastOrDefault(l => l.Contains("SOAK minute ")) ?? "(no SOAK minute line)";
+            Check(minuteLine.Contains(", tables ") && minuteLine.Contains("largest of the session's: ") && !minuteLine.Contains("largest of the session's: none"),
+                "the minute line counts the mod's tables and names the session's largest (soak 2026-12-14: 473 -> 2000 entries, no name to go on) (" + minuteLine + ")");
             string file = resultOf();
             string[] r = file != null ? File.ReadAllLines(file) : new string[0];
             string id = file != null ? Path.GetFileNameWithoutExtension(file).Substring(7) : "?";
