@@ -12,7 +12,9 @@ play-cutscene before it), `dialog-left-open` (a conversation opened and never cl
 `pick` filled: the runner leaves the line out silently), `expect-same-side` (no H or no C answer to compare), `buy-no-gold` (a `buy` with no `H reward gold` before it: fixtures
 may hold no gold, run 906b spawn-vendor), `won-not-gameover` (`mode-check GameOver` after `gameover-run Won`: Won sends every copy to the main
 menu, run 906b epilogue-end), `death-undone` (`down ... last-ok` without `final`: out of combat the game stands the member up
-again, run 906b party-wipe).
+again, run 906b party-wipe), `kingdom-visit-loads` (`kingdom-loads at-most N` over more than N kingdom visits that change the
+kingdom: each return may load the host's save once when an event started or ended; mark again between visits; run
+qda2e6b4d1004 jaethal-news-day; a visit followed by the host's game over sends no save and is not counted).
 Main at 2026-12-10: 0 findings in 513 scenarios. `known.txt` lists unfixed findings; a stale entry is an error.
 Add a rule + a selftest case whenever a run shows a new kind of scenario mistake (CONTEXT.md, "Every mistake becomes a check").
 Other static checks: preflight (words, sides; `--static`: log lines, fixtures), `fullsuite.py --budget` (time), datacheck (game data).
