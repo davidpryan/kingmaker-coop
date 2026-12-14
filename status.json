@@ -46,7 +46,8 @@
   ]
  ],
  "runner_started": "2026-12-13T23:20:08Z",
+ "sha": "6c485b9d",
  "state": "running",
  "title": "rerun after PR 1006: kingdom-visit rejoin hangs (+ 1 merged: 2026-12-11-resync-gold-pair)",
- "updated": "2026-12-14T07:41:20Z"
+ "updated": "2026-12-14T07:41:24Z"
 }
