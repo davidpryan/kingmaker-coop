@@ -24,7 +24,8 @@ namespace KingmakerCoop
     //   buyback [any]      buys the item "sell-mark" sold back from the vendor's stock (the game lists sold goods in the store with
     //                      a SellTime; the mod does not copy SellTime, NOTES 2026-12-07). "ok: bought back <name> for <price> (sold for
     //                      <price>); gold a -> b"; "fail: ... not in <vendor>'s stock" if this copy's store no longer lists it. With "any": the first
-    //                      item in the stock that has a SellTime, whoever sold it (a deal of the other copy: is the buy-back list there?).
+    //                      item in the stock that has a SellTime (sold here), else the first the host's last goods list added here
+    //                      (a joined copy: the host's sale arrives without a SellTime; src/Buybackpick.cs).
     //   take-area [m]      moves everything out of every container and body within <m> metres (default 30) of the main
     //                      character into the party inventory, coins into the purse, as "take-all" does for the one container
     //                      that was opened, without opening any of them: the effect of a "loot everything" button. Answers
@@ -40,6 +41,9 @@ namespace KingmakerCoop
         #region botshop
 #if !COOP_STUBS
         string _botshopSoldGuid, _botshopSoldName; long _botshopSoldPrice;
+        /// <summary>Joined copy, bot only: per vendor (host id), the blueprints the host's last goods list added here (ApplyVendorStock).</summary>
+        readonly Dictionary<string, HashSet<string>> _botshopHostAdded = new Dictionary<string, HashSet<string>>();
+        void BotshopNoteHostAdded(UnitEntityData unit, HashSet<string> added) { if (unit != null && added.Count > 0) _botshopHostAdded[HostId(unit)] = added; }
 
         string BotshopAction(string[] w)
         {
@@ -71,12 +75,21 @@ namespace KingmakerCoop
                     {
                         bool any = w.Length > 1 && w[1] == "any";
                         if (_botshopSoldGuid == null && !any) return "fail: nothing was sold with sell-mark";
-                        ItemEntity item = any ? vendor.VendorInventory.Where(i => i != null && i.Blueprint != null && i.SellTime.HasValue).FirstOrDefault()
-                            : vendor.VendorInventory.Where(i => i != null && i.Blueprint != null && i.Blueprint.AssetGuid == _botshopSoldGuid).FirstOrDefault();
-                        if (item == null) return "fail: " + (any ? "no sold goods (with a SellTime)" : _botshopSoldName) + " in " + vendor.CharacterName + "'s stock on this copy";
+                        ItemEntity item; string how = "";
+                        if (any)
+                        {
+                            // PC rerun 2026-12-14: on a joined copy the host's sale arrives by the goods list, without a SellTime (src/Buybackpick.cs)
+                            List<ItemEntity> goods = vendor.VendorInventory.Where(i => i != null && i.Blueprint != null).ToList();
+                            HashSet<string> added; _botshopHostAdded.TryGetValue(HostId(vendor), out added);
+                            int at = Buybackpick.Pick(goods.Select(i => i.Blueprint.AssetGuid).ToList(), goods.Select(i => i.SellTime.HasValue).ToList(), added);
+                            item = at < 0 ? null : goods[at];
+                            if (item != null) how = " [" + Buybackpick.How(item.SellTime.HasValue) + "]";
+                        }
+                        else item = vendor.VendorInventory.Where(i => i != null && i.Blueprint != null && i.Blueprint.AssetGuid == _botshopSoldGuid).FirstOrDefault();
+                        if (item == null) return "fail: " + (any ? "no sold goods (with a SellTime) and none added by the host's goods list" : _botshopSoldName) + " in " + vendor.CharacterName + "'s stock on this copy";
                         long price = trade.GetItemBuyPrice(item);
                         if (price > goldBefore) return "fail: buying " + _botshopSoldName + " back costs " + price + ", the party has " + goldBefore;
-                        what = item.Blueprint.name + " for " + price + (any ? "" : " (sold for " + _botshopSoldPrice + ")");
+                        what = item.Blueprint.name + " for " + price + (any ? how : " (sold for " + _botshopSoldPrice + ")");
                         trade.AddForBuy(item, 1);
                     }
                     if (!trade.IsDealPossible) return "fail: the game says the deal is not possible (" + what + ")";

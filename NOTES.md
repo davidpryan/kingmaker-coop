@@ -661,8 +661,9 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - 2026-12-07 (gap 9): after Repair writes quest/objective state in place the journal is redrawn by switch `journalrefresh`
   (#547, `GameBridge.Journalrefresh.cs`); not run in the game. Unknown: enchantments added at run time are not copied
   (GameBridge.Itemstate.cs; reported only as info.items.enchants), so two copies can differ in them; unknown whether
-  that is ever seen. Unknown: the buy-back `SellTime` is not copied, so a client's vendor buy-back list may differ
-  from the host's. Unknown: companion influence/approval is only reported (info.companions.influence, #548), not
+  that is ever seen. The buy-back `SellTime` is not copied; [IL 2.1.7b, checked 2026-12-14] only
+  `VendorLogic.CleanupStoreItems` reads it (and the item split copies it), so a joined copy lists the host's sold goods
+  like any other good, at the same price, and the host's goods list decides when they go (src/Buybackpick.cs). Unknown: companion influence/approval is only reported (info.companions.influence, #548), not
   copied; whether copies drift is not known until a game run.
 - 2026-12-07 (gap 11): the state digest is a flat list of keys, each compared on its own. `Digestbuckets` now groups
   differences by the key's first part ("story 3, party 1") in the state-check line; no wire change, protocol unchanged.

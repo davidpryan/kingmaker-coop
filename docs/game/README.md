@@ -212,7 +212,8 @@ Where to go next:
 - `ItemsCollection.Transfer(item, to)`, `ItemSlot.InsertItem / RemoveItem`; `ItemEntity.SpendCharges`,
   `TryUseFromInventory` are hooked so a joined player's potion is the host's call. [run 2026-11-27 for looting]
 - Vendors: goods live in `UnitPartVendor.Inventory` or a shared table (`Player.SharedVendorTables`); no timed restock;
-  `VendorLogic.BeginTrading` runs `CleanupStoreItems`; `VendorLogic.Deal()` is hooked. Notes at the top of
+  `VendorLogic.BeginTrading` runs `CleanupStoreItems`; `VendorLogic.Deal()` is hooked. `ItemEntity.SellTime` (set by Deal on sold goods)
+  is read only by `CleanupStoreItems` (drops sold trash older than `CleanupStoreItemsFrequency`) [IL]; Notes at the top of
   `GameBridge.Vendor.cs`. [IL]
 - `VendorLogic.BeginTrading(vendor)` identifies every item of the vendor's stock and, when the vendor's
   `UnitPartVendor.AutoIdentifyPlayersInventory` is set, every item of `Player.Inventory` (`ItemEntity.Identify()`, no

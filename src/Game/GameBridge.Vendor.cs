@@ -284,6 +284,7 @@ namespace KingmakerCoop
             if (stock == null) return;
             Dictionary<string, int> have = VendorCounts(unit, false);
             int added = 0, removed = 0, unknown = 0;
+            var addedKinds = new HashSet<string>();   // test bot "buyback any" (GameBridge.Botshop.cs)
             ApplyingRemote = true;
             try
             {
@@ -307,13 +308,14 @@ namespace KingmakerCoop
                         BlueprintItem blueprint = DlcsaveItem(guid, "vendor item");
                         if (blueprint == null) { unknown++; continue; }
                         DlcsaveAdd(stock, blueprint, w - h);
-                        added += w - h;
+                        added += w - h; addedKinds.Add(guid);
                         // BeginTrading identifies a vendor's goods; goods added after it would show unidentified.
                         foreach (ItemEntity item in stock.Items) if (item != null && item.Blueprint == blueprint && !item.IsIdentified) item.Identify();
                     }
                 }
             }
             finally { ApplyingRemote = false; }
+            BotshopNoteHostAdded(unit, addedKinds);
             if (added + removed + unknown == 0) return;
             string mine = VendorFingerprint(VendorCounts(unit, false));
             VendorSay("stock-copied|" + HostId(unit), unit.CharacterName + "'s goods copied from the host: " + added + " added, " + removed + " removed"
