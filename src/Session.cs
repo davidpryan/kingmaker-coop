@@ -9810,6 +9810,7 @@ namespace KingmakerCoop
         {
             _lastHostDigest = host; _lastMyDigest = mine;
             var keys = differences.Select(KeyOf).Distinct().ToList();
+            keys = TableHeldKeys(keys);   // #111 follow-up (src/Tablehold.cs): a copy on this copy's sell table is no drift
             _lastDiffCount = keys.Count;
             _lastCheckAt = _now;   // #24
             _lastCheckWall = TransferWall();   // #391
@@ -9853,6 +9854,18 @@ namespace KingmakerCoop
                 var lasting = nonStory.Where(k => _keyStreak[k] >= AutoCatchUpChecks).ToList();
                 if (lasting.Count > 0) AutoResend(lasting, differences);
             }
+        }
+
+        bool _tableHeldSaid;
+        /// <summary>Client (src/Tablehold.cs): the differing keys without the item keys while items lie on this copy's sell table.</summary>
+        List<string> TableHeldKeys(List<string> keys)
+        {
+            int onTable = 0;
+            try { var t = _game as ISellTableGame; if (t != null) onTable = t.SellTableItems; } catch (Exception) { }
+            List<string> counted = Tablehold.Counted(keys, onTable);
+            if (counted.Count < keys.Count && !_tableHeldSaid) { _tableHeldSaid = true; _game.Log(Tablehold.HeldLine(keys.Where(Tablehold.Covers), onTable)); }
+            if (onTable <= 0) _tableHeldSaid = false;
+            return counted;
         }
 
         // ---- thread "onesided" (#194): the last resort for a unit only one copy has
