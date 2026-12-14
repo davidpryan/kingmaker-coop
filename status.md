@@ -1,9 +1,9 @@
-# PC test queue: running
+# PC test queue: idle
 
-updated 2026-12-14T03:54:39Z on BIG-DIPPER, runner 2026-12-13T23:20:08Z
+updated 2026-12-14T04:07:06Z on BIG-DIPPER, runner 2026-12-13T23:20:08Z
 
-job `2026-12-13-nightly` (nightly fast run (stable tier: every failure, new and 1-in-5 rotation; pair first)), started 2026-12-14T00:08:46Z, attempt 1, main 11944100
-scenarios finished so far: 201 {"FAIL": 30, "HUNG-OR-CRASHED": 1, "PASS": 162, "SKIPPED": 8}
 
-queued: 2026-12-10-fix-threads-table4, 2026-12-10-four-player-systems, 2026-12-10-late-fixtures, 2026-12-11-early4-table-b, 2026-12-11-resync-gold-pair, 2026-12-11-resync-gold-table4, 2026-12-11-soak-last, 2026-12-11-story-box-pairs, 2026-12-11-walkup-lever-table4, 2026-12-13-nightly
-recent: 2026-12-13-verify-combat-raywait=FAIL, 2026-12-10-late-4p=FAIL, 2026-12-11-combat-reports-attackwait=FAIL, 2026-12-11-early4-pairs-b=FAIL, 2026-12-11-fact-data=PASS, 2026-12-11-fix-threads-pairs-2b=PASS, 2026-12-11-rng-gens-alone=PASS, 2026-12-13-fact-data-grapple=PASS
+queued: 2026-12-10-fix-threads-table4, 2026-12-10-four-player-systems, 2026-12-10-late-fixtures, 2026-12-11-early4-table-b, 2026-12-11-resync-gold-pair, 2026-12-11-resync-gold-table4, 2026-12-11-soak-last, 2026-12-11-story-box-pairs, 2026-12-11-walkup-lever-table4, 2026-12-14-rerun-combat-992, 2026-12-14-rerun-test-fixes
+recent: 2026-12-10-late-4p=FAIL, 2026-12-11-combat-reports-attackwait=FAIL, 2026-12-11-early4-pairs-b=FAIL, 2026-12-11-fact-data=PASS, 2026-12-11-fix-threads-pairs-2b=PASS, 2026-12-11-rng-gens-alone=PASS, 2026-12-13-fact-data-grapple=PASS, 2026-12-13-nightly=FAIL
+
+last job: 2026-12-13-nightly FAIL
