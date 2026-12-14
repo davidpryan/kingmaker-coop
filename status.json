@@ -44,7 +44,8 @@
   ]
  ],
  "runner_started": "2026-12-13T23:20:08Z",
+ "sha": "002dd67a",
  "state": "running",
  "title": "round 2 rerun after PRs 1007-1013 and 1010: dialogs, vendor, sell table, drop on map, combat (+ 1 merged: 2026-12-11-story-box-pairs)",
- "updated": "2026-12-14T08:01:58Z"
+ "updated": "2026-12-14T08:02:01Z"
 }
