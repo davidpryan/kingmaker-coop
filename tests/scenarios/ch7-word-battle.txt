@@ -7,7 +7,7 @@
 #   risks: a check rolled by a joined copy, a speaker picked on one copy, answers offered from a kingdom that differs, the
 #   detach leaving characters owned by joined players out of one copy's party, and a buff added on one copy only.
 # fixture: ch6-cursed-king chapter 6
-# features: dlgdecide, dlgcross, dlgactor, kingdom, onesided, partyask
+# features: dlgdecide, dlgcross, dlgspeaker, dlgactor, kingdom, onesided, partyask
 # Needs: the fixture "ch6-cursed-king" in the HOST test copy's save folder; without it SKIPPED. Any table size. Opened out
 #   of its place with "dialog-open"; "answer check" prefers an answer that leads to a skill check. The cutscenes this
 #   conversation starts may need their actors (not placed by a goto): a cutscene that does not start makes later
@@ -20,6 +20,8 @@
 #   every copy, and each copy still owns the member it was given.
 # 2026-12-10 (q886): the game did not begin this conversation when opened out of its place on the ch6-cursed-king
 #   fixture ("dialog-open" ok, no conversation after 10 s); "open-or-skip" SKIPs the rest with the reason instead of failing.
+# 2026-12-14 (rerun): the main character is a joined player's and dialog-open makes it the initiator, so that player picks
+#   the answers (dlgspeaker) and every H answer only suggested; the host takes the conversation first.
 H backup-save wordbattle
 wait 15
 H pick mine 0|any
@@ -34,6 +36,8 @@ expect-same flags
 expect-same roster
 H dialog-open LKBattle_FinalDungeon_dialog wordbattle
 retry 10 H dialog-state open-or-skip
+H dlgspeaker hand host
+H dlgspeaker expect me
 wait 5
 wait 5
 H dialog-state

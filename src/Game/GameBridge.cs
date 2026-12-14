@@ -3717,12 +3717,17 @@ namespace KingmakerCoop
                 if (w.Length > 1) int.TryParse(w[1], out pick);
                 if (w.Length > 1 && w[1] == "last") pick = answers.Count - 1;
 #if !COOP_STUBS
-                if (w.Length > 1 && w[1] == "check")
+                if (w.Length > 1 && Answerpick.IsMode(w[1]))
                 {
-                    // Prefer an answer that leads to a skill check; otherwise the first one not chosen before in this conversation.
-                    int found = answers.FindIndex(a => a != null && a.NextCue != null && a.NextCue.Cues != null && a.NextCue.Cues.Any(c => c is Kingmaker.DialogSystem.Blueprints.BlueprintCheck));
-                    if (found < 0 && d.LocalSelectedAnswers != null) found = answers.FindIndex(a => !d.LocalSelectedAnswers.Contains(a));
-                    pick = Math.Max(0, found);
+                    // "check": a skill-check answer not chosen yet; "fresh": the first not chosen yet; then one that ends the
+                    // conversation, then the last (src/Answerpick.cs: "answer 0" went round a hub list for ever, rerun 2026-12-14).
+                    var opts = answers.Select(a => new Answerpick.Option
+                    {
+                        Check = a != null && a.NextCue != null && a.NextCue.Cues != null && a.NextCue.Cues.Any(c => c is Kingmaker.DialogSystem.Blueprints.BlueprintCheck),
+                        Chosen = a != null && d.LocalSelectedAnswers != null && d.LocalSelectedAnswers.Contains(a),
+                        Ends = a != null && (a.NextCue == null || a.NextCue.Cues == null || !a.NextCue.Cues.Any()),
+                    }).ToList();
+                    pick = Math.Max(0, Answerpick.Pick(w[1], opts));
                 }
 #endif
 #if !COOP_STUBS
@@ -3760,6 +3765,17 @@ namespace KingmakerCoop
 #endif
                 var chosen = answers.Count == 0 ? BlueprintRoot.Instance.Dialog.ContinueAnswer : answers[Math.Min(pick, answers.Count - 1)];
                 string inDialog = d.Dialog.name;   // the answer may end the conversation
+#if !COOP_STUBS
+                // Rerun 2026-12-14: while another player picks the answers (dlgspeaker) the host's click only suggests and the
+                // step used to say "ok: chose"; say so, and fail at once where the step needs the answer to run.
+                if (!IsSystemAnswer(chosen) && DlgspeakerIsSuggester(Session.LocalId))
+                {
+                    bool mustRun = untilClosed || (w.Length > 2 && w[2] == "walk");
+                    string speakerName = Session.PlayerName(DlgspeakerNow);
+                    if (!mustRun) d.SelectAnswer(chosen, null);   // made as before: the hook shows it as the host's suggestion
+                    return Answerpick.SuggestionResult(chosen.name, speakerName, mustRun);
+                }
+#endif
                 d.SelectAnswer(chosen, null);   // through the hook: a client's choice goes to the host as a request
                 if (untilClosed && Dialogs.Dialog != null) return "fail: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'; still open at cue " + (Dialogs.CurrentCue != null ? Dialogs.CurrentCue.name : "(none)");
                 return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'" + (untilClosed ? "; the conversation has closed" : "");

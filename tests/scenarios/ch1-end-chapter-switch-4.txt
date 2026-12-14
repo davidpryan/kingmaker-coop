@@ -6,7 +6,7 @@
 # players: 4
 # fixture: ch1-end chapter 1
 # assume: answer-plays Answer_0023 Cue_0038
-# features: clock, scripttravel
+# features: clock, scripttravel, dlgspeaker
 # Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line), a
 #   save named "Coop fixture ch1-end" in the HOST test copy's save folder, made just before the last conversation of chapter 1
 #   (`H fixture-save ch1-end`), a party of four or more. Without the fixture the scenario is SKIPPED.
@@ -22,6 +22,8 @@
 #   whoever was nearest and waited for chapter 2: the fixture had no Oleg (OTP_State unset), so it skipped (q923x002).
 # Passing: every step PASS; after the switch "fixture-chapter 12" holds on the host and "expect-same chapter" on C1, C2 and C3;
 #   day, weary, area and the owner digest equal; each joined copy is with the host by itself; every copy in step.
+# 2026-12-14 (rerun): the main character is a joined player's and dialog-open makes it the initiator, so that player picks
+#   the answers (dlgspeaker) and every H answer only suggested; the host takes the conversation first.
 H pick mine 0
 H assign {mine} C1
 H pick hosts 1|any owned H
@@ -44,6 +46,8 @@ H fixture-check objective 12_DefeatStagLord completed objective 07_ReportToKeste
 H list-dialogs any OlegDialog
 H dialog-open OlegDialog_OTPnormal beforeend
 retry 20 H dialog-state open
+H dlgspeaker hand host
+H dlgspeaker expect me
 H dialog-state
 C* dialog-state
 expect-same cue
@@ -56,7 +60,7 @@ expect-same cue
 retry 30 H answer Answer_0023 walk
 wait 4
 # Cue_0038's end: SwitchChapter 12 and TeleportParty RestovJamandiOffice_Enter
-retry 120 H answer 0 until-closed
+retry 120 H answer fresh until-closed
 wait 10
 retry 120 H fixture-chapter 12
 retry 240 C1 expect-with-host

@@ -525,6 +525,10 @@ namespace KingmakerCoop
             if (r.IndexOf("mode GameOver", StringComparison.Ordinal) >= 0) return "the game is over (mode GameOver); nothing a step does can change that";
             if (step.IndexOf("camp-note", StringComparison.Ordinal) >= 0 && step.IndexOf(" expect ", StringComparison.Ordinal) >= 0 && r.IndexOf("Camp is over", StringComparison.Ordinal) >= 0)
                 return "the camp is over (the host's camp ended before the wanted line came); no later try can see it";
+            // rerun 2026-12-14 (ch7-prize-choice and others): the host's answer is only a suggestion while another player picks
+            // the answers (switch dlgspeaker); the speaker does not change by itself, so no later try can run it.
+            if (r.IndexOf(Answerpick.SuggestionWords, StringComparison.Ordinal) >= 0 && r.StartsWith("fail", StringComparison.Ordinal))
+                return "another player picks the answers in this conversation (switch dlgspeaker); this copy's answer only suggests";
             if (repeats >= StuckTries)
                 foreach (string m in StuckModes)
                     if (r.IndexOf("mode " + m, StringComparison.Ordinal) >= 0) return "the game stayed in mode " + m + " for " + repeats + " tries in a row with the same answer";
