@@ -38,7 +38,9 @@ Reads the blueprint names list and the blueprint dumps (project files) and check
      fixture-check flag, and the plain UnlockFlag/LockFlag of the Start/Finish/ReplaceActions of the conversations it opened before).
      The game then opens no conversation and runs D's ReplaceActions instead (2.1.7b IL, StartScheduledDialogImmediately); a flag any
      cue or answer of an opened conversation, or a nested action, may change becomes unknown. ThirdMirror_HATEOT_dialog needs
-     MirrorOrder 2; after the first mirror it is 1.
+     MirrorOrder 2; after the first mirror it is 1. (Rerun round 3, 2026-12-14) The same path is taken when the dialog's only first
+     cue is ShowOnce and a dialog-open earlier in the scenario played it (Player.Dialog.ShownCues; BlueprintCueBase.CanShow, IL):
+     FirstMirror_HATEOT_dialog opened a second time. A load clears that memory here.
 Usage: check.py <data-dir> [scenario ...]   (data dir holds blueprint-names.tsv and bpdump-out2/; default: all scenarios)
 Known findings that are not fixed yet go in tools/datacheck/known.txt as "<scenario>:<line>: <rule>" and are reported
 as "known"; a known entry that no longer fires is an error (so the list shrinks).
@@ -253,7 +255,7 @@ class Ctx:
     def __init__(self):
         self.flags = set(); self.flag_lc = set(); self.objectives = {}; self.quests = set(); self.abilities = []; self.units = []
         self.dialogs = set(); self.answers = set(); self.dialog_dir = None; self._graph = None; self.fixture_state = {}
-        self.dialog_fields = {}; self.touches = {}
+        self.dialog_fields = {}; self.touches = {}; self.show_once = set()
         self.dialog_cache = {}; self.flag_guid = {}; self.kingdom_events = []; self.kingdom_events_norm = ''; self.cutscene_guids = set(); self.cutscene_lc = set()
 
     def dialog_graph(self):
@@ -274,6 +276,7 @@ class Ctx:
                             collect_refs(fl.get(key), kids)
                         g[o['guid']] = (o['type'], o['name'], kids, fl.get('Conditions'), fl.get('ShowConditions'))
                         if o['type'] == 'BlueprintDialog': self.dialog_fields[o['guid']] = fl
+                        if fl.get('ShowOnce') and not fl.get('ShowOnceCurrentDialog'): self.show_once.add(o['guid'])   # Player.Dialog.ShownCues
                         else: self.touches[o['guid']] = flag_actions(fl)
             self._graph = g
         return self._graph
@@ -514,6 +517,8 @@ def check_replaced(ctx, s, i, verb, args, err, state):
         if verb == 'fixture-check':
             for j, a in enumerate(args[:-2]):
                 if a == 'flag': known[args[j + 1].lower()] = val(args[j + 2])
+    shown = state.setdefault('shown_cues', set())   # ShowOnce first cues a conversation this scenario opened has played
+    if verb in ('backup-load', 'load-save', 'load-latest', 'fixture-load'): shown.clear()
     if verb in ('goto-area', 'backup-load', 'load-save', 'fixture-load', 'talk', 'spawn-talk', 'scene-talk', 'play-cutscene'):
         known.clear(); state['replaced'] = None
     if verb == 'dialog-state' and role == 'H' and args[:1] == ['open'] and state.get('replaced'):
@@ -528,10 +533,20 @@ def check_replaced(ctx, s, i, verb, args, err, state):
         known.clear(); return
     fl = ctx.dialog_fields[ds[0]]
     why = own_conditions_fail(fl.get('Conditions'), known)
+    # Rerun round 3, 2026-12-14 (ch6-house-mirrors: FirstMirror_HATEOT_dialog opened a second time): its one first cue is ShowOnce
+    # and was shown by the first opening, so BlueprintCueBase.CanShow is false (ShownCues, 2.1.7b IL), the first cue cannot be
+    # selected ("could not select first cue") and StartScheduledDialogImmediately takes the same ReplaceActions path.
+    first = []
+    collect_refs(fl.get('FirstCue'), first)
+    shown_at = state.setdefault('shown_at', {})
+    if not why and len(first) == 1 and first[0] in shown:
+        why = 'its only first cue %s is shown once (ShowOnce) and was shown when this scenario opened it at line %d' % (g[first[0]][1] if first[0] in g else first[0], shown_at.get(first[0], 0))
     if why:
         state['replaced'] = (i, args[0], why)
         apply_actions(fl.get('ReplaceActions'), known)
         return
+    if len(first) == 1 and first[0] in ctx.show_once:
+        shown.add(first[0]); shown_at[first[0]] = i
     seen, todo = set(), list(g[ds[0]][2])   # every cue and answer of the conversation: what they change is not known here
     while todo:
         k = todo.pop()
