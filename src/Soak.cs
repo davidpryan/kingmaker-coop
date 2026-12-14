@@ -1497,7 +1497,9 @@ namespace KingmakerCoop
                 if (_session.Probe.Loads > 0) { d["heap.loads_probed"] = _session.Probe.Loads; d["heap.load_delta_mb"] = Math.Round(_session.Probe.TotalMb, 1); }
                 double bridgeTables;
                 d.TryGetValue("mod.table_entries.bridge", out bridgeTables);
-                d["mod.table_entries"] = _session.TableEntries() + bridgeTables;
+                string largest;
+                d["mod.table_entries"] = ModTables.Entries(_session, out largest) + bridgeTables;
+                _soakTablesLargest = largest;   // soak 2026-12-14: a joined copy's tables went 473 -> 2000 with no name to go on
             }
             catch (Exception) { }
             _soakFrames.TakeInto(d);
@@ -1511,13 +1513,17 @@ namespace KingmakerCoop
             return d;
         }
 
+        /// <summary>The session's biggest table at the last sample ("_name=123"), for the minute line.</summary>
+        string _soakTablesLargest = "";
+
         void SoakProgressLine(Dictionary<string, double> d)
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             Func<string, string> v = k => { double x; return d.TryGetValue(k, out x) ? x.ToString("0.#", inv) : "?"; };
             string steps = _soakStats == null || _role != Role.Host ? "" : _soakStats.Steps + " steps (" + _soakStats.Failed + " failed, " + _soakStats.Skipped + " skipped), ";
             Say("SOAK minute " + _soakMinute + " of " + _soakPlan.Minutes.ToString("0", inv) + ": " + steps + "state checks " + v("statecheck.done") + " (" + v("statecheck.differing") + " differing), rtt " + v("rtt_ms")
-                + " ms, gc " + v("mem.gc_mb") + " MB, mono " + v("mem.mono_mb") + " MB, frames " + v("frame.avg_ms") + " ms avg / " + v("frame.max_ms") + " worst, guard trips " + v("guard.trips") + ", problem log lines " + (SoakLog.Exceptions + SoakLog.Failures));
+                + " ms, gc " + v("mem.gc_mb") + " MB, mono " + v("mem.mono_mb") + " MB, frames " + v("frame.avg_ms") + " ms avg / " + v("frame.max_ms") + " worst, guard trips " + v("guard.trips") + ", problem log lines " + (SoakLog.Exceptions + SoakLog.Failures)
+                + ", tables " + v("mod.table_entries") + " (game part " + v("mod.table_entries.bridge") + "; largest of the session's: " + (_soakTablesLargest == "" ? "none" : _soakTablesLargest) + ")");
         }
 
         /// <summary>A reason to stop now, or null: game over, a conversation, a long fight, a guard trip.</summary>
