@@ -32,6 +32,7 @@ RULES = [
     ("scenario-order", "setup", r"nothing was spawned on this copy|no log line with '|no body with anything on it|has not started \(", "a check ran before the thing it checks could exist: order or wait too short"),
     ("runner-shape", "setup", r"no scenario named '(include|scenarios)'|cannot read script line", "the chunk's script shape is wrong (an include with no fixture line): runner fault"),
     ("order-cancelled-here", "setup", r"order was cancelled on this copy.*may-cancel", "the host decides this order: add may-cancel to the step if that is the point"),
+    ("area-left-by-previous", "setup", r"crowd-count at-most 0 -> fail: wanted at most 0 living; living \d+", "hostiles where the fixture has none: the scenario before travelled (goto-area) and the fixture was not reloaded (fullsuite TRAVEL reloads it since 2026-12-14; nightly 2026-12-13 motion after lostlarn-illusion)"),
     ("host-out-of-game", "game", r"the host has been out of the game for \d+ s", "the host copy crashed or sat at the menu: read its log tail"),
     ("mode-not-start", "cascade", r"cannot start: the .* copy|not in the mode this scenario starts in", "the scenario before left a window or conversation open"),
     ("statehash-round-dropped", "known", r"statehash-expect-same -> fail: (player|party|area): no result yet", "a state hash round began on the host while the joined copy still hashed the one before, and was dropped there (q886x015, run 906b); fixed by src/Shbegins.cs: rerun"),
