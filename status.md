@@ -1,6 +1,6 @@
 # PC test queue: running
 
-updated 2026-12-14T05:20:02Z on BIG-DIPPER, runner 2026-12-13T23:20:08Z
+updated 2026-12-14T05:35:02Z on BIG-DIPPER, runner 2026-12-13T23:20:08Z
 
 job `2026-12-14-rerun-combat-992` (rerun after PR 992: reports, attack-wait (bad-link), ray-wait (+ 1 merged: 2026-12-14-rerun-nightly-fixes)), started 2026-12-14T05:19:59Z, attempt 1, main 93506679
 scenarios finished so far: 0 {}

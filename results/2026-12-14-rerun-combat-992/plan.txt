@@ -1,0 +1,9 @@
+run: full (every scenario)
+chunk scripts: 9 checked, 0 misread
+33 pair scenarios in 6 chunks (~52 chunk-min, ~26 min on 2 pair(s)); 3 table scenarios in 3 chunks; 0 left out
+  longest: ~17 min ch7-word-battle ch6-firstworld-trials ch6-house-bosses ch6-house-companions ch6-house-mirrors ch6-pludok-fate dlc2-centaur-check
+  longest: ~14 min toggles turns vendor vendor-buyback vendor-price ch2-audience-stuck ch7-prize-choice ch7-storyteller
+  longest: ~10 min resync-gold roundsave savebuff savedie sell-table-worn switches time-weather-leg timed-buff-clock
+  longest: ~7 min buffparams key-companion-death lostlarn-illusion motion p2-lever proximity-buff ray-wait reports
+  longest: ~3 min attack-wait
+tables: n-drop-map turns-4 n-drop-kingdom
