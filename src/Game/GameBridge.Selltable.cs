@@ -47,7 +47,7 @@ namespace KingmakerCoop
     // state check) now count the table too, so a player's copy no longer adds a second copy while the original sits
     // on its table, and the host's table no longer takes the item away from everyone else's inventory.
     // ApplyInventory still adds to and removes from Player.Inventory only (loose items), never from the table.
-    public partial class GameBridge
+    public partial class GameBridge : ISellTableGame   // src/Tablehold.cs
     {
         /// <summary>GetInventory: add the items on this copy's sell table, while the vendor window trades.</summary>
         void SelltableCountInto(Dictionary<string, int> items)
@@ -65,6 +65,23 @@ namespace KingmakerCoop
                 counted += item.Count;
             }
             if (counted > 0) Once("selltable-counted", "Co-op: items on the vendor window's sell table are counted as the party's until the deal (first time: " + counted + ")");
+        }
+
+        /// <summary>ISellTableGame (src/Tablehold.cs): every item on this copy's sell table while the vendor window trades.</summary>
+        public int SellTableItems
+        {
+            get
+            {
+                try
+                {
+                    VendorLogic trade = Game.Instance.Vendor;
+                    if (trade == null || !trade.IsTrading || trade.ItemsForSell == null) return 0;
+                    int n = 0;
+                    foreach (ItemEntity item in trade.ItemsForSell.Items) if (item != null) n += item.Count;
+                    return n;
+                }
+                catch (Exception) { return 0; }
+            }
         }
 
         /// <summary>ApplyInventory (#111): how many copies of this item lie on this copy's sell table while the vendor window trades.</summary>
