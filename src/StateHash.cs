@@ -272,12 +272,15 @@ namespace KingmakerCoop
         /// this way it does not matter. Objects at one kept place stay in place (a lone $ref is replaced by the content).
         /// </summary>
         public bool HoistShared = true;
+        /// <summary>Array keys whose items at these indexes are read as null (a fixed-slot array where only some slots are state).</summary>
+        public Dictionary<string, int[]> BlankItems = new Dictionary<string, int[]>(StringComparer.Ordinal);
 
         public StateHashRules Drop(params string[] keys) { foreach (string k in keys) DropKeys.Add(k); return this; }
         public StateHashRules DropIn(string typePart, string key) { TypedDrops.Add(new KeyValuePair<string, string>(typePart, key)); return this; }
         public StateHashRules DropUnder(string owner, string key) { DropsUnder.Add(owner + "/" + key); return this; }
         public StateHashRules Unordered(params string[] keys) { foreach (string k in keys) UnorderedKeys.Add(k); return this; }
         public StateHashRules NullAsEmpty(params string[] keys) { foreach (string k in keys) NullIsEmpty.Add(k); return this; }
+        public StateHashRules BlankAt(string key, params int[] indexes) { BlankItems[key] = indexes; return this; }
 
         public StateHashRules Clone()
         {
@@ -292,6 +295,7 @@ namespace KingmakerCoop
                 IdMap = new Dictionary<string, string>(IdMap, StringComparer.Ordinal),
                 SortKeyValueArrays = SortKeyValueArrays, ShortTypes = ShortTypes, HoistShared = HoistShared,
                 DropTypeTagOf = new HashSet<string>(DropTypeTagOf, StringComparer.Ordinal),
+                BlankItems = new Dictionary<string, int[]>(BlankItems, StringComparer.Ordinal),
             };
         }
 
@@ -356,6 +360,19 @@ namespace KingmakerCoop
             // here false): a joined copy clears it on purpose before a correction may kill the unit, so the game does not give
             // experience twice (GameBridge.ApplySnapshot); experience is compared as the party's own totals.
             r.Drop("m_IsDeathRevealed", "GiveExperienceOnDeath");
+            // Observed in the PC rerun of 2026-12-13 (reports, normal frame rate): Amiri's Fatigued after her rage differed
+            // only in m_Context.m_SharedValues[2] and its ParentContext's (host 10, here 12); its m_EndTime was the same. IL
+            // (2.1.7b): AbilitySharedValue 2 is Duration and 3 DurationSecond; ContextActionApplyBuff reads them once, when it
+            // puts the buff on, to work out the end time. Each copy worked it out from its own rage (switched on and off up
+            // to a second apart, src/Togglesync.cs); the end time is then the host's. The other slots (Damage, Heal,
+            // StatBonus, DamageBonus, ...) can be read again by a buff's components each round and stay compared.
+            r.BlankAt("m_SharedValues", 2, 3);
+            // Same run: three map objects differed only in WasHighlightedOnReveal and m_IsRevealed (host true, here false).
+            // IL: m_IsRevealed is set by FogOfWarController.Tick from what that copy's fog of war shows, and
+            // WasHighlightedOnReveal by the view's ForceHighlightOnReveal and the highlight controller's Tick (the flash the
+            // first time it is seen). Both are that copy's view of the map. Units' m_IsRevealed did not differ and stays.
+            r.DropIn("MapObjectEntityData", "m_IsRevealed");
+            r.Drop("WasHighlightedOnReveal");
             return r;
         }
     }
@@ -602,6 +619,9 @@ namespace KingmakerCoop
                 {
                     JNode a = JNode.Arr();
                     foreach (JNode item in n.Items) a.Items.Add(Norm(item, c, null));
+                    int[] blank;
+                    if (key != null && rules.BlankItems.TryGetValue(key, out blank))
+                        foreach (int i in blank) if (i >= 0 && i < a.Items.Count) a.Items[i] = new JNode { Kind = JKind.Null };
                     bool keyed = rules.SortKeyValueArrays && a.Items.Count > 0 && a.Items.All(IsKeyValue);
                     if (keyed) a.Items = a.Items.OrderBy(x => StateJson.Write(x.Get("Key"), true), StringComparer.Ordinal).ThenBy(x => StateJson.Write(x, true), StringComparer.Ordinal).ToList();
                     else if (key != null && rules.UnorderedKeys.Contains(key)) a.Items = a.Items.OrderBy(x => StateJson.Write(x, true), StringComparer.Ordinal).ToList();

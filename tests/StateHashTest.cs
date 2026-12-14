@@ -95,8 +95,30 @@ static class StateHashTest {
         Check(StateHash.NormalizeText(unit, r) != StateHash.NormalizeText(unit.Replace("\"IsDead\":true", "\"IsDead\":false"), r), "run q940: whether it is dead still is");
     }
 
+    // PC rerun 2026-12-13 (reports, normal frame rate).
+    static void RunR1213() {
+        var r = StateHashRules.Default();
+        // Amiri's Fatigued after her rage: the duration the game worked out from that copy's rage (shared value 2, Duration;
+        // host 10, here 12) stays in the buff's context; the buff's end time (m_EndTime) is the host's on both.
+        string buff = "{\"$type\":\"Kingmaker.UnitLogic.Buffs.Buff, Assembly-CSharp\",\"m_EndTime\":\"00:10:00\",\"m_Context\":{\"m_SharedValues\":[0,0,10,0,0,3,0],\"ParentContext\":{\"m_SharedValues\":[0,0,10,0,0,3,0]}}}";
+        string here = buff.Replace(",10,", ",12,");
+        Check(StateHash.NormalizeText(buff, r) == StateHash.NormalizeText(here, r), "rerun 2026-12-13: a context's Duration shared value (used only when the buff is put on) is not compared");
+        Check(StateHash.NormalizeText(buff, r) != StateHash.NormalizeText(buff.Replace(",3,", ",4,"), r), "rerun 2026-12-13: its other shared values (damage bonus here) still are");
+        Check(StateHash.NormalizeText(buff, r) != StateHash.NormalizeText(buff.Replace("00:10:00", "00:20:00"), r), "rerun 2026-12-13: the buff's end time still is");
+        string dur3 = "{\"m_SharedValues\":[0,0,0,7]}";
+        Check(StateHash.NormalizeText(dur3, r) == StateHash.NormalizeText(dur3.Replace("7", "9"), r), "rerun 2026-12-13: DurationSecond (shared value 3) is left out the same way");
+        // Three map objects: WasHighlightedOnReveal and m_IsRevealed host true, here false (fog of war on each copy).
+        string mo = "{\"$type\":\"Kingmaker.EntitySystem.Entities.MapObjectEntityData, Assembly-CSharp\",\"WasHighlightedOnReveal\":true,\"m_IsRevealed\":true,\"IsInGame\":true}";
+        string moHere = mo.Replace("\"WasHighlightedOnReveal\":true", "\"WasHighlightedOnReveal\":false").Replace("\"m_IsRevealed\":true", "\"m_IsRevealed\":false");
+        Check(StateHash.NormalizeText(mo, r) == StateHash.NormalizeText(moHere, r), "rerun 2026-12-13: a map object's reveal flags (fog of war on that copy) are not compared");
+        Check(StateHash.NormalizeText(mo, r) != StateHash.NormalizeText(mo.Replace("\"IsInGame\":true", "\"IsInGame\":false"), r), "rerun 2026-12-13: the rest of the map object still is");
+        string unit = "{\"$type\":\"Kingmaker.EntitySystem.Entities.UnitEntityData, Assembly-CSharp\",\"m_IsRevealed\":true}";
+        Check(StateHash.NormalizeText(unit, r) != StateHash.NormalizeText(unit.Replace("true", "false"), r), "rerun 2026-12-13: a unit's m_IsRevealed is still compared (only map objects differed)");
+        Check(r.Clone().BlankItems.ContainsKey("m_SharedValues"), "rerun 2026-12-13: Clone keeps the blanked array items");
+    }
+
     public static int Run() {
-        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); RunE(); RunQ886(); RunQ930(); RunQ940(); }
+        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); RunE(); RunQ886(); RunQ930(); RunQ940(); RunR1213(); }
         catch (Exception ex) { Check(false, "statehash: unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "STATEHASH PASSED" : "STATEHASH: " + failed + " FAILED");
         return failed;

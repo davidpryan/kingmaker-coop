@@ -15,8 +15,9 @@ namespace KingmakerCoop
     //   the RuleAttackRoll (src/Game/GameBridge.Attackroll.cs, the decision channel's "attack" domain) is made there.
     // So a prefix on Tick that returns false for a UnitAttack whose animation has acted and whose act has not been handled
     // holds the whole swing for a frame: nothing is rolled, nothing is applied, TimeSinceStart does not move. The animation
-    // keeps playing. The next Tick asks again; when the host's result is in the store (DecisionStore.Ready) or 3 s (4 s for this player's own character; more on a slow link or a late host:
-    // AttackWait.LimitFor, up to 5 s) of real time have passed, the Tick goes on, OnAction runs, and the attack roll takes the host's result as usual.
+    // keeps playing. The next Tick asks again; when the host's result is in the store (DecisionStore.Ready) or the wait has run out (AttackWait.LimitFor: 10 s for a
+    // character another player owns, whose owner's copy decides when it lands; 4 s for this player's own, more on a slow
+    // link or a late host, up to 5 s) in real time, the Tick goes on, OnAction runs, and the attack roll takes the host's result as usual.
     // Only a swing whose animation acted is held: a command with no animation, or one that "pretends" to act by time, is
     // let through (it rolls its own, as before).
     public partial class GameBridge
