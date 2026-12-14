@@ -55,6 +55,7 @@ SKIP_RULES = [
     ("no-vendor-or-npc", "setup", r"no vendor with goods|nobody within"),
     ("caster-cannot-cast", "setup", r"cannot use \S+ now"),   # PC rerun round 4 buffparams/roundsave/timed-buff-clock: the pick took a barbarian; 'pick ... caster'
 
+    ("no-kingdom-on-fixture", "setup", r"no kingdom founded on this copy"),   # PC rerun 2026-12-14 dungeon-hub-rest: calendar-print on a no-kingdom fixture
 ]
 
 def classify(text):
