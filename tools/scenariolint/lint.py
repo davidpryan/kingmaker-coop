@@ -179,6 +179,17 @@ def lint_text(name, text, manifest=None):
             if w[0] in KINGDOM_VERBS and not made and not always:
                 add(line, 'fixture-no-kingdom', "'%s' on fixture %s, which holds no kingdom (manifest: kingdom no) and no step founded one first" % (w[0], '/'.join(tags)))
                 break
+    # [revive-unchecked] 'revive <m>' after 'down <m> final|dead' with no 'life <m> expect Dead' between: out of combat or while
+    # paused the kill may not have taken yet (UnitLifeController does not tick in Pause; a non-final death is undone at once),
+    # so revive answers "not down" (nightly 2026-12-13 key-companion-death; raise-after-death had it in the run of 2026-12-08)
+    downed = {}
+    for line, always, role, w in st:
+        if always: continue
+        if role == 'H' and w[0] == 'down' and len(w) > 2 and w[2] in ('final', 'dead'): downed[w[1]] = line
+        if role and w[0] == 'life' and len(w) > 3 and w[2] == 'expect' and w[3].lower() == 'dead': downed.pop(w[1], None)
+        if role == 'H' and w[0] == 'revive' and len(w) > 1 and w[1] in downed:
+            add(line, 'revive-unchecked', "'revive %s' after 'down %s' (line %d) with no 'retry 20 H life %s expect Dead' between: the kill may not have taken (paused, or undone out of combat) and revive answers 'not down' (nightly 2026-12-13 key-companion-death)" % (w[1], w[1], downed[w[1]], w[1]))
+            downed.pop(w[1], None)
     # [ids-no-summon] 'ids-expect-same N' counts only HOST SUMMONS made on the joined copy (the bot's spawn and summon spells),
     # not encounter units or story units (run 906b: ch1-thylacine-fork, ch1-stag-lord-wine paired 0): a spawn must come first
     spawned = False
@@ -292,6 +303,9 @@ def selftest():
         ('quest-mode', 'H backup-save x\nH gameover-run QuestFailed\nretry 30 C* mode-check GameOver\n', []),
         ('down-undone', 'H down 0 dead last-ok\n', ['death-undone']),
         ('down-final', 'H down 0 final last-ok\n', []),
+        ('revive-unchecked', 'H pick f 1\nH down {f} final\nwait 4\nH revive {f}\n', ['revive-unchecked']),
+        ('revive-checked', 'H pick f 1\nH down {f} final\nH unpause\nretry 20 H life {f} expect Dead\nH revive {f}\n', []),
+        ('revive-always', 'H pick f 1\nH down {f} out\nalways H revive {f}\n', []),
         ('tb-no-restore', 'H tb-set on\nC tb-set on\nalways H tb-set restore\n', ['option-not-restored']),
         ('tb-restored', 'H tb-set on\nC tb-set on\nalways H tb-set restore\nalways C tb-set restore\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),

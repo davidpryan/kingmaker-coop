@@ -23,6 +23,7 @@ RULES = [
     ("tutorial-esc-menu", "cascade", r"mode EscMode|cannot spawn in mode Esc", "the game's tutorial or Esc menu holds the copy (TBMStarted=0, Tutorial_1 zones): see PR 897"),
     ("game-over", "cascade", r"mode GameOver|expect-host-activity gameover|the game is over", "the party died / the game is over: every later step in the chunk fails on it"),
     ("deaths-not-applied", "cascade", r"deaths? still not applied by the host's game", "cleanup waited 15 s for deaths while the game was held (tutorial window, pause): look at the step before"),
+    ("revive-not-down", "setup", r"revive \S+ -> fail: .* is not down", "the kill before it had not taken (game paused, or a non-final death undone out of combat): wait for 'life <m> expect Dead' first (scenariolint revive-unchecked; nightly 2026-12-13 key-companion-death)"),
     ("camp-over-before-attack", "setup", r"camp-note expect attacked.*Camp is over|Camp is over; loading", "the camp ended before the wanted line; a wait that can never succeed"),
     ("ambiguous-name", "setup", r"\d+ unit blueprints are named|enter points match|give one exact name|give the full name or the guid", "a name matches several blueprints/areas: use the guid or exact name"),
     ("goto-in-combat", "setup", r"goto-area .*the party is in combat|not now \(combat", "the party is in combat when the scenario moves: clean up the fight first"),
@@ -174,6 +175,8 @@ def selftest():
     for p in sorted(glob.glob(os.path.join(d, '*.out'))):
         for chunk_row in judge(parse_out(p)):
             got[chunk_row[0]] = chunk_row[2]
+    if classify("step 74 [key-companion-death:18]: H revive 1 -> fail: Valerie is not down")[0] != 'revive-not-down':
+        print('selftest FAIL: revive-not-down (nightly 2026-12-13 key-companion-death)'); return 1
     r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'only 0 attacks paired')
     if relabel(r0, 'turn-based setting (on) x3')[3] != 'tb-setting-on' or relabel(('c1', 'tb-join') + r0[2:], 'turn-based setting (on) x3')[3] != 'unknown' or relabel(r0, 'Tutorial_1 zone x2')[3] != 'unknown':
         print('selftest FAIL: tb-setting-on relabel'); return 1
