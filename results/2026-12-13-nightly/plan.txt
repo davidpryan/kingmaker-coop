@@ -1,0 +1,11 @@
+stable tier: 332 stable, 265 left out this run, 67 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 5 table scenario(s) wait for their pair version in this run
+chunk scripts: 39 checked, 0 misread
+189 pair scenarios in 31 chunks (~363 chunk-min, ~182 min on 2 pair(s)); 15 table scenarios in 8 chunks; 306 left out
+  longest: ~18 min vendor vendor-buyback vendor-price zone-edge zone-fight ch1-end-chapter-switch ch1-stag-lord-choice ch1-thornford-akiros
+  longest: ~17 min jaethal-news-day throne-queue ch7-prize-choice ch7-storyteller ch7-word-battle ch6-firstworld-trials ch6-house-bosses ch6-house-companions
+  longest: ~15 min partymemory perception-trigger pit quest-deadline quest-party-gate rejoin-dialogue rejoin-in-dungeon reports
+  longest: ~15 min abil achievements-copy align-shift ambush-wave area-follow area-parts arena-teleport artisan-tier
+  longest: ~15 min auto-check-memory backup-rolling blackbox book-chain book-chain-checks book-event boss-phase bp-dump
+tables: camp-ambush-4 ch5-bard-defection-4 ch5-dream-party kingdom-screen-4 map-encounter-4 n-drop-map n-notices party-ask-4 rest-encounter-4 save-game-quick-4 turns-4 twins-taldor-leave vendor-buyers-4 ch1-oleg-defence-4 n-drop-kingdom
