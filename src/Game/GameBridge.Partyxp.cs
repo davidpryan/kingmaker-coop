@@ -35,6 +35,7 @@ namespace KingmakerCoop
         int _partyxpArrivals = -1;   // host: Session.Arrivals at the last full send (lesson 8)
         double _partyxpHeardAt = -1;
         int _partyxpMessages, _partyxpSet;
+        readonly Xphold _xphold = new Xphold();   // joined copy: the host's last figures, a gain made here on its own is put back (src/Xphold.cs)
 
         static bool PartyxpOn { get { return FeatureSwitches.On(FeatureSwitches.PartyXp); } }
 
@@ -46,7 +47,7 @@ namespace KingmakerCoop
             if (session == null || session.Mode == SessionMode.Offline)
             {
                 if (_partyxpSent.Count > 0) _partyxpSent.Forget();
-                _partyxpWanted.Clear(); _partyxpHeardAt = -1; _hostXp.Clear();
+                _partyxpWanted.Clear(); _partyxpHeardAt = -1; _hostXp.Clear(); _xphold.Forget();
                 return;
             }
             float now = Time.realtimeSinceStartup;
@@ -75,10 +76,11 @@ namespace KingmakerCoop
                 if (_partyxpMessages++ == 0) Log("Co-op: each character's experience is sent to the other players (first: " + send.Count + " character(s))");
                 return;
             }
-            if (session.Mode != SessionMode.Client || !session.Welcomed || _partyxpWanted.Count == 0) return;
+            if (session.Mode != SessionMode.Client || !session.Welcomed) return;
             if (!PartyxpOn) { _partyxpWanted.Clear(); return; }
-            PartyxpApply(_partyxpWanted, "the host's");
+            if (_partyxpWanted.Count > 0) PartyxpApply(_partyxpWanted, "the host's");
             _partyxpWanted.Clear();
+            XpholdTick(now);
 #endif
         }
 
@@ -89,7 +91,7 @@ namespace KingmakerCoop
             if (_partyxpHeardAt < 0) Log("Co-op: the host sends each character's experience" + (PartyxpOn ? "; it is set here per character from now on" : " (switched off here: the main character's difference is spread over the party as before)"));
             _partyxpHeardAt = Time.realtimeSinceStartup;
             _partyxpMessages++;
-            foreach (var kv in v) _partyxpWanted[kv.Key] = kv.Value ?? "";
+            foreach (var kv in v) { _partyxpWanted[kv.Key] = kv.Value ?? ""; _xphold.Heard(kv.Key, kv.Value, Time.realtimeSinceStartup); }
             LevelcheckNoteXp(v);   // #430 step 3: the host's figures for the level-up check
             _partyxpAt = -100f;   // set them at the next tick
             return true;
@@ -115,6 +117,23 @@ namespace KingmakerCoop
                 Log("Experience: " + unit.CharacterName + " set to " + whose + " " + want + " (was " + before + ")");
             }
             return changed;
+        }
+
+        /// <summary>Joined copy (src/Xphold.cs): a character whose experience left the host's last figure here (a conversation's
+        /// GainExp played after the host's new figure was written) is put back to it after Xphold.GraceSeconds.</summary>
+        void XpholdTick(float now)
+        {
+            Dictionary<string, string> back = null;
+            foreach (string id in _xphold.Ids)
+            {
+                UnitEntityData unit = FindCharacter(id);
+                if (unit == null || unit.Descriptor == null || unit.Descriptor.IsPet || unit.Descriptor.Progression == null) continue;
+                int want = _xphold.Wanted(id, unit.Descriptor.Progression.Experience, now);
+                if (want < 0) continue;
+                if (back == null) back = new Dictionary<string, string>();
+                back[id] = Partyxp.Line(want);
+            }
+            if (back != null) PartyxpApply(back, "the host's last");   // logs "Experience: <name> set to the host's last <n> (was <m>)"
         }
 
         /// <summary>Catch-up package (host): every character's own experience as "xp:&lt;host unit id&gt;".</summary>
