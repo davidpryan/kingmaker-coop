@@ -476,6 +476,30 @@ namespace KingmakerCoop
 
         public static int Entries(object owner) { string largest; return Entries(owner, out largest); }
 
+        /// <summary>Soak 2026-12-14: how many of an owner's largest tables a soak sample names.</summary>
+        public const int TopShown = 4;
+
+        /// <summary>The owner's `n` largest collection fields (name, Count), largest first, then by name; empty tables left out.</summary>
+        public static List<KeyValuePair<string, int>> Top(object owner, int n)
+        {
+            var all = new List<KeyValuePair<string, int>>();
+            if (owner == null || n <= 0) return all;
+            foreach (Counted c in Fields(owner.GetType()))
+            {
+                int count;
+                try
+                {
+                    object table = c.Field.GetValue(c.Field.IsStatic ? null : owner);
+                    if (table == null) continue;
+                    count = (int)c.Count.GetValue(table, null);
+                }
+                catch (Exception) { continue; }
+                if (count > 0) all.Add(new KeyValuePair<string, int>(c.Field.Name, count));
+            }
+            all.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : string.CompareOrdinal(a.Key, b.Key));
+            return all.Count > n ? all.GetRange(0, n) : all;
+        }
+
         /// <summary>The default bound: a "said at" table is trimmed once it passes this many entries.</summary>
         public const int Over = 512;
 
