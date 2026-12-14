@@ -46,7 +46,7 @@ if [ "$ci" = 1 ]; then
   [ -n "$red" ] && say "note: main is red (issue #$red); merge only if this PR fixes it or does not touch what failed"
 fi
 
-export COOP_TEST_PORT_OFFSET="${COOP_TEST_PORT_OFFSET:-$(( (RANDOM % 14 + 1) * 1000 ))}"
+export COOP_TEST_PORT_OFFSET="${COOP_TEST_PORT_OFFSET:-$(( (RANDOM % 6 + 1) * 3000 ))}"
 wt=$(mktemp -d "${TMPDIR:-/tmp}/merge-pr-$pr-XXXX")
 cleanup() { git worktree remove --force "$wt" >/dev/null 2>&1; rm -rf "$wt"; }
 trap cleanup EXIT
