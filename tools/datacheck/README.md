@@ -26,3 +26,8 @@ a "closed" verdict is certain only when every first cue fails on a flag.
 `dialog-closed` now also reads `CurrentChapter` (Player.Chapter == Chapter, the game's own 11/21/... numbers), `QuestStatus` and `ObjectiveStatus` (state equality; a quest or
 objective missing from the save is `None`) from the fixture save, as the game's IL compares them (Assembly-CSharp, 2026-12-10). Companion conditions are not readable from
 the save and stay "can't tell". A scenario that moves the story before the dialog (goto-area, answer, load, fixture-set chapter/objective) switches the check off.
+`dialog-flag-host-only` (2026-12-14, rerun dlc2-centaur-check: client cue 'none'): `H dialog-open D` after a host-only `set-flag X` or
+`fixture-set flag X` with no `expect-instep` and no joined-copy `set-flag X` between, where X is in D's own or first-cue conditions: a
+joined copy plays the host's start with its own flags, so no first cue can play there. `dialog-start-unread` (ch6-house-mirrors: the
+host never began FirstMirror_HATEOT_dialog): when the fixture save is not in the project files, a flag that D's own Conditions need and
+that the scenario neither sets nor checks (`fixture-check flag X ...`) before its first dialog-open.

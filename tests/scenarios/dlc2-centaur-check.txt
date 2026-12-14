@@ -22,6 +22,10 @@ H get-flag Centaur2ndAttacked
 # 2026-12-10 (datacheck dialog-closed): both first cues of the conversation need CentaurIntroAttacked (Cue_0001 = 2, Cue_0002 = 1) and
 #   the new-game fixture has not met the centaurs, so it ended at once; the flag is set on the host (the backup above puts it back).
 H set-flag CentaurIntroAttacked 2
+# 2026-12-14 (rerun: client cue 'none' after PR 994): the joined copy plays the host's start with its own flags, and flags reach it only
+#   through the state check, so without the flag no first cue could play there and its conversation ended at once (datacheck
+#   dialog-flag-host-only). Set it on every copy before the open.
+C* set-flag CentaurIntroAttacked 2
 H dialog-open CentaursvsSettlers_DLC2_end_dialog dlc2centaur
 retry 10 H dialog-state open-or-skip
 wait 4

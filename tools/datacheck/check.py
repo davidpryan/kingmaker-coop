@@ -29,6 +29,10 @@ Reads the blueprint names list and the blueprint dumps (project files) and check
      conditions and its first-cue choices are evaluated against the flags, chapter and objectives the fixture save holds
      (/mnt/project-files/fixtures, read like tools/fixtures/audit.py does) plus what the scenario itself sets before; a dialog
      that is certainly closed on that save (every first cue's condition fails on a known flag) is a finding.
+  7. (2026-12-14, rerun: dlc2-centaur-check, ch6-house-mirrors) dialog-flag-host-only: `H dialog-open D` after a host-only `set-flag X` /
+     `fixture-set flag X` (no expect-instep, no joined-copy set-flag between) where D's own or first-cue conditions name X: the joined
+     copy cannot begin it; dialog-start-unread: when the fixture save is not readable, a flag D's own Conditions need that the scenario
+     neither sets nor checks before the first dialog-open.
 Usage: check.py <data-dir> [scenario ...]   (data dir holds blueprint-names.tsv and bpdump-out2/; default: all scenarios)
 Known findings that are not fixed yet go in tools/datacheck/known.txt as "<scenario>:<line>: <rule>" and are reported
 as "known"; a known entry that no longer fires is an error (so the list shrinks).
@@ -138,6 +142,7 @@ def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None, ctx=
         parts = body.split()
         if not parts: continue
         verb, args = parts[0], parts[1:]
+        if ctx is not None: check_start_flags(ctx, s, i, verb, args, err, state)
         if ctx is not None: check_data_rules(ctx, scen, i, verb, args, err, state)
         want = {'buff': 'BlueprintBuff', 'ability-add': 'BlueprintAbility', 'ability-use': 'BlueprintAbility', 'buff-give': 'BlueprintBuff', 'buff-apply': 'BlueprintBuff', 'spawn': 'BlueprintUnit',
                 'area-spawn': 'BlueprintAbilityAreaEffect'}.get(verb)
@@ -320,6 +325,19 @@ class Ctx:
             return 'no first cue can play on the %s fixture save: each needs %s' % (fx, '; '.join(', '.join(n) or '?' for n in need))
         return None
 
+    def start_flags(self, name):
+        """(own, first): lower-case flag names the dialog's own Conditions name without Not, and those its first cues' conditions
+        name (any sense); None when the dialog is not in the dump."""
+        g = self.dialog_graph()
+        ds = [v for v in g.values() if v[0] == 'BlueprintDialog' and v[1].lower() == name.lower()]
+        if len(ds) != 1: return None
+        d = ds[0]
+        own = set(n.lower() for n in self.flag_names_in(d[3]) if not n.startswith('not ') and ' ' not in n)
+        first = set()
+        for k in d[2]:
+            if k in g: first |= set(n[4:].lower() if n.startswith('not ') else n.lower() for n in self.flag_names_in(g[k][3]))
+        return own, set(n for n in first if ' ' not in n)
+
     def flag_names_in(self, o):
         out = []
         def walk(x):
@@ -377,6 +395,47 @@ def collect_refs(o, out):
             for v in o.values(): collect_refs(v, out)
     elif isinstance(o, list):
         for v in o: collect_refs(v, out)
+
+
+def check_start_flags(ctx, s, i, verb, args, err, state):
+    """Rerun 2026-12-14 (dlc2-centaur-check, ch6-house-mirrors): flags a host conversation needs to begin.
+    dialog-flag-host-only: `H dialog-open D` after `H set-flag X` / `H fixture-set flag|unflag X` with no `expect-instep` and no
+      joined-copy `set-flag X` between, where X is in D's own Conditions or its first cues' conditions: the joined copy plays the
+      host's start without X (flags reach it only through the state check), so no first cue is possible there and its
+      conversation ends at once (client cue 'none'; CentaursvsSettlers_DLC2_end_dialog Cue_0001 needs CentaurIntroAttacked = 2).
+    dialog-start-unread: the first `dialog-open D` when the fixture save is not readable here: a flag D's own Conditions need
+      (FlagUnlocked/FlagInRange, not Not) that the scenario neither sets nor checks (`fixture-check flag X ...`) before it. The game
+      starts nothing when they fail (2.1.7b IL, StartScheduledDialogImmediately: "start conditions failed"); FirstMirror_HATEOT_dialog
+      needs MirrorOrder unlocked at 0, which only the mirrors' own dialogs set."""
+    if s.startswith('always'): return
+    m = re.match(r'^(retry\s+\d+\s+)?([HC][0-9*]*)\s', s)
+    role = m.group(2) if m else ''
+    edits = state.setdefault('host_flag_edits', {})
+    named = state.setdefault('flags_named', set())
+    if verb == 'expect-instep': edits.clear()
+    flag = None
+    if verb == 'set-flag' and args: flag = args[0].lower()
+    if verb == 'fixture-set' and len(args) >= 2 and args[0] in ('flag', 'unflag'): flag = args[1].lower()
+    if flag:
+        named.add(flag)
+        if role == 'H': edits[flag] = i
+        elif role.startswith('C'): edits.pop(flag, None)
+    if verb == 'fixture-check':
+        for j, a in enumerate(args[:-1]):
+            if a == 'flag': named.add(args[j + 1].lower())
+    if verb != 'dialog-open' or role != 'H' or not args: return
+    sf = ctx.start_flags(args[0])
+    if sf is None: return
+    own, first = sf
+    for f in sorted((own | first) & set(edits)):
+        err(i, 'dialog-flag-host-only', 'dialog-open %s needs flag %s to begin, set on the host only (line %d) with no expect-instep or joined-copy set-flag between: the joined copy cannot begin it' % (args[0], f, edits[f]))
+    if not state.get('start_checked'):
+        state['start_checked'] = True
+        fx = state.get('fixture')
+        if fx and ctx.fixture_flags(fx) is not None: return   # dialog-closed reads the save itself
+        missing = sorted(own - named)
+        if missing:
+            err(i, 'dialog-start-unread', 'dialog-open %s begins only with flag(s) %s, and the fixture save is not readable here: set them (fixture-set flag) or check them (fixture-check flag ...) first' % (args[0], ', '.join(missing)))
 
 
 def check_data_rules(ctx, scen, i, verb, args, err, state):

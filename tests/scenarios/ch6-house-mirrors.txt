@@ -23,9 +23,14 @@
 H backup-save housemirrors
 wait 15
 H fixture-set objective 01_FindThreeMirrors give
+# 2026-12-14 (rerun: "no conversation is open" on the host): FirstMirror_HATEOT_dialog's own Conditions are MirrorOrder unlocked at 0
+#   and WhatTheMirrorsMemorize started (blueprint dump); only the mirrors' own dialogs set MirrorOrder, so a save that has not met
+#   them has it locked and the game starts nothing (datacheck dialog-start-unread). Set it here; the state check takes it over.
+H fixture-set flag MirrorOrder 0
 # 2026-12-14 (nightly): the edit is the host's only; joined copies get the quest through the state check.
 wait 10
 expect-instep 90
+H fixture-check quest WhatTheMirrorsMemorize started flag MirrorOrder 0
 H choice-print MirrorOrder|Mirror|WrigglingManState
 C choice-print MirrorOrder|Mirror|WrigglingManState
 expect-same flags
