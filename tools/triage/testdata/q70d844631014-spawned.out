@@ -1,0 +1,5 @@
+booted 2
+alive 2
+run q70d844631014 finished: 129 passed, 4 failed, 36 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO savebuff: 29 passed, 1 failed
+FAIL step 182 [savebuff:29]: retry 20 H ability-buffs spawned Sleep expect on -> fail: Kobold Sentinel has 0 buff(s) from Sleep here [dead, hp -3, game running, mode Default, 0 buff(s) of all kinds] (try 10)
