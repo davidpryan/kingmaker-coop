@@ -5,6 +5,7 @@
 #   same owners.
 # players: 4
 # fixture: ch1-end chapter 1
+# assume: answer-plays Answer_0023 Cue_0038
 # features: clock, scripttravel
 # Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line), a
 #   save named "Coop fixture ch1-end" in the HOST test copy's save folder, made just before the last conversation of chapter 1
@@ -13,7 +14,8 @@
 # Not part of "all". Never run in the game (written 2026-12-10). The members are given back by party index after the
 #   fixture is loaded again.
 # Game path (blueprint dump, 2026-12-10): Oleg's OlegDialog_OTPnormal, answer Answer_0020 (share the news: Cue_0021 completes
-#   13_ShareGoodNewsWithOleg and gives 14_ReportToJamandi), then Answer_0023, whose Cue_0038 ends with SwitchChapter 12 (chapter
+#   13_ShareGoodNewsWithOleg and gives 14_ReportToJamandi), then Answer_0023, whose Cue_0038 (it plays only with 07_ReportToKesten Completed and 10_ReturnToOTP not Started; else
+#   CueSequence_0034 plays and the conversation returns to its list, SequenceExit_0035 -> Cue_0037) ends with SwitchChapter 12 (chapter
 #   code 12: chapter 1's Restov part; code 21, chapter 2, only comes with Troll Trouble) and TeleportParty RestovJamandiOffice_Enter:
 #   the chapter switch and an area change from one conversation. The conversation is opened by name ("dialog-open"), and
 #   "answer <name> walk" continues through lines until the named answer is offered. Until 2026-12-10 this talked to
@@ -36,6 +38,9 @@ expect-same chapter
 H owners
 C* owners
 expect-same party
+# Fail fast on a save that lacks what the chapter switch needs (PC run 2026-12-13: an old ch1-end save had 07_ReportToKesten unset,
+# so Answer_0023 played the no-switch cues and the conversation came back to its list): rebuild it with build-ch1-end.
+H fixture-check objective 12_DefeatStagLord completed objective 07_ReportToKesten completed objective 10_ReturnToOTP none objective 13_ShareGoodNewsWithOleg started
 H list-dialogs any OlegDialog
 H dialog-open OlegDialog_OTPnormal beforeend
 retry 20 H dialog-state open

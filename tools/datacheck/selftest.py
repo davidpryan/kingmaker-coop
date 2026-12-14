@@ -29,7 +29,11 @@ with tempfile.TemporaryDirectory() as d:
                              (5, 6, {'$type': 'CurrentChapter', 'Not': True, 'Chapter': 3})):   # Gate1 needs chapter 3, Gate2 a started Q_Main, Gate3 not chapter 3
             f.write(rec('BlueprintDialog', D(dn), 'Gate%d' % ((dn + 1) // 2), {'FirstCue': {'Cues': [ref('BlueprintCue', D(cn), 'C')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
             f.write(rec('BlueprintCue', D(cn), 'C%d' % cn, {'Conditions': chk(cond)}))
-        f.write(rec('BlueprintAnswer', G('5'), 'Answer_0001', {})); f.write(rec('BlueprintAnswer', G('6'), 'Answer_0002', {}))
+        # Answer_0001 -> CueX (needs objective 01_Start started) else CueY (answer-plays)
+        f.write(rec('BlueprintAnswer', G('5'), 'Answer_0001', {'NextCue': {'Cues': [ref('BlueprintCue', '9' * 31 + 'e', 'CueX'), ref('BlueprintCue', '9' * 31 + 'f', 'CueY')]}}))
+        f.write(rec('BlueprintCue', '9' * 31 + 'e', 'CueX', {'Conditions': chk({'$type': 'ObjectiveStatus', 'Not': False, 'QuestObjective': ref('BlueprintQuestObjective', G('b'), '01_Start'), 'State': 'Started'})}))
+        f.write(rec('BlueprintCue', '9' * 31 + 'f', 'CueY', {'Conditions': {'$type': 'ConditionsChecker', 'Operation': 'And', 'Conditions': []}}))
+        f.write(rec('BlueprintAnswer', G('6'), 'Answer_0002', {}))
     os.makedirs(os.path.join(d, 'fixtures'))
     with zipfile.ZipFile(os.path.join(d, 'fixtures', 'Manual_1_Coop_fixture_in-cave.zks'), 'w') as z:   # a save with no flags
         z.writestr('header.json', json.dumps({'Area': G('9'), 'SystemSaveTime': '2026'})); z.writestr('player.json', json.dumps({'Chapter': 1, 'm_QuestBook': {'PersistentQuests': []}, 'm_UnlockableFlags': {'m_UnlockedFlags': []}}))
@@ -70,6 +74,10 @@ with tempfile.TemporaryDirectory() as d:
         ('# fixture: in-cave chapter 1\nH dialog-open Gate3 bk', None),
         ('# fixture: in-cave chapter 1\nH set-flag DoorOpen 1\nH dialog-open Talk bk', None),
         ('# fixture: in-cave chapter 1\nH fixture-set flag DoorOpen\nH dialog-open Talk bk', None),
+        # answer-plays (2026-12-14, ch1-end-chapter-switch: Answer_0023 played the no-switch cues on a save without 07_ReportToKesten)
+        ('# assume: answer-plays Answer_0001 CueX\nH fixture-check objective 01_Start started\nH dialog-open Talk bk\nH answer Answer_0001 walk', None),
+        ('# assume: answer-plays Answer_0001 CueX\nH fixture-check objective 01_Start none\nH dialog-open Talk bk\nH answer Answer_0001 walk', 'answer-plays'),
+        ('# assume: answer-plays Answer_0001 CueY\nH fixture-check objective 01_Start none\nH dialog-open Talk bk\nH answer Answer_0001 walk', None),
     ]
     bad = 0
     for line, want in cases:
