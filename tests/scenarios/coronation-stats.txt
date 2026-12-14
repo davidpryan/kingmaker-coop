@@ -45,4 +45,5 @@ C kingdom-print
 expect-same print
 H kingdom-state
 C kingdom-state
+always H kingdom-leave if-open
 always H backup-load coronation

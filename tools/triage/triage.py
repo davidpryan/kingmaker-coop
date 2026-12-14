@@ -38,6 +38,7 @@ RULES = [
     ("mode-not-start", "cascade", r"cannot start: the .* copy|not in the mode this scenario starts in", "the scenario before left a window or conversation open"),
     ("statehash-round-dropped", "known", r"statehash-expect-same -> fail: (player|party|area): no result yet", "a state hash round began on the host while the joined copy still hashed the one before, and was dropped there (q886x015, run 906b); fixed by src/Shbegins.cs: rerun"),
     ("spawned-target-dead", "setup", r"(area-immortal|ability-buffs) spawned.*(it is dead|\[dead,)", "the spawned enemy was killed by the party before the step: 'H area-immortal spawned' on the line right after the spawn (scenariolint immortal-late; nightly 2026-12-13 roundsave/savebuff)"),
+    ("uncertain-event-asserted", "setup", r"\[ch6-house-bosses:\d+\].*confusion-state .* follows.*not confused on this copy.*host round none", "the step asserts a random event (confusion, a roll) that never happened on the host: 'if-host' / skip it (PR 1003 ch6-house-bosses)"),
     ("no-advisor", "setup", r"no free appointed advisor|needs no advisor|advisors \d+ of \d+ seats", "the kingdom has no advisor for this event: skip, not a fault"),
 ]
 
@@ -151,6 +152,15 @@ def run(folder, show_all, write):
     counts = collections.Counter(r[3] for r in rows)
     write("%d chunk(s), %d failing/skipped/hung scenario(s)" % (len(outs), len(rows)))
     write("by label: " + ", ".join("%s %d" % (k, v) for k, v in counts.most_common()))
+    # Set-up errors are reported apart from sync failures (owner, 2026-12-14): the scenario, fixture, runner or bot was
+    # wrong, the mod was not tested. Fix the set-up (and add its check); do not open a sync investigation for them.
+    by_cls = collections.Counter(r[4] for r in rows)
+    setup = [r for r in rows if r[4] == 'setup']
+    write("RESULT SPLIT: setup-error %d, cascade %d, mod/game %d, unknown %d" % (by_cls['setup'], by_cls['cascade'], sum(v for k, v in by_cls.items() if k not in ('setup', 'cascade', 'unknown')), by_cls['unknown']))
+    if setup:
+        write("SETUP-ERROR (%d): not sync failures; the run did not test the mod there" % len(setup))
+        for r in setup:
+            write("  setup-error %-26s %-22s %s" % (r[1], r[3], r[0]))
     cascade_hint = [r for r in rows if r[4] == 'cascade']
     unknown = [r for r in rows if r[3] in ('unknown', 'unknown-skip', 'hung-chunk') or r[4] == 'unknown']
     if show_all:
@@ -202,6 +212,8 @@ def selftest():
     r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'only 0 attacks paired')
     if relabel(r0, 'turn-based setting (on) x3')[3] != 'tb-setting-on' or relabel(('c1', 'tb-join') + r0[2:], 'turn-based setting (on) x3')[3] != 'unknown' or relabel(r0, 'Tutorial_1 zone x2')[3] != 'unknown':
         print('selftest FAIL: tb-setting-on relabel'); return 1
+    if classify("step 9 [ch6-house-bosses:31]: retry 20 C confusion-state {mine} follows -> not confused on this copy; Valerie: confused no, state none, orders free, host round none yet")[0] != 'uncertain-event-asserted':
+        print('selftest FAIL: uncertain-event-asserted (nightly 2026-12-13 ch6-house-bosses)'); return 1
     # roundsave of the nightly 2026-12-13 (its name is taken by q886x014 in testdata): the immortal step on a dead enemy
     if classify("step 124 [roundsave:14]: H area-immortal spawned -> fail: Kobold Sentinel (e297) can be killed now; it is dead")[0] != 'spawned-target-dead':
         print('selftest FAIL: spawned-target-dead on roundsave'); return 1

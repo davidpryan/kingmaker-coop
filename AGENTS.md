@@ -60,6 +60,11 @@ Read these before doing anything, in this order, and nothing more until the job 
   No field, auto-property or uncaptured lambda of `GameBridge`, `Main` or `Hooks` may name a feature-only game type;
   the rule and the two ways to write such code are at the top of `tools/coretypes/CoreTypes.cs`. The suite's wiring
   check 6 catches the field cases without the game; only the tool sees the lambda cases.
+- **Scenario-authoring rules (owner, 2026-12-14):** a scenario assumes nothing about the scenario before it, makes or checks
+  every world object it needs (`H need ...`, spawn), puts back whatever it changed with an `always` line, never asserts a random
+  outcome as certain, confirms a kill/travel before the next step, compares moving state only while paused, and lets host-only
+  edits reach the joined copies (`expect-instep`) before comparing. The ten rules and the check behind each: `docs/scenario-rules.md`.
+  A set-up fault found in a run gets a check (lint, datacheck, triage label) in the same PR; triage reports it as SETUP-ERROR, never as a sync failure.
 - When the compiler or the game confirms or refutes a guess, move it in `NOTES.md` and update `tests/GameApiStubs.cs`
   to match the real signature.
 - `docs/generated/` is made by `tools/gen-docs.py` (also run by `tools/regen.sh`) and is gitignored: never edit it by hand and never commit it; run the script to get it. `docs/game/README.md` keeps its [run]/[IL]/[guess] tags.
