@@ -68,7 +68,22 @@ namespace KingmakerCoop
         public static string CounterKey(string buffGuid, int m) { return buffGuid + ".k" + m.ToString(CultureInfo.InvariantCulture); }
         /// <summary>A unit that has spotted this (stealthy) unit: present (=1) while it has.</summary>
         public static string SpotKey(string unitId) { return SpotPrefix + unitId; }
-        /// <summary>What is left of an ability resource (uses per day) of a unit that is not in the party.</summary>
+        /// <summary>
+        /// Party members' ability resources too (PC rerun after PR 992, reports, 2026-12-14): Harrim (the host's) had
+        /// DestructionDomainBaseResource 2 on the host and 3 on the joined copy after the fights. His Destructive Smite toggle
+        /// spends a use on the copy that runs it, the host's; a joined copy only copies the toggle's buff, and castfix sets only
+        /// the joined player's own characters. So the host sends every party member's resources, and a joined copy takes them
+        /// for the characters it does not own (its own player's uses are spent here first and castfix keeps them).
+        /// </summary>
+        public const bool HostSendsPartyResources = true;
+
+        /// <summary>Whether a unit's resources are in its line: a unit outside the party always, a party member when asked.</summary>
+        public static bool HasResources(bool party, bool partyResources) { return !party || partyResources; }
+
+        /// <summary>A joined copy takes a party member's resources from the host unless this copy's player owns the character.</summary>
+        public static bool ClientTakesPartyResources(bool ownedHere) { return !ownedHere; }
+
+        /// <summary>What is left of an ability resource (uses per day) of a unit (outside the party, or see <see cref="HostSendsPartyResources"/>).</summary>
         public static string ResourceKey(string resourceGuid) { return ResourcePrefix + resourceGuid; }
         public const int FlagFromSpell = 1, FlagNotDispelable = 2;
         /// <summary>UnitState.MarkedForDeath (set by stat damage to 0 or below, RuleDealStatDamage): present (=1) while set.</summary>

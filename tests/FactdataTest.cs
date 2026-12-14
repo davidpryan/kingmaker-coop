@@ -59,8 +59,28 @@ static class FactdataTest {
     const string FalseLife = "b6f1d4c2a0e64c6d8f2a1e0c9d7b5a31", Stoneskin = "c7a2e5d3b1f74d7e9a3b2f1dae8c6b42";
     static readonly string T = Factdata.TempKey(FalseLife, 0), P = Factdata.PoolKey(Stoneskin, 0), B = Factdata.BurnKey;
 
+    // PC rerun after PR 992 (reports, 2026-12-14): Harrim (the host's character) DestructionDomainBaseResource host 2, here 3.
+    static void Rerun1214() {
+        Check(Factdata.HasResources(false, false), "rerun 2026-12-14: a unit outside the party carries its resources, as before");
+        Check(!Factdata.HasResources(true, false), "rerun 2026-12-14: a party member's line without the ask has none (the bot's lines stay as they were)");
+        Check(Factdata.HostSendsPartyResources && Factdata.HasResources(true, Factdata.HostSendsPartyResources), "rerun 2026-12-14: the host sends party members' resources");
+        Check(Factdata.ClientTakesPartyResources(false), "rerun 2026-12-14: a joined copy takes the resources of a character it does not own (the host's Harrim)");
+        Check(!Factdata.ClientTakesPartyResources(true), "rerun 2026-12-14: but not of its own player's characters (castfix keeps those)");
+        // the joined copy sets the host's value the second look a difference is seen
+        var host = new Factdata();
+        string guid = "9acceeadcc1538544ac5176eb168b4a1";
+        var units = new List<Factdata.HostUnit> { new Factdata.HostUnit("harrim", true, new Dictionary<string, int> { { Factdata.ResourceKey(guid), 2 } }) };
+        Dictionary<string, string> msg = host.HostLook(0, 0, units);
+        var client = new Factdata();
+        client.OnMessage(msg);
+        var here = new Dictionary<string, int> { { Factdata.ResourceKey(guid), 3 } };
+        Dictionary<string, int> first = client.ClientLook("harrim", here), second = client.ClientLook("harrim", here);
+        int v;
+        Check((first == null || first.Count == 0) && second != null && second.TryGetValue(Factdata.ResourceKey(guid), out v) && v == 2, "rerun 2026-12-14: a party member's resource 3 here is set to the host's 2 on the second look");
+    }
+
     public static int Run() {
-        try { Rules(); Joined(); Flow(13814); }
+        try { Rules(); Joined(); Flow(13814); Rerun1214(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.FactData, true); }
         Console.WriteLine(failed == 0 ? "FACTDATA PASSED" : "FACTDATA: " + failed + " FAILED");
