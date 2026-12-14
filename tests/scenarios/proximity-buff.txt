@@ -17,9 +17,13 @@ retry 20 C spawn-check
 retry 20 H spawn-check
 H mid-near 3.1
 C mid-near 3.1
+# 2026-12-14: paused before the look (BotTest #323: 'expect-same fp' needs an 'H pause' before it; nightly 2026-12-13 arena-teleport)
+H pause
+wait 2
 H mid-state all
 C mid-state all
 expect-same fp
+H unpause
 expect-instep 30
 always H clear-enemies 30
 always H cleanup

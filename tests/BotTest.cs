@@ -1108,6 +1108,10 @@ static class BotTest
             bool fighters = lines.Select(l => l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
                 .Any(w => w.Length > 1 && w[0] == "H" && (w[1] == "spawn" || w[1] == "crowd-spawn" || w[1] == "crowd-waves") && !w.Contains("neutral") && (w.Contains("enemy") || w.Contains("friend")));
             if (fighters && lines.Contains("expect-same fp")) leftOpen.Add(name + ": 'expect-same fp' with fighting units spawned (positions and buffs move between the looks): pause and compare 'fpi'");
+            // Nightly 2026-12-13 arena-teleport: "fp" (positions to 0.5 m) differed with nothing spawned; the area's own units
+            // walk between the two copies' looks. Any "expect-same fp" needs an "H pause" before it in the scenario.
+            int fpAt = Array.IndexOf(lines, "expect-same fp");
+            if (!fighters && fpAt >= 0 && !lines.Take(fpAt).Contains("H pause")) leftOpen.Add(name + ": 'expect-same fp' with no 'H pause' before it (the area's own units move between the looks): pause first, and compare 'fpi' too");
             string maker = lines.Select(l => l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)).Where(w => w.Length > 1 && w[0] == "H" && makers.Contains(w[1])).Select(w => w[1]).FirstOrDefault();
             // full suite 2026-12-09: lostlarn-illusion's spawnpick fight went on into map-catchup ("cannot be saved now"); a scenario that
             // clears enemies had a fight too (rest-encounter, ch2-camp-rest). Field trips and soak files are cleaned up by their own runs.
