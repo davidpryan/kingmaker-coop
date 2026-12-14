@@ -10,7 +10,7 @@
 #   Both players click different answers; the host's answer wins on both copies, and the flags and the kingdom's build
 #   points agree. ch1-stag-lord-choice (#635) talks to whoever is nearest; this one opens the named conversation.
 # fixture: ch1-envoy chapter 1
-# features: dlgdecide, dlgcross, dlgactor, kingdom
+# features: dlgdecide, dlgcross, dlgactor, kingdom, dlgspeaker
 # synthetic: no chapter-1 end save exists. Recipe (host, from the early save, then "H fixture-save ch1-envoy"): H backup-save
 #   envoybuild / H kingdom-found / H kingdom-setup / H fixture-set objective 12add4_AuchAndDovanAreNoLongerAThreat complete /
 #   H fixture-set flag DovanFled 1 (the "spared" side; leave it out for the "killed" side). State only: no Stag Lord fight, no
@@ -24,6 +24,8 @@
 # Passing: every step PASS or SKIP; the same cue on both copies after each crossed click; "dlgcross-quiet" reports no
 #   refusal other than "the host had already answered this line"; flags (Envoy, Displeasure_*, Sellemius*, Dovan*) and the
 #   kingdom's build points the same on both copies at the end; both in step.
+# 2026-12-14 (rerun, scenariolint answer-suggestion): the main character is a joined player's and dialog-open makes it the
+#   initiator, so that player picks the answers (dlgspeaker); the host takes the conversation before its H answer lines.
 H backup-save envoychoice
 wait 15
 H pick mine 0
@@ -37,6 +39,7 @@ C kingdom-state
 expect-same points
 H dialog-open Dialogue_Jamandi_Official envoychoice
 retry 10 H dialog-state open
+H dlgspeaker hand host
 wait 4
 H dialog-state
 C dialog-state
@@ -72,6 +75,7 @@ C kingdom-state
 expect-same points
 H dialog-open Dialogue_Sellemius envoychoice
 retry 10 H dialog-state open
+H dlgspeaker hand host
 wait 4
 H answer 0 if-open
 wait 4

@@ -39,6 +39,7 @@ RULES = [
     ("statehash-round-dropped", "known", r"statehash-expect-same -> fail: (player|party|area): no result yet", "a state hash round began on the host while the joined copy still hashed the one before, and was dropped there (q886x015, run 906b); fixed by src/Shbegins.cs: rerun"),
     ("spawned-target-dead", "setup", r"(area-immortal|ability-buffs) spawned.*(it is dead|\[dead,)", "the spawned enemy was killed by the party before the step: 'H area-immortal spawned' on the line right after the spawn (scenariolint immortal-late; nightly 2026-12-13 roundsave/savebuff)"),
     ("uncertain-event-asserted", "setup", r"\[ch6-house-bosses:\d+\].*confusion-state .* follows.*not confused on this copy.*host round none", "the step asserts a random event (confusion, a roll) that never happened on the host: 'if-host' / skip it (PR 1003 ch6-house-bosses)"),
+    ("answer-only-suggestion", "setup", r"only a suggestion here|until-closed -> fail: chose .*still open at cue .*\(try \d{2,}\)", "the host's answer ran nothing: a joined player picks the answers (dlgspeaker; dialog-open makes the main character the initiator) or 'answer 0' goes round a hub list; 'H dlgspeaker hand host' after the open, 'answer fresh until-closed' (scenariolint answer-suggestion, rerun 2026-12-14)"),
     ("no-advisor", "setup", r"no free appointed advisor|needs no advisor|advisors \d+ of \d+ seats", "the kingdom has no advisor for this event: skip, not a fault"),
 ]
 
@@ -207,6 +208,9 @@ def selftest():
     for p in sorted(glob.glob(os.path.join(d, '*.out'))):
         for chunk_row in judge(parse_out(p)):
             got[chunk_row[0]] = chunk_row[2]
+    if classify("step 43 [ch7-prize-choice:30]: retry 180 H answer 0 until-closed -> fail: chose 'Answer_0008' (4 offered) in 'LK_FinalDungeon_FinalDialog'; still open at cue Cue_0003 (try 90)")[0] != 'answer-only-suggestion' \
+            or classify("retry 180 H answer fresh until-closed -> fail: 'Answer_0008' is only a suggestion here: Player 2 picks the answers")[0] != 'answer-only-suggestion':
+        print('selftest FAIL: answer-only-suggestion (rerun 2026-12-14 ch7-prize-choice)'); return 1
     if classify("step 74 [key-companion-death:18]: H revive 1 -> fail: Valerie is not down")[0] != 'revive-not-down':
         print('selftest FAIL: revive-not-down (nightly 2026-12-13 key-companion-death)'); return 1
     r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'only 0 attacks paired')

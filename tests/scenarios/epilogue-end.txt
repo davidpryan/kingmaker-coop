@@ -7,7 +7,7 @@
 #   "hostgameover" when its book closed before the host's. Every joined copy (C*) must now show the end screen with the
 #   host and see the same pages on the way.
 # fixture: epilogue chapter 7
-# features: showgameover, hostgameover, scriptrolls
+# features: showgameover, hostgameover, scriptrolls, dlgspeaker
 # Needs: the fixture "epilogue" (build-epilogue) in the HOST test copy's save folder; without it SKIPPED. Any table size
 #   (2 to 4 copies): every check runs on each joined copy. The book is opened out of its place with "dialog-open" (its
 #   cutscene gate CueSequence_0001_MainFinal is not run); the host clicks the first answer until the book closes
@@ -31,6 +31,8 @@
 #   the main menu and every joined copy follows its next co-op save (not yet seen in the game).
 #   The book closes at once out of its story place (every run so far), the known limit of opening it with dialog-open, not
 #   a co-op fault: "dialog-state open-or-note" after it notes that and goes on. "always H backup-load" runs at the main menu (the menu's load).
+# 2026-12-14 (rerun, scenariolint answer-suggestion): the main character is a joined player's and dialog-open makes it the
+#   initiator, so that player picks the answers (dlgspeaker); the host takes the conversation before its H answer lines.
 H backup-save epilogueend
 wait 15
 H pick mine 0|any
@@ -50,6 +52,7 @@ H dialog-open Epilogues epilogueend
 #   limit above); "open-or-note" goes on when nothing opened, so the run's verdict is the end of the game, which is what
 #   this scenario checks.
 retry 10 H dialog-state open-or-note
+H dlgspeaker hand host
 wait 6
 H dialog-state
 C* dialog-state

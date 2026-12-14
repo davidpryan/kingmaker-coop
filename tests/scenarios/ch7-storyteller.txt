@@ -4,7 +4,7 @@
 #   Addendum_1stShard..3rdShard, UnlockFlag AlliesInHub, HideMapObject and a cutscene (blueprint dump 2026-12-08). A
 #   turn-in that runs on one copy only leaves the fragment in one inventory and the objective open on another.
 # fixture: ch6-cursed-king chapter 6
-# features: dlgdecide, dlgcross, onesided
+# features: dlgdecide, dlgcross, dlgspeaker, onesided
 # Needs: the fixture "ch6-cursed-king" in the HOST test copy's save folder; without it SKIPPED. Any table size. Opened
 #   out of its place with "dialog-open"; the fixture holds no fragments, so the answers that need them are not offered
 #   (the scenario then checks the "no fragments" path only: say so in the result). IT CHANGES THE STORY STATE: "always"
@@ -13,6 +13,8 @@
 #   items the same on every copy at the end; every copy in step.
 # 2026-12-10 (q886): the game did not begin this conversation when opened out of its place on the ch6-cursed-king
 #   fixture ("dialog-open" ok, no conversation after 10 s); "open-or-skip" SKIPs the rest with the reason instead of failing.
+# 2026-12-14 (rerun): the main character is a joined player's and dialog-open makes it the initiator, so that player picks
+#   the answers (dlgspeaker) and every H answer only suggested; the host takes the conversation first.
 H backup-save storyteller
 wait 15
 H pick mine 0|any
@@ -24,6 +26,8 @@ expect-same flags
 expect-same quests
 H dialog-open Collector_FinalDungeon_dialog storyteller
 retry 10 H dialog-state open-or-skip
+H dlgspeaker hand host
+H dlgspeaker expect me
 wait 5
 wait 5
 H dialog-state
@@ -37,7 +41,7 @@ H dialog-state
 C* dialog-state
 expect-same cue
 C* dlgcross-quiet
-retry 120 H answer 0 until-closed
+retry 120 H answer fresh until-closed
 wait 8
 expect-instep 90
 H choice-print AlliesInHub|Collector|Apology

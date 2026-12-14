@@ -109,6 +109,10 @@ def lint_text(name, text, manifest=None):
     spawn_at = None        # line of the last 'H spawn enemy' not yet made immortal
     spawn_gap = None       # line of the first wait/unpause/retry after it (the party may fight and kill it there)
     immortal = False       # 'area-immortal spawned' came after the last spawn
+    main_vars = set()      # pick names that are the main character (first alternative 0, no not-main)
+    main_joined = None     # line of an 'H assign {main} C..' still in force
+    joined_speaker = None  # line of a 'dialog-open' while the main character was a joined player's, not handed to the host
+    speaker_rule = True    # 'feature dlgspeaker off' turns the rule off
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
@@ -193,6 +197,20 @@ def lint_text(name, text, manifest=None):
         if not role and v == 'expect-same' and fset is not None and not always:
             add(line, 'fixture-set-unsynced', "'expect-same' after 'H fixture-set' (line %d) with no 'expect-instep' between: the edit is the host's alone until a state check brings it to the joined copies (nightly 2026-12-14 ch6-house-mirrors); put 'wait 10' and 'expect-instep 90' after it" % fset)
             fset = None
+        # [answer-suggestion] dialog-open makes the main character the initiator; when a joined player controls it, that player
+        # picks the answers (switch dlgspeaker) and every 'H answer' only suggests (rerun 2026-12-14: ch7-word-battle,
+        # ch7-prize-choice, ch7-storyteller, ch1-end-chapter-switch "still open at cue ..."). Hand it over first.
+        if not always and role == 'H' and v == 'pick' and len(rest) >= 2 and rest[1].split('|')[0] == '0' and 'not-main' not in rest: main_vars.add(rest[0])
+        if not always and role == 'H' and v == 'assign' and len(rest) >= 2 and rest[0].strip('{}') in main_vars:
+            main_joined = line if re.match(r'^C\d?$|^\{client\}$', rest[1]) else None
+        if not always and role == 'H' and v == 'feature' and rest[:2] == ['dlgspeaker', 'off']: speaker_rule = False
+        if not always and role == 'H' and v == 'feature' and rest[:2] == ['dlgspeaker', 'on']: speaker_rule = True
+        if not always and role == 'H' and v == 'dialog-open': joined_speaker = line if (main_joined and speaker_rule) else None
+        if role == 'H' and v == 'dlgspeaker' and rest[:1] == ['hand']: joined_speaker = None
+        if role == 'H' and v in ('end-dialog', 'fixture-dialog-close'): joined_speaker = None
+        if not always and role == 'H' and v == 'answer' and joined_speaker is not None:
+            add(line, 'answer-suggestion', "'H answer' in a conversation opened by dialog-open (line %d) while the main character is a joined player's (line %d): that player picks the answers (dlgspeaker) and the host's answer only suggests (rerun 2026-12-14 ch7-prize-choice); put 'H dlgspeaker hand host' after the open" % (joined_speaker, main_joined))
+            joined_speaker = None
         # [expect-same-side] compares a host and a client answer: both must have been asked
         if role == 'H' and v not in ('assign',): last_h = True
         if role == 'C': last_c = True
@@ -394,6 +412,10 @@ def selftest():
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
         ('fset-unsynced', 'H backup-save x\nH fixture-set objective A give\nwait 6\nH choice-print A\nC choice-print A\nexpect-same quests\n', ['fixture-set-unsynced']),
         ('fset-instep', 'H backup-save x\nH fixture-set objective A give\nwait 10\nexpect-instep 90\nH choice-print A\nC choice-print A\nexpect-same quests\n', []),
+        ('main-joined-answer', 'H pick mine 0|any\nH assign {mine} C\nH backup-save x\nH dialog-open X x\nH answer 0 if-open\nalways H end-dialog\n', ['answer-suggestion']),
+        ('main-joined-handed', 'H pick mine 0|any\nH assign {mine} C\nH backup-save x\nH dialog-open X x\nH dlgspeaker hand host\nH answer 0 if-open\nalways H end-dialog\n', []),
+        ('other-joined-answer', 'H pick mine 0|any not-main\nH assign {mine} C\nH backup-save x\nH dialog-open X x\nH answer 0 if-open\nalways H end-dialog\n', []),
+        ('main-joined-speaker-off', 'H pick mine 0\nH assign {mine} C1\nH feature dlgspeaker off\nH dialog-open X x\nH answer 0 if-open\nalways H end-dialog\nalways H feature dlgspeaker on\n', []),
         ('buy-no-gold', 'H need vendor 300\nC buy\n', ['buy-no-gold']),
         ('buy-gold', 'H need vendor 300\nH reward gold 500\nC buy\n', []),
         ('buyback-no-gold', 'C sell-mark\nC buyback\n', ['buy-no-gold']),

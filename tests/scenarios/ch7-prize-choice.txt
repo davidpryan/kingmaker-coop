@@ -16,6 +16,8 @@
 # Passing: every step PASS or SKIP; the same cue on every copy after each crossed click; "dlgcross-quiet" reports no
 #   refusal other than "the host had already answered this line"; Chapter7_Finale, Nyrissa*, the quests and the
 #   romance counters the same on every copy at the end; every copy in step.
+# 2026-12-14 (rerun): the main character is a joined player's and dialog-open makes it the initiator, so that player picks
+#   the answers (dlgspeaker) and every H answer only suggested; the host takes the conversation first.
 H backup-save prizechoice
 wait 15
 H pick mine 0|any
@@ -27,6 +29,8 @@ expect-same flags
 expect-same quests
 H dialog-open LK_FinalDungeon_FinalDialog prizechoice
 retry 10 H dialog-state open
+H dlgspeaker hand host
+H dlgspeaker expect me
 wait 5
 H dialog-state
 C* dialog-state
@@ -46,7 +50,7 @@ H dialog-state
 C* dialog-state
 expect-same cue
 C* dlgcross-quiet
-retry 180 H answer 0 until-closed
+retry 180 H answer fresh until-closed
 wait 10
 expect-instep 90
 H choice-print Chapter7_Finale|NyrissaInAlliance|NyrissaAbsorbedBriar|NyrissaRomance|PlayerKilledNyrissa

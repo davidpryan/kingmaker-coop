@@ -310,6 +310,7 @@ namespace KingmakerCoop
                 if (to == -2) return "fail: no player like '" + string.Join(" ", w, 2, w.Length - 2) + "'";
                 if (to < 0) to = Session.HostId;
                 string why = DlgspeakerHandTo(to);
+                if (why == "no conversation is open") return "skip: no conversation is open to hand on; " + report;   // a scenario's open-or-note/if-open path
                 return why == null ? "ok: handed (or asked the host to hand) the conversation to " + Session.PlayerName(to) + "; " + report : "fail: " + why + "; " + report;
             }
             if (w.Length > 2 && w[1] == "expect") return (w[2] == who ? "ok: " : "fail: expected " + w[2] + "; ") + report;
