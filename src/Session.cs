@@ -717,7 +717,7 @@ namespace KingmakerCoop
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; Rearms = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
-            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _equipBackstop.Reset(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
+            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _gearGone.Clear(); _equipBackstop.Reset(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             ResetKingdomScreens();   // #268
@@ -2935,6 +2935,7 @@ namespace KingmakerCoop
                     if (!SyncBelongings || AuthorityOf(m.UnitId) != player.Id) { _game.Log("Ignored equipment for " + m.UnitId + " from " + player.Name); break; }
                     _game.Log("Equipment from " + player.Name + " for " + m.UnitId + ": " + m.Slots.Count(x => x != "") + " items worn");
                     m.Slots = WearerRefuse(player, m.UnitId, m.Slots);   // #382: an item the host already gives to another character
+                    m.Slots = GearGoneRefuse(m.UnitId, m.Slots);   // an item the host's game took (sold, used) that the owner still names
                     _wantedEquip[m.UnitId] = m.Slots;
                     _wearerAcceptedAt[m.UnitId] = _now;
                     ToPlayers(Protocol.Encode(m), conn);
@@ -5945,6 +5946,7 @@ namespace KingmakerCoop
                     if (OwnerOf(kv.Key) != LocalId) ToPlayers(Protocol.Encode(new Message { Type = MsgType.Equip, UnitId = kv.Key, Slots = kv.Value }));
                 EquipResends++;
             }
+            if (Mode == SessionMode.Host) GearGoneCheck();
             foreach (PartySlot slot in Party)
             {
                 if (OwnerOf(slot.UnitId) == LocalId)
@@ -5988,6 +5990,81 @@ namespace KingmakerCoop
         // Wearer.ClientGraceSeconds for the host's refusal or corrected list first. Switch "wearer".
 
         public const string WearerTopic = "equip.wearer";
+
+        // An item the host's game took out of a slot of another player's character (src/Geargone.cs): sold, used, taken
+        // by a script on the host. The owner's copy is the truth for what that character wears, so it is told to take it off.
+        readonly Geargone _gearGone = new Geargone();
+        /// <summary>Host: slots taken off another player's character because the host's game no longer has the item.</summary>
+        public int GearGoneSeen { get; private set; }
+        /// <summary>Host: "take it off" messages sent to owners for such items (first and repeated).</summary>
+        public int GearGoneSent { get; private set; }
+        /// <summary>Owner: times this copy took off an item the host's game no longer has.</summary>
+        public int GearGoneTakenOff { get; private set; }
+
+        void GearGoneCheck()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.Wearer) || PlayerCount < 2 || !_game.InGame) { if (PlayerCount < 2) _gearGone.Clear(); return; }
+            InventoryState inv;
+            try { inv = _game.GetInventory(); } catch (Exception ex) { _game.Log("Co-op: could not read the inventory for the gear check: " + ex.Message); return; }
+            if (inv == null) return;
+            var lists = new Dictionary<string, List<string>>();
+            foreach (PartySlot slot in Party)
+            {
+                List<string> list;
+                if (OwnerOf(slot.UnitId) != LocalId && _wantedEquip.TryGetValue(slot.UnitId, out list) && list != null) lists[slot.UnitId] = list;
+            }
+            foreach (var kv in _gearGone.Look(lists, inv.Items))
+            {
+                List<string> corrected = Wearer.Without(_wantedEquip[kv.Key], kv.Value);
+                _wantedEquip[kv.Key] = corrected;
+                GearGoneSeen += kv.Value.Count;
+                _game.Log("Co-op: the host's game no longer has " + string.Join(", ", kv.Value.Select(p => p.Item).ToArray()) + " that " + (PartyName(kv.Key) ?? kv.Key) + " wears on its owner's copy (sold, used or taken here): taken off there too");
+                ToPlayers(Protocol.Encode(new Message { Type = MsgType.Equip, UnitId = kv.Key, Slots = corrected }));   // the other players' copies; the owner ignores a list for its own character
+            }
+            foreach (string unit in _gearGone.Due(_now)) GearGoneTell(unit);
+        }
+
+        /// <summary>Host: tells the character's owner to take off the gone items (again, until its list drops them).</summary>
+        void GearGoneTell(string unit)
+        {
+            List<Wearer.Pick> picks = _gearGone.PendingOf(unit);
+            _gearGone.Sent(unit, _now);
+            if (picks.Count == 0) return;
+            int owner = OwnerOf(unit);
+            string slots = string.Join(",", picks.Select(p => p.Slot + "=" + p.Item).ToArray());
+            foreach (var kv in _connToPlayer)
+                if (kv.Value.Id == owner)
+                {
+                    NetSend(kv.Key, Protocol.Encode(new Message { Type = MsgType.Game, Text = WearerTopic, Values = new Dictionary<string, string> { { "unit", unit }, { "slots", slots }, { "other", "" }, { "gone", "1" } } }));
+                    GearGoneSent++;
+                }
+        }
+
+        /// <summary>Host: an owner's list that still names an item the host's game took is held to the list without it, and the owner told again.</summary>
+        List<string> GearGoneRefuse(string unit, List<string> wanted)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.Wearer) || wanted == null || _gearGone.PendingUnits == 0) return wanted;
+            InventoryState inv;
+            try { inv = _game.GetInventory(); } catch (Exception) { return wanted; }
+            if (inv == null) return wanted;
+            List<Wearer.Pick> again = _gearGone.OnOwnerList(unit, wanted, inv.Items);
+            if (again.Count == 0) return wanted;
+            GearGoneTell(unit);
+            return Wearer.Without(wanted, again);
+        }
+
+        /// <summary>
+        /// Owner, after a catch-up from the host (GameBridge.Recover): the slots of this player's own character that hold an
+        /// item the host's inventory has no copy of (src/Geargone.cs GoneHere); empty when the switch is off.
+        /// </summary>
+        public List<Wearer.Pick> GearGoneAfterCatchUp(string unit, IList<string> worn, IDictionary<string, int> hostTotals, ICollection<string> keep)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.Wearer) || OwnerOf(unit) != LocalId) return new List<Wearer.Pick>();
+            return Geargone.GoneHere(unit, worn, hostTotals, keep);
+        }
+
+        /// <summary>Owner, after a catch-up: the item was taken off here (counted and said like a message from the host).</summary>
+        public void NoteGearGoneTakenOff(string unit) { GearGoneTakenOff++; _sentEquip.Remove(unit); _game.Log("Co-op: " + Geargone.Line(PartyName(unit)) + " (after a catch-up)"); }
         readonly Dictionary<string, double> _wearerSeen = new Dictionary<string, double>();
         readonly Dictionary<string, double> _wearerAcceptedAt = new Dictionary<string, double>();   // host: when an owner's list was accepted
         /// <summary>Owners' lists the host accepted with slots emptied because another character already had the item.</summary>
@@ -6039,17 +6116,23 @@ namespace KingmakerCoop
             string unit, slots, other;
             if (v == null || !v.TryGetValue("unit", out unit) || !v.TryGetValue("slots", out slots) || OwnerOf(unit) != LocalId) return;
             v.TryGetValue("other", out other);
+            string gone;
+            bool byHostGame = v.TryGetValue("gone", out gone) && gone == "1";
             var picks = new List<Wearer.Pick>();
             foreach (string part in (slots ?? "").Split(','))
             {
                 int cut = part.IndexOf('='), i;
                 if (cut > 0 && int.TryParse(part.Substring(0, cut), out i)) picks.Add(new Wearer.Pick { UnitId = unit, Slot = i, Item = part.Substring(cut + 1), Other = other });
             }
-            WearerTakeOff(unit, picks, other, false);
+            if (WearerTakeOff(unit, picks, other, false, byHostGame ? Geargone.Line(PartyName(unit)) : null) && byHostGame)
+            {
+                List<string> now = _game.GetEquipment(unit);   // counted only when the game really took it off (the host tells again until then)
+                if (now != null && Wearer.Without(now, picks).SequenceEqual(now)) GearGoneTakenOff++;
+            }
         }
 
         /// <summary>Takes the picks off this player's own character; false when nothing was still there.</summary>
-        bool WearerTakeOff(string unitId, List<Wearer.Pick> picks, string otherName, bool sayHere)
+        bool WearerTakeOff(string unitId, List<Wearer.Pick> picks, string otherName, bool sayHere, string lineOverride = null)
         {
             List<string> here = _game.GetEquipment(unitId);
             if (here == null || picks.Count == 0) return false;
@@ -6059,7 +6142,7 @@ namespace KingmakerCoop
             _game.ApplyEquipment(unitId, target);
             _sentEquip.Remove(unitId);   // what it wears now goes to the others on the next tick
             WearerYields++;
-            string line = Wearer.YieldLine(name, otherName);
+            string line = lineOverride ?? Wearer.YieldLine(name, otherName);
             _game.Log("Co-op: " + line);
             if (!sayHere) return true;   // a refusal from the host carries its own line
             if (Mode == SessionMode.Client)

@@ -17,7 +17,7 @@ static class EntitiesTest
     {
         failed = 0;
         bool summonWas = FeatureSwitches.On(FeatureSwitches.SummonOwner), tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable), recWas = FeatureSwitches.On(FeatureSwitches.RecStream);
-        try { Owners(); Parents(); Grants(); Digests(); Wire(); Copies(); Sent(true); Sent(false); FeatureSwitches.Set(FeatureSwitches.RecStream, false); Sent(true); FeatureSwitches.Set(FeatureSwitches.RecStream, recWas); }
+        try { Owners(); Parents(); EpochBound(); Grants(); Digests(); Wire(); Copies(); Sent(true); Sent(false); FeatureSwitches.Set(FeatureSwitches.RecStream, false); Sent(true); FeatureSwitches.Set(FeatureSwitches.RecStream, recWas); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.SummonOwner, summonWas); FeatureSwitches.Set(FeatureSwitches.Entitytable, tableWas); FeatureSwitches.Set(FeatureSwitches.RecStream, recWas); }
         Console.WriteLine(failed == 0 ? "ENTITIES PASSED" : "ENTITIES " + failed + " FAILED");
@@ -69,6 +69,21 @@ static class EntitiesTest
         string prev = "u-root";
         for (int i = 0; i < EntityTable.MaxDepth + 3; i++) { deep.NoteParent("d-" + i, prev); prev = "d-" + i; }
         Check(deep.Resolve("d-" + (EntityTable.MaxDepth - 1), Host, true) == 2 && deep.Resolve(prev, Host, true) == Host, "a chain is followed " + EntityTable.MaxDepth + " links up, no further");
+    }
+
+    /// <summary>Lessons 2026-12-14 (tables that only grow on joined copies): every summon of a long session kept an epoch
+    /// after its parent link was evicted. Epochs of untracked units are kept only for the newest MaxForgotten.</summary>
+    static void EpochBound()
+    {
+        var t = new EntityTable(16);
+        t.SetOwner("u-amiri", 2);
+        int n = EntityTable.MaxForgotten * 4;
+        for (int i = 0; i < n; i++) t.NoteParent("s-" + i, "u-amiri");
+        Check(t.ParentCount == 16 && t.EpochCount <= 1 + 16 + EntityTable.MaxForgotten, "after " + n + " summons the epochs stay bounded (" + t.EpochCount + ")");
+        Check(t.EpochOf("s-" + (n - 20)) > 0 && t.EpochOf("s-0") == 0, "a recently forgotten summon keeps its epoch (stale requests stay stale); the oldest is dropped");
+        Check(t.EpochOf("u-amiri") > 0 && t.EpochOf("s-" + (n - 1)) > 0, "tracked units keep theirs");
+        t.ClearParents(); t.ClearOwners();
+        Check(t.EpochCount <= EntityTable.MaxForgotten && t.EpochOf("u-amiri") > 0, "clearing counts the cleared units as forgotten, newest kept (" + t.EpochCount + ")");
     }
 
     static void Grants()
