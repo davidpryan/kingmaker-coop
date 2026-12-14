@@ -1,8 +1,8 @@
 # PC test queue: running
 
-updated 2026-12-14T18:16:34Z on BIG-DIPPER, runner 2026-12-13T23:20:08Z
+updated 2026-12-14T18:16:38Z on BIG-DIPPER, runner 2026-12-13T23:20:08Z
 
-job `2026-12-14-rerun-round4` (Round 4 fixes (PRs 1023-1032)), started 2026-12-14T18:16:34Z, attempt 1, main ?
+job `2026-12-14-rerun-round4` (Round 4 fixes (PRs 1023-1032)), started 2026-12-14T18:16:34Z, attempt 1, main 40acee6f
 scenarios finished so far: 0 {}
 
 queued: 2026-12-14-rerun-round4
