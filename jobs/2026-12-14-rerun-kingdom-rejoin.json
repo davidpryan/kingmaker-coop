@@ -1,0 +1,21 @@
+{
+ "bring_back": [
+  "rejoin",
+  "could not rejoin",
+  "DESYNC"
+ ],
+ "force": true,
+ "id": "2026-12-14-rerun-kingdom-rejoin",
+ "kind": "scenarios",
+ "min_sha_after": "6c485b9",
+ "priority": 1,
+ "scenarios": [
+  "ch2-audience-stuck",
+  "n-drop-kingdom",
+  "n-drop-fight-two",
+  "n-drop-camp",
+  "n-drop-map"
+ ],
+ "submitted": "2026-12-14T07:03:52Z",
+ "title": "rerun after PR 1006: kingdom-visit rejoin hangs"
+}
