@@ -55,7 +55,13 @@ namespace KingmakerCoop
         /// <summary>Times a tick found the depth not back at 0 (a branch that threw): reset then.</summary>
         public int DepthResets;
 
-        public void Enter() { Depth++; }
+        /// <summary>Save branches run here (ConditionalSaved entered: a saving throw was rolled and its branch picked) and buff
+        /// applications made inside one, on any copy and with the switch either way (test bot "savebuff-state", src/Savebuffseen.cs).</summary>
+        public int BranchesRun, BranchApplies;
+
+        public void Enter() { Depth++; BranchesRun++; }
+        /// <summary>A ContextActionApplyBuff ran (asked by the apply hook before anything else; remove: a ContextActionRemoveBuff).</summary>
+        public void NoteBuffAction(bool remove) { if (!remove && Depth > 0) BranchApplies++; }
         public void Leave() { if (Depth > 0) Depth--; }
         public void EnterRandom() { RandomDepth++; }
         public void LeaveRandom() { if (RandomDepth > 0) RandomDepth--; }

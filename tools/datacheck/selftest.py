@@ -14,7 +14,14 @@ with tempfile.TemporaryDirectory() as d:
              ('d' * 31 + 'a', 'BlueprintDialog', 'Gate6'), ('e' * 31 + '1', 'BlueprintCue', 'Cue_0012')]
     open(os.path.join(d, 'blueprint-names.tsv'), 'w').write(''.join('\t'.join(n) + '\n' for n in names))
     buff = {'guid': G('d'), 'type': 'BlueprintBuff', 'name': 'Calm', 'components': [{'$type': 'BuffStatusCondition', 'Condition': 'Confusion'}]}
-    with gzip.open(os.path.join(d, 'bpdump-out2', 'abilities.jsonl.gz'), 'wt') as f: f.write(json.dumps(buff) + '\n')
+    # buff-ends-on-hit (PC rerun round 4 savebuff): Snooze applies SnoozeBuff, which removes itself on incoming damage, like Sleep
+    snooze_buff = {'guid': 'f' * 31 + '2', 'type': 'BlueprintBuff', 'name': 'SnoozeBuff', 'components': [{'$type': 'BuffStatusCondition', 'Condition': 'Sleeping'},
+                   {'$type': 'AddIncomingDamageTrigger', 'Actions': {'$type': 'ActionList', 'Actions': [{'$type': 'ContextActionRemoveSelf'}]}, 'TriggerOnStatDamageOrEnergyDrain': True}]}
+    snooze = {'guid': 'f' * 31 + '1', 'type': 'BlueprintAbility', 'name': 'Snooze', 'components': [{'$type': 'AbilityEffectRunAction', 'Actions': {'$type': 'ActionList', 'Actions': [
+              {'$type': 'ContextActionApplyBuff', '$name': 'x', 'Buff': {'$ref': 'f' * 31 + '2', '$type': 'BlueprintBuff', '$name': 'SnoozeBuff'}}]}}]}
+    calm_spell = {'guid': 'f' * 31 + '3', 'type': 'BlueprintAbility', 'name': 'CalmSpell', 'components': [{'$type': 'AbilityEffectRunAction', 'Actions': {'$type': 'ActionList', 'Actions': [
+              {'$type': 'ContextActionApplyBuff', '$name': 'x', 'Buff': {'$ref': G('d'), '$type': 'BlueprintBuff', '$name': 'Calm'}}]}}]}
+    with gzip.open(os.path.join(d, 'bpdump-out2', 'abilities.jsonl.gz'), 'wt') as f: f.write(''.join(json.dumps(o) + '\n' for o in (buff, snooze_buff, snooze, calm_spell)))
     def rec(t, g, n, fields): return json.dumps({'guid': g, 'type': t, 'name': n, 'fields': fields}) + '\n'
     ref = lambda t, g, n: {'$ref': g, '$type': t, '$name': n}
     with gzip.open(os.path.join(d, 'bpdump-out2', 'quests.jsonl.gz'), 'wt') as f:
@@ -79,6 +86,8 @@ with tempfile.TemporaryDirectory() as d:
         ('H play-cutscene Intro force', None), ('H play-cutscene Outro force', 'cutscene-missing'), ('H play-cutscene last', None),
         ('H ability-use {c} HoldPerson at enemy', None), ('H ability-use {c} Nope at enemy', 'ability-missing'), ('H ability-add {c} Hold', 'ability-ambiguous'), ('H ability-add {c} ' + G('7'), None),
         ('H ability-add {c} ' + G('b'), 'guid-type'), ('H npc-fate Kob', None), ('H npc-fate Zzz', 'unit-part-missing'),
+        ('H ability-buffs spawned Snooze expect on', 'buff-ends-on-hit'), ('H ability-buffs spawned Snooze expect off', None), ('H ability-buffs spawned Snooze', None),
+        ('H ability-buffs spawned CalmSpell expect on', None),
         ('H flags-print Door|zzz', None), ('H flags-print zzz|yyy', 'filter-empty'), ('H quest-print Q_Ma', None), ('H quest-print Nope', 'filter-empty'),
         ('H list-dialogs book Tal', None), ('H list-dialogs book Zzz', 'filter-empty'), ('H kingdom-assign RankUpto2', None), ('H kingdom-roll audience', 'kingdom-event-missing'),
         ('H give ' + G('a') + ' 2', 'guid-type'), ('H play-cutscene ' + G('3'), None),
