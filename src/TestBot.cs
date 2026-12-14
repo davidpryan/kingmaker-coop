@@ -353,6 +353,7 @@ namespace KingmakerCoop
             string[] lines = File.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#")).ToArray();
             if (lines.Length == 0) return;
             string id = RunIdOf(lines, File.GetLastWriteTimeUtc(file));
+            lines = SoakIdLines(lines);   // 2026-12-14: "soak-<id>" then the soak line (the PC queue's soak job) keeps that id
             if (File.Exists(Path.Combine(_folder, "done-" + id + "-" + _pid + ".txt"))) return;
             // A run file left over from an earlier session is not started again when the game is restarted: seen,
             // a restarted copy kept trying to join for fifteen minutes while its owner was hosting a real session.
@@ -1985,9 +1986,20 @@ namespace KingmakerCoop
         static bool IsScenarioList(string line) { return line.StartsWith("scenarios:", StringComparison.OrdinalIgnoreCase); }
 
         /// <summary>The run's id: the first line, or for a run.txt that starts with "scenarios:" one made from the file's time.</summary>
+        /// <summary>The run.txt lines with a leading "soak-..." run id dropped when the soak line follows it. The PC queue's soak
+        /// job (tools/pcqueue, tablerun.ps1) writes its own id first so it can wait for result-&lt;id&gt;.txt; before 2026-12-14 the
+        /// bot refused that (SoakNotFirst) and the 4-hour soak ended after 2 minutes. Any other id before a soak line is still refused.</summary>
+        public static string[] SoakIdLines(string[] lines)
+        {
+            if (lines.Length > 1 && lines[0].StartsWith("soak-", StringComparison.Ordinal) && lines[0].IndexOf(' ') < 0 && SoakPlan.IsSoakLine(lines[1]))
+                return lines.Skip(1).ToArray();
+            return lines;
+        }
+
         static string RunIdOf(string[] lines, DateTime written)
         {
             if (lines.Length == 0) return null;
+            if (SoakIdLines(lines) != lines) return lines[0];   // "soak-<id>" + soak line: the given id
             if (SoakPlan.IsSoakLine(lines[0])) return "soak-" + written.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);   // thread "soak"
             return IsScenarioList(lines[0]) ? "scenarios-" + written.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) : lines[0];
         }

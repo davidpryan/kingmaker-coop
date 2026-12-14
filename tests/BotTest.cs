@@ -1559,6 +1559,11 @@ static class BotTest
             Check(sk.Any(l => l.StartsWith("FAIL") && l.Contains("cannot read script line: soak: 15") && l.Contains(TestBot.SoakNotFirst)),
                 "run A: a soak line that is not run.txt's first line fails with the reason (" + string.Join(" | ", sk.Where(l => l.StartsWith("FAIL")).ToArray()) + ")");
 
+            // (a1a) 2026-12-14: the PC queue's soak job writes "soak-<id>" first; that id is kept and the soak line read
+            string[] sq = TestBot.SoakIdLines(new[] { "soak-q20261211soaklast", "soak: 240 seed 1 guard go-on" });
+            Check(sq.Length == 1 && sq[0].StartsWith("soak: 240") && TestBot.SoakIdLines(new[] { "sk1", "soak: 15" }).Length == 2 && TestBot.SoakIdLines(new[] { "soak-x", "alpha" }).Length == 2,
+                "a soak line after a 'soak-<id>' run id is read with that id (the PC queue's soak); after any other id it is still refused");
+
             // (a1b) review 2026-12-08: a switch a scenario changed is put back before the next scenario named in run.txt (and at
             // the run's end), so an "always ... feature x off" no longer leaves a switch that is on by default off for every
             // later scenario. Host lines only: both test copies share the one static FeatureSwitches.
