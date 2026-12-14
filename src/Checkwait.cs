@@ -22,6 +22,26 @@ namespace KingmakerCoop
             return "";
         }
 
+        /// <summary>
+        /// PC rerun 2026-12-14 (ch1-end-chapter-switch, its -4 table, ch7-prize-choice): the host sends no state check while a
+        /// conversation or cutscene is open on its own copy, or while it is out of the game (Session's digest tick), so every
+        /// joined copy answered "differs (no state check arrived)" with no reason: nothing was held there. After the chapter
+        /// switch the party stood in Restov with the next conversation open ("where": mode Dialog on every copy) for the whole
+        /// 90 s. The host's bot adds this reason to such an answer. "" when the host sends checks.
+        /// </summary>
+        public static string HostWhy(bool inGame, bool storyBusy)
+        {
+            if (!inGame) return "the host is not in a game, so it sends no state check";
+            if (storyBusy) return "a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)";
+            return "";
+        }
+
+        /// <summary>The host's bot: what to add to a joined copy's "differs" answer that says no check arrived.</summary>
+        public static string HostNote(string answer, string hostWhy)
+        {
+            return answer != null && answer.Contains(NoCheck) && !string.IsNullOrEmpty(hostWhy) ? " [" + hostWhy + "]" : "";
+        }
+
         /// <summary>What to add to the bot's expect-instep answer: " (why)" when no check arrived and something held them.</summary>
         public static string Note(string report, string why)
         {

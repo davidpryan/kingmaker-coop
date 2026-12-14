@@ -1221,6 +1221,7 @@ namespace KingmakerCoop
                     last[r.Key] = text;
                     if (r.Key == 1) { _lastC = text; SteamClientAnswered(_script[_step], text); }   // a client away on purpose (Steam mode)
                 }
+                if (!ok && p[0] == "state") text += Checkwait.HostNote(text, _session.HostDigestWhy);   // PC rerun 2026-12-14: the host's own reason
                 string head = _script[_step] + " -> " + (many ? "C" + r.Key + ": " : "");
                 if (p[0] == "done" && IsSkip(p[2])) RecordSkip(head + text, SkipReason(p[2]));
                 else Record(ok, head + text + RetryNote(retryC));

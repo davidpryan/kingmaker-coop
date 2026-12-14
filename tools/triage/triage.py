@@ -29,6 +29,7 @@ RULES = [
     ("goto-in-combat", "setup", r"goto-area .*the party is in combat|not now \(combat", "the party is in combat when the scenario moves: clean up the fight first"),
     ("save-not-allowed", "cascade", r"the game cannot be saved now|IsSaveAllowed", "a conversation/combat/cutscene holds the game: end it before saving"),
     ("calendar-other-area", "known", r"expect-same calendar|this copy is in another area than the host", "the copies differ in day or area: PR 915 pattern, check the area first"),
+    ("instep-host-story-busy", "setup", r"no state check arrived\) \[(a conversation or cutscene is open on the host|the host is not in a game)", "expect-instep while the host's own copy was in a conversation/cutscene or out of the game: the host sends no state check then; close it first ('retry 60 H fixture-dialog-close after-cutscene'; PC rerun 2026-12-14 ch1-end-chapter-switch, ch7-prize-choice)"),
     ("state-check-no-answer", "unclear", r"expect-instep \d+ -> (differs )?\(?no (state check arrived|answer from the client)", "no state check came: the copy is elsewhere, in a dialog, or a real kingdom/state problem"),
     ("scenario-order", "setup", r"nothing was spawned on this copy|no log line with '|no body with anything on it|has not started \(", "a check ran before the thing it checks could exist: order or wait too short"),
     ("runner-shape", "setup", r"no scenario named '(include|scenarios)'|cannot read script line", "the chunk's script shape is wrong (an include with no fixture line): runner fault"),
@@ -211,6 +212,9 @@ def selftest():
     if classify("step 43 [ch7-prize-choice:30]: retry 180 H answer 0 until-closed -> fail: chose 'Answer_0008' (4 offered) in 'LK_FinalDungeon_FinalDialog'; still open at cue Cue_0003 (try 90)")[0] != 'answer-only-suggestion' \
             or classify("retry 180 H answer fresh until-closed -> fail: 'Answer_0008' is only a suggestion here: Player 2 picks the answers")[0] != 'answer-only-suggestion':
         print('selftest FAIL: answer-only-suggestion (rerun 2026-12-14 ch7-prize-choice)'); return 1
+    if classify("step 60 [ch1-end-chapter-switch-4:49]: expect-instep 90 -> C1: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends]")[0] != 'instep-host-story-busy' \
+            or classify("step 193 [ch1-end-chapter-switch:37]: expect-instep 90 -> differs (no state check arrived)")[0] != 'state-check-no-answer':
+        print('selftest FAIL: instep-host-story-busy (PC rerun 2026-12-14 ch1-end-chapter-switch)'); return 1
     if classify("step 74 [key-companion-death:18]: H revive 1 -> fail: Valerie is not down")[0] != 'revive-not-down':
         print('selftest FAIL: revive-not-down (nightly 2026-12-13 key-companion-death)'); return 1
     r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'only 0 attacks paired')

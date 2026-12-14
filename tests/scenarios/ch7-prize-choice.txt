@@ -15,7 +15,7 @@
 #   Never run in the game (written 2026-12-08, chapter 7 thread).
 # Passing: every step PASS or SKIP; the same cue on every copy after each crossed click; "dlgcross-quiet" reports no
 #   refusal other than "the host had already answered this line"; Chapter7_Finale, Nyrissa*, the quests and the
-#   romance counters the same on every copy at the end; every copy in step.
+#   romance counters the same on every copy at the end. (No state check after the choice: see the note below.)
 # 2026-12-14 (rerun): the main character is a joined player's and dialog-open makes it the initiator, so that player picks
 #   the answers (dlgspeaker) and every H answer only suggested; the host takes the conversation first.
 H backup-save prizechoice
@@ -52,7 +52,9 @@ expect-same cue
 C* dlgcross-quiet
 retry 180 H answer fresh until-closed
 wait 10
-expect-instep 90
+# PC rerun 2026-12-14 (q861b7dea1001): no expect-instep here. After the choice the cutscene LK_AndGameScene plays (it locks the
+#   controls) and the host left the game shortly after (the cleanup's close-trade: "not in a game"); the host sends no state check
+#   while a cutscene plays or out of the game, so "expect-instep 90" could only time out. The comparisons below read each copy.
 H choice-print Chapter7_Finale|NyrissaInAlliance|NyrissaAbsorbedBriar|NyrissaRomance|PlayerKilledNyrissa
 C* choice-print Chapter7_Finale|NyrissaInAlliance|NyrissaAbsorbedBriar|NyrissaRomance|PlayerKilledNyrissa
 expect-same flags
@@ -63,9 +65,9 @@ C* get-flag Chapter7_Finale
 expect-same =
 H decisions dlgcheck
 C* decisions dlgcheck
+always retry 120 H backup-load prizechoice
+always wait 60
 always H end-dialog
 always H close-trade
 always C* close-trade
 always H assign {mine} {mine.owner}
-always retry 120 H backup-load prizechoice
-always wait 45
