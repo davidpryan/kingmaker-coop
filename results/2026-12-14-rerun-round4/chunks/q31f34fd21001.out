@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q31f34fd21001 finished: 234 passed, 2 failed, 68 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 24 passed, 0 failed
+SCENARIO timed-buff-clock: 18 passed, 0 failed, 12 skipped (Amiri cannot use HoldPerson now)
+SCENARIO ch1-oleg-defence: 35 passed, 0 failed
+SCENARIO ch1-thornford-akiros: 38 passed, 0 failed
+SCENARIO dungeon-hub-rest: 8 passed, 0 failed, 25 skipped (no kingdom founded on this copy (the calendar is the kingdom's day))
+SCENARIO fuzz-talk: 4 passed, 1 failed, 15 skipped (a party member this scenario needs is not in the save (an earlier FAIL: H need talker $unit -> fail: no party member '$unit'))
+SCENARIO kingdom-finish: 33 passed, 0 failed
+SCENARIO ch6-house-mirrors: 74 passed, 1 failed, 16 skipped (no foreground cutscene started here or announced by the host yet)
+FAIL step 209 [fuzz-talk:0]: H need talker $unit -> fail: no party member '$unit'
+FAIL step 360 [ch6-house-mirrors:52]: expect-same flags -> host '(no 'flags')', client '(no 'flags')'
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round4/rec/q31f34fd21001

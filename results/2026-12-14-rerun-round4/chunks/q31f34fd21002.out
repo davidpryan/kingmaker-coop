@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q31f34fd21002 finished: 220 passed, 1 failed, 25 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO buffparams: 18 passed, 0 failed, 8 skipped (Amiri cannot use HoldPerson now)
+SCENARIO dialog-crossed: 27 passed, 0 failed
+SCENARIO dialog-cue: 15 passed, 0 failed, 9 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO portal-oneway: 20 passed, 0 failed
+SCENARIO roundsave: 22 passed, 0 failed, 8 skipped (Amiri cannot use HoldPerson now)
+SCENARIO savebuff: 30 passed, 1 failed
+SCENARIO savedie: 31 passed, 0 failed
+SCENARIO spawn-fight: 30 passed, 0 failed
+FAIL step 236 [savebuff:30]: retry 20 H ability-buffs spawned Sleep expect on -> fail: Kobold Sentinel has 0 buff(s) from Sleep here [alive, hp 18, game running, mode Default, 5 buff(s) of all kinds] (try 10)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round4/rec/q31f34fd21002

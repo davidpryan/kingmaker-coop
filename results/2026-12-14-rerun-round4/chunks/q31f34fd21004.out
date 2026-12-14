@@ -1,0 +1,11 @@
+booted 3
+run q31f34fd21004 finished: 94 passed, 3 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 9 passed, 0 failed
+SCENARIO ch5-dream-party: 62 passed, 2 failed
+SCENARIO n-drop-map: 23 passed, 1 failed
+FAIL step 50 [ch5-dream-party:40]: H owner-is 2 C2 -> fail: Harrim is controlled by Pe01780a4, not C2
+FAIL step 54 [ch5-dream-party:44]: C2 move {cut} 2 0 -> fail: Harrim does not belong to this player
+FAIL step 89 [n-drop-map:16]: retry 180 H map-state arrived -> fail: not on the world map (in SE_TutorialEncounter, mode Default, in combat no, world-map encounter no) (try 85)
+restored; table.txt present: False
+kept 7 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-14-rerun-round4/rec/q31f34fd21004
