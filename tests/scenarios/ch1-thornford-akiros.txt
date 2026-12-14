@@ -46,7 +46,9 @@ wait 5
 H dialog-state
 C dialog-state
 expect-same cue
-expect-instep 30
+# 2026-12-14 (PC rerun round 3: "expect-instep 30 -> differs (no state check arrived) [a conversation or cutscene is open on the host"):
+#   the expect-instep in the middle of the conversation is gone; the host sends no state check while it is open. The one after
+#   'H end-dialog' compares (scenariolint instep-in-dialog).
 C answer 0 if-open
 wait 4
 H dialog-state

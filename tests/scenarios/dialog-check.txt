@@ -35,7 +35,8 @@ wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-expect-instep 20
+# 2026-12-14 (scenariolint instep-in-dialog, from ch1-thornford-akiros): no expect-instep while the conversation is open (the host
+#   sends no state check then); the one after 'H end-dialog' compares.
 C answer 0 if-open
 wait 4
 H dialog-state
