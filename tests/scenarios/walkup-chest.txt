@@ -24,6 +24,12 @@ wait 2
 H walkup pick loot 100
 C walkup pick loot 100
 expect-same picked 1
+# PC rerun 2026-12-14 (q861b7dea1001): the walk never reached the chest (every walk-up counter 0 on both copies, the chest
+#   untouched) and the joined copy's metrics showed its own attack swings: a fight on the way is the likely cause (not
+#   confirmed). Old Sycamore has hostiles: the host kills those near the party after the pick (a kill's loot bag could be
+#   picked otherwise), and clickhost-arrival's FAIL now says where the walker stood and whether it was in combat.
+H clear-enemies 100
+wait 6
 H clickhost-stats reset
 C clickhost-stats reset
 C walkup go {mine}
@@ -37,5 +43,6 @@ C walkup state
 expect-same ok: 4
 expect-instep 30
 always H assign {mine} {mine.owner}
+always H cleanup
 always H backup-load walkupchest
 always wait 45

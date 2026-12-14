@@ -365,6 +365,7 @@ namespace KingmakerCoop
         }
 
         InteractionComponent _walkup;   // bot "walkup pick": the walk-up object picked on this copy
+        UnitEntityData _walkupBy;       // bot "walkup go": the member sent to it (for the failure text of clickhost-arrival)
 
         /// <summary>
         /// Bot (2026-12-08, walk-up objects): "walkup pick loot|device [metres]" the nearest Approach loot container, or
@@ -422,9 +423,26 @@ namespace KingmakerCoop
                 if (unit == null) return "fail: no party member '" + w[2] + "'";
                 if (session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
                 unit.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitInteractWithObject(k));
+                _walkupBy = unit;
                 return "ok: " + unit.CharacterName + " walks to " + InteractionTag(k) + ", " + (k.transform.position - unit.Position).magnitude.ToString("0.0", inv) + " m";
             }
             return "fail: walkup pick loot|device [metres] | go <member> | state";
+        }
+
+        /// <summary>
+        /// PC rerun 2026-12-14 (walkup-chest: "walk-up held 0", every clickhost counter 0 on both copies, the chest untouched,
+        /// and the joined copy's metrics showed own attack swings): where the walker is, so the next failure says whether
+        /// it never got there (a fight on the way, a blocked path) or got there and the use did not reach the hook.
+        /// </summary>
+        string ClickhostWalkupWhere()
+        {
+            UnitEntityData u = _walkupBy;
+            InteractionComponent k = _walkup;
+            if (u == null || k == null) return " (no walkup go on this copy)";
+            var inv = CultureInfo.InvariantCulture;
+            string state = k.MapObject != null && k.MapObject.Data != null ? ObjectState(k.MapObject.Data) : "gone";
+            return " (" + u.CharacterName + " is " + (k.transform.position - u.Position).magnitude.ToString("0.0", inv) + " m from " + InteractionTag(k)
+                + ", state=[" + state + "]; " + u.CharacterName + " in combat " + u.IsInCombat + ", the party in combat " + Game.Instance.Player.IsInCombat + ")";
         }
 
         InteractionComponent _keychest;   // bot "keychest pick": the key-locked loot container picked on this copy
@@ -547,7 +565,7 @@ namespace KingmakerCoop
                 if (w.Length < 2 || (w[1] != "held" && w[1] != "left") || (w.Length > 2 && !int.TryParse(w[2], NumberStyles.Integer, inv, out want))) return "fail: clickhost-arrival held|left [n]";
                 if (session.Mode != SessionMode.Client) return "ok: clickhost-arrival is the joined copy's check; not checked here";
                 int have = w[1] == "held" ? ClickhostArrivalHeld : ClickhostArrivalLeft;
-                return (have >= want ? "ok: " : "fail: wanted " + want + "; ") + "walk-up " + w[1] + " " + have;
+                return (have >= want ? "ok: " : "fail: wanted " + want + "; ") + "walk-up " + w[1] + " " + have + (have >= want ? "" : ClickhostWalkupWhere());
             }
             if (w[0] != "click") return null;
             // click <member> <name|direct> [metres]: the member uses the nearest Direct map object (named like <name>, or any
