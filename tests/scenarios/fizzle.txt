@@ -13,7 +13,7 @@
 #   check failed in five casts, "lost 0" on both sides still passes; run it again for a failure.
 H feature fizzlehost on
 C feature fizzlehost on
-H pick caster 2|1|any owned H
+H pick caster 2|1|any owned H caster
 H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
 C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
 H buff list Entangle

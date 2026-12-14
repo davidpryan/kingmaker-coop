@@ -15,7 +15,7 @@
 #   removals it held back until the host's result and "own" casts that ran before it was there.
 H feature dispelhost on
 C feature dispelhost on
-H pick caster 0
+H pick caster 0 caster
 H assign {caster} H
 H pick target 1
 H ability-add {caster} 143775c49ae6b7446b805d3b2e702298

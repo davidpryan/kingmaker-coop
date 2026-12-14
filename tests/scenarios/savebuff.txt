@@ -19,7 +19,7 @@ C feature savebuffhost on
 #   and the joined copy never ran a save branch ("made here 0"). GUESSED: Sleep affects creatures of 4 hit dice or
 #   less, and the party is above that by now. The victim is a spawned enemy (the game's test kobold, 1 hit die),
 #   named "spawned" (the unit last spawned on each copy). The host's corrections carry every unit's buffs.
-H pick hosts 2|1|any owned H
+H pick hosts 2|1|any owned H caster
 H protect all
 H unpause
 wait 2

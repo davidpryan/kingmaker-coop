@@ -12,7 +12,7 @@
 #   but the joined copy's still says on, a buff outlived the clock jump on the joined copy: the bug this row guards.
 H feature buffparams on
 C feature buffparams on
-H pick hosts 2|1|any owned H
+H pick hosts 2|1|any owned H caster
 H protect all
 H unpause
 wait 2

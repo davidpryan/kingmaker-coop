@@ -15,7 +15,7 @@
 #   of ability-use. Second half: DC 60 on both copies: the enemy dies on the host and, within the corrections, on the
 #   joined copy ("retry 20 C killhost-state expect dead"). With "C feature killhost off" the first half can fail:
 #   that is the bug shown.
-H pick hosts 2|1|any owned H
+H pick hosts 2|1|any owned H caster
 wait 2
 H unpause
 H protect all

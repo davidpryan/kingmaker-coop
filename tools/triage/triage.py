@@ -50,6 +50,8 @@ SKIP_RULES = [
     ("mode-not-start", "cascade", r"not in the mode this scenario starts in"),
     ("no-advisor", "setup", r"no free appointed advisor|needs no advisor"),
     ("no-vendor-or-npc", "setup", r"no vendor with goods|nobody within"),
+    ("caster-cannot-cast", "setup", r"cannot use \S+ now"),   # PC rerun round 4 buffparams/roundsave/timed-buff-clock: the pick took a barbarian; 'pick ... caster'
+
 ]
 
 def classify(text):

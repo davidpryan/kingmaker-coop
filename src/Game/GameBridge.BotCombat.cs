@@ -43,6 +43,9 @@ namespace KingmakerCoop
     //       order hook relays). at: default enemy when the ability can target enemies, else self. A unit target the
     //       ability cannot take is aimed at the ground under it (Botcombat.Aim). On a joined copy only for a member this
     //       player controls (SpellcastNotOwn).
+    //   cast-blocked <member>         "yes: <why>" when the member cannot be counted on to cast a spell (casting forbidden now,
+    //                                 polymorphed, or a toggle whose buff forbids spells such as rage), else "no" (src/Castready.cs);
+    //                                 asked by the bot's "pick ... caster"
     //   ability-buffs <member> <ability guid|name> [expect on|off]                                      (either copy)
     //       the buffs on the member that came from that ability (Buff.Context.SourceAbility: a cast landed); expect on:
     //       fails unless there is one, off: unless there is none
@@ -71,8 +74,14 @@ namespace KingmakerCoop
         string BotcombatAction(string[] w, Session session)
         {
             if (w.Length == 0) return null;
-            if (w[0] != "spawn-fact" && w[0] != "ability-add" && w[0] != "ability-use" && w[0] != "ability-buffs" && w[0] != "buff-give" && w[0] != "pit-count" && w[0] != "stealth-set" && w[0] != "stealth-state") return null;
+            if (w[0] != "spawn-fact" && w[0] != "ability-add" && w[0] != "ability-use" && w[0] != "ability-buffs" && w[0] != "buff-give" && w[0] != "pit-count" && w[0] != "stealth-set" && w[0] != "stealth-state" && w[0] != "cast-blocked") return null;
             if (!InGame) return "fail: not in a game";
+            if (w[0] == "cast-blocked")
+            {
+                if (w.Length != 2) return "fail: cast-blocked <member>";
+                UnitEntityData who = BotUnit(w[1]);
+                return who == null ? "fail: no party member '" + w[1] + "'" : Castready.Answer(who.CharacterName, BotcombatLib.CastWhy(who));
+            }
             if (w[0] == "spawn-fact") return BotcombatSpawn(w, session);
             if (w[0] == "ability-add") return BotcombatAdd(w, session);
             if (w[0] == "ability-use") return BotcombatUse(w, session);
@@ -170,7 +179,11 @@ namespace KingmakerCoop
             if (bp == null) return why;
             Ability has = unit.Descriptor.Abilities.GetAbility(bp);
             if (has == null || has.Data == null) return "skip: " + bp.name + " is not one of " + unit.CharacterName + "'s abilities on this copy (ability-add first)";
-            if (!has.Data.IsAvailableForCast) return "skip: " + unit.CharacterName + " cannot use " + bp.name + " now";
+            if (!has.Data.IsAvailableForCast)
+            {
+                string castWhy = bp.Type == AbilityType.Spell ? BotcombatLib.CastWhy(unit) : null;   // PC rerun round 4: say what is in the way
+                return "skip: " + unit.CharacterName + " cannot use " + bp.name + " now" + (castWhy != null ? " (" + castWhy + "; 'pick ... caster' passes over such members)" : "");
+            }
             string to = w.Length > 4 ? w[4] : (bp.CanTargetEnemies ? "enemy" : "self");
             UnitEntityData on;
             if (to == "self") on = unit;
@@ -337,6 +350,18 @@ namespace KingmakerCoop
         // In a nested class: its lambdas over blueprint types must not become delegate caches of GameBridge itself (tools/coretypes).
         static class BotcombatLib
         {
+            /// <summary>Why the unit cannot be counted on to cast a spell (src/Castready.cs), or null. [IL 2.1.7b]
+            /// AbilityData.IsAvailableForCast reads UnitState.SpellCastingForbidden for spells and UnitBody.IsPolymorphed;
+            /// StandartRageBuff carries ForbidSpellCasting (blueprint dump).</summary>
+            internal static string CastWhy(UnitEntityData unit)
+            {
+                Func<BlueprintBuff, bool> forbids = b => b != null && b.ComponentsArray != null && b.ComponentsArray.OfType<Kingmaker.UnitLogic.FactLogic.ForbidSpellCasting>().Any();
+                List<string> buffs = unit.Descriptor.Buffs.Enumerable.Where(b => b != null && forbids(b.Blueprint)).Select(b => b.Blueprint.name).Distinct().ToList();
+                List<string> toggles = unit.Descriptor.ActivatableAbilities.Enumerable
+                    .Where(t => t != null && t.Blueprint != null && forbids(t.Blueprint.Buff)).Select(t => t.Blueprint.name + (t.IsOn ? " on" : " off")).Distinct().ToList();
+                return Castready.Why((bool)unit.Descriptor.State.SpellCastingForbidden, unit.Descriptor.Body.IsPolymorphed, buffs, toggles);
+            }
+
             /// <summary>The unit blueprints whose AddFacts hold the fact with this guid (lower case).</summary>
             internal static List<BlueprintUnit> Carriers(string factGuid)
             {

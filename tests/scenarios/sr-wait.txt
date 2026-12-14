@@ -20,7 +20,7 @@
 H feature srhost on
 C* feature srhost on
 C* feature srwait on
-H pick caster 1|any
+H pick caster 1|any caster
 H assign {caster} C
 H ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2
 C* ability-add {caster} 4ac47ddb9fa1eaf43a1b6809980cfbd2

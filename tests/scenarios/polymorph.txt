@@ -7,7 +7,7 @@
 # Needs: any save with a party of two or more, out of combat, both bots running; the caster is the host's own character.
 # Passing: every step PASS; poly lines agree (poly yes, same size/str/hp on both) while polymorphed and after the form ends
 #   (the buff removed by "H buff-remove" if the game's buff name is known; otherwise the form runs out: wait 60 s of game time).
-H pick caster 2|1|any owned H
+H pick caster 2|1|any owned H caster
 H ability-add {caster} BeastShapeI
 C ability-add {caster} BeastShapeI
 H protect all

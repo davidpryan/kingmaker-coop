@@ -11,7 +11,7 @@
 H feature attackhost on
 C* feature attackhost on
 C* feature attackwait on
-H pick caster 1|any
+H pick caster 1|any caster
 H assign {caster} C
 H ability-add {caster} 450af0402422b0b4980d9c2175869612
 C* ability-add {caster} 450af0402422b0b4980d9c2175869612

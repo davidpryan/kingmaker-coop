@@ -15,7 +15,7 @@
 #   save that the enemy makes leaves nobody in the pit: "pit-count 1" then fails on both copies; run it again.
 H feature pithost on
 C feature pithost on
-H pick caster 2|1|any owned H
+H pick caster 2|1|any owned H caster
 H ability-add {caster} 29ccc62632178d344ad0be0865fd3113
 C ability-add {caster} 29ccc62632178d344ad0be0865fd3113
 H protect all
