@@ -12,6 +12,9 @@
 # Passing: every step PASS. The three buys go out together (C*); no joined copy has a new refusal (refusals-new 0 on
 #   C1, C2 and C3: the host took all three); within 10 s all four copies are in step and C1, C2 and C3 show the host's
 #   stock fingerprint (expect-same fingerprint).
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save vendorstage
 wait 15
 H goto-area OlegsTradingPost_Enter try

@@ -13,6 +13,9 @@
 #   agree between the host and every joined copy before and after the conversation, and the counts after are higher than
 #   before on every copy (read by eye). A difference after is a finding: one copy recorded a cue or an answer the others
 #   did not (file an issue with every copy's "dialoghist-print names" lines).
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save seencues4
 wait 15
 H pick mine 0

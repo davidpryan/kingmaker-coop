@@ -24,6 +24,9 @@
 #   day, weary, area and the owner digest equal; each joined copy is with the host by itself; every copy in step.
 # 2026-12-14 (rerun): the main character is a joined player's and dialog-open makes it the initiator, so that player picks
 #   the answers (dlgspeaker) and every H answer only suggested; the host takes the conversation first.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H pick mine 0
 H assign {mine} C1
 H pick hosts 1|any owned H

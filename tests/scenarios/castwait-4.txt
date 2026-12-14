@@ -15,6 +15,9 @@
 #   after the wait 0 ...)", H castwait-stats "answered 9"; the sum of L over C1-C3 should equal H fizzle-stats "lost",
 #   and every joined copy received every lost cast, its own and the other two players' (expect-same lost on C1, C2, C3).
 #   "own after the wait" above 0 on a normal link means the host's verdict came later than the wait.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H feature fizzlehost on
 C* feature fizzlehost on
 H feature castwait on

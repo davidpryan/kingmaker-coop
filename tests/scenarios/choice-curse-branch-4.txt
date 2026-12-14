@@ -10,6 +10,9 @@
 #   recipe and its notes. IT CHANGES THE STORY STATE like the original; the always lines undo it. Not part of "all".
 #   Never run in the game.
 # Passing: every step PASS or SKIP; after each step "expect-same day|flags|align|quests|events" agree on all four copies.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save choicecurse
 wait 15
 H pick mine 0

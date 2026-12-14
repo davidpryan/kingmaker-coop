@@ -12,6 +12,9 @@
 #   (enemies near, no camp allowed in the area) or from kingdom-day (the fixture's synthetic kingdom) is the fixture's
 #   limit, not a sync bug; the expect-same lines are what counts.
 # Passing: every step PASS or SKIP; every expect-same agrees on each joined copy; kingdom-loads at most 1 per copy.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save ch4sweep
 wait 15
 expect-instep 120

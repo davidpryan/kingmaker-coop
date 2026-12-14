@@ -15,6 +15,9 @@
 #   (a rejoin from the host's left area compares state: the host's log has "joined, already in the area the host left
 #   for the kingdom screens"); the host's log has "back in ... from the kingdom screens; no save sent"; owner-is shows
 #   each character with its own player; every copy in step afterwards.
+# PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
+#   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+H assign all H
 H backup-save beforedropkingdom
 wait 15
 H pick a 1|any owned H not-main

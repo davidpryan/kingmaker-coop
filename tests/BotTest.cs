@@ -584,6 +584,8 @@ static class BotTest
         File.WriteAllText(Path.Combine(auto, "scenarios", "p4.txt"), "H assign 0 C\nwait 1\nH pick mine any owned C\nH pick hosts any owned H\nC drink {hosts}\nC drink {mine}\n");
         // PC rerun round 4 (buffparams, roundsave, timed-buff-clock): "caster" passes over a member the game says may not cast
         File.WriteAllText(Path.Combine(auto, "scenarios", "p5.txt"), "H pick c 1|any owned H caster\nC drink {c}\nH pick d 1 owned H caster\nC drink {d}\n");
+        // PC rerun round 4 (ch1-oleg-defence-4): a scenario takes every member back first ("assign all H"), whatever the one before left
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p6.txt"), "H assign all H\nH pick first 0 owned H\nC eat {first}\n");
         var g1 = new FakeGame("bot253-1"); var g2 = new FakeGame("bot253-2");
         g1.BotAnswer = w => w[0] == "cast-blocked" && w.Length > 1 && w[1] == "1" ? "yes: Amiri: has a toggle that forbids spells (StandartRageActivateableAbility)" : null;
         var s1 = new Session(g1); var s2 = new Session(g2);
@@ -594,7 +596,7 @@ static class BotTest
         float keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
         try
         {
-            File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: p1, p2, p3, p4, p5\n");
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: p1, p2, p3, p4, p5, p6\n");
             for (double t = 0; t < 200 && !done(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
         }
         finally { TestBot.ScenarioSettleSeconds = keep; }
@@ -614,6 +616,8 @@ static class BotTest
             "PC rerun round 4: 'caster' passes over the member the game says may not cast (Amiri) while another fits (" + all + ")");
         Check(r.Any(l => l.StartsWith("PASS") && l.Contains("pick d 1 owned H caster -> ok: {d} = 1 (Amiri") && l.Contains("may not cast: yes: Amiri")),
             "PC rerun round 4: with no other member the old choice stands and the pick says why it may not cast");
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("H assign all H -> ok: all 6 party member(s) are the host's; handed back: Baron")) && g2.BotDid.Contains("eat 0") && s1.OwnerOf("u-main") == Session.HostId,
+            "PC rerun round 4: 'assign all H' gives back what the scenario before left with a joined player, so 'owned H' finds the main character (" + all + ")");
         s1.Stop(); s2.Stop();
     }
 
