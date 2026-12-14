@@ -1,0 +1,6 @@
+booted 2
+alive 2
+run q70d844631013 finished: 183 passed, 2 failed, 71 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO motion: 34 passed, 2 failed
+FAIL step 261 [motion:1]: retry 20 H crowd-count at-most 0 -> fail: wanted at most 0 living; living 46 hurt 0 dead 0 hostile unit(s) in this area on the host copy (try 10)
+FAIL step 262 [motion:2]: retry 20 C crowd-count at-most 0 -> fail: wanted at most 0 living; living 46 hurt 0 dead 0 hostile unit(s) in this area on the client copy (try 10)

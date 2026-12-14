@@ -396,7 +396,7 @@ namespace KingmakerCoop
             try { ClickfeelTick(session); } catch (Exception ex) { Once("clickfeel-tick", "Co-op: click-to-start measurement failed: " + ex.Message); }   // #472
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); } Framecost.Lap(FcFeedback, ref _fc);
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
-            if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); ScriptForget(); if (_sceneTalk.WaitingCount > 0) _sceneTalk.Reset(); try { DlgspeakerTick(); } catch (Exception ex) { Once("dlgspeaker-tick", "Co-op: conversation speaker step failed: " + ex.Message); } }   // thread "dlgspeaker"
+            if (session.Mode != SessionMode.Client) { DialogSpeakerFreeReset(); _dialogSteps.Clear(); _hostChecks.Clear(); ScriptForget(); if (_sceneTalk.WaitingCount > 0) _sceneTalk.Reset(); try { DlgspeakerTick(); } catch (Exception ex) { Once("dlgspeaker-tick", "Co-op: conversation speaker step failed: " + ex.Message); } }   // thread "dlgspeaker"
             else try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
             Framecost.Lap(FcDialog, ref _fc);
             try { TimeTick(session); } catch (Exception ex) { _clockSeenValid = false; TimeSay("clock-failed", "Co-op: game clock follow failed: " + ex.Message); } Framecost.Lap(FcTime, ref _fc);
@@ -1793,6 +1793,7 @@ namespace KingmakerCoop
                 if (!DlcsaveMayLoad(save)) { _loadSaveWhy = "a DLC campaign this copy does not have"; Log("Co-op: telemetry: load refused: " + _loadSaveWhy + " (" + Path.GetFileName(path ?? "") + ")"); return false; }   // a DLC campaign this copy does not have: the game's own rule
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasMadeAt.Clear(); _pendingBuffChanges.Clear();
                 DlgspeakerEndsBeforeClear(); _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
+                DialogSpeakerFreeReset();   // switch "scenetalk": a held "speakers not required" goes with the conversation
                 SrWaitForget();   // switch "srwait": effects held in the area before the load go
                 CastwaitForget();   // switch "castwait"
                 ScriptRealign();   // #429: run counts start again after a load; each scripted element is paired with the host's runs anew
@@ -1930,6 +1931,7 @@ namespace KingmakerCoop
                 v["x"] = p.x.ToString("R", invariant); v["y"] = p.y.ToString("R", invariant); v["z"] = p.z.ToString("R", invariant);
                 IdsAddDialogObject(v, d.MapObject);   // by id; the position stays for older copies and as fallback
             }
+            DialogSpeakerFreeMark(v);   // switch "scenetalk": begun with speakers not required (src/Dlgfree.cs)
             Log("Conversation '" + d.Dialog.name + "' began; telling the others");
             Session.SendGame("dialog.start", v);
             DlgspeakerBegin(d);   // thread "dlgspeaker": who picks the answers (after the start, so every copy has the conversation open)
@@ -2156,6 +2158,7 @@ namespace KingmakerCoop
             TakeHostChecks();
             if (InGame) SceneTalkTick();   // switch "scenetalk": a cutscene waiting for a conversation the host has ended goes on
             if (InGame) DialogBeginTick();   // switch "scenetalk": a start played here that the game did not begin is played again
+            DialogSpeakerFreeTick();   // switch "scenetalk": the host's "speakers not required" given back once the conversation is over here
             if (_dialogSteps.Count == 0 || !InGame) return;
             // Sync review 2026-12-10: the host's conversation is in the host's area. A copy still elsewhere (on the world map
             // while the host entered a location, left behind by a travel the host could not save for) holds the steps, with
@@ -2210,6 +2213,7 @@ namespace KingmakerCoop
                 Log("Conversation '" + dialog.name + "' started by the host; starting it here");
                 DialogsMirrored++;
                 DialogBeginPlayed(dialog.AssetGuid, dialog.name, step.Values);   // switch "scenetalk": look again shortly whether it began
+                DialogSpeakerFreePlaying(step.Values);   // switch "scenetalk": the host began it with speakers not required: the same here (src/Dlgfree.cs)
                 ApplyingRemote = true;
                 try
                 {
@@ -3672,7 +3676,7 @@ namespace KingmakerCoop
                     }
                     else
                     {
-                        ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0);
+                        ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && i.HoldingSlot == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0);
                         if (item == null) return "fail: nothing to sell";
                         what = item.Blueprint.name + " for " + trade.GetItemSellPrice(item);
                         trade.AddForSell(item, 1);

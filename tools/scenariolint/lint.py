@@ -94,10 +94,29 @@ def lint_text(name, text, manifest=None):
     won = None             # line of a 'gameover-run Won' (the game then goes to the main menu)
     near = {}              # member word -> (line, metres) of the last 'spawn ... near <member> dist <m>'
     fset = None            # line of an 'H fixture-set' not yet followed by an expect-instep
+    spawn_at = None        # line of the last 'H spawn enemy' not yet made immortal
+    spawn_gap = None       # line of the first wait/unpause/retry after it (the party may fight and kill it there)
+    immortal = False       # 'area-immortal spawned' came after the last spawn
     def add(line, rule, msg): f.append((name, line, rule, msg))
     for line, always, role, w in st:
         v = w[0]
         rest = w[1:]
+        # [immortal-late] 'H spawn enemy' near the party, then a wait/unpause before 'area-immortal spawned' (or no immortal
+        # at all before 'ability-buffs spawned ... expect on'): the party fights the spawned enemy in that gap and can kill it,
+        # so the step that needs it alive fails with "it is dead" (nightly 2026-12-13 roundsave, savebuff: Kobold Sentinel
+        # dead at hp -3). Make it immortal on the line right after the spawn, as gaze-random-pick does.
+        if not always and role == 'H' and v == 'spawn' and rest[:1] == ['enemy']:
+            spawn_at, spawn_gap, immortal = line, None, False
+        elif not always and spawn_at is not None and not immortal and spawn_gap is None and v in ('wait', 'unpause'):
+            spawn_gap = line
+        if not always and role == 'H' and v == 'area-immortal' and rest[:1] == ['spawned'] and 'off' not in rest and spawn_at is not None:
+            if spawn_gap is not None and not immortal:
+                add(line, 'immortal-late', "'area-immortal spawned' comes after a wait/unpause (line %d) that follows the spawn (line %d): the party can kill the enemy in between (nightly 2026-12-13 roundsave); put it on the line right after the spawn" % (spawn_gap, spawn_at))
+            immortal = True
+        if not always and role == 'H' and v == 'area-immortal' and rest[:1] == ['spawned'] and 'off' in rest: immortal, spawn_at = False, None
+        if not always and role and v == 'ability-buffs' and rest[:1] == ['spawned'] and 'on' in rest and spawn_at is not None and not immortal and spawn_gap is not None:
+            add(line, 'immortal-late', "'ability-buffs spawned ... expect on' on an enemy spawned at line %d and never made immortal: the party can kill it first (nightly 2026-12-13 savebuff); add 'H area-immortal spawned' right after the spawn" % spawn_at)
+            spawn_at = None
         # [cast-walk] 'ability-use <m> <ability> at spawned|enemy' when the target was spawned near <m> farther than the
         # ability reaches: the caster walks first, and a fight that starts on the way drops the cast (the party AI gives the
         # caster an attack instead). q930002 roundsave: Hold Person (Medium, ~12 m) at a kobold 24 m away never landed.
@@ -150,8 +169,9 @@ def lint_text(name, text, manifest=None):
                 add(line, 'var-unpicked', "{%s} is used but no 'H pick %s' came before it in this scenario" % (m, m))
         # [buy-no-gold] a buy with no 'reward gold' before it: fixtures hold almost no gold (run 906b spawn-vendor: gold 0)
         if role == 'H' and v == 'reward' and 'gold' in rest: gold = True
-        if role and v == 'buy' and not always and not gold:
-            add(line, 'buy-no-gold', "'%s buy' with no 'H reward gold <n>' before it in this scenario (a fixture may hold no gold; run 906b spawn-vendor)" % role)
+        # nightly 2026-12-13 vendor-buyback: 'C buyback' with the party at 2 gold after the scenario 'vendor' had spent it
+        if role and v in ('buy', 'buyback') and not always and not gold:
+            add(line, 'buy-no-gold', "'%s %s' with no 'H reward gold <n>' before it in this scenario (a fixture may hold no gold; run 906b spawn-vendor, nightly 2026-12-13 vendor-buyback)" % (role, v))
         # [fixture-set-unsynced] 'H fixture-set' edits the host's game only; joined copies get flags, quests, chapter and kingdom
         # day only through the state check (a repair or the host's save), so a comparison before an 'expect-instep' meets the
         # old value there (nightly 2026-12-14 ch6-house-mirrors: "expect-same quests -> host '5:be4e18e7', client '0:-'" 6 s after
@@ -189,6 +209,17 @@ def lint_text(name, text, manifest=None):
             if w[0] in KINGDOM_VERBS and not made and not always:
                 add(line, 'fixture-no-kingdom', "'%s' on fixture %s, which holds no kingdom (manifest: kingdom no) and no step founded one first" % (w[0], '/'.join(tags)))
                 break
+    # [revive-unchecked] 'revive <m>' after 'down <m> final|dead' with no 'life <m> expect Dead' between: out of combat or while
+    # paused the kill may not have taken yet (UnitLifeController does not tick in Pause; a non-final death is undone at once),
+    # so revive answers "not down" (nightly 2026-12-13 key-companion-death; raise-after-death had it in the run of 2026-12-08)
+    downed = {}
+    for line, always, role, w in st:
+        if always: continue
+        if role == 'H' and w[0] == 'down' and len(w) > 2 and w[2] in ('final', 'dead'): downed[w[1]] = line
+        if role and w[0] == 'life' and len(w) > 3 and w[2] == 'expect' and w[3].lower() == 'dead': downed.pop(w[1], None)
+        if role == 'H' and w[0] == 'revive' and len(w) > 1 and w[1] in downed:
+            add(line, 'revive-unchecked', "'revive %s' after 'down %s' (line %d) with no 'retry 20 H life %s expect Dead' between: the kill may not have taken (paused, or undone out of combat) and revive answers 'not down' (nightly 2026-12-13 key-companion-death)" % (w[1], w[1], downed[w[1]], w[1]))
+            downed.pop(w[1], None)
     # [ids-no-summon] 'ids-expect-same N' counts only HOST SUMMONS made on the joined copy (the bot's spawn and summon spells),
     # not encounter units or story units (run 906b: ch1-thylacine-fork, ch1-stag-lord-wine paired 0): a spawn must come first
     spawned = False
@@ -302,6 +333,9 @@ def selftest():
         ('quest-mode', 'H backup-save x\nH gameover-run QuestFailed\nretry 30 C* mode-check GameOver\n', []),
         ('down-undone', 'H down 0 dead last-ok\n', ['death-undone']),
         ('down-final', 'H down 0 final last-ok\n', []),
+        ('revive-unchecked', 'H pick f 1\nH down {f} final\nwait 4\nH revive {f}\n', ['revive-unchecked']),
+        ('revive-checked', 'H pick f 1\nH down {f} final\nH unpause\nretry 20 H life {f} expect Dead\nH revive {f}\n', []),
+        ('revive-always', 'H pick f 1\nH down {f} out\nalways H revive {f}\n', []),
         ('tb-no-restore', 'H tb-set on\nC tb-set on\nalways H tb-set restore\n', ['option-not-restored']),
         ('tb-restored', 'H tb-set on\nC tb-set on\nalways H tb-set restore\nalways C tb-set restore\n', []),
         ('answer-first', 'H answer 0\n', ['dialog-order']),
@@ -322,6 +356,8 @@ def selftest():
         ('fset-instep', 'H backup-save x\nH fixture-set objective A give\nwait 10\nexpect-instep 90\nH choice-print A\nC choice-print A\nexpect-same quests\n', []),
         ('buy-no-gold', 'C buy\n', ['buy-no-gold']),
         ('buy-gold', 'H reward gold 500\nC buy\n', []),
+        ('buyback-no-gold', 'C sell-mark\nC buyback\n', ['buy-no-gold']),
+        ('buyback-gold', 'H reward gold 500\nC sell-mark\nC buyback\n', []),
         ('ids-no-spawn', 'H units\nC ids-expect-same 1\n', ['ids-no-summon']),
         ('ids-spawn', 'H spawn enemy near 1 dist 8\nretry 20 C spawn-check\nC ids-expect-same 1\n', []),
         ('ids-after-mark', 'H spawn enemy near 1 dist 8\nC ids-mark\nC ids-expect-same 1\n', ['ids-no-summon']),
@@ -337,6 +373,11 @@ def selftest():
         ('kv-remarked', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nC kingdom-loads at-most 1\nC kingdom-loads mark\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', []),
         ('kv-look-only', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-stats\nH kingdom-leave\nC kingdom-loads at-most 0\n', []),
         ('kv-gameover', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nH kingdom-leave\nH kingdom-enter\nH kingdom-day 4\nH kingdom-leave\nretry 30 C expect-host-activity gameover\nC kingdom-loads at-most 1\n', []),
+        ('immortal-late', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nretry 20 H spawn-check\nH area-immortal spawned\n', ['immortal-late']),
+        ('immortal-early', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nwait 3\nH unpause\n', []),
+        ('immortal-buff-mortal', 'H spawn enemy near 1 dist 12\nwait 3\nH ability-use 1 Sleep at spawned\nretry 20 H ability-buffs spawned Sleep expect on\n', ['immortal-late']),
+        ('immortal-buff-ok', 'H spawn enemy near 1 dist 12\nH area-immortal spawned\nwait 3\nretry 20 H ability-buffs spawned Sleep expect on\n', []),
+        ('immortal-off-again', 'H spawn enemy near 1 dist 6\nH area-immortal spawned\nwait 2\nH area-immortal spawned off\nwait 2\nH area-immortal spawned\n', []),
         ('cast-self', 'H pick a 1\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0

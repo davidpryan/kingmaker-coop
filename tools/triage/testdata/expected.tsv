@@ -1,4 +1,5 @@
 # scenario<TAB>label: what tools/triage/triage.py must say about q886's chunks (2026-12-09 PC run, reviewed 2026-12-10)
+motion	area-left-by-previous
 (chunk q886x004)	hung-chunk
 (chunk q886x013)	hung-chunk
 (chunk q886x014)	hung-chunk
@@ -103,3 +104,4 @@ prologue-split-travel	wrong-fixture
 reload-state	unknown
 time-weather-leg	tutorial-esc-menu
 toggles	tutorial-esc-menu
+savebuff	spawned-target-dead

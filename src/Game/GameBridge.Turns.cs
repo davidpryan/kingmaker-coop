@@ -480,6 +480,7 @@ namespace KingmakerCoop
             var units = inTb && TbUnits != null ? TbUnits.GetValue(cc) as System.Collections.IList : null;
             int count = units != null ? units.Count : 0;
             bool initialized = inTb && cc.Initialized;
+            TurnsClockTick(cc, inTb);   // nightly 2026-12-13 turns-4: a fight start never set here takes the clock back (src/Tbclock.cs)
             if (!_tbStart.Tick(FollowHostTurns, inTb, TbstartRule.SetUp(initialized, count), Time.realtimeSinceStartup)) return;
             int roundBefore = cc.RoundNumber;
             string error = null;
@@ -498,6 +499,25 @@ namespace KingmakerCoop
             var after = TbUnits != null ? TbUnits.GetValue(cc) as System.Collections.IList : null;
             Log("Co-op: " + TbstartRule.Line(initialized, count, roundBefore, after != null ? after.Count : 0, cc.RoundNumber, error, _tbStart.TriesThisFight));
             if (error == null && _tbHostInit != null) _tbHostInitApplied = null;   // a joined copy takes the host's initiative again at once
+        }
+
+        readonly TbclockRule _tbClock = new TbclockRule();
+        object _tbClockPlayer;   // the Player the remembered clock belongs to (a load makes a new one)
+        /// <summary>private TimeSpan m_StartTime: written only by CombatController.Clear(); TickTime adds TimeSinceStart to it [IL 2.1.7b].</summary>
+        static readonly System.Reflection.FieldInfo TbStartTime = typeof(TurnBased.Controllers.CombatController).GetField("m_StartTime", TurnsFlags);
+
+        void TurnsClockTick(TurnBased.Controllers.CombatController cc, bool inTb)
+        {
+            Player player = Game.Instance.Player;
+            if (!ReferenceEquals(player, _tbClockPlayer)) { _tbClock.Forget(); _tbClockPlayer = player; }
+            if (player == null || TbStartTime == null) return;
+            long start = inTb && cc != null ? ((TimeSpan)TbStartTime.GetValue(cc)).Ticks : 0;
+            long clock = player.GameTime.Ticks;
+            long? fix = _tbClock.Tick(FollowHostTurns, true, inTb, clock, start);
+            if (fix == null) return;
+            TbStartTime.SetValue(cc, new TimeSpan(fix.Value));
+            player.GameTime = new TimeSpan(fix.Value) + TimeSpan.FromSeconds(cc.TimeSinceStart);   // what TickTime writes next
+            TurnsNote("tbclock", "Co-op: " + TbclockRule.Line(start, clock, fix.Value), 10f);
         }
 
         /// <summary>Called from Tick every frame.</summary>

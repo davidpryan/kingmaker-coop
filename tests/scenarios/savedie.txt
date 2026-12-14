@@ -20,11 +20,13 @@ wait 2
 H unpause
 H protect all
 H spawn enemy near {hosts} dist 6
+# Nightly 2026-12-13 (q70d844631014): the spawned kobold was dead before the step that needed it (the party fought it during
+#   the waits after the spawn). It is made immortal on the line right after the spawn now (scenariolint immortal-late).
+H area-immortal spawned
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-H area-immortal spawned
 H ability-add {hosts} PhantasmalKiller dc 1
 C ability-add {hosts} PhantasmalKiller dc 60
 H ability-use {hosts} PhantasmalKiller at enemy

@@ -23,6 +23,7 @@ RULES = [
     ("tutorial-esc-menu", "cascade", r"mode EscMode|cannot spawn in mode Esc", "the game's tutorial or Esc menu holds the copy (TBMStarted=0, Tutorial_1 zones): see PR 897"),
     ("game-over", "cascade", r"mode GameOver|expect-host-activity gameover|the game is over", "the party died / the game is over: every later step in the chunk fails on it"),
     ("deaths-not-applied", "cascade", r"deaths? still not applied by the host's game", "cleanup waited 15 s for deaths while the game was held (tutorial window, pause): look at the step before"),
+    ("revive-not-down", "setup", r"revive \S+ -> fail: .* is not down", "the kill before it had not taken (game paused, or a non-final death undone out of combat): wait for 'life <m> expect Dead' first (scenariolint revive-unchecked; nightly 2026-12-13 key-companion-death)"),
     ("camp-over-before-attack", "setup", r"camp-note expect attacked.*Camp is over|Camp is over; loading", "the camp ended before the wanted line; a wait that can never succeed"),
     ("ambiguous-name", "setup", r"\d+ unit blueprints are named|enter points match|give one exact name|give the full name or the guid", "a name matches several blueprints/areas: use the guid or exact name"),
     ("goto-in-combat", "setup", r"goto-area .*the party is in combat|not now \(combat", "the party is in combat when the scenario moves: clean up the fight first"),
@@ -32,9 +33,11 @@ RULES = [
     ("scenario-order", "setup", r"nothing was spawned on this copy|no log line with '|no body with anything on it|has not started \(", "a check ran before the thing it checks could exist: order or wait too short"),
     ("runner-shape", "setup", r"no scenario named '(include|scenarios)'|cannot read script line", "the chunk's script shape is wrong (an include with no fixture line): runner fault"),
     ("order-cancelled-here", "setup", r"order was cancelled on this copy.*may-cancel", "the host decides this order: add may-cancel to the step if that is the point"),
+    ("area-left-by-previous", "setup", r"crowd-count at-most 0 -> fail: wanted at most 0 living; living \d+", "hostiles where the fixture has none: the scenario before travelled (goto-area) and the fixture was not reloaded (fullsuite TRAVEL reloads it since 2026-12-14; nightly 2026-12-13 motion after lostlarn-illusion)"),
     ("host-out-of-game", "game", r"the host has been out of the game for \d+ s", "the host copy crashed or sat at the menu: read its log tail"),
     ("mode-not-start", "cascade", r"cannot start: the .* copy|not in the mode this scenario starts in", "the scenario before left a window or conversation open"),
     ("statehash-round-dropped", "known", r"statehash-expect-same -> fail: (player|party|area): no result yet", "a state hash round began on the host while the joined copy still hashed the one before, and was dropped there (q886x015, run 906b); fixed by src/Shbegins.cs: rerun"),
+    ("spawned-target-dead", "setup", r"(area-immortal|ability-buffs) spawned.*(it is dead|\[dead,)", "the spawned enemy was killed by the party before the step: 'H area-immortal spawned' on the line right after the spawn (scenariolint immortal-late; nightly 2026-12-13 roundsave/savebuff)"),
     ("no-advisor", "setup", r"no free appointed advisor|needs no advisor|advisors \d+ of \d+ seats", "the kingdom has no advisor for this event: skip, not a fault"),
 ]
 
@@ -144,6 +147,7 @@ def run(folder, show_all, write):
         ctx = log_context(folder, c['chunk'])
         for r in judge(c):
             rows.append(relabel((c['chunk'],) + r, ctx))
+    rows += hung_without_out(folder, set(os.path.basename(p)[:-4] for p in outs))
     counts = collections.Counter(r[3] for r in rows)
     write("%d chunk(s), %d failing/skipped/hung scenario(s)" % (len(outs), len(rows)))
     write("by label: " + ", ".join("%s %d" % (k, v) for k, v in counts.most_common()))
@@ -162,6 +166,18 @@ def run(folder, show_all, write):
         if ctx: write("    logs of the chunk: " + ctx)
     return rows, unknown
 
+def hung_without_out(folder, have):
+    """done.tsv rows HUNG-OR-CRASHED whose chunk brought back no .out (nightly 2026-12-13: ch2-audience-stuck and
+    n-drop-kingdom were missing from triage's list): -> rows, so a hung chunk is never silently left out."""
+    p, rows = os.path.join(folder, 'done.tsv'), []
+    if not os.path.exists(p): return rows
+    for line in open(p, encoding='utf-8', errors='replace'):
+        c = line.rstrip('\n').split('\t')
+        if len(c) > 2 and c[1] == 'HUNG-OR-CRASHED' and c[2] not in have:
+            why = 'no chunk output was brought back' + (' (the runner wrote none)' if os.path.exists(os.path.join(folder, 'chunks', c[2] + '.missing')) else '')
+            rows.append((c[2], c[0], 'HUNG', 'hung-chunk', 'unknown', 'the chunk gave no result and its output is not here: read the host log on the PC (Mods/KingmakerCoop/logs, the newest coop-*.log of the chunk); counts ' + (c[3] if len(c) > 3 else '?'), why))
+    return rows
+
 def selftest():
     d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'testdata')
     exp = {}
@@ -170,13 +186,25 @@ def selftest():
         if line and not line.startswith('#'):
             s, label = line.split('\t')[:2]
             exp[s] = label
+    import tempfile
+    t = tempfile.mkdtemp(prefix='triage-')
+    open(os.path.join(t, 'done.tsv'), 'w').write('a\tPASS\tq1\t1/0/0\nch2-audience-stuck\tHUNG-OR-CRASHED\tq70d844631016\t7/1/0\n')
+    hw = hung_without_out(t, set())
+    if [(r[0], r[1], r[3]) for r in hw] != [('q70d844631016', 'ch2-audience-stuck', 'hung-chunk')]:
+        print('selftest FAIL: a hung chunk with no .out is listed (nightly 2026-12-13)'); return 1
+    import shutil; shutil.rmtree(t, ignore_errors=True)
     got = {}
     for p in sorted(glob.glob(os.path.join(d, '*.out'))):
         for chunk_row in judge(parse_out(p)):
             got[chunk_row[0]] = chunk_row[2]
+    if classify("step 74 [key-companion-death:18]: H revive 1 -> fail: Valerie is not down")[0] != 'revive-not-down':
+        print('selftest FAIL: revive-not-down (nightly 2026-12-13 key-companion-death)'); return 1
     r0 = ('c1', 'attack-wait', 'FAIL', 'unknown', 'unknown', '', 'only 0 attacks paired')
     if relabel(r0, 'turn-based setting (on) x3')[3] != 'tb-setting-on' or relabel(('c1', 'tb-join') + r0[2:], 'turn-based setting (on) x3')[3] != 'unknown' or relabel(r0, 'Tutorial_1 zone x2')[3] != 'unknown':
         print('selftest FAIL: tb-setting-on relabel'); return 1
+    # roundsave of the nightly 2026-12-13 (its name is taken by q886x014 in testdata): the immortal step on a dead enemy
+    if classify("step 124 [roundsave:14]: H area-immortal spawned -> fail: Kobold Sentinel (e297) can be killed now; it is dead")[0] != 'spawned-target-dead':
+        print('selftest FAIL: spawned-target-dead on roundsave'); return 1
     bad = [(s, exp.get(s), got.get(s)) for s in sorted(set(exp) | set(got)) if exp.get(s) != got.get(s)]
     for s, e, g in bad: print("selftest FAIL: %s expected %s got %s" % (s, e, g))
     print("triage selftest: %d scenario(s), %d wrong" % (len(exp), len(bad)))
