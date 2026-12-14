@@ -124,6 +124,12 @@ static class SoakTest
         Check(walks.Count > 50 && walks.All(w => Math.Sqrt(Math.Pow(double.Parse(w[3], System.Globalization.CultureInfo.InvariantCulture), 2) + Math.Pow(double.Parse(w[4], System.Globalization.CultureInfo.InvariantCulture), 2)) <= 5.1)
             && walks.All(w => (w[0] == "H" && (w[2] == "1" || w[2] == "2")) || (w[0] == "C" && w[2] == "0")), "walks stay within the radius and each side walks only its own characters");
         Check(a.Count(x => x.EndsWith("|expect-instep 30")) > 40 && a.Any(x => x.StartsWith("loot.client|C loot-chest 0")) && a.Any(x => x == "stash.host|H soak-stash-take") && a.Any(x => x == "pause.client|C unpause"), "state checks, loot, stash and pauses are in the mix");
+        // Soak 2026-12-14: 418 loot steps found no container with anything in it; each loot step now fills the container
+        // nearest that member on every copy first (fill-container, as the loot-chest scenario), then loots it.
+        var lootAt = Enumerable.Range(0, a.Count).Where(i => a[i].Contains(" loot-chest ")).ToList();
+        Check(lootAt.Count > 3 && lootAt.All(i => i >= 2 && a[i - 2] == a[i].Split('|')[0] + "|H fill-container near " + a[i].Split(' ').Last() + " cheapest 1"
+            && a[i - 1] == a[i].Split('|')[0] + "|C fill-container near " + a[i].Split(' ').Last() + " cheapest 1"),
+            "every loot step fills the container near the same member on the host and the joined copy first (" + lootAt.Count + " loot steps; e.g. " + (lootAt.Count > 0 && lootAt[0] >= 2 ? a[lootAt[0] - 2] + " / " + a[lootAt[0] - 1] + " / " + a[lootAt[0]] : "-") + ")");
         Check(!a.Any(x => x.Contains("answer") || x.Contains("sell") || x.Contains("start-dialog") || x.Contains("to-menu") || x.Contains("goto-area") || x.Contains("travel")), "nothing with story effects (answers, selling, conversations, area changes) is ever made");
         var noClient = new SoakGenerator(SoakPlan.Parse("soak: 60", null, out err)); var nc = new List<string>();
         for (int i = 0; i < 200; i++) foreach (SoakLine l in noClient.Next(i, host, new List<int>())) nc.Add(l.Line);
@@ -146,6 +152,7 @@ static class SoakTest
         var clientLines = all.Where(x => x.StartsWith("C")).ToList();
         Check(clientLines.Count > 50 && !clientLines.Any(x => x.StartsWith("C ")), "on a table every joined-copy line names its copy (C1, C2, C3), never the bare C (" + clientLines.Count + " lines)");
         Check(new[] { "C1 ", "C2 ", "C3 " }.All(c => all.Any(x => x.StartsWith(c + "soak-walk"))), "every joined copy walks");
+        Check(all.Any(x => x.StartsWith("C* fill-container near ")) && !all.Any(x => x.StartsWith("C1 fill-container") || x.StartsWith("C2 fill-container")), "on a table the container is filled on every joined copy (C*)");
         var walks = all.Where(x => x.Contains(" soak-walk ") && x.StartsWith("C")).Select(x => x.Split(' ')).ToList();
         Check(walks.All(w => w[2] == (int.Parse(w[0].Substring(1)) - 1).ToString()), "each joined copy walks only its own character");
         Check(all.Any(x => x.StartsWith("C2 rejoin") || x.StartsWith("C3 rejoin") || x.StartsWith("C1 rejoin")) && all.Count(x => x.EndsWith(" soak-drop")) >= 4, "rejoins and forced drops go to a joined copy of the table (" + all.Count(x => x.EndsWith(" soak-drop")) + " drops)");
@@ -361,6 +368,13 @@ static class SoakTest
         clean.Add("SOAK-END reason=time_is_up_(60_minutes)");
         List<string> r = SoakReport.Build(clean);
         Check(r.Contains("SOAK end time is up (60 minutes)") && r.Contains("SOAK no red flags") && !r.Any(l => l.StartsWith("FLAG")), "a clean finished soak has no red flags (" + string.Join(" | ", r.Where(l => l.StartsWith("FLAG")).ToArray()) + ")");
+        Check(!r.Any(x => x.Contains("SETUP-ERROR")), "a kind that was done sometimes is no set-up fault");
+        var never = new List<string> { "SOAK-START id=soak-n pid=5 started=x plan=minutes=60" };
+        for (int m = 0; m <= 60; m++) never.Add(Min("host", m, m * 60, "statecheck.done=" + m + " act.walk.host.ok=" + (m * 4) + " act.walk.host.skipped=0 act.walk.host.failed=0 act.loot.client.ok=0 act.loot.client.skipped=" + (m * 4) + " act.loot.client.failed=0 act.rest.ok=0 act.rest.skipped=3 act.rest.failed=0"));
+        never.Add("SOAK-END reason=time_is_up_(60_minutes)");
+        List<string> nr = SoakReport.Build(never);
+        Check(nr.Any(x => x.StartsWith("FLAG SETUP-ERROR loot.client was skipped every time (240 steps")) && !nr.Any(x => x.Contains("SETUP-ERROR rest")) && !nr.Any(x => x.Contains("SETUP-ERROR walk")),
+            "a kind skipped every time (soak 2026-12-14: loot 418 skips, 0 done) is flagged as a set-up fault; a few skips are not: " + string.Join(" | ", nr.Where(x => x.StartsWith("FLAG")).ToArray()));
         Check(r.Contains("SOAK action walk.host ok=240 skipped=0 failed=0") && r.Contains("SOAK action loot.client ok=60 skipped=6 failed=0") && r.Contains("SOAK steps ok=300 skipped=6 failed=0"), "actions per kind from the last host sample");
         Check(r.Any(l => l.StartsWith("SOAK host statechecks done=360 differing=0")) && r.Any(l => l == "SOAK host rtt_ms max=22 avg=21") && r.Any(l => l.StartsWith("SOAK client glides started=0 teleported=60")), "state checks, round trips and glide teleports per side (" + string.Join(" | ", r.Where(l => l.Contains("rtt") || l.Contains("glides")).ToArray()) + ")");
         Check(r.Any(l => l.StartsWith("SOAK host mem.gc_mb first=") && l.Contains("slope_per_hour=")) && r.Any(l => l.StartsWith("SOAK client frame_ms first=17 last=17 worst=60")), "memory and frame time trends per side");
