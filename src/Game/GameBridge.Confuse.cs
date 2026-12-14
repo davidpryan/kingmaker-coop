@@ -141,7 +141,7 @@ namespace KingmakerCoop
         /// <summary>#218 step 3, test bot: confusion-state &lt;member&gt; [follows] (follows: a joined copy is in the host's newest round).</summary>
         string ConfuseBotState(string[] w, Session session)
         {
-            if (w.Length < 2 || (w.Length > 2 && w[2] != "follows")) return "fail: confusion-state <member> [follows]";
+            if (w.Length < 2 || (w.Length > 2 && w[2] != "follows") || (w.Length > 3 && w[3] != "if-host") || w.Length > 4) return "fail: confusion-state <member> [follows [if-host]]";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
             UnitPartConfusion part = unit.Get<UnitPartConfusion>();
@@ -155,6 +155,7 @@ namespace KingmakerCoop
             string line = Confusebot.StateLine(unit.CharacterName, confused, state, prevent, cmd, joined ? (int?)hostState : null);
             if (w.Length < 3) return "ok: " + line;
             if (!joined) return "fail: 'follows' is for a joined copy; " + line;
+            if (w.Length > 3) { string skip = Confusebot.FollowsIfHost(confused, hostState); if (skip != null) return skip + "; " + line; }
             string why = Confusebot.Follows(confused, state, prevent, hostState);
             return (why == null ? "ok: follows the host's round; " : "fail: " + why + "; ") + line;
         }

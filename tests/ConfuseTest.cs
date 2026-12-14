@@ -49,6 +49,8 @@ static class ConfuseTest {
         Check(Confusebot.StateLine("Amiri", false, -1, 0, null, null) == "Amiri: confused no, state none, orders free (PreventDirectControl 0), order none", "confusion-state line without the part, on the host");
         Check(Confusebot.Follows(true, 3, 1, 3) == null && Confusebot.Follows(true, 0, 0, 0) == null, "follows: same state and orders held exactly when forced");
         Check(Confusebot.Follows(true, 0, 1, 0) != null && Confusebot.Follows(true, 2, 0, 2) != null, "follows: orders held in an act-normally round, or free in a forced one, fail");
+        Check(Confusebot.FollowsIfHost(false, -1) != null && Confusebot.FollowsIfHost(false, -1).StartsWith("skip:"), "follows if-host: no round from the host and not confused here is a skip (nightly 2026-12-13 ch6-house-bosses)");
+        Check(Confusebot.FollowsIfHost(true, -1) == null && Confusebot.FollowsIfHost(false, 2) == null && Confusebot.FollowsIfHost(true, 3) == null, "follows if-host: confused here, or a host round known, is judged by Follows (a missing round or a copy not following still fails)");
         Check(Confusebot.Follows(true, 1, 1, 3) != null && Confusebot.Follows(true, 1, 1, -1) != null && Confusebot.Follows(false, 1, 1, 1) != null, "follows: another state, no round yet, or not confused fail");
     }
 
