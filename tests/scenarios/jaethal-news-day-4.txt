@@ -4,7 +4,7 @@
 #   so the event can only start on the host. The host passes the days in the kingdom screen while each of the three joined
 #   copies tries a kingdom change of its own (a day, an advisor, a task: refused or nothing to act on), then starts the event
 #   and resolves it as a failure; every joined copy (C1, C2, C3) must end with the host's events, quest and flag state, no
-#   deadline failed on a joined copy by itself, and at most one save load each.
+#   deadline failed on a joined copy by itself, and at most one save load each per kingdom visit.
 # players: 4
 # features: kingdomhold, kingdom, questclock, repair
 # fixture: ch4-synth chapter 4
@@ -15,7 +15,8 @@
 #   the "kingdom-event start" step then stands for it; a SKIP there is the fixture's limit, not a sync bug. The joined copies'
 #   pokes end in "or-ok" (an advisor or a task may not exist on the synthetic kingdom).
 # Passing: every step PASS or SKIP; expect-same eventnames, finished, quests and flags agree for C1, C2 and C3; "C* kingdom-loads
-#   at-most 1"; "C* quest-clock expect-fails 0".
+#   at-most 1" after EACH of the two kingdom visits (marked again between them: each return may load the host's save once when
+#   an event started or ended; pair run qda2e6b4d1004, 2026-12-13); "C* quest-clock expect-fails 0".
 H backup-save jaethalnews4
 wait 15
 # the event's own trigger (blueprint dump, KTC41-JaethalQ2.TriggerCondition): Jaethal in the party or reserve and
@@ -50,6 +51,8 @@ H kingdom-stats
 C* kingdom-stats
 expect-same day
 expect-same eventnames
+C* kingdom-loads at-most 1
+C* kingdom-loads mark
 H kingdom-enter
 wait 5
 retry 60 C1 expect-host-activity kingdom

@@ -15,8 +15,15 @@
 #   with `H backup-load jaethalnews`. Not part of "all". Never run in the game (written 2026-12-08). On the synthetic
 #   fixture the game's own timeline may not start the event (Jaethal not recruited, its conditions unknown): the
 #   "kingdom-event start" step then stands for it; a SKIP there is the fixture's limit, not a sync bug.
-# Passing: every step PASS or SKIP; expect-same eventnames, quests and flags agree; "C kingdom-loads at-most 1";
-#   "C quest-clock expect-fails 0" (no deadline failed on the joined copy by itself).
+# Passing: every step PASS or SKIP; expect-same eventnames, quests and flags agree; "C kingdom-loads at-most 1" after EACH
+#   of the two kingdom visits (marked again between them); "C quest-clock expect-fails 0" (no deadline failed on the joined
+#   copy by itself).
+# PC run qda2e6b4d1004 (2026-12-13, main 367697eb): "kingdom-loads at-most 1 -> 2 since the mark" with one mark over both
+#   visits. Since the recruit lines (PR 958) the day pass starts KTC41-JaethalQ2 (eventnames agreed after the first visit) and
+#   the second visit resolves it: a new or resolved event is not copied in place (KingdomPatch: events travel only in a save),
+#   so each return loads the host's save once, by design. A test fault, not a double load; scenariolint rule
+#   "kingdom-visit-loads" now catches one mark over several changing visits. The split shows which visit loaded and that no
+#   visit loaded twice.
 H backup-save jaethalnews
 wait 15
 # the event's own trigger (blueprint dump, KTC41-JaethalQ2.TriggerCondition): Jaethal in the party or reserve and
@@ -46,6 +53,8 @@ H kingdom-stats
 C kingdom-stats
 expect-same day
 expect-same eventnames
+C kingdom-loads at-most 1
+C kingdom-loads mark
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
