@@ -51,6 +51,17 @@ namespace KingmakerCoop
         static readonly bool[] _worst2Gc = new bool[2], _wWorst2Gc = new bool[2], _mWorst2Gc = new bool[2];
         static long _gcFrames, _gcFrameTicks, _wGcFrames, _wGcFrameTicks, _mGcFrames;
         static long _mFrames, _mFrameTicks;
+        // Soak 2026-12-14: the minute's worst in-play frame also keeps the largest part inside its largest part
+        // ("session.messages" -> "session.messages.game"), when it ended on the wall clock (so the copies of one machine
+        // can be laid side by side: a stall on every copy at once is the machine, not the mod), and how many in-play
+        // frames took a second or more.
+        static int _mWorstSub = -1;
+        static double _mWorstUtc;
+        static long _mLongFrames;
+        /// <summary>Tests: the wall clock in seconds since 1970 (null: DateTime.UtcNow). Read only when a frame is the minute's worst in play.</summary>
+        public static Func<double> WallClock;
+        static readonly long Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+        static double WallNow() { return WallClock != null ? WallClock() : (DateTime.UtcNow.Ticks - Epoch) / (double)TimeSpan.TicksPerSecond; }
         static int _lastCollections = -1;
         // Heap growth while a top slot ran (AllocBegin/AllocEnd), summed when no collection happened in between.
         static readonly long[] _allocBytes = new long[MaxSlots];
@@ -177,8 +188,14 @@ namespace KingmakerCoop
                 if (t == 0) continue;
                 if (_top[i]) total += t;
                 else if (!_outside[i] && t > biggest) { biggest = t; part = i; }
-                _fTicks[i] = 0;
             }
+            if (inPlay && total > _mWorst2[0])
+            {
+                _mWorstSub = SubPart(part);
+                try { _mWorstUtc = WallNow(); } catch (Exception) { _mWorstUtc = 0; }
+            }
+            if (inPlay && total >= TicksPerSecond) _mLongFrames++;
+            Array.Clear(_fTicks, 0, _used);
             bool collected = _fCollected;
             if (collections >= 0)
             {
@@ -199,6 +216,19 @@ namespace KingmakerCoop
             if (total > ms) { _framesOver1++; if (total > 4 * ms) { _framesOver4++; if (total > 16 * ms) _framesOver16++; } }
             if (total > _worstFrame) { _worstFrame = total; _worstFramePart = part; }
             if (total > _wWorstFrame) { _wWorstFrame = total; _wWorstFramePart = part; }
+        }
+
+        /// <summary>The largest part timed inside `part` this frame (a slot named "&lt;part&gt;.something"), or -1. The
+        /// parent's time holds its parts' time, so the "largest part" of a frame is always the parent; this names the one
+        /// inside it. Called only for a frame that is the minute's worst in play, before the frame's times are cleared.</summary>
+        static int SubPart(int part)
+        {
+            if (part < 0) return -1;
+            string prefix = _names[part] + ".";
+            long best = 0; int sub = -1;
+            for (int i = 0; i < _used; i++)
+                if (i != part && _fTicks[i] > best && !_top[i] && !_outside[i] && _names[i].StartsWith(prefix, StringComparison.Ordinal)) { best = _fTicks[i]; sub = i; }
+            return sub;
         }
 
         /// <summary>An encoded message this copy sent (once per connection it went to).</summary>
@@ -227,6 +257,7 @@ namespace KingmakerCoop
             _worstFramePart = -1; _fPairs = 0;
             for (int w = 0; w < 2; w++) { _worst2[w] = _mWorst2[w] = 0; _worst2Part[w] = _mWorst2Part[w] = -1; _worst2Gc[w] = _mWorst2Gc[w] = false; }
             _gcFrames = _gcFrameTicks = _mGcFrames = _mFrames = _mFrameTicks = _mAllocBytes = 0;
+            _mWorstSub = -1; _mWorstUtc = 0; _mLongFrames = 0;
             _lastCollections = -1; _aHeap = -1; _fCollected = _fAllocUsed = false;
             Array.Clear(_allocBytes, 0, MaxSlots);
             Array.Clear(_sentBytes, 0, 256); Array.Clear(_sentMsgs, 0, 256); Array.Clear(_recvBytes, 0, 256); Array.Clear(_recvMsgs, 0, 256);
@@ -298,6 +329,9 @@ namespace KingmakerCoop
             sample["mod.worst_play_ms"] = Math.Round(_mWorst2[0] * 1000.0 / TicksPerSecond, 2);
             sample["mod.worst_play_gc"] = _mWorst2Gc[0] ? 1 : 0;
             if (_mWorst2[0] > 0 && _mWorst2Part[0] >= 0) sample["mod.worst_play_part." + Name(_mWorst2Part[0])] = 1;
+            if (_mWorst2[0] > 0 && _mWorstSub >= 0) sample["mod.worst_play_sub." + Name(_mWorstSub)] = 1;
+            if (_mWorst2[0] > 0 && _mWorstUtc > 0) sample["mod.worst_play_utc"] = Math.Round(_mWorstUtc, 3);
+            sample["mod.play_frames_over_1s"] = _mLongFrames;
             sample["mod.worst_load_ms"] = Math.Round(_mWorst2[1] * 1000.0 / TicksPerSecond, 2);
             sample["mod.gc_frames"] = _mGcFrames;
             sample["mod.alloc_kb"] = Math.Round(_mAllocBytes / 1024.0, 1);
@@ -307,6 +341,7 @@ namespace KingmakerCoop
             sample["net.recv_kb"] = Math.Round(recv / 1024.0, 1);
             for (int w = 0; w < 2; w++) { _mWorst2[w] = 0; _mWorst2Part[w] = -1; _mWorst2Gc[w] = false; }
             _mFrames = _mFrameTicks = _mGcFrames = _mAllocBytes = 0;
+            _mWorstSub = -1; _mWorstUtc = 0; _mLongFrames = 0;
         }
 
         /// <summary>Frames counted since the last WindowLine (0: nothing to say).</summary>

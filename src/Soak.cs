@@ -1011,10 +1011,7 @@ namespace KingmakerCoop
                 string why = "";
                 if (worstAt != null)
                 {
-                    string part = worstAt.V.Keys.Where(k => k.StartsWith("mod.worst_play_part.", StringComparison.Ordinal)).Select(k => k.Substring(20)).FirstOrDefault();
-                    double gc;
-                    bool collected = worstAt.V.TryGetValue("mod.worst_play_gc", out gc) && gc > 0;
-                    why = " (" + (part ?? "no part timed") + (collected ? ", collector ran" : "") + ", at " + F(worstAt.T / 60.0, "0") + " min)";
+                    why = " (" + WorstFrameWhy(worstAt) + ")";
                 }
                 outp.Add("SOAK " + side + " mod_ms avg=" + F(overall, "0.###") + " first=" + F(AvgOfTail(avg, true), "0.###") + " last=" + F(AvgOfTail(avg, false), "0.###")
                     + " worst_in_play=" + F(worstPlay, "0.#") + why + " worst_around_loads=" + F(worstLoad, "0.#"));
@@ -1052,6 +1049,68 @@ namespace KingmakerCoop
                 double lastT = tables[tables.Count - 1];
                 if (ten >= 0 && ten < tables.Count - 1 && lastT >= 500 && lastT > 2 * tables[ten])
                     flags.Add(side + ": the mod's tables more than doubled after minute " + F(FloorMinutes, "0") + " (" + F(tables[ten], "0") + " -> " + F(lastT, "0") + " entries)");
+            }
+        }
+
+        /// <summary>"session.messages > session.messages.game, slowest message Game_loot.all 24000 ms, at 105 min, 16:10:05Z":
+        /// the worst in-play frame of a sample with what the copy knew about it (soak 2026-12-14: the sub-part, the
+        /// minute's slowest message and the wall-clock time are newer keys; older files give what they have).</summary>
+        static string WorstFrameWhy(Sample x)
+        {
+            string part = x.V.Keys.Where(k => k.StartsWith("mod.worst_play_part.", StringComparison.Ordinal)).Select(k => k.Substring(20)).FirstOrDefault();
+            string sub = x.V.Keys.Where(k => k.StartsWith("mod.worst_play_sub.", StringComparison.Ordinal)).Select(k => k.Substring(19)).FirstOrDefault();
+            string msg = x.V.Keys.Where(k => k.StartsWith("mod.msg_slowest.", StringComparison.Ordinal)).Select(k => k.Substring(16)).FirstOrDefault();
+            double gc, msgMs, utc;
+            bool collected = x.V.TryGetValue("mod.worst_play_gc", out gc) && gc > 0;
+            string why = (part ?? "no part timed") + (sub != null ? " > " + sub : "") + (collected ? ", collector ran" : "");
+            if (msg != null && x.V.TryGetValue("mod.msg_slowest_ms", out msgMs) && msgMs >= 1) why += ", slowest message " + msg + " " + F(msgMs, "0") + " ms";
+            why += ", at " + F(x.T / 60.0, "0") + " min";
+            if (x.V.TryGetValue("mod.worst_play_utc", out utc) && utc > 0) why += ", " + UtcClock(utc);
+            return why;
+        }
+
+        static string UtcClock(double unixSeconds)
+        {
+            try { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(unixSeconds).ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "Z"; }
+            catch (ArgumentOutOfRangeException) { return "?"; }
+        }
+
+        /// <summary>An in-play mod frame at least this long is a stall the report lists across the copies.</summary>
+        public const double StallMs = 1000;
+        /// <summary>Two copies' stalls whose ends are this close on the wall clock count as one moment.</summary>
+        public const double StallTogetherSeconds = 30;
+
+        /// <summary>
+        /// Soak 2026-12-14: the four copies of a PC soak run on one machine, so their stalls can be laid side by side on the
+        /// wall clock. Lists every in-play mod frame of StallMs or more (side, ms, part, slowest message, minute, time);
+        /// when stalls of two or more copies end within StallTogetherSeconds, in different parts, a note says the machine
+        /// (disk, OS, another program) more likely stalled than one mod step. Samples without the wall-clock key are listed
+        /// but not compared.
+        /// </summary>
+        static void StallLines(Dictionary<string, List<Sample>> sides, List<string> outp, List<string> notes)
+        {
+            var stalls = new List<Tuple<string, Sample, double>>();
+            foreach (var kv in sides)
+                foreach (Sample x in kv.Value)
+                {
+                    double w;
+                    if (x.V.TryGetValue("mod.worst_play_ms", out w) && w >= StallMs) stalls.Add(Tuple.Create(kv.Key, x, w));
+                }
+            if (stalls.Count == 0) return;
+            Func<Sample, double> utcOf = x => { double u; return x.V.TryGetValue("mod.worst_play_utc", out u) ? u : 0; };
+            stalls.Sort((a, b) => a.Item2.T.CompareTo(b.Item2.T));
+            foreach (var st in stalls.Take(30)) outp.Add("SOAK stall " + st.Item1 + " " + F(st.Item3, "0") + " ms (" + WorstFrameWhy(st.Item2) + ")");
+            if (stalls.Count > 30) outp.Add("SOAK stall ... and " + (stalls.Count - 30) + " more");
+            var timed = stalls.Where(st => utcOf(st.Item2) > 0).OrderBy(st => utcOf(st.Item2)).ToList();
+            for (int i = 0; i < timed.Count; i++)
+            {
+                var group = new List<Tuple<string, Sample, double>> { timed[i] };
+                for (int j = i + 1; j < timed.Count && utcOf(timed[j].Item2) - utcOf(timed[i].Item2) <= StallTogetherSeconds; j++) group.Add(timed[j]);
+                var copies = group.Select(g => g.Item1).Distinct().ToList();
+                if (copies.Count < 2) continue;
+                notes.Add("stalls on " + copies.Count + " copies within " + F(StallTogetherSeconds, "0") + " s of each other (" + string.Join(", ", group.Select(g => g.Item1 + " " + F(g.Item3, "0") + " ms at " + UtcClock(utcOf(g.Item2))).ToArray())
+                    + "): copies on one machine stalled together, so the machine (disk, OS, another program) is the likelier cause than one mod step");
+                i += group.Count - 1;
             }
         }
 
@@ -1208,6 +1267,7 @@ namespace KingmakerCoop
                 }
             }
 
+            StallLines(sides, outp, notes);
             foreach (string f in flags) outp.Add("FLAG " + f);
             foreach (string f in notes) outp.Add("NOTE " + f);
             if (flags.Count == 0) outp.Add("SOAK no red flags");
@@ -1473,7 +1533,7 @@ namespace KingmakerCoop
             _soakTripsAt = Guard.Book.TripsTotal;
             SoakLog.Start(); _soakBegun = true;
             _soakFrames.TakeInto(new Dictionary<string, double>());   // forget the frames before the start
-            Framecost.TakeMinute(new Dictionary<string, double>()); _soakHeapFloor = -1; _soakHeapTimer = 0; _soakLive = -1; _soakCollectionsSeen = -1;
+            Framecost.TakeMinute(new Dictionary<string, double>()); _session.TakeMessageMinute(new Dictionary<string, double>()); _soakHeapFloor = -1; _soakHeapTimer = 0; _soakLive = -1; _soakCollectionsSeen = -1;
             Say("soak " + _runId + " under way: " + _soakPlan.Describe());
         }
 
@@ -1490,6 +1550,7 @@ namespace KingmakerCoop
             try
             {
                 Framecost.TakeMinute(d);
+                _session.TakeMessageMinute(d);   // soak 2026-12-14: which message was slowest this minute
                 d["gc.count"] = GC.CollectionCount(0);
                 BlackboxRecorder rec = _session.Recorder;
                 if (rec != null) d["rec.kb"] = Math.Round(rec.BytesWritten / 1024.0, 1);

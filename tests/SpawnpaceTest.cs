@@ -208,6 +208,15 @@ static class SpawnpaceTest
         host.SendBot("slow one"); host.Update(0.01f); TW.Nap(150);
         for (int i = 0; i < 10 && !heard.Contains("slow one"); i++) { c.Update(0.01f); TW.Nap(20); }
         Check(cg.Logs.Any(l => l.StartsWith("Co-op: handling Bot 'slow one' took ")), "a message over 50 ms is named in the log with its type and words");
+        // Soak 2026-12-14: the soak's sample names the minute's slowest message (no log came back from the PC soak)
+        var minute = new Dictionary<string, double>();
+        c.TakeMessageMinute(minute);
+        Check(minute.ContainsKey("mod.msg_slowest.Bot_slow_one") && minute["mod.msg_slowest_ms"] >= 100 && minute["mod.msg_batch_most"] >= 1 && minute["msg.capped_frames"] >= 1,
+            "the soak's minute names the slowest message and its time (" + string.Join(" ", minute.Select(kv => kv.Key + "=" + kv.Value).ToArray()) + ")");
+        var next = new Dictionary<string, double>();
+        c.TakeMessageMinute(next);
+        Check(next["mod.msg_slowest_ms"] == 0 && !next.Keys.Any(k => k.StartsWith("mod.msg_slowest.")), "the next minute starts again");
+        Check(Session.SampleKeyWord("Game 'a=b;c'") == "Game_a_b_c", "a sample key word holds no space, '=', ';' or quote");
         c.MessageClock = null;
         FeatureSwitches.Set(FeatureSwitches.MsgBudget, was);
         host.Stop(); c.Stop();
