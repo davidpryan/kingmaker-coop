@@ -50,7 +50,8 @@
   ]
  ],
  "runner_started": "2026-12-13T23:20:08Z",
+ "sha": "69701360",
  "state": "running",
  "title": "rerun after PRs 989-991: jaethal kingdom loads, bard paused looks, ch5-war-clock, ch1-end switch (needs the rebuilt ch1-end fixture) (+ 1 merged: 2026-12-10-late-fixtures)",
- "updated": "2026-12-14T06:25:39Z"
+ "updated": "2026-12-14T06:25:43Z"
 }
