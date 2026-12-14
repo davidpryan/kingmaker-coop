@@ -18,3 +18,15 @@ No log and no progress file came back, so nothing narrows it.
 Tests: FramecostTest (StallKeys), SoakTest (StallReport), SpawnpaceTest (the minute's slowest message), pcqueue
 selftest; whole suite in the pull request. Not run in the game. Next soak: bring back `soak-progress-<id>.txt`,
 `soak-bring-back.txt` (set `logGlobs`), and read the `SOAK stall` lines and their note.
+
+**The game's NullReferenceException in `ObstaclesHelper.TryConnectUnits` (C1, C2, C3: 4 each; host 0; from the mod 0).**
+IL of 2.1.7b read: `TryConnectUnits(a, b)` reads `a.Unit.EntityData.Descriptor.Faction` with only `Unit` null-checked,
+so it throws when a movement agent still in an obstacle group belongs to a view whose `EntityData` is gone (a unit torn
+down while in contact with others). Its callers are `ObstaclesHelper.RemoveFromGroup` (from `UnitMovementAgent.Stop`,
+`UnitMovementAgentContinious.Stop`, `UnitEntityView.LeaveProneState`, `UnitMoveController.Activate`) and
+`ConnectToGroups`. The mod never calls those, never detaches a view, and its glide (`GlideTick`) moves units with
+`MoveChecked` / `TraceAlongNavmesh` only. In this soak nothing was spawned; what only the joined copies did was load the
+host's save (30 times each, the host none) while the party walked. Guess, not shown: the game's own teardown on those
+loads leaves an agent in a group for a frame. No fix. The soak bring-back now keeps `TryConnectUnits` and the save-load
+lines of the copies' logs, so the next soak can lay each exception against a load; the exception's full stack is in
+each copy's Unity log (Player.log), which `logGlobs` should include.

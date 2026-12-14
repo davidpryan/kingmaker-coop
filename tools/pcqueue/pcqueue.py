@@ -675,7 +675,8 @@ class Runner:
     # Soak 2026-12-14: the 4-hour soak came back with its result only. Its red flags (a 24.5 s mod frame, the joined copies'
     # tables and live heap growing) needed the per-minute samples and the copies' own log lines, which stayed on the PC.
     SOAK_BACK = [r'Co-op: handling .* took \d+ ms', r'message\(s\) took \d+ ms in one frame', r'old entr(y|ies) from the mod', r'tables: bridge',
-                 r'Exception', r'BOT SOAK minute \d*[05] of', r'heap after a collection']
+                 r'Exception', r'BOT SOAK minute \d*[05] of', r'heap after a collection',
+                 r'TryConnectUnits', r"the host's save loaded in", r"receiving the host's save"]   # the joined copies' game NRE against their loads
     SOAK_PROGRESS_MAX = 4_000_000
 
     def soak_bring_back(self, job, local, sid, res_dir):
