@@ -167,6 +167,7 @@ namespace KingmakerCoop
         int _resultsAtMark;
         bool _finishing;
         readonly Dictionary<string, string> _vars = new Dictionary<string, string>();   // #253: what "pick" chose
+        readonly Dictionary<string, string> _pickUnit = new Dictionary<string, string>();   // the unit id behind each picked "{name}" (src/Pickfollow.cs)
         readonly SwitchMemory _switchesBefore = new SwitchMemory();   // 2026-12-08 review: switches a scenario changed, as they were before (src/Switchmemory.cs)
         string _lastH, _lastC;         // newest result of a host step and of a client step (for expect-same)
         string _fixtureCheckFailedIn, _fixtureCheckFailedWhy;   // the scenario whose newest "H fixture-check" failed, and its answer
@@ -373,7 +374,7 @@ namespace KingmakerCoop
             _wrappers.Clear();
             ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
             if (soak) SoakAppend(SoakGenerator.Preamble(ReadTableSize()));   // tables: a character for each joined copy
-            _scenarioOrder.Clear(); _scenarioCounts.Clear(); _scenarioClock.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
+            _scenarioOrder.Clear(); _scenarioCounts.Clear(); _scenarioClock.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear(); _pickUnit.Clear();
             _hostCopy = null; _clientCopy = null; _letterOfCopy.Clear(); _playerOfLetter.Clear(); _clientCopies.Clear(); _awaitLetters.Clear(); _stepReplies.Clear(); _lastCs.Clear(); _tableSize = ReadTableSize(); _ownersAtStart = null; _turnEndStep = -1; _turnAwait = false; _turnSeen = null;   // #396
             _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _badFixtures.Clear(); _runFixture = null; _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
             SteamModeForRun();   // Steam or TCP (autotest/steam.txt); a session of the other kind is left first
@@ -971,6 +972,7 @@ namespace KingmakerCoop
                 string owner = RoleOf(OwnerOfSlot(slot));
                 string scope = ScenarioOf(_step) + "|";
                 _vars[scope + w[1]] = index.ToString(); _vars[scope + w[1] + ".owner"] = owner;
+                _pickUnit[scope + w[1]] = slot.UnitId;   // PC rerun round 4 ch5-dream-party: {name} follows the member when the party is reordered
                 _vars[scope + w[1] + ".name"] = slot.Name;   // run B: {name.name} still finds a member moved to the reserve (its index is gone)
                 return "ok: {" + w[1] + "} = " + index + " (" + slot.Name + ", controlled by " + _session.PlayerName(OwnerOfSlot(slot)) + ", " + owner + ")";
             }
@@ -1349,7 +1351,16 @@ namespace KingmakerCoop
         {
             if (line == null || line.IndexOf('{') < 0) return line;
             string scope = ScenarioOf(_step) + "|";   // a name holds only in the scenario that picked it
-            foreach (var kv in _vars) if (kv.Key.StartsWith(scope, StringComparison.Ordinal)) line = line.Replace("{" + kv.Key.Substring(scope.Length) + "}", kv.Value);
+            List<string> ids = null;
+            foreach (var kv in _vars)
+            {
+                if (!kv.Key.StartsWith(scope, StringComparison.Ordinal)) continue;
+                string token = "{" + kv.Key.Substring(scope.Length) + "}", value = kv.Value, unit;
+                if (line.IndexOf(token, StringComparison.Ordinal) < 0) continue;
+                // the member's index now, not the one picked (a party screen puts a member taken out and back at the end)
+                if (_pickUnit.TryGetValue(kv.Key, out unit)) value = Pickfollow.Index(value, unit, ids ?? (ids = _session.Party.Select(p => p.UnitId).ToList()));
+                line = line.Replace(token, value);
+            }
             return line;
         }
 

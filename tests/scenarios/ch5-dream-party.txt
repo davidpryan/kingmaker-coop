@@ -70,9 +70,13 @@ H owner-is {cut} C2
 H owners
 C* owners
 expect-same party: 1
-C2 move {cut} 2 0
+# PC rerun round 4 (q31f34fd21004): "H owner-is 2 C2 -> fail: Harrim is controlled by Pe01780a4, not C2" here. {cut} was the
+#   index picked (2), and the member toggled back in stands last in the party, so index 2 was Harrim (C1's). The bot's {name}
+#   now follows the picked member (src/Pickfollow.cs); C2's lines name it ({cut.name}), which does not depend on C2's own
+#   party order.
+C2 move {cut.name} 2 0
 wait 3
-C2 last-order {cut}
+C2 last-order {cut.name}
 expect-instep 30
 always H party-screen close
 always H assign {kept} {kept.owner}
