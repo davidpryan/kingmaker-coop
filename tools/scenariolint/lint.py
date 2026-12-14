@@ -35,7 +35,13 @@ def steps_of(text):
 # (verb that changes an option, the always-line that puts it back, only these first words count or None)
 OPTION_CLOSERS = (('tb-set', 'tb-set restore', (['on'], ['toggle'])), ('tb-toggle', 'tb-set restore', None),
                   ('autopause-set', 'autopause-set restore', None), ('fullscreen', 'fullscreen off', (['on'],)),
-                  ('camp-chance', 'camp-chance restore', (['always'],)))
+                  ('camp-chance', 'camp-chance restore', (['always'],)),
+                  # what a scenario opens or changes in the copy and must put back by an 'always' line (it runs after a skip too);
+                  # the same list as tests/BotTest.cs "#323 sweep" plus 'feature' (nightly 2026-12-13: a scenario that left every
+                  # switch off made time-weather-leg and toggles fail in the same chunk, PR 997)
+                  ('kingdom-enter', 'kingdom-leave if-open', None), ('sell-put', 'close-trade', None), ('mirror-give', 'mirror-give', None),
+                  ('ability-add', 'ability-add', None), ('stealth-set', 'stealth-set', None), ('crowd-waves', 'crowd-stop', None),
+                  ('protect', 'protect all off', None), ('feature', 'feature all on', (['safe'], ['off'])))
 # 'guard-near': putting the party next to a guard whose OnDetect starts a conversation (guard-detect, Irovetti's tent)
 OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk', 'guard-near')
 
@@ -58,6 +64,12 @@ KINGDOM_VERBS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-enter'
 KINGDOM_CHANGERS = ('kingdom-day', 'kingdom-days', 'kingdom-event', 'kingdom-resolve', 'kingdom-roll', 'kingdom-assign', 'kingdom-claim',
                     'kingdom-build', 'kingdom-finish', 'kingdom-quit', 'kingdom-capital', 'kingdom-artisan-gift', 'kingdom-buff')
 KINGDOM_MAKERS = ('kingdom-found', 'kingdom-setup', 'fixture-set', 'fixture-load', 'backup-load', 'load-save', 'fixture-save')
+
+SCENE_VERBS = {'trap': {'trap-stats', 'trap-show', 'trap-fire', 'find-traps'}, 'talker': {'talk'},
+               'enemy': {'kill-enemy', 'loot-body'}, 'vendor': {'vendor-stock', 'vendor-price', 'buy', 'sell-put'}}
+SCENE_MAKERS = {'enemy': re.compile(r'^(spawn|crowd-spawn|crowd-waves|area-spawn|dungeon-kill|summon|map-encounter|encounter|goto-area|ability-use|attack)'),
+                'vendor': re.compile(r'^(spawn|goto-area)'), 'trap': re.compile(r'^goto-area'),
+                'talker': re.compile(r'^(goto-area|dialog-open|start-dialog|spawn|scene-talk)')}
 
 def read_manifest(text=None):
     """src/FixtureManifest.cs (PR 919): tag -> {chapter, area, dlc, more}. {} when the file is not there."""
@@ -191,7 +203,8 @@ def lint_text(name, text, manifest=None):
     # (tests/BotTest.cs holds the same table for the C# suite; settings-guard resets what still slips through, per scenario.)
     for role in ('H', 'C'):
         for verb, closer, only in OPTION_CLOSERS:
-            sets = [l for l, a, r, w in st if r == role and w[0] == verb and not a and (only is None or w[1:2] in only) and w[1:2] != ['restore']]
+            sets = [l for l, a, r, w in st if r == role and w[0] == verb and not a and (only is None or w[1:2] in only) and w[1:2] != ['restore']
+                    and not (verb == 'protect' and (w[-1] == 'off' or name.startswith('field-')))]
             back = [l for l, a, r, w in st if r == role and a and ' '.join(w).startswith(closer)]
             if sets and not back:
                 add(sets[0], 'option-not-restored', "'%s %s' with no 'always %s %s': the option stays changed in this copy for every later scenario" % (role, verb, role, closer))
@@ -209,6 +222,21 @@ def lint_text(name, text, manifest=None):
             if w[0] in KINGDOM_VERBS and not made and not always:
                 add(line, 'fixture-no-kingdom', "'%s' on fixture %s, which holds no kingdom (manifest: kingdom no) and no step founded one first" % (w[0], '/'.join(tags)))
                 break
+    # [scene-object-unguarded] a verb that needs a scene object (a trap, a merchant, a talker, an enemy body) with nothing that
+    # makes it exist or checks it first ('H need <trap|talker|...>', a '# needs:' header, a spawn, a goto-area, a conversation):
+    # on a fixture without that object the bot answers skip/fail and the pass is hollow or the run fails by the save, not the
+    # mod (nightly 2026-12-09: fight/vendor/traps found nothing in range; owner 2026-12-14, "prevent test setup failures").
+    needs_hdr = ' '.join(l.lower() for l in text.splitlines() if l.lower().startswith('# needs:'))
+    guarded = set(); flagged = set()
+    for line, always, role, w in st:
+        if always: continue
+        if w[0] == 'need' and w[1:2]: guarded.add(w[1])
+        for kind, rx in SCENE_MAKERS.items():
+            if rx.match(w[0]): guarded.add(kind)
+        for kind, verbs in SCENE_VERBS.items():
+            if w[0] in verbs and kind not in guarded and kind not in needs_hdr and kind not in flagged:
+                flagged.add(kind)
+                add(line, 'scene-object-unguarded', "'%s' needs a %s in range, and nothing before it makes one exist or checks for one: add 'H need %s' (SKIP), a '# needs: %s' header, or spawn one (the fixture may stand where there is none)" % (w[0], kind, kind, kind))
     # [revive-unchecked] 'revive <m>' after 'down <m> final|dead' with no 'life <m> expect Dead' between: out of combat or while
     # paused the kill may not have taken yet (UnitLifeController does not tick in Pause; a non-final death is undone at once),
     # so revive answers "not down" (nightly 2026-12-13 key-companion-death; raise-after-death had it in the run of 2026-12-08)
@@ -341,7 +369,7 @@ def selftest():
         ('answer-first', 'H answer 0\n', ['dialog-order']),
         ('answer-ifopen', 'H answer 0 if-open\n', []),
         ('guard-then-open', 'H guard-near 2\nretry 20 C* dialog-state open\nH end-dialog\n', []),
-        ('talk-then', 'H talk {hosts} now\nH answer 0\nH end-dialog\n'.replace('{hosts}', '1'), []),
+        ('talk-then', 'H need talker 100\nH talk {hosts} now\nH answer 0\nH end-dialog\n'.replace('{hosts}', '1'), []),
         ('left-open', 'H dialog-open X y\nH answer 0\n', ['dialog-left-open']),
         ('closed-always', 'H dialog-open X y\nH answer 0\nalways H end-dialog\n', []),
         ('camp-before', 'retry 300 C camp-note expect attacked\n', ['camp-order']),
@@ -354,8 +382,8 @@ def selftest():
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
         ('fset-unsynced', 'H backup-save x\nH fixture-set objective A give\nwait 6\nH choice-print A\nC choice-print A\nexpect-same quests\n', ['fixture-set-unsynced']),
         ('fset-instep', 'H backup-save x\nH fixture-set objective A give\nwait 10\nexpect-instep 90\nH choice-print A\nC choice-print A\nexpect-same quests\n', []),
-        ('buy-no-gold', 'C buy\n', ['buy-no-gold']),
-        ('buy-gold', 'H reward gold 500\nC buy\n', []),
+        ('buy-no-gold', 'H need vendor 300\nC buy\n', ['buy-no-gold']),
+        ('buy-gold', 'H need vendor 300\nH reward gold 500\nC buy\n', []),
         ('buyback-no-gold', 'C sell-mark\nC buyback\n', ['buy-no-gold']),
         ('buyback-gold', 'H reward gold 500\nC sell-mark\nC buyback\n', []),
         ('ids-no-spawn', 'H units\nC ids-expect-same 1\n', ['ids-no-summon']),
@@ -371,13 +399,23 @@ def selftest():
         ('cast-other-anchor', 'H pick a 1\nH pick b 2\nH spawn enemy near {a} dist 24\nH ability-use {b} HoldPerson at spawned\n', []),
         ('kv-two-visits', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', ['kingdom-visit-loads']),
         ('kv-remarked', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nC kingdom-loads at-most 1\nC kingdom-loads mark\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', []),
-        ('kv-look-only', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-stats\nH kingdom-leave\nC kingdom-loads at-most 0\n', []),
-        ('kv-gameover', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nH kingdom-leave\nH kingdom-enter\nH kingdom-day 4\nH kingdom-leave\nretry 30 C expect-host-activity gameover\nC kingdom-loads at-most 1\n', []),
+        ('kv-look-only', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-stats\nH kingdom-leave\nC kingdom-loads at-most 0\nalways H kingdom-leave if-open\n', []),
+        ('kv-gameover', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nH kingdom-leave\nH kingdom-enter\nH kingdom-day 4\nH kingdom-leave\nretry 30 C expect-host-activity gameover\nC kingdom-loads at-most 1\nalways H kingdom-leave if-open\n', []),
         ('immortal-late', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nretry 20 H spawn-check\nH area-immortal spawned\n', ['immortal-late']),
         ('immortal-early', 'H spawn enemy near 1 dist 8\nH area-immortal spawned\nwait 3\nH unpause\n', []),
         ('immortal-buff-mortal', 'H spawn enemy near 1 dist 12\nwait 3\nH ability-use 1 Sleep at spawned\nretry 20 H ability-buffs spawned Sleep expect on\n', ['immortal-late']),
         ('immortal-buff-ok', 'H spawn enemy near 1 dist 12\nH area-immortal spawned\nwait 3\nretry 20 H ability-buffs spawned Sleep expect on\n', []),
         ('immortal-off-again', 'H spawn enemy near 1 dist 6\nH area-immortal spawned\nwait 2\nH area-immortal spawned off\nwait 2\nH area-immortal spawned\n', []),
+        ('feature-left-off', 'H feature safe on\nC feature safe on\nalways H feature all on\n', ['option-not-restored']),
+        ('feature-restored', 'H feature safe on\nC feature safe on\nalways H feature all on\nalways C feature all on\n', []),
+        ('feature-plain-toggle', 'H feature glide off\nH feature glide on\n', []),
+        ('protect-left-on', 'H protect all on\nC protect all off\n', ['option-not-restored']),
+        ('kingdom-left-open', 'H kingdom-enter\nH kingdom-day 1\nH kingdom-leave if-open\n', ['option-not-restored']),
+        ('kingdom-closed', 'H kingdom-enter\nalways H kingdom-leave if-open\n', []),
+        ('scene-trap', 'H trap-stats\n', ['scene-object-unguarded']),
+        ('scene-trap-needed', 'H need trap 40\nH trap-stats\n', []),
+        ('scene-vendor-spawned', 'H spawn-first Merchant near 1 dist 3\nH vendor-stock nearest\n', []),
+        ('scene-enemy', 'H kill-enemy 1 if-any\n', ['scene-object-unguarded']),
         ('cast-self', 'H pick a 1\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0

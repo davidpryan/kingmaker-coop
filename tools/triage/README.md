@@ -14,3 +14,5 @@ On q886 (82 failing scenarios) the rules label 53 and leave 29 for a reader (202
 When a thread finds a new kind of mistake: add a `RULES` line (label, class, regex, hint) in `triage.py`, copy the
 chunk's `.out` into `testdata/`, add the scenario to `testdata/expected.tsv`, run `--selftest`. Prefer also a check that
 stops the mistake before a run (`tools/scenariolint`) or ends it early in the bot (`TestBot.RetryNever`, `DeadEnd`).
+
+The output starts with a `RESULT SPLIT` line and a `SETUP-ERROR` list (class `setup`): scenario, fixture, runner or bot faults, kept apart from sync failures so nobody opens a sync investigation for them (2026-12-14).

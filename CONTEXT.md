@@ -49,6 +49,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | Bot, scenarios, soak, fuzz, Steam test | `docs/steam-bot.md`, `docs/soak.md`, `docs/fuzz.md`, `docs/steam-two-accounts.md`, header of a scenario file | `src/TestBot.cs` unless changing the bot |
 | The PC's job queue (cloud submits, PC runs, results come back on branch `pc-queue`) | `tools/pcqueue/README.md` | |
 | Readiness by game area, hollow passes, 3-4 player coverage (a page per day) | `tools/scorecard/README.md`; `docs/progress/2026-12-10-hollow-passes.md` | |
+| Rules for writing a scenario, and the set-up faults they came from (a table of causes and guards) | `docs/scenario-rules.md` | |
 | Known failure kinds after a PC run, labelled; the unknown ones | `tools/triage/README.md` | the chunk logs, until triage has run |
 | A scenario's assumptions against the game's data (guids, buffs, areas, dialogs) | `tools/datacheck/README.md` | |
 | Whether a fixture save is what a scenario says (area, chapter, flags) | `src/FixtureManifest.cs`, `tools/fixtures/audit.py`, `tools/scenariolint/README.md` | |

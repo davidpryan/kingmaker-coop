@@ -12,3 +12,8 @@ duel-lock:27: mid-state-running
 # fixture-set-unsynced (2026-12-14, nightly ch6-house-mirrors): compares the flag 5 s after a host-only fixture-set, inside the
 # fight with Irovetti at 1 hit point; an expect-instep there may meet the fight, so it gets its own change with a run.
 ch5-irovetti-revive:47: fixture-set-unsynced
+# scene-object-unguarded (2026-12-14): written when the rule was; each needs a 'H need <trap|talker>' once seen in a run which fixture holds it.
+ch1-oleg-defence:38: scene-object-unguarded
+ch1-oleg-defence-4:42: scene-object-unguarded
+soul-jar-choice:32: scene-object-unguarded
+soul-jar-choice-4:35: scene-object-unguarded
