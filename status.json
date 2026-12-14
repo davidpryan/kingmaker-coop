@@ -1,8 +1,13 @@
 {
  "attempt": 1,
+ "counts": {
+  "PASS": 2
+ },
+ "finished": 2,
  "host": "BIG-DIPPER",
  "job": "2026-12-14-rerun-kingdom-rejoin",
  "job_started": "2026-12-14T07:41:20Z",
+ "last_lines": "",
  "queued": [
   "2026-12-11-resync-gold-pair",
   "2026-12-11-resync-gold-table4",
@@ -49,5 +54,5 @@
  "sha": "6c485b9d",
  "state": "running",
  "title": "rerun after PR 1006: kingdom-visit rejoin hangs (+ 1 merged: 2026-12-11-resync-gold-pair)",
- "updated": "2026-12-14T07:41:24Z"
+ "updated": "2026-12-14T07:56:40Z"
 }
