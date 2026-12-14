@@ -24,6 +24,7 @@ a joined player, with no `H dlgspeaker hand host` between: that player picks the
 Main at 2026-12-10: 0 findings in 513 scenarios. `known.txt` lists unfixed findings; a stale entry is an error.
 Add a rule + a selftest case whenever a run shows a new kind of scenario mistake (CONTEXT.md, "Every mistake becomes a check").
 Other static checks: preflight (words, sides; `--static`: log lines, fixtures), `fullsuite.py --budget` (time), datacheck (game data).
+`instep-in-dialog` (PC rerun 2026-12-14 ch1-thornford-akiros: `expect-instep` right after an `expect-same cue` with no answer, close, book step or load between: the scenario takes the conversation as open, and the host sends no state check until it ends).
 
 ## Fixture rules (read `src/FixtureManifest.cs`, PR 919; skipped when the file is absent)
 `fixture-unknown` (a `# fixture:` tag the manifest does not list) and `fixture-no-kingdom` (kingdom verbs on a fixture whose

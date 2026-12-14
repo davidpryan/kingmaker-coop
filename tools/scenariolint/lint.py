@@ -106,6 +106,7 @@ def lint_text(name, text, manifest=None):
     won = None             # line of a 'gameover-run Won' (the game then goes to the main menu)
     near = {}              # member word -> (line, metres) of the last 'spawn ... near <member> dist <m>'
     fset = None            # line of an 'H fixture-set' not yet followed by an expect-instep
+    cue_open = None        # line of an 'expect-same cue' (the scenario takes a conversation as open) with no answer/close since
     spawn_at = None        # line of the last 'H spawn enemy' not yet made immortal
     spawn_gap = None       # line of the first wait/unpause/retry after it (the party may fight and kill it there)
     immortal = False       # 'area-immortal spawned' came after the last spawn
@@ -174,6 +175,16 @@ def lint_text(name, text, manifest=None):
         if not role and v == 'expect-instep' and not always and arrival is not None:
             add(line, 'arrival-dialog', "expect-instep after 'goto-area' (line %d) into an area that opens a conversation on arrival, with no 'H fixture-dialog-close' between: no state check is made while it is open (run 906b dlc-scene-capital)" % arrival)
             arrival = None
+        # [instep-in-dialog] 'expect-instep' right after an 'expect-same cue' with no answer, close or wait-for-close between: the
+        # scenario itself takes the conversation as open there, and the host sends no state check while a conversation or cutscene is
+        # open on its copy (Session digest tick: InGame && !StoryBusy), so the step can only fail (PC rerun round 3, 2026-12-14
+        # ch1-thornford-akiros: "expect-instep 30 -> differs (no state check arrived) [a conversation or cutscene is open on the host
+        # ...]"). Compare after the conversation ends instead.
+        if not role and v == 'expect-same' and rest[:1] == ['cue'] and not always: cue_open = line
+        if role and (v in DIALOG_ENDERS or v in OPENERS or v.startswith('book-') and v not in ('book-state',) or v in ('goto-area', 'backup-load', 'fixture-load', 'load-save')): cue_open = None
+        if not role and v == 'expect-instep' and not always and cue_open is not None:
+            add(line, 'instep-in-dialog', "expect-instep after 'expect-same cue' (line %d) with no answer or 'H end-dialog' between: the conversation is open, and the host sends no state check until it ends (PC rerun 2026-12-14 ch1-thornford-akiros); compare after it ends" % cue_open)
+            cue_open = None
         # [short-journey] a joined copy leaves or drops during a world-map journey made on the road 'map-ready road' opened
         # without 'far': that road can be one waypoint, a few seconds of travel, so the journey is over before the copy is
         # back, and every joined copy loads the host's arrival save (PC rerun 2026-12-14 n-drop-map: journey 4 s, C2's
@@ -442,6 +453,9 @@ def selftest():
         ('arrival-closed', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 60 H fixture-dialog-close after-cutscene\nexpect-instep 60\n', []),
         ('arrival-other-area', 'H goto-area OldSycamoreOutdoor_Enter try\nexpect-instep 60\n', []),
         ('arrival-list', 'H goto-area list CapitalSquare\nexpect-instep 60\n', []),
+        ('instep-in-dialog', 'H dialog-open X y\nH answer 0 if-open\nH dialog-state\nC dialog-state\nexpect-same cue\nexpect-instep 30\nalways H end-dialog\n', ['instep-in-dialog']),
+        ('instep-after-end', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH end-dialog\nwait 4\nexpect-instep 30\nalways H end-dialog\n', []),
+        ('instep-after-answer', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH answer 0 until-closed\nexpect-instep 30\nalways H end-dialog\n', []),
         ('cast-far', 'H pick hosts 1\nH spawn enemy near {hosts} dist 24\nH ability-use {hosts} HoldPerson at spawned\n', ['cast-walk']),
         ('cast-near', 'H pick hosts 1\nH spawn enemy near {hosts} dist 8\nH ability-use {hosts} HoldPerson at spawned\n', []),
         ('cast-far-unknown', 'H pick a 1\nH spawn enemy near {a} dist 20\nH ability-use {a} 134cb6d492269aa4f8662700ef57449f at enemy\n', ['cast-walk']),
