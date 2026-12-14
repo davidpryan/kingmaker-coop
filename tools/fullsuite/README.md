@@ -113,7 +113,8 @@ one-sided deaths). A table holds all four copies while it runs, so in a non-full
 while its pair version `x` is in the same run: the fix is checked on the pair first, and the table comes back in the
 next run after the pair passes (its failing history keeps it selected). Tables with no pair version (`n-*`, `turns-4`)
 and tables whose pair passed run as before. `--full` / `KC_TIER=full` (a queue job's `--force`) runs both; `KC_PAIR_FIRST=0`
-turns the rule off. 4-player coverage stays: failing tables without a pair twin every run, passed tables in the 1-in-5
+turns the rule off. Under the cap of 4 the pair chunks also run before the tables (`KC_TABLES_LAST`, default 1), so
+the pair results come back first; the total time is the same. 4-player coverage stays: failing tables without a pair twin every run, passed tables in the 1-in-5
 rotation and after 7 days, everything in the weekly full run.
 
 ## Lighter graphics (to measure)
