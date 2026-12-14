@@ -12,6 +12,7 @@ that breaks one is wrong even if it passes the fake game. Add a rule here (and i
 | A host-only edit compared before it reached the joined copies | 995 `fixture-set` then `expect-same quests` | lint `fixture-set-unsynced` |
 | A spawned enemy killed by the party before the step that needs it | 993 roundsave, savebuff | lint `immortal-late` |
 | A kill or death assumed without waiting for the game's life tick | 1001 key-companion-death | lint `revive-unchecked` |
+| A cleanup line that fails when the scenario passed (`always H revive` after the scenario's own revive) | rerun 2026-12-14 key-companion-death | lint `always-revive-after-revive` |
 | Mid-state looks taken while the fight runs | 991, 1002 | lint `mid-state-running` |
 | A limit that spans more than one cycle (kingdom visits, marks) | 990 | lint `kingdom-visit-loads` |
 | A random event asserted as certain | 1003 confusion | `if-host` / skip words; triage `uncertain-event-asserted` |

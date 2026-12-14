@@ -6,7 +6,7 @@
 #   standing, out of combat; both copies joined. "H down ... final" kills for good and refuses an essential character: then the
 #   step answers "fail:" and the scenario fails, which is the answer (that member's death ends the game by the game's own rule;
 #   pick another with "not-main"). THE LAST LINES REVIVE AND LOAD NOTHING: the companion is revived by "revive" and the "always"
-#   cleanup stands the party up. By hand: load the last co-op save if the party stays dead.
+#   cleanup stands the party up (also when a step failed before the revive). By hand: load the last co-op save if the party stays dead.
 # Not part of "all". Never run in the game (written 2026-12-07). summon-death is a different case (a summon's death).
 # Passing: every step PASS; both copies show the same life state of the companion ("expect-same life"); the joined copy's
 #   activity is not gameover while the host stands; after the revive both copies agree; both in step.
@@ -37,6 +37,9 @@ H life {fallen}
 C life {fallen}
 expect-same life
 expect-instep 40
-always H revive {fallen}
+# PC rerun 2026-12-14 (q763451541005): every step above passed and the run still failed at "always H revive 1 -> fail:
+#   Valerie is not down" (step tag :23 is this cleanup line, not the revive above): the scenario's own revive had stood her
+#   up. "H cleanup" stands up the members the bot downed (GameBridge.Botcleanup.cs), so no "always H revive" is needed
+#   (scenariolint always-revive-after-revive).
 always H cleanup
 always H protect all off
