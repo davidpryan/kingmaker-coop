@@ -7334,6 +7334,7 @@ namespace KingmakerCoop
         public Action<double> StallForTest;
 
         bool _holdActive, _holdPaused, _holdWasOut;
+        bool _holdPauseSeen, _holdRefusedSaid; double _holdPauseAskedAt = -1000, _holdRefusedAt = -1000;   // PC rerun 2026-12-14 n-drop-map: a pause the game refused
         double _holdStart = -1000, _holdUntil, _holdSaidAt = -1000;
         readonly Dictionary<string, double> _dropWait = new Dictionary<string, double>();     // host: identity -> until when the pause waits for it
         readonly Dictionary<string, string> _dropNames = new Dictionary<string, string>();    // host: identity -> name, for the lines
@@ -7345,7 +7346,7 @@ namespace KingmakerCoop
         /// <summary>Joined copy: the connection was lost; hold instead of playing alone.</summary>
         void HoldBegin()
         {
-            _holdActive = true; _holdPaused = false; _holdWasOut = false;
+            _holdActive = true; _holdPaused = false; _holdWasOut = false; _holdPauseSeen = false; _holdRefusedSaid = false; _holdRefusedAt = -1000;
             _holdStart = _now; _holdUntil = _now + RejoinHoldSeconds; _holdSaidAt = -1000;
             _nextRejoinAt = _now + Rejoinhold.TryAt(1);
             RejoinHoldsTaken++;
@@ -7367,10 +7368,13 @@ namespace KingmakerCoop
                 _holdWasOut = false;   // just out of a loading screen, which may have reset the pause: not the player's unpause
                 if (_holdPaused && !paused && !story) { _game.Paused = true; return; }
             }
-            if (paused) { _holdPaused = true; return; }   // already paused (by anyone): the hold keeps it as its own
+            if (paused) { _holdPaused = true; _holdPauseSeen = true; return; }   // already paused (by anyone): the hold keeps it as its own
             if (story) return;
+            if (_now - _holdRefusedAt < Rejoinhold.PauseRetrySeconds) return;   // the game refused it just now (the world map): ask again later
             _game.Paused = true;
             _holdPaused = true;
+            _holdPauseAskedAt = _now;
+            _holdPauseSeen = _game.Paused;
         }
 
         void HoldTick()
@@ -7391,10 +7395,21 @@ namespace KingmakerCoop
             {
                 bool story = false;
                 try { story = _game.StoryBusy; } catch (Exception) { }
-                if (!story) { HoldEnd(false, Rejoinhold.EndedNotice("you unpaused", false)); return; }   // the player's choice: play on alone
-                _holdPaused = false;   // a cutscene took the pause away: pause again after it
+                Rejoinhold.PauseGone why = Rejoinhold.WhyNotPaused(_holdPauseSeen, _now - _holdPauseAskedAt);
+                if (!story && why == Rejoinhold.PauseGone.Unpaused) { HoldEnd(false, Rejoinhold.EndedNotice("you unpaused", false)); return; }   // the player's choice: play on alone
+                if (!story && why == Rejoinhold.PauseGone.Refused)
+                {
+                    // PC rerun 2026-12-14 n-drop-map: on the world map the game never took the pause; hold on without it
+                    _holdPaused = false; _holdRefusedAt = _now;
+                    if (!_holdRefusedSaid) { _holdRefusedSaid = true; _game.Log(Rejoinhold.RefusedLine); }
+                }
+                else if (story) _holdPaused = false;   // a cutscene took the pause away: pause again after it
             }
-            else HoldPauseIfCan();
+            else
+            {
+                if (_holdPaused && _game.Paused) _holdPauseSeen = true;
+                HoldPauseIfCan();
+            }
             if (_now - _holdSaidAt >= 1) HoldSay();
         }
 
