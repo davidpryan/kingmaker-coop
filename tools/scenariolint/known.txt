@@ -9,3 +9,6 @@ ch5-irovetti-revive:53: mid-state-running
 ch5-irovetti-revive:64: mid-state-running
 ch5-irovetti-revive:65: mid-state-running
 duel-lock:27: mid-state-running
+# fixture-set-unsynced (2026-12-14, nightly ch6-house-mirrors): compares the flag 5 s after a host-only fixture-set, inside the
+# fight with Irovetti at 1 hit point; an expect-instep there may meet the fight, so it gets its own change with a run.
+ch5-irovetti-revive:47: fixture-set-unsynced
