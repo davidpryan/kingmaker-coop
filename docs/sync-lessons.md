@@ -90,6 +90,36 @@ Places the sweep found with the shape of 12 (written once per host message, valu
 not yet shown to drift: `stash.contents`, `lootwin.bag`, `local.ident` (item counts, each also under the item comparison) and
 `spellprep.result`. Look at these first if a RESYNCED line names items in a stash, a dropped bag, identified items or prepared slots.
 
+### Additions from the second review of the same week (2026-12-14, project file reviews/2026-12-14-bug-lessons.md)
+
+| # | Shape | Seen | Rule for new code |
+|---|---|---|---|
+| 16 | A write to game state that the game refuses in some mode, read as success or as the player's own act | rejoin hold on the world map (1013), save in the kingdom screens (1028), fightclock's RepairHours outside ordinary play; **the pause relay itself** (fixed 2026-12-14, `src/Pauseback.cs`: a pause refused in a conversation, cutscene or on the world map went out as that player's unpause and unpaused every copy) | every write is read back before the mod draws a conclusion from it (`Rejoinhold.WhyNotPaused`, `Pauseback`) |
+| 17 | A joined copy replays the host's start, but the game checks preconditions on the joined copy's own state | IgnoreRequiredSpeakers set on the host only (dlgfree), a start's flag set on the host only (1011), ShowOnce first cue (1027), turn-based start heard only in some modes | list what the started thing reads (statics, flags, history) and make it equal first |
+| 18 | The state check calls a deliberate, temporary difference a drift | tablehold (1009) | a hold the sync makes on purpose takes its keys out of the catch-up count while it lasts |
+
+Class 10 widened: **a fix that names a game call which chooses something (a target, a point, a branch) lists every other caller
+of that call in the IL before it is closed.** For `UnitGroupMemory.Enemies` that list is `UnitAttack` (fixed, 1021),
+`AbilityCustomCleave` (Cleave picks its later targets per copy), `ContextActionMeleeAttack` (Cleaving Finish, Blade Whirlwind),
+`AbilityCustomFlashStep`, and the fear/confusion controllers and AI (already host-decided).
+Class 12 widened: a value both copies compute while the host also sends it is held one of three ways: **suppress** the
+local action (rewardhost), **enforce** the host's value while it differs (`Alignsync.ClientTick`, xphold), or keep an **echo
+ledger** (`src/Flagecho.cs`). Say which one in the PR.
+
+Open from that review, not changed yet (each needs a game run or the owner's call):
+- Ability-delivered weapon attacks (Vital Strike, Charge, Overrun, Cleave) are not held for the host's dice:
+  `GameBridge.Attackwait.cs` `SpellNeedsAttackRoll` holds only projectiles that need an attack roll and touch deliveries.
+  Class 3; needs a scenario with such a feat to check in the game.
+- Romance counters: `RomanceIncrease` writes through `BlueprintRomanceCounter.Increase`, which the flagecho hook does not see.
+  The flag copy puts the host's value back, so a difference is short, but `Romancecheck.cs` ("a joined copy never runs the
+  romance actions' outcomes itself") and `docs/research/scripted-actions.md` ("runs here too") disagree; one is wrong.
+- Host-only side effects with no live message (class 6): `BlueprintDialog.ReplaceActions` on a refused start reaches joined
+  copies only through the state check (owner's call: deferred twice as a question). Dialog history (`info.dialog.*`) is
+  report-only, so a copy that missed a conversation can pick other first cues later (owner's call: a report key would
+  become a correcting one).
+- Soak tables: `Attackroll.MaxWaiting` and `Facing.MaxWatched` are the only caps of 2000 in `src/`, the number the joined
+  copies' tables stopped at; read the next soak's minute line (PR 1034) before changing either.
+
 ## Checklist for a pull request that touches sync
 
 - [ ] New message topic: declared in `src/Topicdrift.cs`, or in a `TopicPart` beside the feature, with how drift is caught.
@@ -103,6 +133,9 @@ not yet shown to drift: `stash.contents`, `lootwin.bag`, `local.ident` (item cou
 - [ ] A counter: the joined copy holds the host's figure every tick while it differs (12); every character has a sender (11).
 - [ ] Owner-truth state: a change the host's game makes reaches the owner (14).
 - [ ] A new table keyed by unit, item, event or time: removal or bound (15).
+- [ ] A write to game state: read back before acting on it (16).
+- [ ] A fix that names a game call which chooses something: its other callers in the IL listed (10).
+- [ ] A value both copies compute while the host sends it: suppress, enforce or ledger, named (12).
 - [ ] A fix for a bug seen in a game run: a fake-game test that fails without the fix came first, and the run's kept
       recordings were replayed against the fix (`tools/replay/corpus.sh <KC_OUT>/rec/<chunk>`; docs/fast-verification.md).
 - [ ] The replay corpus still matches, or its changed outputs are the fix's intended effect (`tools/replay/corpus.sh
