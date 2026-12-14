@@ -1,0 +1,1 @@
+D:\kingmaker-coop\local\autotest\result-soak-q20261211soaklast.txt: not a soak result (no SOAK lines); for scenario results use tools/compare-results.py

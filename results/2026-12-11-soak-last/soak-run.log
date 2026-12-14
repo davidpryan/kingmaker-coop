@@ -1,0 +1,5 @@
+booted 4
+run soak-q20261211soaklast finished: 0 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 4 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18); C3 0.9.5 (protocol 18)
+FAIL step 0 [main:0]: cannot read script line: soak: 240 seed 1 guard go-on check-every 3 lag-every 30 disconnect-every 60 (a soak line must be the first line of run.txt, with no run id before it: the soak's id is made from the file's time)
+restored; table.txt present: False
