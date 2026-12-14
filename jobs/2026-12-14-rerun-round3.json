@@ -1,20 +1,25 @@
 {
- "bring_back": [
-  "Experience:,walkup,clickhost-arrival,cutscene,GameOver,main menu"
- ],
- "force": true,
- "id": "2026-12-14-rerun-round3",
- "kind": "suite",
- "min_sha_after": "aa6b95ba6d53eb9885e1fa3e0aa0b654e12b7145",
- "scenarios": [
-  "ch6-house-mirrors",
-  "dlc2-centaur-check",
-  "ch1-end-chapter-switch",
-  "ch1-end-chapter-switch-4",
-  "ch7-prize-choice",
-  "n-drop-map",
-  "walkup-chest"
- ],
- "submitted": "2026-12-14T11:16:58Z",
- "title": "Round 3 fixes (PRs 1015-1019)"
+  "bring_back": [
+    "Experience:.*host",
+    "walkup",
+    "clickhost-arrival",
+    "[Cc]utscene",
+    "GameOver",
+    "main menu"
+  ],
+  "force": true,
+  "id": "2026-12-14-rerun-round3",
+  "kind": "suite",
+  "min_sha_after": "aa6b95ba6d53eb9885e1fa3e0aa0b654e12b7145",
+  "scenarios": [
+    "ch6-house-mirrors",
+    "dlc2-centaur-check",
+    "ch1-end-chapter-switch",
+    "ch1-end-chapter-switch-4",
+    "ch7-prize-choice",
+    "n-drop-map",
+    "walkup-chest"
+  ],
+  "submitted": "2026-12-14T11:16:58Z",
+  "title": "Round 3 fixes (PRs 1015-1019)"
 }
