@@ -1,0 +1,11 @@
+stable tier: 371 stable, 296 left out this run, 75 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 5 table scenario(s) wait for their pair version in this run
+chunk scripts: 32 checked, 0 misread
+165 pair scenarios in 27 chunks (~257 chunk-min, ~129 min on 2 pair(s)); 8 table scenarios in 5 chunks; 337 left out
+  longest: ~21 min ch7-prize-choice ch6-house-bosses ch6-house-companions ch6-house-mirrors dlc2-bulette-flag dlc2-centaur-check
+  longest: ~15 min ch1-stag-lord-choice ch1-thornford-akiros ch2-taxes-alignment ch5-irovetti-revive ch5-war-clock deadline-ladder-ch4 dlc-event-guest dungeon-deeper
+  longest: ~15 min load-autosave load-combat-save load-manual-plain load-mem load-older-save load-quicksave loot-trigger-p2 lostlarn-illusion
+  longest: ~15 min map-encounter menu-pause mercenary-ask mirror nyrissa-branch-flags party-ask party-ask-out party-notes
+  longest: ~15 min scene-here scene-reload-race script-lists script-move-p2 script-roll script-teleport seen-cues siding-choice
+tables: camp-ambush-4 camp-ask-4 ch5-bard-defection-4 ch5-dream-party n-drop-map rest-encounter-4 twins-taldor-leave ch1-oleg-defence-4
