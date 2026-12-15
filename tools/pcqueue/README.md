@@ -15,6 +15,7 @@ python3 tools/pcqueue/pcqueue.py submit --id 2026-12-10-fixed --title "fixed tes
     --scenarios spawn-turns,turns,n-dialog --bring-back "Story flag" --bring-back "AlarmFlag"
 python3 tools/pcqueue/pcqueue.py submit --id 2026-12-11-rerun --kind rerun-failed       # what failed in the last run
 python3 tools/pcqueue/pcqueue.py submit --id 2026-12-13-full --kind full                # weekly full run (KC_TIER=full)
+python3 tools/pcqueue/pcqueue.py submit --id 2026-12-16-fx --kind fixtures --scenarios build-ch4-rage,dungeon-deeper   # build fixtures (docs/fixtures/BUILDING.md)
 python3 tools/pcqueue/pcqueue.py status                       # status.md plus every job and its state
 python3 tools/pcqueue/pcqueue.py results [<id>]               # list, or RESULT.json, summary.md, bring-back.txt, plan.txt
 ```

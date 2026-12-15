@@ -26,6 +26,13 @@
 #   --rerun-failed [<done.tsv>]  run only what failed, hung or gave no steps in the last run (default <OUT>/done.tsv),
 #               each scenario in a chunk of its own after its fixture (cascades from a neighbour do not repeat), into
 #               <KC_OUT>-rerun; minutes, not hours, to check a fix
+#   KC_BUILD    fixture builds (2026-12-15, pcqueue kind "fixtures"): a comma list of build-<x> recipes or fixture tags, plus any
+#               other scenario names. Each build runs alone on the first pair, in the order their own fixtures need (a recipe
+#               whose "# fixture: <tag>" header names a tag another recipe saves runs after it; a missing one is built first),
+#               then the save the host copy wrote is audited (tools/fixtures/audit.py) and, when good, put into
+#               <KC_LOCAL>/fixtures/built (the older save of that tag moves to fixtures/replaced/<run>/), where every copy's
+#               fixture loader gets it at its next chunk. Then check-<tag> of each built fixture and the other names run as
+#               usual. Only test copies' save folders and <KC_LOCAL>/fixtures are touched. See build_plan().
 #   KC_TIER     "stable" (the default): scenarios with a clean pass history run only in turn (tier rules: stable_plan());
 #               KC_STABLE_RUNS (default 1, owner 2026-12-10: a scenario that passed last round is not rerun) clean
 #               passes make a scenario stable, KC_STABLE_EVERY (default 5) spreads the stable ones over that many runs,
@@ -70,6 +77,7 @@ STABLE_EVERY = int(os.environ.get('KC_STABLE_EVERY', '5'))  # a passed scenario 
 STABLE_DAYS = int(os.environ.get('KC_STABLE_DAYS', '7'))    # ... and when its last result is older than this (drift guard)
 PAIR_FIRST = os.environ.get('KC_PAIR_FIRST', '1') != '0'   # a table port waits while its pair version runs (owner, 2026-12-13)
 TABLES_LAST = os.environ.get('KC_TABLES_LAST', '1') != '0'   # with no pair beside the table: pair chunks first, tables after
+BUILD = [x.strip() for x in os.environ.get('KC_BUILD', '').split(',') if x.strip()]
 MAIN_RUN = REF == 'origin/main' and not PRELUDE     # only plain runs of main go into the pass history and tested-ref.txt
 
 LAST = ('epilogue-end', 'dungeon-run-end', 'kingdom-gameover', 'party-wipe')
@@ -554,6 +562,122 @@ def seed_history(local=L, path=HISTORY):
     return len(rows)
 
 
+# ------------------------------------------------------------------ fixture builds (KC_BUILD, pcqueue kind "fixtures")
+# PC job 2026-12-15-build-fixtures ran 0 scenarios: "--kind scenarios --scenarios build-dungeon-stage,..." was cut by the
+# "build-" filter of main(), which keeps recipes out of normal runs. docs/fixtures/BUILDING.md: run build-<tag> once on the
+# host test copy, then check-<tag> with all copies joined; build-ch4-rage starts from build-ch4's ch4-synth.
+BY_HAND = {'ch1-olegs': 'it saves the early save as the base of every other build: by hand', 'prologue': 'it needs the NEW GAME save loaded by hand first'}
+
+
+def fixture_file_tag(filename):
+    """The tag of a fixture save file name ("Manual_12_Coop_fixture_ch4_rage.zks" -> "ch4-rage"), or None."""
+    m = re.match(r'^Manual_\d+_Coop_fixture_(.+)\.zks$', filename)
+    return m.group(1).replace('_', '-') if m else None
+
+
+def build_saves(text):
+    """The tags a recipe writes ('H fixture-save <tag>' steps, comments left out)."""
+    return sorted({m.group(1) for m in re.finditer(r'^(?:always\s+)?(?:retry\s+\d+\s+)?H\s+fixture-save\s+([a-z0-9-]+)\s*$', text, re.M)})
+
+
+def build_base(text):
+    """The fixture a recipe starts from: its '# fixture: <tag>' header line, else ch1-olegs (the early save, as classify())."""
+    m = re.search(r'^#\s*fixture:\s*([a-z0-9-]+)', text, re.M)
+    return m.group(1) if m else 'ch1-olegs'
+
+
+def build_plan(wanted, names, read, have):
+    """(builds in order as [(recipe, base tag, saved tag)], other scenario names, {name: why left out}).
+    wanted: build-<x> names, fixture tags or other scenario names; names: every scenario; read(name) its text; have: the tags
+    in fixtures/built. A recipe runs after the recipe that saves its base when that one runs too, and a missing base is built
+    first (once). check-<tag> of each build is added to the others."""
+    makers, base, saves = {}, {}, {}
+    for n in names:
+        if n.startswith('build-'):
+            t = read(n)
+            sv = build_saves(t)
+            if sv:
+                saves[n], base[n] = sv[0], build_base(t)
+                for tag in sv:
+                    makers.setdefault(tag, n)
+    order, others, why = [], [], {}
+
+    def add(n, chain):
+        if n in order or n in why:
+            return n in order
+        if n in chain:
+            why[n] = 'build loop: ' + ' -> '.join(chain + [n]); return False
+        if saves[n] in BY_HAND:
+            why[n] = 'not built unattended: ' + BY_HAND[saves[n]]; return False
+        b = base[n]
+        if b not in have or any(makers.get(b) == x for x in wanted_builds):
+            if b in makers and makers[b] != n:
+                if not add(makers[b], chain + [n]):
+                    if b not in have:
+                        why[n] = 'its base fixture %s cannot be built (%s)' % (b, why.get(makers[b], '?')); return False
+            elif b not in have:
+                why[n] = 'its base fixture %s is not in fixtures/built and no recipe saves it' % b; return False
+        order.append(n)
+        return True
+
+    wanted_builds = []
+    for w in wanted:
+        if w in saves:
+            wanted_builds.append(w)
+        elif w in makers:
+            wanted_builds.append(makers[w])
+        elif w.startswith('build-'):
+            why[w] = 'no such recipe, or it saves no fixture' if w not in names else 'it saves no fixture (no H fixture-save step)'
+        elif w in names:
+            others.append(w)
+        else:
+            why[w] = 'no scenario or fixture tag of that name'
+    for w in wanted_builds:
+        add(w, [])
+    for n in order:
+        c = 'check-' + saves[n]
+        if c in names and c not in others:
+            others.append(c)
+    return [(n, base[n], saves[n]) for n in order], others, why
+
+
+def new_fixture_save(folders, tag, since):
+    """The newest save of `tag` written at or after `since` (epoch seconds) in the given save folders, or None."""
+    best = None
+    for d in folders:
+        if not os.path.isdir(d):
+            continue
+        for f in os.listdir(d):
+            p = os.path.join(d, f)
+            if fixture_file_tag(f) == tag and os.path.getmtime(p) >= since and (best is None or os.path.getmtime(p) > os.path.getmtime(best)):
+                best = p
+    return best
+
+
+def install_fixture(path, tag, local, run, audit=None):
+    """Audits a freshly built save on its own, then puts it into <local>/fixtures/built; an older save of the same tag moves to
+    <local>/fixtures/replaced/<run>/ (never deleted). Returns (ok, text). A bad save is kept in fixtures/incoming/<run>/ only."""
+    import shutil
+    inc = os.path.join(local, 'fixtures', 'incoming', run)
+    os.makedirs(inc, exist_ok=True)
+    staged = os.path.join(inc, os.path.basename(path))
+    shutil.copy2(path, staged)
+    bad = (audit or fixture_gate)(inc)
+    if tag in bad:
+        return False, bad[tag] + ' (kept in %s; fixtures/built not changed)' % inc
+    built = os.path.join(local, 'fixtures', 'built')
+    os.makedirs(built, exist_ok=True)
+    moved = []
+    for f in os.listdir(built):
+        if fixture_file_tag(f) == tag:
+            rep = os.path.join(local, 'fixtures', 'replaced', run)
+            os.makedirs(rep, exist_ok=True)
+            shutil.move(os.path.join(built, f), os.path.join(rep, f))
+            moved.append(f)
+    shutil.move(staged, os.path.join(built, os.path.basename(path)))
+    return True, 'fixture %s installed: %s%s' % (tag, os.path.basename(path), ('; replaced ' + ', '.join(moved)) if moved else '')
+
+
 def selftest():
     bad = []
 
@@ -719,6 +843,47 @@ def selftest():
         z.writestr('player.json', _json.dumps({'Chapter': 0, 'Kingdom': None, 'PartyCharacters': [1]}))
     g = fixture_gate(fd)
     check(list(g) == ['ch1-olegs'] and 'dlc Varnhold (should be none)' in g['ch1-olegs'] and 'build-ch1-olegs' in g['ch1-olegs'], 'fixture gate: a fixture that is not its manifest entry is named with the reason (%s)' % g)
+    # fixture builds (KC_BUILD; PC job 2026-12-15-build-fixtures ran 0 scenarios: builds were filtered out)
+    rec = {'build-ch4': 'H backup-save x\nH fixture-set chapter 4\nretry 30 H fixture-save ch4-synth\n',
+           'build-ch4-rage': '# fixture: ch4-synth chapter 4\n# writes "Coop fixture ch4-rage"; fixture-save refuses in a fight\nretry 30 H fixture-save ch4-rage\n',
+           'build-dungeon-stage': '# Needs: the early save\nretry 30 H fixture-save dungeon-stage\n', 'build-check': 'H fixture-list\n',
+           'build-ch1-olegs': 'H fixture-save ch1-olegs\n', 'build-prologue-hall': '# fixture: prologue\nH fixture-save prologue-hall\n',
+           'build-prologue': 'H fixture-save prologue\n', 'check-ch4-rage': '# fixture: ch4-rage\n', 'check-dungeon-stage': '# fixture: dungeon-stage\n', 'dungeon-deeper': ''}
+    nm = sorted(rec) + ['check-ch4-synth']
+    rd = lambda n: rec.get(n, '')
+    check(build_saves(rec['build-ch4-rage']) == ['ch4-rage'] and build_base(rec['build-ch4-rage']) == 'ch4-synth' and build_base(rec['build-dungeon-stage']) == 'ch1-olegs',
+          'builds: the saved tag from the fixture-save step (not the comments), the base from the "# fixture:" header, else ch1-olegs')
+    b, o, w = build_plan(['build-ch4-rage', 'dungeon-stage', 'dungeon-deeper'], nm, rd, {'ch1-olegs', 'prologue-hall'})
+    check([x[0] for x in b] == ['build-ch4', 'build-ch4-rage', 'build-dungeon-stage'] and o == ['dungeon-deeper', 'check-ch4-synth', 'check-ch4-rage', 'check-dungeon-stage'] and not w,
+          'builds: a missing base (ch4-synth) is built first, a tag names its recipe, check-<tag> of each build follows (%s %s %s)' % (b, o, w))
+    b, o, w = build_plan(['build-ch4-rage', 'build-ch4'], nm, rd, {'ch1-olegs', 'ch4-synth'})
+    check([x[0] for x in b] == ['build-ch4', 'build-ch4-rage'], 'builds: a base that is here but rebuilt in the same job runs first (%s)' % b)
+    b, o, w = build_plan(['build-ch4-rage'], nm, rd, {'ch1-olegs', 'ch4-synth'})
+    check([x[0] for x in b] == ['build-ch4-rage'], 'builds: a base that is here and not asked for is used as it is')
+    b, o, w = build_plan(['build-ch4', 'build-check', 'build-ch1-olegs', 'build-nope', 'nope'], nm, rd, set())
+    check(b == [] and 'by hand' in w['build-ch1-olegs'] and 'cannot be built' in w['build-ch4'] and 'no H fixture-save' in w['build-check'] and 'build-nope' in w and 'nope' in w,
+          'builds: no early save and no unattended recipe for it, a recipe that saves nothing, unknown names are left out with the reason (%s)' % w)
+    b, o, w = build_plan(['prologue-hall'], nm, rd, {'ch1-olegs'})
+    check(b == [] and 'NEW GAME' in w['build-prologue'] and 'prologue' in w['build-prologue-hall'], 'builds: a base that needs a hand step leaves its dependants out (%s)' % w)
+    check(fixture_file_tag('Manual_12_Coop_fixture_ch4_rage.zks') == 'ch4-rage' and fixture_file_tag('Manual_11_Coop_sync_party.zks') is None, 'builds: tag of a save file name')
+    import time as _time
+    with tempfile.TemporaryDirectory() as d:
+        sa, sb = os.path.join(d, 'kc-test-a', 'KcSaves-1'), os.path.join(d, 'kc-test-b', 'KcSaves-1')
+        for x in (sa, sb, os.path.join(d, 'fixtures', 'built')):
+            os.makedirs(x)
+        old = os.path.join(sa, 'Manual_3_Coop_fixture_ch4_rage.zks'); open(old, 'w').write('old')
+        os.utime(old, (_time.time() - 3600, _time.time() - 3600))   # copied in from fixtures/built at the chunk's start, mtime kept
+        t0 = _time.time() - 1
+        check(new_fixture_save([sa, sb], 'ch4-rage', t0) is None, 'builds: a save of the tag from before the build is not taken')
+        new = os.path.join(sb, 'Manual_40_Coop_fixture_ch4_rage.zks'); open(new, 'w').write('new')
+        open(os.path.join(sb, 'Manual_41_Coop_fixture_ch4_synth.zks'), 'w').write('other')
+        check(new_fixture_save([sa, sb], 'ch4-rage', t0) == new, 'builds: the save the recipe wrote, on whichever copy hosted')
+        prev = os.path.join(d, 'fixtures', 'built', 'Manual_3_Coop_fixture_ch4_rage.zks'); open(prev, 'w').write('old')
+        ok, txt = install_fixture(new, 'ch4-rage', d, 'fx001', audit=lambda f: {'ch4-rage': 'fixture ch4-rage is wrong: area X'})
+        check(not ok and os.path.exists(prev) and 'not changed' in txt, 'builds: a save the audit refuses leaves fixtures/built as it was (%s)' % txt)
+        ok, txt = install_fixture(new, 'ch4-rage', d, 'fx002', audit=lambda f: {})
+        check(ok and os.listdir(os.path.join(d, 'fixtures', 'built')) == ['Manual_40_Coop_fixture_ch4_rage.zks'] and os.path.exists(os.path.join(d, 'fixtures', 'replaced', 'fx002', 'Manual_3_Coop_fixture_ch4_rage.zks'))
+              and os.path.exists(new), 'builds: a good save goes into fixtures/built; the older one of that tag moves to replaced/<run>; the copy\'s own save stays (%s)' % txt)
     print('fullsuite selftest: %d failed' % len(bad))
     return 1 if bad else 0
 
@@ -837,7 +1002,7 @@ def affected_since(base, ref=REF):
 
 def tier():
     """'stable' (fast run, the default since 2026-12-09) or 'full' (--full or KC_TIER=full: every scenario)."""
-    if '--full' in sys.argv:
+    if '--full' in sys.argv or BUILD:   # a fixture job runs what it names, passed before or not
         return 'full'
     return 'full' if os.environ.get('KC_TIER', 'stable').strip().lower() in ('full', 'all', 'off', '') else 'stable'
 
@@ -905,8 +1070,19 @@ def main():
         for n in left:
             skipped[n] = 'stable tier: passed last time (%s); back every %d runs, when a change touches it, or after %d days' % (hist[n][-1][0], STABLE_EVERY, STABLE_DAYS)
         print('stable tier: %d stable, %d left out this run, %d of them run in turn or as touched' % (len(stable), len(left), len(stable) - len(left)))
+    builds, after_builds = [], []
+    if BUILD:   # fixture builds first (build_plan); everything else is planned once they are done
+        builds, after_builds, why_not = build_plan(BUILD, names, lambda m: git('show', '%s:tests/scenarios/%s.txt' % (REF, m)), tags)
+        for n, why in why_not.items():
+            skipped[n] = why
+        for n, b, t in builds:
+            if n in skipped:   # a preflight finding: no build
+                builds = [x for x in builds if x[0] != n]
+        print('fixture builds: %s; then %s' % (' '.join('%s (from %s, saves %s)' % x for x in builds) or 'none', ' '.join(after_builds) or 'nothing'))
     print('run: %s' % ('full (every scenario)' if tier() == 'full' or ONLY else 'fast (stable tier on; --full for every scenario)'))
     for n in names:
+        if BUILD:
+            break
         if n in skipped:
             continue
         if n == 'all' or n.startswith('build-') or (ONLY and n not in ONLY):
@@ -944,6 +1120,9 @@ def main():
     table_chunks = longest_first(list(chunks(tables, 5)), times)
 
     if '--plan' in sys.argv:
+        for n, b, t in builds:
+            p = script_problem(script([(n, b, 2)], OPTION_RESET + PRELUDE, True))
+            print('build %s: from %s, saves %s%s' % (n, b, t, ('; SCRIPT: ' + p) if p else ''))
         probs = [(c[0][0], script_problem(script(c, OPTION_RESET + PRELUDE, True))) for c in pair_chunks + table_chunks]
         probs = [p for p in probs if p[1]]
         for first, why in probs:
@@ -1073,6 +1252,58 @@ def main():
             lines += ['', '## Skip reasons (first per scenario)'] + ['- %d x %s' % (c, r) for r, c in reasons.most_common()]
             lines += ['', '## Left out'] + ['- %s: %s' % kv for kv in sorted(skipped.items())]
             open(OUT + '/summary.md', 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+
+    if builds:
+        import time
+        pair = PAIRS[0]
+        made, failed = set(), set()
+        for n, b, t in builds:
+            if b in failed:
+                skipped[n] = 'its base fixture %s was not built in this run' % b
+                record(n, 'FAIL', '-', '0/0/0 ' + skipped[n])
+                failed.add(t)
+                continue
+            run, since = next_id(), time.time() - 2
+            run_chunk([(n, b, 2)], run, pair)
+            state = results.get(n, ('NO-STEPS', run, ''))
+            if state[0] != 'PASS':
+                failed.add(t)
+                summary()
+                continue
+            folders = [L + '/kc-test-%s/KcSaves-%d' % (c, pair) for c in PAIR_COPIES[pair]]
+            got = new_fixture_save(folders, t, since)
+            ok, text = install_fixture(got, t, L, run) if got else (False, 'the recipe passed but no save "Coop fixture %s" was written in %s' % (t, ' or '.join(folders)))
+            print(('BUILT ' if ok else 'BUILD FAILED ') + n + ': ' + text)
+            if ok:
+                made.add(t)
+            else:
+                failed.add(t)
+                record(n, 'FAIL', run, '%s %s' % (state[2].split(' ')[0], text))
+            summary()
+        tags = {fixture_file_tag(f) for f in os.listdir(L + '/fixtures/built')} - {None}
+        bad_fixtures = fixture_gate()
+        for n in after_builds:
+            if n in skipped:
+                continue
+            if n.startswith('check-') and n[6:] in failed:
+                skipped[n] = 'its fixture %s was not built in this run' % n[6:]
+                continue
+            text = git('show', '%s:tests/scenarios/%s.txt' % (REF, n))
+            WORST[n] = worst_seconds(text, lambda m: git('show', '%s:tests/scenarios/%s.txt' % (REF, m)))
+            why, tag, size = classify(n, text, tags)
+            if not why and tag in bad_fixtures:
+                why = bad_fixtures[tag]
+            if why:
+                skipped[n] = why
+                continue
+            if travels(text):
+                TRAVEL.add(n)
+            (tables if size > 2 else pairs).append((n, tag, size))
+            if size > 2:
+                table_chunks.append([(n, tag, size)])
+            else:
+                pair_chunks.append([(n, tag, size)])
+        summary()
 
     work = queue.Queue()
     for c in pair_chunks:
