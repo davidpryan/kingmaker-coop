@@ -1,0 +1,28 @@
+{
+ "after": [
+  "2026-12-15-rerun-round8"
+ ],
+ "bring_back": [
+  "fixture-save",
+  "fixture-check"
+ ],
+ "id": "2026-12-15-build-fixtures2",
+ "kind": "fixtures",
+ "min_sha_after": "96349634",
+ "scenarios": [
+  "build-dungeon-stage",
+  "build-ch4-rage",
+  "build-wildcards-taldor",
+  "build-prologue-hall",
+  "deadline-ladder-ch4",
+  "dungeon-deeper",
+  "dungeon-pack-loot",
+  "dungeon-shrine",
+  "hour-of-rage-late",
+  "hour-of-rage-late-4",
+  "prologue-hallway-trap",
+  "twins-taldor-leave"
+ ],
+ "submitted": "2026-12-15T15:42:28Z",
+ "title": "Build missing fixtures, then their tests"
+}
