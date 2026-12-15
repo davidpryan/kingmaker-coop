@@ -1,0 +1,9 @@
+fixture builds: build-dungeon-stage (from ch1-olegs, saves dungeon-stage) build-ch4-rage (from ch4-synth, saves ch4-rage) build-wildcards-taldor (from ch1-olegs, saves wildcards-taldor) build-prologue-hall (from ch1-olegs, saves prologue-hall); then deadline-ladder-ch4 dungeon-deeper dungeon-pack-loot dungeon-shrine hour-of-rage-late hour-of-rage-late-4 prologue-hallway-trap twins-taldor-leave check-dungeon-stage check-ch4-rage check-wildcards-taldor
+run: full (every scenario)
+build build-dungeon-stage: from ch1-olegs, saves dungeon-stage
+build build-ch4-rage: from ch4-synth, saves ch4-rage
+build build-wildcards-taldor: from ch1-olegs, saves wildcards-taldor
+build build-prologue-hall: from ch1-olegs, saves prologue-hall
+chunk scripts: 0 checked, 0 misread
+0 pair scenarios in 0 chunks (~0 chunk-min, ~0 min on 2 pair(s)); 0 table scenarios in 0 chunks; 0 left out
+tables: 
