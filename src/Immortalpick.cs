@@ -42,6 +42,20 @@ namespace KingmakerCoop
             return p;
         }
 
+        /// <summary>
+        /// The answer when the unit word names no unit here. PC rerun 2026-12-15 (qf8c76c511001) pit: "always H area-immortal
+        /// spawned off -> fail: no unit 'spawned' here (... not in this area's units, destroyed or never made)" after the
+        /// scenario's own kill-enemy had destroyed the spawn. Taking the protection off a spawn this copy made that is gone
+        /// now has nothing left to do: it passes (a put-back line must not fail on the unit it already cleaned up). Putting
+        /// it on, a party-member word that names nobody, or no spawn on record at all still fail.
+        /// </summary>
+        public static string Missing(Pick p, string which, bool spawnOnRecord, string why)
+        {
+            bool spawnWord = which == "spawned" || which == "spawned-prev";
+            if (p.Off && spawnWord && spawnOnRecord) return "ok: nothing to take off: " + why;
+            return "fail: " + why;
+        }
+
         /// <summary>What the answer calls the protection.</summary>
         public static string Describe(Kind k)
         {

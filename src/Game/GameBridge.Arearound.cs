@@ -264,7 +264,11 @@ namespace KingmakerCoop
                 Immortalpick.Pick pick = Immortalpick.Read(w);
                 if (pick.Error != null) return pick.Error;
                 UnitEntityData who = BotUnitOrSpawned(w[1]);
-                if (who == null) return "fail: " + ArearoundNoUnit(w[1]);
+                if (who == null)
+                {
+                    string rec = w[1] == "spawned" ? _botspawnLastId : w[1] == "spawned-prev" ? _botspawnPrevId : null;
+                    return Immortalpick.Missing(pick, w[1], !string.IsNullOrEmpty(rec), ArearoundNoUnit(w[1]));
+                }
                 var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance;
                 Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff cheat = root != null && root.Cheats != null ? root.Cheats.Iddqd : null;
                 Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff damageOnly = ResourcesLibrary.TryGetBlueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>(Immortalpick.DamageOnlyBuff);
