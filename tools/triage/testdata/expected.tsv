@@ -107,3 +107,4 @@ toggles	tutorial-esc-menu
 savebuff	spawned-target-dead
 dungeon-hub-rest	bot-owner-guard
 kingdom-finish	save-in-kingdom
+choice-unrecruit	giveback-member-gone

@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qd00376551012 finished: 248 passed, 1 failed, 109 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 29 passed, 0 failed
+SCENARIO castwait: 33 passed, 0 failed, 1 skipped (Valerie has no buff named like 'EntangleBuff')
+SCENARIO ch1-envoy-choice: 3 passed, 0 failed, 58 skipped (no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 48 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (46))
+SCENARIO ch5-dominate-owned: 46 passed, 0 failed, 1 skipped (Valerie has no buff named like 'Dominate')
+SCENARIO ch7-curse-aura: 56 passed, 0 failed
+SCENARIO check-dungeon-stage: 0 passed, 0 failed, 15 skipped (no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 49 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (46)) -- NOT TESTED
+SCENARIO choice-unrecruit: 21 passed, 1 failed, 18 skipped (the game passes no kingdom day now (KingdomTimelineManager.CanAdvanceTime: the party's world-map place is not a claimed region's settlement; `H kingdom-capital` puts it there))
+SCENARIO climb-fail-p2: 23 passed, 0 failed
+SCENARIO combat-check: 37 passed, 0 failed, 16 skipped (no living enemy within 60 m of Linzi)
+FAIL step 349 [choice-unrecruit:43]: H assign Valerie H -> fail: no party member 'Valerie'
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly2/rec/qd00376551012

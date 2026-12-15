@@ -167,6 +167,7 @@ namespace KingmakerCoop
         int _resultsAtMark;
         bool _finishing;
         readonly Dictionary<string, string> _vars = new Dictionary<string, string>();   // #253: what "pick" chose
+        readonly HashSet<string> _filledOutOfParty = new HashSet<string>();   // picked members this line named while out of the party (Pickfollow.GiveBackGone)
         readonly Dictionary<string, string> _pickUnit = new Dictionary<string, string>();   // the unit id behind each picked "{name}" (src/Pickfollow.cs)
         readonly SwitchMemory _switchesBefore = new SwitchMemory();   // 2026-12-08 review: switches a scenario changed, as they were before (src/Switchmemory.cs)
         string _lastH, _lastC;         // newest result of a host step and of a client step (for expect-same)
@@ -892,6 +893,7 @@ namespace KingmakerCoop
                 }
                 try { result = FixtureSaveVerify(w) ?? HostAction(w.Skip(1).ToArray()); }
                 catch (Exception ex) { result = "fail: " + ex.GetType().Name + ": " + ex.Message; _game.Log("BOT action failed: " + ex); }
+                if (always) result = Pickfollow.GiveBackGone(result, _filledOutOfParty) ?? result;
                 if (w[1] == "needs")
                 {
                     // #54: a scenario's "# needs:" header line. Not a step of the scenario: when it is met nothing is
@@ -1384,6 +1386,7 @@ namespace KingmakerCoop
         /// <summary>#253: puts the values "pick" chose into a script line ({name}, {name.owner}); unknown tokens stay.</summary>
         string FillVars(string line)
         {
+            _filledOutOfParty.Clear();
             if (line == null || line.IndexOf('{') < 0) return line;
             string scope = ScenarioOf(_step) + "|";   // a name holds only in the scenario that picked it
             List<string> ids = null;
@@ -1393,7 +1396,12 @@ namespace KingmakerCoop
                 string token = "{" + kv.Key.Substring(scope.Length) + "}", value = kv.Value, unit;
                 if (line.IndexOf(token, StringComparison.Ordinal) < 0) continue;
                 // the member's index now, not the one picked (a party screen puts a member taken out and back at the end)
-                if (_pickUnit.TryGetValue(kv.Key, out unit)) { string name; _vars.TryGetValue(kv.Key + ".name", out name); value = Pickfollow.Index(value, unit, ids ?? (ids = _session.Party.Select(p => p.UnitId).ToList()), name); }
+                if (_pickUnit.TryGetValue(kv.Key, out unit))
+                {
+                    string name; _vars.TryGetValue(kv.Key + ".name", out name);
+                    value = Pickfollow.Index(value, unit, ids ?? (ids = _session.Party.Select(p => p.UnitId).ToList()), name);
+                    if (!string.IsNullOrEmpty(name) && value == name) _filledOutOfParty.Add(name);   // nightly 2026-12-15: an always give-back on a member taken out
+                }
                 line = line.Replace(token, value);
             }
             return line;

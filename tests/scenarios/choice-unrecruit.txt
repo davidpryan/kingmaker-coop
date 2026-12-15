@@ -17,6 +17,9 @@ H backup-save choiceunrecruit
 wait 15
 H kingdom-found
 wait 30
+# nightly 2026-12-15: without the capital as the party's world-map place the game passes no kingdom day (18 skips)
+H kingdom-capital
+wait 5
 expect-instep 90
 H pick member 1 not-main
 H assign {member} C
