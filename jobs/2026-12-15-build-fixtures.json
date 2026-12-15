@@ -1,0 +1,22 @@
+{
+ "after": [
+  "2026-12-15-rerun-round7"
+ ],
+ "bring_back": [
+  "fixture-save",
+  "fixture-check"
+ ],
+ "force": true,
+ "id": "2026-12-15-build-fixtures",
+ "kind": "scenarios",
+ "min_sha_after": "5437b8c4",
+ "scenarios": [
+  "build-dungeon-stage",
+  "build-wildcards-taldor",
+  "build-prologue-hall",
+  "build-ch4",
+  "build-ch4-rage"
+ ],
+ "submitted": "2026-12-15T13:42:28Z",
+ "title": "Build missing start saves"
+}
