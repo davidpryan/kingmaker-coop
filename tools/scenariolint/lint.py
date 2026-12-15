@@ -352,13 +352,6 @@ def lint_text(name, text, manifest=None):
             if w[0] in KINGDOM_VERBS and not made and not always:
                 add(line, 'fixture-no-kingdom', "'%s' on fixture %s, which holds no kingdom (manifest: kingdom no) and no step founded one first" % (w[0], '/'.join(tags)))
                 break
-    # [print-skip-hollows] a print that answers "skip:" when nothing came ('cutscene-last' without 'need') with comparisons after
-    # it: its skip skips the rest of the scenario and the pass is hollow (PC fixture job 2026-12-15 hour-of-rage-late and -4:
-    # 17 steps skipped after "no foreground cutscene started"). Use 'cutscene-last need [name]', or put the print last.
-    for i, (line, always, role, w) in enumerate(st):
-        if not always and w[0] == 'cutscene-last' and 'need' not in w[1:2] and any(x[3][0].startswith('expect') for x in st[i + 1:] if not x[1]):
-            add(line, 'print-skip-hollows', "'%s cutscene-last' skips when no cutscene came, and so does the rest of the scenario (a hollow pass): write 'cutscene-last need [name]' or move it after the comparisons" % role)
-            break
     # [scene-object-unguarded] a verb that needs a scene object (a trap, a merchant, a talker, an enemy body) with nothing that
     # makes it exist or checks it first ('H need <trap|talker|...>', a '# needs:' header, a spawn, a goto-area, a conversation):
     # on a fixture without that object the bot answers skip/fail and the pass is hollow or the run fails by the save, not the
@@ -455,6 +448,13 @@ def lint_text(name, text, manifest=None):
         if role and v == 'summon-lists': looked = True
         if not role and v == 'expect-same' and w[1:2] == ['lists'] and looked and summoned and running is not None and not always:
             add(line, 'summon-lists-running', "'expect-same lists' compares summon-lists looks taken while the game runs (line %d unpaused it; no 'H pause' since) after a summon spell: a timed summon ending between the host's look and a joined copy's differs by timing alone. Put 'H pause' and 'wait 3' before the 'H summon-lists' (PC rerun 2026-12-15 n-summon)" % running)
+    # [print-skip-hollows] a print that answers "skip:" when nothing came ('cutscene-last' without 'need') with comparisons after
+    # it: its skip skips the rest of the scenario and the pass is hollow (PC fixture job 2026-12-15 hour-of-rage-late and -4:
+    # 17 steps skipped after "no foreground cutscene started"). Use 'cutscene-last need [name]', or put the print last.
+    for i, (line, always, role, w) in enumerate(st):
+        if not always and w[0] == 'cutscene-last' and 'need' not in w[1:2] and any(x[3][0].startswith('expect') for x in st[i + 1:] if not x[1]):
+            add(line, 'print-skip-hollows', "'%s cutscene-last' skips when no cutscene came, and so does the rest of the scenario (a hollow pass): write 'cutscene-last need [name]' or move it after the comparisons" % role)
+            break
     # [capital-orders] in a capital area (manifest area Capital*) the game lets only the main character take orders
     # (UnitEntityData.IsDirectlyControllable [IL]): a joined copy's order for another member is cancelled there (run 906b
     # ch7-curse-aura on ch6-cursed-king). The fixture is the '# fixture:' one, else the first fixture tag the header names
@@ -594,6 +594,9 @@ def selftest():
         ('# fixture: fx-cap chapter 6\nH pick mine 1\nC move {mine} 2 0 may-cancel\n', []),
     ]
     cases = [
+        ('cl-print', 'H kill-pool A\nH cutscene-last\nC cutscene-last\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['print-skip-hollows']),   # PC fixture job 2026-12-15 hour-of-rage-late
+        ('cl-need', 'H kill-pool A\nretry 30 H cutscene-last need X\nH flags-print x\nC flags-print x\nexpect-same flags\n', []),
+        ('cl-last', 'H flags-print x\nC flags-print x\nexpect-same flags\nH cutscene-last\n', []),
         ('summon-lists-running', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['summon-lists-running', 'var-unpicked']),   # PC rerun 2026-12-15 n-summon
         ('summon-lists-paused', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH pause\nwait 3\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['var-unpicked']),
         ('repeat-pick', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest\nalways H assign {mine} {mine.owner}\n', ['repeat-pick']),   # PC rerun 2026-12-15 dungeon-hub-rest
@@ -710,9 +713,6 @@ def selftest():
         ('scene-enemy', 'H kill-enemy 1 if-any\n', ['scene-object-unguarded']),
         ('crowd-running', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', ['crowd-count-running']),
         ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
-        ('cl-print', 'H kill-pool A\nH cutscene-last\nC cutscene-last\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['print-skip-hollows']),   # PC fixture job 2026-12-15 hour-of-rage-late
-        ('cl-need', 'H kill-pool A\nretry 30 H cutscene-last need X\nH flags-print x\nC flags-print x\nexpect-same flags\n', []),
-        ('cl-last', 'H flags-print x\nC flags-print x\nexpect-same flags\nH cutscene-last\n', []),
         ('cast-self', 'H pick a 1 caster\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0
