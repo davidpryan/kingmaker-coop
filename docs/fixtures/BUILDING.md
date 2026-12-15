@@ -99,6 +99,24 @@ own save) never gets mixed up with a built one; `Fixture.Newest` matches the who
 5. Run it; read `fixture-state` and each answer. A line that answers `fail:` names why (no such name, several names, not a
    quiet moment); the save is only worth keeping when every line said `ok:`.
 
+## Building on the PC queue, unattended (2026-12-15)
+
+A `--kind scenarios` job never runs a `build-*` recipe (fullsuite keeps them out of normal runs; job 2026-12-15-build-fixtures
+ran 0 scenarios that way, and such a job is now refused). Use a fixtures job:
+
+```
+python3 tools/pcqueue/pcqueue.py submit --id <id> --kind fixtures --scenarios build-ch4-rage,dungeon-stage,hour-of-rage-late
+```
+
+Names may be recipes (`build-<x>`), fixture tags (the recipe that saves the tag), or any other scenario, which runs after the
+builds. fullsuite (`KC_BUILD`, `build_plan()`): each recipe runs alone on the first pair after its base fixture (its `# fixture:`
+header, else ch1-olegs); a recipe whose base another recipe of the job saves runs after it, and a base that is missing is built
+first. After a recipe passes, the save "Coop fixture <tag>" it wrote in a pair copy's save folder is audited on its own
+(`tools/fixtures/audit.py`) and, when good, moved into `<KC_LOCAL>/fixtures/built` (an older save of that tag goes to
+`fixtures/replaced/<run>/`; a bad one stays in `fixtures/incoming/<run>/` and nothing changes), where every copy's loader finds it
+at its next chunk. Then `check-<tag>` of each built fixture runs, then the other names. ch1-olegs and prologue are not built
+unattended (they need a hand-loaded save). Only test copies and `<KC_LOCAL>/fixtures` are touched.
+
 ## The fixture manifest (2026-12-10)
 
 q886: every load of `ch1-olegs` (21 host loads) landed in the prologue throne room, because its recipe saved the PC's

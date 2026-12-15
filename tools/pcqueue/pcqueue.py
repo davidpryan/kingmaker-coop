@@ -4,7 +4,7 @@
 #   pcqueue.py run [--config F] [--once]   the runner (Windows scheduled task; survives reboots; PC only)
 #   pcqueue.py check [--config F]          are the paths, git push and the game dlls there? (PC, before install)
 #   pcqueue.py release | hold [--config F] take the local HOLD file away / put it back (PC)
-#   pcqueue.py submit --id ID --title T (--scenarios a,b | --kind rerun-failed|suite|full) [...]   (cloud or PC)
+#   pcqueue.py submit --id ID --title T (--scenarios a,b | --kind rerun-failed|suite|full | --kind fixtures --scenarios build-a,b) [...]
 #   pcqueue.py status [--repo URL]         the PC's status.md from the exchange branch (cloud or PC)
 #   pcqueue.py results [ID] [--repo URL]   a job's result files from the exchange branch
 #   pcqueue.py --selftest                  no game, no PC, a local bare repo as the remote (CI)
@@ -98,8 +98,8 @@ def job_problems(j):
     if not re.match(r'^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$', str(j.get('id', ''))):
         p.append('id must be 3-80 letters, digits, . _ -')
     kind = j.get('kind', 'scenarios')
-    if kind not in ('scenarios', 'rerun-failed', 'suite', 'full', 'soak'):
-        p.append('kind must be scenarios, rerun-failed, suite, full or soak')
+    if kind not in ('scenarios', 'rerun-failed', 'suite', 'full', 'soak', 'fixtures'):
+        p.append('kind must be scenarios, rerun-failed, suite, full, soak or fixtures')
     if kind == 'soak':
         if not isinstance(j.get('minutes', 240), int) or not 10 <= j.get('minutes', 240) <= 720:
             p.append('soak minutes must be 10-720')
@@ -107,11 +107,15 @@ def job_problems(j):
             p.append('soak size must be 2, 3 or 4')
         if not re.match(r'^[A-Za-z0-9 ,=._:/-]*$', str(j.get('options') or '')):
             p.append('soak options: letters, digits, space and , = . _ : / - only')
-    if kind == 'scenarios':
+    if kind in ('scenarios', 'fixtures'):
         sc = j.get('scenarios')
         if not sc or not all(re.match(r'^[A-Za-z0-9._-]+$', str(s)) for s in sc):
-            p.append('kind scenarios needs a list of scenario names')
-    if kind != 'scenarios' and j.get('scenarios'):
+            p.append('kind %s needs a list of scenario names' % kind)
+        elif kind == 'scenarios' and any(str(s).startswith('build-') for s in sc):
+            # job 2026-12-15-build-fixtures: "--kind scenarios --scenarios build-dungeon-stage,..." ran 0 scenarios (fullsuite never
+            # runs recipes in a normal run); kind fixtures builds them in order, installs the saves and runs check-<tag>
+            p.append('build-* recipes run only in a fixtures job: --kind fixtures --scenarios %s' % ','.join(str(s) for s in sc))
+    if kind not in ('scenarios', 'fixtures') and j.get('scenarios'):
         # 2026-12-14: a 'suite' job with --scenarios ran the whole suite (200+ tests) instead of the 7 named
         p.append('scenarios are only for kind scenarios (kind %s runs its own list)' % kind)
     if j.get('table') not in (None, 0, 3, 4):
@@ -584,6 +588,9 @@ class Runner:
             env['KC_ONLY'] = ','.join(job['scenarios'])
             if job.get('force'):
                 env['KC_TIER'] = 'full'
+        elif kind == 'fixtures':   # fullsuite KC_BUILD: builds in order on the first pair, saves into fixtures/built, then check-<tag>
+            env['KC_BUILD'] = ','.join(job['scenarios'])
+            env['KC_TIER'] = 'full'
         elif kind == 'full':
             env['KC_TIER'] = 'full'
         elif kind == 'rerun-failed':
@@ -932,8 +939,8 @@ def selftest():
             "import os,sys\n"
             "out=os.environ['KC_LOCAL']+'/'+os.environ['KC_OUT']; os.makedirs(out,exist_ok=True)\n"
             "if '--plan' in sys.argv: print('plan: '+os.environ.get('KC_ONLY','')); sys.exit(0)\n"
-            "only=[x for x in os.environ.get('KC_ONLY','').split(',') if x]\n"
-            "open(os.environ['KC_LOCAL']+'/calls.txt','a').write(os.environ.get('KC_ONLY','')+'|'+os.environ.get('KC_TABLE','')+'\\n')\n"
+            "only=[x for x in (os.environ.get('KC_ONLY','') or os.environ.get('KC_BUILD','')).split(',') if x]\n"
+            "open(os.environ['KC_LOCAL']+'/calls.txt','a').write(os.environ.get('KC_ONLY','')+'|'+os.environ.get('KC_TABLE','')+('|'+os.environ['KC_BUILD']+'|'+os.environ.get('KC_TIER','') if os.environ.get('KC_BUILD') else '')+'\\n')\n"
             "open(out+'/done.tsv','w').write(''.join('%s\\t%s\\n'%(s,'FAIL' if s=='s2' else 'PASS') for s in only))\n"
             "open(out+'/s1.out','w').write('line\\nStory flag AlarmFlag +1\\n'+('FAIL here\\n' if 's2' in only else ''))\n"
             "open(out+'/summary.md','w').write('# s\\n'); open(out+'/finished.txt','w').write('done\\n')\n")
@@ -1050,6 +1057,19 @@ def selftest():
         r.loop(once=True)
         cl = open(calls).read().split()
         check(cl[-1:] == ['s1|4'] and result_state(ex_clone(remote), '2026-12-12-b4') == 'PASS', 'batch: the table job runs on its own afterwards (%s)' % cl)
+        # fixtures (2026-12-15, job 2026-12-15-build-fixtures ran 0 scenarios as kind scenarios): builds go to fullsuite as KC_BUILD
+        fns = argparse.Namespace(**vars(ns))
+        fns.id, fns.kind, fns.scenarios, fns.after, fns.table, fns.min_sha_after, fns.priority = '2026-12-15-fx', 'scenarios', 'build-dungeon-stage,build-ch4-rage', None, None, None, 9
+        check(cmd_submit(fns) == 2, 'a scenarios job naming build-* recipes is refused, pointing at --kind fixtures')
+        check(job_problems({'id': 'abc', 'kind': 'fixtures'}) != [], 'a fixtures job needs names')
+        fns.kind = 'fixtures'
+        check(cmd_submit(fns) == 0, 'a fixtures job is accepted')
+        r.sync()
+        check([j['id'] for j in r.batch_for(pending_jobs(r.ex)[0][0], pending_jobs(r.ex)[0])] == ['2026-12-15-fx'], 'a fixtures job is never batched')
+        r.loop(once=True)
+        cl = open(calls).read().split()
+        check(cl[-1:] == ['||build-dungeon-stage,build-ch4-rage|full'] and result_state(ex_clone(remote), '2026-12-15-fx') == 'PASS',
+              'fixtures: fullsuite gets KC_BUILD with the names, no KC_ONLY, the full tier (%s)' % cl)
         # a job whose `after` is not finished waits; control/cancel works
         ns.id, ns.after = '2026-12-10-e', '2026-12-10-nope'
         cmd_submit(ns)
