@@ -58,6 +58,8 @@ DIALOG_ENDERS = ('fixture-dialog-close', 'end-dialog', 'answer')
 CAST_RANGE = {'holdperson': 12.2, 'c7104f7526c4c524f91474614054547e': 12.2}
 CAST_RANGE_DEFAULT = 15.2
 
+# Summon spells by guid, for [summon-lists-running] (names with 'ummon' count too): SummonMonsterISingle.
+SUMMON_SPELLS = ('8fd74eddd9b6c224693d9ab241f25e84',)
 # Name parts of map objects that stay usable after a use, for [repeat-pick]: the candles and braziers of candle-puzzle are
 # toggles, picked on and off again on purpose.
 REUSABLE_OBJECTS = ('candle',)
@@ -423,6 +425,20 @@ def lint_text(name, text, manifest=None):
             add(line, 'crowd-count-running', "'expect-same %s' compares crowd-count looks taken in a running fight (line %d unpaused it or ordered an attack; no 'H pause' since): a death between the host's look and a joined copy's differs by timing alone. Put 'H pause' and 'wait 3' before the 'H crowd-count' (PC rerun 2026-12-14 ch1-oleg-defence-4)" % (w[1], running))
         if not role and v == 'expect-same' and w[1:2] and w[1] in ('n', 'fpi', 'fp') and looked and fight and running is not None and not always:
             add(line, 'mid-state-running', "'expect-same %s' compares mid-state looks taken in a running fight (line %d unpaused it or ordered an attack; no 'H pause' since): a death or hit between the host's look and a joined copy's differs by timing alone. Put 'H pause' and a short wait before the 'H mid-state' (run qda2e6b4d1001 ch5-bard-defection-4)" % (w[1], running))
+    # [summon-lists-running] 'expect-same lists' over 'summon-lists' looks taken while the game runs (an 'unpause' since the last
+    # 'H pause') after a game summon spell ('ability-use' of a Summon Monster): the game's lists hold every summon, and such a
+    # summon lasts one round per caster level, so one ending between the host's look and a joined copy's differs by timing
+    # alone. PC rerun 2026-12-15 (q94663c491005) n-summon: "expect-same lists 1 -> host 'ctl8-all8', C1 'ctl7-all7'" about 20 s
+    # after the first dog. Pause first, and compare a dog's own entry ('expect-same summon 1') once an earlier one may have ended.
+    running = None; summoned = False; looked = False
+    for line, always, role, w in st:
+        v = w[0]
+        if role == 'H' and v == 'pause': running = None
+        if role and v == 'unpause' and not always: running = line
+        if role and v == 'ability-use' and any('ummon' in x.lower() or x.lower() in SUMMON_SPELLS for x in w[1:]): summoned = True
+        if role and v == 'summon-lists': looked = True
+        if not role and v == 'expect-same' and w[1:2] == ['lists'] and looked and summoned and running is not None and not always:
+            add(line, 'summon-lists-running', "'expect-same lists' compares summon-lists looks taken while the game runs (line %d unpaused it; no 'H pause' since) after a summon spell: a timed summon ending between the host's look and a joined copy's differs by timing alone. Put 'H pause' and 'wait 3' before the 'H summon-lists' (PC rerun 2026-12-15 n-summon)" % running)
     # [capital-orders] in a capital area (manifest area Capital*) the game lets only the main character take orders
     # (UnitEntityData.IsDirectlyControllable [IL]): a joined copy's order for another member is cancelled there (run 906b
     # ch7-curse-aura on ch6-cursed-king). The fixture is the '# fixture:' one, else the first fixture tag the header names
@@ -547,6 +563,8 @@ def selftest():
         ('# fixture: fx-cap chapter 6\nH pick mine 1\nC move {mine} 2 0 may-cancel\n', []),
     ]
     cases = [
+        ('summon-lists-running', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['summon-lists-running', 'var-unpicked']),   # PC rerun 2026-12-15 n-summon
+        ('summon-lists-paused', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH pause\nwait 3\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['var-unpicked']),
         ('repeat-pick', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest\nalways H assign {mine} {mine.owner}\n', ['repeat-pick']),   # PC rerun 2026-12-15 dungeon-hub-rest
         ('repeat-pick-none', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest or-none\nalways H assign {mine} {mine.owner}\n', []),
         ('repeat-pick-candle', 'H pick mine 0\nH assign {mine} C\nC pick {mine} candle\nwait 3\nC pick {mine} candle\nalways H assign {mine} {mine.owner}\n', []),

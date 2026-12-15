@@ -13,7 +13,8 @@
 #   and no enemy is made. A Summon Monster I lasts one round per caster level, so each dog is checked right after its cast.
 # Passing: every step PASS. "summon-side" on H, C1 and C2 for each summoner ends "linked here yes, owner N (summoner's N)"
 #   with N that summoner's player (controllable may say no: the game's summons fight on their own); the bracket after it
-#   gives the ids and pairs for a reader. The lists agree on every copy (expect-same lists). "C* ids-stats" shows how many
+#   gives the ids and pairs for a reader. Paused, each dog's entry and the party print agree on every copy (expect-same
+#   lists/summon/print). "C* ids-stats" shows how many
 #   of the host's summons got the host's id on each copy.
 # PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
 #   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
@@ -35,6 +36,18 @@ wait 8
 retry 20 H summon-side {a}
 retry 20 C1 summon-side {a}
 retry 20 C2 summon-side {a}
+# PC rerun 2026-12-15 (q94663c491005, table of 3): both dogs linked and owned on every copy, then "expect-same lists 1 -> host
+#   'ctl8-all8', C1 'ctl7-all7'" for {b}, about 20 s after the first dog: the game's lists hold every summon, and a Summon
+#   Monster I lasts one round per caster level, so the first dog was ending while the game ran and each copy looked at a
+#   different moment. Each dog's lists are now compared paused, right after its own summon; for {b} the dog's own entry
+#   ("summon in-ctl,in-all,alive") and the state check's party print (summon-counts, summons left out) are compared, not the
+#   game's raw totals, which hold the first dog's end too (scenariolint summon-lists-running).
+H pause
+wait 3
+H summon-lists {a}
+C* summon-lists {a}
+expect-same lists 1
+expect-same summon 1
 H unpause
 wait 1
 C2 ability-use {b} 8fd74eddd9b6c224693d9ab241f25e84 at self
@@ -42,12 +55,14 @@ wait 8
 retry 20 H summon-side {b}
 retry 20 C1 summon-side {b}
 retry 20 C2 summon-side {b}
-H summon-lists {a}
-C* summon-lists {a}
-expect-same lists 1
+H pause
+wait 3
 H summon-lists {b}
 C* summon-lists {b}
-expect-same lists 1
+expect-same summon 1
+H summon-counts {b}
+C* summon-counts {b}
+expect-same print 1
 C* ids-stats
 expect-instep 45
 always H ability-add {a} 8fd74eddd9b6c224693d9ab241f25e84 off
