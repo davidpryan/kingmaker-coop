@@ -1,0 +1,6 @@
+run: full (every scenario)
+chunk scripts: 7 checked, 0 misread
+12 pair scenarios in 2 chunks (~17 chunk-min, ~8 min on 2 pair(s)); 8 table scenarios in 5 chunks; 0 left out
+  longest: ~10 min buffparams map-hop map-travel portal-oneway roundsave savebuff savedie time-weather-leg
+  longest: ~7 min timed-buff-clock ch2-map-travel dungeon-hub-rest ch6-house-mirrors
+tables: ch5-dream-party map-travel-4 n-drop-map ch1-end-chapter-switch-4 ch1-oleg-defence-4 castwait-4 fight-4 n-summon
