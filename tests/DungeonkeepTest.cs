@@ -10,7 +10,7 @@ static class DungeonkeepTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[dungeonkeep] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Decide(); Stage(); Lines(); Print(); Switch(); }
+        try { Decide(); Stage(); Lines(); Print(); Switch(); HubEntry(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "DUNGEONKEEP PASSED" : "DUNGEONKEEP: " + failed + " FAILED");
         return failed;
@@ -72,4 +72,23 @@ static class DungeonkeepTest {
         FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.DungeonKeep);
         Check(f != null && f.Side == "client" && f.OptIn && f.On && !f.MustMatchOnAll, "switch dungeonkeep: a joined copy's own, on by default as the other opt-ins, need not match the host's");
     }
+
+    /// <summary>PC fixture job 2026-12-15 (build-dungeon-stage): the game's go-deeper does nothing in the hub (IL), so the
+    /// bot enters as the hub's exit does, on the host only, and a go-deeper that changed nothing is never "ok".</summary>
+    static void HubEntry()
+    {
+        Check(Dungeonkeep.HubEnterStage(0) == 1 && Dungeonkeep.HubEnterStage(-1) == 1, "the hub's entry raises stage 0 to FirstStage 1 (ActionEnterToDungeon, EnterTheGungeon FirstStage 1)");
+        Check(Dungeonkeep.HubEnterStage(4) == 4, "a deeper stage already reached is kept (the action only raises it)");
+        Check(Dungeonkeep.HubEnterRefusal(false, true, "DungeonStartHub_Roguelike") == null, "the host with an enter point enters");
+        string j = Dungeonkeep.HubEnterRefusal(true, true, "DungeonStartHub_Roguelike");
+        Check(j != null && j.StartsWith("fail:") && j.Contains("only the host"), "a joined copy never loads a stage itself from the hub (it would make its own stage)");
+        Check((Dungeonkeep.HubEnterRefusal(false, false, "H") ?? "").StartsWith("fail:"), "no enter point: fail, not ok");
+        string same = Dungeonkeep.DeeperAnswer("DungeonStartHub_Roguelike", false, 0, 0);
+        Check(same.StartsWith("fail:"), "PC 2026-12-15: a go-deeper that left the stage as it was is a FAIL, not 'ok' (" + same + ")");
+        Check(Dungeonkeep.DeeperAnswer("Area_X", false, 1, 2).StartsWith("ok:") && Dungeonkeep.DeeperAnswer("Area_X", true, 1, 1).StartsWith("ok:"), "a stage deeper, or left to the host, is ok");
+        string hub = Dungeonkeep.NotInStage(false, true, "DungeonStartHub_Roguelike");
+        Check(hub.StartsWith("fail:"), "in the hub a stage-only word fails, so 'retry 300 H dungeon-fingerprint' waits for the stage's load and a build stuck in the hub fails");
+        Check(Dungeonkeep.NotInStage(false, false, "OlegsTradingPost").StartsWith("skip:") && Dungeonkeep.NotInStage(true, false, "A") == null, "outside the dungeon it is a skip as before; in a stage nothing");
+    }
+
 }

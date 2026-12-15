@@ -25,6 +25,11 @@ namespace KingmakerCoop
     //   area, where Initialize has read it already); BlueprintDungeonArea (public, : BlueprintArea);
     //   Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon (public, no fields; RunAction: experience, the current
     //   area's saved state dropped, NextStage (Stage+1, StageArea null), LoadAreaForce(GetCurrentStageEnterPoint())).
+    //   Its RunAction returns at once (UberDebug.LogError) when CurrentlyLoadedArea is no BlueprintDungeonArea, as in the
+    //   hub (IL, read 2026-12-15). ActionEnterToDungeon (FirstStage, 1 on the hub's exit EnterTheGungeon in the areas dump):
+    //   Stage = FirstStage when lower, then IGroupChangerHandler.HandleCall whose confirm runs
+    //   Game.LoadArea(GetCurrentStageEnterPoint(), AutoSaveMode.AfterEntry (2)). PlayerDungeonState.Stage has a public
+    //   setter, GetCurrentStageEnterPoint() is public (IL). The hub entry below has not run in the game.
     //   Game.State.Units / MapObjects, EntityDataBase.UniqueId / IsInGame, UnitEntityData.Blueprint / IsPlayerFaction,
     //   MapObjectEntityData.View, StaticEntityData.PerceptionCheckDC (int?), TrapObjectView.Data
     //   (TrapObjectData: Blueprint, DisableDC), LootComponent.Loot (ItemsCollection of ItemEntity: Blueprint, Count).
@@ -85,17 +90,30 @@ namespace KingmakerCoop
             // build-dungeon-stage: "dungeon-deeper" also runs in the dungeon's hub (DungeonStartHub, DungeonStartHub_Roguelike),
             // whose "Deeper" exit runs the same action, so a fixture can be taken into its first stage.
             bool inHub = area == null && game.CurrentlyLoadedArea != null && game.CurrentlyLoadedArea.name.StartsWith("DungeonStartHub", StringComparison.Ordinal);
-            if (area == null && !(inHub && w[0] == "dungeon-deeper")) return "skip: not in a Beneath the Stolen Lands stage (" + (game.CurrentlyLoadedArea != null ? game.CurrentlyLoadedArea.name : "no area") + "); needs the DLC and a dungeon save";
+            if (area == null && !(inHub && w[0] == "dungeon-deeper")) return Dungeonkeep.NotInStage(false, inHub, game.CurrentlyLoadedArea != null ? game.CurrentlyLoadedArea.name : null);
             var state = game.Player.DungeonState;
             if (state == null) return "fail: no dungeon state";
             if (w[0] == "dungeon-deeper")
             {
                 if (session != null && session.Mode == SessionMode.Client && !ScripttravelHooked) return "fail: the story-travel hooks are not installed (this copy would make the next stage itself)";
+                string here = game.CurrentlyLoadedArea.name;
+                if (inHub)
+                {
+                    // PC fixture job 2026-12-15: ActionGoDeeperIntoDungeon does nothing outside a BlueprintDungeonArea (the
+                    // hub is none); the hub's exit runs ActionEnterToDungeon, done here without its party window.
+                    bool joined = session != null && session.Mode == SessionMode.Client;
+                    int stageWas = state.Stage;
+                    if (!joined) state.Stage = Dungeonkeep.HubEnterStage(stageWas);
+                    BlueprintAreaEnterPoint enter = joined ? null : state.GetCurrentStageEnterPoint();
+                    string refused = Dungeonkeep.HubEnterRefusal(joined, enter != null, here);
+                    if (refused != null) { if (!joined) state.Stage = stageWas; return refused; }
+                    game.LoadArea(enter, AutoSaveMode.AfterEntry);
+                    return "ok: enter the dungeon from " + here + ": stage " + stageWas + " -> " + state.Stage + ", loading " + enter.name + " (as the hub's exit, ActionEnterToDungeon, without its party window)";
+                }
                 int left = _scriptTravelLeft, stageBefore = state.Stage;
                 var action = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon>();
                 action.RunAction();   // the scripttravel prefix decides on a joined copy, as for a conversation's
-                string what = _scriptTravelLeft > left ? "left to the host (this copy stays in " + game.CurrentlyLoadedArea.name + ")" : "this copy goes deeper by itself (stage " + stageBefore + " -> " + state.Stage + ")";
-                return "ok: go deeper from " + game.CurrentlyLoadedArea.name + ": " + what;
+                return Dungeonkeep.DeeperAnswer(here, _scriptTravelLeft > left, stageBefore, state.Stage);
             }
             bool made = state.StageArea == area;
             int? seed = made ? (int?)state.Seed : null;   // Seed makes a new one when none was made: read it only for a made stage

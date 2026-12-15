@@ -77,6 +77,55 @@ namespace KingmakerCoop
             return null;
         }
 
+        // ------------------------------------------------------------------ the bot's way into a stage (build-dungeon-stage)
+        // PC fixture job 2026-12-15 (build-dungeon-stage): "dungeon-deeper" ran ActionGoDeeperIntoDungeon in the hub, whose
+        // RunAction returns at once with UberDebug.LogError("Current area '{0}' is not a dungeon") when the loaded area is no
+        // BlueprintDungeonArea (IL, 2.1.7b): the hub is not one, so nothing moved, the bot answered "ok" and the recipe passed
+        // with its fingerprint skipped. The hub's own exit (BlueprintAreaTransition EnterTheGungeon, areas dump) runs
+        // ActionEnterToDungeon { FirstStage = 1 }: Stage raised to FirstStage when lower, then the party-choice window
+        // (IGroupChangerHandler.HandleCall) whose confirm calls Game.LoadArea(GetCurrentStageEnterPoint(), AfterEntry). The
+        // bot does those two steps itself, on the host only, without the window.
+
+        /// <summary>ActionEnterToDungeon.FirstStage as the hub's exit sets it (areas dump: EnterTheGungeon, FirstStage 1).</summary>
+        public const int HubFirstStage = 1;
+
+        /// <summary>The stage the hub's entry sets: <see cref="HubFirstStage"/> when the state's stage is lower, else the same.</summary>
+        public static int HubEnterStage(int stage)
+        {
+#if COOP_MUT
+            if (Mut.On("dungeonkeep_hub_keeps_stage")) return stage;
+#endif
+            return stage < HubFirstStage ? HubFirstStage : stage;
+        }
+
+        /// <summary>Null when this copy may enter the dungeon from the hub itself; else the "fail:" answer. Only the host
+        /// does: a joined copy that loaded a stage by itself would make its own (see the class summary).</summary>
+        public static string HubEnterRefusal(bool joinedCopy, bool hasEnterPoint, string hub)
+        {
+            if (joinedCopy) return "fail: from the hub (" + hub + ") only the host enters the dungeon; the joined copies follow its save";
+            if (!hasEnterPoint) return "fail: the dungeon state names no enter point for its stage (GetCurrentStageEnterPoint is null) in " + hub;
+            return null;
+        }
+
+        /// <summary>The bot's answer to "dungeon-deeper" in a stage, from the stage number before and after the game's
+        /// go-deeper ran: a go-deeper that changed nothing (and was not left to the host) is a FAIL, never "ok".</summary>
+        public static string DeeperAnswer(string area, bool leftToHost, int before, int after)
+        {
+            if (leftToHost) return "ok: go deeper from " + area + ": left to the host (this copy stays in " + area + ")";
+            if (after == before) return "fail: the game's go-deeper changed nothing in " + area + " (stage " + before + "); see the game log for 'is not a dungeon'";
+            return "ok: go deeper from " + area + ": this copy goes deeper by itself (stage " + before + " -> " + after + ")";
+        }
+
+        /// <summary>Null in a dungeon stage; else the answer of a stage-only bot word. In the dungeon's hub it is a "fail:"
+        /// (a retry waits for the stage's load, and a build that never leaves the hub fails), elsewhere a "skip:".</summary>
+        public static string NotInStage(bool inStage, bool inHub, string area)
+        {
+            if (inStage) return null;
+            area = string.IsNullOrEmpty(area) ? "no area" : area;
+            if (inHub) return "fail: in the dungeon's hub (" + area + "), not in a stage yet; 'H dungeon-deeper' enters the first stage";
+            return "skip: not in a Beneath the Stolen Lands stage (" + area + "); needs the DLC and a dungeon save";
+        }
+
         // ------------------------------------------------------------------ the bot's fingerprint of a stage
 
         /// <summary>A unit of the stage (not the party's): its id and blueprint.</summary>
