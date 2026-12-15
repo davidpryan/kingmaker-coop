@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -45,6 +46,22 @@ namespace KingmakerCoop
 #endif
             if (outHome == inHome) return Act.None;
             return homePresent ? Act.Assign : Act.AssignAway;
+        }
+
+        /// <summary>The game's party cap (Recruit.RunAction: more than 6 in PartyCharacters puts the newcomers in the reserve
+        /// and opens the party screen, IL 2.1.7b).</summary>
+        public const int PartyCap = 6;
+
+        /// <summary>Bot "twins-link" (PC fixture job 2026-12-15, twins-taldor-leave: one member sent away was not enough and
+        /// Kalikke ended in no party): how many members go to the reserve before Kalikke is recruited, so that the party has
+        /// room for her: none when a twin is in the party already, else enough to leave <see cref="PartyCap"/> - 1.</summary>
+        public static int MembersToReserve(int partyCount, bool twinInParty)
+        {
+            if (twinInParty) return 0;
+#if COOP_MUT
+            if (Mut.On("dualowner_room_one")) return partyCount >= PartyCap ? 1 : 0;
+#endif
+            return Math.Max(0, partyCount - (PartyCap - 1));
         }
 
         /// <summary>The log line on the host.</summary>

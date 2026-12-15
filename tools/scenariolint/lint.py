@@ -345,6 +345,17 @@ def lint_text(name, text, manifest=None):
             back = [l for l, a, r, w in st if r == role and a and ' '.join(w).startswith(closer)]
             if sets and not back:
                 add(sets[0], 'option-not-restored', "'%s %s' with no 'always %s %s': the option stays changed in this copy for every later scenario" % (role, verb, role, closer))
+    # [home-without-trip] 'H goto-area home' with no trip of this scenario before it (a 'goto-area <enter point>'): the bot
+    # answers "skip: no trip was made from here" and the rest of the scenario is skipped (PC fixture job 2026-12-15
+    # twins-taldor-leave on the preset-made fixture wildcards-taldor). Leave the area by name instead.
+    tripped = False
+    for line, always, role, w in st:
+        if role == 'H' and w[0] == 'goto-area' and len(w) > 1:
+            if w[1] == 'home' and not tripped and not always:
+                add(line, 'home-without-trip', "'H goto-area home' with no 'H goto-area <enter point>' before it in this scenario: there is no trip to go back from, so it skips; name the area to go to")
+                break
+            if w[1] not in ('home', 'list'): tripped = True
+        if role == 'H' and w[0] == 'need' and w[1:2] == ['trip']: tripped = True   # field-home: a trip of an earlier scenario, checked
     # fixture rules, from the manifest of the fixtures (src/FixtureManifest.cs): what the save holds, before it is loaded
     tags = fixture_tags(text)
     for tag in tags:
@@ -718,6 +729,9 @@ def selftest():
         ('save-in-kingdom', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH backup-save b\nalways H kingdom-leave if-open\n', ['save-in-kingdom']),
         ('save-after-leave', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH kingdom-leave\nwait 30\nH backup-save b\nalways H kingdom-leave if-open\n', []),
         ('save-after-load', 'H backup-save a\nH kingdom-enter\nalways H kingdom-leave if-open\nH backup-load a\nH backup-save b\n', []),
+        ('home-no-trip', 'H backup-save x\nH goto-area home\n', ['home-without-trip']),   # PC fixture job 2026-12-15 twins-taldor-leave
+        ('home-need-trip', 'H need trip\nH goto-area home force\n', []),
+        ('home-trip', 'H goto-area OlegsTradingPost_Enter\nretry 120 C expect-with-host\nH goto-area home\n', []),
         ('scene-trap', 'H trap-stats\n', ['scene-object-unguarded']),
         ('scene-trap-needed', 'H need trap 40\nH trap-stats\n', []),
         ('scene-vendor-spawned', 'H spawn-first Merchant near 1 dist 3\nH vendor-stock nearest\n', []),
