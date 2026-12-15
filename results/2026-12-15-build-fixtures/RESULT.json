@@ -1,0 +1,12 @@
+{
+ "attempt": 1,
+ "batch": null,
+ "counts": {},
+ "detail": "0 scenarios: {}",
+ "finished": "2026-12-15T13:55:39Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-15-build-fixtures",
+ "sha": "5437b8c4",
+ "started": "2026-12-15T13:55:13Z",
+ "state": "PASS"
+}
