@@ -1,0 +1,20 @@
+{
+ "bring_back": [
+  "DESYNC",
+  "RESYNC",
+  "Replace"
+ ],
+ "force": true,
+ "id": "2026-12-15-rerun-1049",
+ "kind": "scenarios",
+ "min_sha_after": "a7d7d9ee",
+ "priority": 1,
+ "scenarios": [
+  "ch6-house-mirrors",
+  "dialog-crossed",
+  "dialog-cue",
+  "dlc2-centaur-check"
+ ],
+ "submitted": "2026-12-15T07:29:34Z",
+ "title": "ch6-house-mirrors and dialog tests on a build with PR 1049"
+}
