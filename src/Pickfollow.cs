@@ -29,6 +29,26 @@ namespace KingmakerCoop
             return string.IsNullOrEmpty(name) || name.IndexOf(' ') >= 0 ? picked : name;
         }
 
+        /// <summary>
+        /// An "always" line's answer when it named a picked member who is out of the party by then. PC nightly 2026-12-15
+        /// (main 96349634): choice-unrecruit, quest-party-gate, gate-area-needs-companion and n-twins-switch each took the
+        /// picked member out on purpose (dismiss, unrecruit, the twins' switch); since {name} of a member out of the party is
+        /// its name (above), the give-back "always H assign {x} {x.owner}" failed with "no party member 'Valerie'" and the
+        /// scenario was a FAIL, though every step it tests had passed (before, the stale index gave some other member back).
+        /// A give-back on nobody has nothing to do: the answer is "ok:" naming why. Null: keep the answer as it is (any other
+        /// answer, or a member that was never picked, or one still in the party).
+        /// </summary>
+        public static string GiveBackGone(string result, ICollection<string> outOfPartyPicked)
+        {
+            const string head = "fail: no party member '";
+            if (result == null || outOfPartyPicked == null || outOfPartyPicked.Count == 0 || !result.StartsWith(head, System.StringComparison.Ordinal)) return null;
+            int end = result.IndexOf('\'', head.Length);
+            if (end < 0) return null;
+            string name = result.Substring(head.Length, end - head.Length);
+            if (!outOfPartyPicked.Contains(name)) return null;
+            return "ok: " + name + " is out of the party (a step of this scenario took them out); an always line has nothing to do on them";
+        }
+
         /// <summary>"party-screen toggle &lt;member&gt; [in|out]": null when the toggle goes the way the scenario says (or it says
         /// none), else the failure. inPartyNow: the member stands in the party on the screen before the toggle. The same
         /// run: a toggle meant to bring a member back took another one out, and nothing said so until five steps later.</summary>

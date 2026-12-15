@@ -21,6 +21,7 @@ RULES = [
     ("soak-placeholder", "setup", r"\]: \S+ .*\$[a-z][a-z0-9]*\b.* -> ", "a step still holds a soak placeholder ($unit, $who, $a1 ...): a soak-only scenario ran outside the soak; fullsuite leaves those out even when named or selected (PC rerun round 4 fuzz-talk)"),
     ("member-out-of-play", "unclear", r"in this copy's party list but out of play", "the member is in this copy's party list (party-print agrees) but not controllable here: out of the game or detached after a party change; not a fixture fault. Read the copy's 'the host's party' log lines (players.party.done, the story screen's finish, BringPartyIntoPlay) (PC rerun 2026-12-15 ch5-dream-party)"),
     ("member-in-reserve", "setup", r"is in this copy's reserve, not in the party|would (take them out|bring them in) \(a stale index\?\)", "the member is in the reserve: a scenario's party screen toggle went the wrong way or never brought it back (a stale {name} index); not a fixture fault. Say 'party-screen toggle {x} in|out' (scenariolint toggle-way) (PC rerun 2026-12-15 ch5-dream-party)"),
+    ("giveback-member-gone", "setup", r"\]: H assign [A-Za-z][^ ]* (H|C\d*) -> fail: no party member '", "a give-back ('always H assign {x} {x.owner}') named a picked member the scenario itself took out (dismiss, unrecruit, a twins switch): {x} is then the name (PR 1055), not an index; not a fixture fault. Bots after nightly 2026-12-15 answer ok there (Pickfollow.GiveBackGone)"),
     ("fixture-missing-member", "setup", r"no party member '[^']+'|nobody here is named like", "the fixture lacks a character the scenario names"),
     ("fixture-no-talker", "setup", r"nobody (in this area|within \d+ m of \S+ in \S+) has a conversation to offer", "the fixture does not stand at the person who talks: add 'H need talker' (SKIP)"),
     ("no-conversation", "setup", r"no conversation is open|expect-same cue -> host '\(no 'cue'\)'|dialog-state open", "the conversation never opened (wrong area/fixture, or it ended at once): open-or-skip, check the fixture"),
@@ -242,6 +243,10 @@ def selftest():
     if classify("step 209 [fuzz-talk:0]: H need talker $unit -> fail: no party member '$unit'")[0] != 'soak-placeholder' \
             or classify("step 9 [x:3]: H need talker Linzi -> fail: no party member 'Linzi'")[0] != 'fixture-missing-member':
         print('selftest FAIL: soak-placeholder (PC rerun round 4 fuzz-talk)'); return 1
+    if classify("step 349 [choice-unrecruit:43]: H assign Valerie H -> fail: no party member 'Valerie'")[0] != 'giveback-member-gone' \
+            or classify("step 61 [n-twins-switch:28]: H assign Kalikke C2 -> fail: no party member 'Kalikke'")[0] != 'giveback-member-gone' \
+            or classify("step 20 [x:4]: H assign 3 C -> fail: no party member '3'")[0] != 'fixture-missing-member':
+        print('selftest FAIL: giveback-member-gone (nightly 2026-12-15 choice-unrecruit)'); return 1
     if classify("step 54 [ch5-dream-party:44]: C2 move Amiri 2 0 -> fail: no party member 'Amiri' (Amiri is in this copy's party list but out of play: out of the game (IsInGame false); not a fixture fault)")[0] != 'member-out-of-play':
         print('selftest FAIL: member-out-of-play (PC rerun 2026-12-15 ch5-dream-party)'); return 1
     if classify("step 54 [ch5-dream-party:44]: C2 move Amiri 2 0 -> fail: no party member 'Amiri' (Amiri is in this copy's reserve, not in the party)")[0] != 'member-in-reserve' \

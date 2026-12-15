@@ -68,7 +68,8 @@ H end-dialog
 wait 3
 H recruit {theirs.name}
 retry 120 C party-has {theirs.name}
-H pick theirs {theirs.name} owned H
+# nightly 2026-12-15: the member comes back still player 2's (the owner is kept by player, lesson 4), so 'owned H' found nobody (8 skips)
+H pick theirs {theirs.name}
 wait 8
 expect-instep 30
 H party-print
