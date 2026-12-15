@@ -755,8 +755,11 @@ namespace KingmakerCoop
             }
             if (w[0] == "pick")
             {
-                // pick <member> <name>: the member is ordered to use the nearest object whose name contains <name>,
-                // the way a click does (the order goes through the hook, so a client's is relayed).
+                // pick <member> <name> [or-none]: the member is ordered to use the nearest object whose name contains <name>,
+                // the way a click does (the order goes through the hook, so a client's is relayed). or-none: finding nothing
+                // usable is a pass (an object an earlier step used up; src/Pickobject.cs, dungeon-hub-rest 2026-12-15).
+                bool orNone;
+                w = Pickobject.Strip(w, out orNone);
                 if (w.Length < 3) return "fail: pick needs a party member and part of an object's name";
                 UnitEntityData unit = BotUnit(w[1]);
                 if (unit == null) return "fail: no party member '" + w[1] + "'";
@@ -774,7 +777,7 @@ namespace KingmakerCoop
                         if (distance <= bestDistance) { best = c; bestDistance = distance; }
                     }
                 }
-                if (best == null) return "fail: no usable object named like '" + w[2] + "' within 40 m of " + unit.CharacterName;
+                if (best == null) return Pickobject.NoneFound(w[2], unit.CharacterName, 40, orNone);
                 string roll = RollKind(best);
                 string before = best.MapObject != null && best.MapObject.Data != null ? ObjectState(best.MapObject.Data) : "?";
                 if (best.Type == InteractionType.Direct) best.Interact(unit);
