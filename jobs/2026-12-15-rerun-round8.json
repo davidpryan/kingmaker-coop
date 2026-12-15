@@ -1,0 +1,20 @@
+{
+ "bring_back": [
+  "pit-count",
+  "buff-apply",
+  "buff-drop"
+ ],
+ "force": true,
+ "id": "2026-12-15-rerun-round8",
+ "kind": "scenarios",
+ "min_sha_after": "3c63af70",
+ "priority": 1,
+ "scenarios": [
+  "pit",
+  "roundsave",
+  "gaze-random-pick",
+  "ch5-dominate-owned"
+ ],
+ "submitted": "2026-12-15T15:37:10Z",
+ "title": "Round 8 fixes (PRs 1059-1060)"
+}
