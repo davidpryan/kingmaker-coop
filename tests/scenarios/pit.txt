@@ -22,6 +22,14 @@ H protect all
 H unpause
 wait 2
 H spawn enemy near {caster} dist 8
+# Nightly 2026-12-15 (q3f531f0b1010): the first run whose cast ran (before: "Amiri cannot use CreatePit now") found nobody in a
+#   pit on the host ("0 in a pit here"); the chunk kept no more. The set-up of roundsave is taken over: the target is immortal
+#   on the line right after the spawn (the party cannot kill it before the cast), and both copies' auto-pause is off (a fight's
+#   auto-pause left a cast waiting in roundsave run q886), put back by the "always" lines. pit-count now says what is here
+#   (pit areas, units inside, the spawned unit's distance to the pit, paused or running: src/Pitwhy.cs).
+H area-immortal spawned damage
+H autopause-set all off
+C autopause-set all off
 wait 3
 # Run A on 0.9.4: the host adds a spawned unit only on an unpaused tick; unpause before the spawn checks (#235).
 H unpause
@@ -40,6 +48,7 @@ wait 12
 H pit-state
 C pit-state
 expect-same ok:
+H area-immortal spawned off
 H pick killer 2|1|any owned H
 H kill-enemy {killer} if-any
 wait 4
@@ -51,3 +60,6 @@ always H feature pithost off
 always C feature pithost off
 always H cleanup
 always H protect all off
+always H area-immortal spawned off
+always H autopause-set restore
+always C autopause-set restore
