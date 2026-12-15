@@ -1,0 +1,10 @@
+booted 3
+run q94663c491007 finished: 65 passed, 1 failed, 2 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 5 passed, 0 failed
+SCENARIO ch5-dream-party: 60 passed, 1 failed, 2 skipped (a party member this scenario needs is not in the save (an earlier FAIL: C2 move {cut.name} 2 0 -> fail: no party member 'Amiri'))
+FAIL step 54 [ch5-dream-party:44]: C2 move {cut.name} 2 0 -> fail: no party member 'Amiri'
+SKIP step 56 [ch5-dream-party:46]: C2 last-order Amiri -> not run: a party member this scenario needs is not in the save (an earlier FAIL: C2 move {cut.name} 2 0 -> fail: no party member 'Amiri')
+SKIP step 57 [ch5-dream-party:47]: expect-instep 30 -> not run: a party member this scenario needs is not in the save (an earlier FAIL: C2 move {cut.name} 2 0 -> fail: no party member 'Amiri')
+restored; table.txt present: False
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-rerun-round5/rec/q94663c491007

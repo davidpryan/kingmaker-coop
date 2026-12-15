@@ -1,0 +1,8 @@
+booted 3
+run q94663c491005 finished: 50 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 5 passed, 0 failed
+SCENARIO n-summon: 45 passed, 1 failed
+FAIL step 40 [n-summon:30]: expect-same lists 1 -> host 'ctl8-all8', C1 'ctl7-all7'
+restored; table.txt present: False
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-rerun-round5/rec/q94663c491005

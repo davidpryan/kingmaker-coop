@@ -1,0 +1,10 @@
+booted 2
+alive 2
+run q94663c491002 finished: 188 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 15 passed, 0 failed
+SCENARIO timed-buff-clock: 30 passed, 0 failed
+SCENARIO ch2-map-travel: 24 passed, 0 failed
+SCENARIO dungeon-hub-rest: 26 passed, 1 failed
+SCENARIO ch6-house-mirrors: 93 passed, 0 failed
+FAIL step 117 [dungeon-hub-rest:22]: C pick {mine} Rest -> fail: no usable object named like 'Rest' within 40 m of Valerie
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-rerun-round5/rec/q94663c491002
