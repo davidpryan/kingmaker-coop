@@ -1,0 +1,11 @@
+stable tier: 402 stable, 317 left out this run, 85 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 6 table scenario(s) wait for their pair version in this run
+chunk scripts: 28 checked, 0 misread
+138 pair scenarios in 23 chunks (~220 chunk-min, ~110 min on 2 pair(s)); 15 table scenarios in 5 chunks; 359 left out
+  longest: ~20 min coronation-stats throne-queue ch6-downtime-kingdom ch6-house-bosses ch6-house-companions ch6-house-mirrors save-carry save-delta
+  longest: ~19 min ch2-taxes-alignment ch5-irovetti-revive ch5-war-clock deadline-ladder deadline-ladder-ch3 deadline-ladder-late dlc-event-guest dungeon-deeper
+  longest: ~16 min choice-faction choice-exit-event ch3-kingdom-queue ch3-sweep ch4-sweep hour-of-rage-late alliance-projects choice-alliance
+  longest: ~15 min layout-keep load-combat-save load-varnhold-save loot-trigger-p2 lootwin lostlarn-illusion map-catchup npc-brawl
+  longest: ~13 min skip-catchup spawn-dialog spawn-turns spawn-vendor spellcast-variant sr-roll sr-wait tb-init-compare
+tables: n-join n-twins-switch ch2-region-claim-skip-4 prologue-split-travel-4 dlc-missing-guest-4 levelup-owner-4 load-older-save-4 seen-cues-4 spawn-trade-4 choice-curse-branch-4 soul-jar-choice-4 ch7-curse-deadline-4 dlc3-hub-state-4 dlc2-hire-4 twins-taldor-leave
