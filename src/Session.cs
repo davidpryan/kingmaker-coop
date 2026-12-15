@@ -715,7 +715,7 @@ namespace KingmakerCoop
             DropIncomingSave(); _loadWaitTarget = null;
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
-            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; Rearms = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
+            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _askedStory = null; _stuckStory = null; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; _saveDueHold.Reset(); _saveDueSaid = false; Rearms = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _gearGone.Clear(); _equipBackstop.Reset(); _tradeHoldUntil = 0; _tradeItems.Clear(); _tradesUnconfirmed = 0; _tradeConfirmedAt = -1;
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
@@ -1358,7 +1358,11 @@ namespace KingmakerCoop
                             long fcRead = Framecost.Begin();
                             sample = SampleDigest();
                             Framecost.End(FcDigestRead, fcRead);
-                            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Digest, Values = sample, Urgent = _digestUrgent, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours(), Ages = RecentAges() }));
+                            // nightly 2026-12-15 dlc2-hire-4 (src/Savedue.cs): a save that will carry the change is due; said, so no resend is asked for it
+                            string due = Savedue.HostValue(_handoff == Handoff.Settling || _handoff == Handoff.Saving, _handoff == Handoff.Idle ? null : HandoffRecipients());
+                            Dictionary<string, string> sent = sample;
+                            if (due != null) { sent = new Dictionary<string, string>(sample); sent[Savedue.Key] = due; }
+                            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Digest, Values = sent, Urgent = _digestUrgent, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours(), Ages = RecentAges() }));
                             _digestUrgent = false;
                         }
                     }
@@ -10018,15 +10022,28 @@ namespace KingmakerCoop
                 RecoverReport("a state check failed twice in a row (" + string.Join(", ", nonStory.Where(k => _keyStreak[k] >= 2).Take(8).ToArray()) + ")", host, mine);
             }
 
+            bool dueHeld = SaveDueHolds(host);
             if (AutoCatchUp && FeatureSwitches.On(FeatureSwitches.CatchUp) && _catchUp == CatchUpPhase.Idle && !_game.StoryBusy && !ReceivingSave && _now >= _resyncAnswerDue
                 && _now - _arrivedAt >= ClientSettleSeconds)
             {
                 var lasting = nonStory.Where(k => _keyStreak[k] >= AutoCatchUpChecks).ToList();
+                if (lasting.Count > 0 && dueHeld) { if (!_saveDueSaid) { _saveDueSaid = true; _game.Log(Savedue.HeldLine(lasting)); } lasting.Clear(); }   // src/Savedue.cs: the host's save on its way carries them
                 if (lasting.Count > 0) AutoResend(lasting, differences);
             }
         }
 
         bool _tableHeldSaid;
+        readonly SaveDueHold _saveDueHold = new SaveDueHold();
+        bool _saveDueSaid;
+        /// <summary>Client (src/Savedue.cs), every state check: true while the host's check says a save for this copy is due (bounded).</summary>
+        bool SaveDueHolds(Dictionary<string, string> host)
+        {
+            string v; host.TryGetValue(Savedue.Key, out v);
+            bool held = _saveDueHold.Holds(Savedue.For(v, LocalId), _now);
+            if (!held) _saveDueSaid = false;
+            return held;
+        }
+
         /// <summary>Client (src/Tablehold.cs): the differing keys without the item keys while items lie on this copy's sell table.</summary>
         List<string> TableHeldKeys(List<string> keys)
         {
