@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qd00376551004 finished: 193 passed, 1 failed, 49 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 29 passed, 0 failed
+SCENARIO layout-keep: 4 passed, 0 failed, 9 skipped (slots 0 and 1 are both empty)
+SCENARIO load-combat-save: 23 passed, 1 failed, 24 skipped (no manual save of the player's own in the main campaign (0 found) (make one in this test copy: play and quicksave, wait for an autosave, or save by hand under a name that does not start with 'Coop '))
+SCENARIO load-varnhold-save: 37 passed, 0 failed
+SCENARIO loot-trigger-p2: 35 passed, 0 failed, 3 skipped (nothing of 'closes-sent' in this save)
+SCENARIO lootwin: 31 passed, 0 failed
+SCENARIO lostlarn-illusion: 6 passed, 0 failed, 13 skipped (no spawner named like 'FakeMaegar' in this area)
+SCENARIO map-catchup: 11 passed, 0 failed
+SCENARIO npc-brawl: 17 passed, 0 failed
+FAIL step 46 [load-combat-save:15]: retry 60 H own-save combatplain in-combat -> fail: not in combat yet (try 30)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly2/rec/qd00376551004

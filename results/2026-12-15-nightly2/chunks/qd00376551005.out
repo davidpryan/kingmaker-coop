@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qd00376551005 finished: 238 passed, 1 failed, 18 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO skip-catchup: 8 passed, 0 failed
+SCENARIO spawn-dialog: 32 passed, 0 failed, 13 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO spawn-turns: 38 passed, 0 failed
+SCENARIO spawn-vendor: 37 passed, 0 failed
+SCENARIO spellcast-variant: 10 passed, 0 failed, 5 skipped (Tristian has no ready spell or ability with a variant named like 'a')
+SCENARIO sr-roll: 30 passed, 0 failed
+SCENARIO sr-wait: 30 passed, 1 failed
+SCENARIO tb-init-compare: 26 passed, 0 failed
+FAIL step 300 [sr-wait:28]: C rolls-stats expect-sr-own 0 -> fail: 2 spell resistance check(s) rolled their own (at most 0): joined: sr sent 0 forced 1 own 2 agreed 2; sr seen 5 (no roll 0); dispel seen 0 (no subject 0) sent 0 own 0 blocked 0; dcue sent 0 used 0 own 0; srwait at once 0, held 5 (result came 3, timed out 2, dropped 0, full 0), waiting 0, longest 651 ms; area scripts seen 0, held 0, timed out 0; poison skipped 0; host delay: attack p90 0.02 s of 40, castwait p90 - of 2, sr p90 10.28 s of 5
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly2/rec/qd00376551005

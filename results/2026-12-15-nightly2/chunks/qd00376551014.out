@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qd00376551014 finished: 120 passed, 1 failed, 159 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO dungeon-pack-loot: 0 passed, 0 failed, 29 skipped (no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 48 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (46)) -- NOT TESTED
+SCENARIO dungeon-shrine: 0 passed, 0 failed, 21 skipped (no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 48 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (46)) -- NOT TESTED
+SCENARIO gate-area-needs-companion: 33 passed, 1 failed
+SCENARIO jaethal-quest-needs-party: 18 passed, 0 failed, 21 skipped (nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer)
+SCENARIO prologue-hallway-trap: 0 passed, 0 failed, 22 skipped (no save named 'Coop fixture prologue-hall' in this copy's save folder (make one with `H fixture-save prologue-hall` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (46)) -- NOT TESTED
+SCENARIO prologue-join: 15 passed, 0 failed, 17 skipped (nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer)
+SCENARIO quest-fails-event: 7 passed, 0 failed, 35 skipped (no objective blueprint with a deadline that the quest book does not hold (named like 'Amiri_Q1_TimeFail'); 982 objective blueprint(s))
+SCENARIO raven-refuse-name: 20 passed, 0 failed, 14 skipped (no conversation is open here)
+FAIL step 115 [gate-area-needs-companion:30]: H assign Amiri H -> fail: no party member 'Amiri'
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly2/rec/qd00376551014

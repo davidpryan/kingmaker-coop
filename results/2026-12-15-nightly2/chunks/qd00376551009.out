@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qd00376551009 finished: 169 passed, 1 failed, 37 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO objects-same: 6 passed, 0 failed
+SCENARIO onesided-gone: 10 passed, 0 failed
+SCENARIO party-change: 38 passed, 0 failed
+SCENARIO partymemory: 5 passed, 0 failed, 6 skipped (the host and Pe2958f03 share one account; who controls whom cannot be handed over apart)
+SCENARIO perception-trigger: 5 passed, 0 failed, 19 skipped (no hidden map object (Perception check, not found yet) within 60 m)
+SCENARIO precheck: 16 passed, 0 failed
+SCENARIO quest-deadline: 15 passed, 0 failed, 4 skipped (no started objective with a deadline (AutoFailDays) on this copy)
+SCENARIO quest-party-gate: 47 passed, 1 failed, 8 skipped (no party member like 'Valerie' controlled by the host (party: Vyleen=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Valerie=C, Dog=H))
+FAIL step 269 [quest-party-gate:60]: H assign Valerie H -> fail: no party member 'Valerie'
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly2/rec/qd00376551009

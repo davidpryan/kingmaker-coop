@@ -1,0 +1,153 @@
+coronation-stats	PASS	qd00376551001	14/0/15 SKIP step 28 [coronation-stats:15]: H kingdom-assign KTC41-Coronation -> skip: KTC41-Coronation needs no advisor
+throne-queue	PASS	qd00376551001	27/0/35 SKIP step 88 [throne-queue:29]: H kingdom-assign KTC41-Coronation -> skip: KTC41-Coronation needs no advisor
+ch6-downtime-kingdom	PASS	qd00376551001	42/0/0
+ch6-house-bosses	PASS	qd00376551001	104/0/7 SKIP step 339 [ch6-house-bosses:122]: retry 20 C confusion-state {mine} follows if-host -> skip: the host has sent no confusion round and this copy is not confused: nobody was confused here (nothing to follow); Valerie: confused no, state none, orders free (PreventDirectControl 0), order none, host round none yet
+ch6-house-companions	PASS	qd00376551001	62/0/29 SKIP step 431 [ch6-house-companions:70]: H answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+ch6-house-mirrors	PASS	qd00376551001	74/0/16 SKIP step 571 [ch6-house-mirrors:86]: H cutscene-last -> skip: no foreground cutscene started here or announced by the host yet
+save-carry	PASS	qd00376551001	10/0/0
+save-delta	PASS	qd00376551001	19/0/0
+ch2-taxes-alignment	PASS	qd00376551002	16/0/19 SKIP step 21 [ch2-taxes-alignment:11]: H need talker 1 -> skip: nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+ch5-irovetti-revive	PASS	qd00376551002	20/0/29 SKIP step 86 [ch5-irovetti-revive:19]: C loot-body {mine} -> skip: no body with anything on it within 40 m of Vyleen
+ch5-war-clock	PASS	qd00376551002	44/0/44 SKIP step 189 [ch5-war-clock:50]: H kingdom-roll PitaxInfluence -> skip: PitaxInfluenceI has not started (an advisor starts with the next kingdom day: `H kingdom-day 1`)
+deadline-ladder	PASS	qd00376551002	37/0/0
+deadline-ladder-ch3	PASS	qd00376551002	44/0/0
+deadline-ladder-late	PASS	qd00376551002	86/0/0
+dlc-event-guest	PASS	qd00376551002	10/0/24 SKIP step 526 [dlc-event-guest:9]: H kingdom-event start DLC2-KT-MaegarVarn -> skip: DLC2-KT-MaegarVarn cannot start in any claimed region now (the game's own check)
+dungeon-deeper	SKIPPED	qd00376551002	0/0/17 SKIP step 570 [dungeon-deeper:0]: H dungeon-fingerprint -> not run: no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 60 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford,
+layout-keep	PASS	qd00376551004	4/0/9 SKIP step 13 [layout-keep:4]: C layout-swap {member} 0 1 -> skip: slots 0 and 1 are both empty
+load-combat-save	FAIL	qd00376551004	23/1/24 FAIL step 46 [load-combat-save:15]: retry 60 H own-save combatplain in-combat -> fail: not in combat yet (try 30)
+load-varnhold-save	PASS	qd00376551004	37/0/0
+loot-trigger-p2	PASS	qd00376551004	35/0/3 SKIP step 189 [loot-trigger-p2:33]: expect-min closes-sent 1 C or-skip -> client '0' (wanted at least 1) -> skip: nothing of 'closes-sent' here
+lootwin	PASS	qd00376551004	31/0/0
+lostlarn-illusion	PASS	qd00376551004	6/0/13 SKIP step 261 [lostlarn-illusion:5]: H spawnpick-run FakeMaegar max 12 -> skip: no spawner named like 'FakeMaegar' in this area
+map-catchup	PASS	qd00376551004	11/0/0
+npc-brawl	PASS	qd00376551004	17/0/0
+skip-catchup	PASS	qd00376551005	8/0/0
+spawn-dialog	PASS	qd00376551005	32/0/13 SKIP step 59 [spawn-dialog:31]: C answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+spawn-turns	PASS	qd00376551005	38/0/0
+spawn-vendor	PASS	qd00376551005	37/0/0
+spellcast-variant	PASS	qd00376551005	10/0/5 SKIP step 213 [spellcast-variant:9]: C cast-variant {caster} a -> skip: Tristian has no ready spell or ability with a variant named like 'a'
+sr-roll	PASS	qd00376551005	30/0/0
+sr-wait	FAIL	qd00376551005	30/1/0 FAIL step 300 [sr-wait:28]: C rolls-stats expect-sr-own 0 -> fail: 2 spell resistance check(s) rolled their own (at most 0): joined: sr sent 0 forced 1 own 2 agreed 2; sr seen 5 (no roll 0); dispel seen 0 (no subject 0) sent 0 own 0 blocked 0; dcue sent 0 used 0 own 0; srwait at once 0, held 5 (result came 3, timed out 2, dropped 0, full 0), waiting 0, longest 651 ms; area scripts seen 0, held 0, 
+tb-init-compare	PASS	qd00376551005	26/0/0
+choice-faction	PASS	qd00376551003	37/0/0
+choice-exit-event	PASS	qd00376551003	28/0/0
+ch3-kingdom-queue	PASS	qd00376551003	109/0/0
+ch3-sweep	PASS	qd00376551003	26/0/53 SKIP step 282 [ch3-sweep:22]: C2 move 2 -4 0 -> skip: needs C2 (a table of 3 copies; this one has 2)
+ch4-sweep	PASS	qd00376551003	26/0/53 SKIP step 386 [ch4-sweep:22]: C2 move 2 -4 0 -> skip: needs C2 (a table of 3 copies; this one has 2)
+hour-of-rage-late	PASS	qd00376551003	15/0/17 SKIP step 483 [hour-of-rage-late:15]: H cutscene-last -> skip: no foreground cutscene started here or announced by the host yet
+alliance-projects	PASS	qd00376551003	17/0/24 SKIP step 532 [alliance-projects:13]: H need talker 1 -> skip: nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+choice-alliance	PASS	qd00376551003	17/0/24 SKIP step 590 [choice-alliance:12]: H need talker 1 -> skip: nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+tb-join	PASS	qd00376551007	27/0/0
+tb-scripted	PASS	qd00376551007	38/0/0
+tb-surprise	PASS	qd00376551007	27/0/0
+tb-surprise-round	PASS	qd00376551007	33/0/0
+throne-witnessed	FAIL	qd00376551007	27/1/0 FAIL step 222 [throne-witnessed:24]: C kingdom-loads at-most 1 -> fail: more than 1 save load(s) since the mark; 2 since the mark; saves loaded 7, kingdom holds 0, the host in the kingdom screens no
+timeskip-object	PASS	qd00376551007	6/0/7 SKIP step 247 [timeskip-object:6]: C click {mine} water_clock 300 -> skip: no Direct map object named like 'water_clock' within 300 m of Vyleen
+twins-switch	PASS	qd00376551007	36/0/0
+walkup-lever	PASS	qd00376551007	3/0/13 SKIP step 319 [walkup-lever:3]: H walkup pick device 30 -> skip: no usable Approach object (not loot) that does not roll within 30 m
+zone-edge	PASS	qd00376551006	5/0/13 SKIP step 14 [zone-edge:5]: H zone-pick -> skip: no quiet script zone within 60 m
+zone-fight	PASS	qd00376551006	9/0/24 SKIP step 44 [zone-fight:7]: H zone-pick -> skip: no quiet script zone within 60 m
+ch1-fort-checks	PASS	qd00376551006	25/0/0
+ch1-stag-lord-choice	PASS	qd00376551006	27/0/6 SKIP step 156 [ch1-stag-lord-choice:25]: H answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+ch1-stag-lord-joiners	PASS	qd00376551006	27/0/0
+ch1-stag-lord-wine	PASS	qd00376551006	32/0/0
+ch1-thylacine-fork	PASS	qd00376551006	28/0/0
+ch2-kingdom-day	PASS	qd00376551006	21/0/0
+objects-same	PASS	qd00376551009	6/0/0
+onesided-gone	PASS	qd00376551009	10/0/0
+party-change	PASS	qd00376551009	38/0/0
+partymemory	PASS	qd00376551009	5/0/6 SKIP step 97 [partymemory:4]: H memory-file 1 -> skip: the host and Pe2958f03 share one account; who controls whom cannot be handed over apart
+perception-trigger	PASS	qd00376551009	5/0/19 SKIP step 120 [perception-trigger:3]: H spot-hidden 60 -> skip: no hidden map object (Perception check, not found yet) within 60 m
+precheck	PASS	qd00376551009	16/0/0
+quest-deadline	PASS	qd00376551009	15/0/4 SKIP step 193 [quest-deadline:14]: C objective-deadline 10 -> skip: no started objective with a deadline (AutoFailDays) on this copy
+quest-party-gate	FAIL	qd00376551009	47/1/8 FAIL step 269 [quest-party-gate:60]: H assign Valerie H -> fail: no party member 'Valerie'
+save-pack	PASS	qd00376551008	14/0/0
+irovetti-forms	PASS	qd00376551008	35/0/0
+nyrissa-forms	PASS	qd00376551008	55/0/0
+dlc2-lostlarn-traps	PASS	qd00376551008	37/0/0
+check-varnhold-lot	PASS	qd00376551008	8/0/0
+dlc2-bulette-flag	PASS	qd00376551008	12/0/24 SKIP step 272 [dlc2-bulette-flag:12]: retry 30 H book-to-choose -> skip: no choose-character answer can be reached from cue Cue_0008 of 'Bulette_DLC2_GMBE'
+auto-check-death	PASS	qd00376551010	25/0/0
+auto-check-memory	PASS	qd00376551010	19/0/29 SKIP step 64 [auto-check-memory:15]: H answer seek check if-open -> skip: no answer here leads to a check (1 offered in 'Dialogue_StrenghtCheck')
+berserk-round	PASS	qd00376551010	47/0/0
+boss-phase	PASS	qd00376551010	31/0/4 SKIP step 214 [boss-phase:34]: H healthtrig-hit half -> skip: this area has no health trigger with a living owner listening (needs a save in an area that has one)
+camp-ambush	PASS	qd00376551010	22/0/0
+camp-jobs	PASS	qd00376551010	23/0/0
+candle-puzzle	PASS	qd00376551010	8/0/12 SKIP step 314 [candle-puzzle:8]: H pick 2 candle -> skip: no party member like 'candle' (party: Vyleen=C, Valerie=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Dog=H)
+castcheck	SKIPPED	qd00376551010	0/0/15 SKIP step 338 [castcheck:0]: H uses 0 all restore -> skip: Vyleen has no ability resource (level-up <member> may give one)
+raise-after-death	PASS	qd00376551011	31/0/0
+rejoin-in-dungeon	PASS	qd00376551011	18/0/2 SKIP step 76 [rejoin-in-dungeon:21]: H goto-area home -> skip: no trip was made from here, so there is nothing to go back to (now in OlegsTradingPost)
+reload-state	PASS	qd00376551011	23/0/0
+rest-drift	PASS	qd00376551011	10/0/4 SKIP step 133 [rest-drift:11]: C restdrift-break camp -> skip: no banter played and no recipe known here, nothing to change
+rest-resources	PASS	qd00376551011	6/0/18 SKIP step 158 [rest-resources:6]: H resource-spend 0 heal -> skip: Vyleen has no resource with a charge left named like 'heal' (none)
+romance-counter-sync	PASS	qd00376551011	6/0/6 SKIP step 192 [romance-counter-sync:4]: C romance-bump 1 -> skip: no started romance counter on this copy
+rules-midsession	PASS	qd00376551011	13/0/0
+save-load-cross	PASS	qd00376551011	17/0/0
+castwait	PASS	qd00376551012	33/0/1 SKIP step 44 [castwait:35]: H buff-drop 1 EntangleBuff -> skip: Valerie has no buff named like 'EntangleBuff'
+ch1-envoy-choice	PASS	qd00376551012	3/0/55 SKIP step 61 [ch1-envoy-choice:0]: H backup-save envoychoice -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 48 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch
+ch5-dominate-owned	PASS	qd00376551012	46/0/1 SKIP step 193 [ch5-dominate-owned:52]: H buff-drop 1 Dominate -> skip: Valerie has no buff named like 'Dominate'
+ch7-curse-aura	PASS	qd00376551012	56/0/0
+check-dungeon-stage	SKIPPED	qd00376551012	0/0/12 SKIP step 286 [check-dungeon-stage:0]: retry 120 H fixture-check dlc Endless kingdom no -> not run: no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 49 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, c
+choice-unrecruit	FAIL	qd00376551012	21/1/18 FAIL step 349 [choice-unrecruit:43]: H assign Valerie H -> fail: no party member 'Valerie'
+climb-fail-p2	PASS	qd00376551012	23/0/0
+combat-check	PASS	qd00376551012	37/0/16 SKIP step 427 [combat-check:30]: H ability-use 3 29ccc62632178d344ad0be0865fd3113 at enemy -> skip: no living enemy within 60 m of Linzi
+dialog-check-chain	PASS	qd00376551013	34/0/10 SKIP step 38 [dialog-check-chain:29]: H answer check if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+dialog-check-twice	PASS	qd00376551013	38/0/0
+dialog-cue	PASS	qd00376551013	15/0/9 SKIP step 139 [dialog-cue:12]: H answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+dialog-pay	PASS	qd00376551013	3/0/30 SKIP step 165 [dialog-pay:0]: H need trip -> skip: not on a field trip (no goto-area got anywhere; the party is in OlegsTradingPost)
+dlc-scene-capital	PASS	qd00376551013	28/0/0
+dlcitems	PASS	qd00376551013	2/0/4 SKIP step 261 [dlcitems:1]: C dlc-item-add host -> skip: no item with a DLC restriction in the game's data
+dynscene-companion	PASS	qd00376551013	40/0/0
+edge-split	PASS	qd00376551013	20/0/0
+dungeon-pack-loot	SKIPPED	qd00376551014	0/0/26 SKIP step 10 [dungeon-pack-loot:0]: H dungeon-fingerprint -> not run: no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 48 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornfor
+dungeon-shrine	SKIPPED	qd00376551014	0/0/18 SKIP step 51 [dungeon-shrine:0]: H pick mine 0 -> not run: no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 48 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tusk
+gate-area-needs-companion	FAIL	qd00376551014	30/1/0 FAIL step 115 [gate-area-needs-companion:30]: H assign Amiri H -> fail: no party member 'Amiri'
+jaethal-quest-needs-party	PASS	qd00376551014	15/0/21 SKIP step 144 [jaethal-quest-needs-party:11]: H need talker 1 -> skip: nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+prologue-hallway-trap	SKIPPED	qd00376551014	0/0/19 SKIP step 188 [prologue-hallway-trap:0]: H pick mine 1|any owned H -> not run: no save named 'Coop fixture prologue-hall' in this copy's save folder (make one with `H fixture-save prologue-hall` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1
+prologue-join	PASS	qd00376551014	12/0/17 SKIP step 233 [prologue-join:8]: H need talker 1 -> skip: nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer
+quest-fails-event	PASS	qd00376551014	4/0/35 SKIP step 279 [quest-fails-event:3]: H objective-start Amiri_Q1_TimeFail -> skip: no objective blueprint with a deadline that the quest book does not hold (named like 'Amiri_Q1_TimeFail'); 982 objective blueprint(s)
+raven-refuse-name	PASS	qd00376551014	17/0/14 SKIP step 353 [raven-refuse-name:15]: retry 40 H dlgactor-seek -> skip: no conversation is open here
+energy-drain	PASS	qd00376551015	25/0/0
+faction-swap	PASS	qd00376551015	33/0/0
+fizzle	PASS	qd00376551015	28/0/1 SKIP step 127 [fizzle:29]: H buff-drop 1 EntangleBuff -> skip: Valerie has no buff named like 'EntangleBuff'
+guard-detect	PASS	qd00376551015	26/0/0
+healthtrig	PASS	qd00376551015	3/0/5 SKIP step 187 [healthtrig:2]: H healthtrig-hit half -> skip: this area has no health trigger with a living owner listening (needs a save in an area that has one)
+hookcheck	PASS	qd00376551015	26/0/0
+host-turns	PASS	qd00376551015	6/0/3 SKIP step 246 [host-turns:6]: H turn-end -> skip: the host and Pe2958f03 share one account; who controls whom cannot be handed over apart
+host-turns-swap	PASS	qd00376551015	1/0/4 SKIP step 260 [host-turns-swap:1]: H turn-check -> skip: the host and Pe2958f03 share one account; who controls whom cannot be handed over apart
+companion-required	PASS	qd00376551016	28/0/1 SKIP step 36 [companion-required:27]: H goto-area home -> skip: no trip was made from here, so there is nothing to go back to (now in OlegsTradingPost)
+confusion-cast	PASS	qd00376551016	47/0/1 SKIP step 104 [confusion-cast:54]: H buff-drop 0 886c7407dc629dc499b9f1465ff382df -> skip: Vyleen has no buff named like '886c7407dc629dc499b9f1465ff382df'
+copy-scroll	PASS	qd00376551016	4/0/12 SKIP step 121 [copy-scroll:3]: H recruit Octavia|Regongar scribe -> skip: no companion like 'Octavia|Regongar' that fits 'scribe' (named like it: Octavia/Octavia_Companion none no-spells; Regongar/Regongar_Companion none no-spells)
+cutscene	PASS	qd00376551016	7/0/31 SKIP step 150 [cutscene:4]: H play-cutscene WereratLeader -> skip: WereratLeader: command CommandStartDialog may change the story or needs its scene (add 'force' to play it all the same)
+cutscene-buff	PASS	qd00376551016	9/0/6 SKIP step 206 [cutscene-buff:5]: H play-cutscene TartukCutscene -> skip: TartukCutscene: command CommandAddFogOfWarRevealer may change the story or needs its scene (add 'force' to play it all the same)
+cutscene-steps	PASS	qd00376551016	3/0/25 SKIP step 228 [cutscene-steps:1]: H play-cutscene LinziQ2_BardsFear -> skip: LinziQ2_BardsFear: a track repeats (it would not end by itself) (add 'force' to play it all the same)
+day-triggered-talk	PASS	qd00376551016	24/0/8 SKIP step 287 [day-triggered-talk:22]: C answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+dialog-check	PASS	qd00376551016	14/0/12 SKIP step 326 [dialog-check:11]: H answer seek check if-open -> skip: no answer here leads to a check (1 offered in 'Dialogue_Start-NEW_Oleg-Tuskgutter')
+epilogue-end	PASS	qd00376551018	19/0/17 SKIP step 29 [epilogue-end:16]: H dlgspeaker hand host -> skip: no conversation is open to hand on; speaker none; speaker none, runs 0, suggestions 0 (0 at this line, repeats 0), hand-overs 0, take-overs 0, given back 0, re-told 0
+item-enchant	PASS	qd00376551017	6/0/9 SKIP step 15 [item-enchant:6]: H itemstate-enchants Dagger -> skip: no item named like 'Dagger' in the party inventory
+item-use-answers	PASS	qd00376551017	2/0/11 SKIP step 37 [item-use-answers:3]: H pick mine any owned C -> skip: no party member like 'any' controlled by a joined player (party: Vyleen=H, Valerie=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Dog=H)
+key-chest	PASS	qd00376551017	3/0/17 SKIP step 62 [key-chest:3]: H keychest pick 30 -> skip: no Direct loot container behind a key, still locked, within 30 m
+kingdom-artisan	PASS	qd00376551017	13/0/17 SKIP step 107 [kingdom-artisan:16]: H kingdom-artisan-gift -> skip: the game made no gift for Enforcer/shop0/gift0/help0/master0/turns0/ends0 (its conditions are not met)
+kingdom-auto	PASS	qd00376551017	38/0/0
+kingdom-interrupt	PASS	qd00376551017	34/0/0
+lag-moderate	PASS	qd00376551020	85/0/12
+kingdom-long	PASS	qd00376551019	168/0/0
+kingdom-gameover	PASS	qd00376551021	27/0/0
+party-wipe	PASS	qd00376551022	10/0/0
+kingdom-view	PASS	qd00376551023	11/0/6 SKIP step 23 [kingdom-view:14]: C kingdom-try rename -> skip: a settlement's name is refused only in the kingdom screen (this copy is in mode Default)
+ch2-region-claim-skip-4	PASS	qd00376551024	66/0/0
+prologue-split-travel-4	PASS	qd00376551024	79/0/0
+dlc-missing-guest-4	PASS	qd00376551024	32/0/0
+levelup-owner-4	PASS	qd00376551024	96/0/0
+load-older-save-4	PASS	qd00376551024	65/0/0
+seen-cues-4	PASS	qd00376551025	85/0/0
+spawn-trade-4	PASS	qd00376551025	81/0/0
+choice-curse-branch-4	PASS	qd00376551025	72/0/0
+soul-jar-choice-4	PASS	qd00376551025	92/0/0
+ch7-curse-deadline-4	PASS	qd00376551025	64/0/0
+dlc3-hub-state-4	PASS	qd00376551026	87/0/0
+dlc2-hire-4	FAIL	qd00376551026	57/3/0 FAIL step 112 [dlc2-hire-4:35]: expect-instep 120 -> C1: ok State check: in step with the host (80 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units, xp, eq for units.oneSided, party.CustomCompanion~6bb755d6.dead, party.CustomCompanion~6bb755d6.level, party.CustomCompanion~6bb755d6.xp, party.CustomCompanion~6bb755d6.pos, party.CustomCompanion~6bb755d6.damage) 
+twins-taldor-leave	FAIL	qd00376551027	40/3/14 FAIL step 16 [twins-taldor-leave:2]: H twins-link -> fail: linked, but neither twin is in the party, so a switch changes nobody (to make room Tristian went to the reserve; Kalikke: made as the recruit-companion cheat does, then the game's Recruit action; Kanerah: the game's RecruitInactive; twins active Kalikke party none linked yes | owners Kalikke=Pef486276, Kanerah=Pef486276)
+n-join	PASS	qd00376551028	14/0/0
+n-twins-switch	FAIL	qd00376551028	33/1/0 FAIL step 61 [n-twins-switch:28]: H assign Kalikke H -> fail: no party member 'Kalikke'

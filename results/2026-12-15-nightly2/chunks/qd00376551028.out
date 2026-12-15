@@ -1,0 +1,9 @@
+booted 3
+run qd00376551028 finished: 56 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 9 passed, 0 failed
+SCENARIO n-join: 14 passed, 0 failed
+SCENARIO n-twins-switch: 33 passed, 1 failed
+FAIL step 61 [n-twins-switch:28]: H assign Kalikke H -> fail: no party member 'Kalikke'
+restored; table.txt present: False
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly2/rec/qd00376551028

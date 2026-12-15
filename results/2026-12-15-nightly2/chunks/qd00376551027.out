@@ -1,0 +1,24 @@
+booted 3
+run qd00376551027 finished: 49 passed, 3 failed, 14 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 5 passed, 0 failed
+SCENARIO twins-taldor-leave: 44 passed, 3 failed, 14 skipped (no trip was made from here, so there is nothing to go back to (now in TaldorTower))
+FAIL step 16 [twins-taldor-leave:2]: H twins-link -> fail: linked, but neither twin is in the party, so a switch changes nobody (to make room Tristian went to the reserve; Kalikke: made as the recruit-companion cheat does, then the game's Recruit action; Kanerah: the game's RecruitInactive; twins active Kalikke party none linked yes | owners Kalikke=Pef486276, Kanerah=Pef486276)
+SKIP step 48 [twins-taldor-leave:34]: H goto-area home -> skip: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 49 [twins-taldor-leave:35]: retry 120 C expect-with-host -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 50 [twins-taldor-leave:36]: expect-instep 120 -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 51 [twins-taldor-leave:37]: H get-flag KaessyQ1_CompanionsLeave -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 52 [twins-taldor-leave:38]: C* get-flag KaessyQ1_CompanionsLeave -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 53 [twins-taldor-leave:39]: expect-same = -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 54 [twins-taldor-leave:40]: H party-print -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 55 [twins-taldor-leave:41]: C* party-print -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 56 [twins-taldor-leave:42]: expect-same party -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 57 [twins-taldor-leave:43]: H twins-state -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 58 [twins-taldor-leave:44]: C* twins-state -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 59 [twins-taldor-leave:45]: expect-same active -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 60 [twins-taldor-leave:46]: retry 20 H owner-is Amiri C1 -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+SKIP step 61 [twins-taldor-leave:47]: retry 20 H owner-is Linzi C2 -> not run: no trip was made from here, so there is nothing to go back to (now in TaldorTower)
+FAIL step 64 [twins-taldor-leave:50]: H assign Amiri C2 -> fail: no party member 'Amiri'
+FAIL step 65 [twins-taldor-leave:51]: H assign Linzi H -> fail: no party member 'Linzi'
+restored; table.txt present: False
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly2/rec/qd00376551027

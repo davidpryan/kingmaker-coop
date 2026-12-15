@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qd00376551007 finished: 226 passed, 1 failed, 20 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 29 passed, 0 failed
+SCENARIO tb-join: 27 passed, 0 failed
+SCENARIO tb-scripted: 38 passed, 0 failed
+SCENARIO tb-surprise: 27 passed, 0 failed
+SCENARIO tb-surprise-round: 33 passed, 0 failed
+SCENARIO throne-witnessed: 27 passed, 1 failed
+SCENARIO timeskip-object: 6 passed, 0 failed, 7 skipped (no Direct map object named like 'water_clock' within 300 m of Vyleen)
+SCENARIO twins-switch: 36 passed, 0 failed
+SCENARIO walkup-lever: 3 passed, 0 failed, 13 skipped (no usable Approach object (not loot) that does not roll within 30 m)
+FAIL step 222 [throne-witnessed:24]: C kingdom-loads at-most 1 -> fail: more than 1 save load(s) since the mark; 2 since the mark; saves loaded 7, kingdom holds 0, the host in the kingdom screens no
+kept 4 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly2/rec/qd00376551007
