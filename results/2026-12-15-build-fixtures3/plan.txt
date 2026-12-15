@@ -1,0 +1,8 @@
+fixture builds: build-dungeon-stage (from ch1-olegs, saves dungeon-stage) build-prologue-hall (from prologue, saves prologue-hall) build-prologue-end (from prologue, saves prologue-end); then check-dungeon-stage dungeon-deeper dungeon-pack-loot dungeon-shrine prologue-hallway-trap prologue-split-travel twins-taldor-leave twins-switch twins-switch-4 hour-of-rage-late hour-of-rage-late-4
+run: full (every scenario)
+build build-dungeon-stage: from ch1-olegs, saves dungeon-stage
+build build-prologue-hall: from prologue, saves prologue-hall
+build build-prologue-end: from prologue, saves prologue-end
+chunk scripts: 0 checked, 0 misread
+0 pair scenarios in 0 chunks (~0 chunk-min, ~0 min on 2 pair(s)); 0 table scenarios in 0 chunks; 0 left out
+tables: 
