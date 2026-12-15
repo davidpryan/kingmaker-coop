@@ -319,6 +319,21 @@ namespace KingmakerCoop
                 + Math.Max(0, now - LastAt).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s ago)";
         }
 
+        /// <summary>The bot's answer to "cutscene-last [need [name part]]" from <see cref="Last"/>. Without "need" none is a
+        /// "skip:" (a print); with it none is a FAIL, and so is a newest cutscene whose text lacks the name part (PC fixture
+        /// job 2026-12-15: hour-of-rage-late's print skipped and the rest of the scenario with it, a hollow pass).</summary>
+        public static string LastAnswer(string last, string[] w)
+        {
+            bool need = w != null && w.Length > 1 && w[1] == "need";
+            string want = need && w.Length > 2 ? w[2] : null;
+#if COOP_MUT
+            if (Mut.On("scenepick_need_skips")) need = false;
+#endif
+            if (last == null) return (need ? "fail: " : "skip: ") + "no foreground cutscene started here or announced by the host yet";
+            if (want != null && last.IndexOf(want, StringComparison.OrdinalIgnoreCase) < 0) return "fail: the newest cutscene is not " + want + ": " + last;
+            return "ok: " + last;
+        }
+
         /// <summary>"cutscene-state": what this copy heard from the host.</summary>
         public string HostLine()
         {

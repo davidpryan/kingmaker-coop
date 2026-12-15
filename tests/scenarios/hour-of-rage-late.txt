@@ -18,7 +18,7 @@
 #   (src/Game/GameBridge.BotTiming.cs). IT CHANGES THE STORY FOR GOOD: test copies only; the "always" lines go back with
 #   `H backup-load rage`. Not part of "all". Never run in the game (written 2026-12-08). A SKIP from kill-pool ("not in
 #   this area", "no living member") is the synthetic fixture's limit, not a sync bug.
-# Passing: every step PASS or SKIP; expect-same flags and quests agree before and after each kill step; "C quest-clock
+# Passing: every step PASS (a SKIP is a set-up fault: the pass would be hollow); expect-same flags and quests agree before and after each kill step; "C quest-clock
 #   expect-fails 0". A one-copy cutscene shows as different "cutscene-last" answers (printed, not compared: the joined
 #   copy names the host's announced scene too).
 H backup-save rage
@@ -27,24 +27,38 @@ H unpause
 H pool-state FirstBrevoyGroup
 C pool-state FirstBrevoyGroup
 expect-same members 2
+# the cutscene branch needs a living Brevoy group when the gate's enemy dies (rule 2: check what the step needs)
+expect-min members 1 H
 H flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
 C flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
 expect-same flags
 H quest-print
 C quest-print
 expect-same quests
-H kill-pool FirstBrevoyGroup|SecondBrevoyGroup|ThirdBrevoyGroup|BarbarianGateDefenders
+# step 1 (PC fixture job 2026-12-15: killing the allies in the same frame took the no-ally branch, no cutscene came and the
+# cutscene print skipped the rest): only the gate's defenders die, the Brevoy groups live, so the area's trigger
+# (SummonPoolTrigger BarbarianGateDefenders, areas dump) unlocks LebedaSceneShown and plays EvilLebedaComes
+H kill-pool BarbarianGateDefenders
 wait 10
+H get-flag LebedaSceneShown
+C get-flag LebedaSceneShown
+expect-min = 0 H
+retry 30 H cutscene-last need EvilLebedaComes
+retry 30 C cutscene-last need EvilLebedaComes
+retry 240 H cutscene-state none
+retry 240 C cutscene-state none
 expect-instep 90
-H cutscene-last
-C cutscene-last
+H get-flag LebedaSceneShown
+C get-flag LebedaSceneShown
+expect-same =
 H flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
 C flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
 expect-same flags
 H quest-print
 C quest-print
 expect-same quests
-H kill-pool EvilLebedaGroup|GiantsGroup|LargeLootersGroup|ManticoresGroup|FirstBarbarianAttack|SecondBarbarianAttack|ThirdBarbarianAttack|ReinforcedBarbariansBad|VandalsVsBrevoyGroup
+# step 2: the allies and every other group fall in one frame (the late outcome; order of the deaths per copy may differ)
+H kill-pool FirstBrevoyGroup|SecondBrevoyGroup|ThirdBrevoyGroup|EvilLebedaGroup|GiantsGroup|LargeLootersGroup|ManticoresGroup|FirstBarbarianAttack|SecondBarbarianAttack|ThirdBarbarianAttack|ReinforcedBarbariansBad|VandalsVsBrevoyGroup
 wait 10
 expect-instep 90
 H flags-print Lebeda|BattleResolved|Borderlands108|Envoy|BrevoyBorderlands|Dugat|MainVandal|Amiri
