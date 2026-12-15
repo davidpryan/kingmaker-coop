@@ -38,7 +38,10 @@ C* get-flag RestFlagRoguelike
 expect-same RestFlagRoguelike 2
 H objects 15
 C* objects 15
-C pick {mine} Rest
+# PC rerun 2026-12-15 (q94663c491002): this second "C pick {mine} Rest" failed with "no usable object named like 'Rest'": the
+#   first use swapped the table for its empty one on that copy, which is the refusal this step looks for. "or-none" makes
+#   that a pass (src/Pickobject.cs); the lines after it check that nothing else changed (scenariolint repeat-pick).
+C pick {mine} Rest or-none
 wait 10
 expect-instep 60
 retry 30 C* clock-offset within 60

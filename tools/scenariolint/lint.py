@@ -58,6 +58,10 @@ DIALOG_ENDERS = ('fixture-dialog-close', 'end-dialog', 'answer')
 CAST_RANGE = {'holdperson': 12.2, 'c7104f7526c4c524f91474614054547e': 12.2}
 CAST_RANGE_DEFAULT = 15.2
 
+# Name parts of map objects that stay usable after a use, for [repeat-pick]: the candles and braziers of candle-puzzle are
+# toggles, picked on and off again on purpose.
+REUSABLE_OBJECTS = ('candle',)
+
 # Which verbs print each story section word that 'expect-same <word>' reads (every use on main, 2026-12-14); a verb not listed
 # answers in other words (get-flag: "story flag X = 1 here"). Add a verb here when it starts printing the word.
 _KINGDOM_PRINTS = {'kingdom-full', 'kingdom-state', 'kingdom-stats'}
@@ -484,6 +488,18 @@ def lint_text(name, text, manifest=None):
             add(line, 'not-owner', "'%s %s %s' while %s is assigned to %s: the bot refuses a member action for a member this player does not control (\"does not belong to this player\"; PC run 2026-12-14 dungeon-hub-rest); act from %s, or before the assign" % (role, v, w[1], w[1], who, who))
         elif role != 'H' and w[1] in out:
             add(line, 'not-owner', "'%s %s %s' while %s is out of the party (party-screen toggle): a joined copy keeps owners for party members only, so the bot refuses it there (PC rerun 2026-12-14 ch5-dream-party)" % (role, v, w[1], w[1]))
+    # [repeat-pick] the same object picked again by the same member (a copy's 'pick <member> <object>', not the host's party
+    # pick) without 'or-none': an object's first use may use it up, and then the second pick finds nothing usable and FAILs.
+    # PC rerun 2026-12-15 (q94663c491002) dungeon-hub-rest: the hub's rest table is swapped for its empty one by its first use,
+    # so the second 'C pick {mine} Rest' ("the second use is refused or does nothing") failed with "no usable object named
+    # like 'Rest'". Objects that stay usable after a use are listed in REUSABLE_OBJECTS.
+    used = {}
+    for line, always, role, w in st:
+        if always or role != 'C' or w[0] != 'pick' or len(w) < 3: continue
+        key = (w[1], w[2].lower())
+        if key in used and w[-1] != 'or-none' and w[2].lower() not in REUSABLE_OBJECTS:
+            add(line, 'repeat-pick', "'pick %s %s' again (first at line %d): its first use may have used the object up (the dungeon hub's rest table becomes its empty one), and then this pick FAILs with \"no usable object\". End the line with 'or-none' when finding nothing is the expected refusal (PC rerun 2026-12-15 dungeon-hub-rest), or add the name part to REUSABLE_OBJECTS when the object stays usable" % (w[1], w[2], used[key]))
+        used.setdefault(key, line)
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -531,6 +547,9 @@ def selftest():
         ('# fixture: fx-cap chapter 6\nH pick mine 1\nC move {mine} 2 0 may-cancel\n', []),
     ]
     cases = [
+        ('repeat-pick', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest\nalways H assign {mine} {mine.owner}\n', ['repeat-pick']),   # PC rerun 2026-12-15 dungeon-hub-rest
+        ('repeat-pick-none', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest or-none\nalways H assign {mine} {mine.owner}\n', []),
+        ('repeat-pick-candle', 'H pick mine 0\nH assign {mine} C\nC pick {mine} candle\nwait 3\nC pick {mine} candle\nalways H assign {mine} {mine.owner}\n', []),
         ('ms-running', 'H spawn enemy near 1 dist 8\nH unpause\nC attack {mine}\nH mid-state\nC mid-state\nexpect-same n\n', ['mid-state-running', 'var-unpicked', 'attack-unprotected']),
         ('ms-paused', 'H spawn enemy near 1 dist 8\nH unpause\nH pause\nwait 3\nH mid-state\nC mid-state\nexpect-same n\nexpect-same fpi\n', []),
         ('ms-no-fight', 'H unpause\nH mid-state\nC mid-state\nexpect-same n\n', []),
