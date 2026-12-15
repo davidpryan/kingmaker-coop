@@ -516,6 +516,16 @@ def lint_text(name, text, manifest=None):
         if key in used and w[-1] != 'or-none' and w[2].lower() not in REUSABLE_OBJECTS:
             add(line, 'repeat-pick', "'pick %s %s' again (first at line %d): its first use may have used the object up (the dungeon hub's rest table becomes its empty one), and then this pick FAILs with \"no usable object\". End the line with 'or-none' when finding nothing is the expected refusal (PC rerun 2026-12-15 dungeon-hub-rest), or add the name part to REUSABLE_OBJECTS when the object stays usable" % (w[1], w[2], used[key]))
         used.setdefault(key, line)
+    # [control-lost-order] a joined copy's order for a member the host's game controls (dominated, confused: the host's
+    # 'last-order <x> expect control lost' passed) without 'may-cancel': the mod cancels it on that copy ("the host decides
+    # this"), and the bot fails a move whose order was cancelled (nightly 2026-12-15 q3f531f0b1017 ch5-dominate-owned)
+    lost = {}
+    for line, always, role, w in st:
+        if always or not role: continue
+        if role == 'H' and w[0] == 'last-order' and len(w) > 3 and w[2:5] == ['expect', 'control', 'lost']: lost[w[1]] = line
+        if role == 'H' and w[0] in ('buff-drop', 'control-hold') and len(w) > 1: lost.pop(w[1], None)
+        if role == 'C' and w[0] in ('move', 'attack') and len(w) > 1 and w[1] in lost and w[-1] != 'may-cancel':
+            add(line, 'control-lost-order', "'C %s %s' while the host's game controls %s (control lost, line %d): the mod cancels the joined copy's order there (\"the host decides this\"); end the line with 'may-cancel' (nightly 2026-12-15 ch5-dominate-owned)" % (w[0], w[1], w[1], lost[w[1]]))
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -640,6 +650,8 @@ def selftest():
         ('instep-in-dialog', 'H dialog-open X y\nH answer 0 if-open\nH dialog-state\nC dialog-state\nexpect-same cue\nexpect-instep 30\nalways H end-dialog\n', ['instep-in-dialog']),
         ('instep-after-end', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH end-dialog\nwait 4\nexpect-instep 30\nalways H end-dialog\n', []),
         ('instep-after-answer', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH answer 0 until-closed\nexpect-instep 30\nalways H end-dialog\n', []),
+        ('control-lost-order', 'H pick victim 1\nH buff-apply {victim} DominatePersonBuff\nH last-order {victim} expect control lost\nC move {victim} 2 0\nH buff-drop {victim} Dominate\nC move {victim} 2 0\nalways H buff-drop {victim} Dominate\n', ['control-lost-order']),
+        ('control-lost-may-cancel', 'H pick victim 1\nH buff-apply {victim} DominatePersonBuff\nH last-order {victim} expect control lost\nC move {victim} 2 0 may-cancel\nH buff-drop {victim} Dominate\nC move {victim} 2 0\nalways H buff-drop {victim} Dominate\n', []),
         ('cast-far', 'H pick hosts 1 caster\nH spawn enemy near {hosts} dist 24\nH ability-use {hosts} HoldPerson at spawned\n', ['cast-walk']),
         ('cast-near', 'H pick hosts 1 caster\nH spawn enemy near {hosts} dist 8\nH ability-use {hosts} HoldPerson at spawned\n', []),
         ('cast-far-unknown', 'H pick a 1 caster\nH spawn enemy near {a} dist 20\nH ability-use {a} 134cb6d492269aa4f8662700ef57449f at enemy\n', ['cast-walk']),
