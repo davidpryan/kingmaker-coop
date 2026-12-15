@@ -1,9 +1,14 @@
 # Scenario: build-dungeon-stage - BUILDS the fixture "dungeon-stage"; tests nothing. Beneath the Stolen Lands, the endless mode: the party in the first stage of the dungeon.
 #   Writes the save "Coop fixture dungeon-stage" in the HOST test copy's save folder; scenarios ask for it with "# fixture: dungeon-stage"
 #   (dungeon-deeper, dungeon-pack-loot, dungeon-shrine; tests/scenarios/check-dungeon-stage.txt checks it on every copy).
-# synthetic: a NEW GAME from the game's own start preset DungeonStartHub_Roguelike_Enter_Preset (as build-dlc3-endless), then the
-#   game's own go-deeper action (ActionGoDeeperIntoDungeon, the one the hub's "Deeper" exit runs) on the host: stage 1 is made
-#   by the host's game on its first load. Needs the DLC on every copy (Steam running: without it the preset is refused).
+# synthetic: a NEW GAME from the game's own start preset DungeonStartHub_Roguelike_Enter_Preset (as build-dlc3-endless), then
+#   "H dungeon-deeper" in the hub does what the hub's exit does (ActionEnterToDungeon, FirstStage 1: stage raised to 1, then
+#   Game.LoadArea of the stage's enter point; the game's party window is left out) on the host: stage 1 is made by the
+#   host's game on its first load. Needs the DLC on every copy (Steam running: without it the preset is refused).
+# PC fixture job 2026-12-15: the go-deeper action (ActionGoDeeperIntoDungeon) did nothing in the hub (its RunAction returns
+#   when the area is no BlueprintDungeonArea, IL), the fingerprint skipped and the recipe PASSED with no save. Now the hub
+#   entry is the hub exit's action, the fingerprint FAILs (and retries) while the party is still in the hub, and any skip
+#   in a build recipe is a FAIL (src/Buildstrict.cs).
 #   STATE ONLY (docs/fixtures/BUILDING.md): the party is the game's default character, no character creation, no boon.
 #   Which stage area the seed picks is random; the stage need not have an altar near the party (dungeon-shrine says so).
 # PC run 2026-12-08: the Esc menu was open after the preset (EscMode) and no stage was reached in 300 s; "esc-close" now
@@ -24,8 +29,9 @@ wait 4
 H fixture-dialog-close
 # an area may open a conversation on arrival; it would hold the save ("game mode Dialog", PC run 2026-12-08)
 retry 30 H esc-close
-H dungeon-deeper
+retry 30 H dungeon-deeper
 wait 20
+# fails (and so retries) while the party is still in the hub or loading; a hub left for no stage ends the build as a FAIL
 retry 300 H dungeon-fingerprint
 expect-min stage 1 H
 retry 300 C expect-with-host

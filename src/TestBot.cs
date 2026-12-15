@@ -1569,6 +1569,14 @@ namespace KingmakerCoop
         void RecordSkip(string text, string startsWith)
         {
             string scenario = ScenarioOf(_step);
+            // PC fixture job 2026-12-15: a build recipe that skips never reached its point: a FAIL, and the rest is not run
+            string asFail = _soakPlan == null ? Buildstrict.SkipAsFail(scenario, text, startsWith != null) : null;
+            if (asFail != null)
+            {
+                if (!_skipScenarios.ContainsKey(scenario)) _skipScenarios[scenario] = Buildstrict.RestWhy(startsWith);
+                Record(1, asFail);
+                return;
+            }
             // a soak's random steps go on after a skip; a cycle scenario's rest is skipped as in a normal run (its label is new each time)
             if (startsWith != null && (_soakPlan == null || scenario.StartsWith(CycleLabel, StringComparison.Ordinal)) && scenario != "main" && !_skipScenarios.ContainsKey(scenario)) _skipScenarios[scenario] = startsWith;
             Record(2, text);
