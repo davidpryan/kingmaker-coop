@@ -113,10 +113,10 @@ Open from that review, not changed yet (each needs a game run or the owner's cal
 - Romance counters: `RomanceIncrease` writes through `BlueprintRomanceCounter.Increase`, which the flagecho hook does not see.
   The flag copy puts the host's value back, so a difference is short, but `Romancecheck.cs` ("a joined copy never runs the
   romance actions' outcomes itself") and `docs/research/scripted-actions.md` ("runs here too") disagree; one is wrong.
-- Host-only side effects with no live message (class 6): `BlueprintDialog.ReplaceActions` on a refused start reaches joined
-  copies only through the state check (owner's call: deferred twice as a question). Dialog history (`info.dialog.*`) is
-  report-only, so a copy that missed a conversation can pick other first cues later (owner's call: a report key would
-  become a correcting one).
+- Done 2026-12-15 (owner said yes to both): a refused conversation start's `BlueprintDialog.ReplaceActions` now runs on
+  every copy from a live `dialog.replaced` (switch `dlgreplace`, `src/Dlgreplace.cs`), and a dialog history
+  (`info.dialog.*`) that differs in two checks in a row is set to the host's list (switch `dialogfix`, `src/Dialogfix.cs`;
+  the keys stay report-only, so a correction that fails never loads a save). Not run in the game yet.
 - Soak tables: `Attackroll.MaxWaiting` and `Facing.MaxWatched` are the only caps of 2000 in `src/`, the number the joined
   copies' tables stopped at; read the next soak's minute line (PR 1034) before changing either.
 

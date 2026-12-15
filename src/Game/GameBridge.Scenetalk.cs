@@ -50,6 +50,7 @@ namespace KingmakerCoop
             if (Session == null || Session.Mode != SessionMode.Client) return;
             if (topic == "dialog.start") _sceneTalk.HostStarted(Value(v, "dialog"), Time.realtimeSinceStartup);
             else if (topic == "dialog.end") _sceneTalk.HostEnded(Time.realtimeSinceStartup);
+            else if (topic == "dialog.replaced") _sceneTalk.HostRefused(Value(v, "dialog"), Time.realtimeSinceStartup);   // switch "dlgreplace": the host's game let its own waiting command go
         }
 
         /// <summary>DialogTick: may the host's start for this conversation run while a cutscene is on screen here?</summary>
