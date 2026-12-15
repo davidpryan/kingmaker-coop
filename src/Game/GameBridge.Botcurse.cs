@@ -16,8 +16,10 @@ namespace KingmakerCoop
     // Test bot only: nothing here runs for players, sends a message or installs a hook. Compiled against the 2.1.7b dlls
     // in a cloud container; NEVER RUN IN THE GAME.
     //
-    //   buff-apply <unit> <blueprint name>   host: gives the unit the buff of exactly that blueprint name (as the game's
-    //                                        own AddBuff does, no caster, permanent), e.g. LanternKingCurseBuffStack1
+    //   buff-apply <unit> <blueprint name> [dc <n>]   host: gives the unit the buff of exactly that blueprint name (as the
+    //                                        game's own AddBuff does, no caster, permanent), e.g. LanternKingCurseBuffStack1;
+    //                                        its DC is 11 (AbilityParams.Empty) unless "dc n": then it is added under a
+    //                                        context whose Params.DC is n (a buff's own round save, src/Buffapply.cs)
     //   buff-drop <unit> <name part|guid>    host: removes the first buff whose name has that part (or of that guid)
     //   buff-list <unit> [name part]         THIS copy: the unit's buffs by name, sorted (only those with the part, if given)
     //
@@ -39,7 +41,12 @@ namespace KingmakerCoop
             {
                 if (w[0] == "buff-list") return BotcurseList(unit, w.Length > 2 ? w[2] : null);
                 if (session == null || session.Mode != SessionMode.Host) return "fail: " + w[0] + " is for the host";
-                return w[0] == "buff-apply" ? BotcurseApply(unit, w[2]) : BotcurseDrop(unit, w[2]);
+                if (w[0] == "buff-apply")
+                {
+                    Buffapply.Words words = Buffapply.Read(w);
+                    return words.Error ?? BotcurseApply(unit, words.Name, words.Dc);
+                }
+                return BotcurseDrop(unit, w[2]);
             }
             catch (Exception ex)
             {
@@ -57,15 +64,26 @@ namespace KingmakerCoop
             return "ok: " + unit.CharacterName + " buffs " + (names.Count == 0 ? "none" : string.Join(" ", names.ToArray()));
         }
 
-        string BotcurseApply(UnitEntityData unit, string name)
+        string BotcurseApply(UnitEntityData unit, string name, int dc)
         {
             BlueprintBuff found = null;
             foreach (BlueprintBuff b in ResourcesLibrary.GetBlueprints<BlueprintBuff>())
                 if (b != null && b.name == name) { found = b; break; }
             if (found == null) return "fail: no buff blueprint named '" + name + "'";
-            Buff added = unit.Descriptor.Buffs.AddBuff(found, unit, (TimeSpan?)null, (Kingmaker.UnitLogic.Abilities.AbilityParams)null);
+            Buff added;
+            if (dc > 0)
+            {
+                // as BuffparamsAdd: a parent context carrying the numbers; the buff's context takes its Params from it
+                if (!BuffparamsLookup()) return "fail: this game build has no MechanicsContext.m_Params/SpellLevel; buff-apply cannot set a dc";
+                var parent = new Kingmaker.UnitLogic.Mechanics.MechanicsContext(unit, unit.Descriptor, found, null, null);
+                _buffparamsParamsField.SetValue(parent, new Kingmaker.UnitLogic.Abilities.AbilityParams { DC = dc });
+                added = unit.Descriptor.Buffs.AddBuff(found, parent, (TimeSpan?)null);
+            }
+            else added = unit.Descriptor.Buffs.AddBuff(found, unit, (TimeSpan?)null, (Kingmaker.UnitLogic.Abilities.AbilityParams)null);
             Session.MarkStoryChanged();
-            return added != null ? "ok: " + unit.CharacterName + " now has " + name : "skip: the game gave " + unit.CharacterName + " no " + name + " (immune or refused)";
+            if (added == null) return "skip: the game gave " + unit.CharacterName + " no " + name + " (immune or refused)";
+            int hasDc = added.Context != null && added.Context.Params != null ? added.Context.Params.DC : -1;
+            return (dc > 0 && hasDc != dc ? "fail: " : "ok: ") + unit.CharacterName + " now has " + name + " (its DC " + hasDc + (dc > 0 ? ", wanted " + dc : ", the default") + ")";
         }
 
         string BotcurseDrop(UnitEntityData unit, string part)

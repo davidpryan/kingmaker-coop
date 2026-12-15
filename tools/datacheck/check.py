@@ -643,6 +643,21 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
                 if why:
                     err(i, 'buff-ends-on-hit', 'ability-buffs %s %s expect on: its buff %s ends at the first damage rule on the target (%s), so a fight in between makes the step fail by timing; check that the host applied it (savebuff-state applied) or keep the target out of the fight' % (args[0], args[1], b.get('name'), why[0]))
                     break
+    # [buff-apply-round-save] 'buff-apply <who> <Buff>' with no 'dc' for a buff whose own NewRound runs a saving throw and
+    # removes itself when it passes (AddFactContextActions NewRound: ContextActionSavingThrow ... ContextActionRemoveSelf). The
+    # plain AddBuff gives AbilityParams.Empty, DC 11 [IL 2.1.7b, GameBridge.Buffparams.cs], so the member throws it off in a
+    # round or two and every step after that is hollow. PC rerun 2026-12-15 ch5-dominate-owned: DominatePersonBuff gone 23 s
+    # after it was given, 11 skips. 'dc 99' leaves only a natural 20 (src/Buffapply.cs).
+    if verb == 'buff-apply' and len(args) >= 2 and 'dc' not in args[2:] and ctx.buff_by_guid and re.fullmatch(r'[A-Za-z0-9_]+', args[1]):
+        for b in ctx.buff_by_guid.values():
+            if b.get('name') != args[1]: continue
+            for c in b.get('components') or []:
+                if c.get('$type') != 'AddFactContextActions': continue
+                nr = json.dumps(c.get('NewRound') or {})
+                if 'ContextActionSavingThrow' in nr and 'ContextActionRemoveSelf' in nr:
+                    err(i, 'buff-apply-round-save', "buff-apply %s %s: the buff makes a saving throw each round and ends itself when it passes; without 'dc' it gets DC 11 and is thrown off in a round or two (PC rerun 2026-12-15 ch5-dominate-owned); add 'dc 99'" % (args[0], args[1]))
+                    break
+            break
     if verb == 'flags-print' and args and ctx.flags:
         parts = [x.strip() for x in ' '.join(args).split('|') if x.strip()]   # alternatives: one live part is enough
         if parts and not any(part.lower() in n.lower() for part in parts for n in ctx.flags): err(i, 'filter-empty', 'flags-print %s: no story flag name contains any part, so it always prints nothing' % ' '.join(args))

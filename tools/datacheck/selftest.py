@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as d:
              (G('7'), 'BlueprintAbility', 'HoldPerson'), (G('8'), 'BlueprintAbility', 'HoldMonster'), (G('0'), 'BlueprintAbility', 'HoldAnimal'),
              (G('4'), 'BlueprintCue', 'Cue_0001'), (G('3'), 'Cutscene', 'Intro'), (G('9'), 'BlueprintQuest', 'Q_Main'), ('d' * 31 + '1', 'BlueprintDialog', 'Gate1'), ('d' * 31 + '2', 'BlueprintCue', 'Cue_0009'),
              ('d' * 31 + '3', 'BlueprintDialog', 'Gate2'), ('d' * 31 + '4', 'BlueprintCue', 'Cue_0010'), ('d' * 31 + '5', 'BlueprintDialog', 'Gate3'), ('d' * 31 + '6', 'BlueprintCue', 'Cue_0011'), ('d' * 31 + '7', 'BlueprintDialog', 'Gate4'), ('d' * 31 + '9', 'BlueprintDialog', 'Gate5'),
-             ('d' * 31 + 'a', 'BlueprintDialog', 'Gate6'), ('e' * 31 + '1', 'BlueprintCue', 'Cue_0012')]
+             ('d' * 31 + 'a', 'BlueprintDialog', 'Gate6'), ('e' * 31 + '1', 'BlueprintCue', 'Cue_0012'), ('f' * 31 + '4', 'BlueprintBuff', 'ThrallBuff')]
     open(os.path.join(d, 'blueprint-names.tsv'), 'w').write(''.join('\t'.join(n) + '\n' for n in names))
     buff = {'guid': G('d'), 'type': 'BlueprintBuff', 'name': 'Calm', 'components': [{'$type': 'BuffStatusCondition', 'Condition': 'Confusion'}]}
     # buff-ends-on-hit (PC rerun round 4 savebuff): Snooze applies SnoozeBuff, which removes itself on incoming damage, like Sleep
@@ -21,7 +21,11 @@ with tempfile.TemporaryDirectory() as d:
               {'$type': 'ContextActionApplyBuff', '$name': 'x', 'Buff': {'$ref': 'f' * 31 + '2', '$type': 'BlueprintBuff', '$name': 'SnoozeBuff'}}]}}]}
     calm_spell = {'guid': 'f' * 31 + '3', 'type': 'BlueprintAbility', 'name': 'CalmSpell', 'components': [{'$type': 'AbilityEffectRunAction', 'Actions': {'$type': 'ActionList', 'Actions': [
               {'$type': 'ContextActionApplyBuff', '$name': 'x', 'Buff': {'$ref': G('d'), '$type': 'BlueprintBuff', '$name': 'Calm'}}]}}]}
-    with gzip.open(os.path.join(d, 'bpdump-out2', 'abilities.jsonl.gz'), 'wt') as f: f.write(''.join(json.dumps(o) + '\n' for o in (buff, snooze_buff, snooze, calm_spell)))
+    # buff-apply-round-save (PC rerun 2026-12-15 ch5-dominate-owned): ThrallBuff saves each round and removes itself, like DominatePersonBuff
+    thrall = {'guid': 'f' * 31 + '4', 'type': 'BlueprintBuff', 'name': 'ThrallBuff', 'components': [{'$type': 'AddFactContextActions', 'Activated': {'$type': 'ActionList', 'Actions': []},
+              'NewRound': {'$type': 'ActionList', 'Actions': [{'$type': 'ContextActionSavingThrow', 'Type': 'Will', 'Actions': {'$type': 'ActionList', 'Actions': [
+              {'$type': 'ContextActionConditionalSaved', 'Succeed': {'$type': 'ActionList', 'Actions': [{'$type': 'ContextActionRemoveSelf'}]}, 'Failed': {'$type': 'ActionList', 'Actions': []}}]}}]}}]}
+    with gzip.open(os.path.join(d, 'bpdump-out2', 'abilities.jsonl.gz'), 'wt') as f: f.write(''.join(json.dumps(o) + '\n' for o in (buff, snooze_buff, snooze, calm_spell, thrall)))
     def rec(t, g, n, fields): return json.dumps({'guid': g, 'type': t, 'name': n, 'fields': fields}) + '\n'
     ref = lambda t, g, n: {'$ref': g, '$type': t, '$name': n}
     with gzip.open(os.path.join(d, 'bpdump-out2', 'quests.jsonl.gz'), 'wt') as f:
@@ -88,6 +92,7 @@ with tempfile.TemporaryDirectory() as d:
         ('H ability-add {c} ' + G('b'), 'guid-type'), ('H npc-fate Kob', None), ('H npc-fate Zzz', 'unit-part-missing'),
         ('H ability-buffs spawned Snooze expect on', 'buff-ends-on-hit'), ('H ability-buffs spawned Snooze expect off', None), ('H ability-buffs spawned Snooze', None),
         ('H ability-buffs spawned CalmSpell expect on', None),
+        ('H buff-apply {v} ThrallBuff', 'buff-apply-round-save'), ('H buff-apply {v} ThrallBuff dc 99', None), ('H buff-apply {v} GoodBuff', None),
         ('H flags-print Door|zzz', None), ('H flags-print zzz|yyy', 'filter-empty'), ('H quest-print Q_Ma', None), ('H quest-print Nope', 'filter-empty'),
         ('H list-dialogs book Tal', None), ('H list-dialogs book Zzz', 'filter-empty'), ('H kingdom-assign RankUpto2', None), ('H kingdom-roll audience', 'kingdom-event-missing'),
         ('H give ' + G('a') + ' 2', 'guid-type'), ('H play-cutscene ' + G('3'), None),

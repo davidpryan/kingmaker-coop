@@ -34,7 +34,12 @@ H unpause
 wait 1
 retry 20 C* spawn-check
 retry 20 H spawn-check
-H buff-apply {victim} DominatePersonBuff
+# PC rerun 2026-12-15 (qf8c76c511001): the buff was on every copy at 05:46:31 and gone 23 s later ("buff-drop -> skip: Valerie has
+#   no buff named like 'Dominate'", 11 steps hollow). DominatePersonBuff's NewRound runs a Will save and removes itself when it
+#   passes [blueprint dump]; buff-apply without a dc gives DC 11 [IL], so the member threw it off. "dc 99" fails every save but a
+#   natural 20 (1 in 20 rounds: the dominated part can still end early, then 'last-order ... expect control lost' says so);
+#   datacheck buff-apply-round-save. The buff is given again before buff-drop so the steps after it always run.
+H buff-apply {victim} DominatePersonBuff dc 99
 wait 2
 H buff-list {victim} Dominate
 retry 20 C* buff-list {victim} Dominate
@@ -59,6 +64,8 @@ H owners
 C* owners
 expect-same party: 1
 expect-instep 30
+H buff-apply {victim} DominatePersonBuff dc 99
+wait 2
 H buff-drop {victim} Dominate
 wait 3
 H buff-list {victim} Dominate
