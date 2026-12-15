@@ -16,8 +16,8 @@
 # Needs: a save named "Coop fixture ch4-rage" in the HOST test copy's save folder (build-ch4-rage.txt). Without it the
 #   scenario is SKIPPED. Both copies joined. "kill-pool" kills every living member of the named pools in one frame
 #   (src/Game/GameBridge.BotTiming.cs). IT CHANGES THE STORY FOR GOOD: test copies only; the "always" lines go back with
-#   `H backup-load rage`. Not part of "all". Never run in the game (written 2026-12-08). A SKIP from kill-pool ("not in
-#   this area", "no living member") is the synthetic fixture's limit, not a sync bug.
+#   `H backup-load rage`. Not part of "all". Never run in the game (written 2026-12-08). The gate's pool gets a neutral
+#   member first (pool-summon) and is checked (expect-min): an empty pool is a set-up FAIL, not a sync bug.
 # Passing: every step PASS (a SKIP is a set-up fault: the pass would be hollow); expect-same flags and quests agree before and after each kill step; "C quest-clock
 #   expect-fails 0". A one-copy cutscene shows as different "cutscene-last" answers (printed, not compared: the joined
 #   copy names the host's announced scene too).
@@ -37,7 +37,15 @@ C quest-print
 expect-same quests
 # step 1 (PC fixture job 2026-12-15: killing the allies in the same frame took the no-ally branch, no cutscene came and the
 # cutscene print skipped the rest): only the gate's defenders die, the Brevoy groups live, so the area's trigger
-# (SummonPoolTrigger BarbarianGateDefenders, areas dump) unlocks LebedaSceneShown and plays EvilLebedaComes
+# (SummonPoolTrigger BarbarianGateDefenders, areas dump) unlocks LebedaSceneShown and plays EvilLebedaComes.
+# PC fixture job 2026-12-15 build-fixtures3: the fixture's pool had no living defender (kill-pool skipped, hollow pass). The
+# trigger is Count 0 Descending with no condition on who the members are, so the host puts one neutral unit in the pool (the
+# game's own Summon action; the joined copies get it by scriptunits/poolsync) and the pool is checked before the kill: no
+# living defender is a FAIL here, never a skip (scenariolint kill-pool-unguarded).
+H pool-summon BarbarianGateDefenders neutral 1
+wait 5
+H pool-state BarbarianGateDefenders
+expect-min members 1 H
 H kill-pool BarbarianGateDefenders
 wait 10
 H get-flag LebedaSceneShown

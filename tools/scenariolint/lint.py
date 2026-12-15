@@ -487,6 +487,21 @@ def lint_text(name, text, manifest=None):
         if not always and w[0] == 'cutscene-last' and 'need' not in w[1:2] and any(x[3][0].startswith('expect') for x in st[i + 1:] if not x[1]):
             add(line, 'print-skip-hollows', "'%s cutscene-last' skips when no cutscene came, and so does the rest of the scenario (a hollow pass): write 'cutscene-last need [name]' or move it after the comparisons" % role)
             break
+    # [kill-pool-unguarded] 'H kill-pool' answers "skip:" when no named pool has a living member, and the skip skips the rest of
+    # the scenario: a hollow pass (PC fixture job 2026-12-15 build-fixtures3 hour-of-rage-late and -4: "no living member in the
+    # pools named; killed 0 (BarbarianGateDefenders 0)", 27 steps skipped). Before it, one of its pools must be filled
+    # ('H pool-summon <pool> ...') or checked ('H pool-state <pool>' and an 'expect-min members 1 H' after it), so an empty pool
+    # FAILs as a set-up fault instead.
+    filled = set(); checked = None
+    for line, always, role, w in st:
+        v = w[0]
+        if role == 'H' and v == 'pool-summon' and len(w) > 1: filled.add(w[1])
+        if role == 'H' and v == 'pool-state' and len(w) > 1: checked = w[1]
+        if not role and v == 'expect-min' and w[1:2] == ['members'] and checked: filled.add(checked); checked = None
+        if role == 'H' and v == 'kill-pool' and len(w) > 1 and not always:
+            pools = [p for p in w[1].split('|') if p]
+            if not any(p in filled for p in pools):
+                add(line, 'kill-pool-unguarded', "'H kill-pool %s' skips (and so does the rest of the scenario) when its pools have no living member: fill one first ('H pool-summon <pool> neutral 1') or check it ('H pool-state <pool>' then 'expect-min members 1 H') (PC fixture job 2026-12-15 hour-of-rage-late)" % w[1])
     # [capital-orders] in a capital area (manifest area Capital*) the game lets only the main character take orders
     # (UnitEntityData.IsDirectlyControllable [IL]): a joined copy's order for another member is cancelled there (run 906b
     # ch7-curse-aura on ch6-cursed-king). The fixture is the '# fixture:' one, else the first fixture tag the header names
@@ -626,8 +641,12 @@ def selftest():
         ('# fixture: fx-cap chapter 6\nH pick mine 1\nC move {mine} 2 0 may-cancel\n', []),
     ]
     cases = [
-        ('cl-print', 'H kill-pool A\nH cutscene-last\nC cutscene-last\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['print-skip-hollows']),   # PC fixture job 2026-12-15 hour-of-rage-late
-        ('cl-need', 'H kill-pool A\nretry 30 H cutscene-last need X\nH flags-print x\nC flags-print x\nexpect-same flags\n', []),
+        ('cl-print', 'H pool-summon A neutral 1\nH kill-pool A\nH cutscene-last\nC cutscene-last\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['print-skip-hollows']),   # PC fixture job 2026-12-15 hour-of-rage-late
+        ('cl-need', 'H pool-summon A neutral 1\nH kill-pool A\nretry 30 H cutscene-last need X\nH flags-print x\nC flags-print x\nexpect-same flags\n', []),
+        ('kill-pool-unguarded', 'H backup-save x\nH kill-pool A|B\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['kill-pool-unguarded']),   # PC fixture job 2026-12-15 build-fixtures3
+        ('kill-pool-summoned', 'H backup-save x\nH pool-summon B neutral 1\nH kill-pool A|B\n', []),
+        ('kill-pool-checked', 'H backup-save x\nH pool-state A\nC pool-state A\nexpect-min members 1 H\nH kill-pool A|B\n', []),
+        ('kill-pool-printed', 'H backup-save x\nH pool-state A\nH kill-pool A\n', ['kill-pool-unguarded']),
         ('cl-last', 'H flags-print x\nC flags-print x\nexpect-same flags\nH cutscene-last\n', []),
         ('summon-lists-running', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['summon-lists-running', 'var-unpicked']),   # PC rerun 2026-12-15 n-summon
         ('summon-lists-paused', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH pause\nwait 3\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['var-unpicked']),
