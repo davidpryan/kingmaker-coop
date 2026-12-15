@@ -1,0 +1,11 @@
+stable tier: 389 stable, 311 left out this run, 78 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 3 table scenario(s) wait for their pair version in this run
+chunk scripts: 29 checked, 0 misread
+150 pair scenarios in 23 chunks (~224 chunk-min, ~112 min on 2 pair(s)); 10 table scenarios in 6 chunks; 350 left out
+  longest: ~19 min ch6-house-bosses ch6-house-companions ch6-house-mirrors check-dlc3-hub check-epilogue owner-table check-varnhold-lostlarn check-varnhold-lot-road
+  longest: ~16 min check-ch3-soul-jars soul-jar-choice check-ch3-synth check-ch3-tomb-exit ch3-sweep check-ch3-varnhold shrewish-gulch ch4-sweep
+  longest: ~15 min ch1-stag-lord-choice ch2-region-claim-skip ch2-taxes-alignment ch5-irovetti-revive ch5-war-clock deadline-ladder-ch4 dlc-event-guest dungeon-deeper
+  longest: ~15 min coronation-stats throne-queue check-ch5-pitax check-ch5-rushlight ch7-curse-deadline check-ch6-cursed-king check-ch6-dreamscape check-ch7-first-world
+  longest: ~14 min check-ch2-goblin-shrines backup-events quest-fails-event check-ch3-capital dlc2-ending-tavern check-ch3-raven raven-refuse-name check-ch3-renown
+tables: ch5-dream-party kingdom-table n-exit-hold n-pause n-playreport scenetalk-late twins-taldor-leave map-encounter-4 n-summon rest-encounter-4
