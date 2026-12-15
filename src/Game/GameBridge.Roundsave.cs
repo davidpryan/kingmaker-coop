@@ -1,6 +1,9 @@
 using System;
 using KingmakerCoop.Net;
 using UnityEngine;
+#if !COOP_STUBS
+using Kingmaker.Blueprints;   // BlueprintScriptableObject.GetComponent<T> is an extension method there
+#endif
 
 namespace KingmakerCoop
 {
@@ -66,7 +69,51 @@ namespace KingmakerCoop
             if (w.Length > 1 && !expectLeft) return "fail: roundsave-state [mark | expect left]";
             return (expectLeft && left <= _roundsaveMark ? "fail: none left to the host since the mark (" + _roundsaveMark + "); " : "ok: ") + "round saves left to the host: " + RoundsaveRule.SkippedStatus + " condition(s), " + RoundsaveRule.SkippedPoison + " poison(s), " + RoundsaveRule.SkippedDie + " save-or-die; units covered " + RoundsaveRule.Count
                 + "; switch " + (FeatureSwitches.On(FeatureSwitches.RoundsaveHost) ? "on" : "off")
-                + "; asked " + RoundsaveRule.Asked + " time(s), kept here " + RoundsaveRule.KeptHere + (RoundsaveRule.LastKept != "" ? " (latest: " + RoundsaveRule.LastKept + ")" : "");
+                + "; asked " + RoundsaveRule.Asked + " time(s), kept here " + RoundsaveRule.KeptHere + (RoundsaveRule.LastKept != "" ? " (latest: " + RoundsaveRule.LastKept + ")" : "")
+                + "; " + RoundsaveHere();
+        }
+
+        /// <summary>
+        /// PC rerun 2026-12-15 (q94663c491001): "asked 0 time(s)" after Hold Person landed on the host. Says whether this copy
+        /// has a buff that saves each round at all (its round count and next tick), and whether its game stands still, so a
+        /// rerun tells a condition that never arrived (buff sync) from a paused copy or a hook that never ran (src/Roundsave.cs).
+        /// Game members: Game.State.Units, UnitDescriptor.Buffs.Enumerable, Buff.Blueprint / RoundNumber / NextTickTime (non-public getter: reflection) /
+        /// IsSuppressed, Fact.Active, BlueprintScriptableObject.GetComponent, BuffStatusCondition.SaveEachRound,
+        /// TimeController.GameTime, Game.IsPaused, Player.IsInCombat (2.1.7b member lists; RoundNumber and NextTickTime read in
+        /// Buff.TickMechanics's IL, 2026-12-15).
+        /// </summary>
+        static string RoundsaveHere()
+        {
+#if COOP_STUBS
+            return "here: (no game)";
+#else
+            try
+            {
+                Kingmaker.Game game = Kingmaker.Game.Instance;
+                var lines = new System.Collections.Generic.List<string>();
+                bool anyRound = false;
+                TimeSpan now = game.TimeController.GameTime;
+                // Buff.NextTickTime has a non-public getter (2.1.7b; the compiler refused it): read by reflection, NaN when absent
+                var nextTick = typeof(Kingmaker.UnitLogic.Buffs.Buff).GetProperty("NextTickTime", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                foreach (Kingmaker.EntitySystem.Entities.UnitEntityData unit in game.State.Units)
+                {
+                    if (unit == null || unit.Descriptor == null) continue;
+                    foreach (Kingmaker.UnitLogic.Buffs.Buff buff in unit.Descriptor.Buffs.Enumerable)
+                    {
+                        if (buff == null || buff.Blueprint == null) continue;
+                        var cond = buff.Blueprint.GetComponent<Kingmaker.Designers.Mechanics.Buffs.BuffStatusCondition>();
+                        bool rolls = (cond != null && cond.SaveEachRound) || buff.Blueprint.GetComponent<Kingmaker.Designers.Mechanics.Buffs.BuffSaveOrDieEachRound>() != null
+                            || buff.Blueprint.GetComponent<Kingmaker.Designers.Mechanics.Buffs.BuffPoisonStatDamage>() != null;
+                        if (!rolls) continue;
+                        if (buff.RoundNumber > 0) anyRound = true;
+                        object next = nextTick != null ? nextTick.GetValue(buff, null) : null;
+                        lines.Add(Roundsave.BuffLine(buff.Blueprint.name, unit.CharacterName, buff.RoundNumber, next is TimeSpan ? ((TimeSpan)next - now).TotalSeconds : double.NaN, buff.Active, buff.IsSuppressed));
+                    }
+                }
+                return Roundsave.HereLine(game.IsPaused, game.CurrentMode.ToString(), game.Player.IsInCombat, lines, anyRound, RoundsaveRule.Asked);
+            }
+            catch (Exception ex) { return "here: could not look (" + ex.GetType().Name + ")"; }
+#endif
         }
     }
 }
