@@ -1,0 +1,8 @@
+booted 2
+alive 2
+run qda69da901001 finished: 64 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 7 passed, 0 failed
+SCENARIO roundsave: 30 passed, 1 failed
+SCENARIO dungeon-hub-rest: 27 passed, 0 failed
+FAIL step 34 [roundsave:25]: retry 30 C roundsave-state expect left -> fail: none left to the host since the mark (0); round saves left to the host: 0 condition(s), 0 poison(s), 0 save-or-die; units covered 16; switch on; asked 0 time(s), kept here 0; here: game running, mode Default, in combat; buffs that save each round here: none; no buff that saves each round is on any unit here: the condition never reached this copy (the host's buffs come with its corrections) (try 15)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-rerun-round6/rec/qda69da901001

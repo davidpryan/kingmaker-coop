@@ -1,0 +1,4 @@
+roundsave	FAIL	qda69da901001	30/1/0 FAIL step 34 [roundsave:25]: retry 30 C roundsave-state expect left -> fail: none left to the host since the mark (0); round saves left to the host: 0 condition(s), 0 poison(s), 0 save-or-die; units covered 16; switch on; asked 0 time(s), kept here 0; here: game running, mode Default, in combat; buffs that save each round here: none; no buff that saves each round is on any unit here: the condition
+dungeon-hub-rest	PASS	qda69da901001	24/0/0
+ch5-dream-party	FAIL	qda69da901002	59/2/2 FAIL step 50 [ch5-dream-party:40]: H owner-is 2 C2 -> fail: Harrim is controlled by Pef486276, not C2
+n-summon	PASS	qda69da901002	55/0/0

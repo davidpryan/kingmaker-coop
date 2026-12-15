@@ -1,0 +1,5 @@
+run: full (every scenario)
+chunk scripts: 2 checked, 0 misread
+2 pair scenarios in 1 chunks (~4 chunk-min, ~2 min on 2 pair(s)); 2 table scenarios in 1 chunks; 0 left out
+  longest: ~4 min roundsave dungeon-hub-rest
+tables: ch5-dream-party n-summon
