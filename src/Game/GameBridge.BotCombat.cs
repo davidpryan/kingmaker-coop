@@ -295,8 +295,35 @@ namespace KingmakerCoop
             var names = new List<string>();
             foreach (UnitEntityData unit in Game.Instance.State.Units)
                 if (unit != null && unit.IsInGame && unit.Get<UnitPartInPit>() != null) names.Add(unit.CharacterName + " " + unit.Get<UnitPartInPit>().State);
-            return (Botcombat.CountOk(names.Count, want) ? "ok: " : "fail: wanted " + (want == 0 ? "none" : "at least " + want) + "; ") + names.Count + " in a pit here"
-                + (names.Count > 0 ? " (" + string.Join(", ", names.ToArray()) + ")" : "");
+            bool ok = Botcombat.CountOk(names.Count, want);
+            return (ok ? "ok: " : "fail: wanted " + (want == 0 ? "none" : "at least " + want) + "; ") + names.Count + " in a pit here"
+                + (names.Count > 0 ? " (" + string.Join(", ", names.ToArray()) + ")" : "") + (ok || want == 0 ? "" : "; " + PitHere());
+        }
+
+        /// <summary>Nightly 2026-12-15 pit: why no unit is in a pit here (src/Pitwhy.cs). Game.State.AreaEffects, AreaEffectEntityData
+        /// .IsEnded/.Blueprint/.UnitsInside/.Position (as GameBridge.Arealist.cs), BlueprintScriptableObject.GetComponent&lt;AreaEffectPit&gt;.</summary>
+        string PitHere()
+        {
+            try
+            {
+                int areas = 0, inside = 0;
+                var where = new List<UnityEngine.Vector3>();
+                foreach (AreaEffectEntityData area in Game.Instance.State.AreaEffects)
+                {
+                    if (area == null || area.IsEnded || area.Blueprint == null || area.Blueprint.GetComponent<Kingmaker.UnitLogic.Abilities.Components.AreaEffects.AreaEffectPit>() == null) continue;
+                    areas++; where.Add(area.Position);
+                    foreach (UnitEntityData u in area.UnitsInside) if (u != null) inside++;
+                }
+                UnitEntityData spawned = BotUnitOrSpawned("spawned");
+                string s = null;
+                if (spawned != null)
+                {
+                    s = spawned.CharacterName + (spawned.Descriptor.State.IsDead ? " dead" : " alive");
+                    if (where.Count > 0) s += " " + where.Min(p => (p - spawned.Position).magnitude).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m from the nearest pit";
+                }
+                return Pitwhy.Line(Game.Instance.IsPaused, Game.Instance.CurrentMode.ToString(), Game.Instance.Player.IsInCombat, areas, inside, s);
+            }
+            catch (Exception ex) { return "here: could not look (" + ex.GetType().Name + ")"; }
         }
 
         string BotcombatStealthSet(string[] w, Session session)
