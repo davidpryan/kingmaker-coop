@@ -55,3 +55,9 @@ soak-fight:72: crowd-count-running
 # summon-lists-running (2026-12-15, PC rerun n-summon): soak-fight compares the lists in its running fight right after the dog;
 # a soak scenario (soak only, never in the full suite), and a pause there changes the fight the later steps meet.
 soak-fight:50: summon-lists-running
+# print-skip-hollows (2026-12-15, PC fixture job hour-of-rage-late): a cutscene-last print before comparisons; each waits for a
+# cutscene it names in its header, so 'need <name>' is right once a run shows the cutscene's name there.
+ch6-house-mirrors:128: print-skip-hollows
+ch6-nyrissa-final:58: print-skip-hollows
+cutscene-steps:29: print-skip-hollows
+cutscene:40: print-skip-hollows

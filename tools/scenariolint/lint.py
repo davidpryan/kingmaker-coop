@@ -352,6 +352,13 @@ def lint_text(name, text, manifest=None):
             if w[0] in KINGDOM_VERBS and not made and not always:
                 add(line, 'fixture-no-kingdom', "'%s' on fixture %s, which holds no kingdom (manifest: kingdom no) and no step founded one first" % (w[0], '/'.join(tags)))
                 break
+    # [print-skip-hollows] a print that answers "skip:" when nothing came ('cutscene-last' without 'need') with comparisons after
+    # it: its skip skips the rest of the scenario and the pass is hollow (PC fixture job 2026-12-15 hour-of-rage-late and -4:
+    # 17 steps skipped after "no foreground cutscene started"). Use 'cutscene-last need [name]', or put the print last.
+    for i, (line, always, role, w) in enumerate(st):
+        if not always and w[0] == 'cutscene-last' and 'need' not in w[1:2] and any(x[3][0].startswith('expect') for x in st[i + 1:] if not x[1]):
+            add(line, 'print-skip-hollows', "'%s cutscene-last' skips when no cutscene came, and so does the rest of the scenario (a hollow pass): write 'cutscene-last need [name]' or move it after the comparisons" % role)
+            break
     # [scene-object-unguarded] a verb that needs a scene object (a trap, a merchant, a talker, an enemy body) with nothing that
     # makes it exist or checks it first ('H need <trap|talker|...>', a '# needs:' header, a spawn, a goto-area, a conversation):
     # on a fixture without that object the bot answers skip/fail and the pass is hollow or the run fails by the save, not the
@@ -703,6 +710,9 @@ def selftest():
         ('scene-enemy', 'H kill-enemy 1 if-any\n', ['scene-object-unguarded']),
         ('crowd-running', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', ['crowd-count-running']),
         ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
+        ('cl-print', 'H kill-pool A\nH cutscene-last\nC cutscene-last\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['print-skip-hollows']),   # PC fixture job 2026-12-15 hour-of-rage-late
+        ('cl-need', 'H kill-pool A\nretry 30 H cutscene-last need X\nH flags-print x\nC flags-print x\nexpect-same flags\n', []),
+        ('cl-last', 'H flags-print x\nC flags-print x\nexpect-same flags\nH cutscene-last\n', []),
         ('cast-self', 'H pick a 1 caster\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
     bad = 0

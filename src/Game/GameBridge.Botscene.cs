@@ -131,7 +131,7 @@ namespace KingmakerCoop
                 case "list-cutscenes": return BotsceneList(w);
                 case "play-cutscene": return BotscenePlay(w, session);
                 case "cutscene-state": return BotsceneState(w, session);
-                case "cutscene-last": { string last = _botsceneMemory.Last(Time.realtimeSinceStartup); return last == null ? "skip: no foreground cutscene started here or announced by the host yet" : "ok: " + last; }
+                case "cutscene-last": return SceneMemory.LastAnswer(_botsceneMemory.Last(Time.realtimeSinceStartup), w);
                 case "cutscene-stop": return BotsceneStop(w);
                 case "cutscene-catchup": return BotsceneCatchUp(w);
                 case "cutscene-steps": return ScenestepBot(w);   // part "scenestep"

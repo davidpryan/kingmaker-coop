@@ -10,7 +10,7 @@ static class ScenepickTest {
 
     public static int Run() {
         failed = 0;
-        try { Commands(); Scenes(); Picking(); Kinds(); Talks(); Answers(); Weary(); Memory(); Catch(); Ambient(); }
+        try { Commands(); Scenes(); Picking(); Kinds(); Talks(); Answers(); Weary(); Memory(); Catch(); Ambient(); LastNeed(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "SCENEPICK PASSED" : "SCENEPICK: " + failed + " FAILED");
         return failed;
@@ -180,4 +180,15 @@ static class ScenepickTest {
         Check(Scenecatch.DoneAnswer(true, 0, 0, "", true, false).StartsWith("fail: not yet") && Scenecatch.DoneAnswer(true, 0, 0, "", true, true).Contains("waiting out the lag")
             && Scenecatch.DoneAnswer(true, 0, 0, "", false, true).StartsWith("fail: not yet"), "done: still playing or the lag still running: not yet (for retry)");
     }
+
+    /// <summary>PC fixture job 2026-12-15 (hour-of-rage-late): "cutscene-last need" fails when no cutscene came.</summary>
+    static void LastNeed() {
+        Check(SceneMemory.LastAnswer(null, new[] { "cutscene-last" }).StartsWith("skip:"), "cutscene-last without need: none is a skip (a print, as before)");
+        Check(SceneMemory.LastAnswer(null, new[] { "cutscene-last", "need" }).StartsWith("fail:"), "cutscene-last need: none is a FAIL, never a skip that hollows the rest");
+        string seen = "cdc8 EvilLebedaComes (started here 3 s ago)";
+        Check(SceneMemory.LastAnswer(seen, new[] { "cutscene-last", "need", "EvilLebedaComes" }).StartsWith("ok:"), "the named cutscene is ok");
+        Check(SceneMemory.LastAnswer(seen, new[] { "cutscene-last", "need", "Other" }).StartsWith("fail:"), "another cutscene than the named one fails");
+        Check(SceneMemory.LastAnswer(seen, new[] { "cutscene-last" }) == "ok: " + seen, "a seen cutscene is ok with its line");
+    }
+
 }
