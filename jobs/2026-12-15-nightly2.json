@@ -1,0 +1,7 @@
+{
+ "id": "2026-12-15-nightly2",
+ "kind": "suite",
+ "min_sha_after": "96349634",
+ "submitted": "2026-12-15T18:20:41Z",
+ "title": "Nightly full run"
+}
