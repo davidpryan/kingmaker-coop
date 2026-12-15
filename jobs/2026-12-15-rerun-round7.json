@@ -1,0 +1,24 @@
+{
+ "bring_back": [
+  "ability-buffs",
+  "roundsave-state",
+  "party-screen",
+  "buff-list",
+  "buff-drop",
+  "pit-count"
+ ],
+ "force": true,
+ "id": "2026-12-15-rerun-round7",
+ "kind": "scenarios",
+ "min_sha_after": "5437b8c4",
+ "priority": 1,
+ "scenarios": [
+  "roundsave",
+  "ch5-dream-party",
+  "forced-party-two",
+  "ch5-dominate-owned",
+  "pit"
+ ],
+ "submitted": "2026-12-15T13:42:25Z",
+ "title": "Round 7 fixes (PRs 1054-1058)"
+}
