@@ -46,7 +46,11 @@ C last-order {victim}
 H order-origins
 C order-origins
 C refusals-mark
-C move {victim} 2 0
+# Nightly 2026-12-15 (q3f531f0b1017): "C move {victim} 2 0 -> fail: Valerie ordered to ...; but the order was cancelled on this
+#   copy (cancelled here: the host decides this)". That cancel is what this step is meant to show (the host's game controls the
+#   dominated member: 'last-order ... expect control lost' passed just before), so the step allows it; scenariolint
+#   control-lost-order. 'C last-order' below says how it ended.
+C move {victim} 2 0 may-cancel
 wait 3
 C last-order {victim}
 C refusals-new 0
