@@ -1,0 +1,5 @@
+ch5-dominate-owned	PASS	qf8c76c511001	35/0/11 SKIP step 46 [ch5-dominate-owned:37]: H buff-drop 1 Dominate -> skip: Valerie has no buff named like 'Dominate'
+forced-party-two	PASS	qf8c76c511001	37/0/0
+pit	FAIL	qf8c76c511001	37/1/0 FAIL step 166 [pit:41]: H area-immortal spawned off -> fail: no unit 'spawned' here (id f056d8c4-e835-4eb1-83ef-4b5887ea1b0f: not in this area's units, destroyed or never made)
+roundsave	PASS	qf8c76c511001	31/0/0
+ch5-dream-party	PASS	qf8c76c511002	64/0/0

@@ -1,0 +1,10 @@
+booted 2
+alive 2
+run qf8c76c511001 finished: 153 passed, 1 failed, 11 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 13 passed, 0 failed
+SCENARIO ch5-dominate-owned: 35 passed, 0 failed, 11 skipped (Valerie has no buff named like 'Dominate')
+SCENARIO forced-party-two: 37 passed, 0 failed
+SCENARIO pit: 37 passed, 1 failed
+SCENARIO roundsave: 31 passed, 0 failed
+FAIL step 166 [pit:41]: H area-immortal spawned off -> fail: no unit 'spawned' here (id f056d8c4-e835-4eb1-83ef-4b5887ea1b0f: not in this area's units, destroyed or never made)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-rerun-round7/rec/qf8c76c511001
