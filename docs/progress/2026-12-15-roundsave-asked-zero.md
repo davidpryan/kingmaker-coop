@@ -19,7 +19,7 @@ SaveEachRound true, Will; Frequency Rounds. So any copy holding the buff should 
   "game paused/running" in its bracket).
 - `roundsave-state` ends with what the copy has: game paused or running, mode, combat, every buff that saves each round on
   any unit (round count, next tick, active, suppressed) and a verdict naming the first cause (game-free `Roundsave.HereLine`/
-  `BuffLine`, 8 new checks in RoundsaveTest; game part `RoundsaveHere` in GameBridge.Roundsave.cs).
+  `BuffLine`, 9 new checks in RoundsaveTest; game part `RoundsaveHere` in GameBridge.Roundsave.cs).
 - No lint or triage rule: the cause is not known to be a set-up fault yet.
 
 Game members verified (2.1.7b IL/member lists, compiled in the real build): Buff.RoundNumber, Buff.IsSuppressed, Fact.Active,
