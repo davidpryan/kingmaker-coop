@@ -131,6 +131,10 @@ namespace KingmakerCoop
             /// <summary>Keeps part i's new value for this count.</summary>
             public string Set(int i, int count, string value) { _counts[i] = count; _values[i] = value; Rebuilds++; return value; }
 
+            /// <summary>Everything is made again at the next check (switch "dialogfix" changed the lists: a count can stay the
+            /// same when as many entries were removed as added).</summary>
+            public void Forget() { _owner = null; for (int k = 0; k < _counts.Length; k++) { _counts[k] = -1; _values[k] = null; } }
+
             /// <summary>Part i's kept value (null before the first Set).</summary>
             public string Value(int i) { return _values[i]; }
         }

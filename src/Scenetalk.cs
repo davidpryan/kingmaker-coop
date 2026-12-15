@@ -74,6 +74,17 @@ namespace KingmakerCoop
             _hostOpen = "";
         }
 
+        /// <summary>
+        /// A host's "dialog.replaced" (switch "dlgreplace"), as it arrives here: the host's game refused to start that
+        /// conversation and raised the finish handlers, which let the host's own waiting cutscene command go. It is over
+        /// there without having begun, so an ask for it here is released the same way (<see cref="Due"/>).
+        /// </summary>
+        public void HostRefused(string guid, double now)
+        {
+            if (string.IsNullOrEmpty(guid) || guid == _hostOpen) return;   // the host's open one is not the refused one
+            _overAt[guid] = now;
+        }
+
         /// <summary>This copy's game asked for the conversation and was cancelled (it waits for the host's).</summary>
         public void LocalAsked(string guid, string name, double now)
         {

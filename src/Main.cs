@@ -1118,7 +1118,7 @@ namespace KingmakerCoop
             GameBridge.OutcomeHealHooked = Hook(harmony, "healing (clients will apply their own healing)", typeof(RuleHealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             var dialogs = typeof(Kingmaker.Controllers.Dialog.DialogController);
             Hook(harmony, "conversation start (conversations will not be shared)", dialogs, "StartDialog", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintDialog), typeof(UnitEntityData), typeof(UnitEntityData), typeof(Kingmaker.View.MapObjects.MapObjectView), typeof(Kingmaker.Localization.LocalizedString) }, "DialogStartPrefix");
-            Hook(harmony, "conversation begins", dialogs, "StartScheduledDialogImmediately", new Type[0], "NothingPrefix", false, "DialogBeganPostfix");
+            Hook(harmony, "conversation begins", dialogs, "StartScheduledDialogImmediately", new Type[0], "DialogBeganPrefix", false, "DialogBeganPostfix");
             Hook(harmony, "conversation answers (conversations will not be shared)", dialogs, "SelectAnswer", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData) }, "DialogAnswerPrefix");
             Hook(harmony, "conversation end", dialogs, "StopDialog", new Type[0], "DialogStopPrefix");
             Hook(harmony, "skill checks in conversations", typeof(Kingmaker.RuleSystem.Rules.RuleSkillCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SkillCheckPrefix", false, "SkillCheckPostfix");
@@ -2677,8 +2677,14 @@ namespace KingmakerCoop
             try { return Main.Bridge.AllowGameOverCheck(); } catch (Exception) { return true; }
         }
 
+        static void DialogBeganPrefix()
+        {
+            try { Main.Bridge.BeforeDialogBegin(); } catch (Exception ex) { Main.Bridge.Log("Conversation hook (before) failed: " + ex.Message); }   // switch "dlgreplace"
+        }
+
         static void DialogBeganPostfix()
         {
+            try { Main.Bridge.AfterDialogBeginReplace(); } catch (Exception ex) { Main.Bridge.Log("Conversation replacement hook failed: " + ex.Message); }   // switch "dlgreplace"
             try { Main.Bridge.AfterDialogBegan(); } catch (Exception ex) { Main.Bridge.Log("Conversation hook failed: " + ex); }
         }
 

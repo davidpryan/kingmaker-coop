@@ -399,6 +399,7 @@ namespace KingmakerCoop
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
             if (session.Mode != SessionMode.Client) { DialogSpeakerFreeReset(); _dialogSteps.Clear(); _hostChecks.Clear(); ScriptForget(); if (_sceneTalk.WaitingCount > 0) _sceneTalk.Reset(); try { DlgspeakerTick(); } catch (Exception ex) { Once("dlgspeaker-tick", "Co-op: conversation speaker step failed: " + ex.Message); } }   // thread "dlgspeaker"
             else try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
+            try { DialogfixTick(session); } catch (Exception ex) { Once("dialogfix-tick", "Co-op: dialog history correction failed: " + ex.Message); }   // switch "dialogfix"
             Framecost.Lap(FcDialog, ref _fc);
             try { TimeTick(session); } catch (Exception ex) { _clockSeenValid = false; TimeSay("clock-failed", "Co-op: game clock follow failed: " + ex.Message); } Framecost.Lap(FcTime, ref _fc);
             try { RngTick(session); } catch (Exception ex) { Once("rng-tick", "Co-op: RNG diagnostics failed (report only, nothing changed): " + ex.Message); } Framecost.Lap(FcRng, ref _fc);
@@ -2094,6 +2095,7 @@ namespace KingmakerCoop
             if (OnItemstateMessage(topic, v, fromPlayer)) return;
             if (OnStatehashMessage(topic, v, fromPlayer)) return;
 #endif
+            if (DialogfixMessage(topic, v, fromPlayer)) return;   // switch "dialogfix" (src/Dialogfix.cs)
             if (!topic.StartsWith("dialog.")) { if (Session != null) Session.NoteUnknownTopic(topic, fromPlayer); return; }   // issue #50: one log line per topic
             if (DlgspeakerMessage(topic, v, fromPlayer)) return;   // thread "dlgspeaker": not conversation steps
 
@@ -2173,6 +2175,13 @@ namespace KingmakerCoop
             if (step.Since < 0) step.Since = _dialogClock;
             var dialogs = Dialogs;
             bool waitedTooLong = _dialogClock - step.Since > DialogStepPatience;
+
+            if (step.Kind == "dialog.replaced")   // DialogReplace.Topic; switch "dlgreplace": the host's refused start ran its replacement (src/Dlgreplace.cs)
+            {
+                _dialogSteps.RemoveAt(0);
+                DlgReplacePlay(step.Values);
+                return;
+            }
 
             if (step.Kind == "dialog.start")
             {
