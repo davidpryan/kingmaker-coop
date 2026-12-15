@@ -1,0 +1,10 @@
+{
+ "after": [
+  "2026-12-15-rerun-round5"
+ ],
+ "id": "2026-12-15-nightly",
+ "kind": "suite",
+ "min_sha_after": "37390a8d",
+ "submitted": "2026-12-15T07:01:42Z",
+ "title": "Nightly (stable tier) on main"
+}
