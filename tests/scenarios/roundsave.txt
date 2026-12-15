@@ -34,7 +34,14 @@ H ability-add {hosts} HoldPerson dc 60
 H unpause
 H ability-use {hosts} HoldPerson at spawned
 wait 4
-retry 20 H ability-buffs spawned HoldPerson expect on
+# PC rerun 2026-12-15 (job rerun-round6, main 24a69391): the joined copy had the host's buff at 03:36:26 ("the host's, copied")
+#   and none 9 s later ("buffs that save each round here: none"); the host's own hook was asked once in 40 s. ability-add sets
+#   only the DC, so Hold Person was cast at caster level 1 and lasts rounds by caster level: it ended on the host after at most
+#   one round and MatchBuffs rightly took the copy away before a round passed on the joined copy. "keep" makes the host's buff
+#   permanent the moment it is seen (Buff.MakePermanent); the joined copy's end follows the host's. Not a sync bug.
+#   The kobold still saves each round on the host at DC 60 (only a natural 20 frees it: 5% a round; the joined copy needs
+#   only one round with the buff to be asked).
+retry 20 H ability-buffs spawned HoldPerson expect on keep
 # Run q930002 (Windows, 2026-12-10, auto-pause and turn-based off): Hold Person never landed on the host ("0 buff(s) from
 #   HoldPerson here"), so no round save came and 'roundsave-state expect left' failed after it. Its range is Medium (~12 m)
 #   and the kobold stood 24 m away: Amiri walked, the fight began on the way (23:53:55.8) and 0.4 s later the party AI gave
