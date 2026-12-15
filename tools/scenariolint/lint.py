@@ -127,6 +127,7 @@ def lint_text(name, text, manifest=None):
     arrival = None         # line of a 'goto-area' into an area that opens a conversation on arrival, not yet closed
     won = None             # line of a 'gameover-run Won' (the game then goes to the main menu)
     near = {}              # member word -> (line, metres) of the last 'spawn ... near <member> dist <m>'
+    cast_at, cast_kept = None, False   # line of the last 'ability-use'; an 'H ability-buffs ... keep' after it
     fset = None            # line of an 'H fixture-set' not yet followed by an expect-instep
     cue_open = None        # line of an 'expect-same cue' (the scenario takes a conversation as open) with no answer/close since
     spawn_at = None        # line of the last 'H spawn enemy' not yet made immortal
@@ -211,6 +212,14 @@ def lint_text(name, text, manifest=None):
             sl, d = near[rest[0]]
             if d > reach:
                 add(line, 'cast-walk', "'ability-use %s %s' at a unit spawned %g m away (line %d), beyond its reach (~%g m): the caster walks first and a fight that starts on the way drops the cast (q930002 roundsave); spawn it closer" % (rest[0], rest[1], d, sl, reach))
+        # [cast-short] a cast condition waited on for rounds ('roundsave-state expect left') without 'H ability-buffs ... keep':
+        # an ability given by 'ability-add' casts at caster level 1, so a rounds-per-level buff (Hold Person) ends after one
+        # round on the host and MatchBuffs takes it from the joined copies before a round passes there (PC rerun 2026-12-15 roundsave)
+        if role and v == 'ability-use' and not always: cast_at, cast_kept = line, False
+        if role == 'H' and v == 'ability-buffs' and 'keep' in rest and not always: cast_kept = True
+        if role and v == 'roundsave-state' and rest[:2] == ['expect', 'left'] and cast_at is not None and not cast_kept and not always:
+            add(line, 'cast-short', "'roundsave-state expect left' waits for rounds of the condition cast at line %d, never kept: a cast at caster level 1 lasts one round (PC rerun 2026-12-15 roundsave); add 'keep' to the host's 'ability-buffs ... expect on'" % cast_at)
+            cast_at = None
         # [won-not-gameover] GameOver(Won) goes to the main menu (Player.GameOver IL: Won -> Game.ResetToMainMenu), never the
         # GameOver mode: a 'mode-check GameOver' after it waits its whole window and fails (run 906b q906b019 epilogue-end)
         if role == 'H' and v == 'gameover-run' and rest[:1] and rest[0].lower() == 'won' and not always: won = line
@@ -640,6 +649,8 @@ def selftest():
         ('instep-in-dialog', 'H dialog-open X y\nH answer 0 if-open\nH dialog-state\nC dialog-state\nexpect-same cue\nexpect-instep 30\nalways H end-dialog\n', ['instep-in-dialog']),
         ('instep-after-end', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH end-dialog\nwait 4\nexpect-instep 30\nalways H end-dialog\n', []),
         ('instep-after-answer', 'H dialog-open X y\nH dialog-state\nC dialog-state\nexpect-same cue\nH answer 0 until-closed\nexpect-instep 30\nalways H end-dialog\n', []),
+        ('cast-short', 'H ability-add 1 HoldPerson dc 60\nH ability-use 1 HoldPerson at spawned\nretry 20 H ability-buffs spawned HoldPerson expect on\nretry 30 C roundsave-state expect left\nalways H ability-add 1 HoldPerson off\n', ['cast-short']),
+        ('cast-kept', 'H ability-add 1 HoldPerson dc 60\nH ability-use 1 HoldPerson at spawned\nretry 20 H ability-buffs spawned HoldPerson expect on keep\nretry 30 C roundsave-state expect left\nalways H ability-add 1 HoldPerson off\n', []),
         ('cast-far', 'H pick hosts 1 caster\nH spawn enemy near {hosts} dist 24\nH ability-use {hosts} HoldPerson at spawned\n', ['cast-walk']),
         ('cast-near', 'H pick hosts 1 caster\nH spawn enemy near {hosts} dist 8\nH ability-use {hosts} HoldPerson at spawned\n', []),
         ('cast-far-unknown', 'H pick a 1 caster\nH spawn enemy near {a} dist 20\nH ability-use {a} 134cb6d492269aa4f8662700ef57449f at enemy\n', ['cast-walk']),

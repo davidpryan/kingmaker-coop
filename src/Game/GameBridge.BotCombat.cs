@@ -63,7 +63,7 @@ namespace KingmakerCoop
     // RemoveFact(BlueprintFact); Ability.Data (public field AbilityData); AbilityData.OverrideDC (public set),
     // IsAvailableForCast; BlueprintAbility.CanTargetSelf/CanTargetEnemies/CanTargetFriends/CanTargetPoint (public
     // fields); UnitUseAbility(AbilityData, TargetWrapper); TargetWrapper(UnitEntityData), TargetWrapper(Vector3, float);
-    // UnitDescriptor.Buffs.Enumerable, Buff.Context.SourceAbility, Buff.Remove(); UnitPartInPit; Game.State.AwakeUnits,
+    // UnitDescriptor.Buffs.Enumerable, Buff.Context.SourceAbility, Buff.Remove(), Buff.MakePermanent() (public; IL: clears m_EndTime, then Owner.Buffs.UpdateNextEvent()), Buff.IsPermanent, Buff.TimeLeft; UnitPartInPit; Game.State.AwakeUnits,
     // UnitState.IsInStealth (public get).
     // GUESSED: that wolves of the game carry the tripping bite in AddFacts (the gunslinger mod builds its own summons
     // that way); that a spell given as an own ability casts as a spell-like ability does.
@@ -238,8 +238,9 @@ namespace KingmakerCoop
 
         string BotcombatBuffs(string[] w)
         {
-            const string usage = "fail: ability-buffs <member> <ability guid|name> [expect on|off]";
-            if (w.Length != 3 && (w.Length != 5 || w[3] != "expect" || (w[4] != "on" && w[4] != "off"))) return usage;
+            Buffkeep.Args args = Buffkeep.Parse(w);
+            if (args == null) return Buffkeep.Usage;
+            if (args.Keep) { string refused = Buffkeep.KeepRefused(Session != null && Session.Mode == SessionMode.Client); if (refused != null) return refused; }
             UnitEntityData unit = BotUnitOrSpawned(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'" + (w[1] == "spawned" ? " (nothing spawned on this copy, or not in the area)" : "");
             string why;
@@ -255,13 +256,17 @@ namespace KingmakerCoop
                 if (buff == null || buff.Blueprint == null) continue;
                 bool fromIt = buff.Context != null && buff.Context.SourceAbility == bp;
                 bool copied = !fromIt && applied != null && applied.Contains(buff.Blueprint) && (buff.Context == null || buff.Context.SourceAbility == null);
-                if (fromIt || copied) names.Add(buff.Blueprint.name + " " + buff.Blueprint.AssetGuid + (copied ? " (the host's, copied)" : ""));
+                if (!fromIt && !copied) continue;
+                // PC rerun 2026-12-15 (roundsave): a cast at caster level 1 ended after one round; "keep" makes the host's permanent (src/Buffkeep.cs)
+                bool keptNow = false;
+                if (args.Keep && fromIt && !buff.IsPermanent) { buff.MakePermanent(); keptNow = true; }
+                names.Add(buff.Blueprint.name + " " + buff.Blueprint.AssetGuid + (copied ? " (the host's, copied)" : "") + " (" + Buffkeep.Left(buff.IsPermanent, buff.IsPermanent ? 0 : buff.TimeLeft.TotalSeconds, keptNow) + ")");
             }
             string text = unit.CharacterName + " has " + names.Count + " buff(s) from " + bp.name + " here" + (names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "");
             // Run D: "0 buffs" for Sleep could not be told from a cast that never ran; the state it was asked in goes with the answer.
             text += " [" + (unit.Descriptor.State.IsDead ? "dead" : "alive") + (unit.IsSleeping ? ", asleep" : "") + ", hp " + unit.Descriptor.HPLeft + ", " + (Game.Instance.IsPaused ? "game paused" : "game running") + ", mode " + Game.Instance.CurrentMode + ", " + unit.Descriptor.Buffs.Enumerable.Count() + " buff(s) of all kinds]";
-            if (w.Length == 3) return "ok: " + text;
-            return (Botcombat.CountOk(names.Count, w[4] == "on" ? 1 : 0) ? "ok: " : "fail: ") + text;
+            if (args.Want < 0) return "ok: " + text;
+            return (Botcombat.CountOk(names.Count, args.Want) ? "ok: " : "fail: ") + text;
         }
 
         /// <summary>The buffs an ability's effect applies (ContextActionApplyBuff anywhere in its AbilityEffectRunAction action lists,
