@@ -1,9 +1,9 @@
 # PC test queue: running
 
-updated 2026-12-15T20:21:57Z on BIG-DIPPER, runner 2026-12-15T15:46:50Z
+updated 2026-12-15T20:37:01Z on BIG-DIPPER, runner 2026-12-15T15:46:50Z
 
 job `2026-12-15-nightly2` (Nightly full run), started 2026-12-15T18:21:09Z, attempt 1, main 96349634
-scenarios finished so far: 78 {"FAIL": 4, "PASS": 72, "SKIPPED": 2}
+scenarios finished so far: 94 {"FAIL": 5, "PASS": 86, "SKIPPED": 3}
 
 queued: 2026-12-15-nightly2
 recent: 2026-12-15-build-fixtures2=FAIL
