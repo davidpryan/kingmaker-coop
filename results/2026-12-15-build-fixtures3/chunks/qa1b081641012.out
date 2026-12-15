@@ -1,0 +1,11 @@
+booted 3
+run qa1b081641012 finished: 74 passed, 4 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 5 passed, 0 failed
+SCENARIO twins-taldor-leave: 69 passed, 4 failed
+FAIL step 53 [twins-taldor-leave:39]: expect-instep 120 -> C1: differs State check: 12 of 71 values differ in party 9, story 3 - story.levels: host=9 here=14; story.party: host=94bb5124 here=81c934d3; story.roster: host=c6451682 here=669b160a; party.Kalikke_Companion.dead: host=(none) here=False; party.Kalikke_Companion.level: host=(none) here=5; party.Kalikke_Companion.xp: host=(none) here=15000; party.Kalikke_Companion.pos: host=(none) here=-35.1,5.7; party.Kalikke_Companion.damage: host=(none) here=0; party.Kalikke_Companion.door: host=(none) here=no; party.Kalikke_Companion.abil: host=(none) here=none; party.Kalikke_Companion.buffs: host=(none) here=4 (CompositeBlastBuff,DeadlyAimBuff,HeatAdaptationBuff,ShroudOfWaterShieldBuff); party.Kalikke_Companion.equip: host=(none) here=2=StandardLightCrossbow,8=ChainshirtStandartPlus1,18=PotionOfCureLightWounds,19=PotionOfCureLightWounds
+FAIL step 53 [twins-taldor-leave:39]: expect-instep 120 -> C2: differs State check: 12 of 71 values differ in party 9, story 3 - story.levels: host=9 here=14; story.party: host=94bb5124 here=81c934d3; story.roster: host=c6451682 here=669b160a; party.Kalikke_Companion.dead: host=(none) here=False; party.Kalikke_Companion.level: host=(none) here=5; party.Kalikke_Companion.xp: host=(none) here=15000; party.Kalikke_Companion.pos: host=(none) here=-35.1,5.7; party.Kalikke_Companion.damage: host=(none) here=0; party.Kalikke_Companion.door: host=(none) here=no; party.Kalikke_Companion.abil: host=(none) here=none; party.Kalikke_Companion.buffs: host=(none) here=4 (CompositeBlastBuff,DeadlyAimBuff,HeatAdaptationBuff,ShroudOfWaterShieldBuff); party.Kalikke_Companion.equip: host=(none) here=2=StandardLightCrossbow,8=ChainshirtStandartPlus1,18=PotionOfCureLightWounds,19=PotionOfCureLightWounds
+FAIL step 56 [twins-taldor-leave:42]: expect-same = -> host '(no '=')', C1 '(no '=')'
+FAIL step 56 [twins-taldor-leave:42]: expect-same = -> host '(no '=')', C2 '(no '=')'
+restored; table.txt present: False
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-build-fixtures3/rec/qa1b081641012
