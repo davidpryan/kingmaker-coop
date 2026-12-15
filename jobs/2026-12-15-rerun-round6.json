@@ -1,0 +1,24 @@
+{
+ "bring_back": [
+  "summon-lists",
+  "ids-stats",
+  "the host's party",
+  "roundsave-state",
+  "HoldPerson",
+  "or-none",
+  "clock-offset"
+ ],
+ "force": true,
+ "id": "2026-12-15-rerun-round6",
+ "kind": "scenarios",
+ "min_sha_after": "24a69391",
+ "priority": 1,
+ "scenarios": [
+  "n-summon",
+  "ch5-dream-party",
+  "roundsave",
+  "dungeon-hub-rest"
+ ],
+ "submitted": "2026-12-15T10:59:14Z",
+ "title": "Round 6 fixes (PRs 1050-1053)"
+}
