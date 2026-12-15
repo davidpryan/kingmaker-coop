@@ -1,0 +1,39 @@
+{
+ "bring_back": [
+  "DESYNC",
+  "oneSided",
+  "RESYNC",
+  "encounter",
+  "savebuff-state",
+  "cannot use"
+ ],
+ "force": true,
+ "id": "2026-12-15-rerun-round5",
+ "kind": "scenarios",
+ "min_sha_after": "37390a8d",
+ "priority": 1,
+ "scenarios": [
+  "n-drop-map",
+  "map-travel",
+  "map-travel-4",
+  "ch2-map-travel",
+  "map-hop",
+  "time-weather-leg",
+  "ch6-house-mirrors",
+  "ch5-dream-party",
+  "savebuff",
+  "buffparams",
+  "roundsave",
+  "timed-buff-clock",
+  "savedie",
+  "ch1-end-chapter-switch-4",
+  "ch1-oleg-defence-4",
+  "fight-4",
+  "dungeon-hub-rest",
+  "n-summon",
+  "castwait-4",
+  "portal-oneway"
+ ],
+ "submitted": "2026-12-15T07:01:39Z",
+ "title": "Round 5 fixes (PRs 1035-1047) + portal-oneway logs"
+}
