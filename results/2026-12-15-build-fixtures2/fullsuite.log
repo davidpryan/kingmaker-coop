@@ -1,0 +1,10 @@
+preflight: not run: mono not found on this machine (KC_PREFLIGHT=off hides this)
+fixture audit: 44 fixture(s) found, 44 ok, 0 wrong, 5 in the manifest but not here
+fixture builds: build-dungeon-stage (from ch1-olegs, saves dungeon-stage) build-ch4-rage (from ch4-synth, saves ch4-rage) build-wildcards-taldor (from ch1-olegs, saves wildcards-taldor) build-prologue-hall (from ch1-olegs, saves prologue-hall); then deadline-ladder-ch4 dungeon-deeper dungeon-pack-loot dungeon-shrine hour-of-rage-late hour-of-rage-late-4 prologue-hallway-trap twins-taldor-leave check-dungeon-stage check-ch4-rage check-wildcards-taldor
+run: full (every scenario)
+BUILD FAILED build-dungeon-stage: the recipe passed but no save "Coop fixture dungeon-stage" was written in D:/kingmaker-coop/local/kc-test-a/KcSaves-1 or D:/kingmaker-coop/local/kc-test-b/KcSaves-1
+fixture audit: 1 fixture(s) found, 1 ok, 0 wrong, 48 in the manifest but not here
+BUILT build-ch4-rage: fixture ch4-rage installed: Manual_362_Coop_fixture_ch4_rage.zks
+fixture audit: 1 fixture(s) found, 1 ok, 0 wrong, 48 in the manifest but not here
+BUILT build-wildcards-taldor: fixture wildcards-taldor installed: Manual_367_Coop_fixture_wildcards_taldor.zks
+fixture audit: 46 fixture(s) found, 46 ok, 0 wrong, 3 in the manifest but not here
