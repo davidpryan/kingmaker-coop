@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q3f531f0b1008 finished: 216 passed, 1 failed, 18 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO roundsave: 29 passed, 1 failed
+SCENARIO save-rescue: 12 passed, 0 failed
+SCENARIO solo-backup: 12 passed, 0 failed
+SCENARIO spawn-dialog: 32 passed, 0 failed, 13 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO spawn-trade: 33 passed, 0 failed
+SCENARIO spellcast-variant: 10 passed, 0 failed, 5 skipped (Tristian has no ready spell or ability with a variant named like 'a')
+SCENARIO stophold: 26 passed, 0 failed
+SCENARIO story-guest-leaves: 35 passed, 0 failed
+FAIL step 33 [roundsave:24]: retry 30 C roundsave-state expect left -> fail: none left to the host since the mark (0); round saves left to the host: 0 condition(s), 0 poison(s), 0 save-or-die; units covered 16; switch on; asked 0 time(s), kept here 0 (try 15)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly/rec/q3f531f0b1008

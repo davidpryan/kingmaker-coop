@@ -1,0 +1,15 @@
+booted 2
+alive 2
+run q3f531f0b1010 finished: 219 passed, 2 failed, 33 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO perception-trigger: 5 passed, 0 failed, 19 skipped (no hidden map object (Perception check, not found yet) within 60 m)
+SCENARIO pet-summon-rest: 44 passed, 0 failed
+SCENARIO pit: 29 passed, 2 failed
+SCENARIO quest-deadline: 15 passed, 0 failed, 4 skipped (no started objective with a deadline (AutoFailDays) on this copy)
+SCENARIO quest-party-gate: 48 passed, 0 failed, 8 skipped (no party member like 'Valerie' controlled by the host (party: Vyleen=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Valerie=C, Dog=H))
+SCENARIO random-pick-name: 10 passed, 0 failed
+SCENARIO rejoin-fight: 23 passed, 0 failed
+SCENARIO rejoin-in-dungeon: 18 passed, 0 failed, 2 skipped (no trip was made from here, so there is nothing to go back to (now in OlegsTradingPost))
+FAIL step 120 [pit:17]: retry 10 H pit-count 1 -> fail: wanted at least 1; 0 in a pit here (try 5)
+FAIL step 121 [pit:18]: retry 40 C pit-count 1 -> fail: wanted at least 1; 0 in a pit here (try 20)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly/rec/q3f531f0b1010

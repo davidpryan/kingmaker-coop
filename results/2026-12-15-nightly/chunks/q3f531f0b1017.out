@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q3f531f0b1017 finished: 124 passed, 1 failed, 123 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO camp-ask: 19 passed, 0 failed
+SCENARIO candle-puzzle: 8 passed, 0 failed, 12 skipped (no party member like 'candle' (party: Vyleen=C, Valerie=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Dog=H))
+SCENARIO castcheck: 0 passed, 0 failed, 15 skipped (Vyleen has no ability resource (level-up <member> may give one)) -- NOT TESTED
+SCENARIO castwait: 33 passed, 0 failed, 1 skipped (Valerie has no buff named like 'EntangleBuff')
+SCENARIO ch1-envoy-choice: 3 passed, 0 failed, 58 skipped (no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 48 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44))
+SCENARIO ch5-dominate-owned: 34 passed, 1 failed, 11 skipped (Valerie has no buff named like 'Dominate')
+SCENARIO check-dungeon-stage: 0 passed, 0 failed, 15 skipped (no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 49 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44)) -- NOT TESTED
+SCENARIO check-wildcards-taldor: 0 passed, 0 failed, 11 skipped (no save named 'Coop fixture wildcards-taldor' in this copy's save folder (make one with `H fixture-save wildcards-taldor` at that point of a test copy's game); 49 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44)) -- NOT TESTED
+FAIL step 264 [ch5-dominate-owned:28]: C move {victim} 2 0 -> fail: Valerie ordered to 21.7,23.3; but the order was cancelled on this copy (cancelled here: the host decides this), so nothing ran (add may-cancel to the step if that is the point)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly/rec/q3f531f0b1017

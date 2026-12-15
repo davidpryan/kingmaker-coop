@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q3f531f0b1016 finished: 143 passed, 1 failed, 110 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 25 passed, 0 failed
+SCENARIO dungeon-hub-rest: 26 passed, 1 failed
+SCENARIO dungeon-pack-loot: 0 passed, 0 failed, 29 skipped (no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 46 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44)) -- NOT TESTED
+SCENARIO dungeon-shrine: 0 passed, 0 failed, 21 skipped (no save named 'Coop fixture dungeon-stage' in this copy's save folder (make one with `H fixture-save dungeon-stage` at that point of a test copy's game); 46 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44)) -- NOT TESTED
+SCENARIO jaethal-quest-needs-party: 18 passed, 0 failed, 21 skipped (nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer)
+SCENARIO prologue-hallway-trap: 0 passed, 0 failed, 22 skipped (no save named 'Coop fixture prologue-hall' in this copy's save folder (make one with `H fixture-save prologue-hall` at that point of a test copy's game); 47 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, ch1-olegs, ch1-road, ch1-stag-fort, ch1-stag-lord, ch1-stag-lord-end, ch1-thornford, ch1-tuskgutter, ch2-curse, ch2-goblin-shrines, ch2-kingdom, ch3-capital, ch3-raven, ch3-renown, ch3-soul-jars, ch3-synth, ch3-tomb-exit, ch3-varnhold, ... (44)) -- NOT TESTED
+SCENARIO prologue-join: 15 passed, 0 failed, 17 skipped (nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer)
+SCENARIO prologue-split-travel: 29 passed, 0 failed
+SCENARIO choice-curse-branch: 30 passed, 0 failed
+FAIL step 32 [dungeon-hub-rest:22]: C pick {mine} Rest -> fail: no usable object named like 'Rest' within 40 m of Valerie
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-nightly/rec/q3f531f0b1016
