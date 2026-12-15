@@ -1393,7 +1393,7 @@ namespace KingmakerCoop
                 string token = "{" + kv.Key.Substring(scope.Length) + "}", value = kv.Value, unit;
                 if (line.IndexOf(token, StringComparison.Ordinal) < 0) continue;
                 // the member's index now, not the one picked (a party screen puts a member taken out and back at the end)
-                if (_pickUnit.TryGetValue(kv.Key, out unit)) value = Pickfollow.Index(value, unit, ids ?? (ids = _session.Party.Select(p => p.UnitId).ToList()));
+                if (_pickUnit.TryGetValue(kv.Key, out unit)) { string name; _vars.TryGetValue(kv.Key + ".name", out name); value = Pickfollow.Index(value, unit, ids ?? (ids = _session.Party.Select(p => p.UnitId).ToList()), name); }
                 line = line.Replace(token, value);
             }
             return line;
