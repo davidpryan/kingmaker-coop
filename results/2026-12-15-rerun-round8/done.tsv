@@ -1,0 +1,4 @@
+pit	PASS	qc619c04d1002	38/0/0
+roundsave	PASS	qc619c04d1002	31/0/0
+gaze-random-pick	PASS	qc619c04d1001	50/0/0
+ch5-dominate-owned	PASS	qc619c04d1003	46/0/1 SKIP step 61 [ch5-dominate-owned:52]: H buff-drop 1 Dominate -> skip: Valerie has no buff named like 'Dominate'
