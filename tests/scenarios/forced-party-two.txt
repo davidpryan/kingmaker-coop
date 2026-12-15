@@ -17,7 +17,7 @@ H party-print
 C party-print
 expect-same party 3
 H party-screen open
-H party-screen toggle {cut}
+H party-screen toggle {cut} out
 H party-screen go
 wait 6
 H party-print
@@ -40,7 +40,7 @@ H cleanup fight
 wait 3
 expect-instep 30
 H party-screen open
-H party-screen toggle {cut}
+H party-screen toggle {cut} in
 H party-screen go
 wait 6
 H party-print

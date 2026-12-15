@@ -482,7 +482,7 @@ def lint_text(name, text, manifest=None):
     # hurt became a host cheat), or a joined role orders a member it owns while that member is out of the party ('H party-screen
     # toggle {x}' an odd number of times): a joined copy keeps owners for party members only (the host's lobby party list,
     # Session MsgType.Lobby), so the member counts as the host's there (PC rerun 2026-12-14 ch5-dream-party, C2 move {cut}).
-    owner = {}; out = set()
+    owner = {}; out = set(); toggled = {}
     def role_of(r): return 'C1' if r == 'C' else r
     lines = text.splitlines()
     for line, always, role, w in st:
@@ -496,6 +496,11 @@ def lint_text(name, text, manifest=None):
         # 'H owner-is {x} R' passing means R controls {x} now (a stand-in, n-standin): take it as the controller
         if role == 'H' and v == 'owner-is' and len(w) > 2 and w[1].startswith('{'): owner[w[1]] = 'H' if w[2] in ('host', 'H') else role_of(w[2])
         if role == 'H' and v == 'party-screen' and w[1:2] == ['toggle'] and len(w) > 2:
+            # [toggle-way] a member toggled again must say which way (in|out): PC rerun 2026-12-15 ch5-dream-party, the second
+            # 'toggle {cut}' got a stale index and took another member out instead of bringing the cut one back
+            if w[2] in toggled and w[3:4] not in (['in'], ['out']):
+                add(line, 'toggle-way', "'party-screen toggle %s' again (first at line %d) without 'in' or 'out': a toggle the wrong way (another member taken out) goes unseen until later steps fail (PC rerun 2026-12-15 ch5-dream-party); say 'in' or 'out'" % (w[2], toggled[w[2]]))
+            toggled.setdefault(w[2], line)
             out.symmetric_difference_update([w[2]])
         if v not in MEMBER_ACTIONS or len(w) < 2 or not re.fullmatch(r'H|C\d?', role): continue
         if v == 'stock' or (v == 'level-up' and w[2:3] in (['xp'], ['window'])) or (role == 'H' and v in NOT_OWNER_FREE): continue
@@ -612,7 +617,9 @@ def selftest():
         ('not-owner-hurt', 'H pick mine 0\nH assign {mine} C\nH hurt {mine} 5\nH kill-enemy {mine} if-any\nC move {mine} 1 0\n', ['scene-object-unguarded']),
         ('not-owner-other-joined', 'H pick a 1\nH assign {a} C2\nC1 attack {a}\n', ['not-owner']),
         ('not-owner-standin', 'H pick a 1\nH assign {a} C1\nC1 fullscreen EscapeMenu\nH owner-is {a} C2\nC2 move {a} 2 0\n', []),
-        ('not-owner-cut', 'H pick cut 2\nH assign {cut} C2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nC2 move {cut} 2 0\nH party-screen toggle {cut}\nC2 move {cut} 2 0\nalways H party-screen close\n', ['not-owner']),
+        ('not-owner-cut', 'H pick cut 2\nH assign {cut} C2\nH party-screen open\nH party-screen toggle {cut} out\nH party-screen go\nC2 move {cut} 2 0\nH party-screen toggle {cut} in\nC2 move {cut} 2 0\nalways H party-screen close\n', ['not-owner']),
+        ('toggle-way', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nalways H party-screen close\n', ['toggle-way']),
+        ('toggle-way-said', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut} in\nH party-screen go\nalways H party-screen close\n', []),
         ('not-owner-back', 'H pick mine 0\nH assign {mine} C\nH move {mine} 1 0\nalways H assign {mine} {mine.owner}\n', ['not-owner']),
         ('not-owner-host-again', 'H pick mine 0\nH assign {mine} C\nC move {mine} 1 0\nH assign {mine} host\nH move {mine} 1 0\n', []),
         ('same-no-client', 'H x\nexpect-same y\n', ['expect-same-side']),

@@ -369,11 +369,12 @@ namespace KingmakerCoop
                         foreach (var r in Game.Instance.Player.RemoteCompanions)
                             if (r.Value != null && string.Equals(r.Value.CharacterName, w[2], StringComparison.OrdinalIgnoreCase)) { unit = r.Value; break; }
                     if (unit == null) return "fail: no party or reserve member " + w[2];
+                    { string way = Pickfollow.ToggleWay(unit.CharacterName, Game.Instance.Player.PartyCharacters.Any(r => r.UniqueId == unit.UniqueId), w.Length > 3 ? w[3] : null); if (way != null) return way; }   // PC rerun 2026-12-15 ch5-dream-party
                     screen.SwitchCharacter(unit);   // UnitReference from UnitEntityData (implicit)
                     return "ok: " + unit.CharacterName + " switched between party and reserve on this copy's screen (not confirmed yet: 'party-screen go')";
                 }
             }
-            return "fail: party-screen open|open-ui|close|go|toggle <member>|state";
+            return "fail: party-screen open|open-ui|close|go|toggle <member> [in|out]|state";
         }
 
         string BotPartyMercenary(string[] w, Session session)

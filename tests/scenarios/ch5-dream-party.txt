@@ -37,7 +37,7 @@ H owner-is {kept} C1
 H owner-is {cut} C2
 # the cut: only the protagonist and C1's character go into the dream
 H party-screen open
-H party-screen toggle {cut}
+H party-screen toggle {cut} out
 H party-screen go
 wait 6
 H party-print
@@ -57,8 +57,12 @@ expect-instep 30
 #   counts as the host's on C2's copy and the bot's own guard refuses the order: C2 cannot order it, which is what this step
 #   meant to show, but as a FAIL. The step is gone (scenariolint not-owner); C2's order after the restore below is the check.
 # the way out: the whole party again, C2's character back with C2
+# PC rerun 2026-12-15 (qda69da901002): this toggle got {cut} = 2, the index picked, while Amiri was out of the party, and index 2
+#   was Linzi by then: Linzi went out instead of Amiri coming back (joined copies' logs: "Vyleen, Valerie, Linzi, Harrim, Ekundayo"
+#   then "Vyleen, Valerie, Harrim, Ekundayo"), so every check after it failed. A picked member out of the party now stands for its
+#   name (src/Pickfollow.cs), which the toggle finds in the reserve; 'in'/'out' make a toggle the wrong way fail at once.
 H party-screen open
-H party-screen toggle {cut}
+H party-screen toggle {cut} in
 H party-screen go
 wait 6
 H party-print
