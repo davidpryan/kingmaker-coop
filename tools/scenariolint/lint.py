@@ -103,6 +103,13 @@ def read_manifest(text=None):
         if m: out[m.group(1)] = dict(chapter=int(m.group(3)), area=m.group(4), dlc=m.group(5), more=m.group(6))
     return out
 
+def by_hand_builds():
+    """Fixture tags whose recipe runs on a save loaded by hand (BY_HAND in tools/fullsuite/fullsuite.py): no base fixture."""
+    p = os.path.join(ROOT, 'tools', 'fullsuite', 'fullsuite.py')
+    if not os.path.exists(p): return set()
+    m = re.search(r'^BY_HAND\s*=\s*\{(.*)\}\s*$', open(p, encoding='utf-8').read(), re.M)
+    return set(re.findall(r"'([a-z0-9-]+)'\s*:", m.group(1))) if m else set()
+
 def fixture_tags(text):
     tags = []
     for line in text.splitlines():
@@ -352,6 +359,20 @@ def lint_text(name, text, manifest=None):
             if w[0] in KINGDOM_VERBS and not made and not always:
                 add(line, 'fixture-no-kingdom', "'%s' on fixture %s, which holds no kingdom (manifest: kingdom no) and no step founded one first" % (w[0], '/'.join(tags)))
                 break
+    # [build-chapter-base] a build recipe whose base fixture (its '# fixture:' header, else ch1-olegs, the early save the runner
+    # loads, as tools/fullsuite build_base) is at another chapter than the fixture it saves, with no step that changes the
+    # chapter (fixture-set chapter, a new game from a preset, a load): fixture-save refuses it (PC fixture job 2026-12-15
+    # build-prologue-hall: "should be chapter 0 ... but chapter 11", built from ch1-olegs).
+    if name.startswith('build-') and manifest:
+        saved = sorted({w[1] for line, always, role, w in st if role == 'H' and w[0] == 'fixture-save' and len(w) > 1})
+        base = tags[0] if tags else 'ch1-olegs'
+        moves = any(role == 'H' and not always and ((w[0] == 'fixture-set' and 'chapter' in w) or w[0] in ('fixture-preset', 'fixture-load', 'load-save', 'backup-load'))
+                    for line, always, role, w in st)
+        for t in [x for x in saved if x not in by_hand_builds()]:
+            want, have = manifest.get(t, {}).get('chapter', -1), manifest.get(base, {}).get('chapter', -1)
+            if want >= 0 and have >= 0 and want != have and not moves:
+                line = next(l for l, a, r, w in st if r == 'H' and w[0] == 'fixture-save' and w[1:2] == [t])
+                add(line, 'build-chapter-base', "saves %s (manifest chapter %d) from base fixture %s (chapter %d) and no step changes the chapter: name the right base with '# fixture: <tag>' or add 'H fixture-set chapter N'" % (t, want, base, have))
     # [scene-object-unguarded] a verb that needs a scene object (a trap, a merchant, a talker, an enemy body) with nothing that
     # makes it exist or checks it first ('H need <trap|talker|...>', a '# needs:' header, a spawn, a goto-area, a conversation):
     # on a fixture without that object the bot answers skip/fail and the pass is hollow or the run fails by the save, not the
@@ -705,14 +726,24 @@ def selftest():
         ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
         ('cast-self', 'H pick a 1 caster\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
     ]
+    bmf = read_manifest('E("ch1-olegs", "b", 1, "OlegsTradingPost", "none", "kingdom no", "w"),\nE("prologue", "b", 0, "T", "none", "kingdom no", "w"),\nE("p-hall", "b", 0, "H", "none", "kingdom no", "w"),\nE("ch4", "b", 4, "*", "none", "kingdom yes", "w"),\nE("dl", "b", -1, "*", "Endless", "kingdom no", "w"),')
+    bcases = [   # PC fixture job 2026-12-15 build-prologue-hall
+        ('build-p-hall', 'H goto-area X_Enter\nretry 30 H fixture-save p-hall\n', ['build-chapter-base']),
+        ('build-p-hall', '# fixture: prologue chapter 0\nH goto-area X_Enter\nretry 30 H fixture-save p-hall\n', []),
+        ('build-ch4', 'H fixture-set chapter 4\nH fixture-save ch4\n', []),
+        ('build-dl', 'H fixture-preset P\nH fixture-save dl\n', []),
+    ]
     bad = 0
+    for name, text, want in bcases:
+        got = sorted(set(r for _, _, r, _ in lint_text(name, text, bmf)))
+        if got != sorted(want): print('selftest FAIL %s: want %s got %s' % (name, want, got)); bad += 1
     for i, (text, want) in enumerate(mcases):
         got = sorted(set(r for _, _, r, _ in lint_text('m%d' % i, text, mf)))
         if got != sorted(want): print('selftest FAIL m%d: want %s got %s' % (i, want, got)); bad += 1
     for name, text, want in cases:
         got = sorted(set(r for _, _, r, _ in lint_text(name, text, {})))
         if got != sorted(want): print('selftest FAIL %s: want %s got %s' % (name, want, got)); bad += 1
-    print('scenariolint selftest: %d case(s), %d wrong' % (len(cases) + len(mcases), bad))
+    print('scenariolint selftest: %d case(s), %d wrong' % (len(cases) + len(mcases) + len(bcases), bad))
     return 1 if bad else 0
 
 if __name__ == '__main__':
