@@ -19,6 +19,7 @@ RULES = [
     ("wrong-fixture", "setup", r"fixture does not hold:|fixture-chapter \d+ -> (fail: chapter )?\d+", "the loaded save is not the fixture the scenario names (area/chapter/DLC differs): rebuild or fix the header"),
     ("bot-owner-guard", "setup", r"does not belong to this player", "the bot's own owner guard (src/Botowner.cs) refused a member action: the member is another player's, or out of the party on a joined copy (owners there cover party members only); scenariolint not-owner (PC rerun 2026-12-14 dungeon-hub-rest, ch5-dream-party)"),
     ("soak-placeholder", "setup", r"\]: \S+ .*\$[a-z][a-z0-9]*\b.* -> ", "a step still holds a soak placeholder ($unit, $who, $a1 ...): a soak-only scenario ran outside the soak; fullsuite leaves those out even when named or selected (PC rerun round 4 fuzz-talk)"),
+    ("member-out-of-play", "unclear", r"in this copy's party list but out of play", "the member is in this copy's party list (party-print agrees) but not controllable here: out of the game or detached after a party change; not a fixture fault. Read the copy's 'the host's party' log lines (players.party.done, the story screen's finish, BringPartyIntoPlay) (PC rerun 2026-12-15 ch5-dream-party)"),
     ("fixture-missing-member", "setup", r"no party member '[^']+'|nobody here is named like", "the fixture lacks a character the scenario names"),
     ("fixture-no-talker", "setup", r"nobody (in this area|within \d+ m of \S+ in \S+) has a conversation to offer", "the fixture does not stand at the person who talks: add 'H need talker' (SKIP)"),
     ("no-conversation", "setup", r"no conversation is open|expect-same cue -> host '\(no 'cue'\)'|dialog-state open", "the conversation never opened (wrong area/fixture, or it ended at once): open-or-skip, check the fixture"),
@@ -239,6 +240,8 @@ def selftest():
     if classify("step 209 [fuzz-talk:0]: H need talker $unit -> fail: no party member '$unit'")[0] != 'soak-placeholder' \
             or classify("step 9 [x:3]: H need talker Linzi -> fail: no party member 'Linzi'")[0] != 'fixture-missing-member':
         print('selftest FAIL: soak-placeholder (PC rerun round 4 fuzz-talk)'); return 1
+    if classify("step 54 [ch5-dream-party:44]: C2 move Amiri 2 0 -> fail: no party member 'Amiri' (Amiri is in this copy's party list but out of play: out of the game (IsInGame false); not a fixture fault)")[0] != 'member-out-of-play':
+        print('selftest FAIL: member-out-of-play (PC rerun 2026-12-15 ch5-dream-party)'); return 1
     if classify("step 200 [kingdom-finish:13]: H backup-save prefinish -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Kingdom, the game's own save check says allowed; in combat False)")[0] != 'save-in-kingdom' \
             or classify("H backup-save x -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Dialog, the game's own save check says allowed)")[0] != 'save-not-allowed':
         print('selftest FAIL: save-in-kingdom (PC rerun 2026-12-14 kingdom-finish)'); return 1
