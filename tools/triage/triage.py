@@ -46,6 +46,7 @@ RULES = [
     ("mode-not-start", "cascade", r"cannot start: the .* copy|not in the mode this scenario starts in", "the scenario before left a window or conversation open"),
     ("statehash-round-dropped", "known", r"statehash-expect-same -> fail: (player|party|area): no result yet", "a state hash round began on the host while the joined copy still hashed the one before, and was dropped there (q886x015, run 906b); fixed by src/Shbegins.cs: rerun"),
     ("spawned-target-dead", "setup", r"(area-immortal|ability-buffs) spawned.*(it is dead|\[dead,)|C\d? attack \S+ -> fail: no living enemy within", "the spawned enemy was killed by the party before the step: 'H area-immortal spawned' on the line right after the spawn, or 'hp 300' on the spawn (scenariolint immortal-late, attack-unprotected; nightly 2026-12-13 roundsave/savebuff, PC rerun 2026-12-14 spawn-fight)"),
+    ("restore-gone-spawn", "setup", r"area-immortal spawned(-prev)?( damage)? off -> fail: no unit 'spawned", "a put-back line ran on a spawn the scenario had already killed (destroyed): the bot passes this since 2026-12-15 (src/Immortalpick.Missing); rerun on a newer build (PC rerun 2026-12-15 pit)"),
     ("uncertain-event-asserted", "setup", r"\[ch6-house-bosses:\d+\].*confusion-state .* follows.*not confused on this copy.*host round none", "the step asserts a random event (confusion, a roll) that never happened on the host: 'if-host' / skip it (PR 1003 ch6-house-bosses)"),
     ("answer-only-suggestion", "setup", r"only a suggestion here|until-closed -> fail: chose .*still open at cue .*\(try \d{2,}\)", "the host's answer ran nothing: a joined player picks the answers (dlgspeaker; dialog-open makes the main character the initiator) or 'answer 0' goes round a hub list; 'H dlgspeaker hand host' after the open, 'answer fresh until-closed' (scenariolint answer-suggestion, rerun 2026-12-14)"),
     ("no-advisor", "setup", r"no free appointed advisor|needs no advisor|advisors \d+ of \d+ seats", "the kingdom has no advisor for this event: skip, not a fault"),
@@ -249,6 +250,9 @@ def selftest():
     if classify("step 200 [kingdom-finish:13]: H backup-save prefinish -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Kingdom, the game's own save check says allowed; in combat False)")[0] != 'save-in-kingdom' \
             or classify("H backup-save x -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Dialog, the game's own save check says allowed)")[0] != 'save-not-allowed':
         print('selftest FAIL: save-in-kingdom (PC rerun 2026-12-14 kingdom-finish)'); return 1
+    if classify("step 166 [pit:41]: H area-immortal spawned off -> fail: no unit 'spawned' here (id f056: not in this area's units, destroyed or never made)")[0] != 'restore-gone-spawn' \
+            or classify("step 9 [x:3]: H area-immortal spawned -> fail: no unit 'spawned' here (id f056: not in this area's units, destroyed or never made)")[0] == 'restore-gone-spawn':
+        print('selftest FAIL: restore-gone-spawn (PC rerun 2026-12-15 pit)'); return 1
     # roundsave of the nightly 2026-12-13 (its name is taken by q886x014 in testdata): the immortal step on a dead enemy
     if classify("step 124 [roundsave:14]: H area-immortal spawned -> fail: Kobold Sentinel (e297) can be killed now; it is dead")[0] != 'spawned-target-dead':
         print('selftest FAIL: spawned-target-dead on roundsave'); return 1
