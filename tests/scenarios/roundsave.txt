@@ -52,6 +52,11 @@ retry 20 H ability-buffs spawned HoldPerson expect on
 #   party does not start), so no combat round came and the condition's round save never ran. The host's character attacks the
 #   held kobold (the bot's "attack": UnitAttack at the nearest living enemy, as spawn-fight does for the joined copy), which
 #   starts the fight; "H unpause" lets its rounds run.
+# PC rerun 2026-12-15 (q94663c491001): Hold Person landed on the host, then "retry 30 C roundsave-state expect left" failed with
+#   "asked 0 time(s)": no round save was asked on the joined copy at all. Whether the held kobold had the host's buff there was
+#   never checked; the next line checks it (timed-buff-clock's line), and roundsave-state now says what the joined copy has
+#   (buffs that save each round, their round, paused or running) and which cause comes first.
+retry 20 C ability-buffs spawned HoldPerson expect on
 H attack {hosts}
 H unpause
 wait 8

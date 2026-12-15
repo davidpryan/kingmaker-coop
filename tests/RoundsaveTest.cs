@@ -9,7 +9,7 @@ static class RoundsaveTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[roundsave] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rule(); Cover(); Switch(); Wiring(); }
+        try { Rule(); Cover(); Switch(); Here(); Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "ROUNDSAVE PASSED" : "ROUNDSAVE: " + failed + " FAILED");
         return failed;
@@ -62,6 +62,25 @@ static class RoundsaveTest {
         Check(f != null && f.OptIn && f.Side == "client" && FeatureSwitches.On(FeatureSwitches.RoundsaveHost), "switch 'roundsavehost' exists, opt-in (on by default), set on the joined copy");
         Check(FeatureSwitches.OptIn.Any(x => x.Name == FeatureSwitches.RoundsaveHost) && !FeatureSwitches.All.Any(x => x.Name == FeatureSwitches.RoundsaveHost), "it stands with the other opt-in switches");
         Check(HookOwners.Patches["RoundsaveStatusPrefix"] == FeatureSwitches.RoundsaveHost && HookOwners.Patches["RoundsaveDiePrefix"] == FeatureSwitches.RoundsaveHost, "its two patches belong to it");
+    }
+
+    /// <summary>PC rerun 2026-12-15 (q94663c491001): "asked 0 time(s)" could not say why; the line now names the first cause.</summary>
+    static void Here()
+    {
+        string b = Roundsave.BuffLine("HoldPersonBuff", "Kobold Sentinel", 0, 4.25, true, false);
+        Check(b == "HoldPersonBuff on Kobold Sentinel (round 0, next round in 4.3 s)" || b == "HoldPersonBuff on Kobold Sentinel (round 0, next round in 4.2 s)", "a buff line names the buff, the unit, its round and the next tick: " + b);
+        Check(Roundsave.BuffLine("B", "U", 3, double.NaN, true, false) == "B on U (round 3)", "no next tick known (the getter could not be read): left out");
+        Check(Roundsave.BuffLine("B", "U", 2, 1, false, true).Contains("not active, suppressed"), "an inactive or suppressed buff (it skips its round components) says so");
+        string none = Roundsave.HereLine(false, "Default", true, new string[0], false, 0);
+        Check(none.Contains("buffs that save each round here: none") && none.Contains("never reached this copy"), "no such buff here: the condition never arrived (buff sync), named first");
+        var one = new[] { b };
+        Check(Roundsave.HereLine(true, "Pause", true, one, false, 0).Contains("game is paused here"), "a buff here and the game paused: no round passes");
+        Check(Roundsave.HereLine(false, "Default", true, one, false, 0).Contains("no round has passed here yet"), "running, round 0: no round yet");
+        Check(Roundsave.HereLine(false, "Default", true, one, true, 0).Contains("hook was never asked"), "rounds counted but asked 0: the hook");
+        Check(Roundsave.HereLine(false, "Default", true, one, true, 3).Contains("save stayed here"), "asked and kept: see kept here");
+        var many = new[] { "a", "b", "c", "d", "e" };
+        string m = Roundsave.HereLine(false, "Default", false, many, true, 1);
+        Check(m.Contains("5 (a; b; c; d; ...)") && m.Contains("out of combat"), "at most four buffs are listed, with the count");
     }
 
     static void Wiring()

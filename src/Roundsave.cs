@@ -81,6 +81,36 @@ namespace KingmakerCoop
             for (int i = 0; i < all.Count / 2; i++) { _seen.Remove(all[i].Key); _buffs.Remove(all[i].Key); }
         }
 
+        /// <summary>One buff that saves each round, as this copy has it (for the bot's "roundsave-state"; PC rerun 2026-12-15).</summary>
+        public static string BuffLine(string buff, string unit, int round, double nextTickSeconds, bool active, bool suppressed)
+        {
+            return buff + " on " + unit + " (round " + round + (double.IsNaN(nextTickSeconds) ? "" : ", next round in " + nextTickSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s")
+                + (active ? "" : ", not active") + (suppressed ? ", suppressed" : "") + ")";
+        }
+
+        /// <summary>
+        /// What this copy looks like when no round save was asked: PC rerun 2026-12-15 (job rerun-round5, q94663c491001) roundsave
+        /// failed with "asked 0 time(s)" after Hold Person landed on the host, and the line could not tell a condition that never
+        /// reached this copy from a game that stood still here or a hook that never ran. The verdict names the first of these.
+        /// <paramref name="buffs"/>: <see cref="BuffLine"/> of every buff here that saves each round; <paramref name="anyRoundPassed"/>:
+        /// one of them counted a round here.
+        /// </summary>
+        public static string HereLine(bool paused, string mode, bool inCombat, IList<string> buffs, bool anyRoundPassed, int asked)
+        {
+            int n = buffs == null ? 0 : buffs.Count;
+            string verdict;
+            if (n == 0) verdict = "no buff that saves each round is on any unit here: the condition never reached this copy (the host's buffs come with its corrections)";
+            else if (paused) verdict = "the game is paused here: no round passes, so no round save is due";
+            else if (!anyRoundPassed) verdict = "no round has passed here yet for these buffs";
+            else if (asked == 0) verdict = "rounds passed here but the hook was never asked (is it installed? see the log's hook lines)";
+            else verdict = "rounds passed and the hook was asked; each time the save stayed here (see 'kept here')";
+            var shown = new List<string>();
+            for (int i = 0; i < n && i < 4; i++) shown.Add(buffs[i]);
+            return "here: game " + (paused ? "paused" : "running") + ", mode " + mode + ", " + (inCombat ? "in combat" : "out of combat")
+                + "; buffs that save each round here: " + (n == 0 ? "none" : n + " (" + string.Join("; ", shown.ToArray()) + (n > 4 ? "; ..." : "") + ")")
+                + "; " + verdict;
+        }
+
         /// <summary>
         /// Whether this copy leaves a round save to the host. Only a joined copy whose host decides outcomes, with the
         /// switch on. A status condition only when it saves each round and the unit's buffs are carried (else the save here
