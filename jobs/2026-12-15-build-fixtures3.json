@@ -1,0 +1,31 @@
+{
+ "bring_back": [
+  "fixture-save",
+  "fixture-check",
+  "twins-link",
+  "party",
+  "cutscene-last"
+ ],
+ "id": "2026-12-15-build-fixtures3",
+ "kind": "fixtures",
+ "min_sha_after": "3627e180",
+ "priority": 1,
+ "scenarios": [
+  "build-dungeon-stage",
+  "check-dungeon-stage",
+  "dungeon-deeper",
+  "dungeon-pack-loot",
+  "dungeon-shrine",
+  "build-prologue-hall",
+  "prologue-hallway-trap",
+  "build-prologue-end",
+  "prologue-split-travel",
+  "twins-taldor-leave",
+  "twins-switch",
+  "twins-switch-4",
+  "hour-of-rage-late",
+  "hour-of-rage-late-4"
+ ],
+ "submitted": "2026-12-15T19:10:59Z",
+ "title": "Rebuild dungeon-stage and prologue fixtures, rerun twins and hour-of-rage"
+}
