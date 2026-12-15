@@ -1,7 +1,9 @@
-# PC test queue: idle
+# PC test queue: running
 
-updated 2026-12-14T19:20:36Z on BIG-DIPPER, runner 2026-12-13T23:20:08Z
+updated 2026-12-15T07:06:48Z on BIG-DIPPER, runner 2026-12-15T07:06:47Z
 
+job `2026-12-15-rerun-round5` (Round 5 fixes (PRs 1035-1047) + portal-oneway logs), started 2026-12-15T07:06:48Z, attempt 1, main ?
+scenarios finished so far: 0 {}
 
-queued: nothing
-recent: 2026-12-14-rerun-round2=FAIL, 2026-12-11-story-box-pairs=FAIL, 2026-12-11-walkup-lever-table4=PASS, 2026-12-11-soak-last=FAIL, 2026-12-14-rerun-round3=FAIL, 2026-12-14-rerun-attackwait-1021=PASS, 2026-12-14-soak=FAIL, 2026-12-14-rerun-round4=FAIL
+queued: 2026-12-15-nightly, 2026-12-15-rerun-round5
+recent: none
