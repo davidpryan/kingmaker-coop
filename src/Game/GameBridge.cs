@@ -3119,6 +3119,24 @@ namespace KingmakerCoop
         ItemSlot _botSlot;
         ItemEntity _botItem;
 
+        /// <summary>
+        /// After BotUnit found nothing: whether the party list or the reserve holds a member of that name (or index of
+        /// PartyCharacters) and in what state (src/Memberwhy.cs). Game members: Player.PartyCharacters, RemoteCompanions,
+        /// EntityDataBase.IsInGame, UnitEntityData.IsDetached, CharacterName (all used elsewhere in the mod).
+        /// </summary>
+        string BotMemberWhy(string which)
+        {
+            try
+            {
+                Player player = Game.Instance.Player;
+                Func<UnitEntityData, bool> named = u => u != null && string.Equals(u.CharacterName, which, StringComparison.OrdinalIgnoreCase);
+                UnitEntityData inParty = player.PartyCharacters.Select(r => r.Value).FirstOrDefault(named);
+                bool reserve = inParty == null && player.RemoteCompanions.Select(r => r.Value).Any(named);
+                return Memberwhy.Why(which, inParty != null, reserve, inParty != null && inParty.IsInGame, inParty != null && inParty.IsDetached);
+            }
+            catch (Exception ex) { return " (could not look further: " + ex.GetType().Name + ")"; }
+        }
+
         UnitEntityData BotUnit(string which)
         {
             List<UnitEntityData> party = RealControllable(Game.Instance.Player);
@@ -3803,7 +3821,7 @@ namespace KingmakerCoop
 
             if (w.Length < 2) return "fail: '" + w[0] + "' needs a party member";
             UnitEntityData unit = BotUnit(w[1]);
-            if (unit == null) return "fail: no party member '" + w[1] + "'";
+            if (unit == null) return "fail: no party member '" + w[1] + "'" + BotMemberWhy(w[1]);   // PC rerun 2026-12-15 ch5-dream-party (src/Memberwhy.cs)
             // The bot's owner guard (src/Botowner.cs): level-up xp/window, the host's kill-enemy and hurt (cheats with no order)
             // and stock take any member; every other member action needs one this player controls.
             if (session.Mode != SessionMode.Offline && Botowner.NeedsOwner(w, session.Mode == SessionMode.Host) && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";

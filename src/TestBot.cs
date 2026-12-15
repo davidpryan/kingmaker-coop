@@ -547,6 +547,7 @@ namespace KingmakerCoop
         {
             string t = failText ?? "";
             if (t.IndexOf("fixture does not hold:", StringComparison.Ordinal) >= 0) return "the save is not the fixture this scenario needs";
+            if (t.IndexOf(Memberwhy.OutOfPlay, StringComparison.Ordinal) >= 0) return "a party member this scenario needs is in the party but out of play on this copy";   // PC rerun 2026-12-15 ch5-dream-party
             if (t.IndexOf("no party member '", StringComparison.Ordinal) >= 0) return "a party member this scenario needs is not in the save";
             if (t.IndexOf("mode GameOver", StringComparison.Ordinal) >= 0) return "the game is over";
             return null;
