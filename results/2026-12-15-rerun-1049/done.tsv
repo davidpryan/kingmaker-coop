@@ -1,0 +1,4 @@
+dialog-crossed	PASS	qb6f09f431001	27/0/0
+dialog-cue	PASS	qb6f09f431001	15/0/9 SKIP step 61 [dialog-cue:12]: H answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+ch6-house-mirrors	PASS	qb6f09f431001	74/0/16 SKIP step 180 [ch6-house-mirrors:86]: H cutscene-last -> skip: no foreground cutscene started here or announced by the host yet
+dlc2-centaur-check	PASS	qb6f09f431001	36/0/0

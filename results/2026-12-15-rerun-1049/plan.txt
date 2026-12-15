@@ -1,0 +1,5 @@
+run: full (every scenario)
+chunk scripts: 1 checked, 0 misread
+4 pair scenarios in 1 chunks (~8 chunk-min, ~4 min on 2 pair(s)); 0 table scenarios in 0 chunks; 0 left out
+  longest: ~8 min dialog-crossed dialog-cue ch6-house-mirrors dlc2-centaur-check
+tables: 
