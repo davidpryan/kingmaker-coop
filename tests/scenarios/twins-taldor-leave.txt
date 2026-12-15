@@ -10,7 +10,7 @@
 # features: dualowner, repairparty, partynote, entitytable
 # synthetic: the conversation is opened without its speaker (dialog-open) and which answer is Answer_0009 is not known
 #   from the dump order: the host takes the answer given below (0 at first; read the dialog-state lines and put the right
-#   index in). The return is a travel out of the area (goto-area home), which runs the area's DeactivateTrigger.
+#   index in). The return is a travel out of the area (goto-area OlegsTradingPost_Enter), which runs the area's DeactivateTrigger.
 # Needs: "Coop fixture wildcards-taldor" in the HOST test copy's save folder (build-wildcards-taldor); without it SKIPPED.
 #   A table of 3 copies; the Wildcards DLC on every copy. IT CHANGES THE PARTY AND STORY FLAGS: the always lines load the
 #   backup. Not part of "all". Never run in the game (written 2026-12-08).
@@ -23,6 +23,10 @@ wait 15
 H twins-link
 wait 20
 expect-instep 120
+# PC fixture job 2026-12-15: twins-link linked the twins with neither in the party (the preset's full party); make sure a
+# twin is in the party on every copy before the scenario relies on it
+retry 60 H party-has Kalikke|Kanerah
+retry 60 C* party-has Kalikke|Kanerah
 H pick p1 Amiri|1|any not-main
 H pick p2 Linzi|2|any not-main
 H assign {p1} C1
@@ -52,8 +56,11 @@ H party-print
 C* party-print
 expect-same party
 expect-instep 90
-H goto-area home
+# the fixture is a NEW GAME preset save in TaldorTower, so there is no trip to go back from ("goto-area home" skipped,
+# PC 2026-12-15): leave the area for Oleg's instead, which runs TaldorTower's DeactivateTrigger [guess: any area exit does]
+H goto-area OlegsTradingPost_Enter
 retry 120 C expect-with-host
+retry 120 C* expect-with-host
 expect-instep 120
 H get-flag KaessyQ1_CompanionsLeave
 C* get-flag KaessyQ1_CompanionsLeave
@@ -68,8 +75,10 @@ retry 20 H owner-is {p1} C1
 retry 20 H owner-is {p2} C2
 always H end-dialog
 always H close-trade
+always H backup-load twinstaldor
+always wait 45
+# after the backup: the members the answer sent away are back, so their owners can be given back (PC 2026-12-15: before
+# it, "no party member 'Amiri'")
 always H assign {p1} {p1.owner}
 always H assign {p2} {p2.owner}
 always H cleanup
-always H backup-load twinstaldor
-always wait 45

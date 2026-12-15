@@ -70,6 +70,7 @@ static class DualownerTest
         try
         {
             Rules();
+            Room();
             FeatureSwitches.Set(Dualowner.Switch, true);
             FeatureSwitches.Set(FeatureSwitches.Seats, true);
             Follow();
@@ -180,4 +181,13 @@ static class DualownerTest
         Check(act == Dualowner.Act.None && r.All.All(s => s.OwnerOf("u-kanerah") == Session.HostId), "off: the sister who comes in stays the host's, as before (" + Owners(r, "u-kanerah") + ")");
         r.Stop();
     }
+
+    /// <summary>PC fixture job 2026-12-15 (twins-taldor-leave): twins-link makes room for Kalikke in a party of any size.</summary>
+    static void Room()
+    {
+        Check(Dualowner.MembersToReserve(6, false) == 1 && Dualowner.MembersToReserve(5, false) == 0, "a party of six sends one member away, five has room");
+        Check(Dualowner.MembersToReserve(7, false) == 2 && Dualowner.MembersToReserve(8, false) == 3, "a party above the cap sends enough away that the recruit stays in the party (Recruit: more than 6 goes to the reserve)");
+        Check(Dualowner.MembersToReserve(7, true) == 0, "a twin already in the party: nobody is sent away");
+    }
+
 }

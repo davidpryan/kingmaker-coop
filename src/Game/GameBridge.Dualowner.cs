@@ -93,14 +93,17 @@ namespace KingmakerCoop
                 // PC run 2026-12-08: in a party of six the game put Kalikke in the reserve, so the switch changed no party
                 // member and nothing followed. Make room first (as "recruit ... room"): the last member who is not the main
                 // character goes to the reserve; the backup the scenario loads at the end brings them back.
-                if ((kalikke == null || !DualownerInParty(kalikke)) && player.PartyCharacters.Count >= 6)
+                // PC fixture job 2026-12-15 (twins-taldor-leave, preset party): one member sent away was not enough, Kalikke
+                // ended in no party. As many go as the party needs (Dualowner.MembersToReserve).
+                int toReserve = Dualowner.MembersToReserve(player.PartyCharacters.Count, (kalikke != null && DualownerInParty(kalikke)) || (kanerah != null && DualownerInParty(kanerah)));
+                for (int k = 0; k < toReserve; k++)
                 {
                     UnitEntityData last = null;
-                    foreach (UnitEntityData u in player.PartyCharacters) if (u != null && u != player.MainCharacter.Value && u != kanerah) last = u;
-                    if (last == null || !BotToReserve(player, last)) return "fail: the party is full and nobody could be sent to the reserve to make room for Kalikke";
+                    foreach (UnitEntityData u in player.PartyCharacters) if (u != null && u != player.MainCharacter.Value && u != kanerah && u != kalikke) last = u;
+                    if (last == null || !BotToReserve(player, last)) return "fail: the party is full and nobody could be sent to the reserve to make room for Kalikke (" + how + "party " + player.PartyCharacters.Count + ")";
                     how += "to make room " + last.CharacterName + " went to the reserve; ";
                 }
-                if (kalikke == null) { kalikke = BotPartyLib.Recruit("Kalikke_Companion", out made); how += "Kalikke: " + made + "; "; }
+                if (kalikke == null) { kalikke = BotPartyLib.Recruit("Kalikke_Companion", out made); how += "Kalikke: " + made + " (party then " + player.PartyCharacters.Count + "); "; }
                 else if (!DualownerInParty(kalikke) && !DualownerInParty(kanerah))
                 {
                     bool inReserve = false;
@@ -127,6 +130,12 @@ namespace KingmakerCoop
                 if (kalikke == null || kanerah == null) return "skip: the twins could not be made here (" + how + "the Wildcards DLC may be missing: dlc-print)";
                 try { Kingmaker.Designers.EventConditionActionSystem.Actions.LinkDualCompanions.DoLink(kalikke, kanerah); }
                 catch (Exception ex) { return "fail: LinkDualCompanions.DoLink: " + ex.Message; }
+                if (!DualownerInParty(kalikke) && !DualownerInParty(kanerah) && player.PartyCharacters.Count < Dualowner.PartyCap)
+                {
+                    // the game's Recruit put her in the reserve (party over the cap at that moment): into the party, as the party screen would
+                    foreach (UnitEntityData u in player.RemoteCompanions)
+                        if (u == kalikke) { player.AddCompanion(kalikke); how += "Kalikke: from the reserve into the party after the recruit (Player.AddCompanion); "; break; }
+                }
                 string notInPlay = BringPartyIntoPlay(player);
                 if (notInPlay != null) how += notInPlay + "; ";
                 if (!DualownerInParty(kalikke) && !DualownerInParty(kanerah)) return "fail: linked, but neither twin is in the party, so a switch changes nobody (" + how + DualownerState(session, kalikke, kanerah) + ")";
