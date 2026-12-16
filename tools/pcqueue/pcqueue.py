@@ -227,6 +227,13 @@ def keep_tail(path, n):
     open(path, 'w', encoding='utf-8').write(t)
 
 
+def head_and_tail(lines, head, tail):
+    """The first head and the last tail of lines, with one line saying how many were cut between them."""
+    if len(lines) <= head + tail:
+        return list(lines)
+    return list(lines[:head]) + ['(cut: %d matching lines between the first %d and the last %d of this file)' % (len(lines) - head - tail, head, tail)] + list(lines[-tail:])
+
+
 def count_states(done_tsv):
     """Last state of each scenario in a done.tsv (scenario<TAB>state...)."""
     last = {}
@@ -715,6 +722,12 @@ class Runner:
         open(os.path.join(res_dir, 'soak-bring-back.txt'), 'w', encoding='utf-8').write(
             '\n'.join(found[:3000]) + '\n' if found else '(no copy log lines matched; logGlobs: %s)\n' % (self.cfg.get('logGlobs') or 'not set'))
 
+    # bring-back.txt, per log file: the first BACK_HEAD and the last BACK_TAIL matching lines (round 9, 2026-12-16: with only
+    # the first 60 per file, the host's log of a table chunk was used up by the fixture and the first half of
+    # twins-taldor-leave, and its lines at the failure never came back; with a cap of 600 in all, the last copies' logs
+    # were cut too). A failure is near a log's end, so the tail matters most.
+    BACK_HEAD, BACK_TAIL, BACK_MAX = 20, 200, 4000
+
     def collect(self, job, out_dir, res_dir, log_path):
         """Copy the small result files, the failing chunks' outputs and the lines the job asked to bring back."""
         for f in ('done.tsv', 'summary.md', 'times.tsv'):
@@ -733,12 +746,12 @@ class Runner:
             for f in sorted(files):
                 if os.path.getsize(f) > 200_000_000:
                     continue
-                n = 0
-                for line in open(f, encoding='utf-8', errors='replace'):
-                    if any(p.search(line) for p in pats) and n < 60:
-                        found.append('%s: %s' % (os.path.relpath(f, out_dir) if f.startswith(out_dir) else f, line.rstrip()[:300]))
-                        n += 1
-            open(os.path.join(res_dir, 'bring-back.txt'), 'w', encoding='utf-8').write('\n'.join(found[:600]) + '\n')
+                name = os.path.relpath(f, out_dir) if f.startswith(out_dir) else f
+                hits = [line.rstrip()[:300] for line in open(f, encoding='utf-8', errors='replace') if any(p.search(line) for p in pats)]
+                found += ['%s: %s' % (name, x) for x in head_and_tail(hits, self.BACK_HEAD, self.BACK_TAIL)]
+            if len(found) > self.BACK_MAX:
+                found = found[:self.BACK_MAX] + ['(cut: %d more lines; the per-file limit is the first %d and last %d)' % (len(found) - self.BACK_MAX, self.BACK_HEAD, self.BACK_TAIL)]
+            open(os.path.join(res_dir, 'bring-back.txt'), 'w', encoding='utf-8').write('\n'.join(found) + '\n')
 
     def publish_history(self):
         h = os.path.join(self.cfg['_local'], 'test-history.tsv')
@@ -1001,6 +1014,14 @@ def selftest():
         r.collect({'bring_back': ['standing position allowance']}, od, rd, os.path.join(od, 'x.log'))
         bbt = open(os.path.join(rd, 'bring-back.txt')).read()
         check('allowance new' in bbt and 'allowance old' not in bbt, 'logGlobs: only the copies logs written during the job are scanned')
+        # round 9 (2026-12-16): a long host log kept only its first 60 lines; the failure is near the end
+        open(new_l, 'w').write(''.join('standing position allowance n%d\n' % i for i in range(500)))
+        r.collect({'bring_back': ['standing position allowance']}, od, rd, os.path.join(od, 'x.log'))
+        bbt = open(os.path.join(rd, 'bring-back.txt')).read()
+        check('allowance n0\n' in bbt and 'allowance n499\n' in bbt and 'allowance n100\n' not in bbt and 'matching lines between' in bbt,
+              'bring-back keeps the first and the last matching lines of each file, and says how many were cut')
+        check(head_and_tail(list('abc'), 1, 1) == ['a', '(cut: 1 matching lines between the first 1 and the last 1 of this file)', 'c'] and head_and_tail(list('ab'), 1, 1) == ['a', 'b'],
+              'head_and_tail')
         r.cfg['logGlobs'] = []
         # a soak job: a fake tablerun writes the result; the fake report script passes
         fakesoak = os.path.join(tmp, 'fake-soak.py')
