@@ -1,0 +1,25 @@
+{
+ "bring_back": [
+  "DESYNC|save for this copy is due|Saving for the others|telemetry: loading|host's save|save loaded|asking the host for its current|story corrected|party-add|party-print|owner-is",
+  "spell resistance|host decision (sr|castwait) |castwait|Order for|from another player|queued|rolls-stats|ability-use",
+  "twins|Kalikke|Kanerah|Unrecruit|RecruitInactive|scriptunits|story.party|asked for story detail|asked to resync|save ask|cannot save|will not save|DeactivateTrigger",
+  "pool-state|kill-pool|LebedaSceneShown|EvilLebedaComes|cutscene|Story flag",
+  "combat-state|own-save|load-save|loaded-save|the host's save loaded in",
+  "find-traps|need trap|trap-fire|trap-show|traps sent"
+ ],
+ "id": "2026-12-16-rerun-round10b",
+ "kind": "scenarios",
+ "min_sha_after": "b891e99f",
+ "priority": 1,
+ "scenarios": [
+  "dlc2-hire-4",
+  "sr-wait",
+  "twins-taldor-leave",
+  "hour-of-rage-late",
+  "hour-of-rage-late-4",
+  "load-combat-save",
+  "prologue-hallway-trap"
+ ],
+ "submitted": "2026-12-16T02:58:53Z",
+ "title": "Rerun round 10 with full logs"
+}
