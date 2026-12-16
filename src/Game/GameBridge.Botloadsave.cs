@@ -21,6 +21,8 @@ namespace KingmakerCoop
     //                                    not write ("Coop ..." names are never picked), in the main campaign unless a campaign
     //                                    (the game's DlcType name, e.g. Varnhold) is named. "skip:" when there is none. The
     //                                    other players follow with the host's next co-op save, as after fixture-load and backup-load.
+    //   combat-state in|out              THIS copy: "ok:" when the party is (in) or is not (out) in a fight here, with the number of
+    //                                    living enemies in combat; "fail:" otherwise, so "retry" waits (src/Combatstate.cs).
     //   loaded-save <kind>               the save the game says is in play (Game.LoadGame's prefix noted it): "ok:" when it is
     //                                    of that kind and not the mod's own, so a scenario can tell that the existing save, and
     //                                    not a co-op save, was what the host loaded.
@@ -40,8 +42,19 @@ namespace KingmakerCoop
                 case "load-save": return BotLoadsaveLoad(w, session);
                 case "loaded-save": return BotLoadsaveLoaded(w);
                 case "own-save": return BotLoadsaveOwn(w, session);
+                case "combat-state": return BotCombatState(w);
             }
             return null;
+        }
+
+        /// <summary>combat-state in|out (any copy): is the party in a fight here (src/Combatstate.cs, load-combat-save 2026-12-16).</summary>
+        string BotCombatState(string[] w)
+        {
+            Game game = Game.Instance;
+            if (!InGame) return Combatstate.Answer(w, false, false, 0, null);
+            Kingmaker.EntitySystem.Entities.UnitEntityData main = game.Player.MainCharacter.Value;
+            int enemies = main == null ? 0 : game.State.Units.Count(u => u != null && u.IsInGame && !u.Descriptor.State.IsDead && u.IsInCombat && main.IsEnemy(u));
+            return Combatstate.Answer(w, true, game.Player.IsInCombat, enemies, game.CurrentlyLoadedArea != null ? game.CurrentlyLoadedArea.name : null);
         }
 
         List<KeyValuePair<Saveload.Row, SaveInfo>> BotLoadsaveRows()

@@ -609,6 +609,12 @@ def lint_text(name, text, manifest=None):
             add(line, 'not-owner', "'%s %s %s' while %s is assigned to %s: the bot refuses a member action for a member this player does not control (\"does not belong to this player\"; PC run 2026-12-14 dungeon-hub-rest); act from %s, or before the assign" % (role, v, w[1], w[1], who, who))
         elif role != 'H' and w[1] in out:
             add(line, 'not-owner', "'%s %s %s' while %s is out of the party (party-screen toggle): a joined copy keeps owners for party members only, so the bot refuses it there (PC rerun 2026-12-14 ch5-dream-party)" % (role, v, w[1], w[1]))
+    # [own-save-in-combat] 'own-save <name> in-combat': no save made in a fight can exist. SaveManager.IsSaveAllowed is false while
+    # Player.IsInCombat and Game.SaveGame's SaveRoutine returns without saving then (docs/game/README.md); the bot answers skip,
+    # and the steps after it pass hollow. PC job 2026-12-16-rerun-round9 load-combat-save. Save just before the fight instead.
+    for line, always, role, w in st:
+        if w[0] == 'own-save' and 'in-combat' in w[2:]:
+            add(line, 'own-save-in-combat', "'own-save %s in-combat': the game never saves in a fight (SaveManager.IsSaveAllowed false in combat; SaveRoutine returns without saving), so this step can only skip and the scenario passes hollow (PC job 2026-12-16 load-combat-save); save out of combat just before the fight and start it after the load" % (w[1] if len(w) > 1 else ''))
     # [repeat-pick] the same object picked again by the same member (a copy's 'pick <member> <object>', not the host's party
     # pick) without 'or-none': an object's first use may use it up, and then the second pick finds nothing usable and FAILs.
     # PC rerun 2026-12-15 (q94663c491002) dungeon-hub-rest: the hub's rest table is swapped for its empty one by its first use,
@@ -699,6 +705,8 @@ def selftest():
         ('ms-running', 'H spawn enemy near 1 dist 8\nH unpause\nC attack {mine}\nH mid-state\nC mid-state\nexpect-same n\n', ['mid-state-running', 'var-unpicked', 'attack-unprotected']),
         ('ms-paused', 'H spawn enemy near 1 dist 8\nH unpause\nH pause\nwait 3\nH mid-state\nC mid-state\nexpect-same n\nexpect-same fpi\n', []),
         ('ms-no-fight', 'H unpause\nH mid-state\nC mid-state\nexpect-same n\n', []),
+        ('own-save-in-combat', 'H spawn enemy near 1 dist 6\nretry 60 H own-save fightsave in-combat\n', ['own-save-in-combat']),   # PC job 2026-12-16 load-combat-save
+        ('own-save-plain', 'H own-save precombat\nH load-save manual name precombat\n', []),
         ('won-mode', 'H backup-save x\nH gameover-run Won\nretry 30 C* mode-check GameOver\n', ['won-not-gameover']),
         ('won-storyend', 'H backup-save x\nH gameover-run Won\nretry 30 C* story-end\n', []),
         ('quest-mode', 'H backup-save x\nH gameover-run QuestFailed\nretry 30 C* mode-check GameOver\n', []),
