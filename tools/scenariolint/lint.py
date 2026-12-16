@@ -168,10 +168,10 @@ def lint_text(name, text, manifest=None):
     enc_off = False        # 'map-encounters off' came before (journey-encounters)
     enc_go = None          # line of an 'H map-go' made while random encounters were on
     kscreen = None         # line of an 'H kingdom-enter' not yet followed by a kingdom-leave or a load
+    travel_at, protected = None, False     # line of an 'H goto-area <place>'; 'H protect all' came before (travel-unprotected)
     zwalk_in, zwalk_unpaused = None, False   # line of the last 'zone-walk <m>' (in); an 'H unpause' since (zone-walk-paused)
     walk_paused_at = None                  # line of an 'H pause' / 'H cleanup fight' with no 'H unpause' since (walk-paused)
     zspawn, zheld = None, set()            # line of the first 'H spawn enemy'; members held with 'hold' (zone-walk-fight)
-    travel_at, protected = None, False     # line of an 'H goto-area <place>'; 'H protect all' came before (travel-unprotected)
     def add(line, rule, msg): f.append((name, line, rule, msg))
     pick_line = {}         # pick name -> (line, words) (caster-pick)
     caster_said = set()
@@ -287,12 +287,6 @@ def lint_text(name, text, manifest=None):
         # that start inactive, so the pick skips (PC run 2026-12-16 hollow68 zone-fight, zone-edge)
         if role == 'H' and v == 'zone-pick' and not always and not fixture_tags(text):
             add(line, 'zone-unfixtured', "'H zone-pick' in a scenario with no '# fixture:' line: the default save has no active quiet script zone (PC run 2026-12-16 zone-fight); name a fixture with one (varnhold-lot-road)")
-        # [walk-paused] a step that makes a member walk (loottrig-open, zone-walk, keychest open, walkup go) after 'H pause' or 'H cleanup
-        # fight' (which pauses again when the game was paused: a fight's auto-pause) with no 'H unpause' between: nobody moves, and
-        # the step after the walk fails (PC job 2026-12-16-r15-rerun loot-trigger-p2: "loottrig-close -> no loot window is open
-        # here" after the first chest's fight, its cleanup and the trip to the second chest)
-        if role == 'H' and not always and (v == 'pause' or (v == 'cleanup' and rest[:1] == ['fight'])): walk_paused_at = line
-        if role == 'H' and v == 'unpause' and not always: walk_paused_at = None
         # [travel-unprotected] a member's walk (keychest open, walkup go, loottrig-open, zone-walk) after 'H goto-area <place>' with no
         # 'H protect all' before it: the area's own enemies (roaming, or beyond clear-enemies' radius) can wipe the party during the
         # walk, the game goes to mode GameOver and nothing opens (PC job 2026-12-16-r16-rerun key-chest: TrollLair_Exterior's trolls,
@@ -302,6 +296,12 @@ def lint_text(name, text, manifest=None):
         if role and not always and travel_at is not None and not protected and (v in ('loottrig-open', 'zone-walk') or (v == 'keychest' and rest[:1] == ['open']) or (v == 'walkup' and rest[:1] == ['go'])):
             add(line, 'travel-unprotected', "'%s' after 'H goto-area' (line %d) with no 'H protect all' before it: the area's enemies can wipe the party during the walk and the game goes to mode GameOver (PC job 2026-12-16-r16-rerun key-chest); put 'H protect all' before the trip and 'always H protect all off'" % (' '.join(w[:2]), travel_at))
             travel_at = None
+        # [walk-paused] a step that makes a member walk (loottrig-open, zone-walk, keychest open, walkup go) after 'H pause' or 'H cleanup
+        # fight' (which pauses again when the game was paused: a fight's auto-pause) with no 'H unpause' between: nobody moves, and
+        # the step after the walk fails (PC job 2026-12-16-r15-rerun loot-trigger-p2: "loottrig-close -> no loot window is open
+        # here" after the first chest's fight, its cleanup and the trip to the second chest)
+        if role == 'H' and not always and (v == 'pause' or (v == 'cleanup' and rest[:1] == ['fight'])): walk_paused_at = line
+        if role == 'H' and v == 'unpause' and not always: walk_paused_at = None
         if role and not always and walk_paused_at is not None and (v in ('loottrig-open', 'zone-walk') or (v == 'keychest' and rest[:1] == ['open']) or (v == 'walkup' and rest[:1] == ['go'])):
             add(line, 'walk-paused', "'%s' after line %d ('H pause' or 'H cleanup fight', which leaves a paused game paused) with no 'H unpause' between: the member does not move while the game is paused (PC job 2026-12-16-r15-rerun loot-trigger-p2); put 'H unpause' before it" % (' '.join(w[:2]), walk_paused_at))
             walk_paused_at = None
@@ -1052,9 +1052,6 @@ def selftest():
         ('cast-unprotected', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', ['attack-unprotected']),   # PC run 2026-12-16 combat-check
         ('cast-protected', 'H spawn enemy near 1 dist 8 hp 300\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', []),
         ('zone-unfixtured', 'H zone-pick\nC zone-pick\nexpect-same picked\n', ['zone-unfixtured']),
-        ('travel-unprotected', 'H pick mine 0\nH assign {mine} C\nH goto-area EnterPoint_JasonTrip\nH unpause\nC keychest open {mine}\nalways H assign {mine} {mine.owner}\n', ['travel-unprotected']),   # PC job 2026-12-16-r16-rerun key-chest
-        ('travel-protected', 'H pick mine 0\nH assign {mine} C\nH protect all\nH goto-area EnterPoint_JasonTrip\nH unpause\nC keychest open {mine}\nalways H assign {mine} {mine.owner}\nalways H protect all off\n', []),
-        ('travel-list-only', 'H pick mine 0\nH assign {mine} C\nH goto-area list TrollLair_Exterior\nH unpause\nC walkup go {mine}\nalways H assign {mine} {mine.owner}\n', []),   # PC run 2026-12-16 zone-fight
         ('walk-paused', 'H pick mine 0\nH assign {mine} C\nH protect all\nH cleanup fight\nH goto-area X_EnterPoint\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\nalways H protect all off\n', ['walk-paused']),   # PC job 2026-12-16-r15-rerun loot-trigger-p2
         ('walk-unpaused', 'H pick mine 0\nH assign {mine} C\nH protect all\nH cleanup fight\nH goto-area X_EnterPoint\nH unpause\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\nalways H protect all off\n', []),
         ('zone-walk-paused', '# fixture: varnhold-lot-road\nH zone-pick\nC zone-walk 1\nwait 3\nC zone-walk 1 back\n', ['zone-walk-paused']),   # PC job 2026-12-16-r15-rerun zone-edge
@@ -1131,6 +1128,9 @@ def selftest():
         ('toggle-way-said', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut} in\nH party-screen go\nalways H party-screen close\n', []),
         ('not-owner-back', 'H pick mine 0\nH assign {mine} C\nH move {mine} 1 0\nalways H assign {mine} {mine.owner}\n', ['not-owner']),
         ('pick-before-handover', 'H pick mine Linzi|any owned H\nH pick hosts 2|1|any owned H\nH assign {mine} C\nH attack {hosts}\nalways H assign {mine} {mine.owner}\n', ['pick-before-handover']),   # PC job 2026-12-16 zone-fight
+        ('travel-unprotected', 'H pick mine 0\nH assign {mine} C\nH goto-area EnterPoint_JasonTrip\nH unpause\nC keychest open {mine}\nalways H assign {mine} {mine.owner}\n', ['travel-unprotected']),   # PC job 2026-12-16-r16-rerun key-chest
+        ('travel-protected', 'H pick mine 0\nH assign {mine} C\nH protect all\nH goto-area EnterPoint_JasonTrip\nH unpause\nC keychest open {mine}\nalways H assign {mine} {mine.owner}\nalways H protect all off\n', []),
+        ('travel-list-only', 'H pick mine 0\nH assign {mine} C\nH goto-area list TrollLair_Exterior\nH unpause\nC walkup go {mine}\nalways H assign {mine} {mine.owner}\n', []),   # PC run 2026-12-16 zone-fight
         ('pick-before-handover-main', 'H pick mine 0\nH pick hosts 2|1|any owned H not-main\nH assign {mine} C\nalways H assign {mine} {mine.owner}\n', []),   # tb-join
         ('pick-before-handover-any', 'H pick mine Linzi|any owned H\nH pick spot 2\nH assign {mine} C\nalways H assign {mine} {mine.owner}\n', []),
         ('pick-after-handover', 'H pick mine Linzi|any owned H\nH assign {mine} C\nH pick hosts 2|1|any owned H\nH attack {hosts}\nalways H assign {mine} {mine.owner}\n', []),
