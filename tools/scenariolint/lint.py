@@ -1046,13 +1046,13 @@ def selftest():
         ('kill-pool-checked', 'H backup-save x\nH pool-state A\nC pool-state A\nexpect-min members 1 H\nH kill-pool A|B\n', []),
         ('kill-pool-printed', 'H backup-save x\nH pool-state A\nH kill-pool A\n', ['kill-pool-unguarded']),
         ('loot-open-fight', 'H pick mine 0\nH assign {mine} C\nH loottrig-go close 3\nH unpause\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', ['loot-open-fight']),   # PC job 2026-12-16-r16-rerun loot-trigger-p2
-        ('loot-open-cleared', 'H pick mine 0\nH assign {mine} C\nH loottrig-go close 3\nH clear-enemies 40\nretry 60 H cleanup fight\nH unpause\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', []),   # PC run 2026-12-16 zone-fight
+        ('loot-open-cleared', 'H pick mine 0\nH assign {mine} C\nH loottrig-go close 3\nH clear-enemies 40\nretry 60 H cleanup fight\nH unpause\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', []),
         ('cl-last', 'H flags-print x\nC flags-print x\nexpect-same flags\nH cutscene-last\n', []),
         ('healthtrig-unfixtured', 'H healthtrig-hit half\nH healthtrig-state sent\n', ['healthtrig-unfixtured']),   # PC run 2026-12-16 hollow68 healthtrig
         ('healthtrig-fixtured', '# fixture: ch3-soul-jars chapter 3\nH healthtrig-hit cross\n', []),
         ('cast-unprotected', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', ['attack-unprotected']),   # PC run 2026-12-16 combat-check
         ('cast-protected', 'H spawn enemy near 1 dist 8 hp 300\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', []),
-        ('zone-unfixtured', 'H zone-pick\nC zone-pick\nexpect-same picked\n', ['zone-unfixtured']),
+        ('zone-unfixtured', 'H zone-pick\nC zone-pick\nexpect-same picked\n', ['zone-unfixtured']),   # PC run 2026-12-16 zone-fight
         ('walk-paused', 'H pick mine 0\nH assign {mine} C\nH cleanup fight\nH goto-area X_EnterPoint\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', ['walk-paused']),   # PC job 2026-12-16-r15-rerun loot-trigger-p2
         ('walk-unpaused', 'H pick mine 0\nH assign {mine} C\nH cleanup fight\nH goto-area X_EnterPoint\nH unpause\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', []),
         ('zone-walk-paused', '# fixture: varnhold-lot-road\nH zone-pick\nC zone-walk 1\nwait 3\nC zone-walk 1 back\n', ['zone-walk-paused']),   # PC job 2026-12-16-r15-rerun zone-edge
