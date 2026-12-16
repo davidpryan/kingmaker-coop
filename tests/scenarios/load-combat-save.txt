@@ -11,12 +11,18 @@
 #   refuses to save in combat"): no save made IN a fight exists for a player to load. The game's SaveManager.IsSaveAllowed
 #   is false while Player.IsInCombat and Game.SaveGame's SaveRoutine returns without saving then (docs/game/README.md), so
 #   the old premise ("a quicksave made during a fight") cannot happen. What a player can do is load a save made just before
-#   one (an area's autosave next to its guards, a manual save before a door) and fight right after the load. A spawned enemy
-#   does not start a fight by itself (full suite 2026-12-09), so the save is out of combat; the joined player's attack after
-#   the load starts it. scenariolint own-save-in-combat flags any "own-save ... in-combat" from now on.
+#   one (an area's autosave next to its guards, a manual save before a door) and fight right after the load. scenariolint
+#   own-save-in-combat flags any "own-save ... in-combat" from now on.
+# Reworked again (PC job 2026-12-16-rerun-round10b: "H combat-state out -> the party is in combat in OlegsTradingPost, 2
+#   living enemies"): an enemy spawned 6-8 m from the party sees it and starts the fight at once, so the save was refused.
+#   The two units are now spawned on the neutral side (no fight, so the save is allowed) and saved with the game; after
+#   the load the host turns the last one hostile ("mid-side enemy", as a script's SwitchFaction does: the guards that turn
+#   on the party next to a save) and the joined player's character attacks it. That proves the units in the host's save
+#   are the same units on the joined copy after the load and that the fight that starts there is on every copy.
+#   scenariolint save-after-enemy-spawn flags a save after an enemy spawn with no cleanup between.
 # Passing: every step PASS. "loaded-save manual" says the save in play is a manual one and not the mod's own; the joined
 #   copy follows (expect-with-host, expect-instep, "the host's save loaded in"); flags and quests are the same; the joined
-#   player's attack on the loaded enemies starts a fight that "combat-state in" sees on both copies; the fight ends and
+#   player's attack on the loaded unit the host turned hostile starts a fight that "combat-state in" sees on both copies; the fight ends and
 #   both copies are in step; the mod's own backup of the new state is made and "backup-restore" takes both copies back to it.
 H save-kinds
 H backup-save loadexisting
@@ -25,19 +31,17 @@ H pick mine 0
 H assign {mine} C
 H protect all
 H unpause
-H spawn enemy near {mine} dist 6 hp 300
-H spawn enemy near {mine} dist 8 hp 300
+H spawn enemy near {mine} dist 6 neutral hp 300
+H spawn enemy near {mine} dist 8 neutral hp 300
 wait 3
 H unpause
 retry 20 H spawn-check
 retry 20 C spawn-check
+wait 5
 H combat-state out
 H pause
 retry 60 H own-save precombat
 wait 15
-H pick killer 2|1|any owned H
-H kill-enemy {killer} if-any
-H kill-enemy {killer} if-any
 retry 60 H cleanup fight
 wait 6
 expect-instep 30
@@ -61,8 +65,11 @@ H pick mine 0 owned H
 H assign {mine} C
 wait 3
 expect-instep 30
+H mid-side enemy
+wait 3
+expect-instep 30
 H unpause
-C attack {mine}
+retry 20 C attack {mine}
 retry 30 H combat-state in
 retry 30 C combat-state in
 H pause
