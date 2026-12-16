@@ -15,6 +15,10 @@ static class KingdomstepsTest {
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Check(Kingdomsteps.NoAdvisor("KTC41-Coronation").StartsWith("ok: KTC41-Coronation needs no advisor") && Kingdomsteps.NoAdvisor(null).StartsWith("ok: the event"),
             "PC job 2026-12-16 coronation-stats: an event with no advisor task answers ok on kingdom-assign, not skip");
+        Check(Kingdomsteps.ScreenWho(new[] { "kingdom-enter" }, true) == null && Kingdomsteps.ScreenWho(new[] { "kingdom-leave", "if-open" }, true) == null
+            && Kingdomsteps.ScreenWho(new[] { "kingdom-enter", "view" }, false) == null && Kingdomsteps.ScreenWho(new[] { "kingdom-leave", "if-open", "view" }, false) == null
+            && Kingdomsteps.ScreenWho(new[] { "kingdom-enter" }, false).StartsWith("fail: kingdom-enter is for the host") && Kingdomsteps.ScreenWho(new[] { "kingdom-leave", "if-open" }, false).Contains("'kingdom-leave view'"),
+            "hollow rerun 2026-12-16 kingdom-view: a joined copy enters and leaves its view-only kingdom screen only with 'view'; the host always");
         Console.WriteLine(failed == 0 ? "KINGDOMSTEPS PASSED" : "KINGDOMSTEPS: " + failed + " FAILED");
         return failed;
     }

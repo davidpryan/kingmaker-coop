@@ -52,4 +52,7 @@ Defeat>` with no load between; check `retry 60 C* expect-host-activity gameover`
 `object-unfixtured` (PC jobs 2026-12-16 hollow68 and hollow-rerun: walkup-lever, key-chest and perception-trigger picked a door, a
 key-locked chest and a hidden object in the default save's area, Jamandi's throne room, which has none, and passed hollow on every run):
 `walkup pick`, `keychest pick` or `spot-hidden` in a scenario with no `# fixture:` line and no `goto-area <enter point>` before it.
+`layout-unfilled` / `rename-outside-screen` (PC job 2026-12-16-hollow68: layout-keep swapped two empty action bar slots, kingdom-view
+renamed a settlement outside the kingdom screen; both skipped): a `layout-swap` with no `layout-fill` on that side before it, and a
+`C kingdom-try rename` with no `C kingdom-enter view` before it.
 `home-without-trip` (PC job 2026-12-16-hollow68 companion-required; edge-split and rejoin-in-dungeon had the same fault: `goto-area list` only lists enter points, so with no real travel before it `goto-area home` skips, or passes only on a trip an earlier scenario of the chunk made, and every compare between compared the area the party never left).

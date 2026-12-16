@@ -130,6 +130,31 @@ namespace KingmakerCoop
         /// <summary>After the put-back.</summary>
         public void Done() { Pending = false; Restores++; }
 
+        /// <summary>
+        /// Bot "layout-fill" (hollow rerun 2026-12-16, layout-keep: "layout-swap ... slots 0 and 1 are both empty"): which of the
+        /// member's own abilities go into the wanted empty slots. <paramref name="candidates"/>: keys of the abilities and
+        /// toggles the member has, in the game's order; <paramref name="bar"/>: the keys now on the bar per position ("" empty).
+        /// Returns, per wanted slot, the candidate index to put there, or -1 (the slot is filled already, or no candidate is
+        /// left). A key already somewhere on the bar is not taken again, and each candidate is used once.
+        /// </summary>
+        public static int[] FillPicks(IList<string> candidates, IList<string> bar, IList<int> wanted)
+        {
+            var picks = new int[wanted == null ? 0 : wanted.Count];
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            if (bar != null) foreach (string k in bar) if (!string.IsNullOrEmpty(k)) used.Add(k);
+            int next = 0;
+            for (int i = 0; i < picks.Length; i++)
+            {
+                picks[i] = -1;
+                int at = wanted[i];
+                if (bar == null || at < 0 || at >= bar.Count || !string.IsNullOrEmpty(bar[at])) continue;
+                while (candidates != null && next < candidates.Count && (string.IsNullOrEmpty(candidates[next]) || used.Contains(candidates[next]))) next++;
+                if (candidates == null || next >= candidates.Count) continue;
+                picks[i] = next; used.Add(candidates[next]); next++;
+            }
+            return picks;
+        }
+
         /// <summary>Left the session or a new campaign: nothing is kept.</summary>
         public void Forget() { _units.Clear(); Formation = -1; Pending = false; }
 
