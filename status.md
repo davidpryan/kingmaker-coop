@@ -1,7 +1,9 @@
-# PC test queue: idle
+# PC test queue: running
 
-updated 2026-12-16T02:58:29Z on BIG-DIPPER, runner 2026-12-16T02:57:33Z
+updated 2026-12-16T02:59:32Z on BIG-DIPPER, runner 2026-12-16T02:57:33Z
 
+job `2026-12-16-rerun-round10b` (Rerun round 10 with full logs), started 2026-12-16T02:59:32Z, attempt 1, main ?
+scenarios finished so far: 0 {}
 
-queued: nothing
+queued: 2026-12-16-rerun-round10b
 recent: 2026-12-16-rerun-round10=PASS
