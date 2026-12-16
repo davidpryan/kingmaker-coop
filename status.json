@@ -1,8 +1,14 @@
 {
  "attempt": 1,
+ "counts": {
+  "FAIL": 2,
+  "PASS": 2
+ },
+ "finished": 4,
  "host": "BIG-DIPPER",
  "job": "2026-12-16-rerun-round10b",
  "job_started": "2026-12-16T02:59:32Z",
+ "last_lines": "",
  "queued": [
   "2026-12-16-rerun-round10b"
  ],
@@ -16,5 +22,5 @@
  "sha": "b891e99f",
  "state": "running",
  "title": "Rerun round 10 with full logs",
- "updated": "2026-12-16T02:59:37Z"
+ "updated": "2026-12-16T03:14:40Z"
 }
