@@ -54,6 +54,10 @@ expect-min takes-skipped 1 C
 #   take list only (scene tour: every container with lists, by area), and the skip ended the scenario. A second leg goes to
 #   BigNarlmarches, whose Backpack_TaldarMemento_Food2 has a close list only, so the close is checked every run (from the trip's
 #   area the trip's home stays the first area; 'always H goto-area home force' goes back there).
+# PC job 2026-12-16-hollow-rerun (qccc940c51007): "goto-area BigNarlmarches_EnterPoint -> fail: the party is in combat": the first
+#   chest's take list starts a fight (header, 2026-12-10). It is ended before the trip (scenariolint goto-after-fight).
+H cleanup fight
+wait 3
 H goto-area BigNarlmarches_EnterPoint
 wait 5
 retry 120 C expect-with-host

@@ -384,6 +384,20 @@ def lint_text(name, text, manifest=None):
             back = [l for l, a, r, w in st if r == role and a and ' '.join(w).startswith(closer)]
             if sets and not back:
                 add(sets[0], 'option-not-restored', "'%s %s' with no 'always %s %s': the option stays changed in this copy for every later scenario" % (role, verb, role, closer))
+    # [goto-after-fight] a second 'H goto-area <place>' after a step that starts a fight (a container's own lists: loottrig-go/
+    # loottrig-open/take-all/loottrig-close; an attack; an enemy spawn) with no 'H cleanup fight' / 'H clear-enemies' / 'H kill-enemy'
+    # between: the game refuses travel in combat (PC job 2026-12-16-hollow-rerun loot-trigger-p2: "goto-area BigNarlmarches_EnterPoint
+    # -> fail: the party is in combat", after the first chest's take list started a fight).
+    FIGHT_STARTERS = ('loottrig-go', 'loottrig-open', 'loottrig-close', 'take-all', 'attack')
+    fought = None
+    for line, always, role, w in st:
+        if always: continue
+        v = w[0]
+        if v in FIGHT_STARTERS or (role == 'H' and v == 'spawn' and 'enemy' in w[1:] and 'neutral' not in w[1:]): fought = fought or line
+        if role == 'H' and v in ('clear-enemies', 'kill-enemy', 'cleanup'): fought = None   # 'cleanup' kills spawns and enemies in combat, with or without 'fight'
+        if role == 'H' and v == 'goto-area' and len(w) > 1 and w[1] not in ('list',) and fought is not None:
+            add(line, 'goto-after-fight', "'H goto-area %s' after line %d, which can start a fight, with no 'H cleanup fight' / 'H clear-enemies' between: the game refuses travel in combat (PC job 2026-12-16 loot-trigger-p2)" % (w[1], fought))
+            fought = None
     # [home-without-trip] 'H goto-area home' with no trip of this scenario before it (a 'goto-area <enter point>'): the bot
     # answers "skip: no trip was made from here" and the rest of the scenario is skipped (PC fixture job 2026-12-15
     # twins-taldor-leave on the preset-made fixture wildcards-taldor). Leave the area by name instead.
@@ -1017,6 +1031,8 @@ def selftest():
         ('save-in-kingdom', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH backup-save b\nalways H kingdom-leave if-open\n', ['save-in-kingdom']),
         ('save-after-leave', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH kingdom-leave\nwait 30\nH backup-save b\nalways H kingdom-leave if-open\n', []),
         ('save-after-load', 'H backup-save a\nH kingdom-enter\nalways H kingdom-leave if-open\nH backup-load a\nH backup-save b\n', []),
+        ('goto-after-fight', 'H loottrig-go any 3\nC take-all\nH goto-area BigNarlmarches_EnterPoint\n', ['goto-after-fight']),   # PC job 2026-12-16 loot-trigger-p2
+        ('goto-after-cleanup', 'H loottrig-go any 3\nC take-all\nH cleanup fight\nH goto-area BigNarlmarches_EnterPoint\n', []),
         ('home-no-trip', 'H backup-save x\nH goto-area home\n', ['home-without-trip']),   # PC fixture job 2026-12-15 twins-taldor-leave
         ('home-need-trip', 'H need trip\nH goto-area home force\n', []),
         ('home-trip', 'H goto-area OlegsTradingPost_Enter\nretry 120 C expect-with-host\nH goto-area home\n', []),
