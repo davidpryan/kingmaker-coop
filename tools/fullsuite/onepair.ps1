@@ -29,7 +29,10 @@ try {
         Start-Process "$g\Kingmaker.exe" -WorkingDirectory $g -ArgumentList '-logFile', "$l\logs\$n-$Id.log", '-screen-fullscreen', '0', '-screen-width', '1024', '-screen-height', '768'   # windowed whatever the shared registry setting says (the owner's Steam game uses it too), 2026-12-11
     }
     $end = (Get-Date).AddMinutes(5)
-    do { Start-Sleep 3; $r = @($names | Where-Object { Select-String -Path "$l\logs\$_-$Id.log" -SimpleMatch 'Not in a game' -Quiet -ErrorAction SilentlyContinue }).Count } until ($r -eq 2 -or (Get-Date) -gt $end)
+    # PC job 2026-12-16-hollow-rerun: the first chunk on each pair stopped here with "Cannot find path ...\logs\a-<id>.log" (the
+    # game had not made its log 3 s after the start). Select-String on a missing path is a terminating error inside try{},
+    # whatever -ErrorAction says, and it ended the chunk before any step: test the path first (fullsuite --selftest checks it).
+    do { Start-Sleep 3; $r = @($names | Where-Object { $lg = "$l\logs\$_-$Id.log"; (Test-Path -LiteralPath $lg) -and (Select-String -LiteralPath $lg -SimpleMatch 'Not in a game' -Quiet -ErrorAction SilentlyContinue) }).Count } until ($r -eq 2 -or (Get-Date) -gt $end)
     "booted $r"; Start-Sleep 10
     Set-Content "$dir\run.txt" $(if ($Scenarios -match '^\s*[a-z0-9-]+(\s*,\s*[a-z0-9-]+)*\s*$') { "$Id`nscenarios: $($Scenarios.Trim())" } else { "$Id`n$Scenarios" })   # q886x030: a one-line script is a script, only a bare name list is a list
     $res = "$dir\result-$Id.txt"
@@ -37,7 +40,7 @@ try {
     $how | Where-Object { $_ -notin 'result', 'limit', 'closed', 'gaveup', 'frozen' }
     "alive $(@(Copies).Count)"
     if (Test-Path $res) { Get-Content $res -TotalCount 1; Select-String -Path $res -Pattern '^SCENARIO |^FAIL' | ForEach-Object { $_.Line } } else { 'no result file' }
-    foreach ($n in $names) { if (Select-String -Path "$l\logs\$n-$Id.log" -SimpleMatch 'Crash!!!' -Quiet) { "$n CRASHED" } }
+    foreach ($n in $names) { $lg = "$l\logs\$n-$Id.log"; if (-not (Test-Path -LiteralPath $lg)) { "$n made no log" } elseif (Select-String -LiteralPath $lg -SimpleMatch 'Crash!!!' -Quiet) { "$n CRASHED" } }
 } finally {
     Copies | ForEach-Object { [void]$_.CloseMainWindow() }; Start-Sleep 8; Copies | Stop-Process -Force
     if (Test-Path "$dir\lag.txt") { Remove-Item -LiteralPath "$dir\lag.txt" }

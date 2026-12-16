@@ -40,7 +40,10 @@ C dialog-state
 expect-same cue
 C dlgcross-quiet
 H dlgcross-quiet
-C answer 1 if-open
+# 2026-12-16 (datacheck cross-closes, from ch1-stag-lord-choice-4's hollow pass): StagLordAfterFight has one line with answers; when
+#   the joined click reaches the host first, the host's click answers the closing line and the talk is over, so this answer must
+#   not skip the rest: it passes once the conversation has closed either way.
+retry 15 C answer 1 until-closed
 wait 4
 H dialog-state
 C dialog-state

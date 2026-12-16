@@ -91,7 +91,7 @@ def parse_out(path):
             elif d['first_skip'] is None:
                 d['first_skip'] = msg
             continue
-        if line.startswith('time limit reached') or line.startswith('no result file') or 'crash' in line.lower():
+        if line.startswith('time limit reached') or line.startswith('no result file') or 'crash' in line.lower() or 'Cannot find path' in line:
             notes.append(line.strip())
     finished = 'finished:' in text
     return dict(chunk=chunk, scenarios=sc, notes=notes, finished=finished)
@@ -101,7 +101,12 @@ def judge(c):
     out = []
     if not c['finished']:
         why = '; '.join(c['notes']) or 'no result'
-        out.append(('(chunk %s)' % c['chunk'], 'HUNG', 'hung-chunk', 'unknown', 'the chunk gave no result: read its host log for the last step (fullsuite blames the scenario)', why))
+        # PC job 2026-12-16-hollow-rerun (coronation-stats, spellcast-variant 0/0/0): onepair.ps1 read a game log the game had not
+        # made yet; the error ended the chunk before any step (fixed in the ps1 files; fullsuite --selftest checks them)
+        if re.search(r"Cannot find path '[^']*\\logs\\[^']*\.log'", why):
+            out.append(('(chunk %s)' % c['chunk'], 'HUNG', 'runner-log-missing', 'setup', 'the runner script stopped at boot reading a game log not made yet: not a game run; rerun the chunk', why))
+        else:
+            out.append(('(chunk %s)' % c['chunk'], 'HUNG', 'hung-chunk', 'unknown', 'the chunk gave no result: read its host log for the last step (fullsuite blames the scenario)', why))
     for name, d in c['scenarios'].items():
         if d['first_fail']:
             label, cls, hint = classify(d['first_fail'])

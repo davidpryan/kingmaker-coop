@@ -36,6 +36,13 @@ that the scenario neither sets nor checks (`fixture-check flag X ...`) before it
 Dialogue_Raven_FirstTalk, dlc2-bulette-flag a choose-character answer in Bulette_DLC2_GMBE; neither has one, so each skipped and passed
 hollow): a `dlgactor-seek` after `dialog-open`/`start-dialog` D, or a `book-to-choose` / `book-answer choose` after `book-start ... D`,
 where no answer reachable in D has CharacterSelection Random, or Manual. In the whole dump only ForgottenCache_SwampThing has Random answers.
+`seek-gated` (PC job 2026-12-16-hollow-rerun dialog-check, and lag-moderate, which includes it): an `answer seek check` after
+`dialog-open`/`start-dialog` D where every answer of D that leads straight to a BlueprintCheck has an AnswerSelected show condition on
+an answer the scenario has not given by name before (Dialogue_Start-NEW_Oleg-Tuskgutter's Answer_0012 shows only after Answer_0010 or
+Answer_0016). Other show conditions are not evaluated. `cross-closes` (same job, ch1-stag-lord-choice-4): a joined copy's answer and the
+host's on adjacent lines (crossed clicks), then an `answer ... if-open`, in a conversation whose one line with answers leads by every
+answer to a closing line (StagLordAfterFight): when the joined click lands first, the host's answers the closing line and the if-open
+answer skips the rest; answer with `until-closed`. Table lines (`C1`..`C3`, `C*`) are now read like `C` lines by every rule.
 `cutscene-unsafe` (PC job 2026-12-16-hollow68: cutscene, cutscene-buff and cutscene-steps named WereratLeader, TartukCutscene and
 LinziQ2_BardsFear from the first gate of each scene; the bot refused all three): `play-cutscene <name>` without `force` is checked with
 Scenepick.Why over the whole gate chain of `cutscenes.jsonl.gz` (every track's commands, then its `m_EndGate`): background, a repeating

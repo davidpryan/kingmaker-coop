@@ -35,6 +35,11 @@ wait 3
 H move {walker} 8 0
 C1 move {m1} 4 0
 wait 6
+# PC job 2026-12-16-hollow-rerun (qccc940c51005, qccc940c51012): after the walk the host was in a conversation ("expect-instep
+#   -> no state check arrived [a conversation or cutscene is open on the host]", then backup-save "dialog mode True"): what opened it is not in the
+#   chunk output [the walk in Armag's tomb is a guess]. It is ended on the host (every copy follows) before the state is compared; triage instep-host-story-busy.
+retry 60 H fixture-dialog-close after-cutscene
+wait 3
 expect-instep 60
 H party-print
 C* party-print

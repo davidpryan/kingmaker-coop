@@ -56,8 +56,10 @@ namespace KingmakerCoop
         {
             if (w[0] != "kingdom-try") return null;
             if (session == null || session.Mode != SessionMode.Client || !session.Welcomed) return "fail: kingdom-try is for a joined client";
-            if (w.Length < 2) return "fail: kingdom-try claim|unignore|rename";
+            if (w.Length < 2) return "fail: kingdom-try claim|unignore|rename|screen";
             if (!KingdomState.Founded) return "skip: no kingdom founded on this copy";
+            // "kingdom-try screen": for "retry" after "C kingdom-enter view": ok once this copy is in the kingdom screens
+            if (w[1] == "screen") return KingdomScreenOpen ? "ok: in the kingdom screens (" + AreaId + ")" : "fail: not yet in the kingdom screens (mode " + Game.Instance.CurrentMode + ")";
             int before = KingdomActionsCancelled;
             string what = w[1];
             try

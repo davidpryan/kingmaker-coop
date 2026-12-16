@@ -1,7 +1,7 @@
 # Scenario: prologue-join (risk walkthrough-early item 1) - a companion joins the party by the story's own dialogue, not by the
 #   bot's "recruit" shortcut: the host answers the conversation that recruits them (the prologue's accusation scene is the first),
 #   and both copies end with the same party, the same reserve and the same owners.
-# fixture: prologue chapter 0
+# fixture: prologue-start chapter 0
 # features: partyask, repairparty, repairroster
 # Needs: a save named "Coop fixture prologue" in the HOST test copy's save folder: a new game, saved before the first
 #   conversation that recruits someone (the start of the prologue is enough), party of one or more, nobody in a fight. Make it
@@ -21,30 +21,31 @@
 # DC 15), Dialogue_OctaviaRegongarRecruit (two Recruit actions, needs a quest objective), OlegDialog_OTPnormal (RecruitInactive x5).
 # Dialogue_FirstDialog_startPrologue has no answers and no recruit. 'start-dialog <name> <speaker>' exists on this branch, but which of these
 # is reached in the prologue is not known, so the steps are left.
+# Hollow rerun 2026-12-16 (PC jobs since 2026-12-07: "H need talker 1 -> nobody within 200 m ... has a conversation to offer"): the old
+#   "prologue" fixture is the PC's early save, a party of six already, no guest and no recruit left. Now: the fixture prologue-start
+#   (tests/scenarios/build-prologue-start.txt: a new game from the game's own preset JamandisMansionThroneroom_Enter_Preset, the
+#   main character alone, the reception's spawners in the area), and the conversation is opened by name: Dialogue_End, the
+#   prologue's last talk, whose cues recruit by the story's own Recruit action (Cue_0063 Valerie, Cue_0065 Harrim, Cue_0067
+#   Jaethal, Cue_0069 Linzi, Cue_0074 Amiri; Amiri's has no condition; blueprint dump). The host walks it with the "fresh" answers
+#   until it closes; its skill checks are rolled by the host, so WHO joins is not asserted (scenario rule 3), only that every copy
+#   ends with the same party and owners. Guessed: that Dialogue_End plays out of its place on this save and its Recruit actions find
+#   their spawners' units (UnitFromSpawner) here. Bring back: the party-print lines and "Bot: recruited|Recruit".
+H backup-save prologuejoin
+wait 15
 H party-print
 C party-print
 expect-same party 3
 H pick mine 0
 H assign {mine} C
-H pick hosts 1|any owned H
 wait 2
-H find-dialog Recruit any
-H need talker {hosts}
-H talk {hosts} now
+H feature dlgspeaker off
+H dialog-open Dialogue_End prologuejoin
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-H answer 0 if-open
-wait 3
-H dialog-state
-C dialog-state
-expect-same cue
-H answer 0 if-open
-wait 3
-H answer 0 if-open
-wait 3
-H end-dialog
+retry 240 H answer fresh until-closed
 wait 5
 retry 60 C expect-with-host
 H party-print
@@ -54,6 +55,7 @@ expect-instep 60
 always H end-dialog
 always H close-trade
 always C close-trade
+always H feature dlgspeaker on
 always H assign {mine} {mine.owner}
-always H fixture-load prologue
+always H backup-load prologuejoin
 always wait 45

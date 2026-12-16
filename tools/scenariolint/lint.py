@@ -384,6 +384,20 @@ def lint_text(name, text, manifest=None):
             back = [l for l, a, r, w in st if r == role and a and ' '.join(w).startswith(closer)]
             if sets and not back:
                 add(sets[0], 'option-not-restored', "'%s %s' with no 'always %s %s': the option stays changed in this copy for every later scenario" % (role, verb, role, closer))
+    # [goto-after-fight] a second 'H goto-area <place>' after a step that starts a fight (a container's own lists: loottrig-go/
+    # loottrig-open/take-all/loottrig-close; an attack; an enemy spawn) with no 'H cleanup fight' / 'H clear-enemies' / 'H kill-enemy'
+    # between: the game refuses travel in combat (PC job 2026-12-16-hollow-rerun loot-trigger-p2: "goto-area BigNarlmarches_EnterPoint
+    # -> fail: the party is in combat", after the first chest's take list started a fight).
+    FIGHT_STARTERS = ('loottrig-go', 'loottrig-open', 'loottrig-close', 'take-all', 'attack')
+    fought = None
+    for line, always, role, w in st:
+        if always: continue
+        v = w[0]
+        if v in FIGHT_STARTERS or (role == 'H' and v == 'spawn' and 'enemy' in w[1:] and 'neutral' not in w[1:]): fought = fought or line
+        if role == 'H' and v in ('clear-enemies', 'kill-enemy', 'cleanup'): fought = None   # 'cleanup' kills spawns and enemies in combat, with or without 'fight'
+        if role == 'H' and v == 'goto-area' and len(w) > 1 and w[1] not in ('list',) and fought is not None:
+            add(line, 'goto-after-fight', "'H goto-area %s' after line %d, which can start a fight, with no 'H cleanup fight' / 'H clear-enemies' between: the game refuses travel in combat (PC job 2026-12-16 loot-trigger-p2)" % (w[1], fought))
+            fought = None
     # [home-without-trip] 'H goto-area home' with no trip of this scenario before it (a 'goto-area <enter point>'): the bot
     # answers "skip: no trip was made from here" and the rest of the scenario is skipped (PC fixture job 2026-12-15
     # twins-taldor-leave on the preset-made fixture wildcards-taldor). Leave the area by name instead.
@@ -572,6 +586,24 @@ def lint_text(name, text, manifest=None):
             if role == 'C' and w[0] in ('attack', 'move', 'cast', 'ability-use', 'use-ability', 'interact') and not always and 'may-cancel' not in w:
                 add(line, 'capital-orders', "'C %s' on fixture %s (area %s): in a capital area only the main character takes orders; add 'C need controllable <member>' before it, or name another fixture" % (w[0], capital[0], manifest[capital[0]]['area']))
                 break
+    # [pick-before-handover] 'H pick b <alts> owned H' made after 'H pick a ...' and before 'H assign {a} C..': at b's pick a was
+    # still the host's, so b can be the very member handed over next, and b's host-side steps then meet another player's
+    # character (PC job 2026-12-16-hollow-rerun zone-fight: mine = Linzi, hosts = '2' = Linzi, "H attack 2 -> Linzi does not
+    # belong to this player"). Pick b after the hand-over.
+    pick_at = {}           # name -> (line, owned_h)
+    order = []
+    for line, always, role, w in st:
+        if always or role != 'H': continue
+        if w[0] == 'pick' and len(w) >= 3 and not w[1].startswith('{'):
+            pick_at[w[1]] = (line, 'owned' in w and w[w.index('owned') + 1:w.index('owned') + 2] == ['H'], w[2].split('|')[0] == '0', 'not-main' in w)
+            order = [n for n in order if n != w[1]] + [w[1]]
+        if w[0] == 'assign' and len(w) >= 3 and re.match(r'^\{(\w+)\}$', w[1]) and re.match(r'^C\d?$', w[2]):
+            a = w[1][1:-1]
+            if a in order:
+                for b in order[order.index(a) + 1:]:
+                    if pick_at[b][1] and not (pick_at[a][2] and pick_at[b][3]):   # a = the main character, b 'not-main': never the same
+                        add(pick_at[b][0], 'pick-before-handover', "'pick %s ... owned H' comes before 'assign {%s} %s' (line %d): %s was still the host's at the pick, so %s can be that same member, now another player's (PC job 2026-12-16 zone-fight: \"H attack 2 -> Linzi does not belong to this player\"); pick %s after the hand-over" % (b, a, w[2], line, a, b, b))
+                order = [n for n in order if n != a]
     # [arrival-fight] a save ('fixture-save', 'backup-save', 'own-save') after 'goto-area' into an enter point where the game
     # starts a fight on arrival, with no 'cleanup fight' or 'clear-enemies' between: the game refuses every save while the party
     # is in combat (PC fixture job 2026-12-15 build-fixtures3 build-prologue-hall: "in combat True" for all 15 tries).
@@ -585,6 +617,20 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and v in ('fixture-save', 'backup-save', 'own-save') and not always and fight_at is not None:
             add(line, 'arrival-fight', "'H %s' after 'goto-area' (line %d) into a place where the game starts a fight on arrival, with no 'H clear-enemies' / 'H cleanup fight' between: the game refuses a save in combat (PC fixture job 2026-12-15 build-prologue-hall)" % (v, fight_at))
             fight_at = None
+    # [kingdom-days-unkept] a long run of kingdom days with no "keep" (every stat 80 and 'kingdom-unrest 4', as kingdom-long): a
+    # shortcut or fixture kingdom with few advisors leaves its events unresolved, its stats fall and the kingdom falls (game over);
+    # every later step then fails on "mode GameOver" (PC job 2026-12-16-hollow-rerun: dlc-event-guest after 200 days, host unrest
+    # Crumbling; kingdom-artisan after 120). More than 60 days with no 'kingdom-unrest' before them, or more than 120 since the
+    # last one, is flagged. A scenario that wants the game over ('expect-host-activity gameover') is left alone.
+    if not re.search(r'expect-host-activity gameover', text):
+        since = 0; kept = False; flagged = False
+        for line, always, role, w in st:
+            if role == 'H' and w[0] == 'kingdom-unrest' and not always: since = 0; kept = True
+            if role == 'H' and w[0] == 'kingdom-days' and not always and len(w) > 1 and w[1].isdigit():
+                since += int(w[1])
+                if not flagged and since > (120 if kept else 60):
+                    add(line, 'kingdom-days-unkept', "%d kingdom days %s: a kingdom with few advisors falls over such a run (game over; PC job 2026-12-16 dlc-event-guest, kingdom-artisan); put the keep lines first: 'H kingdom-stat <each stat> 80 or-ok' and 'H kingdom-unrest 4 or-ok' (as kingdom-long), and again every 50-100 days" % (since, 'since the last kingdom-unrest' if kept else "with no 'kingdom-unrest' before them"))
+                    flagged = True
     # [kingdom-visit-loads] 'kingdom-loads at-most N' over more than N kingdom visits that change the kingdom (days, events,
     # rolls, ...): each such visit may bring one host save on its return, by design (Session.KingdomScreenTravel: plain values
     # are corrected in place, anything else - a new or resolved event, a region - loads the host's save once; KingdomPatch).
@@ -811,6 +857,42 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and w[:2] == ['goto-area', 'home'] and not travelled:
             add(line, 'home-without-trip', "'goto-area home' with no travel before it ('goto-area list' only lists): it skips with \"no trip was made from here\" and the steps between compared the area the party never left (PC job 2026-12-16 companion-required); travel with 'H goto-area <EnterPoint>' first")
             break
+    # [gameover-try-after-end] 'C gameover-try' after a host step that ends the host's game (gameover-run, party-wipe, a kingdom event
+    # named like a defeat) with no load between: the bot skips it by design ("the host's game is over, so a game-over action is not
+    # refused here"), PC job 2026-12-16-hollow-rerun ch5-war-clock. Check that the host's end reached the copy instead:
+    # 'retry 60 C expect-host-activity gameover'.
+    ended = None
+    for line, always, role, w in st:
+        if role == 'H' and (w[0] in ('gameover-run', 'party-wipe') or (w[:2] == ['kingdom-event', 'start'] and len(w) > 2 and re.search(r'Destroy|GameOver|Defeat', w[2]))):
+            ended = line
+        if w[0] in ('fixture-load', 'backup-load', 'load-save', 'load-latest'): ended = None
+        if role == 'C' and w[0] == 'gameover-try' and ended is not None and not always:
+            add(line, 'gameover-try-after-end', "'gameover-try' after the host's game was ended at line %d: the bot skips it by design (the host's game is over, so the action is not refused here) and the scenario passes hollow (PC job 2026-12-16 ch5-war-clock); check the end reached this copy: 'retry 60 C* expect-host-activity gameover'" % ended)
+    # [object-unfixtured] a pick of a scene object the default save's area (Jamandi's throne room) does not have: 'walkup pick',
+    # 'keychest pick', 'spot-hidden', with no '# fixture:' line and no 'goto-area <enter point>' before it; each skipped and the
+    # scenario passed hollow (PC jobs 2026-12-16 hollow68 and hollow-rerun: walkup-lever, key-chest, perception-trigger)
+    if not fixture_tags(text):
+        went = False
+        for line, always, role, w in st:
+            if role == 'H' and w[0] == 'goto-area' and len(w) > 1 and w[1] not in ('list', 'home'): went = True
+            if role and not always and not went and (w[:2] in (['walkup', 'pick'], ['keychest', 'pick']) or w[0] == 'spot-hidden'):
+                add(line, 'object-unfixtured', "'%s' with no '# fixture:' line and no 'goto-area <enter point>' before it: the default save's area has no such object, so it skips and the scenario passes hollow (PC job 2026-12-16 walkup-lever, key-chest, perception-trigger); name a fixture or travel to an area the scene tour shows one in" % ' '.join(w[:2]))
+                break
+    # [layout-unfilled] / [rename-outside-screen] (PC jobs 2026-12-16 hollow68, hollow-rerun): a 'layout-swap' with no 'layout-fill' on
+    # the same side before it (the fixture's bars were empty: "slots 0 and 1 are both empty", layout-keep), and a joined 'kingdom-try
+    # rename' with no 'kingdom-enter view' on that side before it (refused only in the kingdom screen, so it skipped: kingdom-view)
+    filled, viewing = set(), set()
+    for line, always, role, w in st:
+        if always or not role: continue
+        side = role
+        if w[0] == 'layout-fill': filled.add(side)
+        if w[:2] == ['kingdom-enter', 'view']: viewing.add(side)
+        if w[0] == 'kingdom-leave' and 'view' in w: viewing.discard(side)
+        if w[0] == 'layout-swap' and side not in filled:
+            add(line, 'layout-unfilled', "'layout-swap' with no '%s layout-fill <member> <a> <b>' before it: a member's first slots can be empty (the game fills bars only with its autofill option), so it skips and the scenario passes hollow (PC job 2026-12-16 layout-keep)" % side)
+            filled.add(side)
+        if side == 'C' and w[:2] == ['kingdom-try', 'rename'] and side not in viewing:
+            add(line, 'rename-outside-screen', "'C kingdom-try rename' with no 'C kingdom-enter view' before it: a settlement's name is refused only in the kingdom screen, so it skips (PC job 2026-12-16 kingdom-view); open the joined copy's view first ('C kingdom-enter view', 'retry 60 C kingdom-try screen', and 'always C kingdom-leave if-open view')")
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -957,6 +1039,10 @@ def selftest():
         ('toggle-way', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nalways H party-screen close\n', ['toggle-way']),
         ('toggle-way-said', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut} in\nH party-screen go\nalways H party-screen close\n', []),
         ('not-owner-back', 'H pick mine 0\nH assign {mine} C\nH move {mine} 1 0\nalways H assign {mine} {mine.owner}\n', ['not-owner']),
+        ('pick-before-handover', 'H pick mine Linzi|any owned H\nH pick hosts 2|1|any owned H\nH assign {mine} C\nH attack {hosts}\nalways H assign {mine} {mine.owner}\n', ['pick-before-handover']),   # PC job 2026-12-16 zone-fight
+        ('pick-before-handover-main', 'H pick mine 0\nH pick hosts 2|1|any owned H not-main\nH assign {mine} C\nalways H assign {mine} {mine.owner}\n', []),   # tb-join
+        ('pick-before-handover-any', 'H pick mine Linzi|any owned H\nH pick spot 2\nH assign {mine} C\nalways H assign {mine} {mine.owner}\n', []),
+        ('pick-after-handover', 'H pick mine Linzi|any owned H\nH assign {mine} C\nH pick hosts 2|1|any owned H\nH attack {hosts}\nalways H assign {mine} {mine.owner}\n', []),
         ('not-owner-host-again', 'H pick mine 0\nH assign {mine} C\nC move {mine} 1 0\nH assign {mine} host\nH move {mine} 1 0\n', []),
         ('same-no-client', 'H x\nexpect-same y\n', ['expect-same-side']),
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
@@ -1017,6 +1103,8 @@ def selftest():
         ('save-in-kingdom', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH backup-save b\nalways H kingdom-leave if-open\n', ['save-in-kingdom']),
         ('save-after-leave', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH kingdom-leave\nwait 30\nH backup-save b\nalways H kingdom-leave if-open\n', []),
         ('save-after-load', 'H backup-save a\nH kingdom-enter\nalways H kingdom-leave if-open\nH backup-load a\nH backup-save b\n', []),
+        ('goto-after-fight', 'H loottrig-go any 3\nC take-all\nH goto-area BigNarlmarches_EnterPoint\n', ['goto-after-fight']),   # PC job 2026-12-16 loot-trigger-p2
+        ('goto-after-cleanup', 'H loottrig-go any 3\nC take-all\nH cleanup fight\nH goto-area BigNarlmarches_EnterPoint\n', []),
         ('home-no-trip', 'H backup-save x\nH goto-area home\n', ['home-without-trip']),   # PC fixture job 2026-12-15 twins-taldor-leave
         ('home-need-trip', 'H need trip\nH goto-area home force\n', []),
         ('home-trip', 'H goto-area OlegsTradingPost_Enter\nretry 120 C expect-with-host\nH goto-area home\n', []),
@@ -1027,12 +1115,25 @@ def selftest():
         ('crowd-running', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', ['crowd-count-running']),
         ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
         ('cast-self', 'H pick a 1 caster\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
+        ('days-unkept', 'H backup-save k\nH kingdom-days 60\nH kingdom-days 60\n', ['kingdom-days-unkept']),   # PC job 2026-12-16-hollow-rerun kingdom-artisan
+        ('days-kept', 'H backup-save k\nH kingdom-stat Loyalty 80 or-ok\nH kingdom-unrest 4 or-ok\nH kingdom-days 60\nH kingdom-unrest 4 or-ok\nH kingdom-days 60\n', []),
+        ('days-kept-too-long', 'H backup-save k\nH kingdom-unrest 4 or-ok\nH kingdom-days 100\nH kingdom-days 100\n', ['kingdom-days-unkept']),
+        ('days-gameover-wanted', 'H backup-save k\nH kingdom-days 90\nH kingdom-days 90\nretry 30 C expect-host-activity gameover\n', []),
         ('roll-unstarted', 'H kingdom-assign P\nwait 3\nH kingdom-roll P\n', ['kingdom-roll-unstarted']),   # PC job 2026-12-16 ch5-war-clock
         ('roll-started', 'H kingdom-assign P\nH kingdom-day 1\nH kingdom-roll P\n', []),
         ('owned-c-unassigned', 'H pick mine any owned C\n', ['pick-owned-unassigned']),   # PC job 2026-12-16 item-use-answers
         ('owned-c-assigned', 'H pick m 1|any owned H not-main\nH assign {m} C\nH pick mine any owned C\nalways H assign {m} {m.owner}\n', []),
         ('hand-after-note', 'H pick b 1|any not-main\nH dialog-open X x\nretry 10 H dialog-state open-or-note\nH dlgspeaker hand host\nalways H end-dialog\n', ['hand-after-note']),   # PC job 2026-12-16 epilogue-end
         ('deadline-reused', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nC objective-deadline 10\n', ['deadline-reused']),   # PC job 2026-12-16 quest-deadline
+        ('gameover-after-end', 'H backup-save g\nH kingdom-event start C51-PitaxWonAndDestroyedYourKingdom\nH kingdom-day 1\nC* gameover-try\nalways H backup-load g\n', ['gameover-try-after-end']),   # PC job 2026-12-16-hollow-rerun ch5-war-clock
+        ('gameover-before-end', 'H backup-save g\nC* gameover-try\nH gameover-run\nretry 60 C* expect-host-activity gameover\nalways H backup-load g\n', []),
+        ('object-unfixtured', 'H pick mine 0\nH assign {mine} C\nH walkup pick device 30\nalways H assign {mine} {mine.owner}\n', ['object-unfixtured']),   # PC job 2026-12-16 walkup-lever
+        ('object-fixtured', '# fixture: prologue-hall chapter 0\nH spot-hidden 80\n', []),
+        ('object-travelled', 'H goto-area X_Enter\nretry 120 C expect-with-host\nH keychest pick 45\nC keychest pick 45\nalways H goto-area home\n', []),
+        ('layout-unfilled', 'H pick m 1 not-main\nH assign {m} C\nC layout-swap {m} 0 1\nalways H assign {m} {m.owner}\n', ['layout-unfilled']),   # PC job 2026-12-16 layout-keep
+        ('layout-filled', 'H pick m 1 not-main\nH assign {m} C\nC layout-fill {m} 0 1\nC layout-swap {m} 0 1\nalways C layout-fill {m} undo\nalways H assign {m} {m.owner}\n', []),
+        ('rename-outside', 'C kingdom-try rename\n', ['rename-outside-screen']),   # PC job 2026-12-16 kingdom-view
+        ('rename-inside', 'C kingdom-enter view\nretry 60 C kingdom-try screen\nC kingdom-try rename\nC kingdom-leave view\nalways C kingdom-leave if-open view\n', []),
         ('deadline-restarted', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nH objective-start B\nC objective-deadline 10\n', []),
     ]
     bmf = read_manifest('E("ch1-olegs", "b", 1, "OlegsTradingPost", "none", "kingdom no", "w"),\nE("prologue", "b", 0, "T", "none", "kingdom no", "w"),\nE("p-hall", "b", 0, "H", "none", "kingdom no", "w"),\nE("ch4", "b", 4, "*", "none", "kingdom yes", "w"),\nE("dl", "b", -1, "*", "Endless", "kingdom no", "w"),')

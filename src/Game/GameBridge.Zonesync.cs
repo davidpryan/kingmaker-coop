@@ -351,6 +351,7 @@ namespace KingmakerCoop
                     UnitEntityData main = Game.Instance.Player.MainCharacter.Value;
                     if (main == null) return "fail: no main character";
                     ScriptZone best = null; float bestD = 60f; Vector3 bestP = Vector3.zero;
+                    int holdingParty = 0;   // src/Zonewalk.cs: a zone the party stands in is passed over (PC job 2026-12-16 zone-edge)
                     Dictionary<string, ScriptZone> all = ZonesHere();
                     var ids = new List<string>(all.Keys);
                     ids.Sort(StringComparer.Ordinal);
@@ -359,12 +360,15 @@ namespace KingmakerCoop
                         ScriptZone z = all[id];
                         if (!z.IsActive || z.OnceOnly) continue;
                         if (z.Blueprint != null && ((z.Blueprint.EnterActions != null && z.Blueprint.EnterActions.HasActions) || (z.Blueprint.ExitActions != null && z.Blueprint.ExitActions.HasActions))) continue;
+                        int inside = 0;
+                        foreach (UnitEntityData m in Game.Instance.Player.Party) if (m != null && z.ContainsPosition(m.Position)) inside++;
+                        if (Zonewalk.PickWhy(inside) != null) { holdingParty++; continue; }
                         Vector3 p;
                         if (!ZoneInsidePoint(z, out p)) continue;
                         float d = Vector3.Distance(p, main.Position);
                         if (d < bestD - 0.5f) { best = z; bestD = d; bestP = p; }
                     }
-                    if (best == null) return "skip: no quiet script zone within 60 m";
+                    if (best == null) return "skip: no quiet script zone within 60 m" + (holdingParty > 0 ? " that no party member stands in (" + holdingParty + " passed over: " + Zonewalk.PickWhy(1) + ")" : "");
                     _zonePicked = best;
                     return "ok: picked " + ZoneId(best) + " " + ZoneName(best) + ", " + bestD.ToString("0.0", inv) + " m away";
                 }
@@ -382,16 +386,23 @@ namespace KingmakerCoop
                         HashSet<UnitEntityData> s = ZoneInsideSet(z);
                         bool has = s != null && s.Contains(unit);
                         string where = unit.CharacterName + " is " + (has ? "in" : "not in") + " " + ZoneId(z) + " here (stands " + (z.ContainsPosition(unit.Position) ? "inside" : "outside") + " it)";
+                        // PC job 2026-12-16-hollow-rerun zone-edge: "still inside" after the walk back; say how far the member is from
+                        // where the walk began and whether that point is inside, so a rerun tells a walk that never ran from a zone around it
+                        if (_zoneWalked) where += Zonewalk.FromLine(Vector3.Distance(unit.Position, _zoneWalkFrom), z.ContainsPosition(_zoneWalkFrom));
                         return (has == want ? "ok: " : "fail: ") + where;
                     }
                     if (w.Length > 2 && w[2] == "back")
                     {
                         if (!_zoneWalked) return "fail: no walk to go back from";
+                        string back = Zonewalk.BackWhy(unit.CharacterName, z.ContainsPosition(_zoneWalkFrom), ZoneId(z));
+                        if (back != null) return back;
                         unit.Commands.Run(new UnitMoveTo(_zoneWalkFrom, 0.3f));
                         return "ok: " + unit.CharacterName + " walks back out of " + ZoneId(z);
                     }
                     Vector3 p;
                     if (!ZoneInsidePoint(z, out p)) return "fail: no point inside " + ZoneId(z);
+                    string already = Zonewalk.WalkWhy(unit.CharacterName, z.ContainsPosition(unit.Position), ZoneId(z));
+                    if (already != null) return already;
                     _zoneWalkFrom = unit.Position; _zoneWalked = true;
                     unit.Commands.Run(new UnitMoveTo(p, 0.3f));
                     return "ok: " + unit.CharacterName + " walks into " + ZoneId(z) + " " + ZoneName(z) + ", " + Vector3.Distance(p, unit.Position).ToString("0.0", inv) + " m";

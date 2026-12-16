@@ -12,6 +12,19 @@ namespace KingmakerCoop
     /// </summary>
     public static class Kingdomsteps
     {
+        /// <summary>
+        /// Hollow rerun 2026-12-16 (kingdom-view: "kingdom-try rename -> refused only in the kingdom screen (mode Default)"):
+        /// who may run kingdom-enter / kingdom-leave. The host always (its screen runs the kingdom's timeline); a joined copy
+        /// only with the word "view", which opens its own view-only kingdom screen by the same game call as the world map's
+        /// kingdom button, as a player on that copy would (#269). Null: allowed; else the "fail:" line.
+        /// </summary>
+        public static string ScreenWho(string[] w, bool host)
+        {
+            if (host) return null;
+            if (w != null && Array.IndexOf(w, "view", 1) > 0) return null;
+            return "fail: " + (w != null && w.Length > 0 ? w[0] : "kingdom-enter") + " is for the host (only the host manages the kingdom); a joined copy opens its view-only screen with '" + (w != null && w.Length > 0 ? w[0] : "kingdom-enter") + " view'";
+        }
+
         /// <summary>The last word that turns a kingdom shortcut's "skip:" into "ok: not done here (...)".</summary>
         public const string OrOk = "or-ok";
 
