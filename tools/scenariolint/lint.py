@@ -539,6 +539,16 @@ def lint_text(name, text, manifest=None):
             except (IndexError, ValueError): continue
             if len(counted) > most:
                 add(line, 'kingdom-visit-loads', "'kingdom-loads at-most %d' covers %d kingdom visits that change the kingdom since the mark (line %d; returns at lines %s): each may load the host's save once on its return (events, regions travel only in a save). Put 'kingdom-loads at-most 1' and a new 'kingdom-loads mark' between the visits (run qda2e6b4d1004 jaethal-news-day)" % (most, len(counted), mark, ', '.join(str(x) for x in counted)))
+    # [pick-random-area] an object 'pick' (C pick <member> <object>, no distance) on a fixture whose area is random (manifest
+    # area '*': a seeded dungeon stage): the object need not be within the default 40 m of where the party arrives (PC fixture
+    # job 2026-12-15 build-fixtures3 dungeon-shrine: "no usable object named like 'altar' within 40 m of Valerie"). Give the
+    # pick a distance ('C pick {m} altar 300') after clearing the way, or make the fixture stand at the object.
+    rnd = [t for t in tags if t in manifest and manifest[t]['area'] == '*']
+    if rnd:
+        for line, always, role, w in st:
+            ws = [x for x in w if x != 'or-none']
+            if role == 'C' and ws[0] == 'pick' and len(ws) == 3 and ws[1].startswith('{') and not always:
+                add(line, 'pick-random-area', "'C pick %s %s' looks only 40 m around the member, but fixture %s stands in a random area (a seeded stage): give a distance ('C pick %s %s 300') or make the fixture stand at the object (PC fixture job 2026-12-15 dungeon-shrine)" % (ws[1], ws[2], rnd[0], ws[1], ws[2]))
     # [not-owner] a member action (the bot's owner guard, src/Botowner.cs) by a copy whose player does not control that member:
     # the bot answers "fail: <name> does not belong to this player" before the mod sees anything. Two ways: the member was
     # assigned to another role ('H assign {x} C' then 'H move {x}'; PC runs 2026-12-13/14 dungeon-hub-rest 'H hurt' before
@@ -627,7 +637,7 @@ def main(argv):
     return 1 if bad else 0
 
 def selftest():
-    mf = read_manifest('E("fx-nok", "b", 1, "A", "none", "kingdom no", "w"),\nE("fx-yes", "b", 3, "A", "none", "kingdom yes", "w"),\nE("fx-cap", "b", 6, "CapitalSquare", "none", "kingdom yes", "w"),')
+    mf = read_manifest('E("fx-nok", "b", 1, "A", "none", "kingdom no", "w"),\nE("fx-yes", "b", 3, "A", "none", "kingdom yes", "w"),\nE("fx-cap", "b", 6, "CapitalSquare", "none", "kingdom yes", "w"),\nE("fx-rnd", "b", -1, "*", "Endless", "kingdom no", "w"),')
     mcases = [
         ('# fixture: fx-nok chapter 1\nH kingdom-day 1\n', ['fixture-no-kingdom']),
         ('# fixture: fx-nok chapter 1\nH calendar-print\nC* calendar-print\nexpect-same calendar\n', ['fixture-no-kingdom']),   # PC rerun 2026-12-14 dungeon-hub-rest
@@ -639,6 +649,9 @@ def selftest():
         ('# fixture: fx-cap chapter 6\nH pick mine 1\nC need controllable {mine}\nC attack {mine}\n', []),
         ('# fixture: fx-nok chapter 1\nH pick mine 1\nC attack {mine}\n', []),
         ('# fixture: fx-cap chapter 6\nH pick mine 1\nC move {mine} 2 0 may-cancel\n', []),
+        ('# fixture: fx-rnd\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar\nalways H assign {mine} {mine.owner}\n', ['pick-random-area']),   # PC fixture job 2026-12-15 dungeon-shrine
+        ('# fixture: fx-rnd\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar 300\nalways H assign {mine} {mine.owner}\n', []),
+        ('# fixture: fx-nok\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar\nalways H assign {mine} {mine.owner}\n', []),
     ]
     cases = [
         ('cl-print', 'H pool-summon A neutral 1\nH kill-pool A\nH cutscene-last\nC cutscene-last\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['print-skip-hollows']),   # PC fixture job 2026-12-15 hour-of-rage-late

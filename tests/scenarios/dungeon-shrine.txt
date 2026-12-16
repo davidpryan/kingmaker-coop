@@ -5,8 +5,8 @@
 # fixture: dungeon-stage
 # features: hostlists, scriptrolls, clickhost
 # Needs: the DLC on every test copy and the save "Coop fixture dungeon-stage" in the HOST test copy's save folder,
-#   standing within 40 m of an unused altar ("dungeon_altar_..._procedural"; "H objects 40" lists them). Without the
-#   fixture SKIPPED; with no altar near, "pick" fails (move the party there and save the fixture again). Two to four
+#   with an unused altar somewhere on the stage ("dungeon_altar_..._procedural"; "H objects 300" lists them). Without the
+#   fixture SKIPPED; with no altar within 300 m, "pick" fails (rebuild the fixture: the seed picks the stage). Two to four
 #   copies (C* runs on every joined copy). Changes buffs and the altar: the "always" line loads the fixture again.
 #   Not part of "all".
 # Never run in the game (written 2026-12-08 against the fake game).
@@ -16,10 +16,17 @@ H pick mine 0
 H pick other 1|any not-main
 H assign {mine} C
 wait 3
-H objects 40
-C* objects 40
-C pick {mine} altar
-wait 15
+# PC fixture job 2026-12-15 build-fixtures3: "no usable object named like 'altar' within 40 m of Valerie". The seed's stage
+#   keeps its altar in a room of its own (the stage areas' DungeonLocator "Shrine" per room, areas dump), farther than 40 m
+#   from where the party arrives. The host clears the stage's enemies on the way (a fight would stop the walk and hold the
+#   checks) and the joined player's character walks to the nearest altar of the stage (pick ... 300). A stage with no altar
+#   at all is a FAIL at the pick, a set-up fault (triage no-object-near): rebuild the fixture until the seed gives one.
+H clear-enemies 300
+retry 60 H cleanup fight
+H objects 300
+C* objects 300
+C pick {mine} altar 300
+wait 60
 retry 120 C* expect-with-host
 expect-instep 90
 H buffs {mine}
@@ -28,9 +35,10 @@ expect-same has 2
 H buffs {other}
 C* buffs {other}
 expect-same has 2
-H objects 40
-C* objects 40
+H objects 300
+C* objects 300
 expect-same within 4
 always H assign {mine} {mine.owner}
+always H cleanup
 always H fixture-load dungeon-stage
 always wait 45
