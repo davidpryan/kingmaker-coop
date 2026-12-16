@@ -1,0 +1,5 @@
+fixture builds: none; then dlc2-hire-4 sr-wait twins-taldor-leave hour-of-rage-late hour-of-rage-late-4 load-combat-save prologue-hallway-trap
+run: full (every scenario)
+chunk scripts: 0 checked, 0 misread
+0 pair scenarios in 0 chunks (~0 chunk-min, ~0 min on 2 pair(s)); 0 table scenarios in 0 chunks; 0 left out
+tables: 

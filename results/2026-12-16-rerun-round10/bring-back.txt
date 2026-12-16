@@ -1,0 +1,1 @@
+summary.md: b891e99f hour-of-rage-late(-4): the gate's pool must reach 0; pool-state expect, kill-pool with-hidden; lint pool-trigger-unemptied (#1076)
