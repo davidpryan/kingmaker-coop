@@ -22,12 +22,17 @@ H backup-save keychest
 wait 10
 H pick mine 0
 H assign {mine} C
+# PC job 2026-12-16-r16-rerun: "chest still locked" for 30 s on both copies, then 'H cleanup' killed 3 (Greater Trollhound, Branded
+#   Troll x2) and found the game in mode GameOver: the area's trolls (beyond clear-enemies' 80 m, or roaming in) wiped the unprotected
+#   party while the joined player's member walked, and nothing opens after a game over. The chest is NotInCombat as well. Protect the
+#   party, clear the whole area (500 m) on arrival and again right before the walk. scenariolint travel-unprotected.
+H protect all
 wait 2
 H goto-area list TrollLair_Exterior
 H goto-area EnterPoint_JasonTrip
 wait 20
 retry 120 C expect-with-host
-H clear-enemies 80
+H clear-enemies 500
 retry 60 H cleanup fight
 wait 5
 # PC job 2026-12-16-r15-rerun: every expect-instep after the trip said "a conversation or cutscene is open on the host", and the
@@ -50,7 +55,9 @@ H clickhost-stats reset
 C clickhost-stats reset
 retry 60 H fixture-dialog-close after-cutscene
 # 'retry 60 H cleanup fight' above pauses again a game the fight's auto-pause stopped: unpause so the member walks (scenariolint walk-paused)
+H clear-enemies 500
 H unpause
+retry 20 H combat-state out
 C keychest open {mine}
 wait 20
 C clickhost-stats
@@ -62,6 +69,7 @@ expect-same tag 3
 retry 60 H fixture-dialog-close after-cutscene
 expect-instep 30
 always H assign {mine} {mine.owner}
+always H protect all off
 always H cleanup
 always H goto-area home
 always wait 25

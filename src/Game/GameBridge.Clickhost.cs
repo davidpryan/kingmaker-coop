@@ -520,7 +520,9 @@ namespace KingmakerCoop
             {
                 bool unlocked = k.Data != null && k.Data.AlreadyUnlocked;
                 string line = "tag " + InteractionTag(k) + " " + (unlocked ? "unlocked" : "locked") + " key " + key.Key.name + " x" + game.Player.Inventory.Count(key.Key);
-                if (w.Length > 2 && w[2] != (unlocked ? "unlocked" : "locked")) return "fail: wanted " + w[2] + "; " + line;
+                // PC job 2026-12-16-r16-rerun: the party was wiped during the walk (mode GameOver) and this said only "locked" for 30 s;
+                // the mode lets TestBot.RetryNever give up at once and triage label it game-over; a fight here keeps a NotInCombat chest shut
+                if (w.Length > 2 && w[2] != (unlocked ? "unlocked" : "locked")) return "fail: wanted " + w[2] + "; " + line + "; mode " + game.CurrentMode + (game.Player.IsInCombat ? ", the party is in combat" : "");
                 return "ok: " + line;
             }
             if (sub == "open")
