@@ -811,6 +811,17 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and w[:2] == ['goto-area', 'home'] and not travelled:
             add(line, 'home-without-trip', "'goto-area home' with no travel before it ('goto-area list' only lists): it skips with \"no trip was made from here\" and the steps between compared the area the party never left (PC job 2026-12-16 companion-required); travel with 'H goto-area <EnterPoint>' first")
             break
+    # [gameover-try-after-end] 'C gameover-try' after a host step that ends the host's game (gameover-run, party-wipe, a kingdom event
+    # named like a defeat) with no load between: the bot skips it by design ("the host's game is over, so a game-over action is not
+    # refused here"), PC job 2026-12-16-hollow-rerun ch5-war-clock. Check that the host's end reached the copy instead:
+    # 'retry 60 C expect-host-activity gameover'.
+    ended = None
+    for line, always, role, w in st:
+        if role == 'H' and (w[0] in ('gameover-run', 'party-wipe') or (w[:2] == ['kingdom-event', 'start'] and len(w) > 2 and re.search(r'Destroy|GameOver|Defeat', w[2]))):
+            ended = line
+        if w[0] in ('fixture-load', 'backup-load', 'load-save', 'load-latest'): ended = None
+        if role == 'C' and w[0] == 'gameover-try' and ended is not None and not always:
+            add(line, 'gameover-try-after-end', "'gameover-try' after the host's game was ended at line %d: the bot skips it by design (the host's game is over, so the action is not refused here) and the scenario passes hollow (PC job 2026-12-16 ch5-war-clock); check the end reached this copy: 'retry 60 C* expect-host-activity gameover'" % ended)
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -1033,6 +1044,8 @@ def selftest():
         ('owned-c-assigned', 'H pick m 1|any owned H not-main\nH assign {m} C\nH pick mine any owned C\nalways H assign {m} {m.owner}\n', []),
         ('hand-after-note', 'H pick b 1|any not-main\nH dialog-open X x\nretry 10 H dialog-state open-or-note\nH dlgspeaker hand host\nalways H end-dialog\n', ['hand-after-note']),   # PC job 2026-12-16 epilogue-end
         ('deadline-reused', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nC objective-deadline 10\n', ['deadline-reused']),   # PC job 2026-12-16 quest-deadline
+        ('gameover-after-end', 'H backup-save g\nH kingdom-event start C51-PitaxWonAndDestroyedYourKingdom\nH kingdom-day 1\nC* gameover-try\nalways H backup-load g\n', ['gameover-try-after-end']),   # PC job 2026-12-16-hollow-rerun ch5-war-clock
+        ('gameover-before-end', 'H backup-save g\nC* gameover-try\nH gameover-run\nretry 60 C* expect-host-activity gameover\nalways H backup-load g\n', []),
         ('deadline-restarted', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nH objective-start B\nC objective-deadline 10\n', []),
     ]
     bmf = read_manifest('E("ch1-olegs", "b", 1, "OlegsTradingPost", "none", "kingdom no", "w"),\nE("prologue", "b", 0, "T", "none", "kingdom no", "w"),\nE("p-hall", "b", 0, "H", "none", "kingdom no", "w"),\nE("ch4", "b", 4, "*", "none", "kingdom yes", "w"),\nE("dl", "b", -1, "*", "Endless", "kingdom no", "w"),')

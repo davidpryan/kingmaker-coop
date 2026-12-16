@@ -45,4 +45,8 @@ checks the real saves against, so scenario, manifest and save are three agreeing
 `seek-after-seek` (PC job 2026-12-16-hollow68 auto-check-memory: a second `answer seek <kind>` with only waits since the first; the first took the answer and its check ran, so the second finds none and skips the rest; walk a Continue line with `retry N H answer seek ...`).
 `talker-synthetic-fixture` (PC job 2026-12-16-hollow68 choice-alliance, alliance-projects, ch2-taxes-alignment, jaethal-quest-needs-party: `need talker` / `talk` on a fixture whose manifest area is `*`, a synthetic fixture that leaves the party where its base save stood, with no travel first; nobody with the conversation stands there; open it by name with `dialog-open`).
 `book-through-plain` (PC job 2026-12-16 dlc2-bulette-flag: `H book-through` answers "fail: still open" until the book closes; it needs `retry`).
+`gameover-try-after-end` (PC job 2026-12-16-hollow-rerun ch5-war-clock: the last `C* gameover-try` came after the host's
+`kingdom-event start C51-PitaxWonAndDestroyedYourKingdom` and skipped by design, "the host's game is over, so a game-over action is not
+refused here"): a joined `gameover-try` after a host `gameover-run`, `party-wipe` or `kingdom-event start <name with Destroy, GameOver or
+Defeat>` with no load between; check `retry 60 C* expect-host-activity gameover` instead.
 `home-without-trip` (PC job 2026-12-16-hollow68 companion-required; edge-split and rejoin-in-dungeon had the same fault: `goto-area list` only lists enter points, so with no real travel before it `goto-area home` skips, or passes only on a trip an earlier scenario of the chunk made, and every compare between compared the area the party never left).

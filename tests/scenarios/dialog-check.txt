@@ -21,11 +21,22 @@
 #   nothing and the rest was skipped. "answer seek" now continues on such a line when its own next cues lead to a check and says
 #   "fail: not yet", so the retry walks to the answers (src/Answerpick.cs SeekOrContinue); start-dialog no longer needs the
 #   other speakers to stand here (the speakers-not-required setting dialog-open uses).
+# Hollow rerun 2026-12-16 (PC job 2026-12-16-hollow-rerun, same skip; lag-moderate includes this file and skipped the same 12 steps):
+#   the conversation's only check answer, Answer_0012 (Diplomacy DC 12, ShowOnce), shows only after Answer_0010 or Answer_0016 was
+#   chosen (AnswerSelected, any conversation), and the answers list itself (AnswersList_0005 at Cue_0004) needs Amiri in the party
+#   (CompanionInParty, active/detached/remote). Blueprint dump. Now: Amiri is recruited if she is not there, the host walks to
+#   Answer_0010 (Cue_0011 returns to the same list), and only then seeks the check. datacheck rule "seek-gated" flags a seek whose
+#   check answers are all behind an earlier answer the scenario does not give.
+H backup-save dialogcheck
+wait 10
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
 H people
+H recruit Amiri any room
+retry 60 C party-has Amiri
+H pick amiri Amiri
 # dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
 H feature dlgspeaker off
 H start-dialog Dialogue_Start-NEW_Oleg-Tuskgutter Oleg
@@ -33,6 +44,8 @@ wait 6
 H dialog-state
 C dialog-state
 expect-same cue
+retry 20 H answer Answer_0010 walk
+wait 3
 retry 20 H answer seek check if-open
 wait 3
 H answer check if-open
@@ -57,3 +70,6 @@ always H end-dialog
 always H close-trade
 always C close-trade
 always H feature dlgspeaker on
+always H recruit-undo
+always H backup-load dialogcheck
+always wait 45
