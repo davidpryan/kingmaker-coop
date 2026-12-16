@@ -1,0 +1,8 @@
+run: full (every scenario)
+chunk scripts: 5 checked, 0 misread
+20 pair scenarios in 4 chunks (~49 chunk-min, ~24 min on 2 pair(s)); 2 table scenarios in 1 chunks; 0 left out
+  longest: ~32 min layout-keep loot-trigger-p2 spellcast-variant ch1-stag-lord-choice ch5-war-clock dlc-event-guest healthtrig ch4-sweep
+  longest: ~7 min area-follow combat-check dialog-check key-chest kingdom-artisan kingdom-view
+  longest: ~7 min coronation-stats perception-trigger walkup-lever zone-edge zone-fight
+  longest: ~3 min lag-moderate
+tables: ch1-stag-lord-choice-4 ch4-sweep-4
