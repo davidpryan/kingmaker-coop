@@ -3438,6 +3438,7 @@ namespace KingmakerCoop
             { string dungeon = DungeonkeepBotAction(w, session); if (dungeon != null) return dungeon; }   // COVERAGE row R9: dungeon-fingerprint, dungeon-deeper (src/Dungeonkeep.cs)
             { string dualowner = DualownerBotAction(w, session); if (dualowner != null) return dualowner; }   // part "dualowner": twins-state, twins-link, twins-follow
             { string packdeath = PackdeathBotAction(w, session); if (packdeath != null) return packdeath; }   // switch "packdeath": packdeath-stats, dungeon-state, dungeon-kill-pack (src/Packdeath.cs)
+            { string botui = BotuiAction(w, session); if (botui != null) return botui; }   // ui-inv, ui-drag, ui-level, ui-spell, ui-vendor (issue #1114)
             { string botesc = BotescAction(w); if (botesc != null) return botesc; }   // esc-close: the game's Esc menu closed (fixture builds)
             { string bottut = BottutorialAction(w); if (bottut != null) return bottut; }   // tutorial-close: the game's tutorial windows closed (q886)
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)
