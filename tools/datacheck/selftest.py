@@ -12,7 +12,9 @@ with tempfile.TemporaryDirectory() as d:
              (G('4'), 'BlueprintCue', 'Cue_0001'), (G('3'), 'Cutscene', 'Intro'), (G('9'), 'BlueprintQuest', 'Q_Main'), ('d' * 31 + '1', 'BlueprintDialog', 'Gate1'), ('d' * 31 + '2', 'BlueprintCue', 'Cue_0009'),
              ('d' * 31 + '3', 'BlueprintDialog', 'Gate2'), ('d' * 31 + '4', 'BlueprintCue', 'Cue_0010'), ('d' * 31 + '5', 'BlueprintDialog', 'Gate3'), ('d' * 31 + '6', 'BlueprintCue', 'Cue_0011'), ('d' * 31 + '7', 'BlueprintDialog', 'Gate4'), ('d' * 31 + '9', 'BlueprintDialog', 'Gate5'),
              ('a' * 31 + '1', 'BlueprintDialog', 'Mirror'), ('a' * 31 + '6', 'BlueprintAnswer', 'Answer_0016'), ('a' * 31 + '7', 'BlueprintAnswer', 'Answer_0019'),
-             ('d' * 31 + 'a', 'BlueprintDialog', 'Gate6'), ('e' * 31 + '1', 'BlueprintCue', 'Cue_0012'), ('f' * 31 + '4', 'BlueprintBuff', 'ThrallBuff')]
+             ('d' * 31 + 'a', 'BlueprintDialog', 'Gate6'), ('e' * 31 + '1', 'BlueprintCue', 'Cue_0012'), ('f' * 31 + '4', 'BlueprintBuff', 'ThrallBuff'),
+             ('b' * 31 + '1', 'BlueprintDialog', 'Gated'), ('b' * 31 + '3', 'BlueprintAnswer', 'Answer_G1'), ('b' * 31 + '4', 'BlueprintAnswer', 'Answer_GC'),
+             ('b' * 31 + '6', 'BlueprintDialog', 'Duel')]
     open(os.path.join(d, 'blueprint-names.tsv'), 'w').write(''.join('\t'.join(n) + '\n' for n in names))
     buff = {'guid': G('d'), 'type': 'BlueprintBuff', 'name': 'Calm', 'components': [{'$type': 'BuffStatusCondition', 'Condition': 'Confusion'}]}
     # buff-ends-on-hit (PC rerun round 4 savebuff): Snooze applies SnoozeBuff, which removes itself on incoming damage, like Sleep
@@ -79,6 +81,22 @@ with tempfile.TemporaryDirectory() as d:
         f.write(rec('BlueprintAnswer', A('6'), 'Answer_0016', {'NextCue': {'Cues': [ref('BlueprintCue', A('2'), 'M1')]}}))
         f.write(rec('BlueprintAnswer', A('7'), 'Answer_0019', {'NextCue': {'Cues': [ref('BlueprintCue', A('5'), 'MC')]}}))
         f.write(rec('BlueprintCue', A('5'), 'MC', {'OnShow': {'Actions': [{'$type': 'PlayCutscene', 'Cutscene': ref('Cutscene', G('3'), 'Intro')}]}}))
+        # seek-gated (PC job 2026-12-16-hollow-rerun dialog-check): Gated: GQ (answers Answer_G1 back to GQ, Answer_GC to a skill check,
+        # shown only after Answer_G1), as Dialogue_Start-NEW_Oleg-Tuskgutter's Answer_0012 behind Answer_0010
+        B = lambda c: 'b' * 31 + c
+        f.write(rec('BlueprintDialog', B('1'), 'Gated', {'FirstCue': {'Cues': [ref('BlueprintCue', B('2'), 'GQ')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
+        f.write(rec('BlueprintCue', B('2'), 'GQ', {'Answers': [ref('BlueprintAnswer', B('3'), 'Answer_G1'), ref('BlueprintAnswer', B('4'), 'Answer_GC')]}))
+        f.write(rec('BlueprintAnswer', B('3'), 'Answer_G1', {'NextCue': {'Cues': [ref('BlueprintCue', B('2'), 'GQ')]}}))
+        f.write(rec('BlueprintAnswer', B('4'), 'Answer_GC', {'NextCue': {'Cues': [ref('BlueprintCheck', B('5'), 'Check_1')]}, 'ShowConditions': {'$type': 'ConditionsChecker', 'Operation': 'Or', 'Conditions': [
+            {'$type': 'AnswerSelected', '$name': 'x', 'Not': False, 'Answer': ref('BlueprintAnswer', B('3'), 'Answer_G1'), 'CurrentDialog': False}]}}))
+        f.write(rec('BlueprintCheck', B('5'), 'Check_1', {'Type': 'CheckDiplomacy', 'DC': 12}))
+        # cross-closes (PC job 2026-12-16-hollow-rerun ch1-stag-lord-choice-4): Duel: one line DQ, each answer to a closing line, as StagLordAfterFight
+        f.write(rec('BlueprintDialog', B('6'), 'Duel', {'FirstCue': {'Cues': [ref('BlueprintCue', B('7'), 'DQ')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
+        f.write(rec('BlueprintCue', B('7'), 'DQ', {'Answers': [ref('BlueprintAnswer', B('8'), 'Answer_D1'), ref('BlueprintAnswer', B('9'), 'Answer_D2')]}))
+        f.write(rec('BlueprintAnswer', B('8'), 'Answer_D1', {'NextCue': {'Cues': [ref('BlueprintCue', B('a'), 'DE1')]}}))
+        f.write(rec('BlueprintAnswer', B('9'), 'Answer_D2', {'NextCue': {'Cues': [ref('BlueprintCue', B('b'), 'DE2')]}}))
+        f.write(rec('BlueprintCue', B('a'), 'DE1', {'Answers': [], 'Continue': {'Cues': []}}))
+        f.write(rec('BlueprintCue', B('b'), 'DE2', {'Answers': [], 'Continue': {'Cues': []}}))
     os.makedirs(os.path.join(d, 'fixtures'))
     with zipfile.ZipFile(os.path.join(d, 'fixtures', 'Manual_1_Coop_fixture_in-cave.zks'), 'w') as z:   # a save with no flags
         z.writestr('header.json', json.dumps({'Area': G('9'), 'SystemSaveTime': '2026'})); z.writestr('player.json', json.dumps({'Chapter': 1, 'm_QuestBook': {'PersistentQuests': []}, 'm_UnlockableFlags': {'m_UnlockedFlags': []}}))
@@ -155,6 +173,14 @@ with tempfile.TemporaryDirectory() as d:
         ('H dialog-open Mirror bk\nretry 40 H answer Answer_0019 walk\nH cutscene-last need Intro', None),
         ('H dialog-open Mirror bk\nH answer 0\nH answer 1\nH cutscene-last', None),
         ('H dialog-open Talk bk\nH answer 0\nH cutscene-last', None),   # no cutscene anywhere in Talk: nothing to say
+        ('H dialog-open Gated bk\nretry 20 H answer seek check if-open', 'seek-gated'),
+        ('H dialog-open Gated bk\nretry 20 H answer Answer_G1 walk\nwait 3\nretry 20 H answer seek check if-open', None),
+        ('H dialog-open Mirror bk\nretry 20 H answer seek check if-open', None),   # no check at all: not this rule's business
+        ('H dialog-open Duel bk\nC answer 1 if-open\nH answer 0 if-open\nwait 4\nC answer 0 if-open', 'cross-closes'),
+        ('H dialog-open Duel bk\nC2 answer 1 if-open\nH answer 0 if-open\nwait 4\nH dialog-state\nC3 answer 0 if-open', 'cross-closes'),
+        ('H dialog-open Duel bk\nC answer 1 if-open\nH answer 0 if-open\nwait 4\nretry 15 C answer 0 until-closed', None),
+        ('H dialog-open Duel bk\nC answer 1 if-open\nwait 4\nH answer 0 if-open\nwait 4\nC answer 0 if-open', None),   # not crossed
+        ('H dialog-open Mirror bk\nC answer 1 if-open\nH answer 0 if-open\nwait 4\nC answer 0 if-open', None),   # more than one line
     ]
     bad = 0
     for line, want in cases:

@@ -52,7 +52,12 @@ C1 dlgcross-quiet
 C2 dlgcross-quiet
 C3 dlgcross-quiet
 H dlgcross-quiet
-C3 answer 0 if-open
+# Hollow rerun 2026-12-16 (PC job 2026-12-16-hollow-rerun, the same skip here): with one decision line, the two crossing clicks
+#   answer BOTH lines whenever C2's request reaches the host before the host's own click (the host's "answer 0" then answers the
+#   closing line and ends the talk); when the host's click lands first, C2's is refused and the closing line is still open. Which one
+#   lands first is timing, not the mod (scenario rule 3). C3 answers the closing line if it is still open and passes once the
+#   conversation has closed either way (until-closed), so the compare steps after it always run. datacheck "cross-closes".
+retry 15 C3 answer 0 until-closed
 wait 4
 H dialog-state
 C* dialog-state

@@ -93,7 +93,7 @@ def steps(path):
 
 
 def strip_side(s):
-    return re.sub(r'^(always\s+)?(retry\s+\d+\s+)?([HC*]+\s+)?', '', s)
+    return re.sub(r'^(always\s+)?(retry\s+\d+\s+)?((H|C(\d(-\d)?|\*)?)\s+)?', '', s)   # C1..C3, C*, C1-3 too (table scenarios)
 
 
 def find_cond(o, cond, depth=0):
@@ -150,6 +150,9 @@ def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None, ctx=
         parts = body.split()
         if not parts: continue
         verb, args = parts[0], parts[1:]
+        m = re.match(r'^(?:always\s+)?(?:retry\s+\d+\s+)?(H|C)', s)
+        state['role'] = m.group(1) if m and re.match(r'^(?:always\s+)?(?:retry\s+\d+\s+)?(H|C[\d*]?(-\d)?)\s', s) else ''
+        state['always'] = s.startswith('always')
         if ctx is not None: check_start_flags(ctx, s, i, verb, args, err, state)
         if ctx is not None: check_replaced(ctx, s, i, verb, args, err, state)
         if ctx is not None: check_data_rules(ctx, scen, i, verb, args, err, state)
@@ -177,7 +180,7 @@ def check_file(path, by_guid, by_name, buffs, areas, report, manifest=None, ctx=
             if target and target != fixture_area: left = True
             if target == fixture_area and not left and trips == 1:
                 err(i, 'goto-same-area', 'goto-area %s: the fixture already stands in %s, so no trip starts here and a later goto-area home skips' % (args[0], fixture_area))
-        if verb == 'start-dialog' and args and re.fullmatch(r'[A-Za-z0-9_]+', args[0]) and not HEX.fullmatch(args[0]):
+        if verb == 'start-dialog' and args and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_-]*', args[0]) and not HEX.fullmatch(args[0]):
             if not any(t == 'BlueprintDialog' for t, _ in by_name.get(args[0], [])):
                 err(i, 'dialog-missing', 'start-dialog %s: no BlueprintDialog with that name' % args[0])
         if verb == 'fixture-set' and len(args) >= 2 and args[0] == 'flag' and re.fullmatch(r'[A-Za-z0-9_]+', args[1]):
@@ -452,8 +455,11 @@ class Ctx:
                         fl = o.get('fields') or {}
                         refs = lambda k: [c['$ref'] for c in ((fl.get(k) or {}).get('Cues') or []) if isinstance(c, dict) and '$ref' in c]
                         lst = lambda k: [c['$ref'] for c in (fl.get(k) or []) if isinstance(c, dict) and '$ref' in c]
+                        # gates (seek-gated): the answers an AnswerSelected show condition of this answer names (Not false)
+                        gates = [m.group(1) for m in re.finditer(r'"\$type": "AnswerSelected", [^{}]*?"Not": false, "Answer": \{"\$ref": "[0-9a-f]{32}", "\$type": "BlueprintAnswer", "\$name": "([^"]+)"', json.dumps(fl.get('ShowConditions') or {}))]
                         n[o['guid']] = dict(type=o['type'], name=o['name'], first=refs('FirstCue'), cont=refs('Continue'), next=refs('NextCue'),
-                                            answers=lst('Answers'), cutscene='"PlayCutscene"' in line)
+                                            answers=lst('Answers'), cutscene='"PlayCutscene"' in line, gates=gates,
+                                            success=[fl[k]['$ref'] for k in ('Success', 'Fail') if isinstance(fl.get(k), dict) and '$ref' in fl[k]])
             self._nodes = n
         return self._nodes
 
@@ -510,6 +516,54 @@ class Ctx:
             if pos is not None and pos not in n: return None
         stop = n[pos]['name'] if pos in n else 'the end of the conversation'
         return 'the answers given (%s) stop at %s; no cue or answer on that path plays a cutscene (walk to the answer that does, e.g. "retry 40 H answer <Answer_NNNN> walk")' % (', '.join(given) or 'none', stop)
+
+    def seek_gated(self, dialog_name, given):
+        """seek-gated: None when some answer of the conversation that leads straight to a skill check (BlueprintCheck in its NextCue)
+        can show without an earlier answer, or its AnswerSelected gate is an answer in `given` (names the scenario answered by name
+        before), or the walk cannot be followed; else why not. Other show conditions are not evaluated (they may still hide it)."""
+        n = self.dialog_nodes()
+        start = [g for g, v in n.items() if v['type'] == 'BlueprintDialog' and v['name'].lower() == dialog_name.lower()]
+        if len(start) != 1: return None
+        seen, todo, checks = set(), list(n[start[0]]['first']), []
+        while todo:
+            g = todo.pop()
+            if g in seen or g not in n: continue
+            seen.add(g)
+            v = n[g]
+            if v['type'] == 'BlueprintAnswer' and any(c in n and n[c]['type'] == 'BlueprintCheck' for c in v['next']): checks.append(v)
+            todo.extend(v['cont'] + v['next'] + v['answers'] + v.get('success', []))
+        if not checks: return None   # no check at all: another rule's business (the bot's seek says so)
+        if any(not v['gates'] or any(x in given for x in v['gates']) for v in checks): return None
+        gates = sorted(set(x for v in checks for x in v['gates']))
+        return 'every answer of %s that leads to a skill check (%s) shows only after an earlier answer (%s), and no line of the scenario before gives one, so the seek skips "no answer here leads to a check"; walk to one first ("retry 20 H answer %s walk")' % (
+            dialog_name, ', '.join(sorted(set(v['name'] for v in checks))), ' or '.join(gates), gates[0])
+
+    def one_decision(self, dialog_name):
+        """cross-closes: why the conversation can be over after one crossed click (its only line with answers leads, by every
+        answer, to a closing line with no answers and no Continue), or None (more lines, or the walk cannot be followed)."""
+        n = self.dialog_nodes()
+        start = [g for g, v in n.items() if v['type'] == 'BlueprintDialog' and v['name'].lower() == dialog_name.lower()]
+        if len(start) != 1: return None
+        def offered(cue):
+            out = []
+            for a in n[cue]['answers']:
+                if a in n and n[a]['type'] == 'BlueprintAnswersList': out.extend(x for x in n[a]['answers'] if x in n)
+                elif a in n: out.append(a)
+            return out
+        seen, todo, deciding = set(), list(n[start[0]]['first']), []
+        while todo:
+            g = todo.pop()
+            if g in seen or g not in n: continue
+            seen.add(g)
+            v = n[g]
+            if v['type'] != 'BlueprintCue' and v['type'] != 'BlueprintAnswer': return None   # checks, sequences: not modelled
+            if v['type'] == 'BlueprintCue' and offered(g): deciding.append(g)
+            todo.extend(v['cont'] + v['next'] + (offered(g) if v['type'] == 'BlueprintCue' else []))
+        if len(deciding) != 1: return None
+        ends = [c for a in offered(deciding[0]) for c in n[a]['next']]
+        if not ends or any(c not in n or n[c]['type'] != 'BlueprintCue' or n[c]['cont'] or offered(c) for c in ends): return None
+        return '%s has one line with answers (%s); every answer leads to a closing line (%s) that the next click ends' % (
+            dialog_name, n[deciding[0]]['name'], ', '.join(sorted(set(n[c]['name'] for c in ends))))
 
     def reachable_answers(self, dialog_name):
         if dialog_name in self.dialog_cache: return self.dialog_cache[dialog_name]
@@ -731,7 +785,7 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
                 err(i, 'objective-missing', 'fixture-check objective %s: no quest objective with that name' % args[j + 1])
     if verb == 'dialog-open' and args and ctx.dialogs and args[0].lower() not in ctx.dialogs:
         err(i, 'dialog-missing', 'dialog-open %s: no BlueprintDialog with that name' % args[0])
-    if verb in ('dialog-open', 'start-dialog') and args and re.fullmatch(r'[A-Za-z0-9_]+', args[0]):
+    if verb in ('dialog-open', 'start-dialog') and args and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_-]*', args[0]):
         state['dialog'] = args[0]
         if not state.get('opened'):   # only the first conversation: later ones follow story steps that change flags
             state['opened'] = True
@@ -741,7 +795,7 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
     # random party member (CharacterSelection Random), 'book-to-choose' / 'book-answer choose' to one where the player chooses the
     # character (Manual). raven-refuse-name sought a Random answer in Dialogue_Raven_FirstTalk and dlc2-bulette-flag a Manual one
     # in Bulette_DLC2_GMBE; neither conversation has one anywhere, so both scenarios skipped and passed hollow.
-    if verb in ('dialog-open', 'start-dialog') and args and re.fullmatch(r'[A-Za-z0-9_]+', args[0]): state['sel_dialog'] = args[0]
+    if verb in ('dialog-open', 'start-dialog') and args and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_-]*', args[0]): state['sel_dialog'] = args[0]
     if verb == 'book-start' and args:
         named = [a for a in args if a.lower() in ctx.dialogs] if ctx.dialogs else []
         state['sel_dialog'] = named[0] if named else None
@@ -756,6 +810,27 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
     if verb in ('talk', 'spawn-talk', 'scene-talk', 'guard-near', 'play-cutscene', 'goto-area', 'fixture-load', 'backup-load', 'load-save'): state['dialog'] = None; state['sel_dialog'] = None
     if verb in ('dialog-open', 'start-dialog'): state['answers'] = []
     if verb == 'answer' and args and state.get('dialog') is not None: state.setdefault('answers', []).append(args)
+    # [cross-closes] (PC job 2026-12-16-hollow-rerun ch1-stag-lord-choice-4): a joined copy's answer and the host's on adjacent lines
+    # (crossed clicks), then 'answer ... if-open', in a conversation with one line of answers whose answers all lead to a closing line
+    # (StagLordAfterFight): when the joined click reaches the host first, the host's click answers the closing line too, the
+    # conversation is over and the if-open answer skips the rest of the scenario. Timing decides; answer with 'until-closed'.
+    if state.get('always'): pass
+    elif verb in ('dialog-open', 'start-dialog', 'talk', 'end-dialog', 'backup-load', 'fixture-load'): state['xprev'] = None; state['crossed'] = None
+    elif verb == 'answer' and state.get('role') in ('H', 'C'):
+        if state.get('xprev') not in (None, state['role']): state['crossed'] = i
+        elif state.get('crossed') and args and args[-1] == 'if-open' and state.get('dialog'):
+            why = ctx.one_decision(state['dialog'])
+            if why: err(i, 'cross-closes', "answer ... if-open after the crossed clicks at line %d: %s, so when the joined click lands first the conversation is over here and the rest is skipped; use 'retry 15 <side> answer %s until-closed'" % (state['crossed'], why, args[0]))
+            state['crossed'] = None
+        state['xprev'] = state['role']
+    else: state['xprev'] = None
+    # [seek-gated] (PC job 2026-12-16-hollow-rerun dialog-check, lag-moderate): 'answer seek check' in a conversation whose check
+    # answers all show only after an earlier answer (AnswerSelected): Dialogue_Start-NEW_Oleg-Tuskgutter's Answer_0012 needs Answer_0010
+    # or Answer_0016 chosen first, so the seek found no check and the scenario passed hollow twice.
+    if verb == 'answer' and args[:2] == ['seek', 'check'] and state.get('dialog') and state.get('answers') is not None:
+        given = set(a[0] for a in state['answers'] if a and a[0].startswith('Answer'))
+        why = ctx.seek_gated(state['dialog'], given)
+        if why: err(i, 'seek-gated', 'answer seek check: %s' % why)
     if verb == 'cutscene-last' and state.get('dialog') and state.get('answers') is not None:
         why = ctx.cutscene_unreached(state['dialog'], state['answers'])
         if why: err(i, 'cutscene-unreached', 'cutscene-last after %s: %s' % (state['dialog'], why))

@@ -25,7 +25,8 @@
 #   "from 1000" words to it. IT ENDS THE HOST'S GAME in part 4 and changes the kingdom: test copies only; the "always" lines load the
 #   fixture again. Not part of "all". WRITTEN, NOT RUN in the game (2026-12-08).
 # Passing: every step PASS or SKIP; expect-same flags / stats / calendar / quests after each part on every joined copy; each joined
-#   copy's kingdom-loads at most 1 per part (part 4: per kingdom visit, scenariolint "kingdom-visit-loads"); "C* gameover-try" answers "ok: ... refused".
+#   copy's kingdom-loads at most 1 per part (part 4: per kingdom visit, scenariolint "kingdom-visit-loads"); "C* gameover-try" answers
+#   "ok: ... refused" while the host plays; after the host's game over every joined copy reports the host's activity as gameover.
 H backup-save warclock
 wait 15
 H kingdom-advisors
@@ -142,6 +143,10 @@ H kingdom-day 1
 wait 5
 always H kingdom-leave if-open
 wait 20
-C* gameover-try
+# Hollow rerun 2026-12-16 (PC job 2026-12-16-hollow-rerun: "C* gameover-try -> skip: the host's game is over (gameover-kingdom)"): once
+#   the host's own game is over, a joined copy's game-over action is meant to run (Questclock.GameOverActionRefusal), so the bot
+#   skips gameover-try then by design. The refusal is checked by the gameover-try above, while the host still plays; here the
+#   host's end must reach every joined copy (showgameover). scenariolint "gameover-try-after-end".
+retry 60 C* expect-host-activity gameover
 always H fixture-load ch5-rushlight
 always wait 45
