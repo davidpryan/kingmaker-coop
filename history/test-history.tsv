@@ -2206,3 +2206,5 @@
 2026-12-15T21:18:11	3ed859bc	hour-of-rage-late	FAIL	qf76ad1d51001
 2026-12-15T21:23:59	3ed859bc	twins-taldor-leave	FAIL	qf76ad1d51002
 2026-12-15T21:31:53	3ed859bc	dlc2-hire-4	PASS	qf76ad1d51003
+2026-12-15T23:40:29	d968183c	twins-switch	PASS	qa2ec7a6c1001
+2026-12-15T23:47:01	d968183c	twins-taldor-leave	PASS	qa2ec7a6c1002

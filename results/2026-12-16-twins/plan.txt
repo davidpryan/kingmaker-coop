@@ -1,0 +1,5 @@
+run: full (every scenario)
+chunk scripts: 2 checked, 0 misread
+1 pair scenarios in 1 chunks (~3 chunk-min, ~1 min on 2 pair(s)); 1 table scenarios in 1 chunks; 0 left out
+  longest: ~3 min twins-switch
+tables: twins-taldor-leave
