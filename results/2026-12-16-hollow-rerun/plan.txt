@@ -1,0 +1,9 @@
+run: full (every scenario)
+chunk scripts: 11 checked, 0 misread
+56 pair scenarios in 9 chunks (~81 chunk-min, ~41 min on 2 pair(s)); 7 table scenarios in 2 chunks; 0 left out
+  longest: ~16 min spellcast-variant timeskip-object boss-phase ch1-stag-lord-choice ch2-taxes-alignment ch5-irovetti-revive ch5-war-clock dlc-event-guest
+  longest: ~16 min coronation-stats throne-queue ch6-house-bosses ch6-house-companions ch6-house-mirrors dlc2-bulette-flag zone-edge zone-fight
+  longest: ~13 min healthtrig jaethal-quest-needs-party quest-fails-event raven-refuse-name ch3-sweep ch4-sweep alliance-projects choice-alliance
+  longest: ~9 min area-follow auto-check-memory candle-puzzle castwait ch5-dominate-owned combat-check companion-required confusion-cast
+  longest: ~9 min loot-trigger-p2 lostlarn-illusion quest-deadline rejoin-in-dungeon rest-drift rest-resources romance-counter-sync spawn-dialog
+tables: host-turns host-turns-swap partymemory ch1-stag-lord-choice-4 castwait-4 ch3-sweep-4 ch4-sweep-4
