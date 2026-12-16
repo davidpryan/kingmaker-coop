@@ -51,6 +51,29 @@ static class LoottrigTest
         Check(Loottrig.SkippedLine(false, "Chest_FD2").Contains("window-closed") && Loottrig.SkippedLine(true, null).Contains("'?'"), "the skip line");
         Check(Loottrig.RanLine(false, "Chest", 2).Contains("for player 2") && !Loottrig.RanLine(true, "Chest", -1).Contains("for player"), "the ran line");
 
+        // PC job 2026-12-16-r16-rerun (loot-trigger-p2): a host and three joined players; joined player 2's character opens a
+        // container whose close list runs once (the run's backpack: StartCombat). Every other copy refuses the window; before the
+        // fix each called the close callback (LootComponent.OnLootClosed) right then: the host ran the list at the open, and
+        // players 1 and 3 sent "loot.closed" for a window nobody closed. The list must run once, on the host, at player 2's close.
+        {
+            int runs = 0; bool flag = false, atOpen = false;
+            bool on = true;
+            for (int copy = 0; copy <= 3; copy++)
+            {
+                if (copy == 2) continue;                                   // the owner's copy shows the window
+                if (!Loottrig.RefusedWindowRunsClose(on)) continue;        // refused window: the close callback is left alone
+                if (!flag) { runs++; flag = true; atOpen = true; }         // host: OnLootClosed now; joined: a close the host runs
+            }
+            if (!flag) { runs++; flag = true; }                            // player 2 closes: their copy sends it, the host runs it
+            Check(runs == 1 && !atOpen, "a refused window (another player's character) does not run the container's close list at the open; it runs once, at the owner's close (4 players)");
+            Check(Loottrig.RefusedWindowRunsClose(false), "switch off: a refused window still runs its close at once, as before");
+        }
+
+        Check(Loottrig.NoWindowNote(false, false, false, null, null, -1) == "", "no window, nothing known: no note");
+        string note = Loottrig.NoWindowNote(true, true, true, "Vyleen", "UnitInteractWithObject", 2.345);
+        Check(note.Contains("waits for the host") && note.Contains("paused") && note.Contains("in combat") && note.EndsWith("Vyleen doing UnitInteractWithObject, 2.3 m from the container"), "loottrig-close's note names a held window, a pause, a fight and the member's command and distance (" + note + ")");
+        Check(Loottrig.NoWindowNote(false, false, false, "Vyleen", null, -1) == "; Vyleen doing nothing", "the member idle, no container known");
+
         FeatureInfo info = FeatureSwitches.Find(FeatureSwitches.LootTrig);
         Check(info != null && FeatureSwitches.On(FeatureSwitches.LootTrig) && info.MustMatchOnAll, "the switch loottrig exists, is on by default and must match on every copy");
         return failed;

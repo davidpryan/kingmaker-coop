@@ -68,10 +68,18 @@ retry 60 C expect-with-host
 # PC job 2026-12-16-r15-rerun: "C loottrig-close -> fail: no loot window is open here" after this open: the first chest's fight was
 #   auto-paused, 'H cleanup fight' paused again after its kills, and nothing unpaused after the trip, so Linzi never walked to the
 #   backpack (guessed from the cleanup's own rule; scenariolint walk-paused).
+# PC job 2026-12-16-r16-rerun: "C loottrig-close -> no loot window is open here" again, and the joined copy read "close fired" right
+#   after its open with no close sent: (1) the party was already in a fight 2-4 s before the open (11 units into combat on the joined
+#   copy, the host's Valerie on AI attacks; 'loottrig-go' puts the party 3 m from the backpack); (2) the host refused the window for
+#   the joined player's character and ran the backpack's close list (StartCombat) at the open (fixed: src/Loottrig.cs
+#   RefusedWindowRunsClose). Clear the hostiles near the backpack before the open (the close list's own units are not hostile until
+#   it runs), unpause, and give the window time to come (it waits for the host's list). scenariolint loot-open-fight.
+H clear-enemies 40
+retry 60 H cleanup fight
 H unpause
 C loottrig-open {mine} close
 wait 6
-C loottrig-close
+retry 15 C loottrig-close
 wait 10
 retry 120 C expect-with-host
 H loottrig-fired

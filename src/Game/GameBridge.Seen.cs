@@ -65,7 +65,8 @@ namespace KingmakerCoop
             if (OwnedHere(unit)) return true;
             _lootWindowsSkipped++;
             Once("loot-window-other", "Co-op: a loot window for " + unit.CharacterName + " (" + Session.PlayerName(Session.OwnerOf(HostId(unit))) + "'s character) was not opened here; that player loots");
-            try { if (closeCallback != null) closeCallback(); } catch (Exception) { }
+            // the callback is LootComponent.OnLootClosed: with "loottrig" on it runs when the owner closes (src/Loottrig.cs RefusedWindowRunsClose)
+            try { if (closeCallback != null && Loottrig.RefusedWindowRunsClose(FeatureSwitches.On(FeatureSwitches.LootTrig))) closeCallback(); } catch (Exception) { }
             return false;
         }
 
