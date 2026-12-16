@@ -389,6 +389,7 @@ namespace KingmakerCoop
                         // PC job 2026-12-16-hollow-rerun zone-edge: "still inside" after the walk back; say how far the member is from
                         // where the walk began and whether that point is inside, so a rerun tells a walk that never ran from a zone around it
                         if (_zoneWalked) where += Zonewalk.FromLine(Vector3.Distance(unit.Position, _zoneWalkFrom), z.ContainsPosition(_zoneWalkFrom));
+                        if (_zoneWalked && has != want) where += Zonewalk.StateNote(Game.Instance.IsPaused, unit.Commands.Move != null ? "UnitMoveTo" : unit.Commands.Standard != null ? unit.Commands.Standard.GetType().Name : null);   // PC job r15-rerun zone-edge; UnitCommands.Move/.Standard as GameBridge.Motion.cs, Castwait.cs
                         return (has == want ? "ok: " : "fail: ") + where;
                     }
                     if (w.Length > 2 && w[2] == "back")

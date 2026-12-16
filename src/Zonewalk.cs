@@ -33,6 +33,16 @@ namespace KingmakerCoop
             return "; " + metresFromStart.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m from where the walk began (that point is " + (startInside ? "inside" : "outside") + " the zone)";
         }
 
+        /// <summary>
+        /// PC job 2026-12-16-r15-rerun (zone-edge): after "zone-walk back" Linzi stood 14.4 m from a start point outside the zone,
+        /// so she had not moved at all; the next scenario's first "H unpause" let her walk out. A walk does not move while the game
+        /// is paused (an auto-pause during the walk in, guessed), so "zone-inside" says so and what the member is doing.
+        /// </summary>
+        public static string StateNote(bool paused, string command)
+        {
+            return (paused ? "; the game is paused here (a walk does not move until 'H unpause')" : "") + "; doing " + (string.IsNullOrEmpty(command) ? "nothing" : command);
+        }
+
         /// <summary>Why "zone-walk back" cannot leave the zone, or null: the point the walk began at is inside it.</summary>
         public static string BackWhy(string member, bool startInside, string zone)
         {

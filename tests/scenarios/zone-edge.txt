@@ -26,11 +26,16 @@ C zone-state on
 H zone-pick
 C zone-pick
 expect-same picked
+# PC job 2026-12-16-r15-rerun: the walk in passed, but after 'zone-walk back' Linzi stood 14.4 m from her start (outside the zone)
+#   for 30 s on both copies: she had not moved, and the next scenario's 'H unpause' let her walk out. The game was paused here
+#   (guessed: an auto-pause during the walk in; zone-inside now says "paused"). Unpause before each walk. scenariolint zone-walk-paused.
+H unpause
 C zone-walk {mine}
 retry 30 H zone-inside {mine} yes
 retry 10 C zone-inside {mine} yes
 C zone-state
 wait 3
+H unpause
 C zone-walk {mine} back
 retry 30 H zone-inside {mine} no
 retry 10 C zone-inside {mine} no

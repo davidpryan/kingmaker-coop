@@ -17,6 +17,8 @@ static class ZonewalkTest {
             string b = Zonewalk.BackWhy("Linzi", true, "z1");
             Check(b != null && b.StartsWith("fail: ") && b.Contains("cannot leave"), "a start point inside the zone: fail at once, not after 30 s of zone-inside (" + b + ")");
             Check(Zonewalk.FromLine(12.345, false) == "; 12.3 m from where the walk began (that point is outside the zone)", "zone-inside's note after a walk: distance to the start, start outside");
+            Check(Zonewalk.StateNote(true, "UnitMoveTo").Contains("paused") && Zonewalk.StateNote(true, "UnitMoveTo").EndsWith("doing UnitMoveTo"), "zone-inside's note: a paused game is named, with the member's command (PC job r15-rerun zone-edge)");
+            Check(Zonewalk.StateNote(false, null) == "; doing nothing", "zone-inside's note: running, no command");
             Check(Zonewalk.FromLine(0, true).EndsWith("inside the zone)"), "zone-inside's note: start inside");
         }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
