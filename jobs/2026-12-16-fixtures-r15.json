@@ -1,0 +1,18 @@
+{
+ "bring_back": [
+  "fixture-save",
+  "fixture-check"
+ ],
+ "id": "2026-12-16-fixtures-r15",
+ "kind": "fixtures",
+ "min_sha_after": "c53d859e",
+ "priority": 1,
+ "scenarios": [
+  "build-prologue-start",
+  "build-ch1-envoy",
+  "prologue-join",
+  "ch1-envoy-choice"
+ ],
+ "submitted": "2026-12-16T15:32:05Z",
+ "title": "Build prologue-start and ch1-envoy fixtures, then their tests"
+}
