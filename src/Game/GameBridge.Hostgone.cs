@@ -26,6 +26,19 @@ namespace KingmakerCoop
         public int HostgoneTaken { get { return _hostgoneTaken; } }
         int _hostgoneTaken, _hostgoneBack;
 
+        /// <summary>
+        /// Client, from GameBridge.Scriptunits.cs: this copy made `unit` under the host's id because the host said its script made
+        /// it. Counted as the host's, so a unit the host's script destroyed before any snapshot listed it (hour-of-rage-late: the
+        /// gate trigger's Spawn Nilak ... Destroy Nilak, PC job 2026-12-16-rerun-round11) leaves this copy too (src/Hostgone.cs).
+        /// </summary>
+        void HostgoneHostSaid(UnitEntityData unit)
+        {
+            if (unit == null || Session == null || Session.Mode != SessionMode.Client || !FeatureSwitches.On(FeatureSwitches.Onesided)) return;
+            string area = AreaId;
+            if (area != _hostgoneArea) { _hostgone.Reset(); _hostgoneOut.Clear(); _hostgoneArea = area; }
+            _hostgone.HostSaid(unit.UniqueId);
+        }
+
         /// <summary>Client, from ApplySnapshot (after PairSummons): `local` is this copy's in-game units by id.</summary>
         void HostgoneLook(List<UnitSnapshot> units, Dictionary<string, UnitEntityData> local)
         {

@@ -65,6 +65,21 @@ namespace KingmakerCoop
             return due;
         }
 
+        /// <summary>
+        /// hour-of-rage-late (PC job 2026-12-16-rerun-round11): this copy made the unit because the host said its game made it
+        /// (script.units, ScriptMatch Make). That counts as matched: if the host's snapshots never list it (its script destroyed
+        /// it in the same frame, as the gate trigger's Spawn Nilak ... Destroy Nilak), it is taken out like any unit the host lost.
+        /// </summary>
+        public void HostSaid(string localId)
+        {
+#if COOP_MUT
+            if (Mut.On("hostgone_hostsaid_ignored")) return;   // twin: a unit made for the host but never listed by it stays here
+#endif
+            if (string.IsNullOrEmpty(localId)) return;
+            if (_hostHad.Count >= MaxRemembered && !_hostHad.Contains(localId)) _hostHad.Clear();
+            _hostHad.Add(localId);
+        }
+
         /// <summary>This copy took the unit out (its id here, and the host's id for it).</summary>
         public void TookOut(string localId, string hostId)
         {
