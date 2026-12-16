@@ -20,6 +20,9 @@ python3 tools/pcqueue/pcqueue.py status                       # status.md plus e
 python3 tools/pcqueue/pcqueue.py results [<id>]               # list, or RESULT.json, summary.md, bring-back.txt, plan.txt
 ```
 
+`bring-back.txt` keeps at most 40 lines per `--bring-back` pattern per file and 3000 lines in all (2026-12-16; it was 60
+per file for all patterns together and 600 in all, which cut the copies' logs a rerun needed).
+
 Options: `--ref <branch|sha>` (default `origin/main`, built at job start), `--min-sha-after <sha>` (refuse a main that lacks a fix),
 `--priority N`, `--after id1,id2`, `--table 3|4`, `--prelude "feature x on"`, `--force` (run even scenarios whose latest run passed),
 `--env KC_NAME=value`, `--done-tsv`. Pushing to `pc-queue` is the one branch this needs; ask the owner once if your session may push there.

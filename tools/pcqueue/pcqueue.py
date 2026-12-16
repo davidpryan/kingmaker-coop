@@ -715,6 +715,9 @@ class Runner:
         open(os.path.join(res_dir, 'soak-bring-back.txt'), 'w', encoding='utf-8').write(
             '\n'.join(found[:3000]) + '\n' if found else '(no copy log lines matched; logGlobs: %s)\n' % (self.cfg.get('logGlobs') or 'not set'))
 
+    BRING_BACK_PER_PATTERN = 40   # lines kept per bring_back pattern per file (was 60 per file for all patterns together)
+    BRING_BACK_TOTAL = 3000       # lines kept in bring-back.txt (was 600)
+
     def collect(self, job, out_dir, res_dir, log_path):
         """Copy the small result files, the failing chunks' outputs and the lines the job asked to bring back."""
         for f in ('done.tsv', 'summary.md', 'times.tsv'):
@@ -733,12 +736,14 @@ class Runner:
             for f in sorted(files):
                 if os.path.getsize(f) > 200_000_000:
                     continue
-                n = 0
+                n = [0] * len(pats)   # the cap is per pattern per file, so one chatty pattern cannot hide the others' lines
                 for line in open(f, encoding='utf-8', errors='replace'):
-                    if any(p.search(line) for p in pats) and n < 60:
+                    hit = [i for i, p in enumerate(pats) if p.search(line)]
+                    if any(n[i] < self.BRING_BACK_PER_PATTERN for i in hit):
                         found.append('%s: %s' % (os.path.relpath(f, out_dir) if f.startswith(out_dir) else f, line.rstrip()[:300]))
-                        n += 1
-            open(os.path.join(res_dir, 'bring-back.txt'), 'w', encoding='utf-8').write('\n'.join(found[:600]) + '\n')
+                        for i in hit:
+                            n[i] += 1
+            open(os.path.join(res_dir, 'bring-back.txt'), 'w', encoding='utf-8').write('\n'.join(found[:self.BRING_BACK_TOTAL]) + '\n')
 
     def publish_history(self):
         h = os.path.join(self.cfg['_local'], 'test-history.tsv')
@@ -1001,6 +1006,13 @@ def selftest():
         r.collect({'bring_back': ['standing position allowance']}, od, rd, os.path.join(od, 'x.log'))
         bbt = open(os.path.join(rd, 'bring-back.txt')).read()
         check('allowance new' in bbt and 'allowance old' not in bbt, 'logGlobs: only the copies logs written during the job are scanned')
+        # the cap is per pattern per file: a pattern with many lines does not hide another pattern's lines in the same file
+        rd2 = os.path.join(tmp, 'rd2'); os.makedirs(rd2)
+        open(os.path.join(od, 'busy.log'), 'w').write(''.join('chatty line %d\n' % i for i in range(100)) + 'rare line late\n')
+        r.collect({'bring_back': ['chatty', 'rare']}, od, rd2, os.path.join(od, 'x.log'))
+        bb2 = open(os.path.join(rd2, 'bring-back.txt')).read()
+        check('rare line late' in bb2, 'bring-back: a second pattern still gets its lines after the first filled its cap')
+        check(bb2.count('chatty line') == r.BRING_BACK_PER_PATTERN, 'bring-back: %d lines per pattern per file, got %d' % (r.BRING_BACK_PER_PATTERN, bb2.count('chatty line')))
         r.cfg['logGlobs'] = []
         # a soak job: a fake tablerun writes the result; the fake report script passes
         fakesoak = os.path.join(tmp, 'fake-soak.py')
