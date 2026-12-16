@@ -1,0 +1,11 @@
+stable tier: 413 stable, 330 left out this run, 83 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 4 table scenario(s) wait for their pair version in this run
+chunk scripts: 23 checked, 0 misread
+138 pair scenarios in 20 chunks (~189 chunk-min, ~95 min on 2 pair(s)); 7 table scenarios in 3 chunks; 370 left out
+  longest: ~20 min zone-fight camp-cutscene-interrupt ch1-stag-lord-choice ch2-camp-rest ch2-kingdom-events ch2-taxes-alignment ch5-irovetti-revive ch5-war-clock
+  longest: ~19 min alliance-projects choice-alliance coronation-stats throne-queue ch6-house-bosses ch6-house-companions ch6-house-mirrors dlc2-bulette-flag
+  longest: ~16 min key-chest kingdom kingdom-advisor-quit kingdom-artisan kingdom-chain kingdom-coronation kingdom-view
+  longest: ~15 min dlc-event-guest jaethal-quest-needs-party prologue-join quest-fails-event raven-refuse-name ch3-sweep ch4-sweep hour-of-rage-late
+  longest: ~14 min auto-check-memory backup-rolling blackbox book-chain book-chain-checks book-event boss-phase bp-dump
+tables: ch7-lantern-clones-4 choice-faction-4 save-delta-4 irovetti-forms-4 nyrissa-forms-4 dlc2-lostlarn-traps-4 twins-taldor-leave
