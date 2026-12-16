@@ -585,6 +585,20 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and v in ('fixture-save', 'backup-save', 'own-save') and not always and fight_at is not None:
             add(line, 'arrival-fight', "'H %s' after 'goto-area' (line %d) into a place where the game starts a fight on arrival, with no 'H clear-enemies' / 'H cleanup fight' between: the game refuses a save in combat (PC fixture job 2026-12-15 build-prologue-hall)" % (v, fight_at))
             fight_at = None
+    # [kingdom-days-unkept] a long run of kingdom days with no "keep" (every stat 80 and 'kingdom-unrest 4', as kingdom-long): a
+    # shortcut or fixture kingdom with few advisors leaves its events unresolved, its stats fall and the kingdom falls (game over);
+    # every later step then fails on "mode GameOver" (PC job 2026-12-16-hollow-rerun: dlc-event-guest after 200 days, host unrest
+    # Crumbling; kingdom-artisan after 120). More than 60 days with no 'kingdom-unrest' before them, or more than 120 since the
+    # last one, is flagged. A scenario that wants the game over ('expect-host-activity gameover') is left alone.
+    if not re.search(r'expect-host-activity gameover', text):
+        since = 0; kept = False; flagged = False
+        for line, always, role, w in st:
+            if role == 'H' and w[0] == 'kingdom-unrest' and not always: since = 0; kept = True
+            if role == 'H' and w[0] == 'kingdom-days' and not always and len(w) > 1 and w[1].isdigit():
+                since += int(w[1])
+                if not flagged and since > (120 if kept else 60):
+                    add(line, 'kingdom-days-unkept', "%d kingdom days %s: a kingdom with few advisors falls over such a run (game over; PC job 2026-12-16 dlc-event-guest, kingdom-artisan); put the keep lines first: 'H kingdom-stat <each stat> 80 or-ok' and 'H kingdom-unrest 4 or-ok' (as kingdom-long), and again every 50-100 days" % (since, 'since the last kingdom-unrest' if kept else "with no 'kingdom-unrest' before them"))
+                    flagged = True
     # [kingdom-visit-loads] 'kingdom-loads at-most N' over more than N kingdom visits that change the kingdom (days, events,
     # rolls, ...): each such visit may bring one host save on its return, by design (Session.KingdomScreenTravel: plain values
     # are corrected in place, anything else - a new or resolved event, a region - loads the host's save once; KingdomPatch).
@@ -1027,6 +1041,10 @@ def selftest():
         ('crowd-running', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', ['crowd-count-running']),
         ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
         ('cast-self', 'H pick a 1 caster\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
+        ('days-unkept', 'H backup-save k\nH kingdom-days 60\nH kingdom-days 60\n', ['kingdom-days-unkept']),   # PC job 2026-12-16-hollow-rerun kingdom-artisan
+        ('days-kept', 'H backup-save k\nH kingdom-stat Loyalty 80 or-ok\nH kingdom-unrest 4 or-ok\nH kingdom-days 60\nH kingdom-unrest 4 or-ok\nH kingdom-days 60\n', []),
+        ('days-kept-too-long', 'H backup-save k\nH kingdom-unrest 4 or-ok\nH kingdom-days 100\nH kingdom-days 100\n', ['kingdom-days-unkept']),
+        ('days-gameover-wanted', 'H backup-save k\nH kingdom-days 90\nH kingdom-days 90\nretry 30 C expect-host-activity gameover\n', []),
         ('roll-unstarted', 'H kingdom-assign P\nwait 3\nH kingdom-roll P\n', ['kingdom-roll-unstarted']),   # PC job 2026-12-16 ch5-war-clock
         ('roll-started', 'H kingdom-assign P\nH kingdom-day 1\nH kingdom-roll P\n', []),
         ('owned-c-unassigned', 'H pick mine any owned C\n', ['pick-owned-unassigned']),   # PC job 2026-12-16 item-use-answers

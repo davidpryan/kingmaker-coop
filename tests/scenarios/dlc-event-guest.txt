@@ -23,6 +23,11 @@
 #   DLC1-KT-TieflingTwins_MidGame: Tieflings DLC on (the host's; the joined copy is still told it has none), Kanerah_Baronation_dialog
 #   NOT seen, AgainstAllOdds NOT started: all three hold on a chapter-2 save of a host that owns the DLC (the twins scenarios run on
 #   this PC). Both events auto-resolve to Fail after ResolutionTime 200, as the steps expect.
+# PC job 2026-12-16-hollow-rerun (qccc940c51004): after the second 100 days the host's game was over ("kingdom-days 5 -> not now
+#   ... mode GameOver"; host unrest=Crumbling, turn 28, while the joined copy still stood at the first 100 days). The fixture's
+#   kingdom has few advisors, its events go unresolved and Troll attacks come every 15 days: the kingdom fell, as kingdom-long's
+#   did on 2026-12-08. Before each run of days the host now sets every stat to 80 and unrest to Stable ("keep" lines, as
+#   kingdom-long), and the 200 days go in steps of 50; scenariolint kingdom-days-unkept catches a long run with no keep.
 H backup-save dlceventguest
 wait 15
 H dlc-print
@@ -39,16 +44,73 @@ H kingdom-stats
 C kingdom-stats
 expect-same eventnames
 expect-same events
-H kingdom-days 100
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
+H kingdom-days 50
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
+H kingdom-days 50
 wait 10
 expect-instep 90
 H kingdom-stats
 C kingdom-stats
 expect-same eventnames
 expect-same day
-H kingdom-days 100
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
+H kingdom-days 50
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
+H kingdom-days 50
 wait 10
 expect-instep 90
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
 H kingdom-days 5
 wait 10
 expect-instep 90
