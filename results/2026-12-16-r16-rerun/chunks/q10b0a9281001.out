@@ -1,0 +1,26 @@
+booted 2
+alive 2
+run q10b0a9281001 finished: 376 passed, 13 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 31 passed, 0 failed
+SCENARIO area-follow: 44 passed, 0 failed
+SCENARIO key-chest: 32 passed, 3 failed
+SCENARIO loot-trigger-p2: 48 passed, 3 failed
+SCENARIO dlc-event-guest: 95 passed, 1 failed
+SCENARIO healthtrig: 24 passed, 0 failed
+SCENARIO day-triggered-talk: 45 passed, 0 failed
+SCENARIO zone-edge: 21 passed, 2 failed
+SCENARIO zone-fight: 36 passed, 4 failed
+FAIL step 101 [key-chest:32]: retry 30 H keychest state unlocked -> fail: wanted unlocked; tag mo:e7535a3a-b7c9-43b5-87ee-6d4cdc99c946#0#LootComponent locked key ChestKey x1 (try 15)
+FAIL step 103 [key-chest:34]: retry 30 C keychest state unlocked -> fail: wanted unlocked; tag mo:e7535a3a-b7c9-43b5-87ee-6d4cdc99c946#0#LootComponent locked key ChestKey x1 (try 15)
+FAIL step 108 [key-chest:39]: H cleanup -> fail: killed 3 (Greater Trollhound, Branded Troll, Branded Troll); no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.0 s: 3 deaths still not applied by the host's game (last look: ok: 3 of 3 deaths not applied yet (Greater Trollhound life Dead; Branded Troll life Dead; Branded Troll life Dead) (game mode GameOver: units are not ticked in it))
+FAIL step 168 [loot-trigger-p2:44]: C loottrig-close -> fail: no loot window is open here
+FAIL step 175 [loot-trigger-p2:51]: expect-min closes-sent 1 C -> client '0' (wanted at least 1)
+FAIL step 177 [loot-trigger-p2:53]: expect-min for-joined 1 H -> host '0' (wanted at least 1)
+FAIL step 293 [dlc-event-guest:95]: C kingdom-loads at-most 1 -> fail: more than 1 save load(s) since the mark; 5 since the mark; saves loaded 17, kingdom holds 0, the host in the kingdom screens no
+FAIL step 433 [zone-edge:16]: retry 30 H zone-inside 2 no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it) (try 15)
+FAIL step 434 [zone-edge:17]: retry 10 C zone-inside {mine} no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it); 14.4 m from where the walk began (that point is outside the zone); the game is paused here (a walk does not move until 'H unpause'); doing UnitAttack (try 5)
+FAIL step 472 [zone-fight:21]: C zone-walk {mine} -> fail: Linzi already stands inside fd2ff601-1704-4730-a5b5-c6f4dba96a8d before the walk, so the walk proves nothing (zone-pick passes over zones the party stands in; pick again)
+FAIL step 479 [zone-fight:28]: retry 30 H zone-inside 2 no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it) (try 15)
+FAIL step 480 [zone-fight:29]: retry 10 C zone-inside {mine} no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it); 14.8 m from where the walk began (that point is outside the zone); doing UnitAttack (try 5)
+FAIL step 488 [zone-fight:37]: expect-instep 30 -> differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-r16-rerun/rec/q10b0a9281001
