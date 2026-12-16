@@ -37,3 +37,4 @@ checks the real saves against, so scenario, manifest and save are three agreeing
 `more` facts (party size, flags, companions) go here when a run shows one.
 
 `arrival-fight` (PC fixture job 2026-12-15 build-prologue-hall: a save after `goto-area` into a place where the game starts a fight on arrival, `JamandisMansion_Enter`, with no `H clear-enemies` / `H cleanup fight` between: the game refuses every save in combat). Triage label `save-in-combat` (setup) for the same failure.
+`own-save-in-combat` (PC job 2026-12-16-rerun-round9 load-combat-save: `own-save <name> in-combat` can only skip, the game never saves in a fight; save just before it and start the fight after the load).

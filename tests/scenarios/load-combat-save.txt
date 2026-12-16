@@ -1,21 +1,23 @@
-# Scenario: load-combat-save - the host loads a quicksave made DURING A FIGHT, while a joined copy is connected; the joined copy follows into the fight.
-#   Thread "saveload" (loading existing saves into co-op; COVERAGE, save compatibility).
+# Scenario: load-combat-save - the host loads a save made a moment BEFORE a fight (enemies standing by the party), while a
+#   joined copy is connected; the joined copy follows the load, the joined player's character starts the fight, and every
+#   copy is in that fight. Thread "saveload" (loading existing saves into co-op; COVERAGE, save compatibility).
 # features: autobackup
-# Shortcuts: save-kinds, load-save, loaded-save (src/Game/GameBridge.Botloadsave.cs; the rule is src/Saveload.cs). The game's own quicksave file is what the player's F5 made.
-# Needs: both copies joined and in step in the normal mode, out of combat, in an area where enemies can be spawned (the early save does). The scenario makes its own combat save (see the 2026-12-08 note below). "H save-kinds" lists what the host's
-#   save folder holds; the load step SKIPs when there is no such save. Not part of "all": it loads a save on both copies;
-#   the first steps write "Coop backup loadexisting" and the last one goes back to it.
-# Not run in the game (written 2026-12-08). The first run only needs to show that the host loads the picked save and not a
-#   co-op save, that the joined copy follows with the host's next co-op save, and that both copies agree afterwards.
-# Passing: every step PASS. "loaded-save manual" says the save in play is of that kind and not the mod's own (a FAIL naming "the
-#   mod's own" means a co-op save replaced the load: read the host's log for "Co-op:" lines around it); afterwards the
-#   host's and joined copy's flags and quests are the same (expect-same), expect-instep holds within 120 s, the joined copy's
-#   log has "the host's save loaded in", player 2's order is run by the host, the mod's own backup of the new state is made
-#   and "backup-restore" takes both copies back to it.
-# Fixed 2026-12-08 (thread "missing test saves"): nobody can make a combat save by hand (the game refuses to save in combat, docs/game/README.md), so the scenario makes it:
-#   it spawns two enemies, waits for the fight, writes a plain manual save in it with "own-save combatplain in-combat" (calls the game's SaveGame past the
-#   combat refusal; GUESSED to work, the first run shows it: a FAIL "the game could not save" is the finding), ends the fight, then loads that save as below.
-#   The save is a manual one now (not a quicksave), so the load and the check say "manual".
+# Shortcuts: save-kinds, own-save, load-save, loaded-save, combat-state (src/Game/GameBridge.Botloadsave.cs; the rules are
+#   src/Saveload.cs and src/Combatstate.cs).
+# Needs: both copies joined and in step in the normal mode, out of combat, in an area where enemies can be spawned (the
+#   early save does). Not part of "all": it loads a save on both copies; the first steps write "Coop backup loadexisting"
+#   and the always lines go back to it.
+# Reworked 2026-12-16 (PC job 2026-12-16-rerun-round9: a hollow pass, "own-save combatplain in-combat -> skip: the game
+#   refuses to save in combat"): no save made IN a fight exists for a player to load. The game's SaveManager.IsSaveAllowed
+#   is false while Player.IsInCombat and Game.SaveGame's SaveRoutine returns without saving then (docs/game/README.md), so
+#   the old premise ("a quicksave made during a fight") cannot happen. What a player can do is load a save made just before
+#   one (an area's autosave next to its guards, a manual save before a door) and fight right after the load. A spawned enemy
+#   does not start a fight by itself (full suite 2026-12-09), so the save is out of combat; the joined player's attack after
+#   the load starts it. scenariolint own-save-in-combat flags any "own-save ... in-combat" from now on.
+# Passing: every step PASS. "loaded-save manual" says the save in play is a manual one and not the mod's own; the joined
+#   copy follows (expect-with-host, expect-instep, "the host's save loaded in"); flags and quests are the same; the joined
+#   player's attack on the loaded enemies starts a fight that "combat-state in" sees on both copies; the fight ends and
+#   both copies are in step; the mod's own backup of the new state is made and "backup-restore" takes both copies back to it.
 H save-kinds
 H backup-save loadexisting
 wait 15
@@ -29,20 +31,20 @@ wait 3
 H unpause
 retry 20 H spawn-check
 retry 20 C spawn-check
-# 2026-12-09 (full suite): a spawned enemy does not start a fight by itself ("not in combat yet" for 60 s); player 2's member attacks, as in rng-gens.
-C attack {mine}
-wait 3
-retry 60 H own-save combatplain in-combat
-wait 10
+H combat-state out
+H pause
+retry 60 H own-save precombat
+wait 15
 H pick killer 2|1|any owned H
 H kill-enemy {killer} if-any
 H kill-enemy {killer} if-any
+retry 60 H cleanup fight
 wait 6
 expect-instep 30
 H quest-print
 C quest-print
 H choice-print flags
-H load-save manual name combatplain
+H load-save manual name precombat
 wait 45
 retry 60 H loaded-save manual
 retry 120 C expect-with-host
@@ -53,13 +55,28 @@ C quest-print
 H choice-print flags
 C choice-print flags
 expect-same flags
-H combat-print {mine}
-C combat-print {mine}
-expect-same stealth
+H combat-state out
+C combat-state out
 H pick mine 0 owned H
 H assign {mine} C
 wait 3
 expect-instep 30
+H unpause
+C attack {mine}
+retry 30 H combat-state in
+retry 30 C combat-state in
+H pause
+wait 3
+H combat-print {mine}
+C combat-print {mine}
+expect-same stealth
+H pick killer2 2|1|any owned H
+H kill-enemy {killer2} if-any
+H kill-enemy {killer2} if-any
+retry 60 H cleanup fight
+retry 60 H combat-state out
+retry 60 C combat-state out
+expect-instep 60
 C move {mine} 2 0
 wait 5
 expect-instep 30
