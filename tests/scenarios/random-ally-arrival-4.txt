@@ -1,0 +1,29 @@
+# Scenario: random-ally-arrival-4 - random-ally-arrival on a table of four (N-player goal): a random branch (an ally "joins at
+#   random", risk #28 of docs/risks/walkthrough-late.md) is the host's pick, and all four copies end with the same units and
+#   the same flags (switch "scriptrolls" makes the pick; the joined copies follow). Here all three joined copies ask for the
+#   same pick as well, at the same time: each would roll its own number, and the three must end with the host's pick, not
+#   their own, with no copy rolling twice.
+# players: 4
+# features: scriptrolls
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line), any
+#   save. Not part of "all". Never run in the game (written 2026-12-16 from random-ally-arrival, which passed on two copies
+#   on 2026-12-14).
+# Passing: every step PASS; "script-rolls" and "picks" are the same on all four copies; every copy in step; none of the
+#   joined copies is one-sided (onesided expect 0 on each).
+H feature scriptrolls on
+C* feature scriptrolls on
+H pause
+wait 1
+H script-pick 20
+retry 10 C1 script-ready pick 20
+retry 10 C2 script-ready pick 20
+retry 10 C3 script-ready pick 20
+C* script-pick 20
+expect-same picks
+H script-rolls
+C* script-rolls
+wait 10
+expect-instep 30
+C* onesided expect 0
+always H feature scriptrolls off
+always C* feature scriptrolls off

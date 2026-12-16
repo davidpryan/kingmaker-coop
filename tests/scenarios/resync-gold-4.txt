@@ -1,0 +1,23 @@
+# Scenario: resync-gold-4 - resync-gold on a table of four (N-player goal; thread "resyncparts") - a joined copy whose gold
+#   drifted is put back in step by the host resending its inventory to that copy only. Here only C2 drifts: C1 and C3 must
+#   get no resend (their "targeted" count stays at 0), the host's resend to C2 must not be a broadcast, and all four end in
+#   step. With one joined copy "to that copy only" could not be told from "to everyone".
+# players: 4
+# features: resyncparts, catchup
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line), any
+#   save where the party stands in an area in the normal mode, outside combat. C2 adds 37 gold on its own copy only
+#   (drift-gold); the host does not see it, so "gold" differs in the state check; after three checks in a row (about 15 s)
+#   C2 logs "Co-op: DESYNC (a sync bug the live sync missed) ...; asking the host to resend only inv", and "DESYNC
+#   recovered" after the resend (see resync-gold). Not part of "all". Never run in the game (written 2026-12-16 from
+#   resync-gold, which passed on two copies on 2026-12-14).
+# Passing: every step PASS. `retry 90 C2 resync-stats targeted 1` passes once one targeted resend put C2 in step; the
+#   plain "C1 resync-stats" and "C3 resync-stats" lines after it show "targeted=0" in the report (READ them: a resend to a
+#   copy that did not drift is the finding); the last expect-instep passes on all three. No "Loading the host's save" line.
+expect-instep 30
+C* resync-stats
+C2 drift-gold 37
+wait 5
+retry 90 C2 resync-stats targeted 1
+C1 resync-stats
+C3 resync-stats
+expect-instep 60

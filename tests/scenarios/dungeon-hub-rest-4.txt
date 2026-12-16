@@ -1,0 +1,62 @@
+# Scenario: dungeon-hub-rest-4 - dungeon-hub-rest on a table of four (N-player goal; Beneath the Stolen Lands, the endless
+#   mode's hub; docs/research/dungeon-dlc-systems.md section 2) - the hub's rest table can be used once per stage: the
+#   cutscene DungeonStartHub_Rest rests the party (8 hours skipped, full heal), swaps the table for the empty one and locks
+#   RestFlagRoguelike. Here ALL THREE joined players click the table with their own character at the same moment. The rest
+#   must still run once, on the host: every copy ends with the same clock (one 8-hour skip, not two or three), hit points,
+#   flag and table. With one joined player a double use was one refused click; with three the clicks cross on the way.
+# players: 4
+# fixture: dlc3-endless
+# features: clickhost, campnote
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line), the
+#   DLC on every test copy and the save "Coop fixture dlc3-endless" (build-dlc3-endless) in the HOST test copy's save
+#   folder; without it SKIPPED. A party of four or more (three members besides the main character go to C1, C2 and C3 and
+#   back at the end). The table must be usable (the fixture starts a run in the hub). Changes the clock and the flag: the
+#   "always" lines load the fixture again. Not part of "all". Never run in the game (written 2026-12-16 from dungeon-hub-rest,
+#   which passed on two copies on 2026-12-15). If "pick" answers "fail: no usable object named like", run "H objects 40" and
+#   change the part. The clock is compared with clock-offset (each joined copy against the host's game clock): a rest that
+#   ran twice leaves a copy 8 hours (28800 s) or more off.
+# Passing: every step PASS. After the rest: every copy shows the same game clock (within 60 s), party hit points, rest state
+#   and RestFlagRoguelike value; the second use ("or-none") is refused or does nothing on every copy.
+H assign all H
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H hurt {a} 5
+wait 3
+retry 30 C* clock-offset within 60
+C1 pick {a} Rest
+C2 pick {b} Rest
+C3 pick {c} Rest
+wait 20
+retry 180 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 120
+retry 30 C* clock-offset within 60
+H party-print
+C* party-print
+expect-same party 3
+H rest-state
+C* rest-state
+expect-same weary
+H get-flag RestFlagRoguelike
+C* get-flag RestFlagRoguelike
+expect-same RestFlagRoguelike 2
+H objects 15
+C* objects 15
+C1 pick {a} Rest or-none
+C2 pick {b} Rest or-none
+C3 pick {c} Rest or-none
+wait 10
+expect-instep 60
+retry 30 C* clock-offset within 60
+always H fixture-load dlc3-endless
+always wait 45
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H cleanup

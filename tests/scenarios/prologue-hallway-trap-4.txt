@@ -1,0 +1,64 @@
+# Scenario: prologue-hallway-trap-4 - prologue-hallway-trap on a table of four (N-player goal): the prologue hallway's trap
+#   corridor (Perception DC 5 to find, Trickery DC 10 to disarm; a trap that goes off hits whoever stands there) while three
+#   joined players each own a party member standing in the corridor. The trap goes off once on the host, and all four copies
+#   show the same trap state and the same hit points for the one who was hit AND for the two members it did not hit: a trap
+#   report must not hurt a member whose player is not the one it names, and no copy may fire it again on its own.
+# players: 4
+# fixture: prologue-hall chapter 0
+# features: traps
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line) and a
+#   save named "Coop fixture prologue-hall" in the HOST test copy's save folder (see prologue-hallway-trap: the prologue in
+#   JamandisMansion, made with `H fixture-save prologue-hall`). A party of four or more: three members besides the main
+#   character are given to C1, C2 and C3, and back at the end. "H find-traps go 6" puts the party 6 m short of the nearest
+#   armed trap and answers skip when the area has none; "H need trap" checks that trap is within 40 m. Without the fixture the
+#   scenario is SKIPPED. IT CHANGES THE STORY STATE (a trap goes off, a character is hurt): the "always" lines load the
+#   fixture again. Not part of "all". Never run in the game (written 2026-12-16 from prologue-hallway-trap, which passed on
+#   two copies on 2026-12-15). Jaethal is immune to traps in this corridor, so the picks prefer anyone else.
+# Passing: every step PASS; "trap-stats" and the hit points of all three given members are the same on all four copies after
+#   the trap went off; every copy in step.
+H assign all H
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H find-traps go 6
+wait 4
+expect-instep 40
+H need trap {a}
+H trap-stats
+C1 trap-show {a}
+C2 trap-show {a}
+C3 trap-show {a}
+wait 3
+H find-traps
+C* find-traps
+H trap-stats
+C* trap-stats
+H trap-fire {a}
+wait 5
+H trap-stats
+C* trap-stats
+H life {a}
+C* life {a}
+expect-same life
+H life {b}
+C* life {b}
+expect-same life
+H life {c}
+C* life {c}
+expect-same life
+expect-instep 40
+C1 move {a} 2 0
+C2 move {b} 2 0
+C3 move {c} 2 0
+wait 3
+expect-instep 30
+always H fixture-load prologue-hall
+always wait 45
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H cleanup

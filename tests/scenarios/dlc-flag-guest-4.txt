@@ -1,0 +1,24 @@
+# Scenario: dlc-flag-guest-4 - dlc-flag-guest on a table of four (N-player goal): story flags set on the host only reach ALL
+#   THREE joined copies. Two flags are set one after the other with the three copies reading at once, so a flag that reaches
+#   C1 and C2 but not C3 (the one on the slowest link, or the copy without the DLC) shows as a difference at "expect-same".
+#   Flag names are the game's own (from the blueprint name list); the DLC's enable-day flag is not named in the game data we
+#   have, so these two DLC story flags stand in. A guest without the DLC may lack the flag: that is the finding.
+# players: 4
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line),
+#   any save, all joined, normal mode. Never run in the game (written 2026-12-16 from dlc-flag-guest, which passed on two
+#   copies on 2026-12-13). Changes flags on the host only; the always lines set them back to 0 on the host.
+# Passing: every step PASS. After the host sets each flag, each of C1, C2 and C3 shows the same value within 30 s
+#   (expect-same on the word after "="). "no story flag named" on a copy means that copy's game lacks the flag: say so.
+H get-flag DLC1_Tieflings
+H set-flag DLC1_Tieflings 1
+wait 6
+C* get-flag DLC1_Tieflings
+expect-same = 1
+H get-flag DLC1_TieflingTwins_HouseEnabled
+H set-flag DLC1_TieflingTwins_HouseEnabled 1
+wait 6
+C* get-flag DLC1_TieflingTwins_HouseEnabled
+expect-same = 1
+expect-instep 30
+always H set-flag DLC1_Tieflings 0
+always H set-flag DLC1_TieflingTwins_HouseEnabled 0
