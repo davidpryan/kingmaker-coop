@@ -48,5 +48,47 @@ namespace KingmakerCoop
         {
             return startInside ? "fail: the point " + member + " walked from is inside " + zone + " too, so walking back cannot leave it (a zone around the party: pick another)" : null;
         }
+
+        /// <summary>
+        /// PC job 2026-12-16-r16-rerun (zone-edge, zone-fight on fixture varnhold-lot-road): the area is the start of a scripted
+        /// encounter. Its once-only, players-only zone 'Gunderson_StartCutscene' (blueprint Dlc2_GundersonStartCutscene) was still
+        /// armed in the fixture and lies between the party and both quiet zones. Linzi's walk in crossed it, its cutscene
+        /// (DLC2_GundersonSEStart, CommandMoveParty to the 'Player' locators, all inside 'FOW (1)') moved the whole party into the
+        /// picked zone and the fight began, so the walk back never left it. A zone is a story zone when entering it can run
+        /// something: once only, or with a blueprint (its actions or a trigger listening for it). Inactive zones are not counted.
+        /// </summary>
+        public static bool IsStory(bool active, bool onceOnly, bool hasBlueprint)
+        {
+            return active && (onceOnly || hasBlueprint);
+        }
+
+        /// <summary>Points on the straight way from a to b (x, y, z each), one every <paramref name="step"/> metres, both ends included.</summary>
+        public static System.Collections.Generic.List<double[]> PathPoints(double ax, double ay, double az, double bx, double by, double bz, double step)
+        {
+            var list = new System.Collections.Generic.List<double[]>();
+            double len = Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay) + (bz - az) * (bz - az));
+            int n = step > 0 ? Math.Max(1, (int)Math.Ceiling(len / step)) : 1;
+            for (int i = 0; i <= n; i++)
+            {
+                double t = (double)i / n;
+                list.Add(new[] { ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t });
+            }
+            return list;
+        }
+
+        /// <summary>Why a walk must not start, or null: its straight way crosses the story zone <paramref name="storyZone"/> (null: none).</summary>
+        public static string CrossWhy(string member, string target, string storyZone, string storyId)
+        {
+            if (storyZone == null) return null;
+            string idWord = string.IsNullOrEmpty(storyId) ? "<id>" : (storyId.Length > 8 ? storyId.Substring(0, 8) : storyId);
+            return "fail: the way from " + member + " to " + target + " crosses the story zone " + storyZone + " " + storyId
+                + ": entering it would run its event (a cutscene that moves the party, as in PC job 2026-12-16-r16-rerun); switch it off on every copy first ('H zone-active " + idWord + " off' and 'C zone-active " + idWord + " off') or pick another zone";
+        }
+
+        /// <summary>The part of zone-pick's skip answer for zones passed over because the way to them crosses a story zone.</summary>
+        public static string CrossedNote(int passedOver)
+        {
+            return passedOver > 0 ? "; " + passedOver + " passed over because the way to them crosses a story zone (switch it off with zone-active on every copy)" : "";
+        }
     }
 }

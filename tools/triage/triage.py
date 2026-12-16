@@ -40,6 +40,7 @@ RULES = [
     ("calendar-other-area", "known", r"expect-same calendar|this copy is in another area than the host", "the copies differ in day or area: PR 915 pattern, check the area first"),
     ("instep-host-story-busy", "setup", r"no state check arrived\) \[(a conversation or cutscene is open on the host|the host is not in a game)", "expect-instep while the host's own copy was in a conversation/cutscene or out of the game: the host sends no state check then; close it first ('retry 60 H fixture-dialog-close after-cutscene'; PC rerun 2026-12-14 ch1-end-chapter-switch, ch7-prize-choice)"),
     ("state-check-no-answer", "unclear", r"expect-instep \d+ -> (differs )?\(?no (state check arrived|answer from the client)", "no state check came: the copy is elsewhere, in a dialog, or a real kingdom/state problem"),
+    ("zone-walk-story", "setup", r"crosses the story zone|already stands inside \S+ before the walk", "the zone walk's way crosses an armed story zone (a once-only cutscene zone): its cutscene moves the party into the picked zone and starts the area's fight; 'zone-active <id> off' on every copy before zone-pick (PC job 2026-12-16-r16-rerun zone-edge/zone-fight, varnhold-lot-road's Gunderson_StartCutscene)"),
     ("scenario-order", "setup", r"nothing was spawned on this copy|no log line with '|no body with anything on it|has not started \(", "a check ran before the thing it checks could exist: order or wait too short"),
     ("runner-shape", "setup", r"no scenario named '(include|scenarios)'|cannot read script line", "the chunk's script shape is wrong (an include with no fixture line): runner fault"),
     ("order-cancelled-here", "setup", r"order was cancelled on this copy.*may-cancel", "the host decides this order: add may-cancel to the step if that is the point"),
@@ -234,6 +235,9 @@ def selftest():
     if classify("step 60 [ch1-end-chapter-switch-4:49]: expect-instep 90 -> C1: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends]")[0] != 'instep-host-story-busy' \
             or classify("step 193 [ch1-end-chapter-switch:37]: expect-instep 90 -> differs (no state check arrived)")[0] != 'state-check-no-answer':
         print('selftest FAIL: instep-host-story-busy (PC rerun 2026-12-14 ch1-end-chapter-switch)'); return 1
+    if classify("step 472 [zone-fight:21]: C zone-walk {mine} -> fail: Linzi already stands inside fd2ff601-1704-4730-a5b5-c6f4dba96a8d before the walk, so the walk proves nothing (zone-pick passes over zones the party stands in; pick again)")[0] != 'zone-walk-story' \
+            or classify("C zone-walk {mine} -> fail: the way from Linzi to fd2ff601 crosses the story zone Gunderson_StartCutscene (Dlc2_GundersonStartCutscene) 12b796aa: entering it would run its event")[0] != 'zone-walk-story':
+        print('selftest FAIL: zone-walk-story (PC job 2026-12-16-r16-rerun zone-fight)'); return 1
     if classify("step 163 [spawn-fight:17]: C attack {mine} -> fail: no living enemy within 120 m of Vyleen")[0] != 'spawned-target-dead':
         print('selftest FAIL: spawned-target-dead for an attack (PC rerun 2026-12-14 spawn-fight)'); return 1
     if classify("step 360 [ch6-house-mirrors:52]: expect-same flags -> host '(no 'flags')', client '(no 'flags')'")[0] != 'expect-same-no-word' \
