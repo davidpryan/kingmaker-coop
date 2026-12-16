@@ -56,3 +56,8 @@ key-locked chest and a hidden object in the default save's area, Jamandi's thron
 renamed a settlement outside the kingdom screen; both skipped): a `layout-swap` with no `layout-fill` on that side before it, and a
 `C kingdom-try rename` with no `C kingdom-enter view` before it.
 `home-without-trip` (PC job 2026-12-16-hollow68 companion-required; edge-split and rejoin-in-dungeon had the same fault: `goto-area list` only lists enter points, so with no real travel before it `goto-area home` skips, or passes only on a trip an earlier scenario of the chunk made, and every compare between compared the area the party never left).
+`zone-walk-paused` / `zone-walk-fight` (PC job 2026-12-16-r15-rerun: zone-edge's walk back never moved, the game paused here;
+zone-fight's member walked into the picked zone in the fight before the bot's walk): a `zone-walk <m> back` with no `H unpause`
+since the walk in, and a walk in after `H spawn enemy` with no `hold <m>` before it.
+`walk-paused` (same job, loot-trigger-p2 and key-chest: `H cleanup fight` pauses again a game the fight's auto-pause stopped):
+`loottrig-open`, `zone-walk`, `keychest open` or `walkup go` after `H pause` / `H cleanup fight` with no `H unpause` between.

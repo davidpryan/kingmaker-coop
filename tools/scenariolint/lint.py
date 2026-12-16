@@ -49,7 +49,7 @@ OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk',
 # Areas that open a conversation on arrival, seen in the game: no state check is made while it is open (the joined copy
 # is StoryBusy), so an expect-instep after 'goto-area' into one fails with "no state check arrived" (run 906b
 # dlc-scene-capital: CapitalSquare's 'c1_after'). Part of an enter point's name, case ignored.
-ARRIVAL_DIALOG = ('CapitalSquare', 'VarnholdDLC2')
+ARRIVAL_DIALOG = ('CapitalSquare', 'VarnholdDLC2', 'JasonTrip')   # JasonTrip: TrollLair_Exterior, Lonely Jason (PC job 2026-12-16-r15-rerun key-chest)
 # Host words that skip when the host and a joined copy share one account (Session.SharedAccountWith; shared-account rule)
 SHARED_ACCOUNT_WORDS = ('memory-file', 'turn-end', 'turn-check')
 DIALOG_ENDERS = ('fixture-dialog-close', 'end-dialog', 'answer')
@@ -151,6 +151,9 @@ def lint_text(name, text, manifest=None):
     enc_off = False        # 'map-encounters off' came before (journey-encounters)
     enc_go = None          # line of an 'H map-go' made while random encounters were on
     kscreen = None         # line of an 'H kingdom-enter' not yet followed by a kingdom-leave or a load
+    zwalk_in, zwalk_unpaused = None, False   # line of the last 'zone-walk <m>' (in); an 'H unpause' since (zone-walk-paused)
+    walk_paused_at = None                  # line of an 'H pause' / 'H cleanup fight' with no 'H unpause' since (walk-paused)
+    zspawn, zheld = None, set()            # line of the first 'H spawn enemy'; members held with 'hold' (zone-walk-fight)
     def add(line, rule, msg): f.append((name, line, rule, msg))
     pick_line = {}         # pick name -> (line, words) (caster-pick)
     caster_said = set()
@@ -266,6 +269,31 @@ def lint_text(name, text, manifest=None):
         # that start inactive, so the pick skips (PC run 2026-12-16 hollow68 zone-fight, zone-edge)
         if role == 'H' and v == 'zone-pick' and not always and not fixture_tags(text):
             add(line, 'zone-unfixtured', "'H zone-pick' in a scenario with no '# fixture:' line: the default save has no active quiet script zone (PC run 2026-12-16 zone-fight); name a fixture with one (varnhold-lot-road)")
+        # [walk-paused] a step that makes a member walk (loottrig-open, zone-walk, keychest open, walkup go) after 'H pause' or 'H cleanup
+        # fight' (which pauses again when the game was paused: a fight's auto-pause) with no 'H unpause' between: nobody moves, and
+        # the step after the walk fails (PC job 2026-12-16-r15-rerun loot-trigger-p2: "loottrig-close -> no loot window is open
+        # here" after the first chest's fight, its cleanup and the trip to the second chest)
+        if role == 'H' and not always and (v == 'pause' or (v == 'cleanup' and rest[:1] == ['fight'])): walk_paused_at = line
+        if role == 'H' and v == 'unpause' and not always: walk_paused_at = None
+        if role and not always and walk_paused_at is not None and (v in ('loottrig-open', 'zone-walk') or (v == 'keychest' and rest[:1] == ['open']) or (v == 'walkup' and rest[:1] == ['go'])):
+            add(line, 'walk-paused', "'%s' after line %d ('H pause' or 'H cleanup fight', which leaves a paused game paused) with no 'H unpause' between: the member does not move while the game is paused (PC job 2026-12-16-r15-rerun loot-trigger-p2); put 'H unpause' before it" % (' '.join(w[:2]), walk_paused_at))
+            walk_paused_at = None
+        # [zone-walk-paused] 'zone-walk <m> back' with no 'H unpause' since the walk in: an auto-pause during the walk in keeps the
+        # walk back from moving, and 'zone-inside ... no' fails for its whole window (PC job 2026-12-16-r15-rerun zone-edge: Linzi
+        # 14.4 m from her start, never moved; the next scenario's unpause let her out)
+        # [zone-walk-fight] 'zone-walk <m>' (the walk in) after an 'H spawn enemy' with no '<role> hold <m>' before it: in the fight
+        # the member goes for the enemies on its own and can stand in (or leave) the zone before the bot's walk (same job, zone-fight)
+        if role == 'H' and v == 'unpause' and not always: zwalk_unpaused = True
+        if role == 'H' and v == 'spawn' and rest[:1] == ['enemy'] and not always and zspawn is None: zspawn = line
+        if role and v == 'hold' and rest and not always: zheld.add(rest[0])
+        if role and v == 'zone-walk' and rest and not always:
+            if rest[1:2] == ['back']:
+                if zwalk_in is not None and not zwalk_unpaused:
+                    add(line, 'zone-walk-paused', "'zone-walk %s back' with no 'H unpause' since the walk in (line %d): an auto-pause during the walk in keeps the walk back from moving (PC job 2026-12-16-r15-rerun zone-edge); put 'H unpause' right before it" % (rest[0], zwalk_in))
+            else:
+                zwalk_in, zwalk_unpaused = line, False
+                if zspawn is not None and rest[0] not in zheld:
+                    add(line, 'zone-walk-fight', "'zone-walk %s' after 'H spawn enemy' (line %d) with no 'hold %s' before it: in the fight the member walks on its own and can stand in the zone before the walk (PC job 2026-12-16-r15-rerun zone-fight); put '<role> hold %s' before the spawn and 'always <role> stop %s'" % (rest[0], zspawn, rest[0], rest[0], rest[0]))
         # [won-not-gameover] GameOver(Won) goes to the main menu (Player.GameOver IL: Won -> Game.ResetToMainMenu), never the
         # GameOver mode: a 'mode-check GameOver' after it waits its whole window and fails (run 906b q906b019 epilogue-end)
         if role == 'H' and v == 'gameover-run' and rest[:1] and rest[0].lower() == 'won' and not always: won = line
@@ -970,6 +998,12 @@ def selftest():
         ('cast-unprotected', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', ['attack-unprotected']),   # PC run 2026-12-16 combat-check
         ('cast-protected', 'H spawn enemy near 1 dist 8 hp 300\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', []),
         ('zone-unfixtured', 'H zone-pick\nC zone-pick\nexpect-same picked\n', ['zone-unfixtured']),   # PC run 2026-12-16 zone-fight
+        ('walk-paused', 'H pick mine 0\nH assign {mine} C\nH cleanup fight\nH goto-area X_EnterPoint\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', ['walk-paused']),   # PC job 2026-12-16-r15-rerun loot-trigger-p2
+        ('walk-unpaused', 'H pick mine 0\nH assign {mine} C\nH cleanup fight\nH goto-area X_EnterPoint\nH unpause\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', []),
+        ('zone-walk-paused', '# fixture: varnhold-lot-road\nH zone-pick\nC zone-walk 1\nwait 3\nC zone-walk 1 back\n', ['zone-walk-paused']),   # PC job 2026-12-16-r15-rerun zone-edge
+        ('zone-walk-unpaused', '# fixture: varnhold-lot-road\nH zone-pick\nH unpause\nC zone-walk 1\nwait 3\nH unpause\nC zone-walk 1 back\n', []),
+        ('zone-walk-fight', '# fixture: varnhold-lot-road\nH zone-pick\nH spawn enemy near 2 dist 10 hp 300\nH unpause\nC zone-walk 1\n', ['zone-walk-fight']),   # PC job 2026-12-16-r15-rerun zone-fight
+        ('zone-walk-held', '# fixture: varnhold-lot-road\nC hold 1\nH zone-pick\nH spawn enemy near 2 dist 10 hp 300\nH unpause\nC zone-walk 1\nalways C stop 1\n', []),
         ('zone-fixtured', '# fixture: varnhold-lot-road\nH zone-pick\nC zone-pick\nexpect-same picked\n', []),
         ('summon-lists-running', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['summon-lists-running', 'var-unpicked']),   # PC rerun 2026-12-15 n-summon
         ('summon-lists-paused', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH pause\nwait 3\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['var-unpicked']),
@@ -1066,6 +1100,8 @@ def selftest():
         ('arrival-fight-ended', 'H backup-save x\nH goto-area JamandisMansion_Enter\nH clear-enemies 80\nretry 60 H cleanup fight\nretry 30 H fixture-save t\n', []),
         ('arrival-fight-other', 'H backup-save x\nH goto-area JamandisMansionThroneroom_Enter\nretry 30 H fixture-save t\n', []),
         ('arrival-open', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 120 C expect-with-host\nexpect-instep 60\n', ['arrival-dialog']),
+        ('arrival-jason', 'H goto-area EnterPoint_JasonTrip\nwait 20\nretry 120 C expect-with-host\nexpect-instep 90\n', ['arrival-dialog']),   # PC job 2026-12-16-r15-rerun key-chest
+        ('arrival-jason-closed', 'H goto-area EnterPoint_JasonTrip\nwait 20\nretry 60 H fixture-dialog-close after-cutscene\nexpect-instep 90\n', []),
         ('arrival-closed', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 60 H fixture-dialog-close after-cutscene\nexpect-instep 60\n', []),
         ('arrival-other-area', 'H goto-area OldSycamoreOutdoor_Enter try\nexpect-instep 60\n', []),
         ('arrival-list', 'H goto-area list CapitalSquare\nexpect-instep 60\n', []),

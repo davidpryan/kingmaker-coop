@@ -30,18 +30,27 @@ retry 120 C expect-with-host
 H clear-enemies 80
 retry 60 H cleanup fight
 wait 5
+# PC job 2026-12-16-r15-rerun: every expect-instep after the trip said "a conversation or cutscene is open on the host", and the
+#   joined player's open never reached the chest. TrollLair_Exterior has Lonely Jason (SpawnerInteractionDialog TriggerOnParty,
+#   Dialogue_LonelyJason, a roaming unit; scene tour) near the way in from EnterPoint_JasonTrip: guessed to be what opened. Close
+#   whatever is open after the arrival and again before each compare (the step names what it closed). scenariolint arrival-dialog.
+retry 60 H fixture-dialog-close after-cutscene
 expect-instep 90
 H keychest pick 45
 C keychest pick 45
 expect-same picked 1
 H keychest give
 wait 4
+retry 60 H fixture-dialog-close after-cutscene
 expect-instep 30
 H keychest state locked
 C keychest state locked
 expect-same tag 3
 H clickhost-stats reset
 C clickhost-stats reset
+retry 60 H fixture-dialog-close after-cutscene
+# 'retry 60 H cleanup fight' above pauses again a game the fight's auto-pause stopped: unpause so the member walks (scenariolint walk-paused)
+H unpause
 C keychest open {mine}
 wait 20
 C clickhost-stats
@@ -50,6 +59,7 @@ retry 30 H keychest state unlocked
 wait 3
 retry 30 C keychest state unlocked
 expect-same tag 3
+retry 60 H fixture-dialog-close after-cutscene
 expect-instep 30
 always H assign {mine} {mine.owner}
 always H cleanup
