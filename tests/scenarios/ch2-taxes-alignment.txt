@@ -16,6 +16,13 @@
 #   fixture again. Not part of "all". Never run in the game (written 2026-12-07); "alignment-set" is new and not yet built.
 # Passing: every step PASS; both copies print the alignment each is set to (they differ on purpose); the cue and the active events line
 #   are the same on both copies; both in step.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "nobody within 200 m of Valerie in JamandisMansionThroneroom has a
+#   conversation to offer"): the fixture is synthetic (area "*" in src/FixtureManifest.cs, the prologue's throne room on the PC), so
+#   no talker stands near. The conversation is now opened by name: RecruitTest (blueprint dump: no conditions, no speakers, its first
+#   line offers 8 answers of which Answer_98535 needs a Neutral and Answer_98537 an Evil alignment; the only Common conversation whose
+#   first answers carry an alignment and no other condition). No answer is taken (one of them recruits): the copies compare the cue
+#   and the answers offered, then end it. The game keeps alignment-gated answers on screen and refuses them at selection
+#   (BlueprintAnswer.CanSelect: IsAlignmentRequirementSatisfied, 2.1.7b IL), so the answer count must be the same on both copies.
 H alignment-print
 C alignment-print
 H backup-save beforetaxes
@@ -27,8 +34,8 @@ H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
-H need talker {hosts}
-H talk {hosts} now
+H dialog-open RecruitTest beforetaxes
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state

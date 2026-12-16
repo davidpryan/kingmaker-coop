@@ -10,6 +10,11 @@
 #   fixture's party). A story conversation opened by "talk" may hold a fight or a trade: "close-trade" and "cleanup" are in.
 # Passing: every step PASS; after each phase "expect-same party 3"; the conversation's cue is the same on both copies; the journal
 #   counts agree (journal-refresh stats); both in step.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "nobody within 200 m of Valerie in JamandisMansionThroneroom has a
+#   conversation to offer"): the fixture (area "*") does not stand at a quest-giver, and the fixture's party has Harrim, not
+#   Jaethal. The conversation is now Harrim's quest start ktc21_Harrim_Q1_Start (blueprint dump: no conditions; its first line is
+#   Harrim_Companion's and unlocks KTC21-HarrimQ1), opened by name with dialog-open (speakers not required) with him in the party
+#   and again in the reserve; both copies must agree on the cue each time.
 H backup-save jaethalquest
 wait 15
 H companions Jaethal|Harrim
@@ -21,8 +26,8 @@ wait 2
 H party-print
 C party-print
 expect-same party 3
-H need talker {hosts}
-H talk {hosts} now
+H dialog-open ktc21_Harrim_Q1_Start jaethalquest
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
@@ -36,7 +41,8 @@ retry 60 C expect-with-host
 H party-print
 C party-print
 expect-same party 3
-H talk {hosts} now
+H dialog-open ktc21_Harrim_Q1_Start jaethalquest
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state

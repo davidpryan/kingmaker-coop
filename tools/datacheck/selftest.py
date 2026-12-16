@@ -6,7 +6,7 @@ with tempfile.TemporaryDirectory() as d:
     os.makedirs(os.path.join(d, 'bpdump-out2'))
     G = lambda c: c * 32
     names = [(G('a'), 'BlueprintBuff', 'GoodBuff'), (G('b'), 'BlueprintUnit', 'Kobold'), (G('c'), 'BlueprintAreaEnterPoint', 'Cave_Enter'),
-             (G('d'), 'BlueprintBuff', 'Calm'), (G('f'), 'BlueprintDialog', 'Talk'), (G('1'), 'BlueprintUnlockableFlag', 'DoorOpen'),
+             (G('d'), 'BlueprintBuff', 'Calm'), (G('f'), 'BlueprintDialog', 'Talk'), ('c' * 31 + '1', 'BlueprintDialog', 'Rand'), (G('1'), 'BlueprintUnlockableFlag', 'DoorOpen'),
              (G('2'), 'BlueprintKingdomEvent', 'ArcaneRankUpto2'), (G('5'), 'BlueprintAnswer', 'Answer_0001'), (G('6'), 'BlueprintAnswer', 'Answer_0002'),
              (G('7'), 'BlueprintAbility', 'HoldPerson'), (G('8'), 'BlueprintAbility', 'HoldMonster'), (G('0'), 'BlueprintAbility', 'HoldAnimal'),
              (G('4'), 'BlueprintCue', 'Cue_0001'), (G('3'), 'Cutscene', 'Intro'), (G('9'), 'BlueprintQuest', 'Q_Main'), ('d' * 31 + '1', 'BlueprintDialog', 'Gate1'), ('d' * 31 + '2', 'BlueprintCue', 'Cue_0009'),
@@ -59,6 +59,11 @@ with tempfile.TemporaryDirectory() as d:
         f.write(rec('BlueprintCue', '9' * 31 + 'e', 'CueX', {'Conditions': chk({'$type': 'ObjectiveStatus', 'Not': False, 'QuestObjective': ref('BlueprintQuestObjective', G('b'), '01_Start'), 'State': 'Started'})}))
         f.write(rec('BlueprintCue', '9' * 31 + 'f', 'CueY', {'Conditions': {'$type': 'ConditionsChecker', 'Operation': 'And', 'Conditions': []}}))
         f.write(rec('BlueprintAnswer', G('6'), 'Answer_0002', {}))
+        # Rand: one answer with a random speaker, one where the player chooses (no-random-answer, no-choose-answer; PC job 2026-12-16-hollow68)
+        f.write(rec('BlueprintDialog', 'c' * 31 + '1', 'Rand', {'FirstCue': {'Cues': [ref('BlueprintCue', 'c' * 31 + '2', 'Cue_R')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
+        f.write(rec('BlueprintCue', 'c' * 31 + '2', 'Cue_R', {'Answers': [ref('BlueprintAnswer', 'c' * 31 + '3', 'Answer_R'), ref('BlueprintAnswer', 'c' * 31 + '4', 'Answer_M')], 'Conditions': {'Operation': 'And', 'Conditions': []}}))
+        f.write(rec('BlueprintAnswer', 'c' * 31 + '3', 'Answer_R', {'CharacterSelection': {'SelectionType': 'Random'}}))
+        f.write(rec('BlueprintAnswer', 'c' * 31 + '4', 'Answer_M', {'CharacterSelection': {'SelectionType': 'Manual'}}))
     os.makedirs(os.path.join(d, 'fixtures'))
     with zipfile.ZipFile(os.path.join(d, 'fixtures', 'Manual_1_Coop_fixture_in-cave.zks'), 'w') as z:   # a save with no flags
         z.writestr('header.json', json.dumps({'Area': G('9'), 'SystemSaveTime': '2026'})); z.writestr('player.json', json.dumps({'Chapter': 1, 'm_QuestBook': {'PersistentQuests': []}, 'm_UnlockableFlags': {'m_UnlockedFlags': []}}))
@@ -89,6 +94,9 @@ with tempfile.TemporaryDirectory() as d:
         ('H objective-start 01_start', None), ('H objective-start Timed', None), ('H objective-start 01_', 'objective-start-none'), ('H objective-start any', None),   # PC job 2026-12-16 quest-fails-event
         ('H dialog-open Talk bk', None), ('H dialog-open Chat bk', 'dialog-missing'),
         ('H dialog-open Talk bk\nH answer Answer_0001 walk', None), ('H dialog-open Talk bk\nH answer Answer_0002 walk', 'answer-unreachable'), ('H answer Answer_0009', 'answer-missing'),
+        ('H dialog-open Talk bk\nretry 40 H dlgactor-seek', 'no-random-answer'), ('H dialog-open Rand bk\nretry 40 H dlgactor-seek', None),   # raven-refuse-name 2026-12-16
+        ('H book-start book Talk bk\nretry 30 H book-to-choose', 'no-choose-answer'), ('H book-start book Rand bk\nretry 30 H book-to-choose', None),   # dlc2-bulette-flag
+        ('H book-start book Talk bk\nC book-answer choose {m}', 'no-choose-answer'), ('H book-start book Talk bk\nH goto-area Cave_Enter\nretry 30 H book-to-choose', None),
         ('H play-cutscene Intro force', None), ('H play-cutscene Outro force', 'cutscene-missing'), ('H play-cutscene last', None),
         ('H ability-use {c} HoldPerson at enemy', None), ('H ability-use {c} Nope at enemy', 'ability-missing'), ('H ability-add {c} Hold', 'ability-ambiguous'), ('H ability-add {c} ' + G('7'), None),
         ('H ability-add {c} ' + G('b'), 'guid-type'), ('H npc-fate Kob', None), ('H npc-fate Zzz', 'unit-part-missing'),

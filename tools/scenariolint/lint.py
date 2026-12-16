@@ -608,6 +608,23 @@ def lint_text(name, text, manifest=None):
             ws = [x for x in w if x != 'or-none']
             if role == 'C' and ws[0] == 'pick' and len(ws) == 3 and ws[1].startswith('{') and not always:
                 add(line, 'pick-random-area', "'C pick %s %s' looks only 40 m around the member, but fixture %s stands in a random area (a seeded stage): give a distance ('C pick %s %s 300') or make the fixture stand at the object (PC fixture job 2026-12-15 dungeon-shrine)" % (ws[1], ws[2], rnd[0], ws[1], ws[2]))
+    # [talker-synthetic-fixture] 'need talker' / 'talk' on a fixture whose manifest area is '*' (a synthetic fixture: state only,
+    # the party stays wherever its recipe's base save stood) with no goto-area before it: nobody with the conversation stands
+    # there (PC job 2026-12-16-hollow68: choice-alliance, alliance-projects, ch2-taxes-alignment, jaethal-quest-needs-party, all
+    # "nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer"). Open the conversation by name
+    # ('H dialog-open <Dialog> <backup>'), or travel first.
+    if rnd and not name.startswith('build-'):
+        for line, always, role, w in st:
+            if always: continue
+            if w[0] in ('goto-area', 'map-go', 'spawn', 'spawn-first', 'spawn-talk') and w[1:2] != ['list']: break
+            if role == 'H' and (w[:2] == ['need', 'talker'] or w[0] == 'talk'):
+                add(line, 'talker-synthetic-fixture', "'%s' on fixture %s, whose area is '*' in src/FixtureManifest.cs (a synthetic fixture: the party stands where the recipe's base save stood): nobody with the conversation is there (PC job 2026-12-16 choice-alliance); open it by name with 'H dialog-open <Dialog> <backup>' or travel first" % (' '.join(w[:2]), rnd[0]))
+                break
+    # [book-through-plain] 'H book-through' without 'retry': it answers "fail: still open" after every answer until the book has
+    # closed, so a plain line FAILs (dlc2-bulette-flag, PC job 2026-12-16-hollow68: three plain lines, never reached before)
+    for line, always, role, w in st:
+        if role == 'H' and w[0] == 'book-through' and not always and not re.match(r'^(always )?retry ', text.splitlines()[line - 1].strip()):
+            add(line, 'book-through-plain', "'H book-through' without 'retry': it says \"fail: still open\" after each answer until the book closes; write 'retry 90 H book-through' (dlc2-bulette-flag, PC job 2026-12-16)")
     # [trap-fixture-unreached] a trap step ('need trap', 'trap-fire', 'trap-show') in a scenario on a fixture save, with no
     # 'H find-traps go' before it: the 40 m those steps look is around where the fixture's recipe left the party, which is
     # seldom at a trap. PC job 2026-12-16-rerun-round9 prologue-hallway-trap (fixture prologue-hall, saved at the mansion's
@@ -782,6 +799,9 @@ def selftest():
         ('# fixture: fx-rnd\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar\nalways H assign {mine} {mine.owner}\n', ['pick-random-area']),   # PC fixture job 2026-12-15 dungeon-shrine
         ('# fixture: fx-rnd\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar 300\nalways H assign {mine} {mine.owner}\n', []),
         ('# fixture: fx-nok\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar\nalways H assign {mine} {mine.owner}\n', []),
+        ('# fixture: fx-rnd\nH pick hosts 1|any owned H\nH need talker {hosts}\nH talk {hosts} now\nalways H end-dialog\n', ['talker-synthetic-fixture']),   # PC job 2026-12-16 choice-alliance
+        ('# fixture: fx-rnd\nH goto-area Cave_Enter\nH need talker 1\nH talk 1 now\nalways H end-dialog\nalways H goto-area home\n', []),
+        ('# fixture: fx-nok\nH need talker 1\nH talk 1 now\nalways H end-dialog\n', []),
         ('# fixture: fx-nok chapter 1\nH pick mine 1\nH need trap {mine}\nH trap-fire {mine}\n', ['trap-fixture-unreached']),   # PC job 2026-12-16 prologue-hallway-trap
         ('# fixture: fx-nok chapter 1\nH pick mine 1\nH find-traps go 6\nwait 4\nH need trap {mine}\nH trap-fire {mine}\n', []),
         ('H pick mine 1\nH need trap {mine}\nH trap-fire {mine}\n', []),
@@ -809,6 +829,8 @@ def selftest():
         ('summon-lists-paused', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH pause\nwait 3\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['var-unpicked']),
         ('seek-twice', 'H dialog-open D x\nH answer seek check if-open\nwait 3\nH answer seek check if-open\nwait 3\nH answer check if-open\nalways H end-dialog\n', ['seek-after-seek']),   # PC job 2026-12-16 auto-check-memory
         ('seek-once', 'H dialog-open D x\nH answer seek check if-open\nwait 3\nH answer check if-open\nH dialog-state\nH answer seek check if-open\nalways H end-dialog\n', []),
+        ('book-through-plain', 'H book-start book B x\nH book-through\nalways H end-dialog\n', ['book-through-plain']),   # PC job 2026-12-16 dlc2-bulette-flag
+        ('book-through-retry', 'H book-start book B x\nretry 90 H book-through\nalways H end-dialog\n', []),
         ('repeat-pick', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest\nalways H assign {mine} {mine.owner}\n', ['repeat-pick']),   # PC rerun 2026-12-15 dungeon-hub-rest
         ('repeat-pick-none', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest or-none\nalways H assign {mine} {mine.owner}\n', []),
         ('repeat-pick-candle', 'H pick mine 0\nH assign {mine} C\nC pick {mine} candle\nwait 3\nC pick {mine} candle\nalways H assign {mine} {mine.owner}\n', []),

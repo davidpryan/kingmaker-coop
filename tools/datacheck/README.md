@@ -31,3 +31,8 @@ the save and stay "can't tell". A scenario that moves the story before the dialo
 joined copy plays the host's start with its own flags, so no first cue can play there. `dialog-start-unread` (ch6-house-mirrors: the
 host never began FirstMirror_HATEOT_dialog): when the fixture save is not in the project files, a flag that D's own Conditions need and
 that the scenario neither sets nor checks (`fixture-check flag X ...`) before its first dialog-open.
+
+`no-random-answer` / `no-choose-answer` (PC job 2026-12-16-hollow68: raven-refuse-name sought a random-speaker answer in
+Dialogue_Raven_FirstTalk, dlc2-bulette-flag a choose-character answer in Bulette_DLC2_GMBE; neither has one, so each skipped and passed
+hollow): a `dlgactor-seek` after `dialog-open`/`start-dialog` D, or a `book-to-choose` / `book-answer choose` after `book-start ... D`,
+where no answer reachable in D has CharacterSelection Random, or Manual. In the whole dump only ForgottenCache_SwampThing has Random answers.

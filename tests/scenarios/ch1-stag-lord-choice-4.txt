@@ -13,6 +13,14 @@
 #   reports no refusal other than "the host had already answered this line"; the host's answer is the one taken; every copy in step.
 # PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
 #   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "no conversation is open here" at the second round's answer): "talk"
+#   opened whatever conversation the nearest unit had, and it ended before the second round. The choice is now opened by name:
+#   StagLordAfterFight (blueprint dump: the Stag Lord's four-way answer list on its first line, Answer_0003/0004/0005/0009, each to
+#   one closing line that kills the Stag Lord and his ally on stop; no conditions), with dialog-open (speakers not required). It has
+#   ONE decision line, so the crossed clicks happen there; the second joined click answers the closing line (it ends the
+#   conversation), and no host answer follows it.
+H backup-save staglordchoice
+wait 15
 H assign all H
 H pick mine 0
 H assign {mine} C1
@@ -22,9 +30,9 @@ H assign {b} C2
 H pick c 3|any owned H not-main
 H assign {c} C3
 wait 3
-H need talker {hosts}
 H feature dlgspeaker off
-H talk {hosts} now
+H dialog-open StagLordAfterFight staglordchoice
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C* dialog-state
@@ -45,7 +53,6 @@ C2 dlgcross-quiet
 C3 dlgcross-quiet
 H dlgcross-quiet
 C3 answer 0 if-open
-H answer 0 if-open
 wait 4
 H dialog-state
 C* dialog-state
