@@ -1,9 +1,11 @@
 {
  "attempt": 1,
  "counts": {
-  "HUNG-OR-CRASHED": 2
+  "FAIL": 2,
+  "HUNG-OR-CRASHED": 2,
+  "PASS": 5
  },
- "finished": 2,
+ "finished": 9,
  "host": "BIG-DIPPER",
  "job": "2026-12-16-hollow-rerun",
  "job_started": "2026-12-16T11:32:48Z",
@@ -29,5 +31,5 @@
  "sha": "02433f0c",
  "state": "running",
  "title": "Rerun the hollow scenarios after PRs 1085-1096",
- "updated": "2026-12-16T11:48:02Z"
+ "updated": "2026-12-16T12:03:05Z"
 }
