@@ -175,6 +175,7 @@ namespace KingmakerCoop
                     if (unit == null) { _scriptMatch.MakeFailed(); Log("Co-op: units from scripts: " + why); continue; }
                     _scriptMatch.MadeForHost(s.HostId, s.Blueprint, s.X, s.Y, s.Z, Time.realtimeSinceStartup);
                     PoolsyncJoin(s.HostId, unit);   // game data scan row 4: the host's summon pools
+                    HostgoneHostSaid(unit);   // hour-of-rage-late: if the host's snapshots never list it (destroyed there at once), it leaves here too
                     Log("Co-op: made the host's " + bp.name + " from " + s.Via + " here under the host's id " + s.HostId + " (this copy's script made none); position, side and combat follow from the host");
                 }
                 else if (s.Kind == ScriptMatch.Hide)

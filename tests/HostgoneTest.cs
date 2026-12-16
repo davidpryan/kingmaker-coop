@@ -10,7 +10,7 @@ static class HostgoneTest {
     static string[] A(params string[] s) { return s; }
 
     public static int Run() {
-        try { Vanish(); NeverMatched(); Flicker(); Back(); Bounded(); }
+        try { Vanish(); NeverMatched(); MadeForHost(); Flicker(); Back(); Bounded(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "HOSTGONE PASSED" : "HOSTGONE: " + failed + " FAILED");
         return failed;
@@ -28,6 +28,26 @@ static class HostgoneTest {
         for (; t < 1.8 && due.Count == 0; t += 0.25) due.AddRange(g.Look(t, A("wolf"), A("zorek", "wolf")));
         Check(due.Count == 1 && due[0] == "zorek" && t <= 2.0, "taken out after four snapshots and 1.5 s (" + string.Join(",", due.ToArray()) + " at " + t + " s), not the 10 s of the slow path");
         Check(g.Look(t + 0.25, A("wolf"), A("zorek", "wolf")).Count == 0, "answered once: a unit still here starts a new run of misses");
+    }
+
+    // hour-of-rage-late (PC job 2026-12-16-rerun-round11): the area's gate trigger (BrevoyBorderlandsOutdoor, SummonPoolTrigger
+    // BarbarianGateDefenders) runs Spawn Nilak and, two actions later in the same list, Destroy Nilak. The host's Spawn postfix
+    // named the unit in script.units before the Destroy; no snapshot of the host ever listed it. The joined copy made it under
+    // the host's id (ScriptMatch Make) and kept it: "units.oneSided: host=0 here=1 (here only: Nilak)", a units resend could
+    // not mend it, the host's save did. A unit made here because the host said its game had it is one the host had.
+    static void MadeForHost()
+    {
+        var g = new Hostgone();
+        g.HostSaid("nilak");
+        var due = new List<string>();
+        double t = 0;
+        for (; t < 3 && due.Count == 0; t += 0.25) due.AddRange(g.Look(t, A("wolf"), A("nilak", "wolf")));
+        Check(due.Count == 1 && due[0] == "nilak" && t <= 2.0, "a unit made here for the host, which the host's snapshots never list, is taken out within 2 s (" + string.Join(",", due.ToArray()) + " at " + t + " s)");
+        var h = new Hostgone();
+        h.HostSaid("dugath");
+        var none = new List<string>();
+        for (double u = 0; u < 3; u += 0.25) none.AddRange(h.Look(u, A("dugath", "wolf"), A("dugath", "wolf")));
+        Check(none.Count == 0, "made for the host and listed by it: stays");
     }
 
     static void NeverMatched()

@@ -74,6 +74,11 @@ Where to go next:
 - A dismembering death: `UnitEntityView.PlayDeathEffect` calls `UnitEntityData.DropLootToGround(true)` (every item with
   `IsLootable` and not `NeedSkinningForCollect` moves into a new `DroppedLoot` bag) and then `EntityDataBase.Destroy()`
   (sets `ShouldBeDestroyed`). Whether a death dismembers depends on the copy's own `LastHandledDamage`. [IL 2026-12-10]
+- The `Destroy` script action (`Kingmaker.Designers.EventConditionActionSystem.Actions.Destroy.RunAction`) on a unit not of the
+  player's faction calls `GameHelper.DestroyUnit(unit)`; on a companion it removes it from the party lists and sets `IsInGame`
+  false. BrevoyBorderlandsOutdoor's gate trigger (SummonPoolTrigger BarbarianGateDefenders) runs `Spawn Nilak` and, unless
+  `AmiriLeftForHerQuest`, `Destroy Nilak` in the same action list, so a unit can be made and destroyed in one frame. [IL and
+  areas dump 2026-12-16]
 - `DroppedLoot.EntityData.m_SavedPosition` (also `CampPlaceData`, `DynamicMapObjectView.EntityData`) is written only by
   `PreSave` and read only by `CreateViewForData` (a load). `UnitEntityData.m_IsDeathRevealed` is set only by the view
   (`HandleDeath`, `OnVisibilityChanged`). [IL 2026-12-10]
