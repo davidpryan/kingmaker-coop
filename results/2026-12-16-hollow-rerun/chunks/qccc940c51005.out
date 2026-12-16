@@ -1,0 +1,19 @@
+booted 2
+alive 2
+run qccc940c51005 finished: 409 passed, 6 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 33 passed, 0 failed
+SCENARIO healthtrig: 21 passed, 3 failed
+SCENARIO jaethal-quest-needs-party: 40 passed, 0 failed
+SCENARIO quest-fails-event: 44 passed, 0 failed
+SCENARIO raven-refuse-name: 34 passed, 0 failed
+SCENARIO ch3-sweep: 74 passed, 0 failed
+SCENARIO ch4-sweep: 71 passed, 3 failed
+SCENARIO alliance-projects: 47 passed, 0 failed
+SCENARIO choice-alliance: 45 passed, 0 failed
+FAIL step 26 [healthtrig:16]: retry 15 H healthtrig-state sent 1 -> fail: wanted sent at least 1, it is 0; sent 0, received 0, ran 0, not found 0, failed 0; last: none (try 8)
+FAIL step 27 [healthtrig:17]: retry 15 C healthtrig-state received 1 -> fail: wanted received at least 1, it is 0; sent 0, received 0, ran 0, not found 0, failed 0; last: none (try 8)
+FAIL step 28 [healthtrig:18]: retry 15 C healthtrig-state ran 1 -> fail: wanted ran at least 1, it is 0; sent 0, received 0, ran 0, not found 0, failed 0; last: none (try 8)
+FAIL step 339 [ch4-sweep:19]: expect-instep 60 -> differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+FAIL step 343 [ch4-sweep:23]: H backup-save ch4sweepmid -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Dialog, the game's own save check says not allowed; in combat False, cutscene mode False, dialog mode True, encounter False, game over False)
+FAIL step 345 [ch4-sweep:25]: expect-instep 90 -> differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-hollow-rerun/rec/qccc940c51005

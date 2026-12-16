@@ -1,0 +1,63 @@
+coronation-stats	HUNG-OR-CRASHED	qccc940c51002	0/0/0
+spellcast-variant	HUNG-OR-CRASHED	qccc940c51001	0/0/0
+throne-queue	PASS	qccc940c51003	62/0/0
+ch6-house-bosses	PASS	qccc940c51003	114/0/0
+ch6-house-companions	PASS	qccc940c51003	91/0/0
+ch6-house-mirrors	PASS	qccc940c51003	89/0/0
+dlc2-bulette-flag	PASS	qccc940c51003	29/0/0
+zone-edge	FAIL	qccc940c51003	16/2/0 FAIL step 559 [zone-edge:14]: retry 30 H zone-inside 2 no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it) (try 15)
+zone-fight	FAIL	qccc940c51003	30/3/0 FAIL step 594 [zone-fight:17]: H attack 2 -> fail: Linzi does not belong to this player
+timeskip-object	PASS	qccc940c51004	13/0/0
+boss-phase	PASS	qccc940c51004	38/0/0
+ch1-stag-lord-choice	PASS	qccc940c51004	30/0/0
+ch2-taxes-alignment	PASS	qccc940c51004	35/0/0
+ch5-irovetti-revive	PASS	qccc940c51004	54/0/0
+ch5-war-clock	PASS	qccc940c51004	88/0/1 SKIP step 397 [ch5-war-clock:114]: C* gameover-try -> skip: the host's game is over (gameover-kingdom), so a game-over action is not refused here; not run
+dlc-event-guest	FAIL	qccc940c51004	23/2/9 FAIL step 437 [dlc-event-guest:25]: expect-instep 90 -> differs State check: 2 of 89 values differ in story 2 - story.hours: host=7200.05 here=4800.05; story.kingdom: differs in turn, bp, unrest, finished, events, kdecks, ktimeline, kday, kecon, kstats, kunrestlog, deep; host=founded=True;turn=28;bp=1116;unrest=Crumbling;name#4511f4e1;resources=0;finished=43;events=28:48deece0;regions=13:311a1367;
+area-follow	FAIL	qccc940c51006	30/1/13 FAIL step 30 [area-follow:21]: retry 20 C area-list expect-host -> fail: 1 host area(s) missing here; 0 area(s): none (try 10)
+auto-check-memory	PASS	qccc940c51006	46/0/0
+candle-puzzle	PASS	qccc940c51006	23/0/0
+castwait	PASS	qccc940c51006	34/0/0
+ch5-dominate-owned	PASS	qccc940c51006	47/0/0
+combat-check	FAIL	qccc940c51006	52/1/0 FAIL step 322 [combat-check:34]: expect-same areas -> host '1', client '0'
+companion-required	PASS	qccc940c51006	31/0/0
+confusion-cast	PASS	qccc940c51006	48/0/0
+healthtrig	FAIL	qccc940c51005	18/3/0 FAIL step 26 [healthtrig:16]: retry 15 H healthtrig-state sent 1 -> fail: wanted sent at least 1, it is 0; sent 0, received 0, ran 0, not found 0, failed 0; last: none (try 8)
+jaethal-quest-needs-party	PASS	qccc940c51005	37/0/0
+quest-fails-event	PASS	qccc940c51005	41/0/0
+raven-refuse-name	PASS	qccc940c51005	31/0/0
+ch3-sweep	PASS	qccc940c51005	71/0/0
+ch4-sweep	FAIL	qccc940c51005	68/3/0 FAIL step 339 [ch4-sweep:19]: expect-instep 60 -> differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+alliance-projects	PASS	qccc940c51005	44/0/0
+choice-alliance	PASS	qccc940c51005	42/0/0
+loot-trigger-p2	FAIL	qccc940c51007	36/1/12 FAIL step 41 [loot-trigger-p2:32]: H goto-area BigNarlmarches_EnterPoint -> fail: the party is in combat
+lostlarn-illusion	PASS	qccc940c51007	19/0/0
+quest-deadline	PASS	qccc940c51007	21/0/0
+rejoin-in-dungeon	PASS	qccc940c51007	21/0/0
+rest-drift	PASS	qccc940c51007	14/0/0
+rest-resources	PASS	qccc940c51007	25/0/0
+romance-counter-sync	PASS	qccc940c51007	21/0/0
+spawn-dialog	PASS	qccc940c51007	45/0/0
+dlcitems	PASS	qccc940c51008	6/0/0
+edge-split	PASS	qccc940c51008	21/0/0
+fizzle	PASS	qccc940c51008	29/0/0
+item-enchant	PASS	qccc940c51008	18/0/0
+item-use-answers	PASS	qccc940c51008	16/0/0
+kingdom-artisan	FAIL	qccc940c51008	16/1/14 FAIL step 185 [kingdom-artisan:22]: H kingdom-artisan-gift collect -> fail: not now (combat, a conversation, a cutscene or a window; mode GameOver)
+copy-scroll	PASS	qccc940c51009	19/0/0
+cutscene	PASS	qccc940c51009	28/0/0
+cutscene-buff	PASS	qccc940c51009	15/0/0
+cutscene-steps	PASS	qccc940c51009	28/0/0
+day-triggered-talk	FAIL	qccc940c51009	23/1/8 FAIL step 168 [day-triggered-talk:18]: retry 60 H dialog-state open -> fail: no conversation is open here (it ended at once or never began); cue none (mode Default, mirrored 0, out of step 0, checks sent 0 forced 0, in combat False, trading False, starts replayed 0, given up 0) (try 30)
+dialog-check	PASS	qccc940c51009	14/0/12 SKIP step 211 [dialog-check:11]: retry 20 H answer seek check if-open -> skip: no answer here leads to a check (1 offered in 'Dialogue_Start-NEW_Oleg-Tuskgutter')
+dialog-cue	PASS	qccc940c51009	24/0/0
+dialog-pay	PASS	qccc940c51009	35/0/0
+epilogue-end	PASS	qccc940c51010	35/0/0
+lag-moderate	PASS	qccc940c51011	85/0/12
+ch1-stag-lord-choice-4	PASS	qccc940c51012	45/0/6 SKIP step 42 [ch1-stag-lord-choice-4:31]: C3 answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+castwait-4	PASS	qccc940c51012	81/0/0
+ch3-sweep-4	PASS	qccc940c51012	165/0/0
+ch4-sweep-4	FAIL	qccc940c51012	158/7/0 FAIL step 274 [ch4-sweep-4:25]: expect-instep 60 -> C1: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+host-turns	PASS	qccc940c51013	13/0/0
+host-turns-swap	FAIL	qccc940c51013	4/2/0 FAIL step 31 [host-turns-swap:1]: H turn-check -> fail: no kept hand-over save in the saves folder; who controls whom for 3 player(s) (3, 2, 4)
+partymemory	PASS	qccc940c51013	12/0/0

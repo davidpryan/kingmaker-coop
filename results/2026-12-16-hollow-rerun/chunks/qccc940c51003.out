@@ -1,0 +1,17 @@
+booted 2
+alive 2
+run qccc940c51003 finished: 480 passed, 5 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 28 passed, 0 failed
+SCENARIO throne-queue: 65 passed, 0 failed
+SCENARIO ch6-house-bosses: 117 passed, 0 failed
+SCENARIO ch6-house-companions: 94 passed, 0 failed
+SCENARIO ch6-house-mirrors: 92 passed, 0 failed
+SCENARIO dlc2-bulette-flag: 32 passed, 0 failed
+SCENARIO zone-edge: 19 passed, 2 failed
+SCENARIO zone-fight: 33 passed, 3 failed
+FAIL step 559 [zone-edge:14]: retry 30 H zone-inside 2 no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it) (try 15)
+FAIL step 560 [zone-edge:15]: retry 10 C zone-inside {mine} no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it) (try 5)
+FAIL step 594 [zone-fight:17]: H attack 2 -> fail: Linzi does not belong to this player
+FAIL step 602 [zone-fight:25]: retry 30 H zone-inside 2 no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it) (try 15)
+FAIL step 603 [zone-fight:26]: retry 10 C zone-inside {mine} no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it) (try 5)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-hollow-rerun/rec/qccc940c51003

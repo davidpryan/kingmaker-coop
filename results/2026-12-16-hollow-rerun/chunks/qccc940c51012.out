@@ -1,0 +1,23 @@
+booted 4
+run qccc940c51012 finished: 489 passed, 7 failed, 6 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 4 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18); C3 0.9.5 (protocol 18)
+SCENARIO main: 25 passed, 0 failed
+SCENARIO ch1-stag-lord-choice-4: 50 passed, 0 failed, 6 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO castwait-4: 81 passed, 0 failed
+SCENARIO ch3-sweep-4: 170 passed, 0 failed
+SCENARIO ch4-sweep-4: 163 passed, 7 failed
+SKIP step 42 [ch1-stag-lord-choice-4:31]: C3 answer 0 if-open -> skip: no conversation is open here (an earlier answer ended it or opened the trade window)
+SKIP step 44 [ch1-stag-lord-choice-4:33]: H dialog-state -> not run: no conversation is open here (an earlier answer ended it or opened the trade window)
+SKIP step 45 [ch1-stag-lord-choice-4:34]: C* dialog-state -> not run: no conversation is open here (an earlier answer ended it or opened the trade window)
+SKIP step 46 [ch1-stag-lord-choice-4:35]: expect-same cue -> not run: no conversation is open here (an earlier answer ended it or opened the trade window)
+SKIP step 47 [ch1-stag-lord-choice-4:36]: H end-dialog -> not run: no conversation is open here (an earlier answer ended it or opened the trade window)
+SKIP step 49 [ch1-stag-lord-choice-4:38]: expect-instep 60 -> not run: no conversation is open here (an earlier answer ended it or opened the trade window)
+FAIL step 274 [ch4-sweep-4:25]: expect-instep 60 -> C1: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+FAIL step 274 [ch4-sweep-4:25]: expect-instep 60 -> C2: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+FAIL step 274 [ch4-sweep-4:25]: expect-instep 60 -> C3: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+FAIL step 278 [ch4-sweep-4:29]: H backup-save ch4sweepmid -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Dialog, the game's own save check says not allowed; in combat False, cutscene mode False, dialog mode True, encounter False, game over False)
+FAIL step 280 [ch4-sweep-4:31]: expect-instep 90 -> C1: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+FAIL step 280 [ch4-sweep-4:31]: expect-instep 90 -> C2: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+FAIL step 280 [ch4-sweep-4:31]: expect-instep 90 -> C3: differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+restored; table.txt present: False
+kept 7 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-hollow-rerun/rec/qccc940c51012

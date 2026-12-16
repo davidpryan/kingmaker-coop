@@ -1,0 +1,12 @@
+booted 2
+alive 2
+run qccc940c51008 finished: 129 passed, 1 failed, 14 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 23 passed, 0 failed
+SCENARIO dlcitems: 6 passed, 0 failed
+SCENARIO edge-split: 21 passed, 0 failed
+SCENARIO fizzle: 29 passed, 0 failed
+SCENARIO item-enchant: 18 passed, 0 failed
+SCENARIO item-use-answers: 16 passed, 0 failed
+SCENARIO kingdom-artisan: 16 passed, 1 failed, 14 skipped (the game is over (an earlier FAIL: H kingdom-artisan-gift collect -> fail: not now (combat, a conversatio...))
+FAIL step 185 [kingdom-artisan:22]: H kingdom-artisan-gift collect -> fail: not now (combat, a conversation, a cutscene or a window; mode GameOver)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-hollow-rerun/rec/qccc940c51008

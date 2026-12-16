@@ -1,0 +1,5 @@
+[31;1mSelect-String: [0mD:\kingmaker-coop\local\pcqueue\checkout\tools\fullsuite\onepair.ps1:32[0m
+[31;1m[0m[36;1mLine |[0m
+[31;1m[0m[36;1m[36;1m  32 | [0m . re-Object { [36;1mSelect-String -Path "$l\logs\$_-$Id.log" -SimpleMatch 'No[0m .[0m
+[31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m     | [31;1m               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m[31;1m[31;1m[36;1m     | [31;1mCannot find path 'D:\kingmaker-coop\local\logs\a-qccc940c51001.log' because it does not exist.[0m

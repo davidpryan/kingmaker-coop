@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run qccc940c51009 finished: 213 passed, 1 failed, 20 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO copy-scroll: 19 passed, 0 failed
+SCENARIO cutscene: 28 passed, 0 failed
+SCENARIO cutscene-buff: 15 passed, 0 failed
+SCENARIO cutscene-steps: 28 passed, 0 failed
+SCENARIO day-triggered-talk: 23 passed, 1 failed, 8 skipped (no conversation is open here (an earlier answer ended it or opened the trade window))
+SCENARIO dialog-check: 14 passed, 0 failed, 12 skipped (no answer here leads to a check (1 offered in 'Dialogue_Start-NEW_Oleg-Tuskgutter'))
+SCENARIO dialog-cue: 24 passed, 0 failed
+SCENARIO dialog-pay: 35 passed, 0 failed
+FAIL step 168 [day-triggered-talk:18]: retry 60 H dialog-state open -> fail: no conversation is open here (it ended at once or never began); cue none (mode Default, mirrored 0, out of step 0, checks sent 0 forced 0, in combat False, trading False, starts replayed 0, given up 0) (try 30)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-hollow-rerun/rec/qccc940c51009

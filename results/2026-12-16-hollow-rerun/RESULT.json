@@ -1,0 +1,16 @@
+{
+ "attempt": 1,
+ "batch": null,
+ "counts": {
+  "FAIL": 12,
+  "HUNG-OR-CRASHED": 2,
+  "PASS": 49
+ },
+ "detail": "63 scenarios: {\"FAIL\": 12, \"HUNG-OR-CRASHED\": 2, \"PASS\": 49}",
+ "finished": "2026-12-16T13:30:05Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-16-hollow-rerun",
+ "sha": "02433f0c",
+ "started": "2026-12-16T11:32:48Z",
+ "state": "FAIL"
+}

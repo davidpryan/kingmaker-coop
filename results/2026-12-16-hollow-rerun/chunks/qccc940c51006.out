@@ -1,0 +1,15 @@
+booted 2
+alive 2
+run qccc940c51006 finished: 342 passed, 2 failed, 13 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 31 passed, 0 failed
+SCENARIO area-follow: 30 passed, 1 failed, 13 skipped (no live area here)
+SCENARIO auto-check-memory: 46 passed, 0 failed
+SCENARIO candle-puzzle: 23 passed, 0 failed
+SCENARIO castwait: 34 passed, 0 failed
+SCENARIO ch5-dominate-owned: 47 passed, 0 failed
+SCENARIO combat-check: 52 passed, 1 failed
+SCENARIO companion-required: 31 passed, 0 failed
+SCENARIO confusion-cast: 48 passed, 0 failed
+FAIL step 30 [area-follow:21]: retry 20 C area-list expect-host -> fail: 1 host area(s) missing here; 0 area(s): none (try 10)
+FAIL step 322 [combat-check:34]: expect-same areas -> host '1', client '0'
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-hollow-rerun/rec/qccc940c51006

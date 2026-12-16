@@ -1,0 +1,11 @@
+booted 3
+run qccc940c51013 finished: 42 passed, 2 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 13 passed, 0 failed
+SCENARIO host-turns: 13 passed, 0 failed
+SCENARIO host-turns-swap: 4 passed, 2 failed
+SCENARIO partymemory: 12 passed, 0 failed
+FAIL step 31 [host-turns-swap:1]: H turn-check -> fail: no kept hand-over save in the saves folder; who controls whom for 3 player(s) (3, 2, 4)
+FAIL step 32 [host-turns-swap:2]: H turn-load -> fail: no kept hand-over save in the saves folder
+restored; table.txt present: False
+kept 9 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-hollow-rerun/rec/qccc940c51013
