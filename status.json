@@ -1,8 +1,13 @@
 {
  "attempt": 1,
+ "counts": {
+  "PASS": 3
+ },
+ "finished": 3,
  "host": "BIG-DIPPER",
  "job": "2026-12-16-rerun-round9",
  "job_started": "2026-12-16T00:22:37Z",
+ "last_lines": "",
  "queued": [
   "2026-12-16-rerun-round9"
  ],
@@ -24,5 +29,5 @@
  "sha": "3f22df2b",
  "state": "running",
  "title": "Rerun fixes 1066-1071 plus log reruns",
- "updated": "2026-12-16T00:22:42Z"
+ "updated": "2026-12-16T00:37:48Z"
 }
