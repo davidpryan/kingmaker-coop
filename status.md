@@ -1,8 +1,8 @@
 # PC test queue: running
 
-updated 2026-12-16T05:07:22Z on BIG-DIPPER, runner 2026-12-16T02:57:33Z
+updated 2026-12-16T05:07:26Z on BIG-DIPPER, runner 2026-12-16T02:57:33Z
 
-job `2026-12-16-rerun-round11` (Rerun sync fixes 1078/1081 and test fixes 1079/1080), started 2026-12-16T05:07:22Z, attempt 1, main ?
+job `2026-12-16-rerun-round11` (Rerun sync fixes 1078/1081 and test fixes 1079/1080), started 2026-12-16T05:07:22Z, attempt 1, main 3ed859bc
 scenarios finished so far: 0 {}
 
 queued: 2026-12-16-rerun-round11
