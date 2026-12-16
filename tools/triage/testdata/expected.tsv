@@ -108,3 +108,4 @@ savebuff	spawned-target-dead
 dungeon-hub-rest	bot-owner-guard
 kingdom-finish	save-in-kingdom
 choice-unrecruit	giveback-member-gone
+build-prologue-hall	save-in-combat

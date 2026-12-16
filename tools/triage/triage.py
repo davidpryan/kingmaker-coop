@@ -33,6 +33,7 @@ RULES = [
     ("camp-over-before-attack", "setup", r"camp-note expect attacked.*Camp is over|Camp is over; loading", "the camp ended before the wanted line; a wait that can never succeed"),
     ("ambiguous-name", "setup", r"\d+ unit blueprints are named|enter points match|give one exact name|give the full name or the guid", "a name matches several blueprints/areas: use the guid or exact name"),
     ("goto-in-combat", "setup", r"goto-area .*the party is in combat|not now \(combat", "the party is in combat when the scenario moves: clean up the fight first"),
+    ("save-in-combat", "setup", r"(fixture|backup|own)-save \S+ -> fail: the game cannot be saved now \(.*in combat True", "a save while the party is in combat (an area that starts a fight on arrival): 'H clear-enemies' and 'retry 60 H cleanup fight' first (PC fixture job 2026-12-15 build-prologue-hall; scenariolint arrival-fight)"),
     ("save-in-kingdom", "setup", r"the game cannot be saved now \(.*game mode Kingdom", "a save while the host is in the kingdom screens (mode Kingdom is no quiet moment for the mod): 'H kingdom-leave' first (PC rerun 2026-12-14 kingdom-finish; scenariolint save-in-kingdom)"),
     ("save-not-allowed", "cascade", r"the game cannot be saved now|IsSaveAllowed", "a conversation/combat/cutscene holds the game: end it before saving"),
     ("calendar-other-area", "known", r"expect-same calendar|this copy is in another area than the host", "the copies differ in day or area: PR 915 pattern, check the area first"),

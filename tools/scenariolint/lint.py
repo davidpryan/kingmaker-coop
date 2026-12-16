@@ -503,6 +503,19 @@ def lint_text(name, text, manifest=None):
             if role == 'C' and w[0] in ('attack', 'move', 'cast', 'ability-use', 'use-ability', 'interact') and not always and 'may-cancel' not in w:
                 add(line, 'capital-orders', "'C %s' on fixture %s (area %s): in a capital area only the main character takes orders; add 'C need controllable <member>' before it, or name another fixture" % (w[0], capital[0], manifest[capital[0]]['area']))
                 break
+    # [arrival-fight] a save ('fixture-save', 'backup-save', 'own-save') after 'goto-area' into an enter point where the game
+    # starts a fight on arrival, with no 'cleanup fight' or 'clear-enemies' between: the game refuses every save while the party
+    # is in combat (PC fixture job 2026-12-15 build-fixtures3 build-prologue-hall: "in combat True" for all 15 tries).
+    ARRIVAL_FIGHT = ('JamandisMansion_Enter',)
+    fight_at = None
+    for line, always, role, w in st:
+        v = w[0]
+        if role == 'H' and v == 'goto-area' and not always and len(w) > 1 and w[1] != 'list':
+            fight_at = line if any(a.lower() in w[1].lower() for a in ARRIVAL_FIGHT) else None
+        if role == 'H' and (v == 'clear-enemies' or (v == 'cleanup' and 'fight' in w[1:])): fight_at = None
+        if role == 'H' and v in ('fixture-save', 'backup-save', 'own-save') and not always and fight_at is not None:
+            add(line, 'arrival-fight', "'H %s' after 'goto-area' (line %d) into a place where the game starts a fight on arrival, with no 'H clear-enemies' / 'H cleanup fight' between: the game refuses a save in combat (PC fixture job 2026-12-15 build-prologue-hall)" % (v, fight_at))
+            fight_at = None
     # [kingdom-visit-loads] 'kingdom-loads at-most N' over more than N kingdom visits that change the kingdom (days, events,
     # rolls, ...): each such visit may bring one host save on its return, by design (Session.KingdomScreenTravel: plain values
     # are corrected in place, anything else - a new or resolved event, a region - loads the host's save once; KingdomPatch).
@@ -701,6 +714,9 @@ def selftest():
         ('short-journey', 'retry 300 H map-ready road\nH map-encounters off\nH map-go far\nC1 rejoin 25\nretry 180 H map-state arrived\nalways H map-encounters restore\n', ['short-journey']),
         ('far-journey', 'retry 300 H map-ready road far\nH map-encounters off\nH map-go far\nC2 soak-drop\nretry 180 H map-state arrived\nalways H map-encounters restore\n', []),
         ('drop-after-arrival', 'retry 300 H map-ready road\nH map-encounters off\nH map-go far\nretry 180 H map-state arrived\nC2 soak-drop\nalways H map-encounters restore\n', []),
+        ('arrival-fight', 'H backup-save x\nH goto-area JamandisMansion_Enter\nretry 120 C expect-with-host\nretry 30 H fixture-save t\n', ['arrival-fight']),   # PC fixture job 2026-12-15 build-prologue-hall
+        ('arrival-fight-ended', 'H backup-save x\nH goto-area JamandisMansion_Enter\nH clear-enemies 80\nretry 60 H cleanup fight\nretry 30 H fixture-save t\n', []),
+        ('arrival-fight-other', 'H backup-save x\nH goto-area JamandisMansionThroneroom_Enter\nretry 30 H fixture-save t\n', []),
         ('arrival-open', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 120 C expect-with-host\nexpect-instep 60\n', ['arrival-dialog']),
         ('arrival-closed', 'H goto-area CapitalSquare_EntranceFromGlobalMap try\nretry 60 H fixture-dialog-close after-cutscene\nexpect-instep 60\n', []),
         ('arrival-other-area', 'H goto-area OldSycamoreOutdoor_Enter try\nexpect-instep 60\n', []),
