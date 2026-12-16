@@ -572,6 +572,24 @@ def lint_text(name, text, manifest=None):
             if role == 'C' and w[0] in ('attack', 'move', 'cast', 'ability-use', 'use-ability', 'interact') and not always and 'may-cancel' not in w:
                 add(line, 'capital-orders', "'C %s' on fixture %s (area %s): in a capital area only the main character takes orders; add 'C need controllable <member>' before it, or name another fixture" % (w[0], capital[0], manifest[capital[0]]['area']))
                 break
+    # [pick-before-handover] 'H pick b <alts> owned H' made after 'H pick a ...' and before 'H assign {a} C..': at b's pick a was
+    # still the host's, so b can be the very member handed over next, and b's host-side steps then meet another player's
+    # character (PC job 2026-12-16-hollow-rerun zone-fight: mine = Linzi, hosts = '2' = Linzi, "H attack 2 -> Linzi does not
+    # belong to this player"). Pick b after the hand-over.
+    pick_at = {}           # name -> (line, owned_h)
+    order = []
+    for line, always, role, w in st:
+        if always or role != 'H': continue
+        if w[0] == 'pick' and len(w) >= 3 and not w[1].startswith('{'):
+            pick_at[w[1]] = (line, 'owned' in w and w[w.index('owned') + 1:w.index('owned') + 2] == ['H'], w[2].split('|')[0] == '0', 'not-main' in w)
+            order = [n for n in order if n != w[1]] + [w[1]]
+        if w[0] == 'assign' and len(w) >= 3 and re.match(r'^\{(\w+)\}$', w[1]) and re.match(r'^C\d?$', w[2]):
+            a = w[1][1:-1]
+            if a in order:
+                for b in order[order.index(a) + 1:]:
+                    if pick_at[b][1] and not (pick_at[a][2] and pick_at[b][3]):   # a = the main character, b 'not-main': never the same
+                        add(pick_at[b][0], 'pick-before-handover', "'pick %s ... owned H' comes before 'assign {%s} %s' (line %d): %s was still the host's at the pick, so %s can be that same member, now another player's (PC job 2026-12-16 zone-fight: \"H attack 2 -> Linzi does not belong to this player\"); pick %s after the hand-over" % (b, a, w[2], line, a, b, b))
+                order = [n for n in order if n != a]
     # [arrival-fight] a save ('fixture-save', 'backup-save', 'own-save') after 'goto-area' into an enter point where the game
     # starts a fight on arrival, with no 'cleanup fight' or 'clear-enemies' between: the game refuses every save while the party
     # is in combat (PC fixture job 2026-12-15 build-fixtures3 build-prologue-hall: "in combat True" for all 15 tries).
@@ -957,6 +975,10 @@ def selftest():
         ('toggle-way', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nalways H party-screen close\n', ['toggle-way']),
         ('toggle-way-said', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut} in\nH party-screen go\nalways H party-screen close\n', []),
         ('not-owner-back', 'H pick mine 0\nH assign {mine} C\nH move {mine} 1 0\nalways H assign {mine} {mine.owner}\n', ['not-owner']),
+        ('pick-before-handover', 'H pick mine Linzi|any owned H\nH pick hosts 2|1|any owned H\nH assign {mine} C\nH attack {hosts}\nalways H assign {mine} {mine.owner}\n', ['pick-before-handover']),   # PC job 2026-12-16 zone-fight
+        ('pick-before-handover-main', 'H pick mine 0\nH pick hosts 2|1|any owned H not-main\nH assign {mine} C\nalways H assign {mine} {mine.owner}\n', []),   # tb-join
+        ('pick-before-handover-any', 'H pick mine Linzi|any owned H\nH pick spot 2\nH assign {mine} C\nalways H assign {mine} {mine.owner}\n', []),
+        ('pick-after-handover', 'H pick mine Linzi|any owned H\nH assign {mine} C\nH pick hosts 2|1|any owned H\nH attack {hosts}\nalways H assign {mine} {mine.owner}\n', []),
         ('not-owner-host-again', 'H pick mine 0\nH assign {mine} C\nC move {mine} 1 0\nH assign {mine} host\nH move {mine} 1 0\n', []),
         ('same-no-client', 'H x\nexpect-same y\n', ['expect-same-side']),
         ('same-ok', 'H x\nC x\nexpect-same y\n', []),
