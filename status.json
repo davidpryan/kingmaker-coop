@@ -1,17 +1,25 @@
 {
  "attempt": 1,
+ "counts": {},
+ "finished": 0,
  "host": "BIG-DIPPER",
- "job": "2026-12-16-twins",
+ "job": null,
  "job_started": "2026-12-16T07:35:58Z",
+ "last_lines": "",
+ "note": "last job: 2026-12-16-twins PASS",
  "queued": [
   "2026-12-16-hollow68",
-  "2026-12-16-nightly",
-  "2026-12-16-twins"
+  "2026-12-16-nightly"
  ],
- "recent": [],
+ "recent": [
+  [
+   "2026-12-16-twins",
+   "PASS"
+  ]
+ ],
  "runner_started": "2026-12-16T07:35:58Z",
  "sha": "d968183c",
- "state": "running",
+ "state": "idle",
  "title": "twins-taldor-leave with PR 1078+1083",
- "updated": "2026-12-16T07:36:02Z"
+ "updated": "2026-12-16T07:47:15Z"
 }
