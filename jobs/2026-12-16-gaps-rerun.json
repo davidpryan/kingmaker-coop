@@ -1,0 +1,16 @@
+{
+ "bring_back": [
+  "Story flag",
+  "area-list"
+ ],
+ "force": true,
+ "id": "2026-12-16-gaps-rerun",
+ "kind": "scenarios",
+ "min_sha_after": "22f9f7820626e84eddf53f3bdda8f3b03a33e965",
+ "scenarios": [
+  "hour-of-rage-late",
+  "area-follow"
+ ],
+ "submitted": "2026-12-16T20:44:00Z",
+ "title": "#1118: hour-of-rage-late after #1084, area-follow confirm"
+}
