@@ -352,6 +352,7 @@ namespace KingmakerCoop
                     if (main == null) return "fail: no main character";
                     ScriptZone best = null; float bestD = 60f; Vector3 bestP = Vector3.zero;
                     int holdingParty = 0;   // src/Zonewalk.cs: a zone the party stands in is passed over (PC job 2026-12-16 zone-edge)
+                    int crossing = 0;       // ... and one whose way from the main character crosses a story zone (PC job 2026-12-16-r16-rerun)
                     Dictionary<string, ScriptZone> all = ZonesHere();
                     var ids = new List<string>(all.Keys);
                     ids.Sort(StringComparer.Ordinal);
@@ -365,10 +366,11 @@ namespace KingmakerCoop
                         if (Zonewalk.PickWhy(inside) != null) { holdingParty++; continue; }
                         Vector3 p;
                         if (!ZoneInsidePoint(z, out p)) continue;
+                        if (StoryZoneOnWay(main.Position, p, z, all) != null) { crossing++; continue; }   // src/Zonewalk.cs IsStory (PC job r16-rerun)
                         float d = Vector3.Distance(p, main.Position);
                         if (d < bestD - 0.5f) { best = z; bestD = d; bestP = p; }
                     }
-                    if (best == null) return "skip: no quiet script zone within 60 m" + (holdingParty > 0 ? " that no party member stands in (" + holdingParty + " passed over: " + Zonewalk.PickWhy(1) + ")" : "");
+                    if (best == null) return "skip: no quiet script zone within 60 m" + (holdingParty > 0 ? " that no party member stands in (" + holdingParty + " passed over: " + Zonewalk.PickWhy(1) + ")" : "") + Zonewalk.CrossedNote(crossing);
                     _zonePicked = best;
                     return "ok: picked " + ZoneId(best) + " " + ZoneName(best) + ", " + bestD.ToString("0.0", inv) + " m away";
                 }
@@ -397,6 +399,8 @@ namespace KingmakerCoop
                         if (!_zoneWalked) return "fail: no walk to go back from";
                         string back = Zonewalk.BackWhy(unit.CharacterName, z.ContainsPosition(_zoneWalkFrom), ZoneId(z));
                         if (back != null) return back;
+                        ScriptZone storyBack = StoryZoneOnWay(unit.Position, _zoneWalkFrom, z, ZonesHere());
+                        if (storyBack != null) return Zonewalk.CrossWhy(unit.CharacterName, "where the walk began", ZoneName(storyBack), ZoneId(storyBack));
                         unit.Commands.Run(new UnitMoveTo(_zoneWalkFrom, 0.3f));
                         return "ok: " + unit.CharacterName + " walks back out of " + ZoneId(z);
                     }
@@ -404,6 +408,8 @@ namespace KingmakerCoop
                     if (!ZoneInsidePoint(z, out p)) return "fail: no point inside " + ZoneId(z);
                     string already = Zonewalk.WalkWhy(unit.CharacterName, z.ContainsPosition(unit.Position), ZoneId(z));
                     if (already != null) return already;
+                    ScriptZone story = StoryZoneOnWay(unit.Position, p, z, ZonesHere());
+                    if (story != null) return Zonewalk.CrossWhy(unit.CharacterName, ZoneId(z), ZoneName(story), ZoneId(story));
                     _zoneWalkFrom = unit.Position; _zoneWalked = true;
                     unit.Commands.Run(new UnitMoveTo(p, 0.3f));
                     return "ok: " + unit.CharacterName + " walks into " + ZoneId(z) + " " + ZoneName(z) + ", " + Vector3.Distance(p, unit.Position).ToString("0.0", inv) + " m";
@@ -411,6 +417,25 @@ namespace KingmakerCoop
                 default:
                     return null;
             }
+        }
+
+        /// <summary>
+        /// The first active story zone (src/Zonewalk.cs IsStory: once only or with a blueprint) other than <paramref name="target"/>
+        /// that a straight walk from <paramref name="a"/> to <paramref name="b"/> would enter, sampled every half metre; a zone that
+        /// already holds <paramref name="a"/> is not entered by the walk and is not counted. Null when there is none. A walk takes
+        /// the path finder's way, not always the straight one, so this is a cheap guard, not a proof (PC job 2026-12-16-r16-rerun).
+        /// </summary>
+        static ScriptZone StoryZoneOnWay(Vector3 a, Vector3 b, ScriptZone target, Dictionary<string, ScriptZone> all)
+        {
+            List<double[]> pts = Zonewalk.PathPoints(a.x, a.y, a.z, b.x, b.y, b.z, 0.5);
+            foreach (ScriptZone z in all.Values)
+            {
+                if (z == null || z == target || !Zonewalk.IsStory(z.IsActive, z.OnceOnly, z.Blueprint != null)) continue;
+                if (z.ContainsPosition(a)) continue;
+                foreach (double[] q in pts)
+                    if (z.ContainsPosition(new Vector3((float)q[0], (float)q[1], (float)q[2]))) return z;
+            }
+            return null;
         }
 
         /// <summary>A point inside the zone: its own position, or one of a few around it.</summary>

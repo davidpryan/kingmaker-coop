@@ -28,6 +28,14 @@ H pick hosts 2|1|any owned H
 C hold {mine}
 H protect all
 wait 2
+# PC job 2026-12-16-r16-rerun: both walks failed because the fixture stands at the start of a scripted encounter: the once-only zone
+#   'Gunderson_StartCutscene' (12b796aa..., blueprint Dlc2_GundersonStartCutscene) is still armed between the party and both quiet zones.
+#   The walk in crossed it 2 s after it began ("Valerie - UnitMoveTo [script, cutscene]"); its cutscene DLC2_GundersonSEStart moves the
+#   party (CommandMoveParty) onto the 'Player' locators, all inside 'FOW (1)', and the fight began ("doing UnitAttack"). Switch it off on
+#   every copy before the pick (ScriptZone.IsActive, what the game's own ScriptZoneActivate sets; ScriptZonesController.Tick skips an
+#   inactive zone [IL]). zone-pick and zone-walk now refuse a way that crosses an active story zone (src/Zonewalk.cs CrossWhy).
+H zone-active 12b796aa off
+C zone-active 12b796aa off
 H zone-state on
 C zone-state on
 H zone-pick
@@ -62,5 +70,7 @@ wait 4
 expect-instep 30
 always C stop {mine}
 always H assign {mine} {mine.owner}
+always H zone-active 12b796aa on
+always C zone-active 12b796aa on
 always H cleanup
 always H protect all off
