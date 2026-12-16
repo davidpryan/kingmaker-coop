@@ -257,6 +257,7 @@ class Ctx:
         self.dialogs = set(); self.answers = set(); self.dialog_dir = None; self._graph = None; self.fixture_state = {}
         self.dialog_fields = {}; self.touches = {}; self.show_once = set()
         self.dialog_cache = {}; self.flag_guid = {}; self.kingdom_events = []; self.kingdom_events_norm = ''; self.cutscene_guids = set(); self.cutscene_lc = set()
+        self.obj_days = {}   # objective name (lower case) -> AutoFailDays (objective-start-none)
         self.ability_objs = {}; self.buff_by_guid = {}   # BlueprintAbility by name, BlueprintBuff by guid (buff-ends-on-hit)
 
     def dialog_graph(self):
@@ -580,6 +581,13 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
             if len(plain) > 1: err(i, 'objective-missing', 'fixture-set objective %s: an objective of %d quests, write Quest/Objective' % (w, len(plain))); ok = True
         if not ok: err(i, 'objective-missing', 'fixture-set objective %s: no single quest objective matches (the bot resolves like Fixtureedit.ResolveObjective)' % w)
         if len(args) > 2 and args[2] not in OBJ_STATES: err(i, 'objective-state', 'fixture-set objective %s %s: state is one of %s' % (w, args[2], '/'.join(OBJ_STATES)))
+    # [objective-start-none] 'objective-start <part>' that the bot's Questclock.PickToStart can never take: no objective has that
+    # whole name and none with a deadline (AutoFailDays > 0) contains the part (PC job 2026-12-16 quest-fails-event: a 0-day
+    # objective was named by a part only before the bot took whole names)
+    if verb == 'objective-start' and args and args[0] != 'any' and ctx.obj_days:
+        w = args[0].lower()
+        if w not in ctx.obj_days and not any(w in n and d > 0 for n, d in ctx.obj_days.items()):
+            err(i, 'objective-start-none', 'objective-start %s: no objective has that whole name and none with a deadline contains it, so the bot always skips' % args[0])
     if verb == 'fixture-check':
         for j, a in enumerate(args[:-2]):
             if a == 'objective': state.setdefault('objs', {})[args[j + 1]] = args[j + 2]
@@ -703,6 +711,7 @@ def build_ctx(d, by_guid, by_name):
             if o['type'] != 'BlueprintQuestObjective': continue
             q = ((o.get('fields') or {}).get('m_Quest') or {}).get('$name')
             if q: c.objectives[q + '/' + o['name']] = o['guid']
+            c.obj_days[o['name'].lower()] = int((o.get('fields') or {}).get('AutoFailDays') or 0)
     return c
 
 

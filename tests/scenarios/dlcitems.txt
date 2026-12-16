@@ -7,6 +7,8 @@
 # Passing: every step PASS. With the switch on the item that came is the host's item itself ("dlc-item-add host"); with
 #   it off it is the game's stand-in ("dlc-item-add standin"), which is what the switch exists to avoid. The inventories
 #   match afterwards (expect-instep).
+# 2026-12-16 (PC job hollow68): "dlc-item-add host -> skip: no item with a DLC restriction in the game's data" (2.1.7b has none);
+#   the bot now lends the first item by guid a restriction for the call (GameBridge.Botswitches.cs), so both answers are checked.
 C feature dlcitems on
 C dlc-item-add host
 C feature dlcitems off

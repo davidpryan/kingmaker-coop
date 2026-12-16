@@ -367,7 +367,7 @@ namespace KingmakerCoop
             KingdomEvent e = BotKingdomPick(part, out why);
             if (e == null) return "skip: " + why;
             KingdomTaskEvent task = e.AssociatedTask;
-            if (task == null) return "skip: " + BotKingdomName(e.EventBlueprint) + " needs no advisor";
+            if (task == null) return Kingdomsteps.NoAdvisor(BotKingdomName(e.EventBlueprint));
             if (task.AssignedLeader != null) return "ok: " + BotKingdomEventLine(e) + " (already)";
             KingdomState k = KingdomState.Instance;
             LeaderType wanted = e.EventBlueprint.GetDefaultResolutionType();

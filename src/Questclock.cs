@@ -68,11 +68,16 @@ namespace KingmakerCoop
         /// Bot "objective-start [part|any]" (run B on 0.9.4: quest-deadline skipped, no started objective with a deadline
         /// on the test save). Which objective blueprint to start: one with a deadline (days &gt; 0) that the quest book does
         /// not hold yet, whose name contains <paramref name="wanted"/> (letters compared case-blind; "any" or empty: all),
-        /// the first by ordinal name so every run picks the same. -1 when none fits.
+        /// the first by ordinal name so every run picks the same. -1 when none fits. A whole name (case-blind) is taken without a deadline too.
         /// </summary>
         public static int PickToStart(IList<string> names, IList<int> days, IList<bool> inBook, string wanted)
         {
             string part = string.IsNullOrEmpty(wanted) || wanted == "any" ? null : wanted.ToLowerInvariant();
+            // PC job 2026-12-16 hollow68 (quest-fails-event): Amiri_Q1_TimeFail has AutoFailDays 0 (its fail is a kingdom event's,
+            // not a deadline), so "objective-start Amiri_Q1_TimeFail" always skipped. The whole name, given on purpose, is taken
+            // without a deadline too (still not one the book holds).
+            for (int i = 0; part != null && names != null && i < names.Count; i++)
+                if (names[i] != null && !inBook[i] && string.Equals(names[i], wanted, StringComparison.OrdinalIgnoreCase)) return i;
             int pick = -1;
             for (int i = 0; names != null && i < names.Count; i++)
             {

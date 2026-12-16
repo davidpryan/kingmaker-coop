@@ -56,6 +56,8 @@ static class QuestclockTest {
         Check(Questclock.PickToStart(names, days, inBook, "zeta") == 0 && Questclock.PickToStart(names, days, inBook, "Beta") == -1 && Questclock.PickToStart(names, days, inBook, "alpha") == -1,
             "a name part narrows it; one already in the book or without a deadline is never taken");
         Check(Questclock.PickToStart(new List<string>(), new List<int>(), new List<bool>(), "") == -1, "nothing to start: -1");
+        Check(Questclock.PickToStart(names, days, inBook, "alpha_obj") == 1 && Questclock.PickToStart(names, days, inBook, "Beta_Timed") == -1,
+            "PC job 2026-12-16 quest-fails-event: the whole name is taken without a deadline (Amiri_Q1_TimeFail, 0 days), never one the book holds");
         // run C: "any" took 05_DoomCounter_long, whose fail ended the host's game
         var dn = new List<string> { "05_DoomCounter_long", "Zz_Timed", "06_DoomCounter_short" };
         var dd = new List<int> { 20, 3, 5 }; var db = new List<bool> { false, false, false };

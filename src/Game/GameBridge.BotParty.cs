@@ -448,7 +448,15 @@ namespace KingmakerCoop
                     if (bp == null || !seen.Add(bp)) continue;
                     if (player.AllCharacters.Any(u => u != null && u.Blueprint == bp)) continue;   // made, but in none of the lists above
                     var c = new Partybot.Candidate { Name = bp.CharacterName ?? "", Blueprint = bp.name, Where = Partybot.NotMade };
-                    Books(bp.ComponentsArray.OfType<AddClassLevels>().Where(a => a.CharacterClass != null).Select(a => a.CharacterClass.Spellbook), c);
+                    // PC job 2026-12-16 hollow68 (copy-scroll): a companion's class levels are not on its unit blueprint but on the
+                    // feature list it adds (Octavia_Companion.AddFacts -> OctaviaFeatureList: AddClassLevels WizardClass, blueprint
+                    // dump), so every companion not made yet read "no-spells". [IL 2.1.7b: BlueprintUnit.AddFacts is a public
+                    // BlueprintUnitFact[]]
+                    var levels = bp.ComponentsArray.OfType<AddClassLevels>().ToList();
+                    if (bp.AddFacts != null)
+                        foreach (var fact in bp.AddFacts)
+                            if (fact != null) levels.AddRange(fact.ComponentsArray.OfType<AddClassLevels>());
+                    Books(levels.Where(a => a.CharacterClass != null).Select(a => a.CharacterClass.Spellbook), c);
                     list.Add(c);
                 }
                 return list;

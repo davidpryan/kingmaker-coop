@@ -30,6 +30,7 @@ with tempfile.TemporaryDirectory() as d:
     ref = lambda t, g, n: {'$ref': g, '$type': t, '$name': n}
     with gzip.open(os.path.join(d, 'bpdump-out2', 'quests.jsonl.gz'), 'wt') as f:
         f.write(rec('BlueprintQuestObjective', G('b'), '01_Start', {'m_Quest': ref('BlueprintQuest', G('9'), 'Q_Main')}))
+        f.write(rec('BlueprintQuestObjective', '9' * 31 + 'f', '02_Timed', {'m_Quest': ref('BlueprintQuest', G('9'), 'Q_Main'), 'AutoFailDays': 7}))
     with gzip.open(os.path.join(d, 'bpdump-out2', 'dialog.jsonl.gz'), 'wt') as f:   # Talk -> Cue_0001 (needs flag DoorOpen) -> Answer_0001
         f.write(rec('BlueprintDialog', G('f'), 'Talk', {'FirstCue': {'Cues': [ref('BlueprintCue', G('4'), 'Cue_0001')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
         f.write(rec('BlueprintCue', G('4'), 'Cue_0001', {'Answers': [ref('BlueprintAnswer', G('5'), 'Answer_0001')], 'Conditions': {'$type': 'ConditionsChecker', 'Operation': 'And', 'Conditions': [
@@ -85,6 +86,7 @@ with tempfile.TemporaryDirectory() as d:
         # second batch (2026-12-10): names against the game data
         ('H get-flag doorOPEN', None), ('H get-flag DoorShut', 'flag-missing'), ('H set-flag Nope 1', 'flag-missing'),
         ('H fixture-set objective 01_Start give', None), ('H fixture-set objective Q_Main/01_Start give', None), ('H fixture-set objective 99_Start give', 'objective-missing'),
+        ('H objective-start 01_start', None), ('H objective-start Timed', None), ('H objective-start 01_', 'objective-start-none'), ('H objective-start any', None),   # PC job 2026-12-16 quest-fails-event
         ('H dialog-open Talk bk', None), ('H dialog-open Chat bk', 'dialog-missing'),
         ('H dialog-open Talk bk\nH answer Answer_0001 walk', None), ('H dialog-open Talk bk\nH answer Answer_0002 walk', 'answer-unreachable'), ('H answer Answer_0009', 'answer-missing'),
         ('H play-cutscene Intro force', None), ('H play-cutscene Outro force', 'cutscene-missing'), ('H play-cutscene last', None),

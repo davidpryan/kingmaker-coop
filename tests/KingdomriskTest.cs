@@ -41,6 +41,11 @@ public static class KingdomriskTest
         Check(Kingdomrisk.Ticks(10, 24, 14) == 1 && Kingdomrisk.Ticks(0, 13, 14) == 0 && Kingdomrisk.Ticks(0, 28, 14) == 2 && Kingdomrisk.Ticks(5, 5, 2) == 0 && Kingdomrisk.Ticks(0, 6, 2) == 3 && Kingdomrisk.Ticks(0, 6, 0) == 0, "penalty ticks over a stretch of days");
 
         ScenarioShape();
+        Check(Kingdomrisk.GiftAnswer(false, true, 1, 10, 5, "A") == null && Kingdomrisk.GiftAnswer(true, true, 1, 10, 5, "A") == null, "a ready gift: the caller collects it");
+        Check(Kingdomrisk.GiftAnswer(false, false, 2, 3, 17, "A").StartsWith("ok: gift asked") && Kingdomrisk.GiftAnswer(true, false, 2, 3, 17, "A").StartsWith("fail: the gift of A is not ready: day 3, ready on day 17"),
+            "PC job 2026-12-16 kingdom-artisan: a gift in production is an ok ask, and a collect before its day fails naming the day");
+        Check(Kingdomrisk.GiftAnswer(false, false, 0, 3, 0, "A").StartsWith("skip: the game made no gift") && Kingdomrisk.GiftAnswer(true, false, 0, 3, 0, "A").StartsWith("fail:"),
+            "nothing in production: the ask skips, a collect fails");
         return failed;
     }
 

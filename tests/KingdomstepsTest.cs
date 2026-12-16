@@ -13,6 +13,8 @@ static class KingdomstepsTest {
     public static int Run() {
         try { Claim(); Resolve(); DaysAndVerdict(); Files(); OrOk(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        Check(Kingdomsteps.NoAdvisor("KTC41-Coronation").StartsWith("ok: KTC41-Coronation needs no advisor") && Kingdomsteps.NoAdvisor(null).StartsWith("ok: the event"),
+            "PC job 2026-12-16 coronation-stats: an event with no advisor task answers ok on kingdom-assign, not skip");
         Console.WriteLine(failed == 0 ? "KINGDOMSTEPS PASSED" : "KINGDOMSTEPS: " + failed + " FAILED");
         return failed;
     }

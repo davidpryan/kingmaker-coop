@@ -258,6 +258,16 @@ namespace KingmakerCoop
                         var r = camp.KnownRecipes[0]; camp.KnownRecipes.RemoveAt(0);
                         return "ok: recipe " + r.name + " forgotten on this copy only";
                     }
+                    // PC job 2026-12-16 hollow68 (rest-drift): the early save had neither, and the skip ended the scenario. Then a
+                    // recipe the host does not know is added here instead (the first cooking recipe by guid), the same kind of
+                    // one-sided camp state the repair must take back.
+                    if (camp.KnownRecipes != null)
+                    {
+                        Kingmaker.Controllers.Rest.Cooking.BlueprintCookingRecipe add = null;
+                        foreach (Kingmaker.Controllers.Rest.Cooking.BlueprintCookingRecipe r in ResourcesLibrary.GetBlueprints<Kingmaker.Controllers.Rest.Cooking.BlueprintCookingRecipe>())
+                            if (r != null && (add == null || string.CompareOrdinal(r.AssetGuid, add.AssetGuid) < 0)) add = r;
+                        if (add != null) { camp.KnownRecipes.Add(add); return "ok: recipe " + add.name + " learnt on this copy only (none was known or played here)"; }
+                    }
                     return "skip: no banter played and no recipe known here, nothing to change";
                 }
                 if (what == "stories")
@@ -266,6 +276,20 @@ namespace KingmakerCoop
                     if (stories != null)
                         foreach (var list in stories.Values)
                             if (list != null && list.Count > 0) { var s = list[0]; list.RemoveAt(0); return "ok: companion story " + s.name + " locked on this copy only"; }
+                    // the same for stories: a story nobody has unlocked yet, on this copy only (first by guid)
+                    if (stories != null)
+                    {
+                        BlueprintCompanionStory first = null;
+                        foreach (BlueprintCompanionStory st in ResourcesLibrary.GetBlueprints<BlueprintCompanionStory>())
+                            if (st != null && st.Companion != null && (first == null || string.CompareOrdinal(st.AssetGuid, first.AssetGuid) < 0)) first = st;
+                        if (first != null)
+                        {
+                            List<BlueprintCompanionStory> list;
+                            if (!stories.TryGetValue(first.Companion, out list) || list == null) { list = new List<BlueprintCompanionStory>(); stories[first.Companion] = list; }
+                            list.Add(first);
+                            return "ok: companion story " + first.name + " unlocked on this copy only (none was unlocked here)";
+                        }
+                    }
                     return "skip: no companion story unlocked here";
                 }
                 return "fail: restdrift-break <encounters|camp|stories>";
