@@ -1,0 +1,2 @@
+area-follow	PASS	qd759fcfa1001	31/0/13 SKIP step 33 [area-follow:24]: C area-stray -> skip: no live area here
+hour-of-rage-late	PASS	qd759fcfa1001	36/0/9 SKIP step 113 [hour-of-rage-late:37]: H kill-pool FirstBrevoyGroup|SecondBrevoyGroup|ThirdBrevoyGroup|EvilLebedaGroup|GiantsGroup|LargeLootersGroup|ManticoresGroup|FirstBarbarianAttack|SecondBarbarianAttack|ThirdBarbarianAttack|ReinforcedBarbariansBad|VandalsVsBrevoyGroup -> skip: no living member in the pools named; killed 0 (FirstBrevoyGroup 0, SecondBrevoyGroup 0, ThirdBrevoyGroup 0, EvilLebeda

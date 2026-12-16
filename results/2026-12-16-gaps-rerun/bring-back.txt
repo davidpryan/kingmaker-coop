@@ -1,0 +1,60 @@
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:46:21.906 Story flag set: OTP_State=2
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:46:21.907 Story flag set: HubFamiliar=0
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:46:21.907 Story flag set: Rewards=0
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:47:04.776 BOT step 30: area-list expect-host -> ok: 0 area(s): none; as the host's
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:47:52.221 Story flag set: ClaimedRegionsCounter=1
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:47:52.221 Story flag set: Borderlands108=0
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:47:52.221 Story flag gone: OTP_State
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:47:52.221 Story flag gone: HubFamiliar
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:47:52.221 Story flag gone: Rewards
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:49:41.772 Story flags copied from host: 1 (LebedaSceneShown=0 (was not set))
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:49:41.778 Story flag set: LebedaSceneShown=0
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:50:09.620 Story flags cleared to match host: 1 (LebedaSceneShown)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-124503-38360.log: 12:50:09.623 Story flag gone: LebedaSceneShown
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:46:10.694 Story flag set: OTP_State=2
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:46:10.694 Story flag set: HubFamiliar=0
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:46:10.694 Story flag set: Rewards=0
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:04.254 BOT PASS step 29 [area-follow:20]: H area-list -> ok: 0 area(s): none
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:04.787 BOT PASS step 30 [area-follow:21]: retry 20 C area-list expect-host -> ok: 0 area(s): none; as the host's
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:06.848 BOT SKIP step 35 [area-follow:26]: C area-list -> not run: no live area here
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:06.858 BOT SKIP step 36 [area-follow:27]: retry 15 C area-list expect-host -> not run: no live area here
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:06.891 BOT SKIP step 39 [area-follow:30]: retry 10 C area-list expect-host -> not run: no live area here
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:06.937 BOT SKIP step 43 [area-follow:34]: H area-list -> not run: no live area here
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:06.946 BOT SKIP step 44 [area-follow:35]: C area-list -> not run: no live area here
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:30.649 Story flag set: ClaimedRegionsCounter=1
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:30.649 Story flag set: Borderlands108=0
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:30.649 Story flag gone: OTP_State
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:30.649 Story flag gone: HubFamiliar
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:47:30.649 Story flag gone: Rewards
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:49:34.904 Story flag set: LebedaSceneShown=0
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-124504-30680.log: 12:50:07.993 Story flag gone: LebedaSceneShown
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flag set: OTP_State=2
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flag set: HubFamiliar=0
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flag set: Rewards=0
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] BOT step 30: area-list expect-host -> ok: 0 area(s): none; as the host's
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flag set: ClaimedRegionsCounter=1
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flag set: Borderlands108=0
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flag gone: OTP_State
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flag gone: HubFamiliar
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flag gone: Rewards
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flags copied from host: 1 (LebedaSceneShown=0 (was not set))
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flag set: LebedaSceneShown=0
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flags cleared to match host: 1 (LebedaSceneShown)
+D:\kingmaker-coop\local\logs\a-qd759fcfa1001.log: [KingmakerCoop] Story flag gone: LebedaSceneShown
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] Story flag set: OTP_State=2
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] Story flag set: HubFamiliar=0
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] Story flag set: Rewards=0
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] BOT PASS step 29 [area-follow:20]: H area-list -> ok: 0 area(s): none
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] BOT PASS step 30 [area-follow:21]: retry 20 C area-list expect-host -> ok: 0 area(s): none; as the host's
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] BOT SKIP step 35 [area-follow:26]: C area-list -> not run: no live area here
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] BOT SKIP step 36 [area-follow:27]: retry 15 C area-list expect-host -> not run: no live area here
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] BOT SKIP step 39 [area-follow:30]: retry 10 C area-list expect-host -> not run: no live area here
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] BOT SKIP step 43 [area-follow:34]: H area-list -> not run: no live area here
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] BOT SKIP step 44 [area-follow:35]: C area-list -> not run: no live area here
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] Story flag set: ClaimedRegionsCounter=1
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] Story flag set: Borderlands108=0
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] Story flag gone: OTP_State
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] Story flag gone: HubFamiliar
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] Story flag gone: Rewards
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] Story flag set: LebedaSceneShown=0
+D:\kingmaker-coop\local\logs\b-qd759fcfa1001.log: [KingmakerCoop] Story flag gone: LebedaSceneShown
