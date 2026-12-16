@@ -65,3 +65,5 @@ A failed push is not lost: the result stays in the clone and goes out with the n
 Not yet run on the PC. The runner's own logic is covered by `python3 tools/pcqueue/pcqueue.py --selftest` (fake build, fake runner, a local bare repo as the remote; CI).
 Unverified until the first PC job: the build step under Git Bash, `tasklist` detection, the `bring-back` scan over `local/pcqueue/out/<id>` (add the copies' own
 log folders under `logGlobs` for lines that only appear there; only files written during the job are scanned, e.g. `D:\\kingmaker-coop\\local\\logs\\*.log` and `D:\\kingmaker-coop\\local\\kc-test-*\\Mods\\KingmakerCoop\\logs\\*.log`), and push from the PC.
+`bring-back.txt` keeps, per file, the first 20 and the last 200 matching lines (a line says how many were cut between), at most
+4000 in all (2026-12-16: the first 60 per file cut the host's log of a table chunk before its failure).
