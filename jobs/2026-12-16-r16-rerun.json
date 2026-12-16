@@ -1,0 +1,29 @@
+{
+ "bring_back": [
+  "Order for Valerie|UnitUseAbility|could not find ability|orders from others run=|castwait|fizzle|area-|Web",
+  "zone-inside|zone-walk|hold|loottrig-|keychest|fixture-dialog-close",
+  "healthtrig-hit|healthtrig-state",
+  "kingdom-days|kingdom-stats|GameOver|fixture-set",
+  "throne-state|dialog-state|kingdom-event|goto-area"
+ ],
+ "env": {
+  "KC_PAIR_FIRST": "0"
+ },
+ "force": true,
+ "id": "2026-12-16-r16-rerun",
+ "kind": "scenarios",
+ "min_sha_after": "22f9f782",
+ "priority": 1,
+ "scenarios": [
+  "zone-edge",
+  "zone-fight",
+  "loot-trigger-p2",
+  "key-chest",
+  "healthtrig",
+  "dlc-event-guest",
+  "day-triggered-talk",
+  "area-follow"
+ ],
+ "submitted": "2026-12-16T18:05:28Z",
+ "title": "Rerun last hollow-68 fixes (1109-1113)"
+}
