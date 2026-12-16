@@ -1,0 +1,23 @@
+{
+ "bring_back": [
+  "put back on the lost list|story.roster not corrected|story.party not corrected|story corrected in place|save ask|State check: .*Kalikke|party-print|twins-state",
+  "left to the story repair|DESYNC|brought into play|not corrected in place|State check: .*CustomCompanion|Saving for the others|host's save loaded",
+  "pool-state|kill-pool|LebedaSceneShown|EvilLebedaComes|cutscene|Story flag|oneSided",
+  "combat-state|own-save|load-save|loaded-save|mid-side|ordered to attack|the host's save loaded in"
+ ],
+ "id": "2026-12-16-rerun-round11",
+ "kind": "scenarios",
+ "min_sha_after": "3ed859bc",
+ "priority": 1,
+ "scenarios": [
+  "twins-taldor-leave",
+  "dlc2-hire-4",
+  "hour-of-rage-late",
+  "hour-of-rage-late-4",
+  "load-combat-save",
+  "twins-switch",
+  "twins-switch-4"
+ ],
+ "submitted": "2026-12-16T05:07:17Z",
+ "title": "Rerun sync fixes 1078/1081 and test fixes 1079/1080"
+}
