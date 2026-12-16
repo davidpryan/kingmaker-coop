@@ -44,7 +44,7 @@ namespace KingmakerCoop
         {
             E("prologue", "build-prologue", 0, "JamandisMansionThroneroom", "none", "kingdom no", "prologue-join: the early save as loaded"),
             E("prologue-end", "build-prologue-end", 0, "JamandisMansionThroneroom", "none", "kingdom no", "prologue-split-travel: Jamandi's throne room, where the prologue ends"),
-            E("prologue-start", "build-prologue-start", 0, "JamandisMansionThroneroom", "none", "kingdom no party 1", "prologue-join: a new game at the prologue's start (the game's own preset JamandisMansionThroneroom_Enter_Preset), the main character alone"),
+            E("prologue-start", "build-prologue-start", 0, "JamandisMansionThroneroom", "none", "kingdom no party 1", "prologue-join: a new game at the prologue's start (the game's own preset JamandisMansionThroneroom_StartGame_Preset, as a real new game), the main character alone"),
             E("prologue-hall", "build-prologue-hall", 0, "JamandisMansion", "none", "kingdom no", "prologue-hallway-trap: the prologue's mansion hall"),
             E("party", "build-party", 1, "*", "none", "kingdom no party 4+", "the early companions in the party"),
             E("ch1-companions", "build-ch1-companions", 1, "*", "none", "kingdom no party 4+", "jaethal-quest-needs-party: the early companions in the party"),

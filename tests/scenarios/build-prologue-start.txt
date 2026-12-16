@@ -1,10 +1,18 @@
 # Scenario: build-prologue-start - BUILDS the fixture "prologue-start" (prologue-join, and the base of build-ch1-envoy); tests nothing.
 #   Writes the save "Coop fixture prologue-start" in the HOST test copy's save folder; scenarios ask for it with
 #   "# fixture: prologue-start chapter 0".
-# synthetic: a NEW GAME from the game's own start preset JamandisMansionThroneroom_Enter_Preset (fixture-preset): Jamandi's throne room at
-#   the prologue's start, the main character alone (PlayerSorcererPregen1, no companions, no flags, no cues, no kingdom, CharGen
-#   false; areas dump 2026-12-08). The other throne-room preset, JamandisMansionThroneroom_StartGame_Preset, opens character
-#   creation (CharGen true), which the bot cannot pass. The scene tour shows the reception's spawners in that area's
+# synthetic: a NEW GAME from the game's own start preset JamandisMansionThroneroom_StartGame_Preset (fixture-preset): the preset
+#   every real new game loads (Game.NewGamePreset; Location_Restov, autosave on), Jamandi's throne room at the prologue's start, the
+#   main character alone (PregenFighterLevel1, no companions, no flags, no cues, no kingdom; areas dump 2026-12-08). Its CharGen
+#   true does not open character creation here: CharGen is read only by MainMenu before the chargen screen [IL 2.1.7b, the one
+#   ldfld of BlueprintAreaPreset::CharGen], and Game.LoadNewGame(preset, null) takes preset.PlayerCharacter when no chargen unit
+#   is set [IL]. Same shape as build-dungeon-stage's DungeonStartHub_Roguelike_Enter_Preset (CharGen true, PregenFighterLevel1),
+#   which loaded and passed [run: PC qa1b081641001, 2026-12-15].
+#   r17 (PC fixtures-r16, q46ac8b621001): the developers' JamandisMansionThroneroom_Enter_Preset (PlayerSorcererPregen1, no
+#   global map location) threw a NullReferenceException in the area load ("Rethrow as LoadGameException"); the copy then stood
+#   with a Player and no area ("no area loaded ... loading no, mode None") until the 300 s watchdog. Where it threw is not known
+#   (the telemetry line was cut at 300 characters before its stack; it now puts the exception first).
+#   The scene tour shows the reception's spawners in that area's
 #   StartPrologue scene (Jamandi, Sellemius, Linzi, Amiri, Harrim, Jaethal, Valerie, Kesten, Tartuccio, Kanerah, guards).
 #   Why (hollow rerun 2026-12-16): the old "prologue" fixture is the PC's early save, a party of six already and no guest left to
 #   recruit, so prologue-join and ch1-envoy-choice had nothing to run against.
@@ -13,7 +21,7 @@
 # Passing: every step PASS; the fixture-check line holds; the last line lists the fixture.
 H backup-save beforebuild
 wait 15
-retry 60 H fixture-preset JamandisMansionThroneroom_Enter_Preset
+retry 60 H fixture-preset JamandisMansionThroneroom_StartGame_Preset
 wait 20
 retry 300 H fixture-check area JamandisMansionThroneroom
 wait 10

@@ -35,8 +35,10 @@ namespace KingmakerCoop
                     if (_seen.Count >= MaxKinds) { OverCap++; return null; }
                     _seen.Add(condition + "\n" + first);
                 }
-                return "Co-op: telemetry: game exception (first of its kind" + (string.IsNullOrEmpty(context) ? "" : "; " + context) + "): "
-                    + condition + " | at " + Top(stack, StackLines);
+                // The exception and its stack first, the context last: a run's bring-back keeps 300 characters of a line, and a long
+                // context (the stall watch's marks) used to push the exception out of them (PC fixtures-r16, build-prologue-start).
+                return "Co-op: telemetry: game exception: " + condition + " | at " + Top(stack, StackLines)
+                    + " | (first of its kind" + (string.IsNullOrEmpty(context) ? "" : "; " + context) + ")";
             }
 
             static string FirstLine(string stack)

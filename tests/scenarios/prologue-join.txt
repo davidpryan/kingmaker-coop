@@ -23,7 +23,7 @@
 # is reached in the prologue is not known, so the steps are left.
 # Hollow rerun 2026-12-16 (PC jobs since 2026-12-07: "H need talker 1 -> nobody within 200 m ... has a conversation to offer"): the old
 #   "prologue" fixture is the PC's early save, a party of six already, no guest and no recruit left. Now: the fixture prologue-start
-#   (tests/scenarios/build-prologue-start.txt: a new game from the game's own preset JamandisMansionThroneroom_Enter_Preset, the
+#   (tests/scenarios/build-prologue-start.txt: a new game from the game's own preset JamandisMansionThroneroom_StartGame_Preset, the
 #   main character alone, the reception's spawners in the area), and the conversation is opened by name: Dialogue_End, the
 #   prologue's last talk, whose cues recruit by the story's own Recruit action (Cue_0063 Valerie, Cue_0065 Harrim, Cue_0067
 #   Jaethal, Cue_0069 Linzi, Cue_0074 Amiri; Amiri's has no condition; blueprint dump). The host walks it with the "fresh" answers
