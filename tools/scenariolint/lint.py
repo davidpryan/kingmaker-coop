@@ -1051,7 +1051,7 @@ def selftest():
         ('healthtrig-fixtured', '# fixture: ch3-soul-jars chapter 3\nH healthtrig-hit cross\n', []),
         ('cast-unprotected', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', ['attack-unprotected']),   # PC run 2026-12-16 combat-check
         ('cast-protected', 'H spawn enemy near 1 dist 8 hp 300\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', []),
-        ('zone-unfixtured', 'H zone-pick\nC zone-pick\nexpect-same picked\n', ['zone-unfixtured']),
+        ('zone-unfixtured', 'H zone-pick\nC zone-pick\nexpect-same picked\n', ['zone-unfixtured']),   # PC run 2026-12-16 zone-fight
         ('walk-paused', 'H pick mine 0\nH assign {mine} C\nH protect all\nH cleanup fight\nH goto-area X_EnterPoint\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\nalways H protect all off\n', ['walk-paused']),   # PC job 2026-12-16-r15-rerun loot-trigger-p2
         ('walk-unpaused', 'H pick mine 0\nH assign {mine} C\nH protect all\nH cleanup fight\nH goto-area X_EnterPoint\nH unpause\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\nalways H protect all off\n', []),
         ('zone-walk-paused', '# fixture: varnhold-lot-road\nH zone-pick\nC zone-walk 1\nwait 3\nC zone-walk 1 back\n', ['zone-walk-paused']),   # PC job 2026-12-16-r15-rerun zone-edge
@@ -1130,7 +1130,7 @@ def selftest():
         ('pick-before-handover', 'H pick mine Linzi|any owned H\nH pick hosts 2|1|any owned H\nH assign {mine} C\nH attack {hosts}\nalways H assign {mine} {mine.owner}\n', ['pick-before-handover']),   # PC job 2026-12-16 zone-fight
         ('travel-unprotected', 'H pick mine 0\nH assign {mine} C\nH goto-area EnterPoint_JasonTrip\nH unpause\nC keychest open {mine}\nalways H assign {mine} {mine.owner}\n', ['travel-unprotected']),   # PC job 2026-12-16-r16-rerun key-chest
         ('travel-protected', 'H pick mine 0\nH assign {mine} C\nH protect all\nH goto-area EnterPoint_JasonTrip\nH unpause\nC keychest open {mine}\nalways H assign {mine} {mine.owner}\nalways H protect all off\n', []),
-        ('travel-list-only', 'H pick mine 0\nH assign {mine} C\nH goto-area list TrollLair_Exterior\nH unpause\nC walkup go {mine}\nalways H assign {mine} {mine.owner}\n', []),   # PC run 2026-12-16 zone-fight
+        ('travel-list-only', 'H pick mine 0\nH assign {mine} C\nH goto-area list TrollLair_Exterior\nH unpause\nC walkup go {mine}\nalways H assign {mine} {mine.owner}\n', []),
         ('pick-before-handover-main', 'H pick mine 0\nH pick hosts 2|1|any owned H not-main\nH assign {mine} C\nalways H assign {mine} {mine.owner}\n', []),   # tb-join
         ('pick-before-handover-any', 'H pick mine Linzi|any owned H\nH pick spot 2\nH assign {mine} C\nalways H assign {mine} {mine.owner}\n', []),
         ('pick-after-handover', 'H pick mine Linzi|any owned H\nH assign {mine} C\nH pick hosts 2|1|any owned H\nH attack {hosts}\nalways H assign {mine} {mine.owner}\n', []),
