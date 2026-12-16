@@ -1,0 +1,21 @@
+{
+ "after": [
+  "2026-12-16-r16-rerun"
+ ],
+ "bring_back": [
+  "fixture-save",
+  "out of the game for|fixture-preset|new game from preset|In game:|Not in a game|Exception"
+ ],
+ "id": "2026-12-16-fixtures-r16",
+ "kind": "fixtures",
+ "min_sha_after": "22f9f782",
+ "priority": 2,
+ "scenarios": [
+  "build-prologue-start",
+  "build-ch1-envoy",
+  "prologue-join",
+  "ch1-envoy-choice"
+ ],
+ "submitted": "2026-12-16T18:05:31Z",
+ "title": "Build prologue-start and ch1-envoy fixtures, then their tests"
+}
