@@ -21,6 +21,13 @@ namespace KingmakerCoop
     /// start an automatic resend, for at most <see cref="MaxHoldSeconds"/> (a story repair that never comes gets the resend
     /// as before). They are still counted, reported and seen by the bot's state check.
     /// Why the host's save loads without the hired character in play is not known (bring back the copies' state dumps).
+    ///
+    /// The mirror case (twins-taldor-leave, PC job 2026-12-16-rerun-round11, table of 3): Kalikke in play on the joined copies
+    /// and not on the host (in its party and on its lost list, src/Lostmark.cs). Her party.* keys were here-only; three checks
+    /// in a row started a units resend at the same check where the roster repair put her on the lost list (8 ms later), and the
+    /// resend was logged as the mend. Who is in the party is story.party's in both directions, so a member in play here and
+    /// not on the host (<see cref="ExtraHere"/>) is held the same way, and so are "here only" entries of units.oneSided up to
+    /// that count.
     /// </summary>
     public static class Partyheld
     {
@@ -53,6 +60,12 @@ namespace KingmakerCoop
             return result;
         }
 
+        /// <summary>The members this copy has in play (party.&lt;who&gt;.dead) and the host has not (twins-taldor-leave).</summary>
+        public static HashSet<string> ExtraHere(IDictionary<string, string> host, IDictionary<string, string> mine)
+        {
+            return MissingHere(mine, host);
+        }
+
         /// <summary>The keys of <paramref name="lasting"/> that story.party's difference covers (empty when story.party agrees).</summary>
         public static List<string> Covered(IEnumerable<string> lasting, IDictionary<string, string> host, IDictionary<string, string> mine)
         {
@@ -61,12 +74,16 @@ namespace KingmakerCoop
             string hp, mp;
             if (!host.TryGetValue(PartyKey, out hp) || !mine.TryGetValue(PartyKey, out mp) || hp == mp) return held;
             HashSet<string> missing = MissingHere(host, mine);
-            if (missing.Count == 0) return held;
+            HashSet<string> extra = ExtraHere(host, mine);   // twins-taldor-leave: the mirror case, in play here and not on the host
+#if COOP_MUT
+            if (Mut.On("partyheld_no_mirror")) extra.Clear();   // twin: a member in play here and not on the host is resent as units
+#endif
+            if (missing.Count == 0 && extra.Count == 0) return held;
             foreach (string k in lasting)
             {
                 string who = Who(k);
-                if (who != null && missing.Contains(who)) { held.Add(k); continue; }
-                if (k == OneSidedKey && OneSidedCovered(mine, missing.Count)) held.Add(k);
+                if (who != null && (missing.Contains(who) || extra.Contains(who))) { held.Add(k); continue; }
+                if (k == OneSidedKey && OneSidedCovered(mine, missing.Count, extra.Count)) held.Add(k);
             }
 #if COOP_MUT
             if (Mut.On("partyheld_never")) held.Clear();   // twin: a member missing from play here is resent as units
@@ -74,19 +91,22 @@ namespace KingmakerCoop
             return held;
         }
 
-        /// <summary>units.oneSided is covered when it counts only units the host has and no more than the members missing here.</summary>
-        static bool OneSidedCovered(IDictionary<string, string> mine, int missing)
+        /// <summary>units.oneSided is covered when its host-only units are no more than the members missing here and its here-only
+        /// units no more than the members in play here and not on the host.</summary>
+        static bool OneSidedCovered(IDictionary<string, string> mine, int missing, int extra)
         {
             string ids;
             if (!mine.TryGetValue(OneSidedIdsKey, out ids) || string.IsNullOrEmpty(ids)) return false;
             var list = ids.Split(',').Where(x => x != "").Distinct().ToList();
-            return list.Count > 0 && list.Count <= missing && list.All(x => x.StartsWith("host:", StringComparison.Ordinal));
+            int hostOnly = list.Count(x => x.StartsWith("host:", StringComparison.Ordinal));
+            int hereOnly = list.Count(x => x.StartsWith("here:", StringComparison.Ordinal));
+            return list.Count > 0 && hostOnly + hereOnly == list.Count && hostOnly <= missing && hereOnly <= extra;
         }
 
         /// <summary>The line said once per hold.</summary>
         public static string HeldLine(IEnumerable<string> keys)
         {
-            return "Co-op: the host has party member(s) in play that this copy has not (story.party differs); " + string.Join(", ", (keys ?? Enumerable.Empty<string>()).Take(6).ToArray())
+            return "Co-op: party member(s) in play on the host or here only (story.party differs); " + string.Join(", ", (keys ?? Enumerable.Empty<string>()).Take(6).ToArray())
                 + " left to the story repair, not resent as units (at most " + MaxHoldSeconds.ToString("0", CultureInfo.InvariantCulture) + " s)";
         }
     }
