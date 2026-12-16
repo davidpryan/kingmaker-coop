@@ -50,6 +50,6 @@ soak-fight:50: summon-lists-running
 # print-skip-hollows (2026-12-15, PC fixture job hour-of-rage-late): a cutscene-last print before comparisons; each waits for a
 # cutscene it names in its header, so 'need <name>' is right once a run shows the cutscene's name there.
 ch6-nyrissa-final:58: print-skip-hollows
-# dialog-order (2026-12-16, hollow-pass round): the conversation is opened by the kingdom day, not by a step; "dialog-state open" makes
-# a day that queues nothing a FAIL instead of a hollow pass.
-day-triggered-talk:40: dialog-order
+# dialog-order (2026-12-16, hollow-pass round; r16 redesign): the conversation is opened by the throne-room visit (a pending event
+# with NeedToVisitTheThroneRoom), not by a step; "dialog-state open" makes a visit that opens nothing a FAIL instead of a hollow pass.
+day-triggered-talk:42: dialog-order

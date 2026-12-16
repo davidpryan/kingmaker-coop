@@ -1,57 +1,62 @@
-# Scenario: day-triggered-talk (docs/risks walkthrough-middle item 32) - a kingdom day passes on the host and a
-#   conversation starts because of it (a throne-room talk queued by the day). Player 2 stands elsewhere in the area.
-#   Both copies must show the same conversation (the same cue), player 2's answer is carried out by the host, and the
-#   state check agrees afterwards. No scenario had a conversation that begins by itself on a day tick.
+# Scenario: day-triggered-talk (docs/risks walkthrough-middle item 32) - a kingdom event that waits for a throne-room visit
+#   (BlueprintKingdomEventBase.NeedToVisitTheThroneRoom) is pending, the party goes to the throne room, and the talk that comes
+#   with the visit opens on every copy at the same cue; player 2's answer is carried out by the host, and both copies agree
+#   on the event list and the state check afterwards. A conversation open on one copy only is the bug this looks for.
 # features: kingdomhold, hostwindows, dlgcross
-# Needs: as the "kingdom-day" scenario (any save outside combat, in an area in the normal mode, loaded by both copies;
-#   test copies only; IT CHANGES THE STORY STATE FOR GOOD: run it last and go back with `H backup-load beforetalk`).
-#   Whether a talk is queued depends on the save (chapter 3 or 4 saves have throne-room talks waiting; the early save
-#   has none): without one both dialog-state lines say "no conversation" and the step "expect-same cue" compares those
-#   two equal lines, which is a pass that proves only that nothing opened on either copy. Read the "dialog-state" lines.
-#   NEVER RUN IN THE GAME: written from kingdom-day.txt and spawn-dialog.txt; steps may need adjusting.
-# Passing: every step PASS. After the host leaves the kingdom screen, `retry` waits up to 60 s for a conversation on the
-#   host; with one open, the client's dialog-state names the same dialog and cue (expect-same cue); "C answer 0 if-open"
-#   is carried out by the host; "H end-dialog" closes both; in step at the end. A conversation open on one copy only
-#   is the bug this scenario looks for.
+# fixture: ch3-capital chapter 3
+# Redesign (r16, 2026-12-16; lead's call after PC jobs hollow68 .. r15-rerun): the old version passed a kingdom day on the chunk's
+#   early save and waited for a conversation that the day never queued (a hollow pass, then an honest FAIL every run). The talk
+#   events of the kingdom have NeedToVisitTheThroneRoom true (kingdom dump: 183 events, among them the rank-up audiences such as
+#   StabilityRankUpto2, "the baroness granted the advisor an audience", dialog Stability_Rank2): the raven screens list such an
+#   event as waiting for the throne room (KingdomRavenController, IL 2.1.7b). So this version starts one on the host, checks that
+#   both copies list it as waiting (throne-state), goes to the capital's throne room (CapitalThroneRoom, enter points
+#   CapitalThroneRoom_Stone_Enter / _Throne, Capital_Enter; scene tour + blueprint names), and waits for the talk there.
+#   GUESSED, for the run to decide: that the visit itself opens the talk (no code of the game was found that starts an event's
+#   dialog on arrival; the event's Dialog sits in its EventAISolution, and the throne room has SpawnerInteractionDialogs and a
+#   CutscenePlayerView). When nothing opens, "retry 90 H dialog-state open" FAILs and says so: that is the answer, not a set-up
+#   fault. Bring back: throne-state, dialog-state, kingdom-event and goto-area lines of both copies.
+# Needs: the fixture ch3-capital (a grown barony, the stone capital, CapitalSquare; kingdom yes), loaded by both copies; test
+#   copies only; IT CHANGES THE KINGDOM FOR GOOD (the always lines load the backup).
 # dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
-# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "C answer 0 if-open -> skip: no conversation is open here"): on the
-#   chunk's early save no conversation is queued by a kingdom day, "retry 60 H dialog-state" passed on "no conversation" and the
-#   rest skipped, a hollow pass. It now waits with "dialog-state open", so a day that queues nothing is a FAIL that says so instead
-#   of a pass. No save with a day-queued talk is known yet: the scenario needs a fixture where one is due (bring back the name of
-#   the conversation a kingdom day opens and the day it is due, from a real chapter 3-4 save).
 H feature dlgspeaker off
 H backup-save beforetalk
 wait 15
-H kingdom-found
-wait 30
+retry 60 H fixture-dialog-close after-cutscene
 expect-instep 90
 H kingdom-setup
-wait 20
+wait 10
+H kingdom-event start StabilityRankUpto2
+wait 5
 expect-instep 90
+H throne-state
+C throne-state
+expect-same throneevents
+expect-same pending
 H pick mine 0
 H assign {mine} C
 wait 2
-H kingdom-enter
-wait 5
-H kingdom-day 3
-wait 5
-H kingdom-leave if-open
-wait 20
-retry 60 H dialog-state open
+H goto-area list CapitalThroneRoom
+H goto-area CapitalThroneRoom_Stone_Enter|CapitalThroneRoom_Stone_Throne|Capital_Enter first try
+wait 10
+retry 120 C expect-with-host
+retry 90 H dialog-state open
 H dialog-state
 C dialog-state
 expect-same cue
-C answer 0 if-open
+retry 60 C answer 0 until-closed
 wait 4
 H dialog-state
 C dialog-state
-expect-same cue
 always H end-dialog
 wait 4
-C dialog-state
+retry 60 H fixture-dialog-close after-cutscene
+expect-instep 90
+H throne-state
+C throne-state
+expect-same throneevents
+expect-same pending
 H kingdom-state
 C kingdom-state
-expect-instep 60
 always H close-trade
 always C close-trade
 always retry 10 H mode-check
@@ -60,3 +65,7 @@ always H assign {mine} {mine.owner}
 always H kingdom-leave if-open
 always H feature dlgspeaker on
 always H cleanup
+always H goto-area home force
+always wait 20
+always retry 120 H backup-load beforetalk
+always wait 45
