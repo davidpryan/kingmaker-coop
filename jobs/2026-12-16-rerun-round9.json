@@ -1,0 +1,32 @@
+{
+ "bring_back": [
+  "fixture-save",
+  "twins|Kalikke|Kanerah|Unrecruit|RecruitInactive|story.party|party-print",
+  "DESYNC|save for this copy is due|Saving for the others",
+  "spell resistance",
+  "Loading the host",
+  "combat-start|C attack"
+ ],
+ "id": "2026-12-16-rerun-round9",
+ "kind": "fixtures",
+ "min_sha_after": "3f22df2b",
+ "priority": 1,
+ "scenarios": [
+  "build-prologue-hall",
+  "prologue-hallway-trap",
+  "dungeon-shrine",
+  "hour-of-rage-late",
+  "hour-of-rage-late-4",
+  "twins-taldor-leave",
+  "choice-unrecruit",
+  "quest-party-gate",
+  "gate-area-needs-companion",
+  "n-twins-switch",
+  "dlc2-hire-4",
+  "sr-wait",
+  "throne-witnessed",
+  "load-combat-save"
+ ],
+ "submitted": "2026-12-16T00:21:50Z",
+ "title": "Rerun fixes 1066-1071 plus log reruns"
+}
