@@ -11,14 +11,22 @@
 # Passing: every step PASS; after the crossed clicks both copies show the same cue, "dlgcross-quiet" reports no refusal other than
 #   "the host had already answered this line"; the host's answer is the one taken; flags equal ("expect-instep" covers the story
 #   key); both in step.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "no conversation is open here" at the second round's answer): "talk"
+#   opened whatever conversation the nearest unit had, and it ended before the second round. The choice is now opened by name:
+#   StagLordAfterFight (blueprint dump: the Stag Lord's four-way answer list on its first line, Answer_0003/0004/0005/0009, each to
+#   one closing line that kills the Stag Lord and his ally on stop; no conditions), with dialog-open (speakers not required). It has
+#   ONE decision line, so the crossed clicks happen there; the second joined click answers the closing line (it ends the
+#   conversation), and no host answer follows it.
+H backup-save staglordchoice
+wait 15
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
-H need talker {hosts}
 # dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
 H feature dlgspeaker off
-H talk {hosts} now
+H dialog-open StagLordAfterFight staglordchoice
+retry 10 H dialog-state open
 wait 4
 H dialog-state
 C dialog-state
@@ -33,11 +41,6 @@ expect-same cue
 C dlgcross-quiet
 H dlgcross-quiet
 C answer 1 if-open
-wait 4
-H dialog-state
-C dialog-state
-expect-same cue
-H answer 0 if-open
 wait 4
 H dialog-state
 C dialog-state

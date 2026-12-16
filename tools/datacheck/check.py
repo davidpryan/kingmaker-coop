@@ -258,6 +258,7 @@ class Ctx:
         self.dialog_fields = {}; self.touches = {}; self.show_once = set()
         self.dialog_cache = {}; self.flag_guid = {}; self.kingdom_events = []; self.kingdom_events_norm = ''; self.cutscene_guids = set(); self.cutscene_lc = set()
         self.ability_objs = {}; self.buff_by_guid = {}   # BlueprintAbility by name, BlueprintBuff by guid (buff-ends-on-hit)
+        self.answer_sel = {}   # BlueprintAnswer guid -> CharacterSelection.SelectionType (no-random-answer, no-choose-answer)
 
     def dialog_graph(self):
         """guid -> (type, name, [child guids]) of the dialog dump, loaded when a scenario needs it."""
@@ -276,11 +277,26 @@ class Ctx:
                         for key in ('FirstCue', 'Answers', 'Continue', 'NextCue', 'Cues', 'Exit', 'Success', 'Fail'):
                             collect_refs(fl.get(key), kids)
                         g[o['guid']] = (o['type'], o['name'], kids, fl.get('Conditions'), fl.get('ShowConditions'))
+                        if o['type'] == 'BlueprintAnswer': self.answer_sel[o['guid']] = (fl.get('CharacterSelection') or {}).get('SelectionType')
                         if o['type'] == 'BlueprintDialog': self.dialog_fields[o['guid']] = fl
                         if fl.get('ShowOnce') and not fl.get('ShowOnceCurrentDialog'): self.show_once.add(o['guid'])   # Player.Dialog.ShownCues
                         else: self.touches[o['guid']] = flag_actions(fl)
             self._graph = g
         return self._graph
+
+    def selections(self, name):
+        """The CharacterSelection types of every answer reachable in the dialog of this name, or None (no such dialog)."""
+        g = self.dialog_graph()
+        start = [k for k, v in g.items() if v[0] == 'BlueprintDialog' and v[1].lower() == name.lower()]
+        if not start: return None
+        seen, todo, out = set(), list(start), set()
+        while todo:
+            k = todo.pop()
+            if k in seen or k not in g: continue
+            seen.add(k)
+            if g[k][0] == 'BlueprintAnswer': out.add(self.answer_sel.get(k))
+            todo.extend(g[k][2])
+        return out
 
     def fixture_flags(self, tag):
         """{flag guid: value} of the newest fixture save of this tag in <data>/fixtures, or None (no save, not readable)."""
@@ -606,7 +622,23 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
             state['opened'] = True
             why = ctx.dialog_closed(args[0], state)
             if why: err(i, 'dialog-closed', '%s %s: %s' % (verb, args[0], why))
-    if verb in ('talk', 'spawn-talk', 'scene-talk', 'guard-near', 'play-cutscene', 'goto-area', 'fixture-load', 'backup-load', 'load-save'): state['dialog'] = None
+    # [no-random-answer] / [no-choose-answer] (PC job 2026-12-16-hollow68): 'dlgactor-seek' walks to an answer whose speaker is a
+    # random party member (CharacterSelection Random), 'book-to-choose' / 'book-answer choose' to one where the player chooses the
+    # character (Manual). raven-refuse-name sought a Random answer in Dialogue_Raven_FirstTalk and dlc2-bulette-flag a Manual one
+    # in Bulette_DLC2_GMBE; neither conversation has one anywhere, so both scenarios skipped and passed hollow.
+    if verb in ('dialog-open', 'start-dialog') and args and re.fullmatch(r'[A-Za-z0-9_]+', args[0]): state['sel_dialog'] = args[0]
+    if verb == 'book-start' and args:
+        named = [a for a in args if a.lower() in ctx.dialogs] if ctx.dialogs else []
+        state['sel_dialog'] = named[0] if named else None
+    if verb == 'dlgactor-seek' and state.get('sel_dialog'):
+        sels = ctx.selections(state['sel_dialog'])
+        if sels is not None and 'Random' not in sels:
+            err(i, 'no-random-answer', 'dlgactor-seek: %s has no answer whose speaker is a random party member (CharacterSelection Random) anywhere, so the seek can only skip' % state['sel_dialog'])
+    if (verb == 'book-to-choose' or (verb == 'book-answer' and args[:1] == ['choose'])) and state.get('sel_dialog'):
+        sels = ctx.selections(state['sel_dialog'])
+        if sels is not None and 'Manual' not in sels:
+            err(i, 'no-choose-answer', '%s: %s has no choose-character answer (CharacterSelection Manual) anywhere, so this can only skip' % (verb, state['sel_dialog']))
+    if verb in ('talk', 'spawn-talk', 'scene-talk', 'guard-near', 'play-cutscene', 'goto-area', 'fixture-load', 'backup-load', 'load-save'): state['dialog'] = None; state['sel_dialog'] = None
     if verb in ('goto-area', 'backup-load', 'load-save', 'answer', 'play-cutscene', 'fixture-set') and not (verb == 'fixture-set' and args[:1] in (['flag'], ['unflag'])): state['moved'] = True
     if verb == 'answer' and args and re.fullmatch(r'Answer_[0-9A-Za-z_]+', args[0]) and ctx.answers:
         if args[0] not in ctx.answers: err(i, 'answer-missing', 'answer %s: no BlueprintAnswer with that name' % args[0])
