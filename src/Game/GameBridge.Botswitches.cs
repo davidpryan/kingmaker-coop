@@ -46,9 +46,9 @@ namespace KingmakerCoop
     //   autosave-skipped mark|[n]      "skipautosave": ok when n more of the game's autosaves were skipped on this copy since the mark
     //   buff-end <unit> <name> <s>     "buffends": THIS copy's buff ends in s seconds (the host's end is left alone)
     //   buff-left <unit> <name> <s>    "buffends": ok when this copy's buff has at least s seconds left
-    //   healthtrig-hit [n|half]        "healthtrig", host: the game's own RuleDealDamage on the unit that owns the first
-    //                                  health trigger found among the IDamageHandler subscribers (n hit points, or half of
-    //                                  what it has left); "skip:" when this area has none
+    //   healthtrig-hit [n|half|cross]  "healthtrig", host: the game's own RuleDealDamage on a living unit of the blueprint the
+    //                                  first health trigger among the IDamageHandler subscribers names (n hit points, half of
+    //                                  what it has left, or "cross": just past its next threshold, src/Healthcross.cs); "skip:" when none
     //   healthtrig-state <counter> [n] (in GameBridge.Healthtrig.cs) with a counter name: fails unless it is at least n (default 1)
     //
     // Game members used (2.1.7b; the first five from this repository's own code, the rest guessed from the member lists):
@@ -310,38 +310,69 @@ namespace KingmakerCoop
             if (session == null || session.Mode == SessionMode.Client) return "fail: healthtrig-hit is for the host (a joined copy deals no damage of its own)";
             var picker = new BotswitchesTriggerPicker();
             EventBus.RaiseEvent<IDamageHandler>(new Action<IDamageHandler>(picker.Look));
+            picker.FindOwner();
             UnitEntityData target = picker.Owner;
-            if (target == null) return "skip: this area has no health trigger with a living owner listening (needs a save in an area that has one)";
+            if (target == null) return "skip: this area has no health trigger with a living owner listening (" + picker.Seen + " trigger(s) here, none with a living unit of its blueprint; needs a save in an area that has one, or a spawn of its unit)";
             int amount = 1;
+            string note = "";
             bool half = w.Length < 2 || w[1] == "half";
             if (half) amount = Math.Max(1, target.HPLeft / 2);
-            else if (!int.TryParse(w[1], out amount) || amount < 1 || amount > 100000) return "fail: healthtrig-hit [n|half]";
+            else if (w[1] == "cross")
+            {
+                // src/Healthcross.cs: the least damage that crosses the highest threshold this unit is still at or above
+                int crossed; string why;
+                amount = Healthcross.CrossAmount(target.HPLeft, target.MaxHP, picker.Percentages, out crossed, out why);
+                if (amount < 1) return "fail: healthtrig-hit cross on " + target.CharacterName + ": " + why;
+                note = ", crossing " + crossed + " %";
+            }
+            else if (!int.TryParse(w[1], out amount) || amount < 1 || amount > 100000) return "fail: healthtrig-hit [n|half|cross]";
             var description = new DamageDescription { TypeDescription = new DamageTypeDescription { Type = DamageType.Direct }, Dice = new DiceFormula(0, DiceType.Zero), Bonus = amount };
             var rule = new RuleDealDamage(target, target, new DamageBundle(description.CreateDamage()));
             Rulebook.Trigger(rule);
-            return "ok: " + amount + " damage to " + target.CharacterName + " (a " + picker.Kind + " listens on it); hit points left " + target.HPLeft;
+            return "ok: " + amount + " damage to " + target.CharacterName + note + " (a " + picker.Kind + " at " + string.Join("/", picker.Percentages.Select(p => p.ToString()).ToArray()) + " % listens on it); hit points left " + target.HPLeft + " of " + target.MaxHP;
         }
 
-        /// <summary>Finds the first unit-health trigger with a living owner among the IDamageHandler subscribers (a class of its own: no game type in GameBridge's fields).</summary>
+        /// <summary>
+        /// Finds a unit-health trigger among the IDamageHandler subscribers and a living unit it listens to (a class of its own:
+        /// no game type in GameBridge's fields). PC run 2026-12-16 hollow68: the old picker asked GetSubscribingUnit(), which is
+        /// null for these area components [IL 2.1.7b], so it never found one. UnitHealthTrigger.Unit (BlueprintUnit) names the
+        /// blueprint [IL]; EvaluatedUnitHealthTrigger.Unit is a UnitEvaluator (GetValue(), may throw outside its context).
+        /// </summary>
         sealed class BotswitchesTriggerPicker
         {
             public UnitEntityData Owner;
             public string Kind = "";
+            public int Seen;
+            public readonly List<int> Percentages = new List<int>();
+            readonly List<GameLogicComponent> _found = new List<GameLogicComponent>();
 
             public void Look(IDamageHandler h)
             {
-                if (Owner != null || h == null) return;
-                try
+                GameLogicComponent c = h as GameLogicComponent;
+                if (c != null && (c is UnitHealthTrigger || c is EvaluatedUnitHealthTrigger)) { _found.Add(c); Seen++; }
+            }
+
+            public void FindOwner()
+            {
+                foreach (GameLogicComponent c in _found)
                 {
-                    GameLogicComponent c = h as GameLogicComponent;
-                    if (c == null) return;
-                    string kind = c is UnitHealthTrigger ? "UnitHealthTrigger" : c is EvaluatedUnitHealthTrigger ? "EvaluatedUnitHealthTrigger" : null;
-                    if (kind == null) return;
-                    UnitEntityData owner = c.GetSubscribingUnit();
-                    if (owner == null || !owner.IsInGame || owner.HPLeft <= 1) return;
-                    Owner = owner; Kind = kind;
+                    try
+                    {
+                        UnitEntityData u = null;
+                        var plain = c as UnitHealthTrigger;
+                        if (plain != null && plain.Unit != null)
+                        {
+                            foreach (UnitEntityData x in Game.Instance.State.Units)
+                                if (x != null && x.IsInGame && x.Blueprint == plain.Unit && !x.Descriptor.State.IsDead && x.HPLeft > 1) { u = x; break; }
+                        }
+                        var evaluated = c as EvaluatedUnitHealthTrigger;
+                        if (evaluated != null && evaluated.Unit != null) u = evaluated.Unit.GetValue();
+                        if (u == null || !u.IsInGame || u.Descriptor.State.IsDead || u.HPLeft <= 1) continue;
+                        if (Owner == null) { Owner = u; Kind = plain != null ? "UnitHealthTrigger" : "EvaluatedUnitHealthTrigger"; }
+                        if (u == Owner) Percentages.Add(plain != null ? plain.Percentage : evaluated.Percentage);
+                    }
+                    catch (Exception) { }   // an evaluator that cannot run here (no context) is passed over
                 }
-                catch (Exception) { }   // one odd subscriber does not stop the search
             }
         }
 #else

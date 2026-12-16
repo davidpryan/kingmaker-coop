@@ -20,12 +20,36 @@
 #   receives the firing and runs the same list once (received 1, ran 1; "not found" means this copy has no such
 #   trigger listening: another area or a different unit). Read the last firing in the result file ("last: ...").
 #   The damage stays (the unit is not healed: use a save you can load again).
+# PC run 2026-12-16 (hollow68): "healthtrig-hit half -> skip: this area has no health trigger with a living owner listening".
+#   The bot looked for the trigger's unit through GetSubscribingUnit(), null for these area components [IL 2.1.7b], and the
+#   scenario ran in the chunk's default save (no trigger). Now: the fixture is Vordakai's tomb level 2, whose area has
+#   UnitHealthTrigger CephalLorentus (bcef8ede..., 80 % and 55 %: Spawn actions; areas dump); the trigger fires for any unit of
+#   that blueprint [IL: Target.Blueprint == Unit], so the scenario spawns one (neutral: no fight) and "healthtrig-hit cross"
+#   deals just enough to cross 80 % (src/Healthcross.cs). The always line loads the fixture back (the trigger's spawns).
+# fixture: ch3-soul-jars chapter 3
+# The scenario loads its fixture itself (a self-loading scenario: the runner then loads none first) and again at the end.
+H fixture-load ch3-soul-jars
+wait 45
+expect-instep 90
 H feature healthtrig on
 C feature healthtrig on
-H healthtrig-hit half
+H pick near 0|any
+H protect all
+H spawn bcef8ede9659d704db2d3b40f78cfcd2 near {near} dist 10 neutral
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H pause
+H healthtrig-hit cross
 wait 3
 retry 15 H healthtrig-state sent 1
 retry 15 C healthtrig-state received 1
 retry 15 C healthtrig-state ran 1
 expect-instep 30
+always H cleanup fight
+always H cleanup
+always H protect all off
 always C feature healthtrig on
+always H fixture-load ch3-soul-jars

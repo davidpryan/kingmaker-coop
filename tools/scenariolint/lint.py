@@ -253,6 +253,11 @@ def lint_text(name, text, manifest=None):
         if role and v == 'roundsave-state' and rest[:2] == ['expect', 'left'] and cast_at is not None and not cast_kept and not always:
             add(line, 'cast-short', "'roundsave-state expect left' waits for rounds of the condition cast at line %d, never kept: a cast at caster level 1 lasts one round (PC rerun 2026-12-15 roundsave); add 'keep' to the host's 'ability-buffs ... expect on'" % cast_at)
             cast_at = None
+        # [healthtrig-unfixtured] 'healthtrig-hit' needs an area whose BlueprintArea has a UnitHealthTrigger and a living unit of
+        # its blueprint; with no '# fixture:' the scenario runs in the chunk's default save, which has none (PC run 2026-12-16
+        # hollow68: healthtrig and boss-phase skipped "this area has no health trigger with a living owner listening")
+        if role == 'H' and v == 'healthtrig-hit' and not always and not fixture_tags(text):
+            add(line, 'healthtrig-unfixtured', "'H healthtrig-hit' in a scenario with no '# fixture:' line: the default save's area has no health trigger (PC run 2026-12-16 hollow68 healthtrig, boss-phase); name a fixture in an area with one (ch3-soul-jars: VordakaiTombLevel2) and spawn the trigger's unit")
         # [won-not-gameover] GameOver(Won) goes to the main menu (Player.GameOver IL: Won -> Game.ResetToMainMenu), never the
         # GameOver mode: a 'mode-check GameOver' after it waits its whole window and fails (run 906b q906b019 epilogue-end)
         if role == 'H' and v == 'gameover-run' and rest[:1] and rest[0].lower() == 'won' and not always: won = line
@@ -798,6 +803,8 @@ def selftest():
         ('kill-pool-checked', 'H backup-save x\nH pool-state A\nC pool-state A\nexpect-min members 1 H\nH kill-pool A|B\n', []),
         ('kill-pool-printed', 'H backup-save x\nH pool-state A\nH kill-pool A\n', ['kill-pool-unguarded']),
         ('cl-last', 'H flags-print x\nC flags-print x\nexpect-same flags\nH cutscene-last\n', []),
+        ('healthtrig-unfixtured', 'H healthtrig-hit half\nH healthtrig-state sent\n', ['healthtrig-unfixtured']),   # PC run 2026-12-16 hollow68 healthtrig
+        ('healthtrig-fixtured', '# fixture: ch3-soul-jars chapter 3\nH healthtrig-hit cross\n', []),
         ('summon-lists-running', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['summon-lists-running', 'var-unpicked']),   # PC rerun 2026-12-15 n-summon
         ('summon-lists-paused', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH pause\nwait 3\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['var-unpicked']),
         ('seek-twice', 'H dialog-open D x\nH answer seek check if-open\nwait 3\nH answer seek check if-open\nwait 3\nH answer check if-open\nalways H end-dialog\n', ['seek-after-seek']),   # PC job 2026-12-16 auto-check-memory
