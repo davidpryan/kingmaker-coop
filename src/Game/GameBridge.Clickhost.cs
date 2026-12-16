@@ -596,7 +596,35 @@ namespace KingmakerCoop
                     if (distance <= bestDistance) { best = c; bestDistance = distance; }
                 }
             }
-            if (best == null) return "skip: no " + (any ? "Direct map object that does not roll" : "Direct map object named like '" + w[2] + "'") + " within " + within.ToString("0", inv) + " m of " + unit.CharacterName;
+            if (best == null && !any)
+            {
+                // PC job 2026-12-16 hollow68 (timeskip-object): WhiteRoseAbbey's nerissa_house_water_clock is an Approach skill
+                // check (scene tour: InteractionSkillCheck, Type Approach, Strength DC 20), so a Direct-only search never found it.
+                // A named Approach object is used the way a player's click on it ends: the member walks there and uses it
+                // (UnitInteractWithObject, as "walkup go" does), so the walk-up rule decides who runs it.
+                InteractionComponent near = null;
+                float nearDistance = within;
+                foreach (MapObjectEntityData d in game.State.MapObjects)
+                {
+                    if (d == null || !d.IsInGame || d.View == null || d.View.Interactions == null) continue;
+                    foreach (InteractionComponent c in d.View.Interactions)
+                    {
+                        if (c == null || !c.Enabled || !c.isActiveAndEnabled || c.Type != InteractionType.Approach) continue;
+                        if (d.View.name.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) < 0 && c.name.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) < 0 && c.GetType().Name.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        float distance = (c.transform.position - unit.Position).magnitude;
+                        if (distance <= nearDistance) { near = c; nearDistance = distance; }
+                    }
+                }
+                if (near != null)
+                {
+                    string was = near.MapObject != null && near.MapObject.Data != null ? ObjectState(near.MapObject.Data) : "?";
+                    unit.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitInteractWithObject(near));
+                    _walkup = near; _walkupBy = unit;
+                    return "ok: " + unit.CharacterName + " walks to " + near.GetType().Name + " (Approach) on '" + (near.MapObject != null ? near.MapObject.name : near.name) + "' "
+                        + nearDistance.ToString("0.0", inv) + " m away and uses it there (state [" + was + "], tag " + InteractionTag(near) + "); 'walkup state' reads it after";
+                }
+            }
+            if (best == null) return "skip: no " + (any ? "Direct map object that does not roll" : "Direct or Approach map object named like '" + w[2] + "'") + " within " + within.ToString("0", inv) + " m of " + unit.CharacterName;
             string before = best.MapObject != null && best.MapObject.Data != null ? ObjectState(best.MapObject.Data) : "?";
             int sent = ClickhostSent, triggers = ClickhostTriggersSent;
             object ok;

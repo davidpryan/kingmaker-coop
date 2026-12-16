@@ -259,7 +259,35 @@ namespace KingmakerCoop
                 if (d == null || d == DlcRoot.DlcData.None) continue;
                 bp = candidate; restriction = r; break;
             }
-            if (bp == null) return "skip: no item with a DLC restriction in the game's data";
+            // PC job 2026-12-16 hollow68: "no item with a DLC restriction in the game's data" on 2.1.7b (the game's own scan of
+            // every item). Then the bot lends one item a restriction for this call only, as the data would have it: a fresh
+            // ItemDlcRestriction (Dlc: the first DLC with data, ChangeTo: another item) appended to its ComponentsArray and taken
+            // off again below. [IL 2.1.7b] ItemsEntityFactory.CreateEntity reads it through BlueprintExtenstions.GetComponent,
+            // which walks ComponentsArray with no cache, and IsRestricted reads DlcSettings.Get(Dlc).Enabled.
+            BlueprintComponent[] lentFrom = null;
+            if (bp == null)
+            {
+                List<BlueprintItem> all = BotswitchesItemsByGuid();
+                DlcType dlc = DlcType.None;
+                foreach (DlcType t in Enum.GetValues(typeof(DlcType)))
+                {
+                    DlcRoot.DlcData d = t == DlcType.None ? null : BlueprintRoot.Instance.DlcSettings.Get(t);
+                    if (d != null && d != DlcRoot.DlcData.None) { dlc = t; break; }
+                }
+                if (all.Count < 2 || dlc == DlcType.None) return "skip: no item with a DLC restriction in the game's data, and none could be lent one (items " + all.Count + ", DLC " + dlc + ")";
+                bp = all[0];
+                restriction = UnityEngine.ScriptableObject.CreateInstance<ItemDlcRestriction>();
+                restriction.Dlc = dlc; restriction.ChangeTo = all[1];
+                lentFrom = bp.ComponentsArray;
+                var with = new List<BlueprintComponent>(lentFrom); with.Add(restriction);
+                bp.ComponentsArray = with.ToArray();
+            }
+            try { return BotswitchesDlcItemAdd(w, bp, restriction) + (lentFrom != null ? " (restriction lent for this call: the game's data has none)" : ""); }
+            finally { if (lentFrom != null) bp.ComponentsArray = lentFrom; }
+        }
+
+        string BotswitchesDlcItemAdd(string[] w, BlueprintItem bp, ItemDlcRestriction restriction)
+        {
             DlcRoot.DlcData data = BlueprintRoot.Instance.DlcSettings.Get(restriction.Dlc);
             ItemsCollection inventory = Game.Instance.Player.Inventory;
             var known = new HashSet<ItemEntity>(inventory.Items);

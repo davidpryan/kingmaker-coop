@@ -94,5 +94,19 @@ namespace KingmakerCoop
             if (every < 1 || toDay <= fromDay) return 0;
             return toDay / every - fromDay / every;
         }
+
+        /// <summary>
+        /// "kingdom-artisan-gift [collect]" after the gift was asked for (PC job 2026-12-16 hollow68, kingdom-artisan: "the game
+        /// made no gift ... ends0"). [IL 2.1.7b] Artisan.ScheduleProoduction makes nothing while no tier is unlocked
+        /// (TiersUnlocked all false), and HasGift needs CurrentDay &gt;= ProductionEndsOn and CanCollectGift. So the ask is "ok"
+        /// once something is in production (the gift is days away), and "collect" fails, naming the day, while it is not ready.
+        /// </summary>
+        public static string GiftAnswer(bool collect, bool hasGift, int inProduction, int day, int endsOn, string line)
+        {
+            if (hasGift) return null;   // ready: the caller collects it
+            if (inProduction <= 0) return (collect ? "fail: " : "skip: ") + "the game made no gift for " + line + " (nothing in production: no tier unlocked, or its deck gave nothing)";
+            if (collect) return "fail: the gift of " + line + " is not ready: day " + day + (day < endsOn ? ", ready on day " + endsOn : ", its collect conditions (CanCollectGift) are not met");
+            return "ok: gift asked from " + line + ": " + inProduction + " item(s) in production, ready on day " + endsOn + " (now " + day + "); pass kingdom days, then `kingdom-artisan-gift collect`";
+        }
     }
 }

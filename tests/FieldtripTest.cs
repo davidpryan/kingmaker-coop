@@ -101,7 +101,7 @@ static class FieldtripTest {
         string[] cast = Steps(Path.Combine(folder, "castcheck.txt"));
         Check(cast.Length > 6 && cast[0] == "H uses 0 all restore" && cast[1] == "C uses 0 all restore" && Array.LastIndexOf(cast, "C uses 0 all restore") > Array.IndexOf(cast, "C drift-resource 0") && cast[cast.Length - 1].StartsWith("expect-instep "),
             "castcheck fills the member's ability uses on both copies first and puts the client's back after the deliberate difference");
-        Check(Steps(Path.Combine(folder, "copy-scroll.txt")).Take(2).SequenceEqual(new[] { "H give list scroll", "H give cheapest scroll" }) && Steps(Path.Combine(folder, "item-use-answers.txt"))[0].StartsWith("H give cheapest potion "),
+        Check(Steps(Path.Combine(folder, "copy-scroll.txt"))[0].StartsWith("H give list scroll") && Steps(Path.Combine(folder, "copy-scroll.txt")).Take(5).Contains("H give a4fbba95ffa58144ca7189bc350ed622") && Steps(Path.Combine(folder, "item-use-answers.txt"))[0].StartsWith("H give cheapest potion "),
             "copy-scroll and item-use-answers start by giving the party their scroll and potion on the host");
         string all = File.ReadAllText(Path.Combine(folder, "all.txt"));
         Check(!all.Contains("include field-"), "the field trips are not part of 'all'");
