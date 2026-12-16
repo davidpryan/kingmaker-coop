@@ -14,7 +14,7 @@ may hold no gold, run 906b spawn-vendor), `won-not-gameover` (`mode-check GameOv
 menu, run 906b epilogue-end), `death-undone` (`down ... last-ok` without `final`: out of combat the game stands the member up
 again, run 906b party-wipe), `kingdom-visit-loads` (`kingdom-loads at-most N` over more than N kingdom visits that change the
 kingdom: each return may load the host's save once when an event started or ended; mark again between visits; run
-qda2e6b4d1004 jaethal-news-day; a visit followed by the host's game over sends no save and is not counted), `mid-state-running` (`expect-same n|fpi|fp` over mid-state looks taken in a running fight, after an
+qda2e6b4d1004 jaethal-news-day; a visit followed by the host's game over sends no save and is not counted; a change outside the kingdom screens, a run of days or an event started, counts once too: kingdomhold holds nothing there, PC job 2026-12-16-r16-rerun dlc-event-guest), `mid-state-running` (`expect-same n|fpi|fp` over mid-state looks taken in a running fight, after an
 `unpause` or an attack order with no `H pause` since: a death between the host's look and a joined copy's differs by timing alone;
 run qda2e6b4d1001 ch5-bard-defection-4), `fixture-set-unsynced` (`expect-same` after `H fixture-set` with no `expect-instep`
 between: the edit is the host's alone until a state check brings it over; nightly 2026-12-14 ch6-house-mirrors), `answer-suggestion`

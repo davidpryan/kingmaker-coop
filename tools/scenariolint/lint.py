@@ -705,12 +705,18 @@ def lint_text(name, text, manifest=None):
     # Run qda2e6b4d1004 (2026-12-13) jaethal-news-day: two visits (the day pass started KTC41-JaethalQ2, the second resolved
     # it), 'at-most 1' over both -> "2 since the mark". Mark again before each visit. A visit after which the host's game is
     # over (expect-host-activity gameover / game-over-shown before the check) sends no save and is not counted.
-    mark = None; inside = False; changed = False; counted = []
+    # Outside the kingdom screens kingdomhold holds nothing, so each change there (a run of days, an event started; a run of
+    # changers with no other step between counts once) brings the host's save once (PC job 2026-12-16-r16-rerun dlc-event-guest:
+    # an event start and five runs of days outside the screens, 'at-most 1' over all -> "5 since the mark").
+    mark = None; inside = False; changed = False; counted = []; prev_out = False
     for line, always, role, w in st:
         v = w[0]
         if v == 'kingdom-loads' and w[1:2] == ['mark']: mark = line; counted = []
         if role == 'H' and v == 'kingdom-enter' and not inside: inside = True; changed = False
         if role == 'H' and v in KINGDOM_CHANGERS and inside: changed = True
+        out_change = role == 'H' and v in KINGDOM_CHANGERS and not inside and not always and mark is not None
+        if out_change and not prev_out: counted.append(line)
+        prev_out = out_change
         if role == 'H' and v == 'kingdom-leave' and inside:
             inside = False
             if changed: counted.append(line)
@@ -719,7 +725,7 @@ def lint_text(name, text, manifest=None):
             try: most = int(w[2])
             except (IndexError, ValueError): continue
             if len(counted) > most:
-                add(line, 'kingdom-visit-loads', "'kingdom-loads at-most %d' covers %d kingdom visits that change the kingdom since the mark (line %d; returns at lines %s): each may load the host's save once on its return (events, regions travel only in a save). Put 'kingdom-loads at-most 1' and a new 'kingdom-loads mark' between the visits (run qda2e6b4d1004 jaethal-news-day)" % (most, len(counted), mark, ', '.join(str(x) for x in counted)))
+                add(line, 'kingdom-visit-loads', "'kingdom-loads at-most %d' covers %d changes of the kingdom since the mark (line %d; kingdom visits that changed it, returns at lines, and changes outside the kingdom screens: %s): each may load the host's save once (events, regions travel only in a save). Put 'kingdom-loads at-most 1' and a new 'kingdom-loads mark' between them (run qda2e6b4d1004 jaethal-news-day; PC job 2026-12-16-r16-rerun dlc-event-guest)" % (most, len(counted), mark, ', '.join(str(x) for x in counted)))
     # [pick-random-area] an object 'pick' (C pick <member> <object>, no distance) on a fixture whose area is random (manifest
     # area '*': a seeded dungeon stage): the object need not be within the default 40 m of where the party arrives (PC fixture
     # job 2026-12-15 build-fixtures3 dungeon-shrine: "no usable object named like 'altar' within 40 m of Valerie"). Give the
@@ -1162,6 +1168,9 @@ def selftest():
         ('cast-other-anchor', 'H pick a 1\nH pick b 2 caster\nH spawn enemy near {a} dist 24\nH ability-use {b} HoldPerson at spawned\n', []),
         ('kv-two-visits', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', ['kingdom-visit-loads']),
         ('kv-remarked', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nalways H kingdom-leave if-open\nC kingdom-loads at-most 1\nC kingdom-loads mark\nH kingdom-enter\nH kingdom-event start X\nH kingdom-leave if-open\nC kingdom-loads at-most 1\n', []),
+        ('kv-outside', 'C kingdom-loads mark\nH kingdom-event start X\nwait 5\nexpect-instep 90\nH kingdom-stat Community 80 or-ok\nH kingdom-days 20\nH kingdom-stat Community 80 or-ok\nH kingdom-days 20\nwait 10\nexpect-instep 90\nC kingdom-loads at-most 1\n', ['kingdom-visit-loads']),   # PC job 2026-12-16-r16-rerun dlc-event-guest
+        ('kv-outside-remarked', 'C kingdom-loads mark\nH kingdom-event start X\nwait 5\nexpect-instep 90\nC kingdom-loads at-most 1\nC kingdom-loads mark\nH kingdom-stat Community 80 or-ok\nH kingdom-days 20\nwait 10\nexpect-instep 90\nC kingdom-loads at-most 1\n', []),
+        ('kv-outside-together', 'C kingdom-loads mark\nH kingdom-assign Regent 1\nH kingdom-day 1\nwait 10\nC kingdom-loads at-most 1\n', []),
         ('kv-look-only', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-stats\nH kingdom-leave\nC kingdom-loads at-most 0\nalways H kingdom-leave if-open\n', []),
         ('kv-gameover', 'C kingdom-loads mark\nH kingdom-enter\nH kingdom-day 3\nH kingdom-leave\nH kingdom-enter\nH kingdom-day 4\nH kingdom-leave\nretry 30 C expect-host-activity gameover\nC kingdom-loads at-most 1\nalways H kingdom-leave if-open\n', []),
         ('immortal-late', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nretry 20 H spawn-check\nH area-immortal spawned\n', ['immortal-late']),
