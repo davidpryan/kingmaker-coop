@@ -221,6 +221,25 @@ namespace KingmakerCoop
         // TraceFlags: src/Game/GameBridge.Flagsig.cs (issue #20).
 
         bool? _wasInGame;
+        float _outSince = -1f, _outLineAt = -1f;
+
+        /// <summary>src/Outofgame.cs. Game.Instance, .Player, .CurrentlyLoadedArea, .CurrentMode and LoadingProcess.Instance.IsLoadingInProcess,
+        /// the members InGame already reads; each read in its own try (the game may be half made at the main menu).</summary>
+        void OutofgameTick(bool inGame)
+        {
+            float now = Time.realtimeSinceStartup;
+            if (inGame) { _outSince = -1f; _outLineAt = -1f; return; }
+            if (_outSince < 0) _outSince = now;
+            if (!Outofgame.Due(now - _outSince, _outLineAt < 0 ? -1f : now - _outLineAt)) return;
+            _outLineAt = now;
+            bool game = false, player = false, area = false, loading = false; string mode = null;
+            try { game = Game.Instance != null; } catch (Exception) { }
+            try { player = game && Game.Instance.Player != null; } catch (Exception) { }
+            try { area = game && Game.Instance.CurrentlyLoadedArea != null; } catch (Exception) { }
+            try { loading = LoadingProcess.Instance.IsLoadingInProcess; } catch (Exception) { }
+            try { if (game) mode = Game.Instance.CurrentMode.ToString(); } catch (Exception) { }
+            Log(Outofgame.Line(now - _outSince, game, player, area, loading, mode));
+        }
         float _lastGameOverAsk = -100f;
         readonly Dictionary<string, string> _lastTrace = new Dictionary<string, string>();
         readonly Dictionary<string, float> _lastTraceAt = new Dictionary<string, float>();
@@ -408,6 +427,7 @@ namespace KingmakerCoop
                 _wasInGame = inGame;
                 Log(inGame ? "In game: area '" + AreaId + "', paused=" + Paused + ", mode=" + Game.Instance.CurrentMode : "Not in a game (menu or loading)");
             }
+            OutofgameTick(inGame);   // src/Outofgame.cs: why, every 30 s while out of the game (PC fixtures job 2026-12-16-fixtures-r15)
             _statsTimer += dt;
             if (_statsTimer < 5f) return;
             _statsTimer = 0;
