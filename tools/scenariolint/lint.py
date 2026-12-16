@@ -393,6 +393,7 @@ def lint_text(name, text, manifest=None):
     for line, always, role, w in st:
         if always: continue
         if w[0] == 'need' and w[1:2]: guarded.add(w[1])
+        if w[0] == 'find-traps' and w[1:2] == ['go']: guarded.add('trap')   # skips when the area has no armed trap
         for kind, rx in SCENE_MAKERS.items():
             if rx.match(w[0]): guarded.add(kind)
         for kind, verbs in SCENE_VERBS.items():
@@ -562,6 +563,19 @@ def lint_text(name, text, manifest=None):
             ws = [x for x in w if x != 'or-none']
             if role == 'C' and ws[0] == 'pick' and len(ws) == 3 and ws[1].startswith('{') and not always:
                 add(line, 'pick-random-area', "'C pick %s %s' looks only 40 m around the member, but fixture %s stands in a random area (a seeded stage): give a distance ('C pick %s %s 300') or make the fixture stand at the object (PC fixture job 2026-12-15 dungeon-shrine)" % (ws[1], ws[2], rnd[0], ws[1], ws[2]))
+    # [trap-fixture-unreached] a trap step ('need trap', 'trap-fire', 'trap-show') in a scenario on a fixture save, with no
+    # 'H find-traps go' before it: the 40 m those steps look is around where the fixture's recipe left the party, which is
+    # seldom at a trap. PC job 2026-12-16-rerun-round9 prologue-hallway-trap (fixture prologue-hall, saved at the mansion's
+    # entrance): "H need trap 1 -> skip: no trap within 40 m of Valerie in JamandisMansion", a hollow pass. 'H find-traps go
+    # [metres]' puts the party a few metres short of the area's nearest armed trap first.
+    if tags:
+        went = False
+        for line, always, role, w in st:
+            if always: continue
+            if role == 'H' and w[0] == 'find-traps' and w[1:2] == ['go']: went = True
+            if not went and ((w[0] == 'need' and w[1:2] == ['trap']) or w[0] in ('trap-fire', 'trap-show')):
+                add(line, 'trap-fixture-unreached', "'%s' on fixture %s with no 'H find-traps go' before it: the fixture's party need not stand within 40 m of a trap (PC job 2026-12-16 prologue-hallway-trap skipped hollow); put 'H find-traps go 6' first" % (' '.join(w[:2]), tags[0]))
+                break
     # [not-owner] a member action (the bot's owner guard, src/Botowner.cs) by a copy whose player does not control that member:
     # the bot answers "fail: <name> does not belong to this player" before the mod sees anything. Two ways: the member was
     # assigned to another role ('H assign {x} C' then 'H move {x}'; PC runs 2026-12-13/14 dungeon-hub-rest 'H hurt' before
@@ -665,6 +679,9 @@ def selftest():
         ('# fixture: fx-rnd\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar\nalways H assign {mine} {mine.owner}\n', ['pick-random-area']),   # PC fixture job 2026-12-15 dungeon-shrine
         ('# fixture: fx-rnd\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar 300\nalways H assign {mine} {mine.owner}\n', []),
         ('# fixture: fx-nok\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar\nalways H assign {mine} {mine.owner}\n', []),
+        ('# fixture: fx-nok chapter 1\nH pick mine 1\nH need trap {mine}\nH trap-fire {mine}\n', ['trap-fixture-unreached']),   # PC job 2026-12-16 prologue-hallway-trap
+        ('# fixture: fx-nok chapter 1\nH pick mine 1\nH find-traps go 6\nwait 4\nH need trap {mine}\nH trap-fire {mine}\n', []),
+        ('H pick mine 1\nH need trap {mine}\nH trap-fire {mine}\n', []),
     ]
     cases = [
         ('cl-print', 'H pool-summon A neutral 1\nH kill-pool A\nH cutscene-last\nC cutscene-last\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['print-skip-hollows']),   # PC fixture job 2026-12-15 hour-of-rage-late
