@@ -954,7 +954,7 @@ namespace KingmakerCoop
                         if (s.FinallyDead && !unit.Descriptor.State.IsFinallyDead && LifeChangeDue(s.UnitId, false))
                         {
                             unit.GiveExperienceOnDeath = false;
-                            Kingmaker.Designers.GameHelper.KillUnit(unit, null, false);
+                            Kingmaker.Designers.GameHelper.KillUnit(unit, null, false);   // awake: a party member, never asleep in the fog of war
                             Log("Made " + unit.CharacterName + " dead for good to match the host");
                         }
                         continue;
@@ -1034,7 +1034,7 @@ namespace KingmakerCoop
                         // Raising the damage instead cannot kill a regenerating unit, and leaves odd numbers behind.
                         // Experience was given on the host; do not give it twice.
                         unit.GiveExperienceOnDeath = false;
-                        if (s.FinallyDead || !unit.IsPlayerFaction) Kingmaker.Designers.GameHelper.KillUnit(unit, null, false);
+                        if (s.FinallyDead || !unit.IsPlayerFaction) Kingmaker.Designers.GameHelper.KillUnit(unit, null, false);   // awake: sleepdeath wakes it below (Pausedeath.WakeToDie)
                         else unit.Descriptor.State.MarkedForDeath = true;
                         // #450: both of those are settled on the game's next unpaused tick. While paused (a kill the host
                         // made paused, or the host's auto-pause came first) the unit would stand and fight on here until
@@ -4007,7 +4007,7 @@ namespace KingmakerCoop
                     {
                         // GameOverController: game over when a unit that IsEssentialForGame is finally dead.
                         if (unit.Descriptor.IsEssentialForGame) return "fail: " + unit.CharacterName + " is essential for the game; killing them for good ends the game";
-                        GameHelper.KillUnit(unit, null, false);
+                        GameHelper.KillUnit(unit, null, false);   // awake: a party member, never asleep in the fog of war
                         return "ok: " + unit.CharacterName + " marked to die for good on the next tick" + note;
                     }
                     if (how == "dead")

@@ -109,7 +109,7 @@ namespace KingmakerCoop
                 foreach (Kingmaker.EntitySystem.Entities.UnitEntityData unit in Game.Instance.Player.ControllableCharacters)
                 {
                     if (unit == null || unit.Descriptor == null || unit.Descriptor.State.IsFinallyDead) continue;
-                    Kingmaker.Designers.GameHelper.KillUnit(unit, null, false); marked++;
+                    Kingmaker.Designers.GameHelper.KillUnit(unit, null, false); marked++;   // awake: party members, never asleep in the fog of war
                 }
                 return "ok: " + marked + " party member(s) killed for good on the next tick (ForceKill); then `party-down` checks it and the game-over screen follows here" + (Game.Instance.IsPaused ? " (the game is paused: nothing happens until it is unpaused)" : "");
             }
