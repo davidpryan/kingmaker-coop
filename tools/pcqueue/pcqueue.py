@@ -115,6 +115,9 @@ def job_problems(j):
             # job 2026-12-15-build-fixtures: "--kind scenarios --scenarios build-dungeon-stage,..." ran 0 scenarios (fullsuite never
             # runs recipes in a normal run); kind fixtures builds them in order, installs the saves and runs check-<tag>
             p.append('build-* recipes run only in a fixtures job: --kind fixtures --scenarios %s' % ','.join(str(s) for s in sc))
+    if kind == 'fixtures' and j.get('scenarios') and not any(str(s).startswith('build-') for s in j['scenarios']):
+        # job 2026-12-16-rerun-round10: --kind fixtures with dlc2-hire-4, sr-wait ... built nothing, ran 0 scenarios, recorded PASS
+        p.append('kind fixtures needs at least one build-* recipe; use kind scenarios for tests whose fixtures already exist')
     if kind not in ('scenarios', 'fixtures') and j.get('scenarios'):
         # 2026-12-14: a 'suite' job with --scenarios ran the whole suite (200+ tests) instead of the 7 named
         p.append('scenarios are only for kind scenarios (kind %s runs its own list)' % kind)
@@ -640,6 +643,9 @@ class Runner:
             if not last and (proc.returncode in (0, None)):
                 return 'NOTHING-TO-RUN', 'the runner finished with no scenario to run (all passed last round, or preflight left them out); see plan.txt'
             return 'RED', 'the runner did not finish (exit %s); %d scenarios finished' % (proc.returncode, len(last))
+        if not last and (job.get('kind') in ('scenarios', 'fixtures', 'suite') or job.get('scenarios')):
+            # job 2026-12-16-rerun-round10: a job that names its tests ran 0 and was recorded PASS
+            return 'FAIL', 'NO-SCENARIOS: the job ran 0 scenarios (names that match nothing, or fixtures without a build-* recipe); see plan.txt'
         return ('FAIL' if bad else 'PASS'), '%d scenarios: %s' % (len(last), json.dumps(counts, sort_keys=True))
 
     def run_soak(self, job, st, dll, work, res_dir):
@@ -954,7 +960,7 @@ def selftest():
             "if '--plan' in sys.argv: print('plan: '+os.environ.get('KC_ONLY','')); sys.exit(0)\n"
             "only=[x for x in (os.environ.get('KC_ONLY','') or os.environ.get('KC_BUILD','')).split(',') if x]\n"
             "open(os.environ['KC_LOCAL']+'/calls.txt','a').write(os.environ.get('KC_ONLY','')+'|'+os.environ.get('KC_TABLE','')+('|'+os.environ['KC_BUILD']+'|'+os.environ.get('KC_TIER','') if os.environ.get('KC_BUILD') else '')+'\\n')\n"
-            "open(out+'/done.tsv','w').write(''.join('%s\\t%s\\n'%(s,'FAIL' if s=='s2' else 'PASS') for s in only))\n"
+            "open(out+'/done.tsv','w').write(''.join('%s\\t%s\\n'%(s,'FAIL' if s=='s2' else 'PASS') for s in only if s!='zero-run'))\n"
             "open(out+'/s1.out','w').write('line\\nStory flag AlarmFlag +1\\n'+('FAIL here\\n' if 's2' in only else ''))\n"
             "open(out+'/summary.md','w').write('# s\\n'); open(out+'/finished.txt','w').write('done\\n')\n")
         cfg = {'repo': repo, 'python': sys.executable, 'fullsuiteScript': fake, 'buildCmd': 'mkdir -p bin/mcs && echo dll > bin/mcs/KingmakerCoop.dll',
@@ -1091,6 +1097,15 @@ def selftest():
         cl = open(calls).read().split()
         check(cl[-1:] == ['||build-dungeon-stage,build-ch4-rage|full'] and result_state(ex_clone(remote), '2026-12-15-fx') == 'PASS',
               'fixtures: fullsuite gets KC_BUILD with the names, no KC_ONLY, the full tier (%s)' % cl)
+        # 2026-12-16: fixtures without a build-* name is refused; a named job that ran 0 scenarios is FAIL, never PASS
+        fns.id, fns.scenarios = '2026-12-16-nofx', 'dlc2-hire-4,sr-wait'
+        check(cmd_submit(fns) == 2, 'a fixtures job with no build-* name is refused')
+        check(job_problems({'id': 'abc', 'kind': 'fixtures', 'scenarios': ['x']}) != [] and job_problems({'id': 'abc', 'kind': 'fixtures', 'scenarios': ['build-x']}) == [], 'fixtures: build-* needed, accepted with one')
+        fns.id, fns.kind, fns.scenarios = '2026-12-16-zero', 'scenarios', 'zero-run'
+        check(cmd_submit(fns) == 0, 'zero-run job is accepted')
+        r.sync()
+        r.loop(once=True)
+        check(result_state(ex_clone(remote), '2026-12-16-zero') == 'FAIL', 'a scenarios job that ran 0 scenarios is FAIL, not PASS')
         # a job whose `after` is not finished waits; control/cancel works
         ns.id, ns.after = '2026-12-10-e', '2026-12-10-nope'
         cmd_submit(ns)
