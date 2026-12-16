@@ -1,0 +1,31 @@
+{
+ "after": [
+  "2026-12-16-soak-6h"
+ ],
+ "id": "2026-12-16-gap-scenarios",
+ "kind": "scenarios",
+ "min_sha_after": "48600ac06a75ae26967e1d20a005f29a1dc91469",
+ "scenarios": [
+  "ch6-pludok-fate-4",
+  "dialogfix-drift",
+  "dlc-flag-guest-4",
+  "dlgreplace-mirror",
+  "dungeon-hub-rest-4",
+  "dungeon-state-same-4",
+  "itemtrig-ring",
+  "prologue-hallway-trap-4",
+  "random-ally-arrival-4",
+  "recstream-gap",
+  "resync-askers-3",
+  "resync-gold-4",
+  "save-worker-big",
+  "ui-inv-drag-gear",
+  "ui-inv-drag",
+  "ui-levelup-save",
+  "ui-spellbook",
+  "ui-vendor-open",
+  "verbgate-refuse"
+ ],
+ "submitted": "2026-12-16T22:01:58Z",
+ "title": "PR 1124: 20 new gap scenarios (#1114 #1116 #1117)"
+}
