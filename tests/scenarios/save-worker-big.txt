@@ -1,0 +1,43 @@
+# Scenario: save-worker-big (issue #1116, switch "saveworker", design stage 5 of docs/design/efficiency.md) - a save of
+#   more than 2 MB is handed out while the party moves: the host makes its parts on the save worker (a background
+#   thread), the joined copy stores and keeps it on its worker, and every copy ends in step.
+# fixture: ch6-cursed-king chapter 6
+# features: saveworker
+# Needs: the fixture "ch6-cursed-king" in the HOST test copy's save folder (build-ch6-cursed-king; about 2.4 MB, so the
+#   saves written from it are past the worker's 2 MB); without it SKIPPED. Two or more copies; the switches saveworker and
+#   savedelta on (defaults). Changes nothing in the story (a save and a short walk). Never run in the game (written
+#   2026-12-16).
+# How: the fixture's load gave every joined copy one save, which it keeps (savedelta); "H handoff" writes and sends the
+#   next one, which goes as parts (or whole) through the worker on both sides. "save-worker mark|at-least <n>"
+#   (src/Botswitches.cs) counts the saves whose byte work ran on the worker since the mark (host: parts made; joined copy:
+#   saves stored); on the host it SKIPs, not fails, when the newest save sent was under 2 MB (nothing for the worker).
+#   "perf" prints each copy's frame cost (no bound is asserted: there is no word for one yet). In a capital area only the
+#   main character takes orders, so C is given the main character and walks it while the save is made (scenariolint
+#   capital-orders); "C need controllable" SKIPs the rest if it cannot.
+# Passing: every step PASS. The host: at least one save's parts made on the worker; C: at least one save stored on the
+#   worker and one loaded; both in step afterwards; the save-delta lines name the save sent as parts or whole.
+H feature-expect saveworker on
+H feature-expect savedelta on
+C feature-expect saveworker on
+H assign all H
+H pick a 0
+H assign {a} C
+wait 2
+C need controllable {a}
+expect-instep 120
+H save-worker mark
+C save-worker mark
+C save-loads mark
+H perf-reset
+C perf-reset
+H handoff
+C move {a} 2 0
+retry 60 H save-worker at-least 1
+retry 120 C save-worker at-least 1
+retry 120 C save-loads at-least 1
+expect-instep 120
+H save-delta
+C save-delta
+H perf
+C perf
+always H assign {a} {a.owner}

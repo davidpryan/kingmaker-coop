@@ -1,0 +1,49 @@
+# Scenario: recstream-gap (issue #1116, switch "recstream", must match; step S4 of docs/research/players-architecture.md)
+#   - a joined copy misses records of the host's ownership table; the next change names a frame it lacks, it asks for
+#   the whole set, and every copy's table is the host's again after a burst of reassignments.
+# features: recstream
+# Needs: any save where the party stands in an area in the normal mode, out of combat, with two or more party members
+#   (a party of one SKIPs at the pick line). Two or more copies; on a table C2 and C3 miss nothing and are compared too.
+#   Changes nothing in the game. Never run in the game (written 2026-12-16).
+# How: the stream runs over a reliable, ordered line, so a record cannot go missing by itself in a bot run; a gap comes
+#   from a copy that lost the records it kept. "records-forget" (joined copy, src/Botswitches.cs) forgets them as such
+#   a copy would (its ownership table stays as it was); then the host reassigns one member four times in a row, ending
+#   with C. "records" counts the stream's messages since its mark: on the host keyframes "asked" (sent after a rec.key)
+#   and "behind"; on a joined copy "missing" (a delta whose base it lacked) and "taken".
+# Out of scope: a player so far behind that its base left the host's 32 kept frames ("records behind"): it needs the
+#   copy's acks to stop while the host makes 33 changes, which no bot step can do while the host's steps wait for that
+#   copy. RecordstreamTest shows it game-free.
+# Passing: every step PASS. C "records missing" at least 1 and the host "records asked" at least 1; the "party:"
+#   digest (who owns and controls each member, from the host's table on a joined copy) the same on every copy after
+#   the burst; the member is C's on the host.
+H feature-expect recstream on
+C* feature-expect recstream on
+H assign all H
+H pick a 1|any owned H not-main
+wait 2
+H owners
+C* owners
+expect-same party
+H records mark
+C* records mark
+C records-forget
+H assign {a} C
+wait 1
+H assign {a} H
+wait 1
+H assign {a} C
+wait 1
+H assign {a} H
+wait 1
+H assign {a} C
+retry 15 C records missing 1
+retry 15 H records asked 1
+wait 2
+H owner-is {a} C
+H owners
+C* owners
+expect-same party
+H records
+C* records
+expect-instep 30
+always H assign {a} {a.owner}

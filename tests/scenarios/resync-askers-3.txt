@@ -1,0 +1,37 @@
+# Scenario: resync-askers-3 (issue #1116, switch "resyncaskers", internet hardening 2026-12-08) - on a table of three or
+#   four, one joined copy (C2) asks the host for a save; the save goes to that player only, while the players in step
+#   (C1) loads nothing and keeps playing.
+# players: 3
+# features: resyncaskers
+# Needs: a table of 3 or 4 copies (autotest/table.txt; a smaller table SKIPs the whole scenario), any save where the
+#   party stands in an area in the normal mode, out of combat, with two or more party members, every copy in step at
+#   the start. The host's "readysave" switch is set off for the scenario (the always line puts it back): with it on, an
+#   unchanged story is answered with the save kept ready, which goes to the asker without a handoff, and the rule this
+#   scenario is for (who a resync save goes to) never runs. Never run in the game (written 2026-12-16).
+# How: "recover-ask-save" (joined copy) is the ask a copy makes when its state check keeps finding its story different
+#   from the host's (the same Resync message); the save the host then writes goes to whoever asked, plus any copy joining,
+#   waiting for a save, or whose sync light is red. "save-loads mark|at-most|at-least" (joined copy, src/Botswitches.cs)
+#   counts the host's saves loaded on that copy since the mark (one cycle: scenario rule 8). C1 moves its own character
+#   while C2 loads.
+# Passing: every step PASS. The host's log says "Sending save '...' (... bytes) to 1 player(s) of 2" (of 3 on a table of
+#   four); C2 loads one save; C1 loads none (C3 of a table of four watches: a C3 line would be skipped on a table of three); every copy in step at the end. With the switch off the save goes to
+#   every player ("to 3 player(s)", no "of") and the log-seen line fails.
+H feature-expect resyncaskers on
+H feature readysave off
+H assign all H
+H pick a 1|any owned H not-main
+H assign {a} C1
+wait 2
+expect-instep 60
+C* save-loads mark
+H log-mark
+C2 recover-ask-save
+wait 2
+C1 move {a} 2 0
+retry 90 H log-seen bytes) to 1 player(s) of
+retry 120 C2 save-loads at-least 1
+C1 move {a} -2 0
+expect-instep 120
+C1 save-loads at-most 0
+always H feature readysave on
+always H assign {a} {a.owner}
