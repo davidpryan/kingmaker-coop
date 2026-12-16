@@ -14,6 +14,9 @@
 #   answers skip: (wrong name, a fight on arrival) skips the rest.
 H backup-save walkupchest
 wait 15
+# PC job 2026-12-16-r16-rerun key-chest: a party wiped by the area's enemies during a walk ends in mode GameOver and nothing opens; protect
+#   the party before the trip (scenariolint travel-unprotected).
+H protect all
 H goto-area OldSycamoreOutdoor_Enter try
 wait 5
 retry 120 C expect-with-host
@@ -43,6 +46,7 @@ C walkup state
 expect-same ok: 4
 expect-instep 30
 always H assign {mine} {mine.owner}
+always H protect all off
 always H cleanup
 always H backup-load walkupchest
 always wait 45
