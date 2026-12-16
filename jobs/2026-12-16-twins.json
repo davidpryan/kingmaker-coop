@@ -1,0 +1,16 @@
+{
+ "bring_back": [
+  "left to the story repair|put back on the lost list|story corrected in place|DESYNC|RESYNCED|State check: .*Kalikke|party-print|twins-state"
+ ],
+ "force": true,
+ "id": "2026-12-16-twins",
+ "kind": "scenarios",
+ "min_sha_after": "ce0dfe44",
+ "priority": 1,
+ "scenarios": [
+  "twins-taldor-leave",
+  "twins-switch"
+ ],
+ "submitted": "2026-12-16T07:29:56Z",
+ "title": "twins-taldor-leave with PR 1078+1083"
+}
