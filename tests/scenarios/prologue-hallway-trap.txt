@@ -4,8 +4,11 @@
 #   standing in the corridor and giving its own orders.
 # fixture: prologue-hall chapter 0
 # features: traps
-# Needs: a save named "Coop fixture prologue-hall" in the HOST test copy's save folder: the prologue, saved in the hallway
-#   with the trap corridor ahead (any armed trap within 40 m of the party will do: "H need trap {mine}" says skip otherwise).
+# Needs: a save named "Coop fixture prologue-hall" in the HOST test copy's save folder: the prologue in JamandisMansion
+#   (build-prologue-hall saves it at the mansion's entrance after the arrival fight, not at the traps). "H find-traps go 6"
+#   first puts the party 6 m short of the area's nearest armed trap and answers skip when the area has none; then
+#   "H need trap {mine}" checks that trap is within 40 m. PC job 2026-12-16-rerun-round9: without the move the pass was
+#   hollow ("no trap within 40 m of Valerie in JamandisMansion"; scenariolint trap-fixture-unreached).
 #   Both copies joined, nobody in a fight. Make it with `H fixture-save prologue-hall`. Without it the scenario is SKIPPED.
 #   IT CHANGES THE STORY STATE (a trap goes off, a character is hurt): the "always" lines load the fixture again.
 # Not part of "all". Never run in the game (written 2026-12-07 against the fake game). Jaethal is immune to traps in this
@@ -15,6 +18,9 @@
 H pick mine 1|any owned H
 H assign {mine} C
 wait 2
+H find-traps go 6
+wait 4
+expect-instep 40
 H need trap {mine}
 H trap-stats
 C trap-show {mine}
