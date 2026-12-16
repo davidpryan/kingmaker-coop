@@ -56,6 +56,7 @@ namespace KingmakerCoop
                 {
                     if (!u.IsInGame) u.IsInGame = true;   // as HideUnit with Unhide: back in the game, so its death is the game's ordinary one
                     GameHelper.KillUnit(u, main, false);
+                    BotWakeForDeath(u);   // PC job 2026-12-16-rerun-round10b: an unhidden defender out of sight slept with its mark (src/Killwake.cs)
                 }
                 total += living.Count;
                 said.Add(pool.name + " " + living.Count + (hidden > 0 ? " (" + hidden + " hidden)" : ""));

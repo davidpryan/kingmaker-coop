@@ -61,6 +61,9 @@ Where to go next:
   war, out of combat, with no orders and no cutscene keeping it awake, unless `AwakeTimer >= 0` (counts down; public
   get/set) or `Sleepless`. So `ForceKill` or `MarkedForDeath` on a sleeping unit waits until it wakes. A joined copy
   wakes such a unit (`AwakeTimer`) and sets it dead at once (switch `sleepdeath`). [IL 2026-12-08; the fix not yet run]
+- A unit with `IsInGame` false is always asleep (`ShouldBeSleeping` returns true first); putting it back in the game does
+  not wake it, so a `ForceKill` in the same frame waits like any sleeping unit's. Seen: PC job 2026-12-16-rerun-round10b,
+  hour-of-rage-late, a hidden gate defender put back and killed by the bot stayed alive and in its pool. [IL + run]
 - Damage and healing are applied in `RuleDealDamage.OnTrigger` / `RuleHealDamage.OnTrigger`; a joined copy skips them
   and takes hit points from the host's snapshot. Side effect: `IDamageHandler.HandleDamageDealt` is raised only inside
   `RuleDealDamage.OnTrigger`, so health and damage triggers (boss phases) never fire on a joined copy (#386). [IL]

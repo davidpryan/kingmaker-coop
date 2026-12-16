@@ -229,6 +229,7 @@ namespace KingmakerCoop
             UnitEntityData summon = BotsummonFindAny(member, false);
             if (summon == null) return "fail: " + member.CharacterName + " has no living summon on this copy";
             GameHelper.KillUnit(summon, member, false);
+            BotWakeForDeath(summon);   // src/Killwake.cs: a summon that wandered out of sight would sleep with its mark
             return "ok: " + summon.CharacterName + " (" + summon.UniqueId + ") marked to die on the next tick" + (Game.Instance.IsPaused ? " (game is paused: nothing happens until it is unpaused)" : "");
         }
 
