@@ -1,0 +1,11 @@
+{
+ "attempt": 2,
+ "counts": {},
+ "detail": "control/cancel-2026-12-16-nightly",
+ "finished": "2026-12-16T09:02:53Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-16-nightly",
+ "sha": null,
+ "started": "2026-12-16T09:02:51Z",
+ "state": "CANCELLED"
+}
