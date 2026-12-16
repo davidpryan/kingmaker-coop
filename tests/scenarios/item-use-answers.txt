@@ -10,8 +10,13 @@
 #   inventory and gold stay in step (expect-instep); the potion count drops by one on both copies only after the last step.
 H give cheapest potion Potion 2
 wait 4
-H pick hosts any owned H
-H pick mine any owned C
+# 2026-12-16 (PC job hollow68): "pick mine any owned C -> skip: no party member ... controlled by a joined player": nothing had
+#   been handed over. Every member goes to the host, then one that is not the main character to the joined player
+#   (scenariolint pick-owned-unassigned).
+H assign all H
+H pick hosts 0|any owned H
+H pick mine 1|any owned H not-main
+H assign {mine} C
 expect-instep 30
 C drink {hosts}
 wait 2
@@ -25,3 +30,4 @@ C drink {mine}
 wait 5
 expect-instep 10
 expect-instep 20
+always H assign {mine} {mine.owner}

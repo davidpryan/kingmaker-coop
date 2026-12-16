@@ -74,7 +74,11 @@ wait 5
 retry 60 C* expect-host-activity kingdom
 H kingdom-event start PitaxInfluenceI
 wait 3
+# 2026-12-16 (PC job hollow68): "kingdom-roll -> skip: PitaxInfluenceI has not started"; an assigned advisor starts with the next
+#   kingdom day (scenariolint kingdom-roll-unstarted).
 H kingdom-assign PitaxInfluence
+wait 3
+H kingdom-day 1
 wait 3
 H kingdom-roll PitaxInfluence
 wait 3

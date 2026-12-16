@@ -50,8 +50,27 @@ H hostlists
 C hostlists
 C loottrig-state
 expect-min takes-skipped 1 C
+# 2026-12-16 (PC job hollow68): "expect-min closes-sent 1 C or-skip -> skip": OldSycamoreDungeon_SecondLevel's chest (Loot_1) has a
+#   take list only (scene tour: every container with lists, by area), and the skip ended the scenario. A second leg goes to
+#   BigNarlmarches, whose Backpack_TaldarMemento_Food2 has a close list only, so the close is checked every run (from the trip's
+#   area the trip's home stays the first area; 'always H goto-area home force' goes back there).
+H goto-area BigNarlmarches_EnterPoint
+wait 5
+retry 120 C expect-with-host
+H need trip
+H loottrig-go close 3
+wait 3
+retry 60 C expect-with-host
+C loottrig-open {mine} close
+wait 6
+C loottrig-close
+wait 10
+retry 120 C expect-with-host
+H loottrig-fired
+C loottrig-fired
+expect-same close
 C loottrig-state
-expect-min closes-sent 1 C or-skip
+expect-min closes-sent 1 C
 H loottrig-state
 expect-min for-joined 1 H
 always H cleanup

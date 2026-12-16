@@ -31,11 +31,13 @@
 #   the main menu and every joined copy follows its next co-op save (not yet seen in the game).
 #   The book closes at once out of its story place (every run so far), the known limit of opening it with dialog-open, not
 #   a co-op fault: "dialog-state open-or-note" after it notes that and goes on. "always H backup-load" runs at the main menu (the menu's load).
-# 2026-12-14 (rerun, scenariolint answer-suggestion): the main character is a joined player's and dialog-open makes it the
-#   initiator, so that player picks the answers (dlgspeaker); the host takes the conversation before its H answer lines.
+# 2026-12-16 (PC job hollow68): "H dlgspeaker hand host -> skip: no conversation is open to hand on": the book closed at once, as
+#   in every run, and the skip ended the scenario before the end of the game was checked. The joined player now gets a member
+#   that is not the main character, so the host's main character opens the book and answers itself and nothing needs handing
+#   (scenariolint hand-after-note). (2026-12-14 the main character was the joined player's, scenariolint answer-suggestion.)
 H backup-save epilogueend
 wait 15
-H pick mine 0|any
+H pick mine 1|any not-main
 H assign {mine} C
 wait 2
 H choice-print Epilogue|Chapter6_Finale|Chapter7_Finale|NyrissaInAlliance|PlayerKilledNyrissa|Envoy|BB_Allied|FeyHelper|GasperreGovernor|DLC1|DLC2
@@ -52,7 +54,6 @@ H dialog-open Epilogues epilogueend
 #   limit above); "open-or-note" goes on when nothing opened, so the run's verdict is the end of the game, which is what
 #   this scenario checks.
 retry 10 H dialog-state open-or-note
-H dlgspeaker hand host
 wait 6
 H dialog-state
 C* dialog-state
