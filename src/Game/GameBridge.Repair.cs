@@ -362,6 +362,21 @@ namespace KingmakerCoop
             var lost = player.ExCompanions.Select(r => r.Value).Where(u => u != null && u.Blueprint != null).ToList();
             Storyfix.RosterPlan plan = Storyfix.PlanRoster(host, RosterHere(player), bp => lost.Count(x => x.Blueprint.AssetGuid == bp));
             if (plan.Why != null) return plan.Why;
+            if (plan.Mark.Count > 0)
+            {
+                // src/Lostmark.cs: in the host's party and on its lost list; the host's save cannot carry that (Player.PostLoad
+                // takes party members off ExCompanions, 2.1.7b IL), so the mark is put back here as the host has it.
+                var marked = new List<string>();
+                foreach (string id in plan.Mark)
+                {
+                    UnitEntityData u = RosterUnit(id);
+                    if (u == null) return "the host's lost party member " + id + " is not here";
+                    if (!OnLostList(player, u)) player.ExCompanions.Add(u);
+                    marked.Add(u.CharacterName);
+                }
+                player.InvalidateCharacterLists();
+                Log(Lostmark.Line(marked));
+            }
             var names = new List<string>();
             foreach (Storyfix.RosterEntry e in plan.Recruit)
             {

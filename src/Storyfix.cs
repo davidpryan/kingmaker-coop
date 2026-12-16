@@ -128,6 +128,9 @@ namespace KingmakerCoop
             public string Why;
             /// <summary>Units to recruit, by id (each is on this copy's lost list, ExCompanions, with the host's blueprint).</summary>
             public List<RosterEntry> Recruit = new List<RosterEntry>();
+            /// <summary>Units to put back on this copy's lost list, by id: in the host's party and lost there, which its save
+            /// cannot carry (src/Lostmark.cs).</summary>
+            public List<string> Mark = new List<string>();
         }
 
         /// <param name="host">The host's roster (Player.AllCharacters, lost ones marked).</param>
@@ -146,7 +149,11 @@ namespace KingmakerCoop
             // A companion that left on the host (gone from its roster, or on its lost list) but is still here: the game's
             // way out (Unrecruit, a death, a story removal) runs story actions this copy cannot repeat safely. The host's
             // save brings it.
-            List<string> extra = hereById.Values.Where(e => !e.Pet && !e.Lost && (!hostById.ContainsKey(e.Id) || hostById[e.Id].Lost))
+            // Except one the host has in its party and lost: its save cannot carry the mark (Player.PostLoad), so it is put
+            // back here (src/Lostmark.cs).
+            plan.Mark = Lostmark.ToMark(host, here);
+            var marked = new HashSet<string>(plan.Mark, StringComparer.Ordinal);
+            List<string> extra = hereById.Values.Where(e => !e.Pet && !e.Lost && !marked.Contains(e.Id) && (!hostById.ContainsKey(e.Id) || hostById[e.Id].Lost))
                 .Select(e => e.Id).OrderBy(id => id, StringComparer.Ordinal).ToList();
 #if COOP_MUT
             if (Mut.On("storyfix_extra_companion_ok")) extra.Clear();
@@ -154,6 +161,7 @@ namespace KingmakerCoop
             if (extra.Count > 0)
             {
                 plan.Why = extra.Count + " companion(s) here that the host's roster does not have or has lost (" + string.Join(",", extra.Take(3).ToArray()) + ")";
+                plan.Mark.Clear();
                 return plan;
             }
             foreach (RosterEntry e in host.OrderBy(x => x.Id, StringComparer.Ordinal))
