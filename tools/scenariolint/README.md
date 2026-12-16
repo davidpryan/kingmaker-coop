@@ -35,3 +35,5 @@ Other static checks: preflight (words, sides; `--static`: log lines, fixtures), 
 manifest says `kingdom no`, with no step that founds one first). The manifest is the same list `tools/fixtures/audit.py`
 checks the real saves against, so scenario, manifest and save are three agreeing views. More rules from the manifest's
 `more` facts (party size, flags, companions) go here when a run shows one.
+
+`arrival-fight` (PC fixture job 2026-12-15 build-prologue-hall: a save after `goto-area` into a place where the game starts a fight on arrival, `JamandisMansion_Enter`, with no `H clear-enemies` / `H cleanup fight` between: the game refuses every save in combat). Triage label `save-in-combat` (setup) for the same failure.
