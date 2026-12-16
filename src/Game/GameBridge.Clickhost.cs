@@ -447,6 +447,15 @@ namespace KingmakerCoop
 
         InteractionComponent _keychest;   // bot "keychest pick": the key-locked loot container picked on this copy
 
+        /// <summary>The type names of an object's restrictions in the order the game checks them (m_Restrictions).</summary>
+        static List<string> ClickhostRestrictionKinds(InteractionComponent c)
+        {
+            var kinds = new List<string>();
+            var list = RestrictionsField != null ? RestrictionsField.GetValue(c) as List<InteractionRestriction> : null;
+            if (list != null) foreach (InteractionRestriction r in list) kinds.Add(r == null ? "null" : r.GetType().Name);
+            return kinds;
+        }
+
         static KeyRestriction ClickhostKeyOf(InteractionComponent c)
         {
             var list = RestrictionsField != null ? RestrictionsField.GetValue(c) as List<InteractionRestriction> : null;
@@ -479,17 +488,23 @@ namespace KingmakerCoop
                     if (d == null || !d.IsInGame || d.View == null || d.View.Interactions == null) continue;
                     foreach (InteractionComponent c in d.View.Interactions)
                     {
-                        if (c == null || !c.Enabled || c.Type != InteractionType.Direct || !Clickhost.IsLoot(c.GetType().Name)) continue;
-                        if (c.Data == null || c.Data.AlreadyUnlocked || ClickhostKeyOf(c) == null || RollKind(c) != null) continue;
+                        // Hollow rerun 2026-12-16: every key-locked chest of the scene tour is an Approach one with a Disable Device lock
+                        // too, so the Direct-only pick never found one. An Approach container counts, and a device lock does when the
+                        // key is checked first (Clickhost.KeyChecksFirst: the game then unlocks with the key, no roll).
+                        if (c == null || !c.Enabled || (c.Type != InteractionType.Direct && c.Type != InteractionType.Approach) || !Clickhost.IsLoot(c.GetType().Name)) continue;
+                        if (c.Data == null || c.Data.AlreadyUnlocked || ClickhostKeyOf(c) == null) continue;
+                        string roll = RollKind(c);
+                        if (roll != null && !(roll == "lock" && Clickhost.KeyChecksFirst(ClickhostRestrictionKinds(c)))) continue;
                         string tag = InteractionTag(c);
                         if (string.IsNullOrEmpty(tag)) continue;
                         float dist = (c.transform.position - me.Position).magnitude;
                         if (dist < bestD - 0.01f || (Math.Abs(dist - bestD) <= 0.01f && best != null && string.CompareOrdinal(tag, bestTag) < 0)) { best = c; bestD = dist; bestTag = tag; }
                     }
                 }
-                if (best == null) return "skip: no Direct loot container behind a key, still locked, within " + within.ToString("0", inv) + " m";
+                if (best == null) return "skip: no loot container behind a key (Direct, or Approach with the key checked first), still locked, within " + within.ToString("0", inv) + " m";
                 _keychest = best;
-                return "ok: picked " + bestTag + " '" + (best.MapObject != null ? best.MapObject.name : best.name) + "' key " + ClickhostKeyOf(best).Key.name;
+                return "ok: picked " + bestTag + " '" + (best.MapObject != null ? best.MapObject.name : best.name) + "' key " + ClickhostKeyOf(best).Key.name
+                    + " (" + best.Type + ", " + bestD.ToString("0.0", inv) + " m, restrictions " + string.Join("+", ClickhostRestrictionKinds(best).ToArray()) + ")";
             }
             InteractionComponent k = _keychest;
             if (k == null) return "fail: no key chest picked (keychest pick first)";
@@ -513,6 +528,14 @@ namespace KingmakerCoop
                 if (w.Length < 3) return "fail: keychest open needs a party member";
                 UnitEntityData unit = BotUnit(w[2]);
                 if (unit == null) return "fail: no party member '" + w[2] + "'";
+                if (k.Type == InteractionType.Approach)
+                {
+                    // the walk-up path (as "walkup go"): the member walks there and the use comes at its arrival
+                    if (session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
+                    unit.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitInteractWithObject(k));
+                    _walkup = k; _walkupBy = unit;
+                    return "ok: " + unit.CharacterName + " walks to " + InteractionTag(k) + ", " + (k.transform.position - unit.Position).magnitude.ToString("0.0", inv) + " m (an Approach container: the use comes at the arrival)";
+                }
                 System.Reflection.MethodInfo tryInteract = ClickTryInteract();
                 if (tryInteract == null) return "fail: ClickMapObjectHandler.TryInteract not found in this game build";
                 int triggers = ClickhostTriggersSent;

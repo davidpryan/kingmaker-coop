@@ -7,27 +7,53 @@
 # Passing: every step PASS: both copies pick the same container (expect-same); before, both show it locked with the
 #   key once; the client's open sends the triggers to the host (clickhost-ran 1); afterwards the host shows it unlocked
 #   and both copies show the same lock state and key count (key used up unless the container keeps it); in step.
+# Hollow rerun 2026-12-16 (PC jobs 2026-12-16-hollow68 and -hollow-rerun: "keychest pick 30 -> no Direct loot container behind a key"):
+#   the scene tour (scene-tour.jsonl.gz) has no Direct key-locked chest at all; the five key-locked chests are Approach containers,
+#   each with a Disable Device lock as well. The game checks restrictions in component order and unlocks at the first that passes
+#   ([IL 2.1.7b] InteractionComponent.Start, CheckRestrictions; KeyRestriction.CheckRestriction = Inventory.Contains(Key), no roll;
+#   KeyRestriction.OnDidInteract removes the key from the main character's bag unless DontRemoveKey). Only TrollLair_Exterior's
+#   chest (Loot/GoodLocked_1/chest_closed, NotInCombat) has its key first, so it opens with the key and no roll. The bot's pick
+#   now takes Approach containers and a device lock behind the key (Clickhost.KeyChecksFirst); the scenario travels there
+#   (EnterPoint_JasonTrip, 37 m from the chest), clears the area's enemies, and the joined player's member walks to it. A walk-up
+#   on a locked container is the host's (the joined copy skips a use that would roll, src/Game/GameBridge.Local.cs), so the check
+#   is the lock and the key count on both copies, not the click counters. Guessed: the scene tour lists components in
+#   GetComponents order; nothing else in that area rolls first. Changes the copy: the "always" lines go home and load the backup.
+H backup-save keychest
+wait 10
 H pick mine 0
 H assign {mine} C
 wait 2
-H keychest pick 30
-C keychest pick 30
+H goto-area list TrollLair_Exterior
+H goto-area EnterPoint_JasonTrip
+wait 20
+retry 120 C expect-with-host
+H clear-enemies 80
+retry 60 H cleanup fight
+wait 5
+expect-instep 90
+H keychest pick 45
+C keychest pick 45
 expect-same picked 1
 H keychest give
 wait 4
+expect-instep 30
 H keychest state locked
 C keychest state locked
 expect-same tag 3
 H clickhost-stats reset
 C clickhost-stats reset
 C keychest open {mine}
-wait 4
+wait 20
 C clickhost-stats
 H clickhost-stats
-H clickhost-ran 1
-H keychest state unlocked
+retry 30 H keychest state unlocked
 wait 3
-C keychest state unlocked
+retry 30 C keychest state unlocked
 expect-same tag 3
 expect-instep 30
 always H assign {mine} {mine.owner}
+always H cleanup
+always H goto-area home
+always wait 25
+always H backup-load keychest
+always wait 45

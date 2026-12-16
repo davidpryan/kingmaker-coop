@@ -36,6 +36,9 @@ static class ClickhostTest
         Check(D("StandardDevice") == Clickhost.Route.Host && D("StandardButton") == Clickhost.Route.Host && D("ShowDialog") == Clickhost.Route.Host
             && D("StandardDoor") == Clickhost.Route.Host && D("BuffingArea") == Clickhost.Route.Host && D("AggroButton") == Clickhost.Route.Host,
             "a joined player's own click on a Direct lever, button, door, dialog object, buffing area or aggro button goes to the host");
+        Check(Clickhost.KeyChecksFirst(new[] { "KeyRestriction", "DisableDeviceRestriction" }) && Clickhost.KeyChecksFirst(new[] { "KeyRestriction" })
+            && !Clickhost.KeyChecksFirst(new[] { "DisableDeviceRestriction", "KeyRestriction" }) && !Clickhost.KeyChecksFirst(new string[0]) && !Clickhost.KeyChecksFirst(null),
+            "keychest pick: a container whose first restriction is its key unlocks without a roll when the key is in the bag; one that rolls first does not count");
         Check(D("LootComponent") == Clickhost.Route.HostTriggers && D("StandardChest") == Clickhost.Route.HostTriggers,
             "a loot container opens here (the window is the player's); only its story triggers go to the host");
         Check(D("RestInteraction") == Clickhost.Route.Local, "the camp fire keeps the camp part's own request");

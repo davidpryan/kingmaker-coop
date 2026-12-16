@@ -8,6 +8,7 @@
 #   SpotMapObject; the joined copy raises it itself when it applies the host's "found" state of the object. So the
 #   trigger fires once on each copy, from the host's roll: no fix. CheckUnitSeeUnit (C31_OldCaveDungeon, three
 #   containers) reads UnitGroupMemory.Find(target).Visible on each copy: "sees" prints it on both.
+# fixture: prologue-hall chapter 0
 # features: hostlists
 # Needs: a save with a hidden map object (one with a Perception check, not found yet) within 60 m of the main
 #   character, normal mode, out of combat; for the real triggers, a save in OldSycamoreDungeon_SecondLevel or
@@ -17,10 +18,16 @@
 # Passing: every step PASS. "spot-count" on the joined copy reaches "noticed 1" by itself (the host's found state
 #   arrives with the map-object sync), and both copies then answer the same object with "x1" (expect-same noticed 3):
 #   the trigger's event fired once here and once there, never twice. "sees" gives the same "visible" on both copies.
+# Hollow rerun 2026-12-16 (PC job 2026-12-16-hollow68: "spot-hidden 60 -> no hidden map object ... within 60 m"): the default save
+#   (Jamandi's throne room) has none. The prologue-hall fixture stands at JamandisMansion_Enter; the scene tour has one hidden
+#   object 68 m from there, Buton_secret (StandardButton, Perception DC 1, radius 5), and the floor traps of the hallway at
+#   about 102 m, so the party's own perception (radius 5) has not found it at the fixture's point and "spot-hidden 80" picks it.
+#   It has no PerceptionTrigger, so this checks the found state's sync and the once-only event, not the area triggers of the
+#   two story areas. scenariolint "object-unfixtured".
 H pick caster 0|any
 C spot-count
 H spot-count
-H spot-hidden 60
+H spot-hidden 80
 retry 20 C spot-count 1
 H spot-count 1
 C spot-count 1
