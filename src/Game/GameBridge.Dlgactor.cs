@@ -140,9 +140,7 @@ namespace KingmakerCoop
             //   conversation ended before it began. DialogController.MakeSpeakersNotRequired() sets the static IgnoreRequiredSpeakers
             //   (Dispose clears it); the start runs on the game's next tick (Game.ScheduleAction), so it stays on until the
             //   conversation has been seen and has ended (BotDialogOpenRelease from dialog-state) or 30 s have passed.
-            _botDlgOpenAt = UnityEngine.Time.realtimeSinceStartup;
-            _botDlgOpenSeen = false;
-            _botDlgOpenToken = Kingmaker.Controllers.Dialog.DialogController.MakeSpeakersNotRequired();
+            BotSpeakersNotRequired();
             try { Dialogs.StartDialogWithoutTarget(dialog, null, game.Player.MainCharacter.Value); }
             catch (Exception ex) { BotDialogOpenRelease(); return "fail: the game's StartDialogWithoutTarget threw " + ex.GetType().Name + ": " + ex.Message + " (go back: H backup-load " + w[2] + ")"; }
             _dlgactorSeekTaken = 0;
@@ -153,6 +151,18 @@ namespace KingmakerCoop
         IDisposable _botDlgOpenToken;
         float _botDlgOpenAt;
         bool _botDlgOpenSeen;
+
+        /// <summary>
+        /// Speakers not required until the conversation the bot starts next has been seen and has ended, or 30 s have passed
+        /// (dialog-open; start-dialog since the hollow-pass round of 2026-12-16). A token still held is given back first.
+        /// </summary>
+        void BotSpeakersNotRequired()
+        {
+            BotDialogOpenRelease();
+            _botDlgOpenAt = UnityEngine.Time.realtimeSinceStartup;
+            _botDlgOpenSeen = false;
+            _botDlgOpenToken = Kingmaker.Controllers.Dialog.DialogController.MakeSpeakersNotRequired();
+        }
 
         /// <summary>Gives the "speakers not required" setting of the last dialog-open back (see there).</summary>
         void BotDialogOpenRelease()

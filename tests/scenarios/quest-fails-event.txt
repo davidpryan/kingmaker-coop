@@ -48,6 +48,11 @@ expect-same quests
 H flags-print Amiri_Q1
 C flags-print Amiri_Q1
 expect-same flags
+# 2026-12-16 (PC job hollow68): "objective-start Amiri_Q1_TimeFail -> skip": that objective has AutoFailDays 0 (its fail is the
+#   kingdom event's), so objective-start now takes a whole name without a deadline (src/Questclock.cs PickToStart). The deadline
+#   part below needs an objective that has one: Obj4_Heal (Quest_ThreeWishes, 7 days; see quest-deadline.txt).
+H objective-start Obj4_Heal
+expect-instep 90
 H objective-deadline 20
 C objective-deadline 20
 H unpause

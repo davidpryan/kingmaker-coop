@@ -9,8 +9,13 @@ static class BuildstrictTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[buildstrict] " + what); if (!ok) failed++; }
 
     public static int Run() {
+        // The log scrubber may know a name "a" from an earlier suite (tests/SoakTest.cs) and turn "a build recipe" into an alias
+        // (seen 2026-12-16 when a new suite moved this one to another shard); nothing here checks the scrubber, so it is off.
+        bool savedScrub = LogScrub.Enabled;
+        LogScrub.Reset(); LogScrub.Enabled = false;
         try { Rules(); EndToEnd(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        finally { LogScrub.Reset(); LogScrub.Enabled = savedScrub; }
         Console.WriteLine(failed == 0 ? "BUILDSTRICT PASSED" : "BUILDSTRICT: " + failed + " FAILED");
         return failed;
     }

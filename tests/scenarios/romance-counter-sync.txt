@@ -9,8 +9,23 @@
 #   naming "<counter>: v[min,max] / v+1[min,max]" (the 5 s digest may need a wait); within 60 s the state check repairs the flag
 #   (story.flags) and `romance-same` is ok. Exact values matter: Tristian needs exactly 59, then exactly 60.
 # Out of scope: reactions inside a conversation answered by player 2's character (needs a camp dialogue with a romanceable companion).
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "C romance-bump 1 -> skip: no started romance counter on this copy"):
+#   the early saves have no romance started. The scenario now starts one itself, on every copy alike: Valerie's counter is the flag
+#   ValerieRomanceCounterValue with cut-offs ValerieRomanceLowerCutOff / ValerieRomanceUpperCutOff (ValerieRomanceCounter in the
+#   misc dump; the bot reads them the same way, IL 2026-12-07 note above), set to 5 within 0..100 by set-flag on host and client,
+#   then a state check; a backup puts the flags back.
 H feature romancecheck on
 C feature romancecheck on
+H backup-save romancesync
+wait 15
+H set-flag ValerieRomanceLowerCutOff 0
+C set-flag ValerieRomanceLowerCutOff 0
+H set-flag ValerieRomanceUpperCutOff 100
+C set-flag ValerieRomanceUpperCutOff 100
+H set-flag ValerieRomanceCounterValue 5
+C set-flag ValerieRomanceCounterValue 5
+wait 3
+expect-instep 60
 H romance-print
 C romance-print
 C romance-bump 1
@@ -22,3 +37,5 @@ H romance-print
 C romance-print
 always H feature romancecheck off
 always C feature romancecheck off
+always H backup-load romancesync
+always wait 45

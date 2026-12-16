@@ -40,6 +40,9 @@
 #   the host's is dropped quietly or noted ("dlgcross-quiet" reports 0 refusals other than "the host had already
 #   answered this line"), the client's double click sends one request ("repeated clicks held here 1"); in step
 #   after each round.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "C answer 0 if-open" after the host's answer found no conversation): the
+#   host's "answer 0" ended the spawned talker's conversation. The host now answers "stay" (an answer that leads on; src/Answerpick.cs),
+#   so the joined player's answers have a line to answer.
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
@@ -71,14 +74,14 @@ H dialog-state
 C dialog-state
 expect-same cue
 C dlgcross-mark
-H answer 0
-C answer 0 if-open
+H answer stay
+C answer stay if-open
 wait 4
 C dlgcross-quiet
 H dlgcross-quiet
 H dialog-state
 C dialog-state
-C answer 0 if-open
+C answer stay if-open
 C answer 0 if-open
 wait 4
 C dlgcross-quiet

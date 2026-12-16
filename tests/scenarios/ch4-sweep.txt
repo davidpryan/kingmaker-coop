@@ -12,6 +12,8 @@
 #   (enemies near, no camp allowed in the area) or from kingdom-day (the fixture's synthetic kingdom) is the fixture's
 #   limit, not a sync bug; the expect-same lines are what counts.
 # Passing: every step PASS or SKIP; every expect-same agrees on each joined copy; kingdom-loads at most 1 per copy.
+# 2026-12-16 (PC job hollow68): a pair skipped "C2 move" ("needs C2") and every later step was not run, so the scenario
+#   passed hollow. This is the pair version (C1 only); ch4-sweep-4 keeps the C2/C3 lines on a table of four.
 # PC rerun round 4 (ch1-oleg-defence-4, q31f34fd21003): the chunk began with every member a joined player's, and
 #   'pick ... owned H' found nobody; every member goes back to the host first (scenariolint owners-unknown).
 H assign all H
@@ -29,15 +31,9 @@ expect-same area
 H pick walker 0|any owned H
 H pick m1 1|any owned H not-main
 H assign {m1} C1
-H pick m2 2|any owned H not-main
-H assign {m2} C2
-H pick m3 3|any owned H not-main
-H assign {m3} C3
 wait 3
 H move {walker} 8 0
 C1 move {m1} 4 0
-C2 move {m2} -4 0
-C3 move {m3} 0 4
 wait 6
 expect-instep 60
 H party-print
@@ -98,8 +94,6 @@ H party-print
 C* party-print
 expect-same party 3
 always H assign {m1} {m1.owner}
-always H assign {m2} {m2.owner}
-always H assign {m3} {m3.owner}
 always retry 120 H backup-load ch4sweep
 always wait 45
 always expect-instep 120

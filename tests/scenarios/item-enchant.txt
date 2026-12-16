@@ -17,12 +17,18 @@ H feature itemstate on
 C feature itemstate on
 H feature itemenchant on
 C feature itemenchant on
-H itemstate-enchants Dagger
-C itemstate-enchants Dagger
-H itemstate-enchant-add Dagger Sword
+# 2026-12-16 (PC job hollow68): "itemstate-enchants StandardDagger -> skip: no item named like 'Dagger'"; the host now gives a plain
+#   StandardDagger and a DuelingSwordFlamingPlus1 (its enchantment is the one borrowed) first, by guid (blueprint-names.tsv).
+H give aa514dbf4c3d61f4e9c0738bd4d373cb
+H give 526edab827568c64692a6f868f1660eb
 wait 4
-retry 20 H itemstate-expect-enchants Dagger 1
-retry 20 C itemstate-expect-enchants Dagger 1
+expect-instep 30
+H itemstate-enchants StandardDagger
+C itemstate-enchants StandardDagger
+H itemstate-enchant-add StandardDagger DuelingSwordFlamingPlus1
+wait 4
+retry 20 H itemstate-expect-enchants StandardDagger 1
+retry 20 C itemstate-expect-enchants StandardDagger 1
 retry 20 C itemstate-expect-same
 H itemstate-stats
 C itemstate-stats

@@ -3116,6 +3116,7 @@ namespace KingmakerCoop
         }
 
         ItemsCollection _botLoot;
+        readonly Answerended _answerEnded = new Answerended();   // "answer ... if-open" after an answer ended the conversation (src/Answerended.cs)
         ItemSlot _botSlot;
         ItemEntity _botItem;
 
@@ -3152,6 +3153,7 @@ namespace KingmakerCoop
         public string BotAction(string[] w, Session session)
         {
             Stalls.Step(string.Join(" ", w));   // thread "stallwatch": named in a stall line
+            if (w.Length > 0) _answerEnded.Saw(w[0]);   // src/Answerended.cs: a conversation start forgets the last answer
             { string time = BotTime(w, session); if (time != null) return time; }
             { string botrest = BotrestAction(w, session); if (botrest != null) return botrest; }   // part "botrest": rest-state, camp-role, fatigue-set
             { string botspeed = BotMoveSpeed(w); if (botspeed != null) return botspeed; }   // part "botspeed": move-speed
@@ -3678,13 +3680,18 @@ namespace KingmakerCoop
                     UnitEntityData speaker = Game.Instance.State.Units.FirstOrDefault(x => x.IsInGame && !x.Descriptor.State.IsDead
                         && (x.CharacterName.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) >= 0 || x.Blueprint.name.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) >= 0));
                     if (speaker == null) return "skip: nobody here is named like '" + w[2] + "' (this save has no such character in the area; full suite 2026-12-09)";
+                    BotSpeakersNotRequired();   // the conversation's other speakers (hollow-pass round 2026-12-16, see below)
                     StartDialogExact.Invoke(Dialogs, new object[] { dialog, game.Player.MainCharacter.Value, speaker, null, null });
                     return "ok: started '" + dialog.name + "' with " + speaker.CharacterName;
                 }
                 UnitEntityData owner = SpeakerInArea(dialog);
-                if (owner != null) { StartDialogExact.Invoke(Dialogs, new object[] { dialog, game.Player.MainCharacter.Value, owner, null, null }); return "ok: started '" + dialog.name + "' with " + owner.CharacterName; }
+                // Hollow-pass round 2026-12-16 (dialog-cue: Dialogue_ScaredTrader ended after its first line, no ScaredTrader in the
+                // area): a line whose speaker is a unit blueprint not in the area cannot show (BlueprintCue.CanShow), so a conversation
+                // started without its speakers ends at that line. Speakers are not required while it plays, as for dialog-open.
+                BotSpeakersNotRequired();
+                if (owner != null) { StartDialogExact.Invoke(Dialogs, new object[] { dialog, game.Player.MainCharacter.Value, owner, null, null }); return "ok: started '" + dialog.name + "' with " + owner.CharacterName + " (speakers not required)"; }
                 Dialogs.StartDialogWithoutTarget(dialog, null, game.Player.MainCharacter.Value);
-                return "ok: started '" + dialog.name + "' without a target";
+                return "ok: started '" + dialog.name + "' without a target (speakers not required)";
             }
             if (w[0] == "buy" || w[0] == "sell")
             {
@@ -3739,7 +3746,7 @@ namespace KingmakerCoop
             {
                 var d = Dialogs;
                 // #235: "answer <n> if-open" for scripts whose conversation is not known beforehand: an earlier answer may have ended it
-                if (d.Dialog == null && w.Length > 2 && w[w.Length - 1] == "if-open") return "skip: no conversation is open here (an earlier answer ended it or opened the trade window)";
+                if (d.Dialog == null && w.Length > 2 && w[w.Length - 1] == "if-open") return _answerEnded.WhenNoneOpen(UnityEngine.Time.realtimeSinceStartup) ?? "skip: no conversation is open here (an earlier answer ended it or opened the trade window)";
                 // Chapter 7 thread: "retry <s> H answer <n> until-closed" clicks through a long conversation (the Epilogues
                 // book): "fail" while it stays open, so the retry answers again; "ok" once it has closed.
                 bool untilClosed = w.Length > 2 && w[w.Length - 1] == "until-closed";
@@ -3774,6 +3781,20 @@ namespace KingmakerCoop
                         dists.Add(DialogDistance(answers[n], w[2], true, out found));
                     }
                     pick = TestBot.SeekPick(dists);   // run A: none leads there -> skip, not answer 0
+                    // Hollow-pass round 2026-12-16 (dialog-check): a line that offers only the game's Continue (whose answer has no
+                    // next cue of its own) measured as "none leads there". The line's own next cues are measured then, and the step
+                    // continues and says "fail: not yet" so "retry" walks to the answers (src/Answerpick.cs SeekOrContinue).
+                    var seekCont = BlueprintRoot.Instance.Dialog.ContinueAnswer;
+                    bool seekOnlyContinue = answers.Count == 1 && answers[0] != null && (answers[0] == seekCont || answers[0].name.IndexOf("Continue", StringComparison.Ordinal) >= 0);
+                    string viaFound = null;
+                    int via = seekOnlyContinue && d.CurrentCue != null ? DialogDistance(d.CurrentCue, w[2], true, out viaFound) : int.MaxValue;
+                    pick = Answerpick.SeekOrContinue(pick, seekOnlyContinue, via);
+                    if (pick == Answerpick.SeekContinue)
+                    {
+                        string cueName = d.CurrentCue != null ? d.CurrentCue.name : "(none)";
+                        d.SelectAnswer(answers[0], null);
+                        return "fail: not yet: continued in '" + d.Dialog.name + "' at cue " + cueName + " towards a " + w[2] + " (" + viaFound + ", " + via + " step(s) on)";
+                    }
                     if (pick < 0) return "skip: no answer here leads to a " + w[2] + " (" + answers.Count + " offered in '" + d.Dialog.name + "')";
                 }
                 if (w.Length > 1 && w[1].StartsWith("Answer", StringComparison.Ordinal))
@@ -3810,11 +3831,13 @@ namespace KingmakerCoop
                 }
 #endif
                 d.SelectAnswer(chosen, null);   // through the hook: a client's choice goes to the host as a request
+                _answerEnded.Answered(inDialog, UnityEngine.Time.realtimeSinceStartup);   // src/Answerended.cs
                 if (untilClosed && Dialogs.Dialog != null) return "fail: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'; still open at cue " + (Dialogs.CurrentCue != null ? Dialogs.CurrentCue.name : "(none)");
                 return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'" + (untilClosed ? "; the conversation has closed" : "");
             }
             if (w[0] == "end-dialog")
             {
+                BotDialogOpenTick();
                 if (Dialogs.Dialog == null) return "ok: no conversation was open";
                 Dialogs.StopDialog();
                 return "ok: conversation ended";
@@ -4150,6 +4173,7 @@ namespace KingmakerCoop
                 {
                     var party = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
                     UnitEntityData body = Nearest(unit, u => u.Descriptor.State.IsDead && !party.Contains(u) && u.Descriptor.Inventory != null && u.Descriptor.Inventory.Items.Count > 0, 40f);
+                    if (Lootnone.Wanted(w)) return Lootnone.Answer(unit.CharacterName, body != null ? body.CharacterName : null, body != null ? body.Descriptor.Inventory.Items.Count : 0, 40);   // "none": src/Lootnone.cs
                     if (body == null) return "skip: no body with anything on it within 40 m of " + unit.CharacterName;
                     _botLoot = body.Descriptor.Inventory;
                     unit.Commands.Run(new UnitLootUnit(body));

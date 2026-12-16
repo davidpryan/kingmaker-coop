@@ -12,24 +12,35 @@
 # Passing: every step PASS. "objects" on both copies after the two clicks lists the same objects in the same states
 #   (compare the "[state]" parts by eye: distances differ, states do not; "expect-same within 4" compares the first
 #   four words only); "expect-instep" passes (the host's object states win).
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "H pick 2 candle -> skip: no party member like 'candle'"): two faults.
+#   (1) The host's "pick <index> <object>" was read by the bot as its own variable pick ("pick <name> <member>"); only "C pick"
+#   lines ever reached the object pick. A number in the name's place now means the object pick (TestBot.IsObjectPick, BotTest).
+#   (2) Oleg's has no candles. The hexagram's candles are AbandonedKeep_Interior's _Candle_1.._Candle_6 (scene tour: around
+#   59,-10.6,-10.7, about 72 m from the FromBloom enter point AbandonedKeep_Interior_BloomEntrance), so the party travels there
+#   and each member walks to the nearest "_Candle_" within 150 m (longer waits for the walk). Whether the candles are usable
+#   before the story reaches them is not known: a "no usable object" FAIL then names that.
 H backup-save candles
 wait 10
 H pick mine 0
 H assign {mine} C
 H pick hosts 2|1|any owned H
 wait 2
+H goto-area AbandonedKeep_Interior_BloomEntrance
+wait 20
+retry 120 C expect-with-host
+expect-instep 90
 H objects 40
 C objects 40
-H pick {hosts} candle
-C pick {mine} candle
-wait 6
+H pick {hosts} _Candle_ 150
+C pick {mine} _Candle_ 150
+wait 40
 H objects 40
 C objects 40
 expect-same within 4
 expect-instep 30
-C pick {mine} candle
-H pick {hosts} candle
-wait 6
+C pick {mine} _Candle_ 150
+H pick {hosts} _Candle_ 150
+wait 20
 H objects 40
 C objects 40
 expect-same within 4

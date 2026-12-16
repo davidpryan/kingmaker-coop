@@ -21,12 +21,19 @@
 #   "C cutscene-steps" lines are reports: "host values used" > 0 only when the picked cutscene has a random wait.
 # Not covered here: a cutscene the story starts (zones, conversations), a gate with a random track (the safe pick has
 #   none that the bot can see), a conversation inside a cutscene, the host's save loaded mid-cutscene.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68): the bot refused the named scene ("LinziQ2_BardsFear: a track repeats (it would not end by itself)"; it has no random wait now, so "host values used" stays 0 (report only)). The dump's notes above
+#   looked at the first gate only; the whole gate chain (cutscenes.jsonl.gz, m_EndGate) shows WereratLeader reaching CommandStartDialog
+#   and CommandAction, TartukCutscene CommandAddFogOfWarRevealer, CommandStartDialog and more, and LinziQ2_BardsFear a repeating track,
+#   exactly the bot's three verdicts. The scene is now LoveEventFadeOut (guid f91e28b2...): three tracks, CommandLockControls (lock),
+#   CommandFadeout (1 s), CommandDelay 3 s, one end gate, no unit, no parameter, not background, nothing repeats, every command on
+#   Scenepick.SafeCommands; the only safe scene in the dump with no unit at all that lasts 3 s or more. datacheck rule cutscene-unsafe
+#   now walks the gate chain for every 'play-cutscene <name>' without 'force'.
 H list-cutscenes
-H play-cutscene LinziQ2_BardsFear
+H play-cutscene LoveEventFadeOut
 retry 10 H cutscene-state playing
 retry 90 H cutscene-state none
 retry 30 C cutscene-state none
-C cutscene-last
+C cutscene-last need LoveEventFadeOut
 expect-instep 30
 C cutscene-steps reset
 H play-cutscene last

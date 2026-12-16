@@ -14,6 +14,12 @@
 # Passing: every step PASS or SKIP (book-to-choose SKIPs when the event offers no choose-character answer from where it
 #   starts). CentaurSavedFromBulette is the same on every copy after the event; after the travel to NomenTribe every copy is
 #   with the host and npc-print's "out" (units a script took out of the game) and "side" are the same on every copy.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "book-to-choose -> no choose-character answer can be reached from cue
+#   Cue_0008"): Bulette_DLC2_GMBE has no choose-character answer at all (blueprint dump: its 13 answers are all CharacterSelection
+#   Clear), so the joined player's character can never be the one chosen here. The two choose lines are gone; the host walks the
+#   book (its checks are the host's rolls) and the flag and the travel are compared as before. datacheck rule no-choose-answer
+#   catches a book-to-choose / book-answer choose in a conversation without such an answer. "book-through" answers "fail: still
+#   open" until the book has closed, so the three plain lines (never reached before) are one "retry 90 H book-through".
 H backup-save dlc2bulette
 wait 15
 H pick mine 1|2|any not-main
@@ -26,17 +32,7 @@ wait 4
 H book-state
 C* book-state
 expect-same cue
-retry 30 H book-to-choose
-C book-answer choose {mine}
-wait 4
-H book-state
-C* book-state
-expect-same cue
-H book-through
-wait 3
-H book-through
-wait 3
-H book-through
+retry 90 H book-through
 wait 6
 H get-flag CentaurSavedFromBulette
 C* get-flag CentaurSavedFromBulette

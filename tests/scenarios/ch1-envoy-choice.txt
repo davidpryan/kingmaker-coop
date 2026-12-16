@@ -26,6 +26,11 @@
 #   kingdom's build points the same on both copies at the end; both in step.
 # 2026-12-14 (rerun, scenariolint answer-suggestion): the main character is a joined player's and dialog-open makes it the
 #   initiator, so that player picks the answers (dlgspeaker); the host takes the conversation before its H answer lines.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "no save named 'Coop fixture ch1-envoy'", 3 passed, 55 skipped, a hollow
+#   PASS): no fixture exists and the manifest names no build script ("-"). Nothing here can run without it, so the full suite now
+#   counts a missing fixture save as NOT-RUN (tools/fullsuite NOT_STARTED), not as a pass. Before a recipe is written: the blueprint
+#   dump shows the envoy choice is Dialogue_Jamandi_Official Answer_0012/0013/0014 (Envoy = 3/1/2), and that conversation's own
+#   condition is CueSeen of Cue_0001 of Dialogue_Lander or Dialogue_Natala, which the recipe above does not give.
 H backup-save envoychoice
 wait 15
 H pick mine 0

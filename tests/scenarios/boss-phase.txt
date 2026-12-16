@@ -9,13 +9,25 @@
 #   HoragnamonBossUnit b99ff857... has no trigger in the area dump). The sides: "enemy" is forced. Not part of "all".
 # Passing: every step PASS. After mid-hp half and again after mid-hp 5 the joined copy's unit has the host's hit points
 #   (expect-same on "fp" of mid-state) and the unit count is the same; a trigger, if the area has one, fired once on each.
+# PC run 2026-12-16 (hollow68): "healthtrig-hit half -> skip: this area has no health trigger with a living owner listening":
+#   the bot's trigger search could never find a unit (GetSubscribingUnit() is null for area components [IL 2.1.7b]; fixed in
+#   GameBridge.Botswitches.cs, src/Healthcross.cs) and the scenario ran in the chunk's default save, not VordakaiTombLevel2.
+#   Now it names the fixture below, and the boss is spawned at full hit points ("hp 40" only lowered HPLeft under the
+#   real MaxHP, below the 50 % threshold already, so no crossing could happen): "mid-hp half" stops at half, "mid-hp 5"
+#   crosses 50 % (the trigger fires: "healthtrig-state sent"), "healthtrig-hit half" then finds the living boss.
+#   The trigger's actions (a cutscene under a flag) change the story: the always line loads the fixture back.
+# fixture: ch3-soul-jars chapter 3
+# The scenario loads its fixture itself (a self-loading scenario: the runner then loads none first) and again at the end.
+H fixture-load ch3-soul-jars
+wait 45
+expect-instep 90
 H feature healthtrig on
 C feature healthtrig on
 H pick mine 0|any
 H assign {mine} C
 H pick hosts 2|any owned H
 H protect all
-H spawn f66d7df4dc3c7e04d9f357935e95f9e9 near {mine} dist 9 enemy hp 40
+H spawn f66d7df4dc3c7e04d9f357935e95f9e9 near {mine} dist 9 enemy
 wait 4
 H unpause
 wait 1
@@ -52,3 +64,4 @@ always H kill-enemy {hosts} if-any
 always H assign {mine} {mine.owner}
 always H cleanup
 always H protect all off
+always H fixture-load ch3-soul-jars

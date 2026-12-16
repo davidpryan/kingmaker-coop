@@ -28,7 +28,8 @@ namespace KingmakerCoop
     //   kingdom-stat <stat> <n>    sets a kingdom stat's value (as the repair does; the rank is the game's to recompute at the
     //                              next day) - to put a stat low for a penalty or game-over scenario
     //   kingdom-quit [post|name]   an advisor leaves for good: KingdomState.ForceRemoveLeader(LeaderType) (what a quit calls)
-    //   kingdom-artisan-gift [part] unlocks the artisan's shop, asks for a gift (first item deck) and collects it into the party's inventory
+    //   kingdom-artisan-gift [part] unlocks the artisan's shop and first tier, asks for a gift (first item deck); collects it when ready
+    //   kingdom-artisan-gift collect [part]  collects a gift asked for before (fails while it is not ready)
     //   kingdom-auto               the kingdom AI plays one day itself (KingdomAIRunner.PlayOneDay): advisors resolve events alone
     // Any copy (more): kingdom-history (last five events' roll, DC, margin, modifier as one word, `expect-same history`),
     //   kingdom-artisans (`expect-same artisans`), kingdom-regions (`expect-same regions`)
@@ -65,7 +66,7 @@ namespace KingmakerCoop
                     case "kingdom-roll": return BotKingdomRoll(w.Length > 1 ? w[1] : null);
                     case "kingdom-stat": return BotKingdomStatSet(w);
                     case "kingdom-quit": return BotKingdomQuit(w.Length > 1 ? w[1] : null);
-                    case "kingdom-artisan-gift": return BotKingdomArtisanGift(w.Length > 1 ? w[1] : null);
+                    case "kingdom-artisan-gift": return w.Length > 1 && w[1] == "collect" ? BotKingdomArtisanGift(w.Length > 2 ? w[2] : null, true) : BotKingdomArtisanGift(w.Length > 1 ? w[1] : null, false);
                     case "kingdom-auto": return BotKingdomAuto();
                     default: return BotKingdomUnrestSet(w);
                 }
@@ -238,7 +239,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>An artisan's gift: unlock the shop, ask for a gift from the first deck, collect it into the party's inventory.</summary>
-        string BotKingdomArtisanGift(string part)
+        string BotKingdomArtisanGift(string part, bool collect)
         {
             KingdomState k = KingdomState.Instance;
             Artisan pick = null;
@@ -249,9 +250,17 @@ namespace KingmakerCoop
             if (pick == null) return "skip: no artisan " + (string.IsNullOrEmpty(part) ? "" : "named like '" + part + "' ") + "in the kingdom's regions (`H kingdom-artisans`)";
             string line = BotKingdomArtisanLine(pick);
             if (pick.Blueprint.ItemDecks == null || pick.Blueprint.ItemDecks.Count == 0) return "skip: " + line + " has no item deck";
-            pick.BuildingUnlocked = true;
-            if (!pick.HasGift) pick.RequestGift(pick.Blueprint.ItemDecks[0]);
-            if (!pick.HasGift) return "skip: the game made no gift for " + line + " (its conditions are not met)";
+            if (!collect)
+            {
+                pick.BuildingUnlocked = true;
+                // [IL 2.1.7b] ScheduleProoduction returns at once while no tier is unlocked (what building the artisan's shop
+                // upgrades does); the first tier is unlocked here, as a bare kingdom has none (PC job 2026-12-16: "ends0").
+                if (pick.TiersUnlocked != null && pick.TiersUnlocked.Length > 0 && Array.IndexOf(pick.TiersUnlocked, true) < 0) pick.TiersUnlocked[0] = true;
+                if (!pick.HasGift && pick.CurrentProduction.Count == 0) pick.RequestGift(pick.Blueprint.ItemDecks[0]);
+                Session.MarkStoryChanged();
+            }
+            string wait = Kingdomrisk.GiftAnswer(collect, pick.HasGift, pick.CurrentProduction.Count, k.CurrentDay, pick.ProductionEndsOn, BotKingdomArtisanLine(pick));
+            if (wait != null) { Log("Co-op: test bot: artisan gift: " + wait); return wait; }
             pick.CollectGift(Game.Instance.Player.Inventory);
             Session.MarkStoryChanged();
             Log("Co-op: test bot: artisan gift collected: " + line);

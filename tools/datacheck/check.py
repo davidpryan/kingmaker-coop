@@ -257,7 +257,10 @@ class Ctx:
         self.dialogs = set(); self.answers = set(); self.dialog_dir = None; self._graph = None; self.fixture_state = {}
         self.dialog_fields = {}; self.touches = {}; self.show_once = set()
         self.dialog_cache = {}; self.flag_guid = {}; self.kingdom_events = []; self.kingdom_events_norm = ''; self.cutscene_guids = set(); self.cutscene_lc = set()
+        self.obj_days = {}   # objective name (lower case) -> AutoFailDays (objective-start-none)
         self.ability_objs = {}; self.buff_by_guid = {}   # BlueprintAbility by name, BlueprintBuff by guid (buff-ends-on-hit)
+        self.answer_sel = {}   # BlueprintAnswer guid -> CharacterSelection.SelectionType (no-random-answer, no-choose-answer)
+        self._cutscenes = None; self._safe_commands = set()   # cutscenes.jsonl.gz by guid, Scenepick.SafeCommands (cutscene-unsafe)
 
     def dialog_graph(self):
         """guid -> (type, name, [child guids]) of the dialog dump, loaded when a scenario needs it."""
@@ -276,11 +279,60 @@ class Ctx:
                         for key in ('FirstCue', 'Answers', 'Continue', 'NextCue', 'Cues', 'Exit', 'Success', 'Fail'):
                             collect_refs(fl.get(key), kids)
                         g[o['guid']] = (o['type'], o['name'], kids, fl.get('Conditions'), fl.get('ShowConditions'))
+                        if o['type'] == 'BlueprintAnswer': self.answer_sel[o['guid']] = (fl.get('CharacterSelection') or {}).get('SelectionType')
                         if o['type'] == 'BlueprintDialog': self.dialog_fields[o['guid']] = fl
                         if fl.get('ShowOnce') and not fl.get('ShowOnceCurrentDialog'): self.show_once.add(o['guid'])   # Player.Dialog.ShownCues
                         else: self.touches[o['guid']] = flag_actions(fl)
             self._graph = g
         return self._graph
+
+    def selections(self, name):
+        """The CharacterSelection types of every answer reachable in the dialog of this name, or None (no such dialog)."""
+        g = self.dialog_graph()
+        start = [k for k, v in g.items() if v[0] == 'BlueprintDialog' and v[1].lower() == name.lower()]
+        if not start: return None
+        seen, todo, out = set(), list(start), set()
+        while todo:
+            k = todo.pop()
+            if k in seen or k not in g: continue
+            seen.add(k)
+            if g[k][0] == 'BlueprintAnswer': out.add(self.answer_sel.get(k))
+            todo.extend(g[k][2])
+        return out
+    def cutscene_why(self, name):
+        """Why the bot's play-cutscene refuses this scene without 'force' (Scenepick.Why, first reason), or None: walked over the
+        whole gate chain (every track's commands, then its m_EndGate) as the game part does. None also when the dump is absent."""
+        if self._cutscenes is None:
+            self._cutscenes = {}
+            path = os.path.join(self.dialog_dir, 'bpdump-out2', 'cutscenes.jsonl.gz') if self.dialog_dir else None
+            if path and os.path.exists(path):
+                with gzip.open(path, 'rt', encoding='utf-8') as f:
+                    for line in f:
+                        try: o = json.loads(line)
+                        except ValueError: continue
+                        self._cutscenes[o['guid']] = o
+            sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'Scenepick.cs')
+            m = re.search(r'SafeCommands\s*=\s*\{(.*?)\};', open(sp, encoding='utf-8').read(), re.S) if os.path.exists(sp) else None
+            self._safe_commands = set(re.findall(r'"([A-Za-z]+)"', m.group(1))) if m else set()
+        start = [o for o in self._cutscenes.values() if o.get('type') == 'Cutscene' and o.get('name', '').lower() == name.lower()]
+        if not start or not self._safe_commands: return None
+        c = start[0]
+        if (c.get('fields') or {}).get('IsBackground'): return 'a background cutscene (no player sees it; not watched by the mod)'
+        cmds, repeats, seen, todo = [], False, set(), [c['guid']]
+        while todo:
+            g = todo.pop()
+            if g in seen or g not in self._cutscenes: continue
+            seen.add(g)
+            for t in (self._cutscenes[g].get('fields') or {}).get('m_Tracks') or []:
+                if not isinstance(t, dict): continue
+                if t.get('m_Repeat'): repeats = True
+                cmds += [x.get('$type') for x in t.get('m_Commands') or [] if isinstance(x, dict)]
+                eg = (t.get('m_EndGate') or {}).get('$ref')
+                if eg: todo.append(eg)
+        if repeats: return 'a track repeats (it would not end by itself)'
+        if not cmds: return 'no commands'
+        bad = next((x for x in cmds if x not in self._safe_commands), None)
+        return ('command %s may change the story or needs its scene' % bad) if bad else None
 
     def fixture_flags(self, tag):
         """{flag guid: value} of the newest fixture save of this tag in <data>/fixtures, or None (no save, not readable)."""
@@ -386,6 +438,78 @@ class Ctx:
         for k in g[hits[0]][2]:
             if k in g and checker_holds(g[k][3], env) is not False: return g[k][1], None
         return None, 'no cue of its NextCue can play'
+
+    def dialog_nodes(self):
+        """guid -> {type, name, cont, answers, next, cutscene} of the dialog dump (cutscene-unreached), loaded once."""
+        if getattr(self, '_nodes', None) is None:
+            n = {}
+            path = os.path.join(self.dialog_dir, 'bpdump-out2', 'dialog.jsonl.gz') if self.dialog_dir else None
+            if path and os.path.exists(path):
+                with gzip.open(path, 'rt', encoding='utf-8') as f:
+                    for line in f:
+                        try: o = json.loads(line)
+                        except ValueError: continue
+                        fl = o.get('fields') or {}
+                        refs = lambda k: [c['$ref'] for c in ((fl.get(k) or {}).get('Cues') or []) if isinstance(c, dict) and '$ref' in c]
+                        lst = lambda k: [c['$ref'] for c in (fl.get(k) or []) if isinstance(c, dict) and '$ref' in c]
+                        n[o['guid']] = dict(type=o['type'], name=o['name'], first=refs('FirstCue'), cont=refs('Continue'), next=refs('NextCue'),
+                                            answers=lst('Answers'), cutscene='"PlayCutscene"' in line)
+            self._nodes = n
+        return self._nodes
+
+    def cutscene_unreached(self, dialog_name, answer_lines):
+        """None when the scenario's answers (each a list of words after 'answer') reach a cue or answer that plays a cutscene in
+        that conversation, or when the walk cannot be followed (an answer word it does not model, a node it does not know, no
+        cutscene in the conversation); else why not. Cue conditions are not evaluated: of a NextCue list the first is followed,
+        and any of them playing a cutscene counts (ThirdMirror_HATEOT_dialog: Cue_0010/Cue_0011, one per WrigglingManState)."""
+        n = self.dialog_nodes()
+        start = [g for g, v in n.items() if v['type'] == 'BlueprintDialog' and v['name'].lower() == dialog_name.lower()]
+        if len(start) != 1: return None
+        seen, todo, any_cut = set(), list(n[start[0]]['first']), False
+        while todo:
+            g = todo.pop()
+            if g in seen or g not in n: continue
+            seen.add(g); any_cut = any_cut or n[g]['cutscene']
+            todo.extend(n[g]['cont'] + n[g]['next'] + n[g]['answers'])
+        if not any_cut: return None
+        def offered(cue):
+            out = []
+            for a in n[cue]['answers']:
+                if a in n and n[a]['type'] == 'BlueprintAnswersList': out.extend(x for x in n[a]['answers'] if x in n)
+                elif a in n: out.append(a)
+            return out
+        pos = n[start[0]]['first'][0] if n[start[0]]['first'] else None
+        reached = lambda g: g in n and n[g]['cutscene']
+        if pos is None or pos not in n: return None
+        if reached(pos): return None
+        given = []
+        for words in answer_lines:
+            if pos is None: break
+            w0 = words[0]
+            walk = len(words) > 1 and words[1] == 'walk'
+            for _ in range(30):
+                if n.get(pos, {}).get('type') != 'BlueprintCue': return None   # sequences, checks: not modelled
+                opts = offered(pos)
+                if opts:
+                    if re.fullmatch(r'\d+', w0): pick = opts[min(int(w0), len(opts) - 1)]
+                    elif w0 == 'last': pick = opts[-1]
+                    elif w0.startswith('Answer'):
+                        hit = [a for a in opts if n[a]['name'] == w0]
+                        if not hit: return None
+                        pick = hit[0]
+                    else: return None
+                    given.append(n[pick]['name'])
+                    if reached(pick) or any(reached(c) for c in n[pick]['next']): return None
+                    pos = n[pick]['next'][0] if n[pick]['next'] else None
+                    break
+                if not n[pos]['cont']: pos = None; break
+                given.append('continue')
+                pos = n[pos]['cont'][0]
+                if reached(pos): return None
+                if not (walk and w0.startswith('Answer')): break
+            if pos is not None and pos not in n: return None
+        stop = n[pos]['name'] if pos in n else 'the end of the conversation'
+        return 'the answers given (%s) stop at %s; no cue or answer on that path plays a cutscene (walk to the answer that does, e.g. "retry 40 H answer <Answer_NNNN> walk")' % (', '.join(given) or 'none', stop)
 
     def reachable_answers(self, dialog_name):
         if dialog_name in self.dialog_cache: return self.dialog_cache[dialog_name]
@@ -580,6 +704,13 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
             if len(plain) > 1: err(i, 'objective-missing', 'fixture-set objective %s: an objective of %d quests, write Quest/Objective' % (w, len(plain))); ok = True
         if not ok: err(i, 'objective-missing', 'fixture-set objective %s: no single quest objective matches (the bot resolves like Fixtureedit.ResolveObjective)' % w)
         if len(args) > 2 and args[2] not in OBJ_STATES: err(i, 'objective-state', 'fixture-set objective %s %s: state is one of %s' % (w, args[2], '/'.join(OBJ_STATES)))
+    # [objective-start-none] 'objective-start <part>' that the bot's Questclock.PickToStart can never take: no objective has that
+    # whole name and none with a deadline (AutoFailDays > 0) contains the part (PC job 2026-12-16 quest-fails-event: a 0-day
+    # objective was named by a part only before the bot took whole names)
+    if verb == 'objective-start' and args and args[0] != 'any' and ctx.obj_days:
+        w = args[0].lower()
+        if w not in ctx.obj_days and not any(w in n and d > 0 for n, d in ctx.obj_days.items()):
+            err(i, 'objective-start-none', 'objective-start %s: no objective has that whole name and none with a deadline contains it, so the bot always skips' % args[0])
     if verb == 'fixture-check':
         for j, a in enumerate(args[:-2]):
             if a == 'objective': state.setdefault('objs', {})[args[j + 1]] = args[j + 2]
@@ -606,6 +737,29 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
             state['opened'] = True
             why = ctx.dialog_closed(args[0], state)
             if why: err(i, 'dialog-closed', '%s %s: %s' % (verb, args[0], why))
+    # [no-random-answer] / [no-choose-answer] (PC job 2026-12-16-hollow68): 'dlgactor-seek' walks to an answer whose speaker is a
+    # random party member (CharacterSelection Random), 'book-to-choose' / 'book-answer choose' to one where the player chooses the
+    # character (Manual). raven-refuse-name sought a Random answer in Dialogue_Raven_FirstTalk and dlc2-bulette-flag a Manual one
+    # in Bulette_DLC2_GMBE; neither conversation has one anywhere, so both scenarios skipped and passed hollow.
+    if verb in ('dialog-open', 'start-dialog') and args and re.fullmatch(r'[A-Za-z0-9_]+', args[0]): state['sel_dialog'] = args[0]
+    if verb == 'book-start' and args:
+        named = [a for a in args if a.lower() in ctx.dialogs] if ctx.dialogs else []
+        state['sel_dialog'] = named[0] if named else None
+    if verb == 'dlgactor-seek' and state.get('sel_dialog'):
+        sels = ctx.selections(state['sel_dialog'])
+        if sels is not None and 'Random' not in sels:
+            err(i, 'no-random-answer', 'dlgactor-seek: %s has no answer whose speaker is a random party member (CharacterSelection Random) anywhere, so the seek can only skip' % state['sel_dialog'])
+    if (verb == 'book-to-choose' or (verb == 'book-answer' and args[:1] == ['choose'])) and state.get('sel_dialog'):
+        sels = ctx.selections(state['sel_dialog'])
+        if sels is not None and 'Manual' not in sels:
+            err(i, 'no-choose-answer', '%s: %s has no choose-character answer (CharacterSelection Manual) anywhere, so this can only skip' % (verb, state['sel_dialog']))
+    if verb in ('talk', 'spawn-talk', 'scene-talk', 'guard-near', 'play-cutscene', 'goto-area', 'fixture-load', 'backup-load', 'load-save'): state['dialog'] = None; state['sel_dialog'] = None
+    if verb in ('dialog-open', 'start-dialog'): state['answers'] = []
+    if verb == 'answer' and args and state.get('dialog') is not None: state.setdefault('answers', []).append(args)
+    if verb == 'cutscene-last' and state.get('dialog') and state.get('answers') is not None:
+        why = ctx.cutscene_unreached(state['dialog'], state['answers'])
+        if why: err(i, 'cutscene-unreached', 'cutscene-last after %s: %s' % (state['dialog'], why))
+        state['answers'] = None
     if verb in ('talk', 'spawn-talk', 'scene-talk', 'guard-near', 'play-cutscene', 'goto-area', 'fixture-load', 'backup-load', 'load-save'): state['dialog'] = None
     if verb in ('goto-area', 'backup-load', 'load-save', 'answer', 'play-cutscene', 'fixture-set') and not (verb == 'fixture-set' and args[:1] in (['flag'], ['unflag'])): state['moved'] = True
     if verb == 'answer' and args and re.fullmatch(r'Answer_[0-9A-Za-z_]+', args[0]) and ctx.answers:
@@ -618,6 +772,12 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
         a = args[0]
         if (HEX.fullmatch(a) and a not in ctx.cutscene_guids) or (not HEX.fullmatch(a) and re.fullmatch(r'[A-Za-z0-9_]+', a) and a.lower() not in ctx.cutscene_lc):
             if ctx.cutscene_lc: err(i, 'cutscene-missing', 'play-cutscene %s: no Cutscene with that %s' % (a, 'guid' if HEX.fullmatch(a) else 'name'))
+    # [cutscene-unsafe] 'play-cutscene <name>' without 'force' for a scene the bot refuses (Scenepick.Why over the whole gate chain):
+    # PC job 2026-12-16-hollow68 cutscene (WereratLeader: CommandStartDialog), cutscene-buff (TartukCutscene:
+    # CommandAddFogOfWarRevealer), cutscene-steps (LinziQ2_BardsFear: a repeating track); the headers had read the first gate only.
+    if verb == 'play-cutscene' and args and 'force' not in args and re.fullmatch(r'[A-Za-z0-9_]+', args[0]) and args[0] not in ('pick', 'last'):
+        why = ctx.cutscene_why(args[0])
+        if why: err(i, 'cutscene-unsafe', "play-cutscene %s: the bot refuses it without 'force': %s (read over every gate of the scene)" % (args[0], why))
     if verb in ('ability-use', 'ability-add') and len(args) >= 2 and ctx.abilities:
         a = args[1]
         if HEX.fullmatch(a): pass   # the type of a guid is checked above
@@ -703,6 +863,7 @@ def build_ctx(d, by_guid, by_name):
             if o['type'] != 'BlueprintQuestObjective': continue
             q = ((o.get('fields') or {}).get('m_Quest') or {}).get('$name')
             if q: c.objectives[q + '/' + o['name']] = o['guid']
+            c.obj_days[o['name'].lower()] = int((o.get('fields') or {}).get('AutoFailDays') or 0)
     return c
 
 

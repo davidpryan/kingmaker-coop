@@ -14,12 +14,19 @@
 #   buffends. A buff that C lets run out during the cutscene (the cutscene's time counted twice or not at all) fails the
 #   "buff-left ... 60" step. Report which of the two copies ran the cutscene. The buff is Bless (BlessBuff), not Entangle,
 #   which frees itself on its first round when the bot adds it (see clock-behind).
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68): the bot refused the named scene ("TartukCutscene: command CommandAddFogOfWarRevealer may change the story or needs its scene"). The dump's notes above
+#   looked at the first gate only; the whole gate chain (cutscenes.jsonl.gz, m_EndGate) shows WereratLeader reaching CommandStartDialog
+#   and CommandAction, TartukCutscene CommandAddFogOfWarRevealer, CommandStartDialog and more, and LinziQ2_BardsFear a repeating track,
+#   exactly the bot's three verdicts. The scene is now LoveEventFadeOut (guid f91e28b2...): three tracks, CommandLockControls (lock),
+#   CommandFadeout (1 s), CommandDelay 3 s, one end gate, no unit, no parameter, not background, nothing repeats, every command on
+#   Scenepick.SafeCommands; the only safe scene in the dump with no unit at all that lasts 3 s or more. datacheck rule cutscene-unsafe
+#   now walks the gate chain for every 'play-cutscene <name>' without 'force'.
 H pick victim any not-main
 H buff {victim} 87b8c6270ea85c743afc734dfe99afee 20
 wait 5
 retry 20 C buff-left {victim} BlessBuff 90
 H list-cutscenes
-H play-cutscene TartukCutscene
+H play-cutscene LoveEventFadeOut
 wait 2
 C buff-end {victim} BlessBuff 20
 retry 90 H cutscene-state none

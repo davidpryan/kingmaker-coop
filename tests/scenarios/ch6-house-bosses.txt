@@ -143,6 +143,12 @@ retry 20 C spawn-check
 retry 20 H spawn-check
 expect-same state
 C ids-expect-same 1
+# PC run 2026-12-16 (hollow68): the Burble confused nobody again ("the host has sent no confusion round"), so the follow step
+#   skipped and the scenario passed hollow. The Burble's own confusion is random (rule 3); the step is about following the host's
+#   confusion, so the host now gives the member the confusion spell's own buff (886c7407..., as confusion-orderhost) for 12 s
+#   and the joined copy must follow the rounds it makes. The Burble may still confuse too; either way there is a round.
+H buff {mine} 886c7407dc629dc499b9f1465ff382df 12
+H unpause
 wait 8
 H confusion-state {mine}
 # Nightly 2026-12-13 (q70d844631002): "not confused on this copy; Valerie: confused no ... host round none yet": the Burble
@@ -156,5 +162,6 @@ H kill-enemy {mine} if-any
 wait 4
 expect-instep 30
 H cleanup fight
+always H buff-drop {mine} 886c7407dc629dc499b9f1465ff382df
 always H cleanup
 always H protect all off

@@ -69,7 +69,7 @@ namespace KingmakerCoop
                 if (at > 0 && at + 1 < w.Length) int.TryParse(w[at + 1], out max);
                 var list = new System.Collections.Generic.List<UnitSpawner>();
                 foreach (UnitSpawner sp in UnityEngine.Object.FindObjectsOfType<UnitSpawner>())
-                    if (sp != null && sp.Data != null && sp.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0) list.Add(sp);
+                    if (sp != null && sp.Data != null && Spawnpick.PathMatches(SpawnpickPath(sp.transform), w[1])) list.Add(sp);   // the spawner or a parent (src/Spawnpick.cs PathMatches)
                 list.Sort(SpawnpickById.Instance);
                 if (list.Count > max) list.RemoveRange(max, list.Count - max);
                 if (reverse) list.Reverse();
@@ -104,6 +104,13 @@ namespace KingmakerCoop
             }
             if (w[0] != "spawnpick-state") return null;
             return "ok: switch " + (SpawnpickOn ? "on" : "off") + ", keyed " + _spawnpickKeyed + ", plain " + _spawnpickPlain + ", open " + _spawnScopes.Count;
+        }
+        /// <summary>"Parent/.../Name" of a scene object (Unity Transform.parent and .name), at most 8 levels up.</summary>
+        static string SpawnpickPath(UnityEngine.Transform t)
+        {
+            string path = "";
+            for (int i = 0; t != null && i < 8; i++, t = t.parent) path = path.Length == 0 ? t.name : t.name + "/" + path;
+            return path;
         }
         /// <summary>Spawners by scene id (a class of its own: a lambda over UnitSpawner would be a GameBridge field, see tools/coretypes).</summary>
         sealed class SpawnpickById : System.Collections.Generic.IComparer<UnitSpawner>

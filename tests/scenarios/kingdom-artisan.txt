@@ -40,6 +40,11 @@ H kingdom-days 60
 wait 5
 H kingdom-days 60
 wait 5
+# 2026-12-16 (PC job hollow68): "kingdom-artisan-gift -> skip: the game made no gift ... ends0": a bare kingdom unlocks no artisan
+#   tier, and the game produces nothing without one; a gift also takes kingdom days. The ask now unlocks the first tier and
+#   answers ok with the day it is ready; this collects it after the days (fails, naming the day, if it is not ready).
+H kingdom-artisan-gift collect
+wait 3
 H kingdom-stats
 H itemstate-stats
 always H kingdom-leave if-open

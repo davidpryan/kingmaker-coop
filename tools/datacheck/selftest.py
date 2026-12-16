@@ -6,11 +6,12 @@ with tempfile.TemporaryDirectory() as d:
     os.makedirs(os.path.join(d, 'bpdump-out2'))
     G = lambda c: c * 32
     names = [(G('a'), 'BlueprintBuff', 'GoodBuff'), (G('b'), 'BlueprintUnit', 'Kobold'), (G('c'), 'BlueprintAreaEnterPoint', 'Cave_Enter'),
-             (G('d'), 'BlueprintBuff', 'Calm'), (G('f'), 'BlueprintDialog', 'Talk'), (G('1'), 'BlueprintUnlockableFlag', 'DoorOpen'),
+             (G('d'), 'BlueprintBuff', 'Calm'), (G('f'), 'BlueprintDialog', 'Talk'), ('c' * 31 + '1', 'BlueprintDialog', 'Rand'), (G('1'), 'BlueprintUnlockableFlag', 'DoorOpen'),
              (G('2'), 'BlueprintKingdomEvent', 'ArcaneRankUpto2'), (G('5'), 'BlueprintAnswer', 'Answer_0001'), (G('6'), 'BlueprintAnswer', 'Answer_0002'),
              (G('7'), 'BlueprintAbility', 'HoldPerson'), (G('8'), 'BlueprintAbility', 'HoldMonster'), (G('0'), 'BlueprintAbility', 'HoldAnimal'),
              (G('4'), 'BlueprintCue', 'Cue_0001'), (G('3'), 'Cutscene', 'Intro'), (G('9'), 'BlueprintQuest', 'Q_Main'), ('d' * 31 + '1', 'BlueprintDialog', 'Gate1'), ('d' * 31 + '2', 'BlueprintCue', 'Cue_0009'),
              ('d' * 31 + '3', 'BlueprintDialog', 'Gate2'), ('d' * 31 + '4', 'BlueprintCue', 'Cue_0010'), ('d' * 31 + '5', 'BlueprintDialog', 'Gate3'), ('d' * 31 + '6', 'BlueprintCue', 'Cue_0011'), ('d' * 31 + '7', 'BlueprintDialog', 'Gate4'), ('d' * 31 + '9', 'BlueprintDialog', 'Gate5'),
+             ('a' * 31 + '1', 'BlueprintDialog', 'Mirror'), ('a' * 31 + '6', 'BlueprintAnswer', 'Answer_0016'), ('a' * 31 + '7', 'BlueprintAnswer', 'Answer_0019'),
              ('d' * 31 + 'a', 'BlueprintDialog', 'Gate6'), ('e' * 31 + '1', 'BlueprintCue', 'Cue_0012'), ('f' * 31 + '4', 'BlueprintBuff', 'ThrallBuff')]
     open(os.path.join(d, 'blueprint-names.tsv'), 'w').write(''.join('\t'.join(n) + '\n' for n in names))
     buff = {'guid': G('d'), 'type': 'BlueprintBuff', 'name': 'Calm', 'components': [{'$type': 'BuffStatusCondition', 'Condition': 'Confusion'}]}
@@ -30,6 +31,11 @@ with tempfile.TemporaryDirectory() as d:
     ref = lambda t, g, n: {'$ref': g, '$type': t, '$name': n}
     with gzip.open(os.path.join(d, 'bpdump-out2', 'quests.jsonl.gz'), 'wt') as f:
         f.write(rec('BlueprintQuestObjective', G('b'), '01_Start', {'m_Quest': ref('BlueprintQuest', G('9'), 'Q_Main')}))
+        f.write(rec('BlueprintQuestObjective', '9' * 31 + 'f', '02_Timed', {'m_Quest': ref('BlueprintQuest', G('9'), 'Q_Main'), 'AutoFailDays': 7}))
+    with gzip.open(os.path.join(d, 'bpdump-out2', 'cutscenes.jsonl.gz'), 'wt') as f:   # Intro: lock + delay; its end gate holds a dialog start (cutscene-unsafe)
+        f.write(json.dumps({'guid': G('3'), 'type': 'Cutscene', 'name': 'Intro', 'fields': {'IsBackground': False, 'm_Tracks': [
+            {'m_Commands': [{'$type': 'CommandLockControls'}, {'$type': 'CommandDelay'}], 'm_EndGate': {'$ref': 'a' * 31 + '9', '$type': 'Gate'}, 'm_Repeat': False}]}}) + '\n')
+        f.write(json.dumps({'guid': 'a' * 31 + '9', 'type': 'Gate', 'name': 'gate', 'fields': {'m_Tracks': [{'m_Commands': [{'$type': 'CommandStartDialog'}], 'm_EndGate': None, 'm_Repeat': False}]}}) + '\n')
     with gzip.open(os.path.join(d, 'bpdump-out2', 'dialog.jsonl.gz'), 'wt') as f:   # Talk -> Cue_0001 (needs flag DoorOpen) -> Answer_0001
         f.write(rec('BlueprintDialog', G('f'), 'Talk', {'FirstCue': {'Cues': [ref('BlueprintCue', G('4'), 'Cue_0001')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
         f.write(rec('BlueprintCue', G('4'), 'Cue_0001', {'Answers': [ref('BlueprintAnswer', G('5'), 'Answer_0001')], 'Conditions': {'$type': 'ConditionsChecker', 'Operation': 'And', 'Conditions': [
@@ -58,6 +64,21 @@ with tempfile.TemporaryDirectory() as d:
         f.write(rec('BlueprintCue', '9' * 31 + 'e', 'CueX', {'Conditions': chk({'$type': 'ObjectiveStatus', 'Not': False, 'QuestObjective': ref('BlueprintQuestObjective', G('b'), '01_Start'), 'State': 'Started'})}))
         f.write(rec('BlueprintCue', '9' * 31 + 'f', 'CueY', {'Conditions': {'$type': 'ConditionsChecker', 'Operation': 'And', 'Conditions': []}}))
         f.write(rec('BlueprintAnswer', G('6'), 'Answer_0002', {}))
+        # Rand: one answer with a random speaker, one where the player chooses (no-random-answer, no-choose-answer; PC job 2026-12-16-hollow68)
+        f.write(rec('BlueprintDialog', 'c' * 31 + '1', 'Rand', {'FirstCue': {'Cues': [ref('BlueprintCue', 'c' * 31 + '2', 'Cue_R')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
+        f.write(rec('BlueprintCue', 'c' * 31 + '2', 'Cue_R', {'Answers': [ref('BlueprintAnswer', 'c' * 31 + '3', 'Answer_R'), ref('BlueprintAnswer', 'c' * 31 + '4', 'Answer_M')], 'Conditions': {'Operation': 'And', 'Conditions': []}}))
+        f.write(rec('BlueprintAnswer', 'c' * 31 + '3', 'Answer_R', {'CharacterSelection': {'SelectionType': 'Random'}}))
+        f.write(rec('BlueprintAnswer', 'c' * 31 + '4', 'Answer_M', {'CharacterSelection': {'SelectionType': 'Manual'}}))
+        # cutscene-unreached (PC run 2026-12-16 ch6-house-mirrors): Mirror: M1 -Continue-> M2 (answers Answer_0016 back to M1,
+        # Answer_0019 to MC, whose OnShow plays a cutscene), as ThirdMirror_HATEOT_dialog
+        A = lambda c: 'a' * 31 + c
+        f.write(rec('BlueprintDialog', A('1'), 'Mirror', {'FirstCue': {'Cues': [ref('BlueprintCue', A('2'), 'M1')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
+        f.write(rec('BlueprintCue', A('2'), 'M1', {'Continue': {'Cues': [ref('BlueprintCue', A('3'), 'M2')]}, 'Answers': []}))
+        f.write(rec('BlueprintCue', A('3'), 'M2', {'Answers': [ref('BlueprintAnswersList', A('4'), 'AL')]}))
+        f.write(rec('BlueprintAnswersList', A('4'), 'AL', {'Answers': [ref('BlueprintAnswer', A('6'), 'Answer_0016'), ref('BlueprintAnswer', A('7'), 'Answer_0019')]}))
+        f.write(rec('BlueprintAnswer', A('6'), 'Answer_0016', {'NextCue': {'Cues': [ref('BlueprintCue', A('2'), 'M1')]}}))
+        f.write(rec('BlueprintAnswer', A('7'), 'Answer_0019', {'NextCue': {'Cues': [ref('BlueprintCue', A('5'), 'MC')]}}))
+        f.write(rec('BlueprintCue', A('5'), 'MC', {'OnShow': {'Actions': [{'$type': 'PlayCutscene', 'Cutscene': ref('Cutscene', G('3'), 'Intro')}]}}))
     os.makedirs(os.path.join(d, 'fixtures'))
     with zipfile.ZipFile(os.path.join(d, 'fixtures', 'Manual_1_Coop_fixture_in-cave.zks'), 'w') as z:   # a save with no flags
         z.writestr('header.json', json.dumps({'Area': G('9'), 'SystemSaveTime': '2026'})); z.writestr('player.json', json.dumps({'Chapter': 1, 'm_QuestBook': {'PersistentQuests': []}, 'm_UnlockableFlags': {'m_UnlockedFlags': []}}))
@@ -85,8 +106,13 @@ with tempfile.TemporaryDirectory() as d:
         # second batch (2026-12-10): names against the game data
         ('H get-flag doorOPEN', None), ('H get-flag DoorShut', 'flag-missing'), ('H set-flag Nope 1', 'flag-missing'),
         ('H fixture-set objective 01_Start give', None), ('H fixture-set objective Q_Main/01_Start give', None), ('H fixture-set objective 99_Start give', 'objective-missing'),
+        ('H objective-start 01_start', None), ('H objective-start Timed', None), ('H objective-start 01_', 'objective-start-none'), ('H objective-start any', None),   # PC job 2026-12-16 quest-fails-event
         ('H dialog-open Talk bk', None), ('H dialog-open Chat bk', 'dialog-missing'),
         ('H dialog-open Talk bk\nH answer Answer_0001 walk', None), ('H dialog-open Talk bk\nH answer Answer_0002 walk', 'answer-unreachable'), ('H answer Answer_0009', 'answer-missing'),
+        ('H dialog-open Talk bk\nretry 40 H dlgactor-seek', 'no-random-answer'), ('H dialog-open Rand bk\nretry 40 H dlgactor-seek', None),   # raven-refuse-name 2026-12-16
+        ('H book-start book Talk bk\nretry 30 H book-to-choose', 'no-choose-answer'), ('H book-start book Rand bk\nretry 30 H book-to-choose', None),   # dlc2-bulette-flag
+        ('H book-start book Talk bk\nC book-answer choose {m}', 'no-choose-answer'), ('H book-start book Talk bk\nH goto-area Cave_Enter\nretry 30 H book-to-choose', None),
+        ('H play-cutscene Intro', 'cutscene-unsafe'), ('H play-cutscene Intro here', 'cutscene-unsafe'),   # PC job 2026-12-16 cutscene: WereratLeader's end gate starts a dialog
         ('H play-cutscene Intro force', None), ('H play-cutscene Outro force', 'cutscene-missing'), ('H play-cutscene last', None),
         ('H ability-use {c} HoldPerson at enemy', None), ('H ability-use {c} Nope at enemy', 'ability-missing'), ('H ability-add {c} Hold', 'ability-ambiguous'), ('H ability-add {c} ' + G('7'), None),
         ('H ability-add {c} ' + G('b'), 'guid-type'), ('H npc-fate Kob', None), ('H npc-fate Zzz', 'unit-part-missing'),
@@ -125,6 +151,10 @@ with tempfile.TemporaryDirectory() as d:
         ('# assume: answer-plays Answer_0001 CueX\nH fixture-check objective 01_Start started\nH dialog-open Talk bk\nH answer Answer_0001 walk', None),
         ('# assume: answer-plays Answer_0001 CueX\nH fixture-check objective 01_Start none\nH dialog-open Talk bk\nH answer Answer_0001 walk', 'answer-plays'),
         ('# assume: answer-plays Answer_0001 CueY\nH fixture-check objective 01_Start none\nH dialog-open Talk bk\nH answer Answer_0001 walk', None),
+        ('H dialog-open Mirror bk\nH answer 0 if-open\nH answer 0 if-open\nH cutscene-last', 'cutscene-unreached'),
+        ('H dialog-open Mirror bk\nretry 40 H answer Answer_0019 walk\nH cutscene-last need Intro', None),
+        ('H dialog-open Mirror bk\nH answer 0\nH answer 1\nH cutscene-last', None),
+        ('H dialog-open Talk bk\nH answer 0\nH cutscene-last', None),   # no cutscene anywhere in Talk: nothing to say
     ]
     bad = 0
     for line, want in cases:

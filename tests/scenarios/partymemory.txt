@@ -1,4 +1,5 @@
 # Scenario: partymemory (#21, switch "partymemory", host) - the host's file of who controls whom gives characters back.
+# players: 3
 # features: partymemory
 # Needs: any save in an area, out of combat; both copies joined; the host has a character it can give away (not the main one).
 # Passing: every step PASS. The campaign's file names the joined player's character within a few seconds of the
@@ -11,6 +12,8 @@
 #   bare key (Botsteam.TableKey tags it only for 3+ copies), so the joined player's line in the file is the host's own
 #   (#396) and is left out: "0 character(s) for 0 joined player(s)". memory-file now skips with "share one account" then,
 #   as host-turns does. To really run it: two Steam accounts, or a table of three or more copies.
+# 2026-12-16 (PC job hollow68): passed hollow again as a pair ("memory-file 1 -> skip: the host and ... share one
+#   account"); the PC's copies share one Steam account, so it now asks for a table of three (scenariolint shared-account).
 H feature partymemory on
 H pick mine any owned H not-main
 H assign {mine} C

@@ -17,6 +17,12 @@
 # 2026-12-10 (q886): "need talker" first: the synthetic ch4-rage-end fixture does not stand at the person who asks the
 #   alliance question (docs/fixtures/BUILDING.md), so "talk" found only barks and FAILED; now the scenario SKIPS with that
 #   reason until a fixture stands there.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "nobody within 200 m of Valerie in JamandisMansionThroneroom has a
+#   conversation to offer"): the synthetic fixture stands in the prologue's throne room, nowhere near the question. The question
+#   is Dialogue_JamandiSurtovaThanks (blueprint dump: the answers that set BB_AlliedWithAldori / BB_AlliedWithSurtova are in it;
+#   its own condition is BlindedByRage's Objective_0003 "Report to Jamandi about success" started; its lines are Jamandi's and
+#   Natala Surtova's). The scenario gives that objective (host, then a state check so every copy has it before the start) and
+#   opens the conversation by name with dialog-open (speakers not required). The answers taken are still 0 (host) and 1 (client).
 H backup-save choicealliance
 wait 15
 H pick mine 0
@@ -30,10 +36,12 @@ expect-same align
 expect-same events
 # dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
 H feature dlgspeaker off
-H need talker {hosts}
-H talk {hosts} now
-wait 4
+H fixture-set objective BlindedByRage/Objective_0003 give
+wait 5
+expect-instep 90
+H dialog-open Dialogue_JamandiSurtovaThanks choicealliance
 retry 10 H dialog-state open
+wait 4
 H dialog-state
 C dialog-state
 expect-same cue

@@ -13,7 +13,11 @@
 #   game (written 2026-12-08).
 # full suite 2026-12-09: an earlier scenario's fight made goto-area refuse ("the party is in combat")
 H cleanup fight
-H goto-area LostlarnKeep_Level2|LostlarnKeep_Level1 first try
+# PC run 2026-12-16 (hollow68): "spawnpick-run FakeMaegar max 12 -> skip: no spawner named like 'FakeMaegar' in this area".
+#   The wave spawners are named after their units; FakeMaegarGroup_ActualCR13_ is their parent group, and only in
+#   LostlarnKeep_Level2 (scene tour: 15 spawners there, none in Level1). spawnpick-run now matches parents too
+#   (src/Spawnpick.cs PathMatches), and the trip goes to Level2 only (Level1 has none of them).
+H goto-area LostlarnKeep_Level2 first try
 wait 5
 retry 120 C expect-with-host
 H protect all

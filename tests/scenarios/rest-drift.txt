@@ -25,6 +25,8 @@ expect-instep 120
 retry 60 C restdrift-print expect-host
 C restdrift-break encounters
 retry 60 C log-seen story.encounters corrected in place
+# 2026-12-16 (PC job hollow68): "restdrift-break camp -> skip: no banter played and no recipe known here" ended the scenario on the
+#   early save; the break now adds a recipe (and "stories" unlocks one) on the joined copy when there is nothing to change.
 C restdrift-break camp
 wait 20
 C restdrift-break stories

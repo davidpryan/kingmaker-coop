@@ -111,6 +111,16 @@ namespace KingmakerCoop
             return (fail ? "fail: " : ok ? "ok: " : "skip: ") + string.Join("; ", parts.ToArray());
         }
 
+        /// <summary>
+        /// "kingdom-assign" on an event with no advisor task (KingdomEvent.AssociatedTask null: every PossibleEventSolution has
+        /// CanBeSolved false, as KTC41-Coronation in the blueprint dump). Nothing is missing, so it is an "ok", not a skip: the
+        /// skip ended coronation-stats and throne-queue before their resolve (PC job 2026-12-16 hollow68).
+        /// </summary>
+        public static string NoAdvisor(string eventName)
+        {
+            return "ok: " + (string.IsNullOrEmpty(eventName) ? "the event" : eventName) + " needs no advisor (no task to assign; it is resolved without one); nothing to do";
+        }
+
         /// <summary>The advisors line: "3 of 8 seats filled (Regent Linzi, ...)"; seats without a name are empty.</summary>
         public static string Seats(IList<KeyValuePair<string, string>> seats)
         {

@@ -19,23 +19,32 @@
 #   own. Whether member 1 can copy THAT scroll depends on its class: if not, copy-scroll answers "skip: ..."; pick
 #   a scroll from the list for a class in the party then (`H give <name from the list>`, or
 #   `H give cheapest scroll <part of the spell's name>`).
-H give list scroll
-H give cheapest scroll
+# 2026-12-16 (PC job hollow68): "recruit Octavia|Regongar scribe -> skip: ... Octavia/Octavia_Companion none no-spells": the bot
+#   read class levels off the unit blueprint only, and a companion's sit on the feature list it adds (OctaviaFeatureList:
+#   AddClassLevels WizardClass); fixed in GameBridge.BotParty.cs. The scroll is now one a wizard copies and Octavia's own level
+#   plan does not teach (ScrollOfGrease; her SelectSpells in the dump: MagicMissile, MageArmor, ColorSpray, ...), and the
+#   checks name it, so "Spell"/"Scroll" no longer match other spells or scrolls the save holds.
+H give list scroll Grease
 H backup-save copyscroll
+H give a4fbba95ffa58144ca7189bc350ed622
+wait 4
+H expect-count ScrollOfGrease 1
 H recruit Octavia|Regongar scribe
 retry 120 C party-has Octavia|Regongar
 H pick scribe Octavia|Regongar
 H assign {scribe} C
 wait 4
 expect-instep 30
-C copy-scroll {scribe} Scroll
+C copy-scroll {scribe} ScrollOfGrease
 wait 3
-H expect-known {scribe} Spell
-C expect-known {scribe} Spell
-C expect-count Scroll 0
+H expect-known {scribe} Grease
+C expect-known {scribe} Grease
+C expect-count ScrollOfGrease 0
 wait 12
-C expect-count Scroll 0
-H expect-count Scroll 0
+C expect-count ScrollOfGrease 0
+H expect-count ScrollOfGrease 0
 expect-instep 20
 always H assign {scribe} {scribe.owner}
 always H recruit-undo
+always H backup-load copyscroll
+always wait 45

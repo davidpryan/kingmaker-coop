@@ -17,7 +17,7 @@
 #   know makes the spawn answer "skip: ..." and the part is SKIPPED.
 #   WRITTEN, NOT RUN in the game (2026-12-08).
 # Passing: every step PASS or SKIP. At 1 hit point Irovetti is living on every copy (mid-state n and fp the same: hit points,
-#   side, position), no body and no loot window ("loot-body" skips: nothing to loot); "flags IrovettiRevivedOnce=1" on every
+#   side, position), no body and no loot window ("loot-body ... none" passes: nothing to loot); "flags IrovettiRevivedOnce=1" on every
 #   copy; after the heal the same full hit points everywhere (mid-state fp); after Engelidis comes, "ids-expect-same 2" and the same mid-state; after both kills crowd-count living 0 on every
 #   copy, the bodies' loot (lootwin-bags) is the host's on every joined copy, and every copy is in step.
 H backup-save beforerevive
@@ -35,18 +35,26 @@ retry 20 H spawn-check
 C* ids-expect-same 1
 H mid-hp 29
 wait 3
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
 expect-same fpi
-C loot-body {mine}
+# PC run 2026-12-16 (hollow68): this step's expected "skip: no body with anything on it" skipped the 29 steps after it
+#   (a hollow pass). "none" makes no body the pass and a body with loot a FAIL (src/Lootnone.cs).
+C loot-body {mine} none
 H fixture-set flag IrovettiRevivedOnce 1
+wait 10
+expect-instep 90
 wait 5
 H flags-print IrovettiRevived
 C* flags-print IrovettiRevived
 expect-same flags
 H mid-heal full
 wait 4
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
@@ -59,6 +67,8 @@ retry 20 C* spawn-check
 retry 20 H spawn-check
 C* ids-expect-same 2
 wait 3
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
@@ -68,6 +78,8 @@ H kill-enemy {mine} if-any
 wait 4
 H kill-enemy {mine} if-any
 wait 4
+H pause
+wait 3
 H crowd-count
 C* crowd-count
 expect-same living

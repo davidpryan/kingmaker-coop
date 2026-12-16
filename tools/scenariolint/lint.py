@@ -50,6 +50,8 @@ OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk',
 # is StoryBusy), so an expect-instep after 'goto-area' into one fails with "no state check arrived" (run 906b
 # dlc-scene-capital: CapitalSquare's 'c1_after'). Part of an enter point's name, case ignored.
 ARRIVAL_DIALOG = ('CapitalSquare', 'VarnholdDLC2')
+# Host words that skip when the host and a joined copy share one account (Session.SharedAccountWith; shared-account rule)
+SHARED_ACCOUNT_WORDS = ('memory-file', 'turn-end', 'turn-check')
 DIALOG_ENDERS = ('fixture-dialog-close', 'end-dialog', 'answer')
 
 # Spell ranges in metres for 'ability-use' (Kingmaker AbilityRange: Close 30 ft, Medium 40 ft, Long 50 ft [guess from the
@@ -62,7 +64,7 @@ CAST_RANGE_DEFAULT = 15.2
 SUMMON_SPELLS = ('8fd74eddd9b6c224693d9ab241f25e84',)
 # Name parts of map objects that stay usable after a use, for [repeat-pick]: the candles and braziers of candle-puzzle are
 # toggles, picked on and off again on purpose.
-REUSABLE_OBJECTS = ('candle',)
+REUSABLE_OBJECTS = ('candle', '_candle_')   # the hexagram's candles toggle (candle-puzzle)
 
 # Which verbs print each story section word that 'expect-same <word>' reads (every use on main, 2026-12-14); a verb not listed
 # answers in other words (get-flag: "story flag X = 1 here"). Add a verb here when it starts printing the word.
@@ -163,6 +165,30 @@ def lint_text(name, text, manifest=None):
             if table and not reset and not always and role == 'H' and w[0] == 'pick' and 'owned' in w and w[w.index('owned') + 1:w.index('owned') + 2] == ['H']:
                 add(line, 'owners-unknown', "'pick ... owned H' in a table scenario with no 'H assign all H' before it: the owners are whatever the one before left (PC rerun round 4 ch1-oleg-defence-4: every member was a joined player's); put 'H assign all H' first")
                 break
+    # [beyond-table] a line for C2/C3 in a scenario whose '# players: N' (2 without it) has no such copy: the bot answers "skip: needs
+    # C2" and every later step is not run, so the scenario passes hollow (PC job 2026-12-16 hollow68: ch3-sweep, ch4-sweep). Ask for
+    # the table ('# players: 4') or keep a pair version without those lines and a '-4' table port with them.
+    # [shared-account] memory-file / turn-end / turn-check on a pair: the PC's copies share one Steam account and these answer
+    # "skip: ... share one account" (PC job 2026-12-16 hollow68: partymemory, host-turns); a table of three gives each joined copy
+    # a key of its own (Botsteam.TableKey), or '# needs: steam' runs it on two accounts.
+    if not name.startswith(('soak-', 'fuzz-')):
+        pm = re.search(r'^# *players: *(\d)', text, re.M)
+        players = int(pm.group(1)) if pm else 2
+        steam = re.search(r'^# *needs:.*\bsteam\b', text, re.M) is not None
+        raw_lines = text.splitlines()
+        for line, always, role, w in st:
+            raw = raw_lines[line - 1].split()
+            if raw[:1] == ['always']: raw = raw[1:]
+            if raw[:1] == ['retry']: raw = raw[2:]
+            m = re.fullmatch(r'C(\d)', raw[0]) if raw else None
+            if m and int(m.group(1)) + 1 > players:
+                add(line, 'beyond-table', "'%s' needs a table of %d copies, and this scenario asks for %d ('# players:'): the bot skips the line and every later step is not run, so it passes hollow (PC job 2026-12-16 ch3-sweep); say '# players: %d', or keep a pair version without it and a '-4' table port" % (' '.join(raw[:2]), int(m.group(1)) + 1, players, int(m.group(1)) + 1))
+                break
+        if players < 3 and not steam:
+            for line, always, role, w in st:
+                if role == 'H' and w[0] in SHARED_ACCOUNT_WORDS and not always:
+                    add(line, 'shared-account', "'H %s' on a pair: the PC's copies share one Steam account, and this answers \"skip: ... share one account\" (PC job 2026-12-16 partymemory, host-turns passed hollow); say '# players: 3' (each joined copy of a table has a key of its own) or '# needs: steam'" % w[0])
+                    break
     for line, always, role, w in st:
         v = w[0]
         rest = w[1:]
@@ -200,6 +226,10 @@ def lint_text(name, text, manifest=None):
         if not always and role == 'H' and v == 'area-immortal' and rest[:1] == ['spawned'] and 'off' in rest: immortal, spawn_at = False, None
         # [attack-unprotected] the same gap before a joined player's attack order on it: "C attack {mine} -> fail: no living enemy within 120 m"
         # (PC rerun 2026-12-14 spawn-fight). 'kill-enemy ... if-any' already passes with none left.
+        # PC run 2026-12-16 hollow68 combat-check: the same with a host's spell 'ability-use <m> <a> at enemy' ("no living enemy within 60 m")
+        if not always and role and v == 'ability-use' and len(rest) >= 4 and rest[2] == 'at' and rest[3] == 'enemy' and spawn_at is not None and not immortal and spawn_gap is not None:
+            add(line, 'attack-unprotected', "'ability-use ... at %s' on an enemy spawned at line %d after a wait/unpause, never protected: the party can kill it first (PC run 2026-12-16 combat-check); add 'hp 300' to the spawn or 'H area-immortal spawned damage' right after it" % (rest[3], spawn_at))
+            spawn_at = None
         if not always and role == 'C' and v == 'attack' and spawn_at is not None and not immortal and spawn_gap is not None:
             add(line, 'attack-unprotected', "'C attack' on an enemy spawned at line %d after a wait/unpause, never protected: the party can kill it first (PC rerun 2026-12-14 spawn-fight); add 'hp 300' to the spawn or 'H area-immortal spawned damage' right after it" % spawn_at)
             spawn_at = None
@@ -227,6 +257,15 @@ def lint_text(name, text, manifest=None):
         if role and v == 'roundsave-state' and rest[:2] == ['expect', 'left'] and cast_at is not None and not cast_kept and not always:
             add(line, 'cast-short', "'roundsave-state expect left' waits for rounds of the condition cast at line %d, never kept: a cast at caster level 1 lasts one round (PC rerun 2026-12-15 roundsave); add 'keep' to the host's 'ability-buffs ... expect on'" % cast_at)
             cast_at = None
+        # [healthtrig-unfixtured] 'healthtrig-hit' needs an area whose BlueprintArea has a UnitHealthTrigger and a living unit of
+        # its blueprint; with no '# fixture:' the scenario runs in the chunk's default save, which has none (PC run 2026-12-16
+        # hollow68: healthtrig and boss-phase skipped "this area has no health trigger with a living owner listening")
+        if role == 'H' and v == 'healthtrig-hit' and not always and not fixture_tags(text):
+            add(line, 'healthtrig-unfixtured', "'H healthtrig-hit' in a scenario with no '# fixture:' line: the default save's area has no health trigger (PC run 2026-12-16 hollow68 healthtrig, boss-phase); name a fixture in an area with one (ch3-soul-jars: VordakaiTombLevel2) and spawn the trigger's unit")
+        # [zone-unfixtured] 'zone-pick' with no '# fixture:': the default save's area (Jamandi's throne room) has only script zones
+        # that start inactive, so the pick skips (PC run 2026-12-16 hollow68 zone-fight, zone-edge)
+        if role == 'H' and v == 'zone-pick' and not always and not fixture_tags(text):
+            add(line, 'zone-unfixtured', "'H zone-pick' in a scenario with no '# fixture:' line: the default save has no active quiet script zone (PC run 2026-12-16 zone-fight); name a fixture with one (varnhold-lot-road)")
         # [won-not-gameover] GameOver(Won) goes to the main menu (Player.GameOver IL: Won -> Game.ResetToMainMenu), never the
         # GameOver mode: a 'mode-check GameOver' after it waits its whole window and fails (run 906b q906b019 epilogue-end)
         if role == 'H' and v == 'gameover-run' and rest[:1] and rest[0].lower() == 'won' and not always: won = line
@@ -577,6 +616,23 @@ def lint_text(name, text, manifest=None):
             ws = [x for x in w if x != 'or-none']
             if role == 'C' and ws[0] == 'pick' and len(ws) == 3 and ws[1].startswith('{') and not always:
                 add(line, 'pick-random-area', "'C pick %s %s' looks only 40 m around the member, but fixture %s stands in a random area (a seeded stage): give a distance ('C pick %s %s 300') or make the fixture stand at the object (PC fixture job 2026-12-15 dungeon-shrine)" % (ws[1], ws[2], rnd[0], ws[1], ws[2]))
+    # [talker-synthetic-fixture] 'need talker' / 'talk' on a fixture whose manifest area is '*' (a synthetic fixture: state only,
+    # the party stays wherever its recipe's base save stood) with no goto-area before it: nobody with the conversation stands
+    # there (PC job 2026-12-16-hollow68: choice-alliance, alliance-projects, ch2-taxes-alignment, jaethal-quest-needs-party, all
+    # "nobody within 200 m of Valerie in JamandisMansionThroneroom has a conversation to offer"). Open the conversation by name
+    # ('H dialog-open <Dialog> <backup>'), or travel first.
+    if rnd and not name.startswith('build-'):
+        for line, always, role, w in st:
+            if always: continue
+            if w[0] in ('goto-area', 'map-go', 'spawn', 'spawn-first', 'spawn-talk') and w[1:2] != ['list']: break
+            if role == 'H' and (w[:2] == ['need', 'talker'] or w[0] == 'talk'):
+                add(line, 'talker-synthetic-fixture', "'%s' on fixture %s, whose area is '*' in src/FixtureManifest.cs (a synthetic fixture: the party stands where the recipe's base save stood): nobody with the conversation is there (PC job 2026-12-16 choice-alliance); open it by name with 'H dialog-open <Dialog> <backup>' or travel first" % (' '.join(w[:2]), rnd[0]))
+                break
+    # [book-through-plain] 'H book-through' without 'retry': it answers "fail: still open" after every answer until the book has
+    # closed, so a plain line FAILs (dlc2-bulette-flag, PC job 2026-12-16-hollow68: three plain lines, never reached before)
+    for line, always, role, w in st:
+        if role == 'H' and w[0] == 'book-through' and not always and not re.match(r'^(always )?retry ', text.splitlines()[line - 1].strip()):
+            add(line, 'book-through-plain', "'H book-through' without 'retry': it says \"fail: still open\" after each answer until the book closes; write 'retry 90 H book-through' (dlc2-bulette-flag, PC job 2026-12-16)")
     # [trap-fixture-unreached] a trap step ('need trap', 'trap-fire', 'trap-show') in a scenario on a fixture save, with no
     # 'H find-traps go' before it: the 40 m those steps look is around where the fixture's recipe left the party, which is
     # seldom at a trap. PC job 2026-12-16-rerun-round9 prologue-hallway-trap (fixture prologue-hall, saved at the mansion's
@@ -689,6 +745,72 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and w[0] in ('buff-drop', 'control-hold') and len(w) > 1: lost.pop(w[1], None)
         if role == 'C' and w[0] in ('move', 'attack') and len(w) > 1 and w[1] in lost and w[-1] != 'may-cancel':
             add(line, 'control-lost-order', "'C %s %s' while the host's game controls %s (control lost, line %d): the mod cancels the joined copy's order there (\"the host decides this\"); end the line with 'may-cancel' (nightly 2026-12-15 ch5-dominate-owned)" % (w[0], w[1], w[1], lost[w[1]]))
+    # [seek-after-seek] 'answer seek <kind>' again with only waits since the last one: the first seek takes the answer that leads
+    # to the check (or trade, fight) and the game runs it, so the line after it offers no such answer and the second seek
+    # skips the rest of the scenario (PC job 2026-12-16-hollow68 auto-check-memory: "no answer here leads to a check (1 offered
+    # in 'Dialogue_StrenghtCheck')"). A line with only the game's Continue is walked by 'retry N H answer seek ...'.
+    prev_seek = None
+    for line, always, role, w in st:
+        if always: continue
+        if w[0] == 'wait': continue
+        if w[0] == 'answer' and len(w) > 2 and w[1] == 'seek':
+            if prev_seek is not None and prev_seek[1] == (role, w[2]):
+                add(line, 'seek-after-seek', "'answer seek %s' again right after the one at line %d: the first one already took the answer that leads there, so this one finds none and skips the rest (PC job 2026-12-16 auto-check-memory); drop it, or walk a Continue line with 'retry N H answer seek %s'" % (w[2], prev_seek[0], w[2]))
+            prev_seek = (line, (role, w[2]))
+            continue
+        prev_seek = None
+    # Set-up steps a PC run found missing (PC job 2026-12-16 hollow68; each skip ended its scenario, which passed hollow):
+    # [kingdom-roll-unstarted] 'H kingdom-roll X' after 'H kingdom-assign X' with no kingdom day between: the advisor starts with
+    #   the next kingdom day, so the roll skips "has not started" (ch5-war-clock).
+    # [pick-owned-unassigned] 'pick x ... owned C..' with no 'H assign ... C..' before: nobody is a joined player's yet
+    #   (item-use-answers: "no party member like 'any' controlled by a joined player").
+    # [hand-after-note] 'H dlgspeaker hand' after 'dialog-state open-or-note': that line accepts a book that closed at once, and
+    #   then the hand-over skips "no conversation is open to hand on" (epilogue-end).
+    # [deadline-reused] a second 'objective-deadline' after a wait longer than the first one's seconds with no 'objective-start'
+    #   between: the first objective has failed (on the host, and the joined copy takes it), so nothing is left to time (quest-deadline).
+    assigned = None; given = set(); noted = None; deadline = None
+    for line, always, role, w in st:
+        if always: continue
+        v = w[0]
+        if role == 'H' and v == 'kingdom-assign': assigned = (line, w[1] if len(w) > 1 else '')
+        if v in ('kingdom-day', 'kingdom-days', 'kingdom-auto'): assigned = None
+        if role == 'H' and v == 'kingdom-roll' and assigned is not None and (len(w) < 2 or assigned[1] == '' or w[1] == assigned[1]):
+            add(line, 'kingdom-roll-unstarted', "'H kingdom-roll' right after 'H kingdom-assign' (line %d) with no kingdom day between: the advisor starts with the next day, so the roll skips \"has not started\" (PC job 2026-12-16 ch5-war-clock); put 'H kingdom-day 1' between" % assigned[0])
+            assigned = None
+        if role == 'H' and v == 'assign' and len(w) > 2:
+            if re.fullmatch(r'C\d?', w[2]): given.add('C1' if w[2] == 'C' else w[2])
+            if w[1] == 'all' and w[2] == 'H': given = set()
+        if v == 'pick' and 'owned' in w and not name.startswith(('soak-', 'fuzz-')):   # soak cycles keep the owners
+            o = w[w.index('owned') + 1:w.index('owned') + 2]
+            if o and re.fullmatch(r'C\d?', o[0]) and ('C1' if o[0] == 'C' else o[0]) not in given:
+                add(line, 'pick-owned-unassigned', "'pick %s ... owned %s' with no 'H assign ... %s' before: no member is that player's yet, so the pick skips (PC job 2026-12-16 item-use-answers); hand one over first ('H pick x 1|any owned H not-main', 'H assign {x} %s', 'always H assign {x} {x.owner}')" % (w[1], o[0], o[0], o[0]))
+        if role == 'H' and v == 'dialog-state' and w[1:2] == ['open-or-note']: noted = line
+        if role == 'H' and v in ('dialog-open', 'talk', 'start-dialog'): noted = None if v != 'dialog-open' else noted
+        if role == 'H' and v == 'dlgspeaker' and w[1:2] == ['hand'] and noted is not None:
+            add(line, 'hand-after-note', "'H dlgspeaker hand' after 'dialog-state open-or-note' (line %d): when the conversation closed at once the hand-over skips and every later step is not run (PC job 2026-12-16 epilogue-end); give the joined player a member that is not the main character instead (the host's main character then answers)" % noted)
+            noted = None
+        if v == 'objective-start': deadline = None
+        if v == 'objective-deadline' and len(w) > 1:
+            if deadline is not None and deadline[2] >= deadline[1]:
+                add(line, 'deadline-reused', "'objective-deadline' again after the one at line %d ran out (%gs waited, %gs given) with no 'objective-start' between: that objective has failed, so this one skips \"no started objective with a deadline\" (PC job 2026-12-16 quest-deadline); start another objective first" % (deadline[0], deadline[2], deadline[1]))
+                deadline = None
+            elif role == 'H':   # the host's deadline is the one whose fail every copy takes
+                try: deadline = (line, float(w[1]), 0.0)
+                except ValueError: deadline = None
+        elif v == 'wait' and deadline is not None and len(w) > 1:
+            try: deadline = (deadline[0], deadline[1], deadline[2] + float(w[1]))
+            except ValueError: pass
+    # [home-without-trip] 'goto-area home' with no travel before it: 'goto-area list <part>' only lists enter points, so nothing
+    # remembered a place to go back to and the line skips ("no trip was made from here"), and every compare after the list
+    # compared the area the party never left (PC job 2026-12-16-hollow68 companion-required).
+    travelled = name.startswith(('fuzz-', 'soak-'))   # their travel words come from the soak plan
+    for line, always, role, w in st:
+        if role == 'H' and w[:2] == ['need', 'trip']: travelled = True   # a trip an earlier scenario made, checked (field-home)
+        if role == 'H' and w[0] == 'goto-area' and len(w) > 1 and w[1] not in ('list', 'home'): travelled = True
+        if role == 'H' and w[0] in ('map-go', 'travel', 'zone-teleport', 'script-teleport', 'soak-travel', 'area-exit', 'exit-area'): travelled = True
+        if role == 'H' and w[:2] == ['goto-area', 'home'] and not travelled:
+            add(line, 'home-without-trip', "'goto-area home' with no travel before it ('goto-area list' only lists): it skips with \"no trip was made from here\" and the steps between compared the area the party never left (PC job 2026-12-16 companion-required); travel with 'H goto-area <EnterPoint>' first")
+            break
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -737,11 +859,20 @@ def selftest():
         ('# fixture: fx-rnd\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar\nalways H assign {mine} {mine.owner}\n', ['pick-random-area']),   # PC fixture job 2026-12-15 dungeon-shrine
         ('# fixture: fx-rnd\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar 300\nalways H assign {mine} {mine.owner}\n', []),
         ('# fixture: fx-nok\nH pick mine 0\nH assign {mine} C\nC pick {mine} altar\nalways H assign {mine} {mine.owner}\n', []),
+        ('# fixture: fx-rnd\nH pick hosts 1|any owned H\nH need talker {hosts}\nH talk {hosts} now\nalways H end-dialog\n', ['talker-synthetic-fixture']),   # PC job 2026-12-16 choice-alliance
+        ('# fixture: fx-rnd\nH goto-area Cave_Enter\nH need talker 1\nH talk 1 now\nalways H end-dialog\nalways H goto-area home\n', []),
+        ('# fixture: fx-nok\nH need talker 1\nH talk 1 now\nalways H end-dialog\n', []),
         ('# fixture: fx-nok chapter 1\nH pick mine 1\nH need trap {mine}\nH trap-fire {mine}\n', ['trap-fixture-unreached']),   # PC job 2026-12-16 prologue-hallway-trap
         ('# fixture: fx-nok chapter 1\nH pick mine 1\nH find-traps go 6\nwait 4\nH need trap {mine}\nH trap-fire {mine}\n', []),
         ('H pick mine 1\nH need trap {mine}\nH trap-fire {mine}\n', []),
     ]
     cases = [
+        ('beyond-pair', 'H pick a 1\nH assign {a} C2\nC2 move {a} 2 0\nalways H assign {a} {a.owner}\n', ['beyond-table']),   # PC job 2026-12-16 ch3-sweep
+        ('beyond-table3', '# players: 3\nH pick a 1\nH assign {a} C3\nC3 move {a} 2 0\nalways H assign {a} {a.owner}\n', ['beyond-table']),
+        ('beyond-ok', '# players: 4\nH pick a 1\nH assign {a} C3\nretry 10 C3 move {a} 2 0\nalways H assign {a} {a.owner}\n', []),
+        ('shared-pair', 'H memory-file 1\n', ['shared-account']),   # PC job 2026-12-16 partymemory
+        ('shared-table', '# players: 3\nH memory-file 1\n', []),
+        ('shared-steam', '# needs: steam\nH turn-end\n', []),
         ('cl-print', 'H pool-summon A neutral 1\nH kill-pool A\nH cutscene-last\nC cutscene-last\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['print-skip-hollows']),   # PC fixture job 2026-12-15 hour-of-rage-late
         ('cl-need', 'H pool-summon A neutral 1\nH kill-pool A\nretry 20 H pool-state A expect 0\nretry 30 H cutscene-last need X\nH flags-print x\nC flags-print x\nexpect-same flags\n', []),
         ('pool-unemptied', 'H pool-summon A neutral 1\nH kill-pool A\nwait 10\nH get-flag F\nC get-flag F\nexpect-min = 0 H\n', ['pool-trigger-unemptied']),   # PC job 2026-12-16 hour-of-rage-late
@@ -752,8 +883,20 @@ def selftest():
         ('kill-pool-checked', 'H backup-save x\nH pool-state A\nC pool-state A\nexpect-min members 1 H\nH kill-pool A|B\n', []),
         ('kill-pool-printed', 'H backup-save x\nH pool-state A\nH kill-pool A\n', ['kill-pool-unguarded']),
         ('cl-last', 'H flags-print x\nC flags-print x\nexpect-same flags\nH cutscene-last\n', []),
+        ('healthtrig-unfixtured', 'H healthtrig-hit half\nH healthtrig-state sent\n', ['healthtrig-unfixtured']),   # PC run 2026-12-16 hollow68 healthtrig
+        ('healthtrig-fixtured', '# fixture: ch3-soul-jars chapter 3\nH healthtrig-hit cross\n', []),
+        ('cast-unprotected', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', ['attack-unprotected']),   # PC run 2026-12-16 combat-check
+        ('cast-protected', 'H spawn enemy near 1 dist 8 hp 300\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', []),
+        ('zone-unfixtured', 'H zone-pick\nC zone-pick\nexpect-same picked\n', ['zone-unfixtured']),   # PC run 2026-12-16 zone-fight
+        ('zone-fixtured', '# fixture: varnhold-lot-road\nH zone-pick\nC zone-pick\nexpect-same picked\n', []),
         ('summon-lists-running', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['summon-lists-running', 'var-unpicked']),   # PC rerun 2026-12-15 n-summon
         ('summon-lists-paused', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH pause\nwait 3\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['var-unpicked']),
+        ('seek-twice', 'H dialog-open D x\nH answer seek check if-open\nwait 3\nH answer seek check if-open\nwait 3\nH answer check if-open\nalways H end-dialog\n', ['seek-after-seek']),   # PC job 2026-12-16 auto-check-memory
+        ('seek-once', 'H dialog-open D x\nH answer seek check if-open\nwait 3\nH answer check if-open\nH dialog-state\nH answer seek check if-open\nalways H end-dialog\n', []),
+        ('book-through-plain', 'H book-start book B x\nH book-through\nalways H end-dialog\n', ['book-through-plain']),   # PC job 2026-12-16 dlc2-bulette-flag
+        ('book-through-retry', 'H book-start book B x\nretry 90 H book-through\nalways H end-dialog\n', []),
+        ('home-list-only', 'H goto-area list Cave_Enter\nwait 25\nH party-print\nalways H goto-area home\n', ['home-without-trip']),   # PC job 2026-12-16 companion-required
+        ('home-after-trip', 'H goto-area list Cave_Enter\nH goto-area Cave_Enter\nretry 120 C expect-with-host\nalways H goto-area home\n', []),
         ('repeat-pick', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest\nalways H assign {mine} {mine.owner}\n', ['repeat-pick']),   # PC rerun 2026-12-15 dungeon-hub-rest
         ('repeat-pick-none', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest or-none\nalways H assign {mine} {mine.owner}\n', []),
         ('repeat-pick-candle', 'H pick mine 0\nH assign {mine} C\nC pick {mine} candle\nwait 3\nC pick {mine} candle\nalways H assign {mine} {mine.owner}\n', []),
@@ -809,8 +952,8 @@ def selftest():
         ('not-owner-host', 'H pick mine 0\nH assign {mine} C\nH move {mine} 2 0\n', ['not-owner']),
         ('not-owner-hurt', 'H pick mine 0\nH assign {mine} C\nH hurt {mine} 5\nH kill-enemy {mine} if-any\nC move {mine} 1 0\n', ['scene-object-unguarded']),
         ('not-owner-other-joined', 'H pick a 1\nH assign {a} C2\nC1 attack {a}\n', ['not-owner']),
-        ('not-owner-standin', 'H pick a 1\nH assign {a} C1\nC1 fullscreen EscapeMenu\nH owner-is {a} C2\nC2 move {a} 2 0\n', []),
-        ('not-owner-cut', 'H pick cut 2\nH assign {cut} C2\nH party-screen open\nH party-screen toggle {cut} out\nH party-screen go\nC2 move {cut} 2 0\nH party-screen toggle {cut} in\nC2 move {cut} 2 0\nalways H party-screen close\n', ['not-owner']),
+        ('not-owner-standin', '# players: 3\nH pick a 1\nH assign {a} C1\nC1 fullscreen EscapeMenu\nH owner-is {a} C2\nC2 move {a} 2 0\n', []),
+        ('not-owner-cut', '# players: 3\nH pick cut 2\nH assign {cut} C2\nH party-screen open\nH party-screen toggle {cut} out\nH party-screen go\nC2 move {cut} 2 0\nH party-screen toggle {cut} in\nC2 move {cut} 2 0\nalways H party-screen close\n', ['not-owner']),
         ('toggle-way', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nalways H party-screen close\n', ['toggle-way']),
         ('toggle-way-said', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut} in\nH party-screen go\nalways H party-screen close\n', []),
         ('not-owner-back', 'H pick mine 0\nH assign {mine} C\nH move {mine} 1 0\nalways H assign {mine} {mine.owner}\n', ['not-owner']),
@@ -831,8 +974,8 @@ def selftest():
         ('ids-spawn', 'H spawn enemy near 1 dist 8\nretry 20 C spawn-check\nC ids-expect-same 1\n', []),
         ('ids-after-mark', 'H spawn enemy near 1 dist 8\nC ids-mark\nC ids-expect-same 1\n', ['ids-no-summon']),
         ('short-journey', 'retry 300 H map-ready road\nH map-encounters off\nH map-go far\nC1 rejoin 25\nretry 180 H map-state arrived\nalways H map-encounters restore\n', ['short-journey']),
-        ('far-journey', 'retry 300 H map-ready road far\nH map-encounters off\nH map-go far\nC2 soak-drop\nretry 180 H map-state arrived\nalways H map-encounters restore\n', []),
-        ('drop-after-arrival', 'retry 300 H map-ready road\nH map-encounters off\nH map-go far\nretry 180 H map-state arrived\nC2 soak-drop\nalways H map-encounters restore\n', []),
+        ('far-journey', '# players: 3\nretry 300 H map-ready road far\nH map-encounters off\nH map-go far\nC2 soak-drop\nretry 180 H map-state arrived\nalways H map-encounters restore\n', []),
+        ('drop-after-arrival', '# players: 3\nretry 300 H map-ready road\nH map-encounters off\nH map-go far\nretry 180 H map-state arrived\nC2 soak-drop\nalways H map-encounters restore\n', []),
         ('arrival-fight', 'H backup-save x\nH goto-area JamandisMansion_Enter\nretry 120 C expect-with-host\nretry 30 H fixture-save t\n', ['arrival-fight']),   # PC fixture job 2026-12-15 build-prologue-hall
         ('arrival-fight-ended', 'H backup-save x\nH goto-area JamandisMansion_Enter\nH clear-enemies 80\nretry 60 H cleanup fight\nretry 30 H fixture-save t\n', []),
         ('arrival-fight-other', 'H backup-save x\nH goto-area JamandisMansionThroneroom_Enter\nretry 30 H fixture-save t\n', []),
@@ -884,6 +1027,13 @@ def selftest():
         ('crowd-running', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', ['crowd-count-running']),
         ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
         ('cast-self', 'H pick a 1 caster\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
+        ('roll-unstarted', 'H kingdom-assign P\nwait 3\nH kingdom-roll P\n', ['kingdom-roll-unstarted']),   # PC job 2026-12-16 ch5-war-clock
+        ('roll-started', 'H kingdom-assign P\nH kingdom-day 1\nH kingdom-roll P\n', []),
+        ('owned-c-unassigned', 'H pick mine any owned C\n', ['pick-owned-unassigned']),   # PC job 2026-12-16 item-use-answers
+        ('owned-c-assigned', 'H pick m 1|any owned H not-main\nH assign {m} C\nH pick mine any owned C\nalways H assign {m} {m.owner}\n', []),
+        ('hand-after-note', 'H pick b 1|any not-main\nH dialog-open X x\nretry 10 H dialog-state open-or-note\nH dlgspeaker hand host\nalways H end-dialog\n', ['hand-after-note']),   # PC job 2026-12-16 epilogue-end
+        ('deadline-reused', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nC objective-deadline 10\n', ['deadline-reused']),   # PC job 2026-12-16 quest-deadline
+        ('deadline-restarted', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nH objective-start B\nC objective-deadline 10\n', []),
     ]
     bmf = read_manifest('E("ch1-olegs", "b", 1, "OlegsTradingPost", "none", "kingdom no", "w"),\nE("prologue", "b", 0, "T", "none", "kingdom no", "w"),\nE("p-hall", "b", 0, "H", "none", "kingdom no", "w"),\nE("ch4", "b", 4, "*", "none", "kingdom yes", "w"),\nE("dl", "b", -1, "*", "Endless", "kingdom no", "w"),')
     bcases = [   # PC fixture job 2026-12-15 build-prologue-hall

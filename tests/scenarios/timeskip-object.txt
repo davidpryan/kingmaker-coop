@@ -16,6 +16,8 @@ H goto-area WhiteRoseAbbey first try
 wait 5
 retry 120 C expect-with-host
 C clock-offset within 600
+# 2026-12-16 (PC job hollow68): "click -> skip: no Direct map object named like 'water_clock'": the clock is an Approach object
+#   (scene tour), and click searched Direct ones only; click now walks a named Approach object's user there (GameBridge.Clickhost.cs).
 C click {mine} water_clock 300
 wait 20
 H hostlists

@@ -23,11 +23,20 @@ wait 2
 H spell-slots {caster}
 C spell-slots {caster}
 expect-same slots
-C cast-variant {caster} a
+# PC run 2026-12-16 (hollow68): "cast-variant {caster} a -> skip: Tristian has no ready spell or ability with a variant named
+#   like 'a'" (the guess in the header did not hold). The caster is now given Resist Energy as an ability (21ffef77...,
+#   AbilityVariants ResistAcid/Cold/Electricity/Fire/Sonic, can target self; abilities dump) on every copy, and casts its
+#   ResistFire variant; cast-variant looks at the member's abilities as well as its spellbook (GameBridge.Spellcast.cs).
+H ability-add {caster} 21ffef7791ce73f468b6fca4d9371e8b
+C* ability-add {caster} 21ffef7791ce73f468b6fca4d9371e8b
+wait 2
+C cast-variant {caster} ResistFire
 wait 6
 H spell-slots {caster}
 C spell-slots {caster}
 expect-same slots
 expect-instep 20
+always H ability-add {caster} 21ffef7791ce73f468b6fca4d9371e8b off
+always C* ability-add {caster} 21ffef7791ce73f468b6fca4d9371e8b off
 always H assign {caster} {caster.owner}
 always H recruit-undo

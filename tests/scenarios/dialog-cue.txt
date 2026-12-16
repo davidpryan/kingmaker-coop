@@ -11,6 +11,10 @@
 # Passing: every step PASS. "rolls-stats" on the host shows "dcue sent" 1 or more after the conversation, on the joined
 #   copy "dcue used" the same number (an "own" count means the host's pick was late; the answer check then decides).
 #   No "OutOfStep" line in the joined copy's log.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: the second "answer 0 if-open" found no conversation): ScaredTrader, the
+#   speaker of the line after the first, was not in the area, so that line could not show and the conversation ended. start-dialog
+#   now sets the speakers-not-required setting as dialog-open does; the answers between take "stay" (one that leads on, not one that
+#   ends the conversation; src/Answerpick.cs).
 H feature dialogcue on
 C feature dialogcue on
 H pick mine 0
@@ -21,11 +25,11 @@ wait 6
 H dialog-state
 C dialog-state
 expect-same cue
-H answer 0 if-open
+H answer stay if-open
 wait 3
-H answer 0 if-open
+H answer stay if-open
 wait 3
-H answer 0 if-open
+H answer stay if-open
 wait 3
 H dialog-state
 C dialog-state
