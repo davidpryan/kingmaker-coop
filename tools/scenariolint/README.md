@@ -49,6 +49,9 @@ checks the real saves against, so scenario, manifest and save are three agreeing
 `kingdom-event start C51-PitaxWonAndDestroyedYourKingdom` and skipped by design, "the host's game is over, so a game-over action is not
 refused here"): a joined `gameover-try` after a host `gameover-run`, `party-wipe` or `kingdom-event start <name with Destroy, GameOver or
 Defeat>` with no load between; check `retry 60 C* expect-host-activity gameover` instead.
+`kingdom-doom` (PC job 2026-12-16-r15-rerun dlc-event-guest: 205 kingdom days from ch2-kingdom's day 100 passed day 278, where the
+kingdom timeline's TrollDestroyedYourKingdom ends the game whatever the stats): `kingdom-days` that pass a timeline day whose event
+ends the game in the fixture's chapter (`KINGDOM_DOOM`), counting from the fixture recipe's last `fixture-set kingdom-age|kingdom-day`.
 `object-unfixtured` (PC jobs 2026-12-16 hollow68 and hollow-rerun: walkup-lever, key-chest and perception-trigger picked a door, a
 key-locked chest and a hidden object in the default save's area, Jamandi's throne room, which has none, and passed hollow on every run):
 `walkup pick`, `keychest pick` or `spot-hidden` in a scenario with no `# fixture:` line and no `goto-area <enter point>` before it.
