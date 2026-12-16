@@ -811,6 +811,21 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and w[:2] == ['goto-area', 'home'] and not travelled:
             add(line, 'home-without-trip', "'goto-area home' with no travel before it ('goto-area list' only lists): it skips with \"no trip was made from here\" and the steps between compared the area the party never left (PC job 2026-12-16 companion-required); travel with 'H goto-area <EnterPoint>' first")
             break
+    # [layout-unfilled] / [rename-outside-screen] (PC jobs 2026-12-16 hollow68, hollow-rerun): a 'layout-swap' with no 'layout-fill' on
+    # the same side before it (the fixture's bars were empty: "slots 0 and 1 are both empty", layout-keep), and a joined 'kingdom-try
+    # rename' with no 'kingdom-enter view' on that side before it (refused only in the kingdom screen, so it skipped: kingdom-view)
+    filled, viewing = set(), set()
+    for line, always, role, w in st:
+        if always or not role: continue
+        side = role
+        if w[0] == 'layout-fill': filled.add(side)
+        if w[:2] == ['kingdom-enter', 'view']: viewing.add(side)
+        if w[0] == 'kingdom-leave' and 'view' in w: viewing.discard(side)
+        if w[0] == 'layout-swap' and side not in filled:
+            add(line, 'layout-unfilled', "'layout-swap' with no '%s layout-fill <member> <a> <b>' before it: a member's first slots can be empty (the game fills bars only with its autofill option), so it skips and the scenario passes hollow (PC job 2026-12-16 layout-keep)" % side)
+            filled.add(side)
+        if side == 'C' and w[:2] == ['kingdom-try', 'rename'] and side not in viewing:
+            add(line, 'rename-outside-screen', "'C kingdom-try rename' with no 'C kingdom-enter view' before it: a settlement's name is refused only in the kingdom screen, so it skips (PC job 2026-12-16 kingdom-view); open the joined copy's view first ('C kingdom-enter view', 'retry 60 C kingdom-try screen', and 'always C kingdom-leave if-open view')")
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -1033,6 +1048,10 @@ def selftest():
         ('owned-c-assigned', 'H pick m 1|any owned H not-main\nH assign {m} C\nH pick mine any owned C\nalways H assign {m} {m.owner}\n', []),
         ('hand-after-note', 'H pick b 1|any not-main\nH dialog-open X x\nretry 10 H dialog-state open-or-note\nH dlgspeaker hand host\nalways H end-dialog\n', ['hand-after-note']),   # PC job 2026-12-16 epilogue-end
         ('deadline-reused', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nC objective-deadline 10\n', ['deadline-reused']),   # PC job 2026-12-16 quest-deadline
+        ('layout-unfilled', 'H pick m 1 not-main\nH assign {m} C\nC layout-swap {m} 0 1\nalways H assign {m} {m.owner}\n', ['layout-unfilled']),   # PC job 2026-12-16 layout-keep
+        ('layout-filled', 'H pick m 1 not-main\nH assign {m} C\nC layout-fill {m} 0 1\nC layout-swap {m} 0 1\nalways C layout-fill {m} undo\nalways H assign {m} {m.owner}\n', []),
+        ('rename-outside', 'C kingdom-try rename\n', ['rename-outside-screen']),   # PC job 2026-12-16 kingdom-view
+        ('rename-inside', 'C kingdom-enter view\nretry 60 C kingdom-try screen\nC kingdom-try rename\nC kingdom-leave view\nalways C kingdom-leave if-open view\n', []),
         ('deadline-restarted', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nH objective-start B\nC objective-deadline 10\n', []),
     ]
     bmf = read_manifest('E("ch1-olegs", "b", 1, "OlegsTradingPost", "none", "kingdom no", "w"),\nE("prologue", "b", 0, "T", "none", "kingdom no", "w"),\nE("p-hall", "b", 0, "H", "none", "kingdom no", "w"),\nE("ch4", "b", 4, "*", "none", "kingdom yes", "w"),\nE("dl", "b", -1, "*", "Endless", "kingdom no", "w"),')

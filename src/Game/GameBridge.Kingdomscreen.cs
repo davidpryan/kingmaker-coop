@@ -109,8 +109,27 @@ namespace KingmakerCoop
                 }
                 return "ok: " + state;
             }
-            if (session.Mode != SessionMode.Host) return "fail: " + w[0] + " is for the host (only the host manages the kingdom)";
+            string who = Kingdomsteps.ScreenWho(w, session.Mode == SessionMode.Host);
+            if (who != null) return who;
             if (LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
+            if (session.Mode != SessionMode.Host)
+            {
+                // hollow rerun 2026-12-16 (kingdom-view): a joined copy's own view-only kingdom screen, by the calls the host's
+                // steps make (the world map's kingdom button and the screen's exit), as its player would open it (#269)
+                if (w[0] == "kingdom-leave")
+                {
+                    if (!inScreens) return "ok: nothing to leave: not in the kingdom screens (mode " + game.CurrentMode + ")";
+                    GameHelper.LeaveKingdomArea();
+                    return "ok: leaving this joined copy's kingdom view";
+                }
+                if (inScreens) return "ok: in the kingdom screens already (" + AreaId + ")";
+                if (!KingdomState.Founded) return "skip: no kingdom founded on this copy";
+                if (game.Player.IsInCombat || game.CurrentMode != GameModeType.Default && game.CurrentMode != GameModeType.Pause && game.CurrentMode != GameModeType.GlobalMap)
+                    return "fail: not now (combat, a conversation, a cutscene or a window; mode " + game.CurrentMode + ")";
+                string here = AreaId;
+                GameHelper.EnterKingdomArea(KingdomscreenReturnPoint(game));
+                return "ok: entering this joined copy's kingdom screen (view only) from " + here;
+            }
             if (w[0] == "kingdom-leave")
             {
                 if (!inScreens) return (w.Length > 1 && w[1] == "if-open" ? "ok: nothing to leave: " : "fail: ") + "not in the kingdom screens (mode " + game.CurrentMode + ")";

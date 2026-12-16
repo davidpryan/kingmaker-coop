@@ -45,4 +45,7 @@ checks the real saves against, so scenario, manifest and save are three agreeing
 `seek-after-seek` (PC job 2026-12-16-hollow68 auto-check-memory: a second `answer seek <kind>` with only waits since the first; the first took the answer and its check ran, so the second finds none and skips the rest; walk a Continue line with `retry N H answer seek ...`).
 `talker-synthetic-fixture` (PC job 2026-12-16-hollow68 choice-alliance, alliance-projects, ch2-taxes-alignment, jaethal-quest-needs-party: `need talker` / `talk` on a fixture whose manifest area is `*`, a synthetic fixture that leaves the party where its base save stood, with no travel first; nobody with the conversation stands there; open it by name with `dialog-open`).
 `book-through-plain` (PC job 2026-12-16 dlc2-bulette-flag: `H book-through` answers "fail: still open" until the book closes; it needs `retry`).
+`layout-unfilled` / `rename-outside-screen` (PC job 2026-12-16-hollow68: layout-keep swapped two empty action bar slots, kingdom-view
+renamed a settlement outside the kingdom screen; both skipped): a `layout-swap` with no `layout-fill` on that side before it, and a
+`C kingdom-try rename` with no `C kingdom-enter view` before it.
 `home-without-trip` (PC job 2026-12-16-hollow68 companion-required; edge-split and rejoin-in-dungeon had the same fault: `goto-area list` only lists enter points, so with no real travel before it `goto-area home` skips, or passes only on a trip an earlier scenario of the chunk made, and every compare between compared the area the party never left).

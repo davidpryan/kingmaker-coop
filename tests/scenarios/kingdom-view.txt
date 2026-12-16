@@ -11,11 +11,10 @@
 #   IT CHANGES THE STORY STATE FOR GOOD on a save without a kingdom: run it as the LAST scenario of a run, on test
 #   copies only, and go back afterwards with `H backup-load beforekingdom` (see kingdom.txt).
 #   claim and unignore call the hooked UI methods on an empty view object: the hook refuses them before the game's
-#   code runs. rename is refused only in the kingdom screen, so it answers "skip:" here; try it by hand: player 2
-#   opens the kingdom from the world map (one "view only" line), renames the capital: refused with the line.
+#   code runs. rename is refused only in the kingdom screen, so the joined copy opens its own (view only) first.
 #   kingdom-poke advisor / start call the hooked game method on the client's real kingdom (re-choose an appointed
 #   advisor; start an event's task): SKIP when kingdom-setup could appoint nobody or left no event.
-# Passing: every step PASS (rename: SKIP); the pokes answer "ok: refused here"; the client's kingdom prints the same
+# Passing: every step PASS (rename too, since 2026-12-16: refused in this copy's own kingdom screen); the pokes answer "ok: refused here"; the client's kingdom prints the same
 #   as the host's afterwards.
 H backup-save beforekingdom
 wait 15
@@ -31,10 +30,20 @@ C kingdom-poke advisor
 C kingdom-poke start
 C kingdom-try claim
 C kingdom-try unignore
+# Hollow rerun 2026-12-16 (PC job 2026-12-16-hollow68: "C kingdom-try rename -> refused only in the kingdom screen (mode Default)"):
+#   the joined copy now opens its own view-only kingdom screen first, by the world map button's call ("kingdom-enter view"), as its
+#   player would (#269), renames there, and leaves. The view-only line is shown then (refusals-shown below counts it too).
+#   scenariolint "rename-outside-screen".
+C kingdom-enter view
+retry 60 C kingdom-try screen
+wait 3
 C kingdom-try rename
+C kingdom-leave view
+retry 60 C mode-check Default
 C refusals-shown 1
 wait 10
 expect-instep 30
 H kingdom-print
 C kingdom-print
 expect-same print
+always C kingdom-leave if-open view

@@ -322,6 +322,12 @@ static class PartyMemoryTest
     // #383: player 2's own action bar order, helmet/backpack and formation, written down before a host save loads and put back after.
     static void Layouts()
     {
+        int[] fp = PartyMemory.LayoutBook.FillPicks(new[] { "Ability:a", "Ability:b", "Ability:c" }, new[] { "", "", "Ability:a", "" }, new[] { 0, 1 });
+        Check(fp.Length == 2 && fp[0] == 1 && fp[1] == 2, "layout-fill: empty slots 0 and 1 take the member's abilities not on the bar yet, each once");
+        fp = PartyMemory.LayoutBook.FillPicks(new[] { "Ability:a" }, new[] { "Item:x", "", "" }, new[] { 0, 1, 2 });
+        Check(fp[0] == -1 && fp[1] == 0 && fp[2] == -1, "layout-fill: a filled slot stays as it is, and with no candidate left a slot stays empty");
+        Check(PartyMemory.LayoutBook.FillPicks(null, new[] { "" }, new[] { 0 })[0] == -1 && PartyMemory.LayoutBook.FillPicks(new[] { "Ability:a" }, null, new[] { 0 })[0] == -1
+            && PartyMemory.LayoutBook.FillPicks(new[] { "Ability:a" }, new[] { "" }, new[] { 5 })[0] == -1, "layout-fill: no list or a slot outside the bar picks nothing");
         Check(FeatureSwitches.Find("ownlayout") != null && FeatureSwitches.On(FeatureSwitches.OwnLayout), "#383: the switch 'ownlayout' exists and is opt-in (on by default)");
         int dropped;
         string[] want = { "Ability:fire", "", "Spell:cure", "Item:potion", "" };

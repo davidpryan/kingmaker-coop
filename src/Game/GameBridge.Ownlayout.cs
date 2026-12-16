@@ -156,7 +156,7 @@ namespace KingmakerCoop
         /// "layout-note" (the newest put-back line).</summary>
         string OwnlayoutBotAction(string[] w, Session session)
         {
-            if (w.Length == 0 || (w[0] != "layout-print" && w[0] != "layout-swap" && w[0] != "layout-note")) return null;
+            if (w.Length == 0 || (w[0] != "layout-print" && w[0] != "layout-swap" && w[0] != "layout-note" && w[0] != "layout-fill")) return null;
             if (w[0] == "layout-note") return "ok: written down " + _layouts.Count + ", put back " + _layouts.Restores + (_layoutsLast != "" ? ", newest '" + _layoutsLast + "'" : "");
 #if !COOP_STUBS
             if (!InGame) return "fail: not in a game";
@@ -173,6 +173,7 @@ namespace KingmakerCoop
                 return "ok: " + u.CharacterName + " bar " + string.Join(" ", shown.ToArray()) + "; helm " + (l.ShowHelm ? "shown" : "hidden") + "; backpack " + (l.ShowBackpack ? "shown" : "hidden")
                     + "; formation " + Game.Instance.Player.CurrentFormationIndex;
             }
+            if (w[0] == "layout-fill") return OwnlayoutFill(u, ui, w);
             int a, b;
             OwnlayoutSlots(ui);
             if (w.Length < 4 || !int.TryParse(w[2], out a) || !int.TryParse(w[3], out b) || a < 0 || b < 0 || a >= ui.Slots.Length || b >= ui.Slots.Length || a == b) return "fail: layout-swap <member> <a> <b> (two different slot numbers below " + ui.Slots.Length + ")";
@@ -185,5 +186,56 @@ namespace KingmakerCoop
             return "fail: not in the stand-in game";
 #endif
         }
+
+#if !COOP_STUBS
+        readonly List<KeyValuePair<string, int>> _layoutFilled = new List<KeyValuePair<string, int>>();   // (unit id, slot) the bot filled
+
+        /// <summary>
+        /// Bot (hollow rerun 2026-12-16, layout-keep: "layout-swap ... slots 0 and 1 are both empty"): "layout-fill &lt;member&gt;
+        /// &lt;slot&gt; ..." puts the member's own abilities, then its toggles, into those empty slots on this copy
+        /// (PartyMemory.LayoutBook.FillPicks), as a player dragging them there would; a filled slot is left alone.
+        /// "layout-fill &lt;member&gt; undo" empties the slots this copy's bot filled. Members (2.1.7b IL): UnitUISettings.SetSlot
+        /// (slot, index), MechanicActionBarSlot.Unit, MechanicActionBarSlotAbility.Ability, MechanicActionBarSlotActivableAbility
+        /// .ActivatableAbility (public fields), MechanicActionBarSlotEmpty.
+        /// </summary>
+        string OwnlayoutFill(UnitEntityData u, UnitUISettings ui, string[] w)
+        {
+            MechanicActionBarSlot[] slots = OwnlayoutSlots(ui);
+            if (w.Length > 2 && w[2] == "undo")
+            {
+                int emptied = 0;
+                foreach (KeyValuePair<string, int> f in _layoutFilled.ToArray())
+                {
+                    if (f.Key != u.UniqueId || f.Value >= slots.Length) continue;
+                    ui.SetSlot(new MechanicActionBarSlotEmpty(), f.Value);
+                    _layoutFilled.Remove(f); emptied++;
+                }
+                ui.SetDirty();
+                return "ok: " + u.CharacterName + ": " + emptied + " slot(s) the bot filled emptied again";
+            }
+            var wanted = new List<int>();
+            for (int i = 2; i < w.Length; i++) { int at; if (int.TryParse(w[i], out at) && at >= 0 && at < slots.Length) wanted.Add(at); else return "fail: layout-fill <member> <slot> [slot ...] | undo (slots below " + slots.Length + ")"; }
+            if (wanted.Count == 0) return "fail: layout-fill <member> <slot> [slot ...] | undo";
+            var made = new List<MechanicActionBarSlot>();
+            foreach (Kingmaker.UnitLogic.Abilities.Ability fact in u.Descriptor.Abilities.Enumerable)
+                if (fact != null && fact.Blueprint != null && fact.SourceItem == null) made.Add(new MechanicActionBarSlotAbility { Ability = fact.Data, Unit = u });
+            foreach (Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility t in u.Descriptor.ActivatableAbilities.Enumerable)
+                if (t != null && t.Blueprint != null) made.Add(new MechanicActionBarSlotActivableAbility { ActivatableAbility = t, Unit = u });
+            var keys = new List<string>(); foreach (MechanicActionBarSlot m in made) keys.Add(OwnlayoutKey(m));
+            var bar = new List<string>(); foreach (MechanicActionBarSlot m in slots) bar.Add(OwnlayoutKey(m));
+            int[] picks = PartyMemory.LayoutBook.FillPicks(keys, bar, wanted);
+            var said = new List<string>();
+            for (int i = 0; i < picks.Length; i++)
+            {
+                if (picks[i] < 0) { said.Add(wanted[i] + "=" + (bar[wanted[i]] != "" ? "kept " + bar[wanted[i]] : "none left")); continue; }
+                ui.SetSlot(made[picks[i]], wanted[i]);
+                _layoutFilled.Add(new KeyValuePair<string, int>(u.UniqueId, wanted[i]));
+                said.Add(wanted[i] + "=" + keys[picks[i]]);
+            }
+            ui.SetDirty();
+            bool any = false; foreach (int at in wanted) if (ui.Slots != null && at < ui.Slots.Length && OwnlayoutKey(ui.Slots[at]) != "") any = true;
+            return (any ? "ok: " : "skip: ") + u.CharacterName + " bar " + string.Join(" ", said.ToArray()) + (any ? "" : " (no ability or toggle of its own to put there)");
+        }
+#endif
     }
 }
