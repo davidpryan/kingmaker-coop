@@ -1,0 +1,7 @@
+booted 2
+alive 2
+run q04d273721001 stopped early: 6 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 4 passed, 0 failed
+SCENARIO build-prologue-start: 2 passed, 1 failed
+FAIL step 12 [build-prologue-start:3]: the host has been out of the game for 300 s before step 12
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-fixtures-r15/rec/q04d273721001
