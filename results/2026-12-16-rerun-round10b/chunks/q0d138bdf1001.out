@@ -1,0 +1,16 @@
+booted 2
+alive 2
+run q0d138bdf1001 finished: 138 passed, 7 failed, 38 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 15 passed, 0 failed
+SCENARIO load-combat-save: 24 passed, 2 failed, 38 skipped (no manual save of the player's own in the main campaign (0 found) (make one in this test copy: play and quicksave, wait for an autosave, or save by hand under a name that does not start with 'Coop '))
+SCENARIO sr-wait: 31 passed, 0 failed
+SCENARIO prologue-hallway-trap: 25 passed, 0 failed
+SCENARIO hour-of-rage-late: 43 passed, 5 failed
+FAIL step 22 [load-combat-save:13]: H combat-state out -> fail: wanted out of combat; the party is in combat in OlegsTradingPost, 2 living enemies in combat here
+FAIL step 24 [load-combat-save:15]: retry 60 H own-save precombat -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Pause, the game's own save check says not allowed; in combat True, cutscene mode False, dialog mode False, encounter False, game over False) (try 30)
+FAIL step 202 [hour-of-rage-late:19]: retry 20 H pool-state BarbarianGateDefenders expect 0 -> fail: wanted 0 member(s), the pool holds 1 (living in game 1, hidden 0, dead 0); pool BarbarianGateDefenders members 1 dd3c2896 (living in game 1, hidden 0, dead 0) | joined here 0, pool not found 0 (try 10)
+FAIL step 205 [hour-of-rage-late:22]: expect-min = 0 H -> host '(no '=')' (wanted at least 0)
+FAIL step 206 [hour-of-rage-late:23]: retry 30 H cutscene-last need EvilLebedaComes -> fail: no foreground cutscene started here or announced by the host yet (try 7)
+FAIL step 207 [hour-of-rage-late:24]: retry 30 C cutscene-last need EvilLebedaComes -> fail: no foreground cutscene started here or announced by the host yet (try 15)
+FAIL step 210 [hour-of-rage-late:27]: expect-instep 90 -> ok State check: in step with the host (89 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units for units.oneSided) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-rerun-round10b/rec/q0d138bdf1001

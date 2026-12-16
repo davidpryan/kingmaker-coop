@@ -1,0 +1,10 @@
+booted 4
+run q0d138bdf1003 finished: 68 passed, 3 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 4 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18); C3 0.9.5 (protocol 18)
+SCENARIO main: 6 passed, 0 failed
+SCENARIO dlc2-hire-4: 62 passed, 3 failed
+FAIL step 49 [dlc2-hire-4:35]: expect-instep 120 -> C1: ok State check: in step with the host (80 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units, xp, eq for units.oneSided, party.CustomCompanion~741c2f18.dead, party.CustomCompanion~741c2f18.level, party.CustomCompanion~741c2f18.xp, party.CustomCompanion~741c2f18.pos, party.CustomCompanion~741c2f18.damage) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+FAIL step 49 [dlc2-hire-4:35]: expect-instep 120 -> C2: ok State check: in step with the host (80 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units, xp, eq for units.oneSided, party.CustomCompanion~741c2f18.dead, party.CustomCompanion~741c2f18.level, party.CustomCompanion~741c2f18.xp, party.CustomCompanion~741c2f18.pos, party.CustomCompanion~741c2f18.damage) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+FAIL step 49 [dlc2-hire-4:35]: expect-instep 120 -> C3: ok State check: in step with the host (80 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units, xp, eq for units.oneSided, party.CustomCompanion~741c2f18.dead, party.CustomCompanion~741c2f18.level, party.CustomCompanion~741c2f18.xp, party.CustomCompanion~741c2f18.pos, party.CustomCompanion~741c2f18.damage) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+restored; table.txt present: False
+kept 7 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-rerun-round10b/rec/q0d138bdf1003
