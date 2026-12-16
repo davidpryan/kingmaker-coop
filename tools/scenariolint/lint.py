@@ -689,6 +689,20 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and w[0] in ('buff-drop', 'control-hold') and len(w) > 1: lost.pop(w[1], None)
         if role == 'C' and w[0] in ('move', 'attack') and len(w) > 1 and w[1] in lost and w[-1] != 'may-cancel':
             add(line, 'control-lost-order', "'C %s %s' while the host's game controls %s (control lost, line %d): the mod cancels the joined copy's order there (\"the host decides this\"); end the line with 'may-cancel' (nightly 2026-12-15 ch5-dominate-owned)" % (w[0], w[1], w[1], lost[w[1]]))
+    # [seek-after-seek] 'answer seek <kind>' again with only waits since the last one: the first seek takes the answer that leads
+    # to the check (or trade, fight) and the game runs it, so the line after it offers no such answer and the second seek
+    # skips the rest of the scenario (PC job 2026-12-16-hollow68 auto-check-memory: "no answer here leads to a check (1 offered
+    # in 'Dialogue_StrenghtCheck')"). A line with only the game's Continue is walked by 'retry N H answer seek ...'.
+    prev_seek = None
+    for line, always, role, w in st:
+        if always: continue
+        if w[0] == 'wait': continue
+        if w[0] == 'answer' and len(w) > 2 and w[1] == 'seek':
+            if prev_seek is not None and prev_seek[1] == (role, w[2]):
+                add(line, 'seek-after-seek', "'answer seek %s' again right after the one at line %d: the first one already took the answer that leads there, so this one finds none and skips the rest (PC job 2026-12-16 auto-check-memory); drop it, or walk a Continue line with 'retry N H answer seek %s'" % (w[2], prev_seek[0], w[2]))
+            prev_seek = (line, (role, w[2]))
+            continue
+        prev_seek = None
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -754,6 +768,8 @@ def selftest():
         ('cl-last', 'H flags-print x\nC flags-print x\nexpect-same flags\nH cutscene-last\n', []),
         ('summon-lists-running', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['summon-lists-running', 'var-unpicked']),   # PC rerun 2026-12-15 n-summon
         ('summon-lists-paused', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH pause\nwait 3\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['var-unpicked']),
+        ('seek-twice', 'H dialog-open D x\nH answer seek check if-open\nwait 3\nH answer seek check if-open\nwait 3\nH answer check if-open\nalways H end-dialog\n', ['seek-after-seek']),   # PC job 2026-12-16 auto-check-memory
+        ('seek-once', 'H dialog-open D x\nH answer seek check if-open\nwait 3\nH answer check if-open\nH dialog-state\nH answer seek check if-open\nalways H end-dialog\n', []),
         ('repeat-pick', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest\nalways H assign {mine} {mine.owner}\n', ['repeat-pick']),   # PC rerun 2026-12-15 dungeon-hub-rest
         ('repeat-pick-none', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest or-none\nalways H assign {mine} {mine.owner}\n', []),
         ('repeat-pick-candle', 'H pick mine 0\nH assign {mine} C\nC pick {mine} candle\nwait 3\nC pick {mine} candle\nalways H assign {mine} {mine.owner}\n', []),

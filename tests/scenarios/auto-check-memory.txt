@@ -24,6 +24,9 @@
 # Fixed 2026-12-08 (thread "missing test saves"): the spawned check-talker's conversation offered no check answer (30 skips on the PC run). The scenario now opens the game's own
 #   inert conversation Dialogue_StrenghtCheck (type Common, no speaker, no conditions, no actions; one answer leads to Check_0004, Strength DC 15; read from the blueprint dump, never seen in the game) with
 #   "dialog-open" (src/Game/GameBridge.Dlgactor.cs), twice, so a skill check is always on offer and nothing in the story changes. No spawn, no save to make by hand.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "no answer here leads to a check (1 offered in 'Dialogue_StrenghtCheck')"):
+#   the first "answer seek check" took Answer_0002 and its check ran; the line after the check offers only the game's exit, so the
+#   SECOND seek of each run found nothing and skipped the rest. One seek per run (scenariolint seek-after-seek).
 H backup-save checkmemory
 wait 15
 H feature dlgdecide on
@@ -37,8 +40,6 @@ wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-H answer seek check if-open
-wait 3
 H answer seek check if-open
 wait 3
 H answer check if-open
@@ -60,8 +61,6 @@ wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-H answer seek check if-open
-wait 3
 H answer seek check if-open
 wait 3
 H answer check if-open
