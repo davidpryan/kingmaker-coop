@@ -26,6 +26,19 @@ namespace KingmakerCoop
 
         /// <summary>The subject of a roll inside a spawner's actions: the plain subject (Scriptroll.KeyIn) plus the
         /// spawner's id, or null when there is no spawner id or the result would be too long.</summary>
+        /// <summary>
+        /// The bot's "spawnpick-run &lt;part&gt;": true when the part is in the spawner's own name or in one of its parents' names
+        /// (<paramref name="path"/> "Spawners/ThirdPart/FakeMaegarGroup_ActualCR13_/Varn_SatyrMiniboss", parents first), any case.
+        /// PC run 2026-12-16 (hollow68) lostlarn-illusion: "spawnpick-run FakeMaegar -> skip: no spawner named like 'FakeMaegar'":
+        /// the 15 wave spawners in LostlarnKeep_Level2 are named after their units (Varn_SatyrMiniboss, Female_Satyr); only their
+        /// parent group is FakeMaegarGroup_ActualCR13_ (scene tour). The bot compared the spawner's own name only.
+        /// </summary>
+        public static bool PathMatches(string path, string part)
+        {
+            if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(part)) return false;
+            return path.IndexOf(part, System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         public static string Subject(string plain, string spawnerId)
         {
             if (string.IsNullOrEmpty(plain) || string.IsNullOrEmpty(spawnerId)) return null;

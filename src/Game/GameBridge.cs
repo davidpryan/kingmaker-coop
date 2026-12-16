@@ -4173,6 +4173,7 @@ namespace KingmakerCoop
                 {
                     var party = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
                     UnitEntityData body = Nearest(unit, u => u.Descriptor.State.IsDead && !party.Contains(u) && u.Descriptor.Inventory != null && u.Descriptor.Inventory.Items.Count > 0, 40f);
+                    if (Lootnone.Wanted(w)) return Lootnone.Answer(unit.CharacterName, body != null ? body.CharacterName : null, body != null ? body.Descriptor.Inventory.Items.Count : 0, 40);   // "none": src/Lootnone.cs
                     if (body == null) return "skip: no body with anything on it within 40 m of " + unit.CharacterName;
                     _botLoot = body.Descriptor.Inventory;
                     unit.Commands.Run(new UnitLootUnit(body));

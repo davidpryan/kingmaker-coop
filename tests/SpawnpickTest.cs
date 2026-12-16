@@ -12,6 +12,9 @@ static class SpawnpickTest
         failed = 0;
         string plain = Scriptroll.KeyIn("$RandomAction$1f2e", Scriptroll.Pick, "LostlarnKeep_Level2");
         string a = Spawnpick.Subject(plain, "spawner-a"), b = Spawnpick.Subject(plain, "spawner-b");
+        Check(Spawnpick.PathMatches("Spawners/ThirdPart/FakeMaegarGroup_ActualCR13_/Varn_SatyrMiniboss", "FakeMaegar") && Spawnpick.PathMatches("A/Varn_SatyrMiniboss", "satyr")
+            && !Spawnpick.PathMatches("Spawners/FirstPart/Varn_SatyrMiniboss", "FakeMaegar") && !Spawnpick.PathMatches(null, "x") && !Spawnpick.PathMatches("x", ""),
+            "PC run 2026-12-16 lostlarn-illusion: spawnpick-run matches a parent group's name (FakeMaegarGroup_...), any case, not only the spawner's own");
         Check(a != null && b != null && a != b && a.StartsWith(plain), "two spawners with one list get two subjects, each starting with the plain one");
         Check(Spawnpick.SpawnerOf(a) == "spawner-a" && Spawnpick.SpawnerOf(plain) == null && Spawnpick.SpawnerOf(null) == null, "the spawner reads back");
         Check(Spawnpick.Subject(plain, null) == null && Spawnpick.Subject(null, "x") == null, "no spawner or no element: no subject (the plain count is used)");
