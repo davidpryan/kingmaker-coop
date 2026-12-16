@@ -1,0 +1,71 @@
+# Scenario: dialogfix-drift - switch "dialogfix" (src/Dialogfix.cs, with "dialoghist"): the dialog history (Player.Dialog: cues
+#   shown, answers chosen, conversations seen) differs between the copies in two state checks in a row, with no conversation open;
+#   the joined copy asks the host for that list and takes it, so its history is the host's.
+# How: both copies play a conversation to its end (the histories are then equal and not empty, as in seen-cues). Then the joined
+#   copy takes one shown cue out of its own history (dialoghist-drift: this copy only, nothing in the live sync touches the
+#   history). The state check notes info.dialog.cues on the joined copy, and after two checks in a row (Dialogfix.StableChecks)
+#   it asks the host and puts the cue back.
+# features: dialogfix, dialoghist
+# Needs: any save in the normal mode, outside combat (a new game is enough); the host spawns a "plain-talker" (as in seen-cues)
+#   and is backed up first. A table of 3-4 copies: every joined copy takes a cue out and every one is fixed.
+# Passing: every step PASS: the histories agree after the conversation; after the drift the joined copy's cues differ (read by
+#   eye in the two dialoghist-print lines, the host's count one higher) and the note appears (dialoghist-noted yes); then within
+#   the retry the note is gone, dialogfix-state shows asked 1 and added 1 (since the mark) and the histories agree again.
+#   "skip: ... no cues entry" on the drift means the conversation left no cue to take out (nothing was provoked).
+# Never run in the game (written 2026-12-16 against the fake game; dialoghist-drift and dialogfix-state are new bot words).
+H backup-save dialogfix
+wait 15
+H feature dialoghist on
+C feature dialoghist on
+H feature dialogfix on
+C feature dialogfix on
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first any plain-talker near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H answer 0 if-open
+wait 3
+H end-dialog
+wait 4
+expect-instep 30
+H dialoghist-print
+C dialoghist-print
+expect-same cues
+expect-same answers
+expect-same dialogs
+# The joined copy's history loses one cue; the host's is untouched.
+C dialogfix-state mark
+C dialoghist-drift cues
+H dialoghist-print
+C dialoghist-print
+retry 90 C dialoghist-noted yes
+# Two checks in a row, no conversation open: the joined copy asks the host and takes its list.
+retry 120 C dialoghist-noted no
+C dialogfix-state
+expect-min asked 1 C
+expect-min added 1 C
+H dialoghist-print
+C dialoghist-print
+expect-same cues
+expect-same answers
+expect-same dialogs
+expect-same checks
+always H assign {mine} {mine.owner}
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cleanup
+always H backup-load dialogfix

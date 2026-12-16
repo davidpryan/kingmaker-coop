@@ -1,0 +1,54 @@
+# Scenario: dlgreplace-mirror - switch "dlgreplace" (src/Dlgreplace.cs): the host's game refuses to start a conversation and runs
+#   its ReplaceActions; every joined copy must run the same actions at once (the host's "dialog.replaced"), not wait for the
+#   state check's story keys.
+# The case (blueprint dump, 2.1.7b IL, docs/progress/2026-12-14-house-mirrors-replaced.md): ThirdMirror_HATEOT_dialog's own
+#   Conditions are FlagUnlocked MirrorOrder [2] and the quest WhatTheMirrorsMemorize started. With MirrorOrder 1 the game's
+#   StartScheduledDialogImmediately finds the conditions failed, runs ReplaceActions (a bark, MirrorOrder back to 0), clears and
+#   opens no conversation. The old mod sent nothing then; now the host sends "dialog.replaced" and each joined copy runs the same
+#   list.
+# fixture: ch7-house chapter 7
+# features: dlgreplace
+# Needs: the save "Coop fixture ch7-house" in the HOST test copy's save folder (build-ch7-house); without it SKIPPED. Every copy
+#   joined. It changes the story state (MirrorOrder, a quest objective): backed up first, the "always" lines load it back.
+# Passing: every step PASS. Host: dlgreplace-state sent 1 (the host's game replaced the start and told the others) and no
+#   conversation open. Every joined copy: played 1 within seconds (counted since the mark taken before the step, so an earlier
+#   scenario's replacement does not count), the same MirrorOrder as the host (0) and the same flags, then the state check agrees.
+#   "sent 0" on the host means the conditions held (MirrorOrder not 1 here): read the flag lines of the steps before.
+# Never run in the game (written 2026-12-16 against the fake game; the word dlgreplace-state is new).
+H backup-save dlgreplace
+wait 15
+H feature dlgreplace on
+C feature dlgreplace on
+H fixture-set objective 01_FindThreeMirrors give
+# MirrorOrder 1: the second mirror is the next one, so the third is "too early" and the game refuses it.
+H fixture-set flag MirrorOrder 1
+wait 10
+expect-instep 90
+H fixture-check quest WhatTheMirrorsMemorize started flag MirrorOrder 1
+H choice-print MirrorOrder|Mirror|WrigglingManState
+C choice-print MirrorOrder|Mirror|WrigglingManState
+expect-same flags
+H dlgreplace-state mark
+C dlgreplace-state mark
+H dialog-open ThirdMirror_HATEOT_dialog dlgreplace
+retry 10 H dialog-state open-or-note
+wait 3
+H end-dialog
+H dlgreplace-state
+expect-min sent 1 H
+C dlgreplace-state
+expect-min played 1 C
+H choice-print MirrorOrder|Mirror|WrigglingManState
+C choice-print MirrorOrder|Mirror|WrigglingManState
+expect-same flags
+wait 10
+expect-instep 90
+H choice-print MirrorOrder|Mirror|WrigglingManState
+C choice-print MirrorOrder|Mirror|WrigglingManState
+expect-same flags
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cutscene-stop all
+always H backup-load dlgreplace
+always wait 45

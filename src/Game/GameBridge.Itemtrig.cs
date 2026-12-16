@@ -149,12 +149,15 @@ namespace KingmakerCoop
             }
         }
 
-        /// <summary>Test bot: "itemtrig-state" (the switch, the counters and the last firing seen on this copy).</summary>
+        readonly int[] _itemtrigMark = new int[4];   // test bot: sent, skipped, ran, notfound at the last "mark"
+
+        /// <summary>Test bot: "itemtrig-state [mark]" (the switch, the counters since the last mark and the last firing seen on this copy).</summary>
         string ItemtrigBotAction(string[] w, Session session)
         {
             if (w.Length == 0 || w[0] != "itemtrig-state") return null;
-            return "ok: switch " + (ItemtrigOn ? "on" : "off") + ", sent " + _itemtrigSent + ", own firings skipped " + _itemtrigSkipped + ", ran " + _itemtrigRan
-                + ", not found " + _itemtrigNotFound + ", not run (off) " + _itemtrigNotRun + ", failed " + _itemtrigFailed + "; last: " + _itemtrigLast;
+            if (w.Length > 1 && w[1] == "mark") { _itemtrigMark[0] = _itemtrigSent; _itemtrigMark[1] = _itemtrigSkipped; _itemtrigMark[2] = _itemtrigRan; _itemtrigMark[3] = _itemtrigNotFound; }
+            return "ok: switch " + (ItemtrigOn ? "on" : "off") + ", sent " + (_itemtrigSent - _itemtrigMark[0]) + ", own firings skipped " + (_itemtrigSkipped - _itemtrigMark[1]) + ", ran " + (_itemtrigRan - _itemtrigMark[2])
+                + ", not found " + (_itemtrigNotFound - _itemtrigMark[3]) + ", not run (off) " + _itemtrigNotRun + ", failed " + _itemtrigFailed + "; last: " + _itemtrigLast;
         }
 #else
         void ItemtrigRun(Healthtrig.Fired f) { }
