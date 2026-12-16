@@ -1,6 +1,12 @@
 {
+ "attempt": 1,
  "host": "BIG-DIPPER",
- "queued": [],
+ "job": "2026-12-16-r16-rerun",
+ "job_started": "2026-12-16T18:06:21Z",
+ "queued": [
+  "2026-12-16-fixtures-r16",
+  "2026-12-16-r16-rerun"
+ ],
  "recent": [
   [
    "2026-12-16-twins",
@@ -28,6 +34,7 @@
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
- "state": "idle",
- "updated": "2026-12-16T17:52:09Z"
+ "state": "running",
+ "title": "Rerun last hollow-68 fixes (1109-1113)",
+ "updated": "2026-12-16T18:06:21Z"
 }
