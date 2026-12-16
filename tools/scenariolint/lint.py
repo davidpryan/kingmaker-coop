@@ -171,6 +171,7 @@ def lint_text(name, text, manifest=None):
     zwalk_in, zwalk_unpaused = None, False   # line of the last 'zone-walk <m>' (in); an 'H unpause' since (zone-walk-paused)
     walk_paused_at = None                  # line of an 'H pause' / 'H cleanup fight' with no 'H unpause' since (walk-paused)
     zspawn, zheld = None, set()            # line of the first 'H spawn enemy'; members held with 'hold' (zone-walk-fight)
+    lgo_at = None                          # line of an 'H loottrig-go' with no clear-enemies/cleanup since (loot-open-fight)
     def add(line, rule, msg): f.append((name, line, rule, msg))
     pick_line = {}         # pick name -> (line, words) (caster-pick)
     caster_said = set()
@@ -292,6 +293,14 @@ def lint_text(name, text, manifest=None):
         # here" after the first chest's fight, its cleanup and the trip to the second chest)
         if role == 'H' and not always and (v == 'pause' or (v == 'cleanup' and rest[:1] == ['fight'])): walk_paused_at = line
         if role == 'H' and v == 'unpause' and not always: walk_paused_at = None
+        # [loot-open-fight] 'loottrig-open <m> close' after 'H loottrig-go' with no 'H clear-enemies' / 'H cleanup' between: the party
+        # stands 3 m from the container, and hostiles there start a fight before the window opens, so the close list's own fight is not
+        # what the step sees (PC job 2026-12-16-r16-rerun loot-trigger-p2: 11 units into combat before the open, then "no loot window")
+        if role == 'H' and not always and v == 'loottrig-go': lgo_at = line
+        if role == 'H' and not always and v in ('clear-enemies', 'cleanup', 'kill-enemy'): lgo_at = None
+        if role and not always and lgo_at is not None and v == 'loottrig-open' and 'close' in rest:
+            add(line, 'loot-open-fight', "'loottrig-open ... close' after 'H loottrig-go' (line %d) with no 'H clear-enemies' or 'H cleanup' between: hostiles near the container start a fight before the window opens (PC job 2026-12-16-r16-rerun loot-trigger-p2); put 'H clear-enemies 40' and 'retry 60 H cleanup fight' and 'H unpause' before it" % lgo_at)
+            lgo_at = None
         if role and not always and walk_paused_at is not None and (v in ('loottrig-open', 'zone-walk') or (v == 'keychest' and rest[:1] == ['open']) or (v == 'walkup' and rest[:1] == ['go'])):
             add(line, 'walk-paused', "'%s' after line %d ('H pause' or 'H cleanup fight', which leaves a paused game paused) with no 'H unpause' between: the member does not move while the game is paused (PC job 2026-12-16-r15-rerun loot-trigger-p2); put 'H unpause' before it" % (' '.join(w[:2]), walk_paused_at))
             walk_paused_at = None
@@ -1041,7 +1050,9 @@ def selftest():
         ('healthtrig-fixtured', '# fixture: ch3-soul-jars chapter 3\nH healthtrig-hit cross\n', []),
         ('cast-unprotected', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', ['attack-unprotected']),   # PC run 2026-12-16 combat-check
         ('cast-protected', 'H spawn enemy near 1 dist 8 hp 300\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', []),
-        ('zone-unfixtured', 'H zone-pick\nC zone-pick\nexpect-same picked\n', ['zone-unfixtured']),   # PC run 2026-12-16 zone-fight
+        ('zone-unfixtured', 'H zone-pick\nC zone-pick\nexpect-same picked\n', ['zone-unfixtured']),
+        ('loot-open-fight', 'H pick mine 0\nH assign {mine} C\nH loottrig-go close 3\nH unpause\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', ['loot-open-fight']),   # PC job 2026-12-16-r16-rerun loot-trigger-p2
+        ('loot-open-cleared', 'H pick mine 0\nH assign {mine} C\nH loottrig-go close 3\nH clear-enemies 40\nretry 60 H cleanup fight\nH unpause\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', []),   # PC run 2026-12-16 zone-fight
         ('walk-paused', 'H pick mine 0\nH assign {mine} C\nH cleanup fight\nH goto-area X_EnterPoint\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', ['walk-paused']),   # PC job 2026-12-16-r15-rerun loot-trigger-p2
         ('walk-unpaused', 'H pick mine 0\nH assign {mine} C\nH cleanup fight\nH goto-area X_EnterPoint\nH unpause\nC loottrig-open {mine} close\nalways H assign {mine} {mine.owner}\n', []),
         ('zone-walk-paused', '# fixture: varnhold-lot-road\nH zone-pick\nC zone-walk 1\nwait 3\nC zone-walk 1 back\n', ['zone-walk-paused']),   # PC job 2026-12-16-r15-rerun zone-edge

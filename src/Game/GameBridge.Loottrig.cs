@@ -269,6 +269,7 @@ namespace KingmakerCoop
         }
 
         object _loottrigBotChestBox;   // a LootComponent (typed object: a feature-only game type stays out of GameBridge's fields)
+        object _loottrigBotOpener;     // the UnitEntityData "loottrig-open" sent (for loottrig-close's note)
 
         /// <summary>Test bot (see docs in tests/scenarios/loot-trigger-p2.txt):
         ///   loottrig-state                        the switch and the counters on this copy
@@ -322,6 +323,7 @@ namespace KingmakerCoop
                 LootComponent chest = LoottrigNearest(unit.Position, 40f, w.Length > 2 ? w[2] : "any");
                 if (chest == null) return "skip: no container with its own actions within 40 m of " + unit.CharacterName;
                 _loottrigBotChestBox = chest;
+                _loottrigBotOpener = unit;
                 _botLoot = chest.Loot;
                 unit.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitInteractWithObject(chest));
                 return "ok: " + unit.CharacterName + " ordered to open " + LoottrigDescribe(chest);
@@ -330,7 +332,15 @@ namespace KingmakerCoop
             {
                 var ui = game.UI;
                 Kingmaker.UI.Loot.LootWindowController lw = ui != null ? ui.LootWindowController : null;
-                if (lw == null || !lw.IsShow) return "fail: no loot window is open here";
+                if (lw == null || !lw.IsShow)
+                {
+                    // PC job 2026-12-16-r16-rerun loot-trigger-p2: say why (src/Loottrig.cs NoWindowNote)
+                    var who = _loottrigBotOpener as UnitEntityData;
+                    var box = _loottrigBotChestBox as LootComponent;
+                    string cmd = who == null ? null : who.Commands.Standard != null ? who.Commands.Standard.GetType().Name : who.Commands.Move != null ? "UnitMoveTo" : null;   // UnitCommands.Move/.Standard as GameBridge.Zonesync.cs
+                    double m = who != null && box != null ? (double)UnityEngine.Vector3.Distance(who.Position, box.transform.position) : -1;
+                    return "fail: no loot window is open here" + Loottrig.NoWindowNote(_lootOpen != null, game.IsPaused, game.Player.IsInCombat, who != null ? who.CharacterName : null, cmd, m);
+                }
                 lw.OnButtonClose();
                 return "ok: the loot window was closed here" + (lw.IsShow ? " (but it still shows)" : "");
             }

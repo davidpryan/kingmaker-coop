@@ -39,6 +39,42 @@ namespace KingmakerCoop
         public const float CloseDropSeconds = 60f;
         public const int MaxPending = 32;
 
+        /// <summary>
+        /// PC job 2026-12-16-r16-rerun (loot-trigger-p2): a copy refuses a loot window opened for another player's character
+        /// (GameBridge.Seen.cs LootWindowAllowed: "that player loots") and used to call the window's close callback at once. The
+        /// only game caller that passes one is LootComponent.OnInteract, and the callback is its OnLootClosed (2.1.7b IL: ldftn
+        /// LootComponent::OnLootClosed in &lt;OnInteract&gt;b__0; StandardChest and UnitLootUnit pass none), so the container's
+        /// close list ran at the joined player's OPEN: on the host it ran there and then (the run's backpack: "close once
+        /// [StartCombat]", flag set, so the joined copy read "close fired" right after its open while it had sent no close), and
+        /// on a third or fourth player's copy the close prefix sent "loot.closed" for a window nobody closed.
+        /// With the switch on the owner's own close is the one that counts: their copy sends it and the host runs the list then.
+        /// Off: as before (each copy runs its own lists; the refused window's close runs at once).
+        /// </summary>
+        public static bool RefusedWindowRunsClose(bool switchOn)
+        {
+#if COOP_MUT
+            if (Mut.On("loottrig_refused_close")) return true;
+#endif
+            return !switchOn;
+        }
+
+        /// <summary>
+        /// The note "loottrig-close" adds when no loot window is open (PC job 2026-12-16-r16-rerun loot-trigger-p2: the second chest's
+        /// "no loot window is open here" came with a fight already on and nothing else to tell why): whether the window is held for
+        /// the host's list, the game paused, the party in combat, and what the member who was sent does and how far it is.
+        /// </summary>
+        public static string NoWindowNote(bool heldForHost, bool paused, bool inCombat, string member, string command, double metres)
+        {
+            var sb = new System.Text.StringBuilder();
+            if (heldForHost) sb.Append("; a window waits for the host's list of the contents");
+            if (paused) sb.Append("; the game is paused here (a walk does not move until 'H unpause')");
+            if (inCombat) sb.Append("; the party is in combat");
+            if (member != null)
+                sb.Append("; ").Append(member).Append(" doing ").Append(string.IsNullOrEmpty(command) ? "nothing" : command)
+                  .Append(metres >= 0 ? ", " + metres.ToString("0.0", CultureInfo.InvariantCulture) + " m from the container" : "");
+            return sb.ToString();
+        }
+
         /// <summary>True when this copy must not run its own container lists (a joined copy whose host decides, switch on).</summary>
         public static bool SkipHere(bool joinedAndHostDecides, bool switchOn) { return joinedAndHostDecides && switchOn; }
 
