@@ -1,0 +1,27 @@
+# Scenario: ui-inv-drag-gear (issue #1114, #528) - a joined player drags a worn item off ANOTHER player's character in the
+#   real inventory window and holds it past the gear-owner correction: the host's character is put back as the host has it,
+#   and the dragged item is neither lost nor worn twice.
+# features: gearowner, wearer
+# Needs: the host owns member 0 and it wears an item with an "a" in its blueprint name that can be taken off; out of combat.
+#   Without such an item the drag answers "skip: ..." and the rest is SKIPped.
+# Passing: every step PASS. After the drop the correction (once a second) puts the item back within 20 s (expect-instep) and
+#   the party inventory still holds it (ui-drag drop answers ok or the game's own refusal as skip; "gone" is a FAIL).
+#   NOT run in the game.
+H pick hosts 0|any owned H
+H pause
+expect-instep 30
+C ui-inv open {hosts}
+retry 20 C ui-inv state
+retry 20 C ui-drag begin {hosts} unequip a
+wait 3
+C ui-drag state
+C ui-drag drop
+wait 3
+retry 20 H ui-inv print {hosts}
+expect-instep 30
+H ui-inv print {hosts}
+C ui-inv print {hosts}
+expect-same uiinv
+always C ui-drag cancel
+always C ui-inv close
+always H unpause

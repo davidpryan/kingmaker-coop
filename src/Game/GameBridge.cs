@@ -3206,6 +3206,7 @@ namespace KingmakerCoop
             { string ruleswatch = RuleswatchBotAction(w, session); if (ruleswatch != null) return ruleswatch; }   // weak-spot item 9
             { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
             { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
+            { string dlgfixword = DialogfixBotAction(w, session); if (dlgfixword != null) return dlgfixword; }   // switches dialogfix, dlgreplace (counters, drift)
             { string buildcheck = BuildcheckBotAction(w, session); if (buildcheck != null) return buildcheck; }   // weak spots 6, 7, 14: build-print
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
             { string bottiming = BotTimingAction(w, session); if (bottiming != null) return bottiming; }   // risk rows "timing": kill-pool
@@ -3437,6 +3438,7 @@ namespace KingmakerCoop
             { string dungeon = DungeonkeepBotAction(w, session); if (dungeon != null) return dungeon; }   // COVERAGE row R9: dungeon-fingerprint, dungeon-deeper (src/Dungeonkeep.cs)
             { string dualowner = DualownerBotAction(w, session); if (dualowner != null) return dualowner; }   // part "dualowner": twins-state, twins-link, twins-follow
             { string packdeath = PackdeathBotAction(w, session); if (packdeath != null) return packdeath; }   // switch "packdeath": packdeath-stats, dungeon-state, dungeon-kill-pack (src/Packdeath.cs)
+            { string botui = BotuiAction(w, session); if (botui != null) return botui; }   // ui-inv, ui-drag, ui-level, ui-spell, ui-vendor (issue #1114)
             { string botesc = BotescAction(w); if (botesc != null) return botesc; }   // esc-close: the game's Esc menu closed (fixture builds)
             { string bottut = BottutorialAction(w); if (bottut != null) return bottut; }   // tutorial-close: the game's tutorial windows closed (q886)
             { string dlgactor = BotDlgactor(w, session); if (dlgactor != null) return dlgactor; }   // part "dlgactor": random conversation speakers (src/Dlgactor.cs)

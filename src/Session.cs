@@ -1065,6 +1065,18 @@ namespace KingmakerCoop
             }
         }
 
+        /// <summary>Test bot "records-forget" (joined copy): the host's records rebuilt here are forgotten, as if the
+        /// messages that carried them were lost; the next delta names a base this copy lacks, so it asks for the whole set
+        /// (rec.key). The host's table taken from them stays until that set arrives. False when not a joined copy.</summary>
+        public bool BotForgetRecords()
+        {
+            if (Mode != SessionMode.Client) return false;
+            int had = _recReplica.Seq;
+            _recReplica.Clear();
+            _game.Log("Co-op: test: the host's records kept here are forgotten (they were at frame " + had.ToString(System.Globalization.CultureInfo.InvariantCulture) + "); the next one asks for the whole set");
+            return true;
+        }
+
         void OnRecords(Dictionary<string, string> v)
         {
             if (!FeatureSwitches.On(FeatureSwitches.RecStream)) return;
@@ -2288,6 +2300,9 @@ namespace KingmakerCoop
         readonly List<KeyValuePair<SaveWorker.Job, PartsJob>> _savePrepDropped = new List<KeyValuePair<SaveWorker.Job, PartsJob>>();
         /// <summary>Host: saves whose parts were made on the worker, and the longest wait for one (ms on the worker).</summary>
         public int SavePrepsDone { get; private set; }
+        /// <summary>Host: the size of the newest save file handed to players (bytes; 0 before the first), whether or not
+        /// it went through the save worker (test bot "save-worker": a save under SaveWorkerMinBytes stays in the frame).</summary>
+        public long LastSaveSentBytes { get; private set; }
 
         /// <summary>Host: the worker has made the parts: SaveBegin with the size to send replaces the mark. False while it works.</summary>
         bool SavePrepFinish()
@@ -3833,6 +3848,7 @@ namespace KingmakerCoop
                     if (DiskNotice.StartsWith("Not sent")) DiskNotice = "";
                 }
                 DateTime stamp = File.GetLastWriteTimeUtc(newest.FullName);
+                LastSaveSentBytes = size;
                 // #25 step 2: with "savedelta" on, the file is read once into memory and either sent from there whole
                 // or replaced by the payload of its changed parts; the messages around it are the same.
                 Stream send = source; long sendSize = size; string partsLine = null;

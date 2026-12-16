@@ -860,6 +860,7 @@ static class BotTest
     static readonly Dictionary<string, string> NoScenarioYet = new Dictionary<string, string>
     {
         { "savekeep", "acts only when the game's own save thread fails (the PC's kingdom-weeks crash); a bot cannot make a save fail, so kingdom-weeks reruns show it by its log lines" },
+        { "cloudskip", "acts only on the game's Steam Cloud replicator (SteamSavesReplicator) of a real Steam install, and the test copies have the cloud off altogether (GameBridge.Cloudoff.cs), so neither a TCP bot run nor a steam-* run on test copies reaches it; its case (a nearly full cloud, #351) needs a real install's cloud and the Steam bot work of #352 (and #327 for the two-account set-up)" },
         { "combatentry", "acts when a joined player's own character walks into enemies' sight before the host's copy does; every fight a run starts that way shows it by its log line ('kept for up to'), and the kept logs' 'combat ended/started on this copy' telemetry counts the restarts it removes (CombatentryTest has the host and three joined players)" },
     };
 

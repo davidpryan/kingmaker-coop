@@ -1,0 +1,17 @@
+# Scenario: lag-four-home-4 - lag-moderate for a table of four: the flows most sensitive to delay and to a shared upload,
+#   under the "four-home" profile (60+-20 ms, 1 % loss, one 1.2 MB/s upload shared by all links, and on the host the second
+#   joiner's link at 250 KB/s; src/Net/Transport.cs NetProfile.Party). The three -4 scenarios below each put work on every
+#   joined copy at once (attack orders, a party ask, a quick save while the others play).
+# players: 4
+# BEFORE writing run.txt, put a file autotest/lag.txt on the HOST copy containing:   four-home
+#   (the host's copy is the one whose upload is shared; or give each copy its own lag.txt in <copy>\Mods\KingmakerCoop\ as
+#   in docs/test-tables.md, "Internet conditions on a table"). It is read when a session starts. DELETE lag.txt afterwards,
+#   or every later session (also a real one) runs slowed. There is no bot word that switches the lag on from a scenario; it
+#   is a file read at session start, as for lag-moderate.
+# Needs: as the included scenarios (a table of 4 copies).
+# Passing: as the included scenarios, with longer waits allowed by the state check's settle window; METRICS rtt_ms around
+#   100-400 (a player's round trip is its own line plus the host's) and corrections per minute not more than about twice the
+#   run without lag.
+include fight-4
+include party-ask-4
+include save-game-quick-4

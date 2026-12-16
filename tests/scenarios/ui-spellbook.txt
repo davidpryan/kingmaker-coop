@@ -1,0 +1,30 @@
+# Scenario: ui-spellbook (issue #1114, #528) - a joined player prepares and forgets a spell by hand in the real spellbook
+#   window (SpellBookController.MemorizeWithSound, SpellSlotItem.TryForgetSpell); the host's table follows.
+# features: spellprep, spellprepfix
+# Needs: as spellprep: a party member who PREPARES spells and knows a spell with an "a" in its name, a free slot of its level;
+#   the scenario recruits one with the host's "recruit". Otherwise prep-need answers "skip: ..." and the rest is SKIPped.
+# Passing: every step PASS. Both copies print the same prepared table after the window's memorize and after its forget.
+#   NOT run in the game.
+H backup-save uispellbook
+H recruit Tristian|Harrim|Octavia|Regongar prepared
+retry 120 C party-has Tristian|Harrim|Octavia|Regongar
+H pick caster Tristian|Harrim|Octavia|Regongar
+H assign {caster} C
+wait 2
+C prep-need {caster}
+C ui-spell open {caster}
+retry 20 C ui-spell memorize {caster} a
+wait 4
+C prep-left 0
+H prep-print {caster}
+C prep-print {caster}
+expect-same prep
+retry 20 C ui-spell forget {caster} a
+wait 4
+C prep-left 0
+H prep-print {caster}
+C prep-print {caster}
+expect-same prep
+always C ui-inv close
+always H recruit-undo
+always H assign {caster} {caster.owner}

@@ -1,0 +1,78 @@
+# Scenario: ch6-pludok-fate-4 - ch6-pludok-fate on a table of four (N-player goal): at the House at the Edge of Time the
+#   conversation with Pludok (a Diplomacy option to get dirt on Nyrissa ends in his death; a Strength 17 check on the
+#   waterclock frees him [web, unverified]) while three joined players each own a party member and ALL THREE answer at the
+#   same time, each a different option, while the host answers too. The conversation's skill checks are the host's
+#   ("dlgdecide"): the host's answer is the only one that counts, the three joined answers are refused or ignored, and
+#   Pludok's fate (alive, dead or out) and the cue are the same on all four copies. With one joined player a late answer is
+#   one refusal; with three, the answers arrive in any order and none may move the cue or the fate.
+# players: 4
+# fixture: late-synth chapter 6
+# features: dlgdecide, dlgcross, dlgactor
+# synthetic: the fixture of build-late (chapter 6, game day 1100); Pludok may be absent (then "npc-fate" says "none" on every
+#   copy and the conversation is opened without him with dialog-open, which still compares the check and the cues).
+# Needs: a table of 4 copies (autotest/table.txt "size 4"; with fewer the whole scenario is SKIPPED by the players line),
+#   "Coop fixture late-synth" in the HOST test copy's save folder, a party of four or more (three members besides the main
+#   character are given to C1, C2 and C3, and back at the end). Which answer is the Diplomacy option is not known: the host
+#   takes 0 each time. IT CHANGES THE STORY STATE: "always" loads the backup. Not part of "all". Never run in the game
+#   (written 2026-12-16 from ch6-pludok-fate, which passed on two copies on 2026-12-13).
+# Passing: every step PASS or SKIP; the same cue on all four copies after each answer; "decisions dlgcheck" on every joined
+#   copy shows own 0; "fate" the same on all copies before and after; every copy in step.
+H assign all H
+H pick a 1|any owned H not-main
+H assign {a} C1
+H pick b 2|any owned H not-main
+H assign {b} C2
+H pick c 3|any owned H not-main
+H assign {c} C3
+wait 3
+H backup-save pludokfate4
+wait 15
+H goto-area HouseAtTheEdgeOfTime first try
+retry 120 C1 expect-with-host
+retry 120 C2 expect-with-host
+retry 120 C3 expect-with-host
+expect-instep 90
+H npc-fate Pludok
+C* npc-fate Pludok
+expect-same fate
+H dialog-open Pludock_HATEOT_dialog pludokfate4
+retry 10 H dialog-state open-or-skip
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+C* dlgcross-mark
+C1 answer 1 if-open
+C2 answer 2 if-open
+C3 answer 0 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+C1 answer 2 if-open
+C2 answer 1 if-open
+H answer 0 if-open
+wait 4
+H dialog-state
+C* dialog-state
+expect-same cue
+H answer 0 if-open
+wait 4
+H end-dialog
+wait 6
+expect-instep 60
+H npc-fate Pludok
+C* npc-fate Pludok
+expect-same fate
+H decisions dlgcheck
+C* decisions dlgcheck
+always H end-dialog
+always H close-trade
+always C* close-trade
+always H backup-load pludokfate4
+always wait 45
+always H assign {a} {a.owner}
+always H assign {b} {b.owner}
+always H assign {c} {c.owner}
+always H cleanup
