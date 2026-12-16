@@ -27,6 +27,8 @@ Add a rule + a selftest case whenever a run shows a new kind of scenario mistake
 Other static checks: preflight (words, sides; `--static`: log lines, fixtures), `fullsuite.py --budget` (time), datacheck (game data).
 `instep-in-dialog` (PC rerun 2026-12-14 ch1-thornford-akiros: `expect-instep` right after an `expect-same cue` with no answer, close, book step or load between: the scenario takes the conversation as open, and the host sends no state check until it ends).
 
+`kill-pool-unguarded` (PC fixture job 2026-12-15 hour-of-rage-late: `H kill-pool` with none of its pools filled by `pool-summon` or checked by `pool-state` + `expect-min members 1 H` before it: an empty pool answers skip and the rest of the scenario is skipped, a hollow pass).
+
 ## Fixture rules (read `src/FixtureManifest.cs`, PR 919; skipped when the file is absent)
 `fixture-unknown` (a `# fixture:` tag the manifest does not list) and `fixture-no-kingdom` (kingdom verbs on a fixture whose
 manifest says `kingdom no`, with no step that founds one first). The manifest is the same list `tools/fixtures/audit.py`
