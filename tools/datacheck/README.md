@@ -36,3 +36,7 @@ that the scenario neither sets nor checks (`fixture-check flag X ...`) before it
 Dialogue_Raven_FirstTalk, dlc2-bulette-flag a choose-character answer in Bulette_DLC2_GMBE; neither has one, so each skipped and passed
 hollow): a `dlgactor-seek` after `dialog-open`/`start-dialog` D, or a `book-to-choose` / `book-answer choose` after `book-start ... D`,
 where no answer reachable in D has CharacterSelection Random, or Manual. In the whole dump only ForgottenCache_SwampThing has Random answers.
+`cutscene-unsafe` (PC job 2026-12-16-hollow68: cutscene, cutscene-buff and cutscene-steps named WereratLeader, TartukCutscene and
+LinziQ2_BardsFear from the first gate of each scene; the bot refused all three): `play-cutscene <name>` without `force` is checked with
+Scenepick.Why over the whole gate chain of `cutscenes.jsonl.gz` (every track's commands, then its `m_EndGate`): background, a repeating
+track, or a command not on `Scenepick.SafeCommands` (read from `src/Scenepick.cs`). Units and parameters are not checked (they depend on the area).

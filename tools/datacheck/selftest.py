@@ -31,6 +31,10 @@ with tempfile.TemporaryDirectory() as d:
     with gzip.open(os.path.join(d, 'bpdump-out2', 'quests.jsonl.gz'), 'wt') as f:
         f.write(rec('BlueprintQuestObjective', G('b'), '01_Start', {'m_Quest': ref('BlueprintQuest', G('9'), 'Q_Main')}))
         f.write(rec('BlueprintQuestObjective', '9' * 31 + 'f', '02_Timed', {'m_Quest': ref('BlueprintQuest', G('9'), 'Q_Main'), 'AutoFailDays': 7}))
+    with gzip.open(os.path.join(d, 'bpdump-out2', 'cutscenes.jsonl.gz'), 'wt') as f:   # Intro: lock + delay; its end gate holds a dialog start (cutscene-unsafe)
+        f.write(json.dumps({'guid': G('3'), 'type': 'Cutscene', 'name': 'Intro', 'fields': {'IsBackground': False, 'm_Tracks': [
+            {'m_Commands': [{'$type': 'CommandLockControls'}, {'$type': 'CommandDelay'}], 'm_EndGate': {'$ref': 'a' * 31 + '9', '$type': 'Gate'}, 'm_Repeat': False}]}}) + '\n')
+        f.write(json.dumps({'guid': 'a' * 31 + '9', 'type': 'Gate', 'name': 'gate', 'fields': {'m_Tracks': [{'m_Commands': [{'$type': 'CommandStartDialog'}], 'm_EndGate': None, 'm_Repeat': False}]}}) + '\n')
     with gzip.open(os.path.join(d, 'bpdump-out2', 'dialog.jsonl.gz'), 'wt') as f:   # Talk -> Cue_0001 (needs flag DoorOpen) -> Answer_0001
         f.write(rec('BlueprintDialog', G('f'), 'Talk', {'FirstCue': {'Cues': [ref('BlueprintCue', G('4'), 'Cue_0001')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
         f.write(rec('BlueprintCue', G('4'), 'Cue_0001', {'Answers': [ref('BlueprintAnswer', G('5'), 'Answer_0001')], 'Conditions': {'$type': 'ConditionsChecker', 'Operation': 'And', 'Conditions': [
@@ -97,6 +101,7 @@ with tempfile.TemporaryDirectory() as d:
         ('H dialog-open Talk bk\nretry 40 H dlgactor-seek', 'no-random-answer'), ('H dialog-open Rand bk\nretry 40 H dlgactor-seek', None),   # raven-refuse-name 2026-12-16
         ('H book-start book Talk bk\nretry 30 H book-to-choose', 'no-choose-answer'), ('H book-start book Rand bk\nretry 30 H book-to-choose', None),   # dlc2-bulette-flag
         ('H book-start book Talk bk\nC book-answer choose {m}', 'no-choose-answer'), ('H book-start book Talk bk\nH goto-area Cave_Enter\nretry 30 H book-to-choose', None),
+        ('H play-cutscene Intro', 'cutscene-unsafe'), ('H play-cutscene Intro here', 'cutscene-unsafe'),   # PC job 2026-12-16 cutscene: WereratLeader's end gate starts a dialog
         ('H play-cutscene Intro force', None), ('H play-cutscene Outro force', 'cutscene-missing'), ('H play-cutscene last', None),
         ('H ability-use {c} HoldPerson at enemy', None), ('H ability-use {c} Nope at enemy', 'ability-missing'), ('H ability-add {c} Hold', 'ability-ambiguous'), ('H ability-add {c} ' + G('7'), None),
         ('H ability-add {c} ' + G('b'), 'guid-type'), ('H npc-fate Kob', None), ('H npc-fate Zzz', 'unit-part-missing'),

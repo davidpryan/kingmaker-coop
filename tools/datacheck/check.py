@@ -260,6 +260,7 @@ class Ctx:
         self.obj_days = {}   # objective name (lower case) -> AutoFailDays (objective-start-none)
         self.ability_objs = {}; self.buff_by_guid = {}   # BlueprintAbility by name, BlueprintBuff by guid (buff-ends-on-hit)
         self.answer_sel = {}   # BlueprintAnswer guid -> CharacterSelection.SelectionType (no-random-answer, no-choose-answer)
+        self._cutscenes = None; self._safe_commands = set()   # cutscenes.jsonl.gz by guid, Scenepick.SafeCommands (cutscene-unsafe)
 
     def dialog_graph(self):
         """guid -> (type, name, [child guids]) of the dialog dump, loaded when a scenario needs it."""
@@ -298,6 +299,40 @@ class Ctx:
             if g[k][0] == 'BlueprintAnswer': out.add(self.answer_sel.get(k))
             todo.extend(g[k][2])
         return out
+    def cutscene_why(self, name):
+        """Why the bot's play-cutscene refuses this scene without 'force' (Scenepick.Why, first reason), or None: walked over the
+        whole gate chain (every track's commands, then its m_EndGate) as the game part does. None also when the dump is absent."""
+        if self._cutscenes is None:
+            self._cutscenes = {}
+            path = os.path.join(self.dialog_dir, 'bpdump-out2', 'cutscenes.jsonl.gz') if self.dialog_dir else None
+            if path and os.path.exists(path):
+                with gzip.open(path, 'rt', encoding='utf-8') as f:
+                    for line in f:
+                        try: o = json.loads(line)
+                        except ValueError: continue
+                        self._cutscenes[o['guid']] = o
+            sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'Scenepick.cs')
+            m = re.search(r'SafeCommands\s*=\s*\{(.*?)\};', open(sp, encoding='utf-8').read(), re.S) if os.path.exists(sp) else None
+            self._safe_commands = set(re.findall(r'"([A-Za-z]+)"', m.group(1))) if m else set()
+        start = [o for o in self._cutscenes.values() if o.get('type') == 'Cutscene' and o.get('name', '').lower() == name.lower()]
+        if not start or not self._safe_commands: return None
+        c = start[0]
+        if (c.get('fields') or {}).get('IsBackground'): return 'a background cutscene (no player sees it; not watched by the mod)'
+        cmds, repeats, seen, todo = [], False, set(), [c['guid']]
+        while todo:
+            g = todo.pop()
+            if g in seen or g not in self._cutscenes: continue
+            seen.add(g)
+            for t in (self._cutscenes[g].get('fields') or {}).get('m_Tracks') or []:
+                if not isinstance(t, dict): continue
+                if t.get('m_Repeat'): repeats = True
+                cmds += [x.get('$type') for x in t.get('m_Commands') or [] if isinstance(x, dict)]
+                eg = (t.get('m_EndGate') or {}).get('$ref')
+                if eg: todo.append(eg)
+        if repeats: return 'a track repeats (it would not end by itself)'
+        if not cmds: return 'no commands'
+        bad = next((x for x in cmds if x not in self._safe_commands), None)
+        return ('command %s may change the story or needs its scene' % bad) if bad else None
 
     def fixture_flags(self, tag):
         """{flag guid: value} of the newest fixture save of this tag in <data>/fixtures, or None (no save, not readable)."""
@@ -658,6 +693,12 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
         a = args[0]
         if (HEX.fullmatch(a) and a not in ctx.cutscene_guids) or (not HEX.fullmatch(a) and re.fullmatch(r'[A-Za-z0-9_]+', a) and a.lower() not in ctx.cutscene_lc):
             if ctx.cutscene_lc: err(i, 'cutscene-missing', 'play-cutscene %s: no Cutscene with that %s' % (a, 'guid' if HEX.fullmatch(a) else 'name'))
+    # [cutscene-unsafe] 'play-cutscene <name>' without 'force' for a scene the bot refuses (Scenepick.Why over the whole gate chain):
+    # PC job 2026-12-16-hollow68 cutscene (WereratLeader: CommandStartDialog), cutscene-buff (TartukCutscene:
+    # CommandAddFogOfWarRevealer), cutscene-steps (LinziQ2_BardsFear: a repeating track); the headers had read the first gate only.
+    if verb == 'play-cutscene' and args and 'force' not in args and re.fullmatch(r'[A-Za-z0-9_]+', args[0]) and args[0] not in ('pick', 'last'):
+        why = ctx.cutscene_why(args[0])
+        if why: err(i, 'cutscene-unsafe', "play-cutscene %s: the bot refuses it without 'force': %s (read over every gate of the scene)" % (args[0], why))
     if verb in ('ability-use', 'ability-add') and len(args) >= 2 and ctx.abilities:
         a = args[1]
         if HEX.fullmatch(a): pass   # the type of a guid is checked above
