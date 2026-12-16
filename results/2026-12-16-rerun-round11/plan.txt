@@ -1,0 +1,6 @@
+run: full (every scenario)
+pair first: 2 table scenario(s) wait for their pair version in this run
+chunk scripts: 3 checked, 0 misread
+3 pair scenarios in 1 chunks (~9 chunk-min, ~4 min on 2 pair(s)); 2 table scenarios in 2 chunks; 2 left out
+  longest: ~9 min load-combat-save twins-switch hour-of-rage-late
+tables: dlc2-hire-4 twins-taldor-leave
