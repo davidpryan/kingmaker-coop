@@ -722,6 +722,12 @@ def selftest():
     check('/' not in stop_cmd(chunk_exes('D:/kc/local', 1)) and 'Stop-Process' in stop_cmd(['x']), 'leftover stop command uses Windows paths')
     for ps1 in ('onepair.ps1', 'tablerun.ps1'):
         t = open(os.path.join(HERE, ps1), encoding='utf-8').read()
+        # PC job 2026-12-16-hollow-rerun (coronation-stats, spellcast-variant 0/0/0): 'Select-String -Path <game log>' before the game
+        # had made its log ended the chunk at boot (a missing path is a terminating error inside try{}, -ErrorAction or not)
+        bad = [l.strip()[:80] for l in t.splitlines() if 'Select-String' in l and '\\logs\\' in l and 'Test-Path -LiteralPath' not in l]
+        check(not bad, ps1 + ': every Select-String on a game log tests the path first (%s)' % bad)
+    for ps1 in ('onepair.ps1', 'tablerun.ps1'):
+        t = open(os.path.join(HERE, ps1), encoding='utf-8').read()
         check("$l = ($Local -replace '/', '\\')" in t and 'GetFullPath($x)' in t, ps1 + ': -Local is turned into backslashes and copies are matched by full path')
     check(script([('a', None, 2), ('b', None, 2)]).splitlines() == ['include a', 'H unpause', 'include b'], 'the host is unpaused between scenarios')
     one = script([('dungeon-run-end', None, 2)])

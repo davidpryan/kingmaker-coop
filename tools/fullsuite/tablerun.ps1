@@ -25,7 +25,8 @@ try {
     Start-Process "$g\Kingmaker.exe" -WorkingDirectory $g -ArgumentList '-logFile', "$l\logs\$n-$Id.log", '-screen-fullscreen', '0', '-screen-width', '1024', '-screen-height', '768'   # windowed whatever the shared registry setting says (the owner's Steam game uses it too), 2026-12-11
   }
   $end = (Get-Date).AddMinutes(5)
-  do { Start-Sleep 3; $r = @($names | Where-Object { Select-String -Path "$l\logs\$_-$Id.log" -SimpleMatch 'Not in a game' -Quiet -ea 0 }).Count } until ($r -eq $Size -or (Get-Date) -gt $end)
+  # a log the game has not made yet is tested first: Select-String on a missing path ends the script inside try{} (onepair.ps1, 2026-12-16)
+  do { Start-Sleep 3; $r = @($names | Where-Object { $lg = "$l\logs\$_-$Id.log"; (Test-Path -LiteralPath $lg) -and (Select-String -LiteralPath $lg -SimpleMatch 'Not in a game' -Quiet -ea 0) }).Count } until ($r -eq $Size -or (Get-Date) -gt $end)
   "booted $r"; Start-Sleep 10
   Set-Content "$l\autotest\run.txt" $(if ($Scenarios -match '^\s*[a-z0-9-]+(\s*,\s*[a-z0-9-]+)*\s*$') { "$Id`nscenarios: $($Scenarios.Trim())" } else { "$Id`n$Scenarios" })   # q886x030: a one-line script is a script, only a bare name list is a list
   $res = "$l\autotest\result-$Id.txt"

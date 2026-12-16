@@ -1,0 +1,5 @@
+Select-String: D:\kingmaker-coop\local\pcqueue\checkout\tools\fullsuite\onepair.ps1:32
+Line |
+  32 |  . re-Object { Select-String -Path "$l\logs\$_-$Id.log" -SimpleMatch 'No .
+     |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot find path 'D:\kingmaker-coop\local\logs\a-qtriage01.log' because it does not exist.
