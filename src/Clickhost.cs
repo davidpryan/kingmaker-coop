@@ -93,6 +93,19 @@ namespace KingmakerCoop
         static readonly HashSet<string> OwnPathKinds = new HashSet<string>(StringComparer.Ordinal) { "RestInteraction" };
 
         public static bool IsLoot(string componentType) { return componentType != null && LootKinds.Contains(componentType); }
+
+        /// <summary>
+        /// Bot "keychest pick" (hollow rerun 2026-12-16, key-chest): true when an object's restrictions, in the order the game
+        /// checks them, start with its key. [IL 2.1.7b] InteractionComponent.Start fills m_Restrictions from
+        /// GetComponents&lt;InteractionRestriction&gt;() and CheckRestrictions unlocks at the first whose CheckRestriction(user) is
+        /// true; KeyRestriction.CheckRestriction is Inventory.Contains(Key), no roll. So with the key in the party's bag such an
+        /// object unlocks without rolling, even when a Disable Device lock follows the key (every key-locked chest of the scene
+        /// tour also has one: TrollLair_Exterior's has the key first; BigOutdoorArea's and LizardfolksVillage's roll first).
+        /// </summary>
+        public static bool KeyChecksFirst(IList<string> restrictionTypes)
+        {
+            return restrictionTypes != null && restrictionTypes.Count > 0 && restrictionTypes[0] == "KeyRestriction";
+        }
         public static bool HasOwnPath(string componentType) { return componentType != null && OwnPathKinds.Contains(componentType); }
 
         /// <summary>

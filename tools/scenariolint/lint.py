@@ -854,6 +854,16 @@ def lint_text(name, text, manifest=None):
         if w[0] in ('fixture-load', 'backup-load', 'load-save', 'load-latest'): ended = None
         if role == 'C' and w[0] == 'gameover-try' and ended is not None and not always:
             add(line, 'gameover-try-after-end', "'gameover-try' after the host's game was ended at line %d: the bot skips it by design (the host's game is over, so the action is not refused here) and the scenario passes hollow (PC job 2026-12-16 ch5-war-clock); check the end reached this copy: 'retry 60 C* expect-host-activity gameover'" % ended)
+    # [object-unfixtured] a pick of a scene object the default save's area (Jamandi's throne room) does not have: 'walkup pick',
+    # 'keychest pick', 'spot-hidden', with no '# fixture:' line and no 'goto-area <enter point>' before it; each skipped and the
+    # scenario passed hollow (PC jobs 2026-12-16 hollow68 and hollow-rerun: walkup-lever, key-chest, perception-trigger)
+    if not fixture_tags(text):
+        went = False
+        for line, always, role, w in st:
+            if role == 'H' and w[0] == 'goto-area' and len(w) > 1 and w[1] not in ('list', 'home'): went = True
+            if role and not always and not went and (w[:2] in (['walkup', 'pick'], ['keychest', 'pick']) or w[0] == 'spot-hidden'):
+                add(line, 'object-unfixtured', "'%s' with no '# fixture:' line and no 'goto-area <enter point>' before it: the default save's area has no such object, so it skips and the scenario passes hollow (PC job 2026-12-16 walkup-lever, key-chest, perception-trigger); name a fixture or travel to an area the scene tour shows one in" % ' '.join(w[:2]))
+                break
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -1086,6 +1096,9 @@ def selftest():
         ('deadline-reused', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nC objective-deadline 10\n', ['deadline-reused']),   # PC job 2026-12-16 quest-deadline
         ('gameover-after-end', 'H backup-save g\nH kingdom-event start C51-PitaxWonAndDestroyedYourKingdom\nH kingdom-day 1\nC* gameover-try\nalways H backup-load g\n', ['gameover-try-after-end']),   # PC job 2026-12-16-hollow-rerun ch5-war-clock
         ('gameover-before-end', 'H backup-save g\nC* gameover-try\nH gameover-run\nretry 60 C* expect-host-activity gameover\nalways H backup-load g\n', []),
+        ('object-unfixtured', 'H pick mine 0\nH assign {mine} C\nH walkup pick device 30\nalways H assign {mine} {mine.owner}\n', ['object-unfixtured']),   # PC job 2026-12-16 walkup-lever
+        ('object-fixtured', '# fixture: prologue-hall chapter 0\nH spot-hidden 80\n', []),
+        ('object-travelled', 'H goto-area X_Enter\nretry 120 C expect-with-host\nH keychest pick 45\nC keychest pick 45\nalways H goto-area home\n', []),
         ('deadline-restarted', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nH objective-start B\nC objective-deadline 10\n', []),
     ]
     bmf = read_manifest('E("ch1-olegs", "b", 1, "OlegsTradingPost", "none", "kingdom no", "w"),\nE("prologue", "b", 0, "T", "none", "kingdom no", "w"),\nE("p-hall", "b", 0, "H", "none", "kingdom no", "w"),\nE("ch4", "b", 4, "*", "none", "kingdom yes", "w"),\nE("dl", "b", -1, "*", "Endless", "kingdom no", "w"),')
