@@ -1,0 +1,15 @@
+booted 2
+alive 2
+run qf14a14191003 finished: 150 passed, 5 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 20 passed, 0 failed
+SCENARIO coronation-stats: 32 passed, 0 failed
+SCENARIO perception-trigger: 27 passed, 0 failed
+SCENARIO walkup-lever: 19 passed, 0 failed
+SCENARIO zone-edge: 19 passed, 2 failed
+SCENARIO zone-fight: 33 passed, 3 failed
+FAIL step 148 [zone-edge:14]: retry 30 H zone-inside 2 no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it) (try 15)
+FAIL step 149 [zone-edge:15]: retry 10 C zone-inside {mine} no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it); 14.4 m from where the walk began (that point is outside the zone) (try 5)
+FAIL step 186 [zone-fight:20]: C zone-walk {mine} -> fail: Linzi already stands inside fd2ff601-1704-4730-a5b5-c6f4dba96a8d before the walk, so the walk proves nothing (zone-pick passes over zones the party stands in; pick again)
+FAIL step 191 [zone-fight:25]: retry 30 H zone-inside 2 no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it) (try 15)
+FAIL step 192 [zone-fight:26]: retry 10 C zone-inside {mine} no -> fail: Linzi is in fd2ff601-1704-4730-a5b5-c6f4dba96a8d here (stands inside it); 14.4 m from where the walk began (that point is outside the zone) (try 5)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-r15-rerun/rec/qf14a14191003

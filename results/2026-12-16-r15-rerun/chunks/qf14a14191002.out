@@ -1,0 +1,17 @@
+booted 2
+alive 2
+run qf14a14191002 finished: 237 passed, 6 failed, 13 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 21 passed, 0 failed
+SCENARIO area-follow: 30 passed, 1 failed, 13 skipped (no live area here)
+SCENARIO combat-check: 53 passed, 0 failed
+SCENARIO dialog-check: 33 passed, 0 failed
+SCENARIO key-chest: 25 passed, 5 failed
+SCENARIO kingdom-artisan: 53 passed, 0 failed
+SCENARIO kingdom-view: 22 passed, 0 failed
+FAIL step 30 [area-follow:21]: retry 20 C area-list expect-host -> fail: 1 host area(s) missing here; 0 area(s): none (try 10)
+FAIL step 202 [key-chest:12]: expect-instep 90 -> differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+FAIL step 208 [key-chest:18]: expect-instep 30 -> differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+FAIL step 218 [key-chest:28]: retry 30 H keychest state unlocked -> fail: wanted unlocked; tag mo:e7535a3a-b7c9-43b5-87ee-6d4cdc99c946#0#LootComponent locked key ChestKey x1 (try 15)
+FAIL step 220 [key-chest:30]: retry 30 C keychest state unlocked -> fail: wanted unlocked; tag mo:e7535a3a-b7c9-43b5-87ee-6d4cdc99c946#0#LootComponent locked key ChestKey x1 (try 15)
+FAIL step 222 [key-chest:32]: expect-instep 30 -> differs (no state check arrived) [a conversation or cutscene is open on the host, which sends no state check until it ends: end it before expect-instep (retry 60 H fixture-dialog-close after-cutscene)]
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-r15-rerun/rec/qf14a14191002

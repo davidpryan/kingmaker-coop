@@ -1,0 +1,21 @@
+booted 2
+alive 2
+run qf14a14191001 finished: 405 passed, 8 failed, 20 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 29 passed, 0 failed
+SCENARIO layout-keep: 17 passed, 0 failed
+SCENARIO loot-trigger-p2: 47 passed, 3 failed
+SCENARIO spellcast-variant: 19 passed, 0 failed
+SCENARIO ch1-stag-lord-choice: 33 passed, 0 failed
+SCENARIO ch5-war-clock: 92 passed, 0 failed
+SCENARIO dlc-event-guest: 72 passed, 2 failed, 20 skipped (the game is over (an earlier FAIL: H kingdom-stat Community 80 or-ok -> fail: not now (combat, a conversa...))
+SCENARIO healthtrig: 21 passed, 3 failed
+SCENARIO ch4-sweep: 75 passed, 0 failed
+FAIL step 78 [loot-trigger-p2:43]: C loottrig-close -> fail: no loot window is open here
+FAIL step 85 [loot-trigger-p2:50]: expect-min closes-sent 1 C -> client '0' (wanted at least 1)
+FAIL step 87 [loot-trigger-p2:52]: expect-min for-joined 1 H -> host '0' (wanted at least 1)
+FAIL step 390 [dlc-event-guest:71]: expect-instep 90 -> differs State check: 2 of 89 values differ in story 2 - story.hours: host=7200.05 here=4800.05; story.kingdom: differs in turn, bp, unrest, finished, events, kdecks, ktimeline, kday, kecon, kstats, kunrestlog, deep; host=founded=True;turn=28;bp=1166;unrest=Crumbling;name#4511f4e1;resources=0;finished=45;events=24:ab42d31c;regions=13:311a1367;kbuffs=0#811c9dc5;kdecks=19#bfdc3e50;ktimeline=43#1d14b7e4;kday=3#926685f1;kecon=8#71a9e09c;kstats=10#b53e3ab0;kunrestlog=8#5033d276;deep=1ac779a7;leaders=10:a7dfa4c7 here=founded=True;turn=14;bp=718;unrest=Stable;name#4511f4e1;resources=0;finished=9;events=17:80a9cfa4;regions=13:311a1367;kbuffs=0#811c9dc5;kdecks=15#8b573404;ktimeline=11#eca05bd9;kday=3#93b051a1;kecon=8#5930192e;kstats=10#a57645da;kunrestlog=0#811c9dc5;deep=5cb386c6;leaders=10:a7dfa4c7
+FAIL step 391 [dlc-event-guest:72]: H kingdom-stat Community 80 or-ok -> fail: not now (combat, a conversation, a cutscene or a window; mode GameOver)
+FAIL step 445 [healthtrig:16]: retry 15 H healthtrig-state sent 1 -> fail: wanted sent at least 1, it is 0; sent 0, received 0, ran 0, not found 0, failed 0; last: none (try 8)
+FAIL step 446 [healthtrig:17]: retry 15 C healthtrig-state received 1 -> fail: wanted received at least 1, it is 0; sent 0, received 0, ran 0, not found 0, failed 0; last: none (try 8)
+FAIL step 447 [healthtrig:18]: retry 15 C healthtrig-state ran 1 -> fail: wanted ran at least 1, it is 0; sent 0, received 0, ran 0, not found 0, failed 0; last: none (try 8)
+kept 6 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-r15-rerun/rec/qf14a14191001
