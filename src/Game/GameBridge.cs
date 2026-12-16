@@ -3116,6 +3116,7 @@ namespace KingmakerCoop
         }
 
         ItemsCollection _botLoot;
+        readonly Answerended _answerEnded = new Answerended();   // "answer ... if-open" after an answer ended the conversation (src/Answerended.cs)
         ItemSlot _botSlot;
         ItemEntity _botItem;
 
@@ -3152,6 +3153,7 @@ namespace KingmakerCoop
         public string BotAction(string[] w, Session session)
         {
             Stalls.Step(string.Join(" ", w));   // thread "stallwatch": named in a stall line
+            if (w.Length > 0) _answerEnded.Saw(w[0]);   // src/Answerended.cs: a conversation start forgets the last answer
             { string time = BotTime(w, session); if (time != null) return time; }
             { string botrest = BotrestAction(w, session); if (botrest != null) return botrest; }   // part "botrest": rest-state, camp-role, fatigue-set
             { string botspeed = BotMoveSpeed(w); if (botspeed != null) return botspeed; }   // part "botspeed": move-speed
@@ -3739,7 +3741,7 @@ namespace KingmakerCoop
             {
                 var d = Dialogs;
                 // #235: "answer <n> if-open" for scripts whose conversation is not known beforehand: an earlier answer may have ended it
-                if (d.Dialog == null && w.Length > 2 && w[w.Length - 1] == "if-open") return "skip: no conversation is open here (an earlier answer ended it or opened the trade window)";
+                if (d.Dialog == null && w.Length > 2 && w[w.Length - 1] == "if-open") return _answerEnded.WhenNoneOpen(UnityEngine.Time.realtimeSinceStartup) ?? "skip: no conversation is open here (an earlier answer ended it or opened the trade window)";
                 // Chapter 7 thread: "retry <s> H answer <n> until-closed" clicks through a long conversation (the Epilogues
                 // book): "fail" while it stays open, so the retry answers again; "ok" once it has closed.
                 bool untilClosed = w.Length > 2 && w[w.Length - 1] == "until-closed";
@@ -3810,6 +3812,7 @@ namespace KingmakerCoop
                 }
 #endif
                 d.SelectAnswer(chosen, null);   // through the hook: a client's choice goes to the host as a request
+                _answerEnded.Answered(inDialog, UnityEngine.Time.realtimeSinceStartup);   // src/Answerended.cs
                 if (untilClosed && Dialogs.Dialog != null) return "fail: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'; still open at cue " + (Dialogs.CurrentCue != null ? Dialogs.CurrentCue.name : "(none)");
                 return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'" + (untilClosed ? "; the conversation has closed" : "");
             }
