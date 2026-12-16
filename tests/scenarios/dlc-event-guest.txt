@@ -4,7 +4,7 @@
 #   audience, DLC2-KT-MaegarVarn; the Tiefling twins' traveler, DLC1-KT-TieflingTwins_MidGame) have ResolutionTime 200 and
 #   auto-resolve to Fail. Here the joined copy is told it owns neither DLC ("dlc-off", as dlc-missing-guest does), the host
 #   starts the event, leaves it unassigned for 200 kingdom days, and both copies must agree on the event list, the finished
-#   events and the day after each step, with the guest keeping its game (no load of its own, no game over of its own).
+#   events and the day after each step, with the guest keeping its game (only the host's catch-up loads, one per change; no game over of its own).
 # features: kingdomhold, kingdom, hostgameover
 # fixture: ch2-kingdom chapter 2
 # Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, kingdom founded,
@@ -16,7 +16,9 @@
 #   test copies only; the "always" lines load the fixture again. Not part of "all". Never run in the game (written 2026-12-08).
 #   No new bot words: dlc-off/dlc-on/dlc-print (Botchange), kingdom-event, kingdom-days, kingdom-stats (Kingdomrisk).
 # Passing: every step PASS or SKIP; after each step expect-same events, finished, eventnames and day agree; the event is in
-#   "finished" on both copies after day 200 (the auto-fail); "C kingdom-loads at-most 1"; "C gameover-try" answers "ok: ... refused".
+#   "finished" on both copies after day 200 (the auto-fail); "C kingdom-loads at-most 1" after each change of the kingdom (each
+#   run of days or the event start brings the host's save once: the guest takes it, makes none of its own); "C gameover-try"
+#   answers "ok: ... refused".
 # Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "DLC2-KT-MaegarVarn cannot start in any claimed region now (the game's own
 #   check)"): its TriggerCondition (kingdom dump) needs the Varnhold DLC, VordakaiSaved NOT unlocked AND the quest VarnholdVanished
 #   Completed, which the chapter-2 fixture never has. The scenario now starts the other story event of the pair,
@@ -43,26 +45,23 @@ wait 5
 H fixture-set kingdom-day 50
 wait 5
 expect-instep 90
+# PC job 2026-12-16-r16-rerun (q10b0a9281001): 'C kingdom-loads at-most 1' after all 205 days -> "5 since the mark; saves loaded
+#   17, kingdom holds 0". Those were this scenario's own catch-ups, one per change of the kingdom outside the kingdom screens: the
+#   host was never in them, so kingdomhold does not hold the guest, and a new day's events and finished list travel only in the
+#   host's save (KingdomPatch; plain values and stats are corrected in place). The guest's log shows one load per run of days
+#   (10:21:57 and 10:22:26 for the first two runs, 10:23:07 and 10:23:51 for the next two), not repeated loads of one state. So
+#   each change now gets its own mark and 'at-most 1' after its expect-instep: a second load for one change (a reload loop) still
+#   fails. scenariolint kingdom-visit-loads now counts changes outside the kingdom screens too.
 C kingdom-loads mark
 H kingdom-event start DLC1-KT-TieflingTwins_MidGame
 wait 5
 expect-instep 90
+C kingdom-loads at-most 1
 H kingdom-stats
 C kingdom-stats
 expect-same eventnames
 expect-same events
-H kingdom-stat Community 80 or-ok
-H kingdom-stat Loyalty 80 or-ok
-H kingdom-stat Military 80 or-ok
-H kingdom-stat Economy 80 or-ok
-H kingdom-stat Relations 80 or-ok
-H kingdom-stat Divine 80 or-ok
-H kingdom-stat Arcane 80 or-ok
-H kingdom-stat Stability 80 or-ok
-H kingdom-stat Culture 80 or-ok
-H kingdom-stat Espionage 80 or-ok
-H kingdom-unrest 4 or-ok
-H kingdom-days 50
+C kingdom-loads mark
 H kingdom-stat Community 80 or-ok
 H kingdom-stat Loyalty 80 or-ok
 H kingdom-stat Military 80 or-ok
@@ -77,22 +76,28 @@ H kingdom-unrest 4 or-ok
 H kingdom-days 50
 wait 10
 expect-instep 90
+C kingdom-loads at-most 1
+C kingdom-loads mark
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
+H kingdom-days 50
+wait 10
+expect-instep 90
+C kingdom-loads at-most 1
 H kingdom-stats
 C kingdom-stats
 expect-same eventnames
 expect-same day
-H kingdom-stat Community 80 or-ok
-H kingdom-stat Loyalty 80 or-ok
-H kingdom-stat Military 80 or-ok
-H kingdom-stat Economy 80 or-ok
-H kingdom-stat Relations 80 or-ok
-H kingdom-stat Divine 80 or-ok
-H kingdom-stat Arcane 80 or-ok
-H kingdom-stat Stability 80 or-ok
-H kingdom-stat Culture 80 or-ok
-H kingdom-stat Espionage 80 or-ok
-H kingdom-unrest 4 or-ok
-H kingdom-days 50
+C kingdom-loads mark
 H kingdom-stat Community 80 or-ok
 H kingdom-stat Loyalty 80 or-ok
 H kingdom-stat Military 80 or-ok
@@ -107,6 +112,24 @@ H kingdom-unrest 4 or-ok
 H kingdom-days 50
 wait 10
 expect-instep 90
+C kingdom-loads at-most 1
+C kingdom-loads mark
+H kingdom-stat Community 80 or-ok
+H kingdom-stat Loyalty 80 or-ok
+H kingdom-stat Military 80 or-ok
+H kingdom-stat Economy 80 or-ok
+H kingdom-stat Relations 80 or-ok
+H kingdom-stat Divine 80 or-ok
+H kingdom-stat Arcane 80 or-ok
+H kingdom-stat Stability 80 or-ok
+H kingdom-stat Culture 80 or-ok
+H kingdom-stat Espionage 80 or-ok
+H kingdom-unrest 4 or-ok
+H kingdom-days 50
+wait 10
+expect-instep 90
+C kingdom-loads at-most 1
+C kingdom-loads mark
 H kingdom-stat Community 80 or-ok
 H kingdom-stat Loyalty 80 or-ok
 H kingdom-stat Military 80 or-ok
@@ -121,13 +144,13 @@ H kingdom-unrest 4 or-ok
 H kingdom-days 5
 wait 10
 expect-instep 90
+C kingdom-loads at-most 1
 H kingdom-stats
 C kingdom-stats
 expect-same events
 expect-same finished
 expect-same eventnames
 expect-same day
-C kingdom-loads at-most 1
 C gameover-try
 always C dlc-on Varnhold
 always C dlc-on Tieflings
