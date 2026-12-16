@@ -751,6 +751,47 @@ def lint_text(name, text, manifest=None):
             prev_seek = (line, (role, w[2]))
             continue
         prev_seek = None
+    # Set-up steps a PC run found missing (PC job 2026-12-16 hollow68; each skip ended its scenario, which passed hollow):
+    # [kingdom-roll-unstarted] 'H kingdom-roll X' after 'H kingdom-assign X' with no kingdom day between: the advisor starts with
+    #   the next kingdom day, so the roll skips "has not started" (ch5-war-clock).
+    # [pick-owned-unassigned] 'pick x ... owned C..' with no 'H assign ... C..' before: nobody is a joined player's yet
+    #   (item-use-answers: "no party member like 'any' controlled by a joined player").
+    # [hand-after-note] 'H dlgspeaker hand' after 'dialog-state open-or-note': that line accepts a book that closed at once, and
+    #   then the hand-over skips "no conversation is open to hand on" (epilogue-end).
+    # [deadline-reused] a second 'objective-deadline' after a wait longer than the first one's seconds with no 'objective-start'
+    #   between: the first objective has failed (on the host, and the joined copy takes it), so nothing is left to time (quest-deadline).
+    assigned = None; given = set(); noted = None; deadline = None
+    for line, always, role, w in st:
+        if always: continue
+        v = w[0]
+        if role == 'H' and v == 'kingdom-assign': assigned = (line, w[1] if len(w) > 1 else '')
+        if v in ('kingdom-day', 'kingdom-days', 'kingdom-auto'): assigned = None
+        if role == 'H' and v == 'kingdom-roll' and assigned is not None and (len(w) < 2 or assigned[1] == '' or w[1] == assigned[1]):
+            add(line, 'kingdom-roll-unstarted', "'H kingdom-roll' right after 'H kingdom-assign' (line %d) with no kingdom day between: the advisor starts with the next day, so the roll skips \"has not started\" (PC job 2026-12-16 ch5-war-clock); put 'H kingdom-day 1' between" % assigned[0])
+            assigned = None
+        if role == 'H' and v == 'assign' and len(w) > 2:
+            if re.fullmatch(r'C\d?', w[2]): given.add('C1' if w[2] == 'C' else w[2])
+            if w[1] == 'all' and w[2] == 'H': given = set()
+        if v == 'pick' and 'owned' in w and not name.startswith(('soak-', 'fuzz-')):   # soak cycles keep the owners
+            o = w[w.index('owned') + 1:w.index('owned') + 2]
+            if o and re.fullmatch(r'C\d?', o[0]) and ('C1' if o[0] == 'C' else o[0]) not in given:
+                add(line, 'pick-owned-unassigned', "'pick %s ... owned %s' with no 'H assign ... %s' before: no member is that player's yet, so the pick skips (PC job 2026-12-16 item-use-answers); hand one over first ('H pick x 1|any owned H not-main', 'H assign {x} %s', 'always H assign {x} {x.owner}')" % (w[1], o[0], o[0], o[0]))
+        if role == 'H' and v == 'dialog-state' and w[1:2] == ['open-or-note']: noted = line
+        if role == 'H' and v in ('dialog-open', 'talk', 'start-dialog'): noted = None if v != 'dialog-open' else noted
+        if role == 'H' and v == 'dlgspeaker' and w[1:2] == ['hand'] and noted is not None:
+            add(line, 'hand-after-note', "'H dlgspeaker hand' after 'dialog-state open-or-note' (line %d): when the conversation closed at once the hand-over skips and every later step is not run (PC job 2026-12-16 epilogue-end); give the joined player a member that is not the main character instead (the host's main character then answers)" % noted)
+            noted = None
+        if v == 'objective-start': deadline = None
+        if v == 'objective-deadline' and len(w) > 1:
+            if deadline is not None and deadline[2] >= deadline[1]:
+                add(line, 'deadline-reused', "'objective-deadline' again after the one at line %d ran out (%gs waited, %gs given) with no 'objective-start' between: that objective has failed, so this one skips \"no started objective with a deadline\" (PC job 2026-12-16 quest-deadline); start another objective first" % (deadline[0], deadline[2], deadline[1]))
+                deadline = None
+            elif role == 'H':   # the host's deadline is the one whose fail every copy takes
+                try: deadline = (line, float(w[1]), 0.0)
+                except ValueError: deadline = None
+        elif v == 'wait' and deadline is not None and len(w) > 1:
+            try: deadline = (deadline[0], deadline[1], deadline[2] + float(w[1]))
+            except ValueError: pass
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -961,6 +1002,13 @@ def selftest():
         ('crowd-running', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', ['crowd-count-running']),
         ('crowd-paused', 'H crowd-waves 2 6 every 20 near 1 dist 14\nH unpause\nwait 10\nH pause\nwait 3\nH crowd-count\nC* crowd-count\nexpect-same living 1\nalways H crowd-stop\n', []),
         ('cast-self', 'H pick a 1 caster\nH spawn enemy near {a} dist 24\nH ability-use {a} HoldPerson at self\n', []),
+        ('roll-unstarted', 'H kingdom-assign P\nwait 3\nH kingdom-roll P\n', ['kingdom-roll-unstarted']),   # PC job 2026-12-16 ch5-war-clock
+        ('roll-started', 'H kingdom-assign P\nH kingdom-day 1\nH kingdom-roll P\n', []),
+        ('owned-c-unassigned', 'H pick mine any owned C\n', ['pick-owned-unassigned']),   # PC job 2026-12-16 item-use-answers
+        ('owned-c-assigned', 'H pick m 1|any owned H not-main\nH assign {m} C\nH pick mine any owned C\nalways H assign {m} {m.owner}\n', []),
+        ('hand-after-note', 'H pick b 1|any not-main\nH dialog-open X x\nretry 10 H dialog-state open-or-note\nH dlgspeaker hand host\nalways H end-dialog\n', ['hand-after-note']),   # PC job 2026-12-16 epilogue-end
+        ('deadline-reused', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nC objective-deadline 10\n', ['deadline-reused']),   # PC job 2026-12-16 quest-deadline
+        ('deadline-restarted', 'H backup-save q\nH objective-start A\nH objective-deadline 20\nwait 40\nH objective-start B\nC objective-deadline 10\n', []),
     ]
     bmf = read_manifest('E("ch1-olegs", "b", 1, "OlegsTradingPost", "none", "kingdom no", "w"),\nE("prologue", "b", 0, "T", "none", "kingdom no", "w"),\nE("p-hall", "b", 0, "H", "none", "kingdom no", "w"),\nE("ch4", "b", 4, "*", "none", "kingdom yes", "w"),\nE("dl", "b", -1, "*", "Endless", "kingdom no", "w"),')
     bcases = [   # PC fixture job 2026-12-15 build-prologue-hall

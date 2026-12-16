@@ -30,6 +30,11 @@ wait 40
 H quest-clock
 C quest-clock expect-fails 0
 expect-instep 60
+# 2026-12-16 (PC job hollow68): "C objective-deadline 10 -> skip: no started objective with a deadline": Obj4_Heal had
+#   failed on the host (its 20 s ran out) and the joined copy took that. A second objective is started for this part:
+#   Obj3_MorgalanSearching (quest PoachersAndLizardfolk, AutoFailDays 120, blueprint dump) (scenariolint deadline-reused).
+H objective-start Obj3_MorgalanSearching
+expect-instep 90
 C objective-deadline 10
 wait 30
 C quest-clock expect-fails 0
