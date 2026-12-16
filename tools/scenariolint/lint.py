@@ -102,8 +102,25 @@ def read_manifest(text=None):
     out = {}
     for line in text.splitlines():
         m = ENTRY.match(line)
-        if m: out[m.group(1)] = dict(chapter=int(m.group(3)), area=m.group(4), dlc=m.group(5), more=m.group(6))
+        if m: out[m.group(1)] = dict(chapter=int(m.group(3)), area=m.group(4), dlc=m.group(5), more=m.group(6), builder=m.group(2))
     return out
+
+# Kingdom timeline entries whose event ends the game (GameOver KingdomIsDestroyed), with the chapter they belong to: (kingdom day,
+# chapter, event). BlueprintKingdomEventTimeline 32138d56e3e0fa14a9471b5fee6629a9, bpdump-out2 kingdom.jsonl (read 2026-12-16).
+# The chapter is guessed from the event's name (C22 = chapter 2, C31 = 3, ...); the entries' own conditions are not read.
+KINGDOM_DOOM = [(278, 2, 'TrollDestroyedYourKingdom'), (486, 2, 'C22-MonstersDestroyedYourKingdom'), (487, 2, 'C22-DiseaseDestroyedYourKingdom'),
+                (690, 3, 'C31-OculusDestroyedYourKingdom'), (940, 4, 'C41-BarbarianHordeDestroyedYourKingdom'), (1600, 6, 'C61-FeyDestroyedYourKingdom')]
+
+def recipe_kingdom_day(builder, text=None):
+    """The kingdom day a fixture's recipe leaves: its last 'H fixture-set kingdom-age <n>' or 'kingdom-day <n>'; None when unknown."""
+    if text is None:
+        if not builder: return None
+        p = os.path.join(SCEN, builder + '.txt')
+        if not os.path.exists(p): return None
+        text = open(p, encoding='utf-8').read()
+    day = None
+    for m in re.finditer(r'^\s*H fixture-set kingdom-(?:age|day) (\d+)\s*$', text, re.M): day = int(m.group(1))
+    return day
 
 def by_hand_builds():
     """Fixture tags whose recipe runs on a save loaded by hand (BY_HAND in tools/fullsuite/fullsuite.py): no base fixture."""
@@ -631,6 +648,29 @@ def lint_text(name, text, manifest=None):
                 if not flagged and since > (120 if kept else 60):
                     add(line, 'kingdom-days-unkept', "%d kingdom days %s: a kingdom with few advisors falls over such a run (game over; PC job 2026-12-16 dlc-event-guest, kingdom-artisan); put the keep lines first: 'H kingdom-stat <each stat> 80 or-ok' and 'H kingdom-unrest 4 or-ok' (as kingdom-long), and again every 50-100 days" % (since, 'since the last kingdom-unrest' if kept else "with no 'kingdom-unrest' before them"))
                     flagged = True
+    # [kingdom-doom] kingdom days that pass a day of the kingdom timeline whose event ends the game (BlueprintKingdomEventTimeline
+    # 32138d56..., bpdump kingdom.jsonl: TrollDestroyedYourKingdom on kingdom day 278 in chapter 2, ...): CheckTimeline starts the
+    # entry on that KingdomState.CurrentDay [IL 2.1.7b] and its GameOver(KingdomIsDestroyed) comes whatever the stats (PC job
+    # 2026-12-16-r15-rerun dlc-event-guest: ch2-kingdom is kingdom day 100, 205 days went to 305; the host was at GameOver and the
+    # joined copy one run behind). The start day is the fixture recipe's last 'fixture-set kingdom-age|kingdom-day', then the
+    # scenario's own 'fixture-set kingdom-day'. A scenario that wants the game over is left alone.
+    tags = [t for t in fixture_tags(text) if t in manifest]
+    if tags and not re.search(r'expect-host-activity gameover', text):
+        fx = manifest[tags[0]]
+        day = recipe_kingdom_day(fx.get('builder'))
+        dooms = [d for d, ch, n in KINGDOM_DOOM if ch == fx['chapter']]
+        for line, always, role, w in st:
+            if day is None or always or role != 'H': continue
+            if w[:2] == ['fixture-set', 'kingdom-day'] and len(w) > 2 and w[2].isdigit(): day = int(w[2])
+            if w[0] == 'kingdom-days' and len(w) > 1 and w[1].isdigit():
+                end = day + int(w[1])
+                hit = [d for d in dooms if day < d <= end]
+                if hit:
+                    name = [n for d, ch, n in KINGDOM_DOOM if d == hit[0]][0]
+                    add(line, 'kingdom-doom', "kingdom days %d -> %d pass day %d of the kingdom timeline, %s, which ends the game whatever the stats (PC job 2026-12-16-r15-rerun dlc-event-guest); start lower with 'H fixture-set kingdom-day <n>' after the backup-save, or pass fewer days" % (day, end, hit[0], name))
+                    day = None
+                    continue
+                day = end
     # [kingdom-visit-loads] 'kingdom-loads at-most N' over more than N kingdom visits that change the kingdom (days, events,
     # rolls, ...): each such visit may bring one host save on its return, by design (Session.KingdomScreenTravel: plain values
     # are corrected in place, anything else - a new or resolved event, a region - loads the host's save once; KingdomPatch).
@@ -926,8 +966,12 @@ def main(argv):
     return 1 if bad else 0
 
 def selftest():
-    mf = read_manifest('E("fx-nok", "b", 1, "A", "none", "kingdom no", "w"),\nE("fx-yes", "b", 3, "A", "none", "kingdom yes", "w"),\nE("fx-cap", "b", 6, "CapitalSquare", "none", "kingdom yes", "w"),\nE("fx-rnd", "b", -1, "*", "Endless", "kingdom no", "w"),')
+    KEEP = "H kingdom-stat Community 80 or-ok\nH kingdom-unrest 4 or-ok\n"
+    mf = read_manifest('E("fx-nok", "b", 1, "A", "none", "kingdom no", "w"),\nE("fx-yes", "b", 3, "A", "none", "kingdom yes", "w"),\nE("fx-cap", "b", 6, "CapitalSquare", "none", "kingdom yes", "w"),\nE("fx-rnd", "b", -1, "*", "Endless", "kingdom no", "w"),\nE("fx-k2", "build-ch2-kingdom", 2, "*", "none", "kingdom yes", "w"),')
     mcases = [
+        ('# fixture: fx-k2 chapter 2\nH backup-save x\n%sH kingdom-days 100\n%sH kingdom-days 100\n' % (KEEP, KEEP), ['kingdom-doom']),   # PC job 2026-12-16-r15-rerun dlc-event-guest (recipe: kingdom-age 100)
+        ('# fixture: fx-k2 chapter 2\nH backup-save x\nH fixture-set kingdom-day 50\nexpect-instep 90\n%sH kingdom-days 100\n%sH kingdom-days 100\n' % (KEEP, KEEP), []),
+        ('# fixture: fx-k2 chapter 2\nH backup-save x\n%sH kingdom-days 100\n%sH kingdom-days 100\nexpect-host-activity gameover\n' % (KEEP, KEEP), []),
         ('# fixture: fx-nok chapter 1\nH kingdom-day 1\n', ['fixture-no-kingdom']),
         ('# fixture: fx-nok chapter 1\nH calendar-print\nC* calendar-print\nexpect-same calendar\n', ['fixture-no-kingdom']),   # PC rerun 2026-12-14 dungeon-hub-rest
         ('# fixture: fx-nok chapter 1\nH kingdom-found x\nH kingdom-day 1\n', []),

@@ -36,6 +36,13 @@ C dlc-off Tieflings
 C dlc-print
 H kingdom-advisors
 wait 5
+# PC job 2026-12-16-r15-rerun: after the keep lines the host still ended at GameOver ("kingdom-stat ... not now ... mode GameOver",
+#   story.hours host 7200 = day 300, here 4800 = day 200). ch2-kingdom is kingdom day 100 (its recipe: kingdom-age 100), and 205 days
+#   pass day 278 of the kingdom timeline, TrollDestroyedYourKingdom (GameOver KingdomIsDestroyed, whatever the stats; bpdump
+#   kingdom.jsonl, IL CheckTimeline). Start at kingdom day 50 so the run ends on 255. scenariolint kingdom-doom.
+H fixture-set kingdom-day 50
+wait 5
+expect-instep 90
 C kingdom-loads mark
 H kingdom-event start DLC1-KT-TieflingTwins_MidGame
 wait 5

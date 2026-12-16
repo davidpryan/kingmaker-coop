@@ -56,3 +56,6 @@ key-locked chest and a hidden object in the default save's area, Jamandi's thron
 renamed a settlement outside the kingdom screen; both skipped): a `layout-swap` with no `layout-fill` on that side before it, and a
 `C kingdom-try rename` with no `C kingdom-enter view` before it.
 `home-without-trip` (PC job 2026-12-16-hollow68 companion-required; edge-split and rejoin-in-dungeon had the same fault: `goto-area list` only lists enter points, so with no real travel before it `goto-area home` skips, or passes only on a trip an earlier scenario of the chunk made, and every compare between compared the area the party never left).
+`kingdom-doom` (PC job 2026-12-16-r15-rerun dlc-event-guest: 205 kingdom days from ch2-kingdom's day 100 passed day 278, where the
+kingdom timeline's TrollDestroyedYourKingdom ends the game whatever the stats): `kingdom-days` that pass a timeline day whose event
+ends the game in the fixture's chapter (`KINGDOM_DOOM`), counting from the fixture recipe's last `fixture-set kingdom-age|kingdom-day`.
