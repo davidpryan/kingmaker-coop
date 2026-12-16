@@ -105,6 +105,9 @@ def classify(name, text, tags):
         return 'needs Steam with a second account', None, 2
     if re.search(r'^# *accounts: *2', head, re.M):   # PC run 2026-12-16 hollow68 host-turns: "the host and P... share one account"
         return 'needs two Steam accounts (who controls whom is kept per account; the PC copies share one)', None, 2
+    m = re.search(r'^# *by-hand: *(.+)$', head, re.M)   # PC job 2026-12-16-hollow-rerun host-turns-swap: needs the other copy to host
+    if m:
+        return 'run by hand: ' + m.group(1).strip(), None, 2
     if re.search(r'Needs: ONE copy', head):   # scene-tour: a dump tool for one copy, hours long (q886: the host was "out" 300 s)
         return 'needs one copy and hours (a dump tool, run by hand)', None, 2
     if re.search(r'Run it ALONE', head):   # negl-freeze-*: bisect runs that may freeze the host for good (2026-12-10)
@@ -739,6 +742,8 @@ def selftest():
         check("-match '^\\s*[a-z0-9-]+(\\s*,\\s*[a-z0-9-]+)*\\s*$'" in t and '-match "`n"' not in t, ps1 + ': only a bare name list becomes "scenarios: ..." (q886x030)')
     check(script(cs[0], OPTION_RESET, True).splitlines()[:3] == OPTION_RESET + ['H fixture-load ch1-olegs'] and script(cs[0], OPTION_RESET, True).count('H settings-guard reset') == len(cs) , 'script: the settings guard resets before the first scenario and at every boundary')
     check(script([('a', None, 2)], ['feature srwait on'])[:2] == 'fe' and script([('a', None, 2)], ['feature srwait on']).splitlines() == ['feature srwait on', 'include a'], 'prelude lines come first in a chunk')
+    skip, _, _ = classify('host-turns-swap', '# by-hand: the other copy hosts\n# players: 3\nH turn-check\n', set())
+    check(skip == 'run by hand: the other copy hosts', 'a "# by-hand:" scenario is left out with its reason, not run to a sure FAIL (PC job 2026-12-16-hollow-rerun host-turns-swap)')
     check(classify('box-x', '# players: 3\nH ping\n', set())[2] == 3 and classify('d-x', '# players: 4\n', set())[2] == 4, 'classify: "# players: N" makes a table of N (else the bot skips it on a pair)')
     check(time_limit([('a', 't', 2)], {'a': 1200}) == 50 and time_limit([('a', 't', 2)], {}) == 17, 'time limit grows with known times')
     sc = {'pit': '# features: pithost\nH pit-cast 0\n', 'abil': '# features: abil\nH abil-damage 0\n', 'precheck': 'H precheck\n',
