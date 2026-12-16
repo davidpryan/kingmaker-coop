@@ -1,0 +1,20 @@
+{
+ "after": [
+  "2026-12-16-r17-rerun"
+ ],
+ "bring_back": [
+  "out of the game for|fixture-preset|new game from preset|In game:|Not in a game|telemetry: game exception|LoadGameException|fixture-check|fixture-save|Exception"
+ ],
+ "force": true,
+ "id": "2026-12-16-fixtures-r17",
+ "kind": "fixtures",
+ "priority": 1,
+ "scenarios": [
+  "build-prologue-start",
+  "build-ch1-envoy",
+  "prologue-join",
+  "ch1-envoy-choice"
+ ],
+ "submitted": "2026-12-16T21:44:49Z",
+ "title": "r17: prologue-start with StartGame preset, then envoy and joins"
+}

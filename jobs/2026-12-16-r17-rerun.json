@@ -1,0 +1,25 @@
+{
+ "bring_back": [
+  "zone-(pick|walk|inside|active)|crosses the story zone|UnitMoveTo \\[script, cutscene\\]",
+  "loottrig|loot window|Co-op: loot|Order for Vyleen",
+  "keychest|clear-enemies|combat-state|GameOver|game over|protect",
+  "kingdom-loads|kingdom-days|kingdom-stats|loading started|host's save"
+ ],
+ "env": {
+  "KC_PAIR_FIRST": "0"
+ },
+ "force": true,
+ "id": "2026-12-16-r17-rerun",
+ "kind": "scenarios",
+ "priority": 1,
+ "scenarios": [
+  "zone-edge",
+  "zone-fight",
+  "loot-trigger-p2",
+  "key-chest",
+  "walkup-chest",
+  "dlc-event-guest"
+ ],
+ "submitted": "2026-12-16T21:44:46Z",
+ "title": "r17: last 5 of the 68 + walkup-chest after PRs 1119-1123"
+}
