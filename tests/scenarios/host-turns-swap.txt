@@ -4,6 +4,10 @@
 #   2026-12-16 (PC job hollow68, passed hollow on that skip): the PC's copies share one Steam account, so this asks for a
 #   table of three, where each joined copy has a key of its own (Botsteam.TableKey; scenariolint shared-account).
 # players: 3
+# by-hand: the joined copy of host-turns must host from its kept hand-over save
+#   (host.txt naming it); the full suite keeps one host per chunk and moves the saves away at each chunk's start, so it
+#   cannot run this (PC job 2026-12-16-hollow-rerun: "H turn-check -> fail: no kept hand-over save in the saves folder",
+#   asked on the same host that had just handed over).
 # features: hostturns
 # PC run 2026-12-16 (hollow68): passed hollow on "turn-check -> skip: the host and P... share one account" (the PC's copies share one
 #   Steam account). The line above makes tools/fullsuite leave it out with that reason instead of running it hollow.
