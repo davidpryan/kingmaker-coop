@@ -12,6 +12,11 @@
 # Passing: every step PASS. After "H dismiss" both copies print the same party ("expect-same party 3"); the client's
 #   refusal count since the mark (refusals-new, report only) is in its log; after the load both copies stand in the
 #   same area with the same party and the state check is in step.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "always H goto-area home -> skip: no trip was made from here"): the only
+#   travel line was "goto-area list ArmagsTomb_Enter", which lists enter points and goes nowhere, so the party compare after it
+#   compared Oleg's with Oleg's and the trip home skipped. The list line now comes before a real "goto-area ArmagsTomb_Enter"
+#   (one enter point of that name in the blueprint list), confirmed with "retry 120 C expect-with-host" (scenario rule 4).
+#   scenariolint home-without-trip.
 H feature partyask on
 C feature partyask on
 H backup-save companionreq
@@ -31,7 +36,9 @@ H party-print
 C party-print
 expect-same party 3
 H goto-area list ArmagsTomb_Enter
+H goto-area ArmagsTomb_Enter
 wait 25
+retry 120 C expect-with-host
 expect-instep 90
 H party-print
 C party-print

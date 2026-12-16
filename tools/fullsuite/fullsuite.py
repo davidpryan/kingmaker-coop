@@ -480,7 +480,9 @@ def read_history(path=HISTORY):
 
 # A skip that says the scenario never got to start (owner, 2026-12-10: the 80-scenario rerun counted timed-buff-clock, turns, twins-switch and
 # ch1-fort-checks as passed with 2-5 passed steps and 19-44 skipped ones: "the client's copy was not in the mode this scenario starts in").
-NOT_STARTED = re.compile(r'was not in the mode this scenario starts in|cannot start: the|not in the host.s mode|scenario .* cannot start')
+# A fixture save that is not in the copy's save folder (PC job 2026-12-16-hollow68 ch1-envoy-choice: "no save named 'Coop fixture ch1-envoy'",
+# 3 passed and 55 skipped steps, counted as a hollow PASS): the scenario never got to its own steps either.
+NOT_STARTED = re.compile(r"was not in the mode this scenario starts in|cannot start: the|not in the host.s mode|scenario .* cannot start|no save named 'Coop fixture ")
 
 
 def scenario_state(s, first_skip=''):
@@ -791,6 +793,8 @@ def selftest():
           and scenario_state({'PASS': 30, 'FAIL': 0, 'SKIP': 3}, 'SKIP step 9 [x:3]: H spawn -> skip: no vendor') == 'PASS'
           and scenario_state({'PASS': 0, 'FAIL': 0, 'SKIP': 5}, 'SKIP: needs a vendor') == 'SKIPPED' and scenario_state({'PASS': 3, 'FAIL': 1, 'SKIP': 9}, 'was not in the mode this scenario starts in') == 'FAIL'
           and scenario_state(None) == 'NO-STEPS', 'state: a scenario that never started is NOT-RUN, not PASS (80-rerun: timed-buff-clock, turns, twins-switch, ch1-fort-checks)')
+    check(scenario_state({'PASS': 3, 'FAIL': 0, 'SKIP': 55}, "SKIP step 213 [ch1-envoy-choice:0]: H backup-save envoychoice -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder") == 'NOT-RUN',
+          'state: a scenario whose fixture save is missing is NOT-RUN, not a hollow PASS (PC job 2026-12-16-hollow68 ch1-envoy-choice)')
     check(clean_state('PASS', '4/0/0') == 'PASS' and clean_state('PASS', '4/0/2') == 'PASS-SKIPS' and clean_state('FAIL', '1/1/0') == 'FAIL', 'history keeps a pass with skips apart')
     here = os.path.normpath(os.path.join(HERE, '..', '..', 'tests', 'scenarios'))
     rd = lambda n: open(os.path.join(here, n + '.txt'), encoding='utf-8').read()
