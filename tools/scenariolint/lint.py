@@ -629,6 +629,22 @@ def lint_text(name, text, manifest=None):
     for line, always, role, w in st:
         if w[0] == 'own-save' and 'in-combat' in w[2:]:
             add(line, 'own-save-in-combat', "'own-save %s in-combat': the game never saves in a fight (SaveManager.IsSaveAllowed false in combat; SaveRoutine returns without saving), so this step can only skip and the scenario passes hollow (PC job 2026-12-16 load-combat-save); save out of combat just before the fight and start it after the load" % (w[1] if len(w) > 1 else ''))
+    # [save-after-enemy-spawn] an 'own-save' after an enemy spawn ('spawn ...' on the enemy side: 'spawn enemy' unless
+    # neutral|friend|asis, or any spawn with 'enemy' after the blueprint) with no 'cleanup' between: an enemy spawned by the
+    # party sees it and starts the fight at once, and the game refuses the save (PC job 2026-12-16-rerun-round10b
+    # load-combat-save: "H combat-state out -> the party is in combat ... 2 living enemies", then own-save failed). Spawn it
+    # 'neutral' and turn it with 'mid-side enemy' after the save, or save first.
+    hostile = None
+    for line, always, role, w in st:
+        if always: continue
+        if w[0] == 'spawn' and len(w) > 1:
+            rest = w[2:]
+            side = next((x for x in rest if x in ('enemy', 'neutral', 'friend', 'asis')), None)
+            if side == 'enemy' or (side is None and w[1] == 'enemy'): hostile = line
+        if w[0] == 'cleanup': hostile = None
+        if w[0] == 'own-save' and 'in-combat' not in w[2:] and hostile is not None:
+            add(line, 'save-after-enemy-spawn', "'own-save %s' after the enemy spawned at line %d with no 'cleanup' between: an enemy spawned by the party starts the fight at once and the game refuses the save (PC job 2026-12-16 load-combat-save); spawn it 'neutral' and turn it with 'mid-side enemy' after the save" % (w[1] if len(w) > 1 else '', hostile))
+            hostile = None
     # [repeat-pick] the same object picked again by the same member (a copy's 'pick <member> <object>', not the host's party
     # pick) without 'or-none': an object's first use may use it up, and then the second pick finds nothing usable and FAILs.
     # PC rerun 2026-12-15 (q94663c491002) dungeon-hub-rest: the hub's rest table is swapped for its empty one by its first use,
@@ -724,6 +740,9 @@ def selftest():
         ('ms-no-fight', 'H unpause\nH mid-state\nC mid-state\nexpect-same n\n', []),
         ('own-save-in-combat', 'H spawn enemy near 1 dist 6\nretry 60 H own-save fightsave in-combat\n', ['own-save-in-combat']),   # PC job 2026-12-16 load-combat-save
         ('own-save-plain', 'H own-save precombat\nH load-save manual name precombat\n', []),
+        ('save-after-enemy-spawn', 'H spawn enemy near 1 dist 6 hp 300\nH unpause\nretry 60 H own-save precombat\n', ['save-after-enemy-spawn']),   # PC job 2026-12-16-rerun-round10b load-combat-save
+        ('save-after-neutral-spawn', 'H spawn enemy near 1 dist 6 neutral hp 300\nretry 60 H own-save precombat\nH mid-side enemy\n', []),
+        ('save-after-cleanup', 'H spawn enemy near 1 dist 6\nH cleanup fight\nH own-save precombat\n', []),
         ('won-mode', 'H backup-save x\nH gameover-run Won\nretry 30 C* mode-check GameOver\n', ['won-not-gameover']),
         ('won-storyend', 'H backup-save x\nH gameover-run Won\nretry 30 C* story-end\n', []),
         ('quest-mode', 'H backup-save x\nH gameover-run QuestFailed\nretry 30 C* mode-check GameOver\n', []),
