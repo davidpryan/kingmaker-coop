@@ -44,6 +44,7 @@ namespace KingmakerCoop
         {
             E("prologue", "build-prologue", 0, "JamandisMansionThroneroom", "none", "kingdom no", "prologue-join: the early save as loaded"),
             E("prologue-end", "build-prologue-end", 0, "JamandisMansionThroneroom", "none", "kingdom no", "prologue-split-travel: Jamandi's throne room, where the prologue ends"),
+            E("prologue-start", "build-prologue-start", 0, "JamandisMansionThroneroom", "none", "kingdom no party 1", "prologue-join: a new game at the prologue's start (the game's own preset JamandisMansionThroneroom_Enter_Preset), the main character alone"),
             E("prologue-hall", "build-prologue-hall", 0, "JamandisMansion", "none", "kingdom no", "prologue-hallway-trap: the prologue's mansion hall"),
             E("party", "build-party", 1, "*", "none", "kingdom no party 4+", "the early companions in the party"),
             E("ch1-companions", "build-ch1-companions", 1, "*", "none", "kingdom no party 4+", "jaethal-quest-needs-party: the early companions in the party"),
@@ -56,7 +57,7 @@ namespace KingmakerCoop
             E("ch1-stag-lord-end", "build-ch1-stag-lord-end", 1, "StagLordFort", "none", "kingdom no", "ch1-stag-lord-choice: Defeat the Stag Lord given"),
             E("ch1-thornford", "build-ch1-thornford", 1, "ThornRiverCamp", "none", "kingdom no", "ch1-thornford-akiros: Thorn River Camp"),
             E("ch1-tuskgutter", "build-ch1-tuskgutter", 1, "JamandisMansionThroneroom", "none", "kingdom no", "gate-area-needs-companion: Amiri in the party, OUTSIDE Tuskgutter's Lair (the scenario walks in and back; a save inside the lair left its goto-area home with no trip)"),
-            E("ch1-envoy", "-", 1, "*", "none", "", "ch1-envoy-choice: the end-of-chapter-1 envoy choice (no build script yet)"),
+            E("ch1-envoy", "build-ch1-envoy", 0, "JamandisMansionThroneroom", "none", "kingdom yes", "ch1-envoy-choice: the prologue reception with Lander's first line seen (Dialogue_Jamandi_Official can open) and a bare kingdom"),
             E("ch2-kingdom", "build-ch2-kingdom", 2, "*", "none", "kingdom yes", "the chapter 2 kingdom scenarios: a kingdom founded"),
             E("ch2-curse", "build-ch2-curse", 2, "*", "none", "kingdom yes", "choice-curse-branch"),
             E("ch2-goblin-shrines", "build-ch2-goblin-shrines", 2, "GoblinShrines", "none", "kingdom yes objective Q2_LamashtuShrines_quest/Objective_0002_TravelToShrines completed", "dynscene-companion: the Goblin Shrines"),
