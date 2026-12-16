@@ -1,0 +1,726 @@
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:07:23.909 Co-op: telemetry: game exception (first of its kind; not loading; area none): NullReferenceException: Object reference not set to an instance of an object | at Kingmaker.UI.BugReportCanvas.OnEnable () (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:07:27.812 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:07:57.533 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:08:01.665 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:08:03.288 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:08:18.855 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:08:21.061 Co-op: telemetry: game exception (first of its kind; while loading; area JamandisMansionThroneroom; last bot step: fixture-load ch1-olegs; marks: 2.2 s ago: load begin | 17.8 s ago: load end, area JamandisMansionThroneroom | 17.8 s ago: co-op save called back | 19.4 s ago: load begin | 
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:08:27.605 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:08:30.603 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:08:32.523 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:10:03.051 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:10:05.039 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:10:21.568 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:10:30.394 In game: area 'TrollLair_Exterior', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:13:09.867 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:13:17.958 In game: area 'OlegsTradingPost', paused=False, mode=GameOver
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:14:34.024 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:14:39.757 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:14:42.755 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:14:44.878 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:15:13.097 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:15:19.273 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:15:22.272 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:15:24.565 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:15:55.287 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:16:05.774 In game: area 'OldSycamoreDungeon_SecondLevel', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:17:26.264 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:17:28.646 In game: area 'OldSycamoreDungeon_SecondLevel', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:17:44.257 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:17:55.773 In game: area 'BigNarlmarches', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:18:11.860 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:18:14.033 In game: area 'BigNarlmarches', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:18:52.396 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:19:02.111 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:19:47.158 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:19:55.488 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:19:58.490 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:20:00.264 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:20:08.401 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:20:10.359 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:20:26.699 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:20:28.626 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:21:04.988 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:21:06.940 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:21:30.484 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:21:32.430 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:21:55.723 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:21:57.520 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:22:23.887 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:22:25.935 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:23:05.301 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:23:07.314 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:23:48.933 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:23:50.994 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:24:17.808 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:24:23.736 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:24:26.728 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:24:28.685 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:25:00.089 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:25:09.949 Co-op: telemetry: game exception (first of its kind; while loading; area JamandisMansionThroneroom; last bot step: fixture-load ch3-soul-jars; marks: 9.9 s ago: load begin | 41.3 s ago: load end, area JamandisMansionThroneroom | 41.3 s ago: co-op save called back | 43.2 s ago: load begi
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:25:14.376 In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:25:17.374 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:25:20.339 In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:25:38.020 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:25:41.466 In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:25:55.938 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:26:07.715 In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:26:10.716 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:26:13.741 In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:27:04.449 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:27:15.054 In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:27:18.055 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:27:21.165 In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:27:37.775 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:27:59.523 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:28:02.536 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:28:08.733 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:28:56.116 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:29:12.066 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:29:15.063 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:29:21.523 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:29:56.266 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:30:02.683 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:30:22.346 Co-op: test bot: the region view of Outskirts threw ArgumentNullException; judged by its neighbours
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:30:30.874 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:30:37.057 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:31:11.583 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:31:18.017 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:31:40.586 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:31:54.949 In game: area 'CapitalThroneRoom_Stone', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:33:39.888 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:34:01.663 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:34:49.539 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:35:04.508 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:35:07.509 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:35:13.071 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:35:33.130 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:35:38.713 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:36:22.306 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:36:28.163 In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:36:48.056 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:37:00.214 In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:37:03.216 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:37:04.950 In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:37:39.309 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:37:44.326 In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:37:47.328 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:37:48.909 In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:39:14.711 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:39:19.802 In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:39:22.805 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-100711-7072.log: 10:39:24.384 In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:42:18.483 Co-op: telemetry: game exception (first of its kind; not loading; area none): NullReferenceException: Object reference not set to an instance of an object | at Kingmaker.UI.BugReportCanvas.OnEnable () (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:42:21.452 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:42:47.743 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:42:54.092 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:42:55.547 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:43:07.873 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:43:10.110 Co-op: telemetry: game exception (first of its kind; while loading; area JamandisMansionThroneroom; last bot step: fixture-load ch1-olegs; marks: 2.2 s ago: load begin | 14.6 s ago: load end, area JamandisMansionThroneroom | 14.6 s ago: co-op save called back | 16.0 s ago: load begin | 
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:43:15.201 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:43:18.198 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:43:20.062 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:43:51.149 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:43:53.035 In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:44:11.087 Co-op: test bot: new game from preset JamandisMansionThroneroom_Enter_Preset (area JamandisMansionThroneroom, dlc None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:44:11.087 BOT PASS step 11 [build-prologue-start:2]: retry 60 H fixture-preset JamandisMansionThroneroom_Enter_Preset -> ok: new game from preset JamandisMansionThroneroom_Enter_Preset (area JamandisMansionThroneroom, dlc None); wait for the load, then fixture-set chapter
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:44:11.100 Co-op: telemetry: loading started (from area OlegsTradingPost; process tag None; last bot step: fixture-preset JamandisMansionThroneroom_Enter_Preset)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:44:11.100 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:44:14.966 Co-op: telemetry: game exception (first of its kind; while loading; area OlegsTradingPost; last bot step: fixture-preset JamandisMansionThroneroom_Enter_Preset; marks: 3.9 s ago: load begin | 21.9 s ago: load end, area OlegsTradingPost | 23.8 s ago: load begin | 54.9 s ago: load end, ar
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:44:14.979 Co-op: telemetry: game exception (first of its kind; while loading; area OlegsTradingPost; last bot step: fixture-preset JamandisMansionThroneroom_Enter_Preset; marks: 3.9 s ago: load begin | 21.9 s ago: load end, area OlegsTradingPost | 23.8 s ago: load begin | 54.9 s ago: load end, ar
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:44:41.112 Co-op: out of the game for 30 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:45:11.113 Co-op: out of the game for 60 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:45:41.124 Co-op: out of the game for 90 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:46:11.128 Co-op: out of the game for 120 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:46:41.130 Co-op: out of the game for 150 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:47:11.136 Co-op: out of the game for 180 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:47:41.145 Co-op: out of the game for 210 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:48:11.152 Co-op: out of the game for 240 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:48:41.158 Co-op: out of the game for 270 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:49:11.020 BOT FAIL step 12 [build-prologue-start:3]: the host has been out of the game for 300 s before step 12
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104207-26132.log: 10:49:11.227 Co-op: out of the game for 300 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104930-44608.log: 10:49:44.939 Co-op: telemetry: game exception (first of its kind; not loading; area none): NullReferenceException: Object reference not set to an instance of an object | at Kingmaker.UI.BugReportCanvas.OnEnable () (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104930-44608.log: 10:49:49.396 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104930-44608.log: 10:50:19.400 Co-op: out of the game for 30 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104930-44608.log: 10:50:38.816 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104930-44608.log: 10:50:57.498 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104930-44608.log: 10:50:59.775 Co-op: telemetry: game exception (first of its kind; while loading; area JamandisMansionThroneroom; last bot step: settings-guard reset; marks: 2.3 s ago: load begin | 21.0 s ago: load end, area JamandisMansionThroneroom | 32.4 s ago: load begin): NullReferenceException: Object referenc
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261216-104930-44608.log: 10:51:05.325 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:07:24.275 Co-op: telemetry: game exception (first of its kind; not loading; area none): NullReferenceException: Object reference not set to an instance of an object | at Kingmaker.UI.BugReportCanvas.OnEnable () (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:07:28.698 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:07:58.699 Co-op: out of the game for 30 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:08:14.541 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:08:32.744 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:08:35.092 Co-op: telemetry: game exception (first of its kind; while loading; area JamandisMansionThroneroom; last bot step: settings-guard reset; marks: 2.3 s ago: load begin | 20.6 s ago: load end, area JamandisMansionThroneroom | 31.0 s ago: load begin): NullReferenceException: Object referenc
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:08:41.277 In game: area 'OlegsTradingPost', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:10:33.535 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:10:43.569 In game: area 'TrollLair_Exterior', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:13:28.953 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:13:43.535 In game: area 'TrollLair_Exterior', paused=False, mode=GameOver
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:14:45.113 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:14:53.373 In game: area 'OlegsTradingPost', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:15:24.896 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:15:31.132 In game: area 'OlegsTradingPost', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:16:08.923 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:16:21.727 In game: area 'OldSycamoreDungeon_SecondLevel', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:17:28.976 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:17:37.686 In game: area 'OldSycamoreDungeon_SecondLevel', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:17:58.952 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:18:11.046 In game: area 'BigNarlmarches', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:19:05.253 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:19:14.536 In game: area 'OlegsTradingPost', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:20:00.428 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:20:07.760 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:21:07.102 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:21:12.629 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:21:32.795 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:21:38.847 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:21:57.979 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:22:03.946 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:22:26.142 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:22:32.241 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:23:07.509 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:23:12.842 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:23:51.170 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:23:57.090 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:24:28.854 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:24:34.684 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:25:20.731 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:25:32.525 Co-op: telemetry: game exception (first of its kind; while loading; area JamandisMansionThroneroom; last bot step: mode-check Default,GlobalMap; marks: 11.8 s ago: load begin | 57.8 s ago: load end, area JamandisMansionThroneroom | 63.7 s ago: load begin | 95.4 s ago: load end, area Jam
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:25:37.266 In game: area 'VordakaiTombLevel2', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:26:14.091 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:26:25.172 In game: area 'VordakaiTombLevel2', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:27:21.464 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:27:32.586 In game: area 'VordakaiTombLevel2', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:28:09.298 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:28:32.810 In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:29:21.950 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:29:37.459 In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:30:37.470 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:30:53.754 In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:31:18.416 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:31:33.839 In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:31:58.127 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:32:13.069 In game: area 'CapitalThroneRoom_Stone', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:34:05.112 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:34:26.388 In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:35:13.562 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:35:27.980 In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:35:39.058 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:35:52.602 In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:37:05.147 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:37:16.167 In game: area 'Gunderson_RoadDunsward', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:37:49.092 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:37:54.200 In game: area 'Gunderson_RoadDunsward', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:39:24.558 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-100711-36652.log: 10:39:29.599 In game: area 'Gunderson_RoadDunsward', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104207-25532.log: 10:42:18.620 Co-op: telemetry: game exception (first of its kind; not loading; area none): NullReferenceException: Object reference not set to an instance of an object | at Kingmaker.UI.BugReportCanvas.OnEnable () (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104207-25532.log: 10:42:21.638 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104207-25532.log: 10:42:51.639 Co-op: out of the game for 30 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104207-25532.log: 10:43:03.578 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104207-25532.log: 10:43:20.282 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104207-25532.log: 10:43:22.772 Co-op: telemetry: game exception (first of its kind; while loading; area JamandisMansionThroneroom; last bot step: settings-guard reset; marks: 2.5 s ago: load begin | 19.2 s ago: load end, area JamandisMansionThroneroom | 26.5 s ago: load begin): NullReferenceException: Object referenc
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104207-25532.log: 10:43:28.021 In game: area 'OlegsTradingPost', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:49:45.848 Co-op: telemetry: game exception (first of its kind; not loading; area none): NullReferenceException: Object reference not set to an instance of an object | at Kingmaker.UI.BugReportCanvas.OnEnable () (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:49:51.745 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:50:18.796 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:50:24.341 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:50:26.398 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:50:43.339 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:50:46.079 Co-op: telemetry: game exception (first of its kind; while loading; area JamandisMansionThroneroom; last bot step: fixture-load prologue; marks: 2.7 s ago: load begin | 19.7 s ago: load end, area JamandisMansionThroneroom | 19.7 s ago: co-op save called back | 21.7 s ago: load begin | 2
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:50:51.232 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:50:54.225 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:50:57.161 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:28.433 BOT SKIP step 9 [prologue-join:-1]: H fixture-load prologue-start -> skip: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-c
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:28.960 BOT SKIP step 11 [prologue-join:-1]: expect-instep 90 -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:28.974 BOT SKIP step 12 [prologue-join:-1]: retry 30 H fixture-verify prologue-start -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture ta
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:28.986 BOT SKIP step 13 [prologue-join:0]: H backup-save prologuejoin -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-c
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.012 BOT SKIP step 15 [prologue-join:2]: H party-print -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.035 BOT SKIP step 16 [prologue-join:3]: C party-print -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.047 BOT SKIP step 17 [prologue-join:4]: expect-same party 3 -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companio
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.058 BOT SKIP step 18 [prologue-join:5]: H pick mine 0 -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.074 BOT SKIP step 19 [prologue-join:6]: H assign {mine} C -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.097 BOT SKIP step 21 [prologue-join:8]: H feature dlgspeaker off -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-com
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.109 BOT SKIP step 22 [prologue-join:9]: H dialog-open Dialogue_End prologuejoin -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.120 BOT SKIP step 23 [prologue-join:10]: retry 10 H dialog-state open -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.143 BOT SKIP step 25 [prologue-join:12]: H dialog-state -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.153 BOT SKIP step 26 [prologue-join:13]: C dialog-state -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.165 BOT SKIP step 27 [prologue-join:14]: expect-same cue -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions,
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.176 BOT SKIP step 28 [prologue-join:15]: retry 240 H answer fresh until-closed -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags 
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.198 BOT SKIP step 30 [prologue-join:17]: retry 60 C expect-with-host -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.211 BOT SKIP step 31 [prologue-join:18]: H party-print -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, c
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.220 BOT SKIP step 32 [prologue-join:19]: C party-print -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, c
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.232 BOT SKIP step 33 [prologue-join:20]: expect-same party 3 -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-compani
+D:\kingmaker-coop\local\kc-test-b\Mods\KingmakerCoop\logs\coop-20261216-104931-44736.log: 10:51:29.243 BOT SKIP step 34 [prologue-join:21]: expect-instep 60 -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:49:57.313 Co-op: telemetry: game exception (first of its kind; not loading; area none): NullReferenceException: Object reference not set to an instance of an object | at Kingmaker.UI.BugReportCanvas.OnEnable () (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:50:02.038 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:50:30.682 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:50:33.851 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:50:36.093 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:50:58.325 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:00.590 Co-op: telemetry: game exception (first of its kind; while loading; area JamandisMansionThroneroom; last bot step: fixture-load prologue; marks: 2.3 s ago: load begin | 24.5 s ago: load end, area JamandisMansionThroneroom | 24.5 s ago: co-op save called back | 26.7 s ago: load begin | 2
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:06.619 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:09.615 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:12.721 In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:44.590 BOT SKIP step 9 [ch1-envoy-choice:-1]: H fixture-load ch1-envoy -> skip: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, c
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.099 BOT SKIP step 11 [ch1-envoy-choice:-1]: expect-instep 90 -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-e
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.109 BOT SKIP step 12 [ch1-envoy-choice:-1]: retry 30 H fixture-verify ch1-envoy -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.120 BOT SKIP step 13 [ch1-envoy-choice:0]: H backup-save envoychoice -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companion
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.142 BOT SKIP step 15 [ch1-envoy-choice:2]: H pick mine 0 -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, 
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.153 BOT SKIP step 16 [ch1-envoy-choice:3]: H assign {mine} C -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-e
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.175 BOT SKIP step 18 [ch1-envoy-choice:5]: H choice-print Envoy|Displeasure|Sellemius|Dovan -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture ta
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.186 BOT SKIP step 19 [ch1-envoy-choice:6]: C choice-print Envoy|Displeasure|Sellemius|Dovan -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture ta
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.197 BOT SKIP step 20 [ch1-envoy-choice:7]: expect-same flags -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-e
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.209 BOT SKIP step 21 [ch1-envoy-choice:8]: H kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.219 BOT SKIP step 22 [ch1-envoy-choice:9]: C kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.231 BOT SKIP step 23 [ch1-envoy-choice:10]: expect-same points -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.241 BOT SKIP step 24 [ch1-envoy-choice:11]: H dialog-open Dialogue_Jamandi_Official envoychoice -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixtur
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.253 BOT SKIP step 25 [ch1-envoy-choice:12]: retry 10 H dialog-state open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-compa
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.264 BOT SKIP step 26 [ch1-envoy-choice:13]: H dlgspeaker hand host -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions,
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.284 BOT SKIP step 28 [ch1-envoy-choice:15]: H dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.296 BOT SKIP step 29 [ch1-envoy-choice:16]: C dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.308 BOT SKIP step 30 [ch1-envoy-choice:17]: expect-same cue -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.319 BOT SKIP step 31 [ch1-envoy-choice:18]: C dlgcross-mark -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.330 BOT SKIP step 32 [ch1-envoy-choice:19]: C answer 1 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.341 BOT SKIP step 33 [ch1-envoy-choice:20]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.363 BOT SKIP step 35 [ch1-envoy-choice:22]: H dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.376 BOT SKIP step 36 [ch1-envoy-choice:23]: C dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.386 BOT SKIP step 37 [ch1-envoy-choice:24]: expect-same cue -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.399 BOT SKIP step 38 [ch1-envoy-choice:25]: C dlgcross-quiet -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-e
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.409 BOT SKIP step 39 [ch1-envoy-choice:26]: H dlgcross-quiet -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-e
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.420 BOT SKIP step 40 [ch1-envoy-choice:27]: C answer 1 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.431 BOT SKIP step 41 [ch1-envoy-choice:28]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.454 BOT SKIP step 43 [ch1-envoy-choice:30]: H dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.464 BOT SKIP step 44 [ch1-envoy-choice:31]: C dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.476 BOT SKIP step 45 [ch1-envoy-choice:32]: expect-same cue -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.486 BOT SKIP step 46 [ch1-envoy-choice:33]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.509 BOT SKIP step 48 [ch1-envoy-choice:35]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.531 BOT SKIP step 50 [ch1-envoy-choice:37]: H end-dialog -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, 
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.553 BOT SKIP step 52 [ch1-envoy-choice:39]: expect-instep 60 -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-e
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.562 BOT SKIP step 53 [ch1-envoy-choice:40]: H choice-print Envoy|Displeasure|Sellemius|Dovan -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture t
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.575 BOT SKIP step 54 [ch1-envoy-choice:41]: C choice-print Envoy|Displeasure|Sellemius|Dovan -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture t
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.586 BOT SKIP step 55 [ch1-envoy-choice:42]: expect-same flags -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.598 BOT SKIP step 56 [ch1-envoy-choice:43]: expect-same quests -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.607 BOT SKIP step 57 [ch1-envoy-choice:44]: H kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.619 BOT SKIP step 58 [ch1-envoy-choice:45]: C kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.629 BOT SKIP step 59 [ch1-envoy-choice:46]: expect-same points -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.640 BOT SKIP step 60 [ch1-envoy-choice:47]: H dialog-open Dialogue_Sellemius envoychoice -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags 
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.652 BOT SKIP step 61 [ch1-envoy-choice:48]: retry 10 H dialog-state open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-compa
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.663 BOT SKIP step 62 [ch1-envoy-choice:49]: H dlgspeaker hand host -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions,
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.685 BOT SKIP step 64 [ch1-envoy-choice:51]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.706 BOT SKIP step 66 [ch1-envoy-choice:53]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.729 BOT SKIP step 68 [ch1-envoy-choice:55]: H end-dialog -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, 
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.751 BOT SKIP step 70 [ch1-envoy-choice:57]: expect-instep 60 -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-e
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.762 BOT SKIP step 71 [ch1-envoy-choice:58]: H choice-print Sellemius|Envoy -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-com
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.773 BOT SKIP step 72 [ch1-envoy-choice:59]: C choice-print Sellemius|Envoy -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-com
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.783 BOT SKIP step 73 [ch1-envoy-choice:60]: expect-same flags -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.795 BOT SKIP step 74 [ch1-envoy-choice:61]: H kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.805 BOT SKIP step 75 [ch1-envoy-choice:62]: C kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.817 BOT SKIP step 76 [ch1-envoy-choice:63]: expect-same points -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.827 BOT SKIP step 77 [ch1-envoy-choice:64]: H decisions dlgcheck -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, c
+D:\kingmaker-coop\local\kc-test-c\Mods\KingmakerCoop\logs\coop-20261216-104938-42848.log: 10:51:45.839 BOT SKIP step 78 [ch1-envoy-choice:65]: C decisions dlgcheck -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, c
+D:\kingmaker-coop\local\kc-test-d\Mods\KingmakerCoop\logs\coop-20261216-104938-2480.log: 10:49:56.921 Co-op: telemetry: game exception (first of its kind; not loading; area none): NullReferenceException: Object reference not set to an instance of an object | at Kingmaker.UI.BugReportCanvas.OnEnable () (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)
+D:\kingmaker-coop\local\kc-test-d\Mods\KingmakerCoop\logs\coop-20261216-104938-2480.log: 10:50:01.220 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-d\Mods\KingmakerCoop\logs\coop-20261216-104938-2480.log: 10:50:31.236 Co-op: out of the game for 30 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\kc-test-d\Mods\KingmakerCoop\logs\coop-20261216-104938-2480.log: 10:50:53.848 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\kc-test-d\Mods\KingmakerCoop\logs\coop-20261216-104938-2480.log: 10:51:12.962 Not in a game (menu or loading)
+D:\kingmaker-coop\local\kc-test-d\Mods\KingmakerCoop\logs\coop-20261216-104938-2480.log: 10:51:15.432 Co-op: telemetry: game exception (first of its kind; while loading; area JamandisMansionThroneroom; last bot step: settings-guard reset; marks: 2.5 s ago: load begin | 21.6 s ago: load end, area JamandisMansionThroneroom | 38.2 s ago: load begin): NullReferenceException: Object referenc
+D:\kingmaker-coop\local\kc-test-d\Mods\KingmakerCoop\logs\coop-20261216-104938-2480.log: 10:51:21.466 In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'TrollLair_Exterior', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=GameOver
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OldSycamoreDungeon_SecondLevel', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OldSycamoreDungeon_SecondLevel', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'BigNarlmarches', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'BigNarlmarches', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'VordakaiTombLevel2', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Co-op: test bot: the region view of Outskirts threw ArgumentNullException; judged by its neighbours
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalThroneRoom_Stone', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q10b0a9281001.log: [KingmakerCoop] In game: area 'Gunderson_RoadDunsward', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: test bot: new game from preset JamandisMansionThroneroom_Enter_Preset (area JamandisMansionThroneroom, dlc None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] BOT PASS step 11 [build-prologue-start:2]: retry 60 H fixture-preset JamandisMansionThroneroom_Enter_Preset -> ok: new game from preset JamandisMansionThroneroom_Enter_Preset (area JamandisMansionThroneroom, dlc None); wait for the load, then fixture-set chapter
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: telemetry: loading started (from area OlegsTradingPost; process tag None; last bot step: fixture-preset JamandisMansionThroneroom_Enter_Preset)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: Rethrow as LoadGameException
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 30 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 60 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 90 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 120 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 150 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 180 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 210 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 240 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 270 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] BOT FAIL step 12 [build-prologue-start:3]: the host has been out of the game for 300 s before step 12
+D:\kingmaker-coop\local\logs\a-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 300 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621002.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q46ac8b621002.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q46ac8b621002.log: [KingmakerCoop] Co-op: out of the game for 30 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\a-q46ac8b621002.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\a-q46ac8b621002.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\a-q46ac8b621002.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\a-q46ac8b621002.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Co-op: out of the game for 30 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'TrollLair_Exterior', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'TrollLair_Exterior', paused=False, mode=GameOver
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'OldSycamoreDungeon_SecondLevel', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'OldSycamoreDungeon_SecondLevel', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'BigNarlmarches', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'VordakaiTombLevel2', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'VordakaiTombLevel2', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: ArgumentNullException: Value cannot be null.
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'VordakaiTombLevel2', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalThroneRoom_Stone', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'CapitalSquare', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'Gunderson_RoadDunsward', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'Gunderson_RoadDunsward', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q10b0a9281001.log: [KingmakerCoop] In game: area 'Gunderson_RoadDunsward', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q46ac8b621001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q46ac8b621001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q46ac8b621001.log: [KingmakerCoop] Co-op: out of the game for 30 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\b-q46ac8b621001.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q46ac8b621001.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q46ac8b621001.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q46ac8b621001.log: [KingmakerCoop] In game: area 'OlegsTradingPost', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 9 [prologue-join:-1]: H fixture-load prologue-start -> skip: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 11 [prologue-join:-1]: expect-instep 90 -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-compani
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 12 [prologue-join:-1]: retry 30 H fixture-verify prologue-start -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 13 [prologue-join:0]: H backup-save prologuejoin -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 15 [prologue-join:2]: H party-print -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions,
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 16 [prologue-join:3]: C party-print -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions,
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 17 [prologue-join:4]: expect-same party 3 -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-compa
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 18 [prologue-join:5]: H pick mine 0 -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions,
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 19 [prologue-join:6]: H assign {mine} C -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-compani
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 21 [prologue-join:8]: H feature dlgspeaker off -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 22 [prologue-join:9]: H dialog-open Dialogue_End prologuejoin -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture t
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 23 [prologue-join:10]: retry 10 H dialog-state open -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there:
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 25 [prologue-join:12]: H dialog-state -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companion
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 26 [prologue-join:13]: C dialog-state -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companion
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 27 [prologue-join:14]: expect-same cue -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companio
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 28 [prologue-join:15]: retry 240 H answer fresh until-closed -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture ta
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 30 [prologue-join:17]: retry 60 C expect-with-host -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: 
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 31 [prologue-join:18]: H party-print -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 32 [prologue-join:19]: C party-print -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 33 [prologue-join:20]: expect-same party 3 -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-comp
+D:\kingmaker-coop\local\logs\b-q46ac8b621002.log: [KingmakerCoop] BOT SKIP step 34 [prologue-join:21]: expect-instep 60 -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-compani
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=False, mode=Default
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 9 [ch1-envoy-choice:-1]: H fixture-load ch1-envoy -> skip: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 11 [ch1-envoy-choice:-1]: expect-instep 90 -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 12 [ch1-envoy-choice:-1]: retry 30 H fixture-verify ch1-envoy -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there:
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 13 [ch1-envoy-choice:0]: H backup-save envoychoice -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-compan
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 15 [ch1-envoy-choice:2]: H pick mine 0 -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 16 [ch1-envoy-choice:3]: H assign {mine} C -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 18 [ch1-envoy-choice:5]: H choice-print Envoy|Displeasure|Sellemius|Dovan -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 19 [ch1-envoy-choice:6]: C choice-print Envoy|Displeasure|Sellemius|Dovan -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 20 [ch1-envoy-choice:7]: expect-same flags -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 21 [ch1-envoy-choice:8]: H kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 22 [ch1-envoy-choice:9]: C kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 23 [ch1-envoy-choice:10]: expect-same points -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 24 [ch1-envoy-choice:11]: H dialog-open Dialogue_Jamandi_Official envoychoice -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fix
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 25 [ch1-envoy-choice:12]: retry 10 H dialog-state open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-co
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 26 [ch1-envoy-choice:13]: H dlgspeaker hand host -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companio
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 28 [ch1-envoy-choice:15]: H dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 29 [ch1-envoy-choice:16]: C dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 30 [ch1-envoy-choice:17]: expect-same cue -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 31 [ch1-envoy-choice:18]: C dlgcross-mark -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 32 [ch1-envoy-choice:19]: C answer 1 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 33 [ch1-envoy-choice:20]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 35 [ch1-envoy-choice:22]: H dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 36 [ch1-envoy-choice:23]: C dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 37 [ch1-envoy-choice:24]: expect-same cue -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 38 [ch1-envoy-choice:25]: C dlgcross-quiet -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 39 [ch1-envoy-choice:26]: H dlgcross-quiet -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 40 [ch1-envoy-choice:27]: C answer 1 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 41 [ch1-envoy-choice:28]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 43 [ch1-envoy-choice:30]: H dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 44 [ch1-envoy-choice:31]: C dialog-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 45 [ch1-envoy-choice:32]: expect-same cue -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 46 [ch1-envoy-choice:33]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 48 [ch1-envoy-choice:35]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 50 [ch1-envoy-choice:37]: H end-dialog -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 52 [ch1-envoy-choice:39]: expect-instep 60 -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 53 [ch1-envoy-choice:40]: H choice-print Envoy|Displeasure|Sellemius|Dovan -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixtur
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 54 [ch1-envoy-choice:41]: C choice-print Envoy|Displeasure|Sellemius|Dovan -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixtur
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 55 [ch1-envoy-choice:42]: expect-same flags -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, c
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 56 [ch1-envoy-choice:43]: expect-same quests -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 57 [ch1-envoy-choice:44]: H kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 58 [ch1-envoy-choice:45]: C kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 59 [ch1-envoy-choice:46]: expect-same points -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 60 [ch1-envoy-choice:47]: H dialog-open Dialogue_Sellemius envoychoice -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture ta
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 61 [ch1-envoy-choice:48]: retry 10 H dialog-state open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-co
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 62 [ch1-envoy-choice:49]: H dlgspeaker hand host -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companio
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 64 [ch1-envoy-choice:51]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 66 [ch1-envoy-choice:53]: H answer 0 if-open -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 68 [ch1-envoy-choice:55]: H end-dialog -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-en
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 70 [ch1-envoy-choice:57]: expect-instep 60 -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 71 [ch1-envoy-choice:58]: H choice-print Sellemius|Envoy -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 72 [ch1-envoy-choice:59]: C choice-print Sellemius|Envoy -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 73 [ch1-envoy-choice:60]: expect-same flags -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, c
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 74 [ch1-envoy-choice:61]: H kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 75 [ch1-envoy-choice:62]: C kingdom-state -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 76 [ch1-envoy-choice:63]: expect-same points -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, 
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 77 [ch1-envoy-choice:64]: H decisions dlgcheck -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions
+D:\kingmaker-coop\local\logs\c-q46ac8b621003.log: [KingmakerCoop] BOT SKIP step 78 [ch1-envoy-choice:65]: C decisions dlgcheck -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions
+D:\kingmaker-coop\local\logs\d-q46ac8b621003.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\d-q46ac8b621003.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\d-q46ac8b621003.log: [KingmakerCoop] Co-op: out of the game for 30 s: no area loaded (game yes, player yes, area no, loading no, mode None)
+D:\kingmaker-coop\local\logs\d-q46ac8b621003.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+D:\kingmaker-coop\local\logs\d-q46ac8b621003.log: [KingmakerCoop] Not in a game (menu or loading)
+D:\kingmaker-coop\local\logs\d-q46ac8b621003.log: NullReferenceException: Object reference not set to an instance of an object
+D:\kingmaker-coop\local\logs\d-q46ac8b621003.log: [KingmakerCoop] In game: area 'JamandisMansionThroneroom', paused=True, mode=Pause
+q46ac8b621001.out: FAIL step 12 [build-prologue-start:3]: the host has been out of the game for 300 s before step 12
+q46ac8b621002.out: SCENARIO prologue-join: 4 passed, 0 failed, 22 skipped (no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-def
+q46ac8b621003.out: SCENARIO ch1-envoy-choice: 3 passed, 0 failed, 58 skipped (no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture tags there: ch1-companions, ch1-end, ch1-oleg-defence, c
+summary.md: - build-prologue-start [q46ac8b621001] 2/1/0 FAIL step 12 [build-prologue-start:3]: the host has been out of the game for 300 s before step 12
+summary.md: - ch1-envoy-choice [q46ac8b621003] 3/0/55 SKIP step 13 [ch1-envoy-choice:0]: H backup-save envoychoice -> not run: no save named 'Coop fixture ch1-envoy' in this copy's save folder (make one with `H fixture-save ch1-envoy` at that point of a test copy's game); 50 save file(s) in the folder; fixture 
+summary.md: - prologue-join [q46ac8b621002] 4/0/19 SKIP step 13 [prologue-join:0]: H backup-save prologuejoin -> not run: no save named 'Coop fixture prologue-start' in this copy's save folder (make one with `H fixture-save prologue-start` at that point of a test copy's game); 50 save file(s) in the folder; fix
