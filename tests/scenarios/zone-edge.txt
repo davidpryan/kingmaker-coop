@@ -13,6 +13,11 @@
 #   after the walk back, neither has. C's "zone-state" shows "own skipped" above 0 (its own enters and exits were not
 #   run) and "ran" 2 or more, "dropped 0", "failed 0"; the host's shows "sent" 2 or more. Both copies in step at the end.
 #   Never run in the game when written (2026-12-07).
+# PC run 2026-12-16 (hollow68): "zone-pick -> skip: no quiet script zone within 60 m": with no fixture the scenario ran in the
+#   default save (Jamandi's throne room), whose three script zones start inactive (m_StartInactive, scene tour). The fixture
+#   varnhold-lot-road (Gunderson_RoadDunsward) has two blueprint-less, always-active zones ('FOW', 'FOW (1)') 17 and 28 m from
+#   where its party stands (scene tour + the fixture save's positions, read in the cloud 2026-12-16). scenariolint zone-unfixtured.
+# fixture: varnhold-lot-road
 H pick mine Linzi|Tartuccio|any owned H
 H assign {mine} C
 wait 2

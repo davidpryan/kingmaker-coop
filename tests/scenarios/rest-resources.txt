@@ -10,31 +10,35 @@
 # Passing: after `H resource-spend` both copies print the same charges (one fewer than before); after `H rest` both
 #   print the full charges again; a pet killed on the host shows dead on both copies, and after the rest both show it
 #   alive with the same hit points (the game's own "resurrect on rest" flag, UnitState.ResurrectOnRest).
-H pick mine 0
+# PC run 2026-12-16 (hollow68): "resource-spend 0 heal -> skip: Vyleen has no resource with a charge left named like 'heal'
+#   (none)": member 0 (the main character) has no ability resource, and no member has a pet. The picks now name a bard or cleric
+#   (Linzi's performance, Harrim's channel energy) and the ranger with the dog; resource-spend takes any resource with a charge.
+H pick mine Linzi|Harrim|any
+H pick petowner Ekundayo|any
 H assign {mine} C
 wait 2
 H resources {mine}
 C resources {mine}
 expect-instep 30
-H resource-spend {mine} heal
+H resource-spend {mine}
 wait 3
 H resources {mine}
 C resources {mine}
 expect-instep 30
-H pet-state {mine}
-C pet-state {mine}
+H pet-state {petowner}
+C pet-state {petowner}
 expect-instep 30
-H pet-kill {mine}
+H pet-kill {petowner}
 wait 5
-H pet-state {mine}
-C pet-state {mine}
+H pet-state {petowner}
+C pet-state {petowner}
 expect-instep 30
 H rest
 wait 5
 H resources {mine}
 C resources {mine}
 expect-instep 30
-H pet-state {mine}
-C pet-state {mine}
+H pet-state {petowner}
+C pet-state {petowner}
 expect-instep 30
 always H assign {mine} {mine.owner}

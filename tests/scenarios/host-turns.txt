@@ -5,6 +5,9 @@
 #   table of three, where each joined copy has a key of its own (Botsteam.TableKey; scenariolint shared-account).
 # players: 3
 # features: hostturns
+# accounts: 2
+# PC run 2026-12-16 (hollow68): passed hollow on "turn-end -> skip: the host and P... share one account" (the PC's copies share one
+#   Steam account). The line above makes tools/fullsuite leave it out with that reason instead of running it hollow.
 # Needs: both copies joined, in the game, out of a fight; switch hostturns on on BOTH copies (the steps below turn it
 #   on). Both copies signed in to Steam (each copy's identity is then its Steam id, also over TCP). Without Steam the
 #   bot's identities are its role names ("Host bot", "Client bot"), which swap with the roles: part 2 would then give

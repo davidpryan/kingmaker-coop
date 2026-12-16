@@ -57,7 +57,6 @@ soak-fight:72: crowd-count-running
 soak-fight:50: summon-lists-running
 # print-skip-hollows (2026-12-15, PC fixture job hour-of-rage-late): a cutscene-last print before comparisons; each waits for a
 # cutscene it names in its header, so 'need <name>' is right once a run shows the cutscene's name there.
-ch6-house-mirrors:128: print-skip-hollows
 ch6-nyrissa-final:58: print-skip-hollows
 cutscene-steps:29: print-skip-hollows
 cutscene:40: print-skip-hollows

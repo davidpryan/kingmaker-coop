@@ -439,6 +439,78 @@ class Ctx:
             if k in g and checker_holds(g[k][3], env) is not False: return g[k][1], None
         return None, 'no cue of its NextCue can play'
 
+    def dialog_nodes(self):
+        """guid -> {type, name, cont, answers, next, cutscene} of the dialog dump (cutscene-unreached), loaded once."""
+        if getattr(self, '_nodes', None) is None:
+            n = {}
+            path = os.path.join(self.dialog_dir, 'bpdump-out2', 'dialog.jsonl.gz') if self.dialog_dir else None
+            if path and os.path.exists(path):
+                with gzip.open(path, 'rt', encoding='utf-8') as f:
+                    for line in f:
+                        try: o = json.loads(line)
+                        except ValueError: continue
+                        fl = o.get('fields') or {}
+                        refs = lambda k: [c['$ref'] for c in ((fl.get(k) or {}).get('Cues') or []) if isinstance(c, dict) and '$ref' in c]
+                        lst = lambda k: [c['$ref'] for c in (fl.get(k) or []) if isinstance(c, dict) and '$ref' in c]
+                        n[o['guid']] = dict(type=o['type'], name=o['name'], first=refs('FirstCue'), cont=refs('Continue'), next=refs('NextCue'),
+                                            answers=lst('Answers'), cutscene='"PlayCutscene"' in line)
+            self._nodes = n
+        return self._nodes
+
+    def cutscene_unreached(self, dialog_name, answer_lines):
+        """None when the scenario's answers (each a list of words after 'answer') reach a cue or answer that plays a cutscene in
+        that conversation, or when the walk cannot be followed (an answer word it does not model, a node it does not know, no
+        cutscene in the conversation); else why not. Cue conditions are not evaluated: of a NextCue list the first is followed,
+        and any of them playing a cutscene counts (ThirdMirror_HATEOT_dialog: Cue_0010/Cue_0011, one per WrigglingManState)."""
+        n = self.dialog_nodes()
+        start = [g for g, v in n.items() if v['type'] == 'BlueprintDialog' and v['name'].lower() == dialog_name.lower()]
+        if len(start) != 1: return None
+        seen, todo, any_cut = set(), list(n[start[0]]['first']), False
+        while todo:
+            g = todo.pop()
+            if g in seen or g not in n: continue
+            seen.add(g); any_cut = any_cut or n[g]['cutscene']
+            todo.extend(n[g]['cont'] + n[g]['next'] + n[g]['answers'])
+        if not any_cut: return None
+        def offered(cue):
+            out = []
+            for a in n[cue]['answers']:
+                if a in n and n[a]['type'] == 'BlueprintAnswersList': out.extend(x for x in n[a]['answers'] if x in n)
+                elif a in n: out.append(a)
+            return out
+        pos = n[start[0]]['first'][0] if n[start[0]]['first'] else None
+        reached = lambda g: g in n and n[g]['cutscene']
+        if pos is None or pos not in n: return None
+        if reached(pos): return None
+        given = []
+        for words in answer_lines:
+            if pos is None: break
+            w0 = words[0]
+            walk = len(words) > 1 and words[1] == 'walk'
+            for _ in range(30):
+                if n.get(pos, {}).get('type') != 'BlueprintCue': return None   # sequences, checks: not modelled
+                opts = offered(pos)
+                if opts:
+                    if re.fullmatch(r'\d+', w0): pick = opts[min(int(w0), len(opts) - 1)]
+                    elif w0 == 'last': pick = opts[-1]
+                    elif w0.startswith('Answer'):
+                        hit = [a for a in opts if n[a]['name'] == w0]
+                        if not hit: return None
+                        pick = hit[0]
+                    else: return None
+                    given.append(n[pick]['name'])
+                    if reached(pick) or any(reached(c) for c in n[pick]['next']): return None
+                    pos = n[pick]['next'][0] if n[pick]['next'] else None
+                    break
+                if not n[pos]['cont']: pos = None; break
+                given.append('continue')
+                pos = n[pos]['cont'][0]
+                if reached(pos): return None
+                if not (walk and w0.startswith('Answer')): break
+            if pos is not None and pos not in n: return None
+        stop = n[pos]['name'] if pos in n else 'the end of the conversation'
+        return 'the answers given (%s) stop at %s; no cue or answer on that path plays a cutscene (walk to the answer that does, e.g. "retry 40 H answer <Answer_NNNN> walk")' % (', '.join(given) or 'none', stop)
+
     def reachable_answers(self, dialog_name):
         if dialog_name in self.dialog_cache: return self.dialog_cache[dialog_name]
         g = self.dialog_graph()
@@ -682,6 +754,13 @@ def check_data_rules(ctx, scen, i, verb, args, err, state):
         if sels is not None and 'Manual' not in sels:
             err(i, 'no-choose-answer', '%s: %s has no choose-character answer (CharacterSelection Manual) anywhere, so this can only skip' % (verb, state['sel_dialog']))
     if verb in ('talk', 'spawn-talk', 'scene-talk', 'guard-near', 'play-cutscene', 'goto-area', 'fixture-load', 'backup-load', 'load-save'): state['dialog'] = None; state['sel_dialog'] = None
+    if verb in ('dialog-open', 'start-dialog'): state['answers'] = []
+    if verb == 'answer' and args and state.get('dialog') is not None: state.setdefault('answers', []).append(args)
+    if verb == 'cutscene-last' and state.get('dialog') and state.get('answers') is not None:
+        why = ctx.cutscene_unreached(state['dialog'], state['answers'])
+        if why: err(i, 'cutscene-unreached', 'cutscene-last after %s: %s' % (state['dialog'], why))
+        state['answers'] = None
+    if verb in ('talk', 'spawn-talk', 'scene-talk', 'guard-near', 'play-cutscene', 'goto-area', 'fixture-load', 'backup-load', 'load-save'): state['dialog'] = None
     if verb in ('goto-area', 'backup-load', 'load-save', 'answer', 'play-cutscene', 'fixture-set') and not (verb == 'fixture-set' and args[:1] in (['flag'], ['unflag'])): state['moved'] = True
     if verb == 'answer' and args and re.fullmatch(r'Answer_[0-9A-Za-z_]+', args[0]) and ctx.answers:
         if args[0] not in ctx.answers: err(i, 'answer-missing', 'answer %s: no BlueprintAnswer with that name' % args[0])
