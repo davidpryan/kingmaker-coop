@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace KingmakerCoop
@@ -29,6 +30,18 @@ namespace KingmakerCoop
     ///                             taken; with text: ok when the line contains it (lower case compared)
     ///   notices [n] [text...]     the notice list of the mod window (leave, pause, travel, switches; newest first);
     ///                             with n: ok when at least n recent lines contain the text (lower case compared)
+    ///   verb-ask &lt;topic&gt; &lt;member&gt;  "verbgate" (joined copy): sends the host a request of that topic (a verb of src/Verbs.cs)
+    ///                             about that party member (name or party index), whoever controls it here, as a copy
+    ///                             whose table is behind would; the host's gate answers it
+    ///   verb-gate [mark|&lt;topic&gt; &lt;n&gt;]  "verbgate" (host): the requests refused (and only counted) at the gate since the
+    ///                             mark, per topic; with a topic: ok when exactly n of it were refused since the mark
+    ///   records [mark|&lt;counter&gt; &lt;n&gt;]  "recstream": the record stream's counters since the mark (host: sent, keyframes,
+    ///                             asked, behind; joined copy: taken, missing, frame); with a counter: ok when at least n
+    ///   records-forget            "recstream" (joined copy): the host's records kept here are forgotten, as if lost
+    ///   save-worker [mark|at-least &lt;n&gt;]  "saveworker": saves whose byte work ran on the worker since the mark (host:
+    ///                             parts made; joined copy: saves stored); at-least skips when the newest save the host
+    ///                             sent was under the worker's 2 MB (nothing for the worker to do)
+    ///   save-loads [mark|at-most &lt;n&gt;|at-least &lt;n&gt;]  joined copy: the host's saves loaded here since the mark
     /// "owner-is &lt;unit&gt; H|C" (host) is in TestBot.HostAction, which knows the party's names.
     /// </summary>
     public static class BotSwitches
@@ -49,11 +62,142 @@ namespace KingmakerCoop
             return hit.Id == Session.HostId ? -1 : hit.Id;
         }
 
+        // Marks of the counting words (verb-gate, records, save-worker, save-loads), per session: the bot's tests run several
+        // copies in one process.
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Session, Dictionary<string, int>> _marks = new System.Runtime.CompilerServices.ConditionalWeakTable<Session, Dictionary<string, int>>();
+
+        static int Since(Session session, string key, int now)
+        {
+            int at;
+            return _marks.GetOrCreateValue(session).TryGetValue(key, out at) ? now - at : now;
+        }
+
+        static void Mark(Session session, string key, int now) { _marks.GetOrCreateValue(session)[key] = now; }
+
+        static bool Count(string[] w, int at, out int n)
+        {
+            n = 0;
+            return w.Length > at && int.TryParse(w[at], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n) && n >= 0;
+        }
+
+        /// <summary>A party member by its party index or (part of) its name, as this copy's party list has it; null when none.</summary>
+        public static Net.PartySlot FindMember(Session session, string what)
+        {
+            what = (what ?? "").Trim();
+            if (what == "") return null;
+            List<Net.PartySlot> party = session.Party ?? new List<Net.PartySlot>();
+            int i;
+            if (what.All(char.IsDigit) && int.TryParse(what, out i)) return i >= 0 && i < party.Count ? party[i] : null;
+            return party.FirstOrDefault(p => string.Equals(p.Name, what, StringComparison.OrdinalIgnoreCase))
+                ?? party.FirstOrDefault(p => p.Name != null && p.Name.IndexOf(what, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        static string VerbAsk(string[] w, Session session)
+        {
+            if (w.Length < 3) return "fail: verb-ask <topic> <member> (topics: " + string.Join(", ", Verbs.All.Select(v => v.Topic).ToArray()) + ")";
+            Verbs.Verb verb = Verbs.Find(w[1]);
+            if (verb == null) return "fail: '" + w[1] + "' is not a request about a character (topics: " + string.Join(", ", Verbs.All.Select(v => v.Topic).ToArray()) + ")";
+            if (session.Mode != SessionMode.Client) return "fail: verb-ask is for a joined copy (the host's own requests are not checked)";
+            string who = string.Join(" ", w, 2, w.Length - 2);
+            Net.PartySlot slot = FindMember(session, who);
+            if (slot == null || string.IsNullOrEmpty(slot.UnitId)) return "fail: no party member '" + who + "' on this copy";
+            // Only the verb's unit field, and for a toggle a blueprint no character has: should a request ever pass the gate,
+            // the game's own handler finds nothing to do (and refuses another player's character itself).
+            var ask = new Dictionary<string, string> { { verb.UnitField, slot.UnitId } };
+            if (verb.Topic == "toggles.set") { ask["guid"] = "coop-test-no-such-toggle"; ask["on"] = "0"; }
+            session.SendGame(verb.Topic, ask);
+            int controller = session.OwnerOf(slot.UnitId);
+            return "ok: asked the host about " + verb.What + " for " + slot.Name + " (" + (controller == session.LocalId ? "this player's own character" : session.PlayerName(controller) + "'s character as this copy sees it") + ")";
+        }
+
+        static string VerbGateCounts(string[] w, Session session)
+        {
+            if (session.Mode != SessionMode.Host) return "skip: only the host checks requests";
+            var topics = Verbs.All.Select(v => v.Topic).ToList();
+            Func<Dictionary<string, int>, string, int> of = (d, t) => { int n; return d.TryGetValue(t, out n) ? n : 0; };
+            if (w.Length == 2 && w[1] == "mark")
+            {
+                foreach (string t in topics) { Mark(session, "verb.r." + t, of(session.VerbsRefused, t)); Mark(session, "verb.c." + t, of(session.VerbsCounted, t)); }
+                return "ok: marked";
+            }
+            var refused = topics.Select(t => new KeyValuePair<string, int>(t, Since(session, "verb.r." + t, of(session.VerbsRefused, t)))).Where(kv => kv.Value > 0).ToList();
+            var counted = topics.Select(t => new KeyValuePair<string, int>(t, Since(session, "verb.c." + t, of(session.VerbsCounted, t)))).Where(kv => kv.Value > 0).ToList();
+            string state = "refused " + refused.Sum(kv => kv.Value) + (refused.Count > 0 ? " (" + string.Join(", ", refused.Select(kv => kv.Key + "=" + kv.Value).ToArray()) + ")" : "")
+                + ", counted " + counted.Sum(kv => kv.Value) + (counted.Count > 0 ? " (" + string.Join(", ", counted.Select(kv => kv.Key + "=" + kv.Value).ToArray()) + ")" : "")
+                + " since the mark; gate " + (FeatureSwitches.On(FeatureSwitches.VerbGate) ? "on" : "off");
+            if (w.Length == 1) return "ok: " + state;
+            int want;
+            if (w.Length != 3 || !topics.Contains(w[1]) || !Count(w, 2, out want)) return "fail: verb-gate [mark|<topic> <n>] (topics: " + string.Join(", ", topics.ToArray()) + ")";
+            int got = Since(session, "verb.r." + w[1], of(session.VerbsRefused, w[1])) + Since(session, "verb.c." + w[1], of(session.VerbsCounted, w[1]));
+            return (got == want ? "ok: " : "fail: wanted exactly " + want + " " + w[1] + " stopped at the gate, ") + got + "; " + state;
+        }
+
+        static string RecordsCounts(string[] w, Session session)
+        {
+            if (session.Mode == SessionMode.Offline) return "fail: not in a session";
+            bool host = session.Mode == SessionMode.Host;
+            RecordHost h = session.RecordStream; RecordReplica r = session.RecordReplica;
+            var now = host
+                ? new Dictionary<string, int> { { "sent", session.RecordMessagesSent }, { "keyframes", h.Keyframes }, { "asked", h.AskedKeyframes }, { "behind", h.BehindKeyframes } }
+                : new Dictionary<string, int> { { "taken", session.RecordMessagesTaken }, { "missing", r.Missing } };
+            if (w.Length == 2 && w[1] == "mark") { foreach (var kv in now) Mark(session, "rec." + kv.Key, kv.Value); return "ok: marked"; }
+            string state = string.Join(", ", now.Select(kv => kv.Key + " " + Since(session, "rec." + kv.Key, kv.Value)).ToArray()) + " since the mark"
+                + (host ? "; " + h.Count + " records" : "; at frame " + r.Seq) + "; recstream " + (FeatureSwitches.On(FeatureSwitches.RecStream) ? "on" : "off");
+            if (w.Length == 1) return "ok: " + state;
+            int want;
+            if (w.Length != 3 || !Count(w, 2, out want)) return "fail: records [mark|<counter> <n>]";
+            if (!now.ContainsKey(w[1])) return "fail: " + (host ? "the host" : "a joined copy") + " counts " + string.Join(", ", now.Keys.ToArray()) + ", not '" + w[1] + "'";
+            int got = Since(session, "rec." + w[1], now[w[1]]);
+            return (got >= want ? "ok: " : "fail: wanted at least " + want + " " + w[1] + "; ") + state;
+        }
+
+        static string SaveWorkerCounts(string[] w, Session session)
+        {
+            if (session.Mode == SessionMode.Offline) return "fail: not in a session";
+            bool host = session.Mode == SessionMode.Host;
+            int done = host ? session.SavePrepsDone : session.StoresDone;
+            if (w.Length == 2 && w[1] == "mark") { Mark(session, "worker", done); return "ok: marked"; }
+            int since = Since(session, "worker", done);
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            string state = (host ? "parts made on the worker " : "saves stored on the worker ") + since + " since the mark; worker jobs " + session.SaveWorker.Started
+                + ", longest " + session.SaveWorker.LongestMs.ToString("0", ci) + " ms" + (host ? "; newest save sent " + (session.LastSaveSentBytes / 1024).ToString(ci) + " KB" : "")
+                + "; saveworker " + (FeatureSwitches.On(FeatureSwitches.SaveWorkerSwitch) ? "on" : "off") + ", savedelta " + (FeatureSwitches.On(FeatureSwitches.SaveParts) ? "on" : "off");
+            if (w.Length == 1) return "ok: " + state;
+            int want;
+            if (w.Length != 3 || w[1] != "at-least" || !Count(w, 2, out want)) return "fail: save-worker [mark|at-least <n>]";
+            if (since >= want) return "ok: " + state;
+            if (host && session.LastSaveSentBytes > 0 && session.LastSaveSentBytes < Session.SaveWorkerMinBytes)
+                return "skip: the newest save sent was " + (session.LastSaveSentBytes / 1024).ToString(ci) + " KB, under the worker's " + (Session.SaveWorkerMinBytes / 1024 / 1024) + " MB (planned in the frame): nothing for it to do; " + state;
+            return "fail: wanted at least " + want + "; " + state;
+        }
+
+        static string SaveLoads(string[] w, Session session)
+        {
+            if (session.Mode != SessionMode.Client) return "skip: only a joined copy loads the host's saves";
+            if (w.Length == 2 && w[1] == "mark") { Mark(session, "loads", session.SavesLoaded); return "ok: marked (" + session.SavesLoaded + " loaded in this session)"; }
+            int since = Since(session, "loads", session.SavesLoaded);
+            string state = since + " of the host's saves loaded here since the mark";
+            if (w.Length == 1) return "ok: " + state;
+            int n;
+            if (w.Length != 3 || (w[1] != "at-most" && w[1] != "at-least") || !Count(w, 2, out n)) return "fail: save-loads [mark|at-most <n>|at-least <n>]";
+            bool ok = w[1] == "at-most" ? since <= n : since >= n;
+            return (ok ? "ok: " : "fail: wanted " + w[1] + " " + n + "; ") + state;
+        }
+
         public static string Action(string[] w, Session session)
         {
             if (w == null || w.Length == 0 || session == null) return null;
             switch (w[0])
             {
+                case "verb-ask": return VerbAsk(w, session);
+                case "verb-gate": return VerbGateCounts(w, session);
+                case "records": return RecordsCounts(w, session);
+                case "records-forget":
+                    if (session.Mode != SessionMode.Client) return "fail: records-forget is for a joined copy";
+                    session.BotForgetRecords();
+                    return "ok: the host's records kept here are forgotten; the next delta asks for the whole set";
+                case "save-worker": return SaveWorkerCounts(w, session);
+                case "save-loads": return SaveLoads(w, session);
                 case "disk-free":
                 {
                     long mb;

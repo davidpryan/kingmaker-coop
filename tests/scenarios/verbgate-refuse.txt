@@ -1,0 +1,37 @@
+# Scenario: verbgate-refuse (issue #1116, switch "verbgate", step S3 of docs/research/players-architecture.md) - a joined
+#   copy asks the host to do something for a character it does not control; the host refuses it at its one gate, once,
+#   and tells only that player why. A background ask is refused without a line on screen; a request about the asker's
+#   own character passes the gate.
+# features: verbgate
+# Needs: any save where the party stands in an area in the normal mode, out of combat, with two or more party members
+#   (a party of one SKIPs at the pick line). Two or more copies (C asks; on a table C2 and C3 only watch; that the
+#   refusal goes to the asker alone is checked game-free in BotswitchesTest). Changes nothing in the game: the toggle named is one no character has. Never run in the game (written 2026-12-16).
+# How: the mod's own buttons never send a request about another player's character (each part checks the owner before
+#   it sends), so the case is a copy whose ownership table is behind the host's. "verb-ask <topic> <member>" (joined copy,
+#   src/Botswitches.cs) sends that request as such a copy would; "verb-gate" (host) counts what the gate stopped since
+#   its mark; "refused-mark" / "refused-new" (joined copy) count the host's refusal lines that reached the copy.
+# Passing: every step PASS. The toggle for the host's character: exactly one toggles.set stopped at the gate, and C's
+#   newest refusal reads "a toggle for <name> was not done: <name> is <host>'s character". castfix.ask (a
+#   copy's own background check): stopped once, no refusal line. A toggle for C's own character: not stopped (still one).
+H feature-expect verbgate on
+H assign all H
+H pick mine 1|any owned H not-main
+H assign {mine} C
+H pick hosts 0|any owned H
+wait 2
+expect-instep 30
+H verb-gate mark
+C* refused-mark
+C verb-ask toggles.set {hosts.name}
+retry 10 H verb-gate toggles.set 1
+retry 10 C refused-new 1
+C refused-mark
+C verb-ask castfix.ask {hosts.name}
+retry 10 H verb-gate castfix.ask 1
+C refused-new none
+C verb-ask toggles.set {mine.name}
+wait 3
+H verb-gate toggles.set 1
+H verb-gate
+expect-instep 30
+always H assign {mine} {mine.owner}

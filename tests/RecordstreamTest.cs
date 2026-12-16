@@ -78,6 +78,7 @@ static class RecordstreamTest
         h.ForceKey(2);
         Dictionary<string, string> again = h.MakeFor(2, 1.1);
         Check(again != null && again[Records.BaseField] == "-1" && r.Apply(again) == RecordReplica.Result.Applied && r.OfType("o")["u-a"] == "2", "the host sends the whole set and the copy is right again");
+        Check(h.AskedKeyframes == 1 && h.BehindKeyframes == 0 && h.Keyframes == 2, "that keyframe is counted as asked for (test bot 'records asked'), the first one as neither (" + h.AskedKeyframes + "/" + h.BehindKeyframes + "/" + h.Keyframes + ")");
         h.Ack(2, 999);
         h.Put("o", "u-b", "1");
         Check(h.MakeFor(2, 2)[Records.BaseField] != "999", "an ack for a frame the host never made is ignored");
@@ -88,6 +89,16 @@ static class RecordstreamTest
         many.Ack(2, 1);
         many.Put("o", "u", "x");
         Check(many.MakeFor(2, 1)[Records.BaseField] == "-1", "a base older than the kept frames gives a keyframe");
+        Check(many.BehindKeyframes == 0 && many.AskedKeyframes == 0, "a player that never acked a frame gets keyframes, counted neither as behind nor as asked for");
+        // a player whose acks stop while the host makes more frames than it keeps (a lagging line): the next message is the whole set
+        var lag = new RecordHost(); var lr = new RecordReplica();
+        lag.Put("o", "u", "start");
+        Dictionary<string, string> first = lag.MakeFor(3, 0);
+        lr.Apply(first); lag.Ack(3, lr.Seq);
+        Dictionary<string, string> last = null;
+        for (int i = 0; i <= Records.KeepFrames; i++) { lag.Put("o", "u", "v" + i); last = lag.MakeFor(3, 1 + i * 0.25); }
+        Check(last != null && last[Records.BaseField] == "-1" && lag.BehindKeyframes >= 1 && lr.Apply(last) == RecordReplica.Result.Applied && lr.OfType("o")["u"] == "v" + Records.KeepFrames,
+            "acks stopped for more than KeepFrames frames (within 30 s): the lagging player gets the whole set and ends right (" + lag.BehindKeyframes + ")");
     }
 
     static void Wiring()

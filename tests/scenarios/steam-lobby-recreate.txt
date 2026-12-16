@@ -1,6 +1,7 @@
 # Scenario: steam-lobby-recreate - the host loses its own Steam lobby and opens a new one (#293); player 2 finds the
 #   new lobby by itself. With accounts that are not Steam friends this answers #327.
 # needs: steam
+# features: lobbysearch
 # Run with autotest/steam.txt ("public" answers #327: the two accounts need not be friends; with "friends" they must
 #   be friends, and this checks #293 only; docs/steam-bot.md). The host bot leaves its own lobby at Steam, as when
 #   Steam takes a host out of it; the transport must open a new lobby with the same "Join Game" presence, and the
@@ -13,6 +14,10 @@
 #   searches for a public lobby carrying the host's id: steam-search-host says whether that search finds the host's
 #   lobby (public runs; "ok: not searched" in friends-only runs), and steam-came-back "by itself" in a public run with accounts
 #   that are not friends then answers whether the search brought player 2 back.
+# Issue #1116: this is the scenario of switch "lobbysearch" (the reconnect's search for the host's public lobby, #327); only
+#   a real Steam run can make its case, so the client checks the switch is on before the drop (with it off the search is
+#   never made and steam-came-back answers the presence alone).
+C feature-expect lobbysearch on
 H steam-state
 C steam-state
 C steam-find-host

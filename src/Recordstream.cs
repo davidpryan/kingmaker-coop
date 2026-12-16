@@ -49,12 +49,17 @@ namespace KingmakerCoop
         readonly Dictionary<string, Dictionary<string, string>> _encoded = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);   // "base>seq" -> message
         int _seq, _version, _frameVersion = -1;
 
-        sealed class Link { public int Base = -1; public int SentSeq = -1; public double KeyAt = -1000; }
+        sealed class Link { public int Base = -1; public int SentSeq = -1; public double KeyAt = -1000; public bool Asked; }
 
         /// <summary>Messages made and messages shared by several players on the same base (counters for the reports).</summary>
         public int Made { get; private set; }
         public int Shared { get; private set; }
         public int Keyframes { get; private set; }
+        /// <summary>Keyframes sent because the player asked (rec.key: it lacked a delta's base, a record went missing).</summary>
+        public int AskedKeyframes { get; private set; }
+        /// <summary>Keyframes sent before the 30 s one was due because the player's base was older than the kept frames
+        /// (a player behind: its acks stopped while the host made more than KeepFrames frames).</summary>
+        public int BehindKeyframes { get; private set; }
         public int Count { get { return _now.Count; } }
 
         /// <summary>Sets a record; false when a part cannot travel.</summary>
@@ -86,7 +91,7 @@ namespace KingmakerCoop
         }
 
         public void Drop(int player) { _links.Remove(player); }
-        public void ForceKey(int player) { Link l; if (_links.TryGetValue(player, out l)) { l.Base = -1; l.KeyAt = -1000; } }
+        public void ForceKey(int player) { Link l; if (_links.TryGetValue(player, out l)) { l.Base = -1; l.KeyAt = -1000; l.Asked = true; } }
         public void Clear() { _now.Clear(); _frames.Clear(); _links.Clear(); _encoded.Clear(); _version++; }
 
         /// <summary>The player has frame seq: it can be the base of what follows.</summary>
@@ -120,7 +125,12 @@ namespace KingmakerCoop
             int seq = Frame();
             if (seq == l.SentSeq && !keyDue) return null;
             int b = keyDue || !_frames.ContainsKey(l.Base) ? -1 : l.Base;
-            if (b == -1) { l.KeyAt = now; Keyframes++; }
+            if (b == -1)
+            {
+                if (l.Asked) AskedKeyframes++;
+                else if (!keyDue && l.Base >= 0) BehindKeyframes++;   // a base it had aged out (one that never acked is not behind)
+                l.KeyAt = now; l.Asked = false; Keyframes++;
+            }
             l.SentSeq = seq;
             string cacheKey = b.ToString(CultureInfo.InvariantCulture) + ">" + seq.ToString(CultureInfo.InvariantCulture);
             Dictionary<string, string> msg;
