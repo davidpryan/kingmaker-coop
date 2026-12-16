@@ -1,0 +1,44 @@
+{
+ "after": [
+  "2026-12-16-fixtures-r15"
+ ],
+ "bring_back": [
+  "SKIP|skip:",
+  "ability-use|area-list|stray|lingering|area .* ended",
+  "health trigger|healthtrig"
+ ],
+ "env": {
+  "KC_PAIR_FIRST": "0"
+ },
+ "force": true,
+ "id": "2026-12-16-r15-rerun",
+ "kind": "scenarios",
+ "min_sha_after": "c53d859e",
+ "priority": 2,
+ "scenarios": [
+  "coronation-stats",
+  "spellcast-variant",
+  "dlc-event-guest",
+  "kingdom-artisan",
+  "ch4-sweep",
+  "ch4-sweep-4",
+  "zone-edge",
+  "zone-fight",
+  "loot-trigger-p2",
+  "area-follow",
+  "combat-check",
+  "healthtrig",
+  "dialog-check",
+  "lag-moderate",
+  "ch1-stag-lord-choice",
+  "ch1-stag-lord-choice-4",
+  "ch5-war-clock",
+  "walkup-lever",
+  "perception-trigger",
+  "key-chest",
+  "layout-keep",
+  "kingdom-view"
+ ],
+ "submitted": "2026-12-16T15:32:09Z",
+ "title": "Rerun after PRs 1098-1107"
+}
