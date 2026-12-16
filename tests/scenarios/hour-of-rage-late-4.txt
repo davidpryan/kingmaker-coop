@@ -49,8 +49,13 @@ H pool-summon BarbarianGateDefenders neutral 1
 wait 5
 H pool-state BarbarianGateDefenders
 expect-min members 1 H
-H kill-pool BarbarianGateDefenders
+# PC job 2026-12-16-rerun-round9: after the kill the flag stayed unset and no cutscene came. The trigger runs only when the
+# pool's count reaches 0 [IL: SummonPoolTrigger.OnPoolChanged], and the area's ActivateTrigger hides the gate's defenders
+# (HideUnit: out of the game, still in the pool), which kill-pool used to leave alive. 'with-hidden' kills them too, and
+# the pool must be empty before the flag is read (src/Poolcount.cs; scenariolint pool-trigger-unemptied).
+H kill-pool BarbarianGateDefenders with-hidden
 wait 10
+retry 20 H pool-state BarbarianGateDefenders expect 0
 H get-flag LebedaSceneShown
 C* get-flag LebedaSceneShown
 expect-min = 0 H

@@ -503,6 +503,20 @@ def lint_text(name, text, manifest=None):
             pools = [p for p in w[1].split('|') if p]
             if not any(p in filled for p in pools):
                 add(line, 'kill-pool-unguarded', "'H kill-pool %s' skips (and so does the rest of the scenario) when its pools have no living member: fill one first ('H pool-summon <pool> neutral 1') or check it ('H pool-state <pool>' then 'expect-min members 1 H') (PC fixture job 2026-12-15 hour-of-rage-late)" % w[1])
+    # [pool-trigger-unemptied] a story check after 'H kill-pool <pool>' ('cutscene-last ... need', 'expect-min =' on a get-flag)
+    # with no 'pool-state <pool> expect 0' between: a "pool reaches 0" trigger (SummonPoolTrigger Count 0 [IL]) runs only when
+    # the pool is empty, and hidden or kept-dead members stay in it. PC job 2026-12-16-rerun-round9 hour-of-rage-late(-4):
+    # the flag and the cutscene never came and nothing said whether the pool had reached 0 (src/Poolcount.cs).
+    killed = None; emptied = False
+    for line, always, role, w in st:
+        if always: continue
+        v = w[0]
+        if role == 'H' and v == 'kill-pool' and len(w) > 1: killed = (line, w[1]); emptied = False
+        if v == 'pool-state' and w[2:4] == ['expect', '0']: emptied = True
+        story = (v == 'cutscene-last' and 'need' in w[1:]) or (not role and v == 'expect-min' and w[1:2] == ['='])
+        if killed and story and not emptied:
+            add(line, 'pool-trigger-unemptied', "'%s' after 'H kill-pool %s' (line %d) with no 'H pool-state <pool> expect 0' between: a trigger on the pool reaching 0 runs only when it is empty, and hidden members stay in a pool (PC job 2026-12-16 hour-of-rage-late); check the pool first, and use 'kill-pool ... with-hidden' if hidden members hold it up" % (' '.join(w[:3]), killed[1], killed[0]))
+            killed = None
     # [capital-orders] in a capital area (manifest area Capital*) the game lets only the main character take orders
     # (UnitEntityData.IsDirectlyControllable [IL]): a joined copy's order for another member is cancelled there (run 906b
     # ch7-curse-aura on ch6-cursed-king). The fixture is the '# fixture:' one, else the first fixture tag the header names
@@ -691,7 +705,10 @@ def selftest():
     ]
     cases = [
         ('cl-print', 'H pool-summon A neutral 1\nH kill-pool A\nH cutscene-last\nC cutscene-last\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['print-skip-hollows']),   # PC fixture job 2026-12-15 hour-of-rage-late
-        ('cl-need', 'H pool-summon A neutral 1\nH kill-pool A\nretry 30 H cutscene-last need X\nH flags-print x\nC flags-print x\nexpect-same flags\n', []),
+        ('cl-need', 'H pool-summon A neutral 1\nH kill-pool A\nretry 20 H pool-state A expect 0\nretry 30 H cutscene-last need X\nH flags-print x\nC flags-print x\nexpect-same flags\n', []),
+        ('pool-unemptied', 'H pool-summon A neutral 1\nH kill-pool A\nwait 10\nH get-flag F\nC get-flag F\nexpect-min = 0 H\n', ['pool-trigger-unemptied']),   # PC job 2026-12-16 hour-of-rage-late
+        ('pool-unemptied-cl', 'H pool-summon A neutral 1\nH kill-pool A with-hidden\nretry 30 H cutscene-last need X\n', ['pool-trigger-unemptied']),
+        ('pool-emptied', 'H pool-summon A neutral 1\nH kill-pool A with-hidden\nretry 20 H pool-state A expect 0\nH get-flag F\nC get-flag F\nexpect-min = 0 H\n', []),
         ('kill-pool-unguarded', 'H backup-save x\nH kill-pool A|B\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['kill-pool-unguarded']),   # PC fixture job 2026-12-15 build-fixtures3
         ('kill-pool-summoned', 'H backup-save x\nH pool-summon B neutral 1\nH kill-pool A|B\n', []),
         ('kill-pool-checked', 'H backup-save x\nH pool-state A\nC pool-state A\nexpect-min members 1 H\nH kill-pool A|B\n', []),

@@ -120,7 +120,8 @@ namespace KingmakerCoop
         ///   pool-summon &lt;pool name part&gt; &lt;unit name part&gt; [count]   runs the game's own Summon action (as a level script
         ///       would) count times at the main character, into that pool; run it on the host only to stand for a script
         ///       only the host ran (the joined copy then makes the host's units, "scriptunits", and puts them in the pool)
-        ///   pool-state &lt;pool name part&gt;   ok: "pool &lt;name&gt; members &lt;n&gt; &lt;first 8 of each host id, sorted&gt;" and the counters
+        ///   pool-state &lt;pool name part&gt; [expect &lt;n&gt;]   ok: "pool &lt;name&gt; members &lt;n&gt; &lt;first 8 of each host id, sorted&gt;
+        ///       (living in game a, hidden h, dead d)" and the counters; expect: fails unless the pool holds n (src/Poolcount.cs)
         ///       unit "neutral": the first unit blueprint (by name) of the neutral faction, so no fight starts
         ///   pool-hide &lt;pool name part&gt;   every member is taken out of the game on this copy only (IsInGame false)
         /// </summary>
@@ -165,12 +166,15 @@ namespace KingmakerCoop
                     return "ok: " + n + " member(s) of " + pool.name + " taken out of the game on this copy only (as a HideUnit only this copy ran)";
                 }
                 var ids = new List<string>();
+                var counts = new Poolcount.Counts();
                 if (manager.HasPool(pool))
                     foreach (UnitEntityData u in manager.GetPool(pool).Units)
-                        if (u != null) { string id = HostId(u); ids.Add(id.Substring(0, Math.Min(8, id.Length))); }
+                        if (u != null) { string id = HostId(u); ids.Add(id.Substring(0, Math.Min(8, id.Length))); Poolcount.Add(ref counts, u.IsInGame, u.Descriptor.State.IsDead); }
                 ids.Sort(StringComparer.Ordinal);
-                return "ok: pool " + pool.name + " members " + ids.Count + " " + (ids.Count > 0 ? string.Join(",", ids.ToArray()) : "none")
-                    + " | joined here " + _poolsJoined + ", pool not found " + _poolsMissing;
+                string expect = Poolcount.Expect(w, counts);   // "expect <n>": null for a print (src/Poolcount.cs)
+                string line = "pool " + pool.name + " members " + ids.Count + " " + (ids.Count > 0 ? string.Join(",", ids.ToArray()) : "none")
+                    + Poolcount.Detail(counts) + " | joined here " + _poolsJoined + ", pool not found " + _poolsMissing;
+                return expect == null || expect == "" ? "ok: " + line : "fail: " + expect + "; " + line;
             }
             catch (Exception ex) { return "fail: " + w[0] + ": " + ex.Message; }
         }
