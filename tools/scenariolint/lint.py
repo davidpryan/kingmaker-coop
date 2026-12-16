@@ -645,6 +645,28 @@ def lint_text(name, text, manifest=None):
         if w[0] == 'own-save' and 'in-combat' not in w[2:] and hostile is not None:
             add(line, 'save-after-enemy-spawn', "'own-save %s' after the enemy spawned at line %d with no 'cleanup' between: an enemy spawned by the party starts the fight at once and the game refuses the save (PC job 2026-12-16 load-combat-save); spawn it 'neutral' and turn it with 'mid-side enemy' after the save" % (w[1] if len(w) > 1 else '', hostile))
             hostile = None
+    # [pick-owned-taken] 'H pick <x> <alternatives> owned H' with no 'any' alternative, where every alternative is a member an
+    # earlier 'H pick <v> <same alternative>' + 'H assign {v} C..' handed to a joined player and no 'assign ... H' gave back: the
+    # pick can only skip and the steps after it pass hollow. A load keeps the owners (PC job 2026-12-16-rerun-round11
+    # load-combat-save: "H pick mine 0 owned H -> no party member like '0' controlled by the host (party: Vyleen=C, ...)").
+    var_alt = {}           # pick name -> its alternatives
+    joined = {}            # alternative word -> line of the assign that gave it to a joined player
+    for line, always, role, w in st:
+        if always or role != 'H': continue
+        if w[0] == 'assign' and len(w) > 2:
+            if w[1] == 'all': joined = {} if w[2] == 'H' else joined; continue
+            m = re.fullmatch(r'\{([^}.]+)\}', w[1])
+            alts = var_alt.get(m.group(1)) if m else [w[1]]
+            if alts and len(alts) == 1:
+                if re.fullmatch(r'C\d?', w[2]): joined[alts[0]] = line
+                else: joined.pop(alts[0], None)
+            continue
+        if w[0] != 'pick' or len(w) < 3: continue
+        alts = w[2].split('|')
+        owned_h = 'owned' in w and w[w.index('owned') + 1:w.index('owned') + 2] == ['H']
+        if owned_h and 'any' not in alts and all(a in joined for a in alts):
+            add(line, 'pick-owned-taken', "'pick %s %s owned H': every alternative was handed to a joined player (line %d) and never given back, so the pick skips and the rest passes hollow (a load keeps the owners; PC job 2026-12-16 load-combat-save); drop 'owned H', add '|any', or 'H assign ... H' first" % (w[1], w[2], joined[alts[0]]))
+        var_alt[w[1]] = alts
     # [repeat-pick] the same object picked again by the same member (a copy's 'pick <member> <object>', not the host's party
     # pick) without 'or-none': an object's first use may use it up, and then the second pick finds nothing usable and FAILs.
     # PC rerun 2026-12-15 (q94663c491002) dungeon-hub-rest: the hub's rest table is swapped for its empty one by its first use,
@@ -739,6 +761,10 @@ def selftest():
         ('ms-paused', 'H spawn enemy near 1 dist 8\nH unpause\nH pause\nwait 3\nH mid-state\nC mid-state\nexpect-same n\nexpect-same fpi\n', []),
         ('ms-no-fight', 'H unpause\nH mid-state\nC mid-state\nexpect-same n\n', []),
         ('own-save-in-combat', 'H spawn enemy near 1 dist 6\nretry 60 H own-save fightsave in-combat\n', ['own-save-in-combat']),   # PC job 2026-12-16 load-combat-save
+        ('pick-owned-taken', 'H pick mine 0\nH assign {mine} C\nH load-save manual name x\nH pick mine 0 owned H\nalways H assign {mine} {mine.owner}\n', ['pick-owned-taken']),   # PC job 2026-12-16-rerun-round11 load-combat-save
+        ('pick-owned-any', 'H pick mine 0\nH assign {mine} C\nH pick k 0|any owned H\nalways H assign {mine} {mine.owner}\n', []),
+        ('pick-owned-back', 'H pick mine 0\nH assign {mine} C\nH assign {mine} H\nH pick mine 0 owned H\nalways H assign {mine} {mine.owner}\n', []),
+        ('pick-owned-reset', 'H pick mine 0\nH assign {mine} C\nH assign all H\nH pick mine 0 owned H\nalways H assign {mine} {mine.owner}\n', []),
         ('own-save-plain', 'H own-save precombat\nH load-save manual name precombat\n', []),
         ('save-after-enemy-spawn', 'H spawn enemy near 1 dist 6 hp 300\nH unpause\nretry 60 H own-save precombat\n', ['save-after-enemy-spawn']),   # PC job 2026-12-16-rerun-round10b load-combat-save
         ('save-after-neutral-spawn', 'H spawn enemy near 1 dist 6 neutral hp 300\nretry 60 H own-save precombat\nH mid-side enemy\n', []),

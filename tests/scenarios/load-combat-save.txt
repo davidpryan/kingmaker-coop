@@ -20,6 +20,10 @@
 #   on the party next to a save) and the joined player's character attacks it. That proves the units in the host's save
 #   are the same units on the joined copy after the load and that the fight that starts there is on every copy.
 #   scenariolint save-after-enemy-spawn flags a save after an enemy spawn with no cleanup between.
+# Fixed 2026-12-16 (PC job 2026-12-16-rerun-round11, hollow: "H pick mine 0 owned H -> no party member like '0' controlled by
+#   the host (party: Vyleen=C, ...)"): the load keeps the owners, so member 0 was still the joined player's and the re-pick
+#   could only skip. The pick of line 30 stays in force ({mine.owner} is still H for the always line); 'H assign {mine} C'
+#   after the load makes sure. scenariolint pick-owned-taken flags such a pick.
 # Passing: every step PASS. "loaded-save manual" says the save in play is a manual one and not the mod's own; the joined
 #   copy follows (expect-with-host, expect-instep, "the host's save loaded in"); flags and quests are the same; the joined
 #   player's attack on the loaded unit the host turned hostile starts a fight that "combat-state in" sees on both copies; the fight ends and
@@ -61,7 +65,6 @@ C choice-print flags
 expect-same flags
 H combat-state out
 C combat-state out
-H pick mine 0 owned H
 H assign {mine} C
 wait 3
 expect-instep 30
