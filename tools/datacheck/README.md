@@ -31,3 +31,8 @@ the save and stay "can't tell". A scenario that moves the story before the dialo
 joined copy plays the host's start with its own flags, so no first cue can play there. `dialog-start-unread` (ch6-house-mirrors: the
 host never began FirstMirror_HATEOT_dialog): when the fixture save is not in the project files, a flag that D's own Conditions need and
 that the scenario neither sets nor checks (`fixture-check flag X ...`) before its first dialog-open.
+
+`cutscene-unsafe` (PC job 2026-12-16-hollow68: cutscene, cutscene-buff and cutscene-steps named WereratLeader, TartukCutscene and
+LinziQ2_BardsFear from the first gate of each scene; the bot refused all three): `play-cutscene <name>` without `force` is checked with
+Scenepick.Why over the whole gate chain of `cutscenes.jsonl.gz` (every track's commands, then its `m_EndGate`): background, a repeating
+track, or a command not on `Scenepick.SafeCommands` (read from `src/Scenepick.cs`). Units and parameters are not checked (they depend on the area).

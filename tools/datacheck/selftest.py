@@ -30,6 +30,10 @@ with tempfile.TemporaryDirectory() as d:
     ref = lambda t, g, n: {'$ref': g, '$type': t, '$name': n}
     with gzip.open(os.path.join(d, 'bpdump-out2', 'quests.jsonl.gz'), 'wt') as f:
         f.write(rec('BlueprintQuestObjective', G('b'), '01_Start', {'m_Quest': ref('BlueprintQuest', G('9'), 'Q_Main')}))
+    with gzip.open(os.path.join(d, 'bpdump-out2', 'cutscenes.jsonl.gz'), 'wt') as f:   # Intro: lock + delay; its end gate holds a dialog start (cutscene-unsafe)
+        f.write(json.dumps({'guid': G('3'), 'type': 'Cutscene', 'name': 'Intro', 'fields': {'IsBackground': False, 'm_Tracks': [
+            {'m_Commands': [{'$type': 'CommandLockControls'}, {'$type': 'CommandDelay'}], 'm_EndGate': {'$ref': 'a' * 31 + '9', '$type': 'Gate'}, 'm_Repeat': False}]}}) + '\n')
+        f.write(json.dumps({'guid': 'a' * 31 + '9', 'type': 'Gate', 'name': 'gate', 'fields': {'m_Tracks': [{'m_Commands': [{'$type': 'CommandStartDialog'}], 'm_EndGate': None, 'm_Repeat': False}]}}) + '\n')
     with gzip.open(os.path.join(d, 'bpdump-out2', 'dialog.jsonl.gz'), 'wt') as f:   # Talk -> Cue_0001 (needs flag DoorOpen) -> Answer_0001
         f.write(rec('BlueprintDialog', G('f'), 'Talk', {'FirstCue': {'Cues': [ref('BlueprintCue', G('4'), 'Cue_0001')]}, 'Conditions': {'Operation': 'And', 'Conditions': []}}))
         f.write(rec('BlueprintCue', G('4'), 'Cue_0001', {'Answers': [ref('BlueprintAnswer', G('5'), 'Answer_0001')], 'Conditions': {'$type': 'ConditionsChecker', 'Operation': 'And', 'Conditions': [
@@ -87,6 +91,7 @@ with tempfile.TemporaryDirectory() as d:
         ('H fixture-set objective 01_Start give', None), ('H fixture-set objective Q_Main/01_Start give', None), ('H fixture-set objective 99_Start give', 'objective-missing'),
         ('H dialog-open Talk bk', None), ('H dialog-open Chat bk', 'dialog-missing'),
         ('H dialog-open Talk bk\nH answer Answer_0001 walk', None), ('H dialog-open Talk bk\nH answer Answer_0002 walk', 'answer-unreachable'), ('H answer Answer_0009', 'answer-missing'),
+        ('H play-cutscene Intro', 'cutscene-unsafe'), ('H play-cutscene Intro here', 'cutscene-unsafe'),   # PC job 2026-12-16 cutscene: WereratLeader's end gate starts a dialog
         ('H play-cutscene Intro force', None), ('H play-cutscene Outro force', 'cutscene-missing'), ('H play-cutscene last', None),
         ('H ability-use {c} HoldPerson at enemy', None), ('H ability-use {c} Nope at enemy', 'ability-missing'), ('H ability-add {c} Hold', 'ability-ambiguous'), ('H ability-add {c} ' + G('7'), None),
         ('H ability-add {c} ' + G('b'), 'guid-type'), ('H npc-fate Kob', None), ('H npc-fate Zzz', 'unit-part-missing'),
