@@ -50,6 +50,8 @@ OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk',
 # is StoryBusy), so an expect-instep after 'goto-area' into one fails with "no state check arrived" (run 906b
 # dlc-scene-capital: CapitalSquare's 'c1_after'). Part of an enter point's name, case ignored.
 ARRIVAL_DIALOG = ('CapitalSquare', 'VarnholdDLC2')
+# Host words that skip when the host and a joined copy share one account (Session.SharedAccountWith; shared-account rule)
+SHARED_ACCOUNT_WORDS = ('memory-file', 'turn-end', 'turn-check')
 DIALOG_ENDERS = ('fixture-dialog-close', 'end-dialog', 'answer')
 
 # Spell ranges in metres for 'ability-use' (Kingmaker AbilityRange: Close 30 ft, Medium 40 ft, Long 50 ft [guess from the
@@ -163,6 +165,30 @@ def lint_text(name, text, manifest=None):
             if table and not reset and not always and role == 'H' and w[0] == 'pick' and 'owned' in w and w[w.index('owned') + 1:w.index('owned') + 2] == ['H']:
                 add(line, 'owners-unknown', "'pick ... owned H' in a table scenario with no 'H assign all H' before it: the owners are whatever the one before left (PC rerun round 4 ch1-oleg-defence-4: every member was a joined player's); put 'H assign all H' first")
                 break
+    # [beyond-table] a line for C2/C3 in a scenario whose '# players: N' (2 without it) has no such copy: the bot answers "skip: needs
+    # C2" and every later step is not run, so the scenario passes hollow (PC job 2026-12-16 hollow68: ch3-sweep, ch4-sweep). Ask for
+    # the table ('# players: 4') or keep a pair version without those lines and a '-4' table port with them.
+    # [shared-account] memory-file / turn-end / turn-check on a pair: the PC's copies share one Steam account and these answer
+    # "skip: ... share one account" (PC job 2026-12-16 hollow68: partymemory, host-turns); a table of three gives each joined copy
+    # a key of its own (Botsteam.TableKey), or '# needs: steam' runs it on two accounts.
+    if not name.startswith(('soak-', 'fuzz-')):
+        pm = re.search(r'^# *players: *(\d)', text, re.M)
+        players = int(pm.group(1)) if pm else 2
+        steam = re.search(r'^# *needs:.*\bsteam\b', text, re.M) is not None
+        raw_lines = text.splitlines()
+        for line, always, role, w in st:
+            raw = raw_lines[line - 1].split()
+            if raw[:1] == ['always']: raw = raw[1:]
+            if raw[:1] == ['retry']: raw = raw[2:]
+            m = re.fullmatch(r'C(\d)', raw[0]) if raw else None
+            if m and int(m.group(1)) + 1 > players:
+                add(line, 'beyond-table', "'%s' needs a table of %d copies, and this scenario asks for %d ('# players:'): the bot skips the line and every later step is not run, so it passes hollow (PC job 2026-12-16 ch3-sweep); say '# players: %d', or keep a pair version without it and a '-4' table port" % (' '.join(raw[:2]), int(m.group(1)) + 1, players, int(m.group(1)) + 1))
+                break
+        if players < 3 and not steam:
+            for line, always, role, w in st:
+                if role == 'H' and w[0] in SHARED_ACCOUNT_WORDS and not always:
+                    add(line, 'shared-account', "'H %s' on a pair: the PC's copies share one Steam account, and this answers \"skip: ... share one account\" (PC job 2026-12-16 partymemory, host-turns passed hollow); say '# players: 3' (each joined copy of a table has a key of its own) or '# needs: steam'" % w[0])
+                    break
     for line, always, role, w in st:
         v = w[0]
         rest = w[1:]
@@ -742,6 +768,12 @@ def selftest():
         ('H pick mine 1\nH need trap {mine}\nH trap-fire {mine}\n', []),
     ]
     cases = [
+        ('beyond-pair', 'H pick a 1\nH assign {a} C2\nC2 move {a} 2 0\nalways H assign {a} {a.owner}\n', ['beyond-table']),   # PC job 2026-12-16 ch3-sweep
+        ('beyond-table3', '# players: 3\nH pick a 1\nH assign {a} C3\nC3 move {a} 2 0\nalways H assign {a} {a.owner}\n', ['beyond-table']),
+        ('beyond-ok', '# players: 4\nH pick a 1\nH assign {a} C3\nretry 10 C3 move {a} 2 0\nalways H assign {a} {a.owner}\n', []),
+        ('shared-pair', 'H memory-file 1\n', ['shared-account']),   # PC job 2026-12-16 partymemory
+        ('shared-table', '# players: 3\nH memory-file 1\n', []),
+        ('shared-steam', '# needs: steam\nH turn-end\n', []),
         ('cl-print', 'H pool-summon A neutral 1\nH kill-pool A\nH cutscene-last\nC cutscene-last\nH flags-print x\nC flags-print x\nexpect-same flags\n', ['print-skip-hollows']),   # PC fixture job 2026-12-15 hour-of-rage-late
         ('cl-need', 'H pool-summon A neutral 1\nH kill-pool A\nretry 20 H pool-state A expect 0\nretry 30 H cutscene-last need X\nH flags-print x\nC flags-print x\nexpect-same flags\n', []),
         ('pool-unemptied', 'H pool-summon A neutral 1\nH kill-pool A\nwait 10\nH get-flag F\nC get-flag F\nexpect-min = 0 H\n', ['pool-trigger-unemptied']),   # PC job 2026-12-16 hour-of-rage-late
@@ -809,8 +841,8 @@ def selftest():
         ('not-owner-host', 'H pick mine 0\nH assign {mine} C\nH move {mine} 2 0\n', ['not-owner']),
         ('not-owner-hurt', 'H pick mine 0\nH assign {mine} C\nH hurt {mine} 5\nH kill-enemy {mine} if-any\nC move {mine} 1 0\n', ['scene-object-unguarded']),
         ('not-owner-other-joined', 'H pick a 1\nH assign {a} C2\nC1 attack {a}\n', ['not-owner']),
-        ('not-owner-standin', 'H pick a 1\nH assign {a} C1\nC1 fullscreen EscapeMenu\nH owner-is {a} C2\nC2 move {a} 2 0\n', []),
-        ('not-owner-cut', 'H pick cut 2\nH assign {cut} C2\nH party-screen open\nH party-screen toggle {cut} out\nH party-screen go\nC2 move {cut} 2 0\nH party-screen toggle {cut} in\nC2 move {cut} 2 0\nalways H party-screen close\n', ['not-owner']),
+        ('not-owner-standin', '# players: 3\nH pick a 1\nH assign {a} C1\nC1 fullscreen EscapeMenu\nH owner-is {a} C2\nC2 move {a} 2 0\n', []),
+        ('not-owner-cut', '# players: 3\nH pick cut 2\nH assign {cut} C2\nH party-screen open\nH party-screen toggle {cut} out\nH party-screen go\nC2 move {cut} 2 0\nH party-screen toggle {cut} in\nC2 move {cut} 2 0\nalways H party-screen close\n', ['not-owner']),
         ('toggle-way', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nalways H party-screen close\n', ['toggle-way']),
         ('toggle-way-said', 'H pick cut 2\nH party-screen open\nH party-screen toggle {cut}\nH party-screen go\nH party-screen open\nH party-screen toggle {cut} in\nH party-screen go\nalways H party-screen close\n', []),
         ('not-owner-back', 'H pick mine 0\nH assign {mine} C\nH move {mine} 1 0\nalways H assign {mine} {mine.owner}\n', ['not-owner']),
@@ -831,8 +863,8 @@ def selftest():
         ('ids-spawn', 'H spawn enemy near 1 dist 8\nretry 20 C spawn-check\nC ids-expect-same 1\n', []),
         ('ids-after-mark', 'H spawn enemy near 1 dist 8\nC ids-mark\nC ids-expect-same 1\n', ['ids-no-summon']),
         ('short-journey', 'retry 300 H map-ready road\nH map-encounters off\nH map-go far\nC1 rejoin 25\nretry 180 H map-state arrived\nalways H map-encounters restore\n', ['short-journey']),
-        ('far-journey', 'retry 300 H map-ready road far\nH map-encounters off\nH map-go far\nC2 soak-drop\nretry 180 H map-state arrived\nalways H map-encounters restore\n', []),
-        ('drop-after-arrival', 'retry 300 H map-ready road\nH map-encounters off\nH map-go far\nretry 180 H map-state arrived\nC2 soak-drop\nalways H map-encounters restore\n', []),
+        ('far-journey', '# players: 3\nretry 300 H map-ready road far\nH map-encounters off\nH map-go far\nC2 soak-drop\nretry 180 H map-state arrived\nalways H map-encounters restore\n', []),
+        ('drop-after-arrival', '# players: 3\nretry 300 H map-ready road\nH map-encounters off\nH map-go far\nretry 180 H map-state arrived\nC2 soak-drop\nalways H map-encounters restore\n', []),
         ('arrival-fight', 'H backup-save x\nH goto-area JamandisMansion_Enter\nretry 120 C expect-with-host\nretry 30 H fixture-save t\n', ['arrival-fight']),   # PC fixture job 2026-12-15 build-prologue-hall
         ('arrival-fight-ended', 'H backup-save x\nH goto-area JamandisMansion_Enter\nH clear-enemies 80\nretry 60 H cleanup fight\nretry 30 H fixture-save t\n', []),
         ('arrival-fight-other', 'H backup-save x\nH goto-area JamandisMansionThroneroom_Enter\nretry 30 H fixture-save t\n', []),

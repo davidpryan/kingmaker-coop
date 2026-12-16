@@ -1,6 +1,9 @@
 # Scenario: host-turns (issue #396) - taking turns at hosting, part 1: the host ends the session with a hand-over.
 # Run A on 0.9.4: the two copies need two DIFFERENT Steam accounts. On one account (both copies of one Mac) who
 #   controls whom is one line for both, and turn-end / turn-check / turn-owners answer "skip: ... share one account".
+#   2026-12-16 (PC job hollow68, passed hollow on that skip): the PC's copies share one Steam account, so this asks for a
+#   table of three, where each joined copy has a key of its own (Botsteam.TableKey; scenariolint shared-account).
+# players: 3
 # features: hostturns
 # Needs: both copies joined, in the game, out of a fight; switch hostturns on on BOTH copies (the steps below turn it
 #   on). Both copies signed in to Steam (each copy's identity is then its Steam id, also over TCP). Without Steam the
