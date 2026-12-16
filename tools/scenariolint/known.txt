@@ -2,16 +2,9 @@
 # mid-state-running (2026-12-14, run qda2e6b4d1001): these compare mid-state in a running fight too; not seen failing yet, and a
 # pause changes what their later steps (kill-enemy, refusals, expect-instep) meet, so each gets its own change with a run.
 boss-leaves:28: mid-state-running
-ch5-irovetti-revive:40: mid-state-running
-ch5-irovetti-revive:41: mid-state-running
-ch5-irovetti-revive:52: mid-state-running
-ch5-irovetti-revive:53: mid-state-running
-ch5-irovetti-revive:64: mid-state-running
-ch5-irovetti-revive:65: mid-state-running
 duel-lock:27: mid-state-running
 # fixture-set-unsynced (2026-12-14, nightly ch6-house-mirrors): compares the flag 5 s after a host-only fixture-set, inside the
 # fight with Irovetti at 1 hit point; an expect-instep there may meet the fight, so it gets its own change with a run.
-ch5-irovetti-revive:47: fixture-set-unsynced
 # scene-object-unguarded (2026-12-14): written when the rule was; each needs a 'H need <trap|talker>' once seen in a run which fixture holds it.
 ch1-oleg-defence:43: scene-object-unguarded
 ch1-oleg-defence-4:50: scene-object-unguarded
@@ -39,7 +32,6 @@ ch5-bard-defection-4:106: crowd-count-running
 ch5-bard-defection:36: crowd-count-running
 ch5-bard-defection:77: crowd-count-running
 ch5-bard-defection:85: crowd-count-running
-ch5-irovetti-revive:73: crowd-count-running
 ch6-house-bosses:53: crowd-count-running
 ch6-house-bosses:64: crowd-count-running
 ch6-house-bosses:65: crowd-count-running
@@ -58,8 +50,6 @@ soak-fight:50: summon-lists-running
 # print-skip-hollows (2026-12-15, PC fixture job hour-of-rage-late): a cutscene-last print before comparisons; each waits for a
 # cutscene it names in its header, so 'need <name>' is right once a run shows the cutscene's name there.
 ch6-nyrissa-final:58: print-skip-hollows
-cutscene-steps:29: print-skip-hollows
-cutscene:40: print-skip-hollows
 # dialog-order (2026-12-16, hollow-pass round): the conversation is opened by the kingdom day, not by a step; "dialog-state open" makes
 # a day that queues nothing a FAIL instead of a hollow pass.
 day-triggered-talk:40: dialog-order

@@ -35,6 +35,8 @@ retry 20 H spawn-check
 C* ids-expect-same 1
 H mid-hp 29
 wait 3
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
@@ -43,12 +45,16 @@ expect-same fpi
 #   (a hollow pass). "none" makes no body the pass and a body with loot a FAIL (src/Lootnone.cs).
 C loot-body {mine} none
 H fixture-set flag IrovettiRevivedOnce 1
+wait 10
+expect-instep 90
 wait 5
 H flags-print IrovettiRevived
 C* flags-print IrovettiRevived
 expect-same flags
 H mid-heal full
 wait 4
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
@@ -61,6 +67,8 @@ retry 20 C* spawn-check
 retry 20 H spawn-check
 C* ids-expect-same 2
 wait 3
+H pause
+wait 3
 H mid-state all
 C* mid-state all
 expect-same n
@@ -70,6 +78,8 @@ H kill-enemy {mine} if-any
 wait 4
 H kill-enemy {mine} if-any
 wait 4
+H pause
+wait 3
 H crowd-count
 C* crowd-count
 expect-same living

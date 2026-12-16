@@ -5,7 +5,6 @@
 #   table of three, where each joined copy has a key of its own (Botsteam.TableKey; scenariolint shared-account).
 # players: 3
 # features: hostturns
-# accounts: 2
 # PC run 2026-12-16 (hollow68): passed hollow on "turn-check -> skip: the host and P... share one account" (the PC's copies share one
 #   Steam account). The line above makes tools/fullsuite leave it out with that reason instead of running it hollow.
 # Needs: host-turns run just before, then host.txt naming the copy that was the CLIENT there (so it hosts now); both
