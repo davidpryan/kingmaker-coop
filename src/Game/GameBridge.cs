@@ -3206,6 +3206,7 @@ namespace KingmakerCoop
             { string ruleswatch = RuleswatchBotAction(w, session); if (ruleswatch != null) return ruleswatch; }   // weak-spot item 9
             { string zonecheck = ZonecheckBotAction(w, session); if (zonecheck != null) return zonecheck; }   // blueprint scan S4
             { string dialoghist = DialoghistBotAction(w, session); if (dialoghist != null) return dialoghist; }   // blueprint scan S5
+            { string dlgfixword = DialogfixBotAction(w, session); if (dlgfixword != null) return dlgfixword; }   // switches dialogfix, dlgreplace (counters, drift)
             { string buildcheck = BuildcheckBotAction(w, session); if (buildcheck != null) return buildcheck; }   // weak spots 6, 7, 14: build-print
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
             { string bottiming = BotTimingAction(w, session); if (bottiming != null) return bottiming; }   // risk rows "timing": kill-pool

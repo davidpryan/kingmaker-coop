@@ -1,0 +1,43 @@
+# Scenario: itemtrig-ring - switch "itemtrig" (src/Itemtrig.cs): a level's item trigger (story actions when a certain item enters
+#   the party's inventory) runs once on every copy, from the host's firing, and never from a joined copy's own inventory
+#   correction.
+# The case (areas dump, 2026-12-16): the area ThornRiverCamp has an ItemTrigger on SvetlanaWeddingRing
+#   (4e8357109df1977479a30483610de134); its OnAddActions are a Conditional (quest SvetlanasRing started -> GiveObjective
+#   Objective_0001). The host gives the ring to the party: its trigger fires and the host names the firing; the joined copy then
+#   receives the ring in the host's belongings copy (its own ApplyInventory adds an item, which would fire the same trigger a
+#   second time, at another moment) and must skip that firing and run the host's once.
+# fixture: ch1-thornford chapter 1
+# features: itemtrig
+# Needs: the save "Coop fixture ch1-thornford" (Thorn River Camp, build-ch1-thornford) in the HOST test copy's save folder; without
+#   it SKIPPED. Every copy joined; the party out of combat. Backed up first, the "always" lines load it back (the ring stays in
+#   the inventory otherwise).
+# Passing: every step PASS. Host: sent 1 (counted since the mark; the trigger is the area's own: the quest need not be started
+#   for it to fire, only its Conditional decides what the list does). Every joined copy: ran 1 ("not found" 0: the same trigger is
+#   listening here), own firings skipped at least 1 (its own add from the belongings copy was held back), and the same quests
+#   and items as the host afterwards. ran 2 would be the finding: the list ran from the copy's own correction too.
+# Never run in the game (written 2026-12-16 against the fake game).
+H backup-save itemtrig
+wait 15
+H feature itemtrig on
+C feature itemtrig on
+H itemtrig-state mark
+C itemtrig-state mark
+H give 4e8357109df1977479a30483610de134 1
+wait 3
+expect-instep 60
+retry 30 H itemtrig-state
+retry 30 C itemtrig-state
+H itemtrig-state
+expect-min sent 1 H
+C itemtrig-state
+expect-min ran 1 C
+expect-min skipped 1 C
+H quest-print
+C quest-print
+expect-same quests
+H ident
+C ident
+expect-same items 3
+always H cleanup
+always H backup-load itemtrig
+always wait 45
