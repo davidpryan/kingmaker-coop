@@ -1,0 +1,7 @@
+booted 2
+alive 2
+run q34eb11561008 finished: 34 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 4 passed, 0 failed
+SCENARIO sr-wait: 30 passed, 1 failed
+FAIL step 37 [sr-wait:28]: C rolls-stats expect-sr-own 0 -> fail: 2 spell resistance check(s) rolled their own (at most 0): joined: sr sent 0 forced 0 own 2 agreed 0; sr seen 2 (no roll 0); dispel seen 0 (no subject 0) sent 0 own 0 blocked 0; dcue sent 0 used 0 own 0; srwait at once 0, held 2 (result came 0, timed out 2, dropped 0, full 0), waiting 0, longest 0 ms; area scripts seen 0, held 0, timed out 0; poison skipped 0; host delay: attack p90 0.02 s of 34, castwait p90 - of 1, sr p90 - of 1
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-rerun-round9/rec/q34eb11561008

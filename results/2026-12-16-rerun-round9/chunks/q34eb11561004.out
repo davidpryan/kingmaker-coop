@@ -1,0 +1,9 @@
+booted 2
+alive 2
+run q34eb11561004 finished: 48 passed, 3 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 4 passed, 0 failed
+SCENARIO hour-of-rage-late: 44 passed, 3 failed
+FAIL step 34 [hour-of-rage-late:21]: expect-min = 0 H -> host '(no '=')' (wanted at least 0)
+FAIL step 35 [hour-of-rage-late:22]: retry 30 H cutscene-last need EvilLebedaComes -> fail: no foreground cutscene started here or announced by the host yet (try 15)
+FAIL step 36 [hour-of-rage-late:23]: retry 30 C cutscene-last need EvilLebedaComes -> fail: no foreground cutscene started here or announced by the host yet (try 15)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-rerun-round9/rec/q34eb11561004
