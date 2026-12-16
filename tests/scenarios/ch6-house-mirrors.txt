@@ -118,15 +118,18 @@ wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-H answer 0 if-open
-wait 3
-H answer 0 if-open
+# PC run 2026-12-16 (hollow68): "H cutscene-last -> skip: no foreground cutscene started here". ThirdMirror_HATEOT_dialog
+#   (dialog dump): Cue_0001 -> Cue_0002 -> Cue_0003 -> Cue_0004 by Continue, then AnswersList_0005: Answer_0006 (index 0) goes
+#   round to the list again, Answer_0009 plays Cue_0010 or Cue_0011, both with PlayCutscene 3rdMirror (one for each
+#   WrigglingManState). Two "answer 0" never got past the Continues. Walk to Answer_0009 by name (datacheck answer-unreachable
+#   checks the name; cutscene-unreached would have caught the old lines).
+retry 40 H answer Answer_0009 walk
 wait 3
 H end-dialog
 retry 60 H cutscene-state none
 retry 60 C cutscene-state none
-H cutscene-last
-C cutscene-last
+H cutscene-last need 3rdMirror
+C cutscene-last need 3rdMirror
 wait 6
 expect-instep 90
 H choice-print MirrorOrder|Mirror|WrigglingManState

@@ -2,6 +2,9 @@
 # Run A on 0.9.4: the two copies need two DIFFERENT Steam accounts. On one account (both copies of one Mac) who
 #   controls whom is one line for both, and turn-end / turn-check / turn-owners answer "skip: ... share one account".
 # features: hostturns
+# accounts: 2
+# PC run 2026-12-16 (hollow68): passed hollow on "turn-check -> skip: the host and P... share one account" (the PC's copies share one
+#   Steam account). The line above makes tools/fullsuite leave it out with that reason instead of running it hollow.
 # Needs: host-turns run just before, then host.txt naming the copy that was the CLIENT there (so it hosts now); both
 #   copies signed in to Steam (see host-turns). The new host starts from the hand-over save it kept.
 # Passing: every step PASS. "H turn-check" finds the kept save and who controls whom; after "H turn-load" the new

@@ -35,7 +35,10 @@ retry 10 C stealth-state expect {mine} on
 H combat-print {mine}
 C combat-print {mine}
 expect-same stealth
-H spawn enemy near {caster} dist 8
+# PC run 2026-12-16 (hollow68): "ability-use ... at enemy -> skip: no living enemy within 60 m of Valerie": the party killed the
+#   spawned kobold in the waits after the spawn. 'hp 300' keeps it alive until 'kill-enemy' (as spawn-fight; scenariolint
+#   attack-unprotected now also covers 'ability-use ... at enemy|spawned').
+H spawn enemy near {caster} dist 8 hp 300
 wait 3
 # Run A on 0.9.4: the host adds a spawned unit only on an unpaused tick; unpause before the spawn checks (#235).
 H unpause

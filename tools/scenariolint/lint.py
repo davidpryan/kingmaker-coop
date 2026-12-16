@@ -200,6 +200,10 @@ def lint_text(name, text, manifest=None):
         if not always and role == 'H' and v == 'area-immortal' and rest[:1] == ['spawned'] and 'off' in rest: immortal, spawn_at = False, None
         # [attack-unprotected] the same gap before a joined player's attack order on it: "C attack {mine} -> fail: no living enemy within 120 m"
         # (PC rerun 2026-12-14 spawn-fight). 'kill-enemy ... if-any' already passes with none left.
+        # PC run 2026-12-16 hollow68 combat-check: the same with a host's spell 'ability-use <m> <a> at enemy' ("no living enemy within 60 m")
+        if not always and role and v == 'ability-use' and len(rest) >= 4 and rest[2] == 'at' and rest[3] == 'enemy' and spawn_at is not None and not immortal and spawn_gap is not None:
+            add(line, 'attack-unprotected', "'ability-use ... at %s' on an enemy spawned at line %d after a wait/unpause, never protected: the party can kill it first (PC run 2026-12-16 combat-check); add 'hp 300' to the spawn or 'H area-immortal spawned damage' right after it" % (rest[3], spawn_at))
+            spawn_at = None
         if not always and role == 'C' and v == 'attack' and spawn_at is not None and not immortal and spawn_gap is not None:
             add(line, 'attack-unprotected', "'C attack' on an enemy spawned at line %d after a wait/unpause, never protected: the party can kill it first (PC rerun 2026-12-14 spawn-fight); add 'hp 300' to the spawn or 'H area-immortal spawned damage' right after it" % spawn_at)
             spawn_at = None
@@ -227,6 +231,10 @@ def lint_text(name, text, manifest=None):
         if role and v == 'roundsave-state' and rest[:2] == ['expect', 'left'] and cast_at is not None and not cast_kept and not always:
             add(line, 'cast-short', "'roundsave-state expect left' waits for rounds of the condition cast at line %d, never kept: a cast at caster level 1 lasts one round (PC rerun 2026-12-15 roundsave); add 'keep' to the host's 'ability-buffs ... expect on'" % cast_at)
             cast_at = None
+        # [zone-unfixtured] 'zone-pick' with no '# fixture:': the default save's area (Jamandi's throne room) has only script zones
+        # that start inactive, so the pick skips (PC run 2026-12-16 hollow68 zone-fight, zone-edge)
+        if role == 'H' and v == 'zone-pick' and not always and not fixture_tags(text):
+            add(line, 'zone-unfixtured', "'H zone-pick' in a scenario with no '# fixture:' line: the default save has no active quiet script zone (PC run 2026-12-16 zone-fight); name a fixture with one (varnhold-lot-road)")
         # [won-not-gameover] GameOver(Won) goes to the main menu (Player.GameOver IL: Won -> Game.ResetToMainMenu), never the
         # GameOver mode: a 'mode-check GameOver' after it waits its whole window and fails (run 906b q906b019 epilogue-end)
         if role == 'H' and v == 'gameover-run' and rest[:1] and rest[0].lower() == 'won' and not always: won = line
@@ -752,6 +760,10 @@ def selftest():
         ('kill-pool-checked', 'H backup-save x\nH pool-state A\nC pool-state A\nexpect-min members 1 H\nH kill-pool A|B\n', []),
         ('kill-pool-printed', 'H backup-save x\nH pool-state A\nH kill-pool A\n', ['kill-pool-unguarded']),
         ('cl-last', 'H flags-print x\nC flags-print x\nexpect-same flags\nH cutscene-last\n', []),
+        ('cast-unprotected', 'H spawn enemy near 1 dist 8\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', ['attack-unprotected']),   # PC run 2026-12-16 combat-check
+        ('cast-protected', 'H spawn enemy near 1 dist 8 hp 300\nwait 3\nH unpause\nH ability-use 1 29ccc62632178d344ad0be0865fd3113 at enemy\n', []),
+        ('zone-unfixtured', 'H zone-pick\nC zone-pick\nexpect-same picked\n', ['zone-unfixtured']),   # PC run 2026-12-16 zone-fight
+        ('zone-fixtured', '# fixture: varnhold-lot-road\nH zone-pick\nC zone-pick\nexpect-same picked\n', []),
         ('summon-lists-running', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['summon-lists-running', 'var-unpicked']),   # PC rerun 2026-12-15 n-summon
         ('summon-lists-paused', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH pause\nwait 3\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['var-unpicked']),
         ('repeat-pick', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest\nalways H assign {mine} {mine.owner}\n', ['repeat-pick']),   # PC rerun 2026-12-15 dungeon-hub-rest

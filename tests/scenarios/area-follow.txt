@@ -26,7 +26,8 @@ C ability-add {caster} 134cb6d492269aa4f8662700ef57449f
 H protect all
 H unpause
 wait 2
-H spawn enemy near {caster} dist 8
+# scenariolint attack-unprotected (2026-12-16, the shape of combat-check in PC run hollow68): 'hp 300' keeps the enemy alive for the cast.
+H spawn enemy near {caster} dist 8 hp 300
 wait 3
 # Run A on 0.9.4: the host adds a spawned unit only on an unpaused tick; unpause before the spawn checks (#235).
 H unpause

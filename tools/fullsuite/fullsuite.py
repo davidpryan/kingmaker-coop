@@ -103,6 +103,8 @@ def classify(name, text, tags):
         return 'run by the soak, not the suite', None, 2
     if name.startswith('steam-'):
         return 'needs Steam with a second account', None, 2
+    if re.search(r'^# *accounts: *2', head, re.M):   # PC run 2026-12-16 hollow68 host-turns: "the host and P... share one account"
+        return 'needs two Steam accounts (who controls whom is kept per account; the PC copies share one)', None, 2
     if re.search(r'Needs: ONE copy', head):   # scene-tour: a dump tool for one copy, hours long (q886: the host was "out" 300 s)
         return 'needs one copy and hours (a dump tool, run by hand)', None, 2
     if re.search(r'Run it ALONE', head):   # negl-freeze-*: bisect runs that may freeze the host for good (2026-12-10)
@@ -708,6 +710,8 @@ def selftest():
     check(stuck_state('run fz1 stopped early: 1 passed, 1 failed\nFAIL step 2 [reload-state:-1]: the host\'s game froze: no frame for 301 s\n', 'reload-state') == 'HUNG-OR-CRASHED',
           'stuck: a frozen game written by the stall watch stays a hang')
     check(scenario_times('SCENARIOTIME abil: 75 s\nSCENARIOTIME pit: 12 s\n') == {'abil': 75, 'pit': 12}, 'SCENARIOTIME lines read')
+    skip, _, _ = classify('host-turns', '# accounts: 2\nH turn-end\n', set())
+    check(skip is not None and 'two Steam accounts' in skip, 'a scenario that needs two accounts is left out, not run hollow (PC run 2026-12-16 host-turns)')
     skip, tag, size = classify('n-x', '# needs: table of 3\n# fixture ch2-kingdom\nC2 ping\n', {'ch2-kingdom'})
     check(skip is None and tag == 'ch2-kingdom' and size == 3, 'classify: fixture tag and table size from the header')
     check(win('D:/kc/local/') == 'D:\\kc\\local' and win('D:\\kc\\local') == 'D:\\kc\\local', 'paths go to the ps1 files with backslashes')
