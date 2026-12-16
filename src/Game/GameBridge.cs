@@ -3524,7 +3524,8 @@ namespace KingmakerCoop
                 var flag = ResourcesLibrary.GetBlueprints<BlueprintUnlockableFlag>().FirstOrDefault(f => f != null && string.Equals(f.name, w[1], StringComparison.OrdinalIgnoreCase));
                 if (flag == null) return "fail: no story flag named '" + w[1] + "'";
                 var manager = game.Player.UnlockableFlags;
-                return "ok: story flag " + flag.name + (manager.IsUnlocked(flag) ? " = " + manager.GetFlagValue(flag) : " not set") + " here";
+                bool unlocked = manager.IsUnlocked(flag);
+                return Flagunset.Answer(flag.name, unlocked, unlocked ? manager.GetFlagValue(flag) : 0);   // read by expect-same = (src/Flagunset.cs)
             }
             if (w[0] == "map-go")
             {

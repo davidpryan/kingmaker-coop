@@ -811,10 +811,11 @@ namespace KingmakerCoop
                 {
                     // Tables: the host's result against every joined copy that answered the newest client step.
                     int tokens = (int)Number(w, 2, 1);
-                    string a = WordsAfter(_lastH, w[1], tokens);
+                    // get-flag's "not set" has no '=': read as Flagunset.UnsetValue (PC fixture job 2026-12-15 twins-taldor-leave)
+                    string a = WordsAfter(_lastH, w[1], tokens) ?? Flagunset.ReadUnset(_lastH, w[1]);
                     foreach (KeyValuePair<int, string> kv in _lastCs)
                     {
-                        string b = WordsAfter(kv.Value, w[1], tokens);
+                        string b = WordsAfter(kv.Value, w[1], tokens) ?? Flagunset.ReadUnset(kv.Value, w[1]);
                         Record(a != null && a == b, line + " -> host '" + (a ?? "(no '" + w[1] + "')") + "', " + (_lastCs.Count > 1 ? "C" + kv.Key : "client") + " '" + (b ?? "(no '" + w[1] + "')") + "'");
                     }
                 }
