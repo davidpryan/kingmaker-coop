@@ -1,0 +1,44 @@
+# Scenario: ui-inv-drag (issue #1114, #528) - an item dragged in the REAL inventory window by a joined player and held
+#   while the mod's once-a-second inventory and equipment corrections run is not moved or eaten by them, and both copies
+#   agree after the drop. The bot's other words change the mechanics directly; here the window's own slot widgets and
+#   controller (ItemSlot.StartDrag, ISlotsController.HandleSlotDragEnd) run.
+# features: gearowner, wearer, itemstate
+# shortcuts: ui-inv open|state|close|print, ui-drag begin|state|drop|cancel (src/Game/GameBridge.Botui.cs); the answer
+#   words are src/Uiwin.cs. "begin ... equip last" puts back the item the unequip drag took off.
+# Needs: a party member the joined player owns (the scenario gives member 0 to it) that wears at least one item whose
+#   blueprint name holds an "a" and which the game lets go of; out of combat; the character screen can open (mode Default).
+#   Without such an item the first drag answers "skip: ..." and the rest is SKIPped, not failed.
+# Passing: every step PASS. While the drag is held (after 4 s, several correction ticks, and after the host added an item
+#   the joined copy has to add too) "ui-drag state" says the slot still shows the picked item; the drop is "ok: dropped";
+#   the two copies print the same "uiinv" hash and the state check is in step after each drop.
+#   Written 2026-12-16 against the real libraries; NOT run in the game: the window's widgets are unseen so far.
+H pick mine 0
+H assign {mine} C
+wait 2
+H pause
+expect-instep 30
+C ui-inv open {mine}
+retry 20 C ui-inv state
+retry 20 C ui-drag begin {mine} unequip a
+H give efa6c2ee9e630384188a50b1ce6600fe 1
+wait 4
+C ui-drag state
+C ui-drag drop
+wait 3
+expect-instep 30
+H ui-inv print {mine}
+C ui-inv print {mine}
+expect-same uiinv
+retry 20 C ui-drag begin {mine} equip last
+wait 4
+C ui-drag state
+C ui-drag drop
+wait 3
+expect-instep 30
+H ui-inv print {mine}
+C ui-inv print {mine}
+expect-same uiinv
+always C ui-drag cancel
+always C ui-inv close
+always H unpause
+always H assign {mine} {mine.owner}

@@ -1,0 +1,32 @@
+# Scenario: ui-levelup-save (issue #1114, #528) - the level-up window of a joined player's own character is opened with the
+#   portrait button's call, held open while the host plays on and sends a save, and confirmed with the window's confirm
+#   button; both copies end at the same level.
+# features: levelcheck, partyxp
+# shortcuts: ui-level open|choose|state|done|abandon (src/Game/GameBridge.Botui.cs), H level-up <member> xp, H handoff.
+# Needs: a party member (member 0) that can level up once given experience, below level 20, out of combat; the joined player
+#   gets it. Changes levels for good: `H backup-load uilevelup` goes back.
+# Passing: every step PASS. The window opens (or the mod's check refuses: SKIP), "ui-level state" still shows it after the
+#   host's save went out, "ui-level done" says the level rose by one and the window closed, the level lines agree.
+#   NOT run in the game.
+H backup-save uilevelup
+H pick mine 0
+H assign {mine} C
+wait 2
+H level-up {mine} xp
+H handoff
+retry 120 C level-ready {mine}
+C ui-level open {mine}
+C ui-level choose
+C ui-level state
+H handoff
+wait 6
+C ui-level state
+H level-print {mine}
+C ui-level done
+wait 6
+H level-print {mine}
+C level-print {mine}
+expect-same level 3
+expect-instep 30
+always C ui-level abandon
+always H assign {mine} {mine.owner}

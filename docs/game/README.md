@@ -281,6 +281,16 @@ Where to go next:
   turn-based combat): on the world map, in a conversation or a cutscene `IsPaused = true` does nothing. [IL 2.1.7b, 2026-12-14]
 - The mod's own window is Unity Mod Manager's (Ctrl+F10); on-screen lines go to the combat log (`BattleLogManager`).
 
+## UI windows driven by the test bot (issue #1114)
+
+Read from the IL of Assembly-CSharp.dll 2.1.7b and compiled against it (tools/build-mcs.sh, `coretypes: ok`) on 2026-12-16; none of it has run in the game.
+- [IL] `UI.ServiceWindow.ItemSlot.StartDrag()` only fades the icon and raises `ISlotsController.HandleSlotDragStart(slot)`; nothing moves while the mouse is held. `EndDrag(PointerEventData)` reads the static `DragNDropManager.DropTarget` (null: cancel, icon faded back) else raises `ISlotsController.HandleSlotDragEnd(from, targetSlot)`. The mutation is in `InventorySlotsController.HandleSlotDragEnd` (RemoveItem on the holding slot, InsertItem on the target, TryMerge, RefreshSlots), which uses the widget's current `Item`: a redraw between begin and drop changes what is moved.
+- [IL] `ServiceWindowController.HandleOpenInventory()` / `HandleOpenSpellbook()` are public; `Inventory` (UIWindow: `IsShow`, `Stash`, `Doll.GetSlotList()`, `Doll.CurrentUnit`). `GroupController.Instance.SelectUnit(unit)` is the portrait click.
+- [IL] Level-up window: `CharSLevel.LevelUp` raises `ILevelUpInitiateUIHandler.HandleLevelUpStart(descriptor, null, null, CharBuildMode)`; `CharacterBuildController.HandleLevelUpStart` returns unless `LevelUpController.CanLevelUp`, then `LevelUpController.Start` + `Show(true)`. Confirm = `CharacterBuildController.Commit()` (-> `LevelUpController.Commit`, then `ILevelUpCompleteUIHandler`). Choices: `SetClass`, `SpendAttributePoint(stat, bool)`, `SpendSkillPoint`, `SetFeature`.
+- [IL] Spellbook window: `SpellBookController.PosibleMemorize/MemorizeWithSound(spell, slot)` call `CurrentSpellbook.Memorize`; `SpellSlotItem.TryForgetSpell()` calls `ForgetMemorized` on its private `m_SpellMechanicSlotData` then `OnChangeMemorizePanel()`.
+- [IL] Vendor window: the conversation action `StartTrade` raises `IVendorUIHandler.HandleTradeStarted(vendor)`; `VendorUI` posts the open to the main thread. `VendorUI.Deal()` (Deal button) calls `VendorLogic.Deal` and redraws; `HandleTradeExit()` closes.
+- [guess] Whether the windows' slot widgets exist in the frame after the open (the bot words answer "fail" and the scenarios `retry`); whether a correction redraws the stash while a drag is held.
+
 ## Platform: Steam, Unity Mod Manager, Harmony
 
 - Steamworks.NET 11.0.0 (SDK 1.41) in `Assembly-CSharp-firstpass.dll`; the game starts Steam itself; a
