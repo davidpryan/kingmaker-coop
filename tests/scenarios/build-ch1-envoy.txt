@@ -1,0 +1,37 @@
+# Scenario: build-ch1-envoy - BUILDS the fixture "ch1-envoy" (ch1-envoy-choice); tests nothing.
+#   Writes the save "Coop fixture ch1-envoy" in the HOST test copy's save folder; ch1-envoy-choice asks for it with
+#   "# fixture: ch1-envoy chapter 0".
+# fixture: prologue-start chapter 0
+# synthetic: from the fixture prologue-start (build-prologue-start first, in the same fixtures job), then the lines below.
+# Source (blueprint dump bpdump-out2, 2026-12-16): the envoy choice is Dialogue_Jamandi_Official Answer_0012/0013/0014 (Envoy = 3/1/2),
+#   at the prologue's reception, not at the end of chapter 1 as the scenario's first recipe guessed. That conversation's own
+#   condition is CueSeen (CurrentDialog false) of Cue_0001 of Dialogue_Lander or of Dialogue_Natala; otherwise its ReplaceActions
+#   bark "It's still too early for the official proceedings". Dialogue_Lander has no condition and its Cue_0001 none either
+#   (not ShowOnce). [IL 2.1.7b] CueSeen reads Player.Dialog.ShownCues, which DialogController.PlayCue adds to. So the recipe opens
+#   Dialogue_Lander, lets its first line play, ends it, and founds a bare kingdom (ch1-envoy-choice compares the build points after
+#   Sellemius's talk). STATE ONLY: no reception scene ran (docs/fixtures/BUILDING.md).
+# Needs: prologue-start built first; a TEST copy only; run it alone; the fixture is never committed.
+# Passing: every step PASS; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+H dialog-open Dialogue_Lander beforebuild
+retry 10 H dialog-state open
+wait 4
+H dialog-state
+H end-dialog
+wait 4
+H kingdom-found
+wait 20
+H kingdom-state
+H fixture-state
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+wait 3
+# a conversation (an area opens one on arrival) would hold the save
+retry 30 H fixture-save ch1-envoy
+wait 25
+H fixture-list
+always H end-dialog
+always retry 120 H backup-load beforebuild
+always wait 45

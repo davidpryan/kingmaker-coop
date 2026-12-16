@@ -1,0 +1,32 @@
+# Scenario: build-prologue-start - BUILDS the fixture "prologue-start" (prologue-join, and the base of build-ch1-envoy); tests nothing.
+#   Writes the save "Coop fixture prologue-start" in the HOST test copy's save folder; scenarios ask for it with
+#   "# fixture: prologue-start chapter 0".
+# synthetic: a NEW GAME from the game's own start preset JamandisMansionThroneroom_Enter_Preset (fixture-preset): Jamandi's throne room at
+#   the prologue's start, the main character alone (PlayerSorcererPregen1, no companions, no flags, no cues, no kingdom, CharGen
+#   false; areas dump 2026-12-08). The other throne-room preset, JamandisMansionThroneroom_StartGame_Preset, opens character
+#   creation (CharGen true), which the bot cannot pass. The scene tour shows the reception's spawners in that area's
+#   StartPrologue scene (Jamandi, Sellemius, Linzi, Amiri, Harrim, Jaethal, Valerie, Kesten, Tartuccio, Kanerah, guards).
+#   Why (hollow rerun 2026-12-16): the old "prologue" fixture is the PC's early save, a party of six already and no guest left to
+#   recruit, so prologue-join and ch1-envoy-choice had nothing to run against.
+#   STATE ONLY as far as the preset goes (docs/fixtures/BUILDING.md); compare with a real new game before calling a difference a co-op bug.
+# Needs: the early test save loaded by both copies; a TEST copy only; run it alone; the fixture is never committed.
+# Passing: every step PASS; the fixture-check line holds; the last line lists the fixture.
+H backup-save beforebuild
+wait 15
+retry 60 H fixture-preset JamandisMansionThroneroom_Enter_Preset
+wait 20
+retry 300 H fixture-check area JamandisMansionThroneroom
+wait 10
+H fixture-state
+H fixture-check area JamandisMansionThroneroom kingdom no party 1
+H people
+H fixture-dialog-close
+wait 4
+H fixture-dialog-close
+wait 3
+# a conversation (an area opens one on arrival) would hold the save
+retry 30 H fixture-save prologue-start
+wait 25
+H fixture-list
+always retry 120 H backup-load beforebuild
+always wait 45

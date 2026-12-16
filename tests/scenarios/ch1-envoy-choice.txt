@@ -9,7 +9,7 @@
 #   (the TuskersRaiders area tests it), conversation Dialogue_AuchDovan, objective 12add4_AuchAndDovanAreNoLongerAThreat.
 #   Both players click different answers; the host's answer wins on both copies, and the flags and the kingdom's build
 #   points agree. ch1-stag-lord-choice (#635) talks to whoever is nearest; this one opens the named conversation.
-# fixture: ch1-envoy chapter 1
+# fixture: ch1-envoy chapter 0
 # features: dlgdecide, dlgcross, dlgactor, kingdom, dlgspeaker
 # synthetic: no chapter-1 end save exists. Recipe (host, from the early save, then "H fixture-save ch1-envoy"): H backup-save
 #   envoybuild / H kingdom-found / H kingdom-setup / H fixture-set objective 12add4_AuchAndDovanAreNoLongerAThreat complete /
@@ -31,6 +31,9 @@
 #   counts a missing fixture save as NOT-RUN (tools/fullsuite NOT_STARTED), not as a pass. Before a recipe is written: the blueprint
 #   dump shows the envoy choice is Dialogue_Jamandi_Official Answer_0012/0013/0014 (Envoy = 3/1/2), and that conversation's own
 #   condition is CueSeen of Cue_0001 of Dialogue_Lander or Dialogue_Natala, which the recipe above does not give.
+# Hollow rerun 2026-12-16: the fixture now has a recipe, tests/scenarios/build-ch1-envoy.txt (on top of build-prologue-start: a new game
+#   at the prologue's start from the game's own preset, then Lander's first line, which opens Dialogue_Jamandi_Official, and a bare
+#   kingdom). The choice is at the prologue's reception, so the fixture is chapter 0; the recipe in the lines above is replaced by it.
 H backup-save envoychoice
 wait 15
 H pick mine 0
