@@ -16,6 +16,11 @@
 # The conversation is Dialogue_Start-NEW_Oleg-Tuskgutter (Oleg's talk about Tuskgutter, one Diplomacy check DC 12, 7 answers, 2 gated), started by name
 # with start-dialog on the unit whose name holds 'Oleg'; it does not check the conversation's own start conditions. Unit name and
 # whether the check shows are from the dump only. 'start-dialog' answers 'fail:' when nobody named like that is in the area.
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "no answer here leads to a check (1 offered ...)"): the conversation opens
+#   with two lines (Cue_0001, Cue_0002) that offer only the game's Continue, whose answer leads nowhere by itself, so the seek found
+#   nothing and the rest was skipped. "answer seek" now continues on such a line when its own next cues lead to a check and says
+#   "fail: not yet", so the retry walks to the answers (src/Answerpick.cs SeekOrContinue); start-dialog no longer needs the
+#   other speakers to stand here (the speakers-not-required setting dialog-open uses).
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
@@ -28,7 +33,7 @@ wait 6
 H dialog-state
 C dialog-state
 expect-same cue
-H answer seek check if-open
+retry 20 H answer seek check if-open
 wait 3
 H answer check if-open
 wait 4

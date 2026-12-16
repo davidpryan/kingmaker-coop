@@ -14,12 +14,21 @@
 # ItemRemove Money=true), started by name without a speaker. The paying answer is Answer_0014 (c2b2fb9622ee95444a840c55a04c43b3, in
 # AnswersList_0004, shown only with 10 gold or more; it leads to Cue_0016, which removes the money). "answer Answer_0014"
 # picks it by name and skips where it is not offered; the "answer 0" between moves past an opening cue. Party needs 10 gold.
-H need trip
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "H need trip -> not on a field trip"): the trip line was left over
+#   from field-dialog; the conversation is started by name (start-dialog, speakers not required since that round), so it needs no
+#   trip and no talker. The party is given the 10 gold the paying answer asks for ("reward gold 50", host's, then a state check),
+#   the answer is reached with "walk" (it continues through the three opening lines), and a backup puts the gold and the
+#   conversation's flags back.
+H backup-save dialogpay
+wait 15
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
 H feature rewardhost on
 C feature rewardhost on
+H reward gold 50
+wait 3
+expect-instep 60
 H reward-stats reset
 C reward-stats reset
 wait 2
@@ -31,11 +40,7 @@ wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-H answer Answer_0014 if-open
-wait 3
-H answer 0 if-open
-wait 3
-H answer Answer_0014 if-open
+retry 30 H answer Answer_0014 walk
 wait 4
 H dialog-state
 C dialog-state
@@ -58,3 +63,5 @@ always H assign {mine} {mine.owner}
 always H end-dialog
 always H close-trade
 always H feature dlgspeaker on
+always H backup-load dialogpay
+always wait 45

@@ -19,6 +19,13 @@ namespace KingmakerCoop
     /// Cue_0015 -> the same AnswersList_0003), and "answer check" took the same check answer each time. "fresh" takes the
     /// first answer not chosen yet in this conversation, then one that ends it (no next cue), then the last; "check"
     /// prefers a check answer not chosen yet, then does what "fresh" does.
+    ///
+    /// Hollow-pass round of 2026-12-16 (spawn-dialog, dialog-cue: "no conversation is open here" at the joined player's
+    /// answer): "answer 0" between two steps took an answer that ended the conversation, so the steps after it had nothing to
+    /// answer. "stay" takes an answer that leads on (has a next cue), not chosen yet if there is one; only when every answer
+    /// ends the conversation does it take what "fresh" takes. "answer seek" on a line that offers only the game's Continue
+    /// (Oleg's Dialogue_Start-NEW_Oleg-Tuskgutter: two lines before its answers) continues when the line's own next cues
+    /// lead to what it seeks (<see cref="SeekOrContinue"/>), and says "fail: not yet" so "retry" walks on.
     /// </summary>
     public static class Answerpick
     {
@@ -33,7 +40,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>The modes this class decides; any other word is not one of them.</summary>
-        public static bool IsMode(string word) { return word == "check" || word == "fresh"; }
+        public static bool IsMode(string word) { return word == "check" || word == "fresh" || word == "stay"; }
 
         /// <summary>The index to take, or -1 when nothing is offered.</summary>
         public static int Pick(string mode, IList<Option> options)
@@ -41,9 +48,28 @@ namespace KingmakerCoop
             if (options == null || options.Count == 0) return -1;
             if (mode == "check")
                 for (int i = 0; i < options.Count; i++) if (options[i].Check && !options[i].Chosen) return i;
+            if (mode == "stay")
+            {
+                for (int i = 0; i < options.Count; i++) if (!options[i].Ends && !options[i].Chosen) return i;
+                for (int i = 0; i < options.Count; i++) if (!options[i].Ends) return i;
+            }
             for (int i = 0; i < options.Count; i++) if (!options[i].Chosen) return i;
             for (int i = 0; i < options.Count; i++) if (options[i].Ends) return i;
             return options.Count - 1;
+        }
+
+        /// <summary>"answer seek": what <see cref="SeekOrContinue"/> answers when the game's Continue is to be taken.</summary>
+        public const int SeekContinue = -2;
+
+        /// <summary>
+        /// "answer seek <kind>": <paramref name="seekPick"/> is the answer nearest to the kind (-1 none). When none leads there
+        /// and the only offer is the game's Continue (<paramref name="onlyContinue"/>), the line's own next cues are measured
+        /// instead (<paramref name="viaContinue"/>, int.MaxValue for none): reachable, take the Continue (SeekContinue).
+        /// </summary>
+        public static int SeekOrContinue(int seekPick, bool onlyContinue, int viaContinue)
+        {
+            if (seekPick >= 0) return seekPick;
+            return onlyContinue && viaContinue != int.MaxValue ? SeekContinue : -1;
         }
 
         /// <summary>The words a result line has when the host's answer was only a suggestion (TestBot.RetryNever looks for them).</summary>

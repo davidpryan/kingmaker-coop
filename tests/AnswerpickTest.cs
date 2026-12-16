@@ -9,7 +9,7 @@ static class AnswerpickTest {
 
     public static int Run() {
         failed = 0;
-        try { Hub(); CheckMode(); Empty(); Suggestion(); RetryGivesUp(); }
+        try { Hub(); CheckMode(); Stay(); Seek(); Empty(); Suggestion(); RetryGivesUp(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "ANSWERPICK PASSED" : "ANSWERPICK: " + failed + " FAILED");
         return failed;
@@ -40,7 +40,30 @@ static class AnswerpickTest {
         Check(Answerpick.Pick("check", list) == 2, "check: a check answer taken before is passed over (the same one was taken 120 times)");
         list[2] = O(check: true, chosen: true);
         Check(Answerpick.Pick("check", list) == 0, "check: every check taken: the first answer not chosen yet");
-        Check(Answerpick.IsMode("check") && Answerpick.IsMode("fresh") && !Answerpick.IsMode("0") && !Answerpick.IsMode("last"), "only check and fresh are modes of this rule");
+        Check(Answerpick.IsMode("check") && Answerpick.IsMode("fresh") && Answerpick.IsMode("stay") && !Answerpick.IsMode("0") && !Answerpick.IsMode("last"), "only check, fresh and stay are modes of this rule");
+    }
+
+    // Hollow-pass round 2026-12-16 (spawn-dialog): "H answer 0" ended the spawned talker's conversation, so "C answer 0 if-open"
+    // after it skipped. "stay" keeps the conversation open where an answer can.
+    static void Stay() {
+        var list = new List<Answerpick.Option> { O(ends: true), O(), O() };
+        Check(Answerpick.Pick("stay", list) == 1, "stay: passes over the answer that ends the conversation (answer 0 ended spawn-dialog's)");
+        list = new List<Answerpick.Option> { O(ends: true), O(chosen: true), O() };
+        Check(Answerpick.Pick("stay", list) == 2, "stay: prefers an answer that leads on and was not chosen yet");
+        list = new List<Answerpick.Option> { O(ends: true), O(chosen: true) };
+        Check(Answerpick.Pick("stay", list) == 1, "stay: an answer chosen before that leads on beats one that ends");
+        list = new List<Answerpick.Option> { O(ends: true, chosen: true), O(ends: true) };
+        Check(Answerpick.Pick("stay", list) == 1, "stay: every answer ends: as fresh (the first not chosen yet)");
+    }
+
+    // Dialogue_Start-NEW_Oleg-Tuskgutter (dump): Cue_0001 -> Cue_0002 -> answers; the game offers only its Continue on the first two lines,
+    // and the Continue answer has no next cue of its own, so "answer seek check" found nothing and skipped the rest (dialog-check, 2026-12-16).
+    static void Seek() {
+        Check(Answerpick.SeekOrContinue(2, false, int.MaxValue) == 2, "seek: an answer that leads there is taken as before");
+        Check(Answerpick.SeekOrContinue(-1, true, 3) == Answerpick.SeekContinue, "seek: only the Continue on offer and the line leads there: continue (and retry)");
+        Check(Answerpick.SeekOrContinue(-1, true, int.MaxValue) == -1, "seek: only the Continue and nothing ahead leads there: none (skip)");
+        Check(Answerpick.SeekOrContinue(-1, false, 3) == -1, "seek: real answers, none leads there: none, even if the line's own cues would (dialogue_StrenghtCheck after its check)");
+        Check(Answerpick.SeekOrContinue(0, true, 1) == 0, "seek: a Continue that itself measures as nearest is an answer like any other");
     }
 
     static void Empty() {
