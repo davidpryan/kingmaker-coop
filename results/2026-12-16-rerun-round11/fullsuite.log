@@ -1,0 +1,4 @@
+preflight: not run: mono not found on this machine (KC_PREFLIGHT=off hides this)
+fixture audit: 48 fixture(s) found, 48 ok, 0 wrong, 1 in the manifest but not here
+run: full (every scenario)
+pair first: 2 table scenario(s) wait for their pair version in this run

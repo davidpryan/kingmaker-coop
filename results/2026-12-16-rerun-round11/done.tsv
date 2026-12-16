@@ -1,0 +1,5 @@
+load-combat-save	PASS	qf76ad1d51001	35/0/28 SKIP step 46 [load-combat-save:37]: H pick mine 0 owned H -> skip: no party member like '0' controlled by the host (party: Vyleen=C, Valerie=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Dog=H)
+twins-switch	PASS	qf76ad1d51001	36/0/0
+hour-of-rage-late	FAIL	qf76ad1d51001	35/1/9 FAIL step 175 [hour-of-rage-late:27]: expect-instep 90 -> ok State check: in step with the host (89 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units for units.oneSided) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+twins-taldor-leave	FAIL	qf76ad1d51002	67/2/0 FAIL step 53 [twins-taldor-leave:39]: expect-instep 120 -> C1: ok State check: in step with the host (71 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units, xp, eq for party.Kalikke_Companion.dead, party.Kalikke_Companion.level, party.Kalikke_Companion.xp, party.Kalikke_Companion.pos, party.Kalikke_Companion.damage, party.Kalikke_Companion.door) -- in step only
+dlc2-hire-4	PASS	qf76ad1d51003	60/0/0

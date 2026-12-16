@@ -1,0 +1,9 @@
+booted 2
+alive 2
+run qf76ad1d51001 finished: 121 passed, 1 failed, 37 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 12 passed, 0 failed
+SCENARIO load-combat-save: 35 passed, 0 failed, 28 skipped (no party member like '0' controlled by the host (party: Vyleen=C, Valerie=H, Amiri=H, Linzi=H, Harrim=H, Ekundayo=H, Dog=H))
+SCENARIO twins-switch: 36 passed, 0 failed
+SCENARIO hour-of-rage-late: 38 passed, 1 failed, 9 skipped (no living member in the pools named; killed 0 (FirstBrevoyGroup 0, SecondBrevoyGroup 0, ThirdBrevoyGroup 0, EvilLebedaGroup: not in this area, GiantsGroup: not in this area, LargeLootersGroup: not in this area, ManticoresGroup 0, FirstBarbarianAttack: not in this area, SecondBarbarianAttack: not in this area, ThirdBarbarianAttack: not in this area, ReinforcedBarbariansBad 0, VandalsVsBrevoyGroup 0))
+FAIL step 175 [hour-of-rage-late:27]: expect-instep 90 -> ok State check: in step with the host (89 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units for units.oneSided) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-rerun-round11/rec/qf76ad1d51001

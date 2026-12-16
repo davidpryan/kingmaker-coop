@@ -1,0 +1,9 @@
+booted 3
+run qf76ad1d51002 finished: 76 passed, 2 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 5 passed, 0 failed
+SCENARIO twins-taldor-leave: 71 passed, 2 failed
+FAIL step 53 [twins-taldor-leave:39]: expect-instep 120 -> C1: ok State check: in step with the host (71 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units, xp, eq for party.Kalikke_Companion.dead, party.Kalikke_Companion.level, party.Kalikke_Companion.xp, party.Kalikke_Companion.pos, party.Kalikke_Companion.damage, party.Kalikke_Companion.door) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+FAIL step 53 [twins-taldor-leave:39]: expect-instep 120 -> C2: ok State check: in step with the host (71 values) RESYNCED: 1 automatic resend(s) from the host since the last check (last: units, xp, eq for party.Kalikke_Companion.dead, party.Kalikke_Companion.level, party.Kalikke_Companion.xp, party.Kalikke_Companion.pos, party.Kalikke_Companion.damage, party.Kalikke_Companion.door) -- in step only after an automatic resend: the live sync missed a change (see the DESYNC lines and diff-*.txt)
+restored; table.txt present: False
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-rerun-round11/rec/qf76ad1d51002
