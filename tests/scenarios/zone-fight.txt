@@ -17,8 +17,10 @@
 #   where its party stands (scene tour + the fixture save's positions, read in the cloud 2026-12-16). scenariolint zone-unfixtured.
 # fixture: varnhold-lot-road
 H pick mine Linzi|Tartuccio|any owned H
-H pick hosts 2|1|any owned H
 H assign {mine} C
+# PC job 2026-12-16-hollow-rerun: 'pick hosts' came before the hand-over and took '2' = Linzi, the member handed over next
+#   ("H attack 2 -> Linzi does not belong to this player"); picked after it now (scenariolint pick-before-handover).
+H pick hosts 2|1|any owned H
 H protect all
 wait 2
 H zone-state on
