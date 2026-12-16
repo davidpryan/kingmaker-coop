@@ -62,7 +62,7 @@ CAST_RANGE_DEFAULT = 15.2
 SUMMON_SPELLS = ('8fd74eddd9b6c224693d9ab241f25e84',)
 # Name parts of map objects that stay usable after a use, for [repeat-pick]: the candles and braziers of candle-puzzle are
 # toggles, picked on and off again on purpose.
-REUSABLE_OBJECTS = ('candle',)
+REUSABLE_OBJECTS = ('candle', '_candle_')   # the hexagram's candles toggle (candle-puzzle)
 
 # Which verbs print each story section word that 'expect-same <word>' reads (every use on main, 2026-12-14); a verb not listed
 # answers in other words (get-flag: "story flag X = 1 here"). Add a verb here when it starts printing the word.
@@ -689,6 +689,17 @@ def lint_text(name, text, manifest=None):
         if role == 'H' and w[0] in ('buff-drop', 'control-hold') and len(w) > 1: lost.pop(w[1], None)
         if role == 'C' and w[0] in ('move', 'attack') and len(w) > 1 and w[1] in lost and w[-1] != 'may-cancel':
             add(line, 'control-lost-order', "'C %s %s' while the host's game controls %s (control lost, line %d): the mod cancels the joined copy's order there (\"the host decides this\"); end the line with 'may-cancel' (nightly 2026-12-15 ch5-dominate-owned)" % (w[0], w[1], w[1], lost[w[1]]))
+    # [home-without-trip] 'goto-area home' with no travel before it: 'goto-area list <part>' only lists enter points, so nothing
+    # remembered a place to go back to and the line skips ("no trip was made from here"), and every compare after the list
+    # compared the area the party never left (PC job 2026-12-16-hollow68 companion-required).
+    travelled = name.startswith(('fuzz-', 'soak-'))   # their travel words come from the soak plan
+    for line, always, role, w in st:
+        if role == 'H' and w[:2] == ['need', 'trip']: travelled = True   # a trip an earlier scenario made, checked (field-home)
+        if role == 'H' and w[0] == 'goto-area' and len(w) > 1 and w[1] not in ('list', 'home'): travelled = True
+        if role == 'H' and w[0] in ('map-go', 'travel', 'zone-teleport', 'script-teleport', 'soak-travel', 'area-exit', 'exit-area'): travelled = True
+        if role == 'H' and w[:2] == ['goto-area', 'home'] and not travelled:
+            add(line, 'home-without-trip', "'goto-area home' with no travel before it ('goto-area list' only lists): it skips with \"no trip was made from here\" and the steps between compared the area the party never left (PC job 2026-12-16 companion-required); travel with 'H goto-area <EnterPoint>' first")
+            break
     # [dialog-left-open] the scenario opens a conversation and ends with it open: the next scenario starts in mode Dialog
     if strict is not None and not any(a and r == 'H' and v in ('end-dialog', 'fixture-dialog-close') for _, a, r, (v, *_) in st):
         add(strict, 'dialog-left-open', "a conversation opened here is never closed by an 'always H end-dialog' (the next scenario starts in mode Dialog; q886 guard-detect)")
@@ -754,6 +765,8 @@ def selftest():
         ('cl-last', 'H flags-print x\nC flags-print x\nexpect-same flags\nH cutscene-last\n', []),
         ('summon-lists-running', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['summon-lists-running', 'var-unpicked']),   # PC rerun 2026-12-15 n-summon
         ('summon-lists-paused', 'H unpause\nC1 ability-use {a} 8fd74eddd9b6c224693d9ab241f25e84 at self\nwait 8\nH pause\nwait 3\nH summon-lists {a}\nC* summon-lists {a}\nexpect-same lists 1\n', ['var-unpicked']),
+        ('home-list-only', 'H goto-area list Cave_Enter\nwait 25\nH party-print\nalways H goto-area home\n', ['home-without-trip']),   # PC job 2026-12-16 companion-required
+        ('home-after-trip', 'H goto-area list Cave_Enter\nH goto-area Cave_Enter\nretry 120 C expect-with-host\nalways H goto-area home\n', []),
         ('repeat-pick', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest\nalways H assign {mine} {mine.owner}\n', ['repeat-pick']),   # PC rerun 2026-12-15 dungeon-hub-rest
         ('repeat-pick-none', 'H pick mine 0\nH assign {mine} C\nC pick {mine} Rest\nwait 10\nC pick {mine} Rest or-none\nalways H assign {mine} {mine.owner}\n', []),
         ('repeat-pick-candle', 'H pick mine 0\nH assign {mine} C\nC pick {mine} candle\nwait 3\nC pick {mine} candle\nalways H assign {mine} {mine.owner}\n', []),

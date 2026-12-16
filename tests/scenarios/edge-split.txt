@@ -4,7 +4,7 @@
 #   must not end up with a character in the old area or a second load.
 # features: scripttravel, travelfollow, travelsave
 # Needs: any save outside combat, party of two or more, in an area with another area reachable by "goto-area" (the
-#   early save at Oleg's Trading Post has the bandit camp: the name parts in the "goto-area list" line are those of
+#   early save at Oleg's Trading Post has the bandit camp: the name parts in the "goto-area list" line (and the goto-area after it) are those of
 #   script-teleport.txt; change them for the area under test). "strand" is the bot's own (src/Game/GameBridge.Botrisk2.cs):
 #   the host puts member 1 40 m behind the main character, on the navmesh. "goto-area" loads the area at an enter point and
 #   does not check the zone rule, so the straggler's arrival is what is tested, not the game's refusal.
@@ -12,6 +12,9 @@
 #   NEVER RUN IN THE GAME: written from script-teleport.txt; steps may need adjusting.
 # Passing: every step PASS. After the strand both copies agree where the straggler stands ("expect-same at 2"); after the
 #   load both copies are in the host's area, in step, and the straggler's position agrees again.
+# Hollow-pass round 2026-12-16 (companion-required's fault, the same here): "goto-area list" only LISTS enter points, it never
+#   travelled, so the compares after it compared the area the party never left, and "goto-area home" passed only when an earlier
+#   scenario of the chunk had made a trip. A real "goto-area ThornRiverCamp_Enter" now follows it (scenariolint home-without-trip).
 H pick mine 0
 H assign {mine} C
 H pick far 1|any
@@ -23,6 +26,7 @@ C unit-look {far}
 expect-same at 2
 C script-travel-stats
 H goto-area list ThornRiverCamp_Enter
+H goto-area ThornRiverCamp_Enter
 wait 5
 retry 120 C expect-with-host
 expect-instep 90

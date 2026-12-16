@@ -17,6 +17,12 @@
 #   No new bot words: dlc-off/dlc-on/dlc-print (Botchange), kingdom-event, kingdom-days, kingdom-stats (Kingdomrisk).
 # Passing: every step PASS or SKIP; after each step expect-same events, finished, eventnames and day agree; the event is in
 #   "finished" on both copies after day 200 (the auto-fail); "C kingdom-loads at-most 1"; "C gameover-try" answers "ok: ... refused".
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "DLC2-KT-MaegarVarn cannot start in any claimed region now (the game's own
+#   check)"): its TriggerCondition (kingdom dump) needs the Varnhold DLC, VordakaiSaved NOT unlocked AND the quest VarnholdVanished
+#   Completed, which the chapter-2 fixture never has. The scenario now starts the other story event of the pair,
+#   DLC1-KT-TieflingTwins_MidGame: Tieflings DLC on (the host's; the joined copy is still told it has none), Kanerah_Baronation_dialog
+#   NOT seen, AgainstAllOdds NOT started: all three hold on a chapter-2 save of a host that owns the DLC (the twins scenarios run on
+#   this PC). Both events auto-resolve to Fail after ResolutionTime 200, as the steps expect.
 H backup-save dlceventguest
 wait 15
 H dlc-print
@@ -26,7 +32,7 @@ C dlc-print
 H kingdom-advisors
 wait 5
 C kingdom-loads mark
-H kingdom-event start DLC2-KT-MaegarVarn
+H kingdom-event start DLC1-KT-TieflingTwins_MidGame
 wait 5
 expect-instep 90
 H kingdom-stats

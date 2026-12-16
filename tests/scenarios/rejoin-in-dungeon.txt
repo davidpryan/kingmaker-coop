@@ -2,7 +2,7 @@
 #   no exit (a dungeon whose way back is shut: Armag's Tomb, Vordakai's tomb): the rejoin must land on the host's spot,
 #   not at an exit marker, and the copy must not be sent back to the area it first saw.
 # features: pauseload, enternow, scripttravel
-# Needs: any save; "goto-area list" takes the party to the first area matching the name parts (change the parts to a
+# Needs: any save; "goto-area list" lists the enter points matching the name parts (change the parts to a
 #   no-exit area of the save under test: the chapter 3 and 4 dungeons; the early save has none, so the parts below name
 #   the bandit camp and the scenario shows only that the rejoin lands where the host stands). A no-exit area is
 #   needed for the real risk: without one this scenario is the ordinary rejoin of join-handoff-rejoin in another
@@ -11,10 +11,14 @@
 # Passing: every step PASS. After the rejoin the client's travel-stats and unit-look say the client stands in the
 #   host's area near the host's spot ("expect-same at 2" on member 0 within the corrections), its orders are accepted,
 #   and the state check is in step.
+# Hollow-pass round 2026-12-16 (companion-required's fault, the same here): "goto-area list" only LISTS enter points, it never
+#   travelled, so the compares after it compared the area the party never left, and "goto-area home" passed only when an earlier
+#   scenario of the chunk had made a trip. A real "goto-area ArmagsTomb_Level1_Enter" now follows it (scenariolint home-without-trip).
 H pick mine 0
 H assign {mine} C
 wait 2
 H goto-area list ArmagsTomb_Level1_Enter
+H goto-area ArmagsTomb_Level1_Enter
 wait 5
 retry 120 C expect-with-host
 expect-instep 90

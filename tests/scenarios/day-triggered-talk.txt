@@ -14,6 +14,11 @@
 #   is carried out by the host; "H end-dialog" closes both; in step at the end. A conversation open on one copy only
 #   is the bug this scenario looks for.
 # dlgspeaker off: player 2 answers the host's conversation here (on, those answers are suggestions; see n-dialog)
+# Hollow-pass round 2026-12-16 (PC job 2026-12-16-hollow68: "C answer 0 if-open -> skip: no conversation is open here"): on the
+#   chunk's early save no conversation is queued by a kingdom day, "retry 60 H dialog-state" passed on "no conversation" and the
+#   rest skipped, a hollow pass. It now waits with "dialog-state open", so a day that queues nothing is a FAIL that says so instead
+#   of a pass. No save with a day-queued talk is known yet: the scenario needs a fixture where one is due (bring back the name of
+#   the conversation a kingdom day opens and the day it is due, from a real chapter 3-4 save).
 H feature dlgspeaker off
 H backup-save beforetalk
 wait 15
@@ -32,7 +37,7 @@ H kingdom-day 3
 wait 5
 H kingdom-leave if-open
 wait 20
-retry 60 H dialog-state
+retry 60 H dialog-state open
 H dialog-state
 C dialog-state
 expect-same cue

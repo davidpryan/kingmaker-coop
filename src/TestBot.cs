@@ -967,7 +967,7 @@ namespace KingmakerCoop
                 _session.Assign(slot.UnitId, owner);
                 return "ok: " + slot.Name + " now belongs to " + _session.PlayerName(owner);
             }
-            if (w[0] == "pick")
+            if (w[0] == "pick" && !IsObjectPick(w))
             {
                 // #253/#245: "pick <name> <who> [owned H|C]" chooses a party member by name (or index), optionally only
                 // among those a player controls, and later lines of the run say {name} for its party index and
@@ -2251,6 +2251,17 @@ namespace KingmakerCoop
         /// "(cue none", which WordsAfter does not read as "cue", so two closed copies failed on '(no 'cue')' (n-dialog,
         /// day-triggered-talk, dialog-check-chain/-decide/-twice).
         /// </summary>
+        /// <summary>
+        /// "pick <party index> <part of an object's name> [metres] [or-none]" is the game part's object pick (a member uses the
+        /// nearest object), not the bot's "pick <name> <member>": a variable is never named by a number. Hollow-pass round
+        /// 2026-12-16 (candle-puzzle, "H pick {hosts} candle" -> "pick 2 candle"): the host's line was read as a variable pick and
+        /// skipped with "no party member like 'candle'"; only "C pick" lines ever reached the object pick.
+        /// </summary>
+        public static bool IsObjectPick(string[] w)
+        {
+            return w != null && w.Length >= 3 && w[0] == "pick" && w[1].Length > 0 && w[1].All(char.IsDigit);
+        }
+
         public static string NoConversationHead(bool wantedOpen)
         {
             return wantedOpen ? "fail: no conversation is open here (it ended at once or never began); cue none (mode " : "ok: no conversation; cue none (mode ";
