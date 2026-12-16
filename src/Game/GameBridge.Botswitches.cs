@@ -48,7 +48,9 @@ namespace KingmakerCoop
     //   buff-left <unit> <name> <s>    "buffends": ok when this copy's buff has at least s seconds left
     //   healthtrig-hit [n|half|cross]  "healthtrig", host: the game's own RuleDealDamage on a living unit of the blueprint the
     //                                  first health trigger among the IDamageHandler subscribers names (n hit points, half of
-    //                                  what it has left, or "cross": just past its next threshold, src/Healthcross.cs); "skip:" when none
+    //                                  what it has left, or "cross": just past its next threshold, src/Healthcross.cs); "skip:" when none;
+    //                                  "cross" hits again (at most 6 hits) while the unit stays over the threshold and fails when
+    //                                  it never crosses (PC job 2026-12-16-r15-rerun: 35 of 52 landed, nothing fired, step said ok)
     //   healthtrig-state <counter> [n] (in GameBridge.Healthtrig.cs) with a counter name: fails unless it is at least n (default 1)
     //
     // Game members used (2.1.7b; the first five from this repository's own code, the rest guessed from the member lists):
@@ -315,6 +317,7 @@ namespace KingmakerCoop
             if (target == null) return "skip: this area has no health trigger with a living owner listening (" + picker.Seen + " trigger(s) here, none with a living unit of its blueprint; needs a save in an area that has one, or a spawn of its unit)";
             int amount = 1;
             string note = "";
+            int crossPct = -1;
             bool half = w.Length < 2 || w[1] == "half";
             if (half) amount = Math.Max(1, target.HPLeft / 2);
             else if (w[1] == "cross")
@@ -323,13 +326,41 @@ namespace KingmakerCoop
                 int crossed; string why;
                 amount = Healthcross.CrossAmount(target.HPLeft, target.MaxHP, picker.Percentages, out crossed, out why);
                 if (amount < 1) return "fail: healthtrig-hit cross on " + target.CharacterName + ": " + why;
-                note = ", crossing " + crossed + " %";
+                note = ", crossing " + crossed + " %"; crossPct = crossed;
             }
             else if (!int.TryParse(w[1], out amount) || amount < 1 || amount > 100000) return "fail: healthtrig-hit [n|half|cross]";
+            if (w.Length > 1 && w[1] == "cross")
+            {
+                // PC job 2026-12-16-r15-rerun healthtrig: the unit took 35 of 52 and stayed over 80 %; hit again until it crosses
+                // (src/Healthcross.cs NextAsk), and fail when it never does.
+                int pct = crossPct;
+                int askedAll = 0, dealtAll = 0, hits = 0, ask = amount;
+                while (hits < Healthcross.MaxHits && ask > 0)
+                {
+                    int before = target.HPLeft;
+                    HealthHitOnce(target, ask);
+                    int dealt = Math.Max(0, before - target.HPLeft);
+                    hits++; askedAll += ask; dealtAll += dealt;
+                    if (target.HPLeft < Healthcross.Threshold(pct, target.MaxHP) || target.Descriptor.State.IsDead) break;
+                    int c2; string why2;
+                    int need = Healthcross.CrossAmount(target.HPLeft, target.MaxHP, new[] { pct }, out c2, out why2);
+                    ask = Healthcross.NextAsk(need, ask, dealt);   // what landed: the hit points it took (HPLeft before - after)
+                }
+                bool crossedNow = target.HPLeft < Healthcross.Threshold(pct, target.MaxHP);
+                return Healthcross.HitAnswer(target.CharacterName, askedAll, dealtAll, hits, crossedNow, pct, target.HPLeft, target.MaxHP)
+                    + " (a " + picker.Kind + " at " + string.Join("/", picker.Percentages.Select(p => p.ToString()).ToArray()) + " % listens on it)";
+            }
+            HealthHitOnce(target, amount);
+            return "ok: " + amount + " damage to " + target.CharacterName + note + " (a " + picker.Kind + " at " + string.Join("/", picker.Percentages.Select(p => p.ToString()).ToArray()) + " % listens on it); hit points left " + target.HPLeft + " of " + target.MaxHP;
+        }
+
+        /// <summary>One hit of Direct damage from the unit on itself, as before (RuleDealDamage through Rulebook.Trigger).</summary>
+        static RuleDealDamage HealthHitOnce(UnitEntityData target, int amount)
+        {
             var description = new DamageDescription { TypeDescription = new DamageTypeDescription { Type = DamageType.Direct }, Dice = new DiceFormula(0, DiceType.Zero), Bonus = amount };
             var rule = new RuleDealDamage(target, target, new DamageBundle(description.CreateDamage()));
             Rulebook.Trigger(rule);
-            return "ok: " + amount + " damage to " + target.CharacterName + note + " (a " + picker.Kind + " at " + string.Join("/", picker.Percentages.Select(p => p.ToString()).ToArray()) + " % listens on it); hit points left " + target.HPLeft + " of " + target.MaxHP;
+            return rule;
         }
 
         /// <summary>
