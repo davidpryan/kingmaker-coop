@@ -10028,12 +10028,21 @@ namespace KingmakerCoop
             {
                 var lasting = nonStory.Where(k => _keyStreak[k] >= AutoCatchUpChecks).ToList();
                 if (lasting.Count > 0 && dueHeld) { if (!_saveDueSaid) { _saveDueSaid = true; _game.Log(Savedue.HeldLine(lasting)); } lasting.Clear(); }   // src/Savedue.cs: the host's save on its way carries them
+                List<string> partyCovered = Partyheld.Covered(lasting, host, mine);   // src/Partyheld.cs: a member missing from play here is story.party's
+                if (_partyHold.Holds(partyCovered.Count > 0, _now))
+                {
+                    if (!_partyHeldSaid) { _partyHeldSaid = true; _game.Log(Partyheld.HeldLine(partyCovered)); }
+                    lasting = lasting.Where(k => !partyCovered.Contains(k)).ToList();
+                }
+                else if (partyCovered.Count == 0) _partyHeldSaid = false;
                 if (lasting.Count > 0) AutoResend(lasting, differences);
             }
         }
 
         bool _tableHeldSaid;
         readonly SaveDueHold _saveDueHold = new SaveDueHold();
+        readonly PartyHold _partyHold = new PartyHold();
+        bool _partyHeldSaid;
         bool _saveDueSaid;
         /// <summary>Client (src/Savedue.cs), every state check: true while the host's check says a save for this copy is due (bounded).</summary>
         bool SaveDueHolds(Dictionary<string, string> host)
