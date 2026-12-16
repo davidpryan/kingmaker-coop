@@ -755,17 +755,19 @@ namespace KingmakerCoop
             }
             if (w[0] == "pick")
             {
-                // pick <member> <name> [or-none]: the member is ordered to use the nearest object whose name contains <name>,
+                // pick <member> <name> [metres] [or-none]: the member is ordered to use the nearest object whose name contains <name>,
                 // the way a click does (the order goes through the hook, so a client's is relayed). or-none: finding nothing
                 // usable is a pass (an object an earlier step used up; src/Pickobject.cs, dungeon-hub-rest 2026-12-15).
                 bool orNone;
                 w = Pickobject.Strip(w, out orNone);
-                if (w.Length < 3) return "fail: pick needs a party member and part of an object's name";
+                int metres;
+                w = Pickobject.StripMetres(w, out metres);   // [metres]: farther than 40 m (dungeon-shrine, PC fixture job 2026-12-15)
+                if (w.Length != 3) return "fail: pick <member> <part of an object's name> [metres 1-" + Pickobject.MaxMetres + "] [or-none]";
                 UnitEntityData unit = BotUnit(w[1]);
                 if (unit == null) return "fail: no party member '" + w[1] + "'";
                 if (session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
                 InteractionComponent best = null;
-                float bestDistance = 40f;
+                float bestDistance = metres;
                 foreach (MapObjectEntityData d in game.State.MapObjects)
                 {
                     if (d == null || !d.IsInGame || d.View == null || d.View.Interactions == null) continue;
@@ -777,7 +779,7 @@ namespace KingmakerCoop
                         if (distance <= bestDistance) { best = c; bestDistance = distance; }
                     }
                 }
-                if (best == null) return Pickobject.NoneFound(w[2], unit.CharacterName, 40, orNone);
+                if (best == null) return Pickobject.NoneFound(w[2], unit.CharacterName, metres, orNone);
                 string roll = RollKind(best);
                 string before = best.MapObject != null && best.MapObject.Data != null ? ObjectState(best.MapObject.Data) : "?";
                 if (best.Type == InteractionType.Direct) best.Interact(unit);

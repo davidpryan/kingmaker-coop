@@ -26,6 +26,7 @@ Main at 2026-12-10: 0 findings in 513 scenarios. `known.txt` lists unfixed findi
 Add a rule + a selftest case whenever a run shows a new kind of scenario mistake (CONTEXT.md, "Every mistake becomes a check").
 Other static checks: preflight (words, sides; `--static`: log lines, fixtures), `fullsuite.py --budget` (time), datacheck (game data).
 `instep-in-dialog` (PC rerun 2026-12-14 ch1-thornford-akiros: `expect-instep` right after an `expect-same cue` with no answer, close, book step or load between: the scenario takes the conversation as open, and the host sends no state check until it ends).
+`pick-random-area` (PC fixture job 2026-12-15 dungeon-shrine: an object `C pick {m} <name>` with no distance on a fixture whose manifest area is `*`, a seeded dungeon stage: the object need not be within the default 40 m; `pick <member> <name> [metres] [or-none]` takes up to 400). Triage label `no-object-near` (setup).
 
 ## Fixture rules (read `src/FixtureManifest.cs`, PR 919; skipped when the file is absent)
 `fixture-unknown` (a `# fixture:` tag the manifest does not list) and `fixture-no-kingdom` (kingdom verbs on a fixture whose

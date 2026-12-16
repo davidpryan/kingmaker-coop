@@ -1,0 +1,7 @@
+booted 2
+alive 2
+run qa1b081641007 finished: 23 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 2 passed, 0 failed
+SCENARIO dungeon-shrine: 21 passed, 1 failed
+FAIL step 16 [dungeon-shrine:6]: C pick {mine} altar -> fail: no usable object named like 'altar' within 40 m of Valerie
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-15-build-fixtures3/rec/qa1b081641007
