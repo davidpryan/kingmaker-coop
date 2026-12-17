@@ -1,0 +1,86 @@
+run soak-q20261217soak6hloadprobe finished: 7805 passed, 0 failed
+plan:  minutes=360 seed=1 radius=6 lag-every=30 profiles=0/0/0,80/20/1,150/50/5,300/100/10 disconnect-every=60 loadprobe check-every=3 guard=go-on hostload=1
+ended: time is up (360 minutes)   (minutes=360.1 samples host=362 client=362)
+steps: 7805 ok, 0 skipped (nothing to do there), 0 failed
+actions per kind:
+  chaos.drop     ok    20  skipped    0  failed    0
+  chaos.lag      ok    84  skipped    0  failed    0
+  check          ok  2316  skipped    0  failed    0
+  handoff        ok   132  skipped    0  failed    0
+  hostload       ok   175  skipped    0  failed    0
+  loot.client    ok   882  skipped    0  failed    0
+  loot.host      ok   582  skipped    0  failed    0
+  pause.client   ok   244  skipped    0  failed    0
+  pause.host     ok   310  skipped    0  failed    0
+  rejoin         ok   152  skipped    0  failed    0
+  rest           ok    58  skipped    0  failed    0
+  save           ok    62  skipped    0  failed    0
+  setup          ok    14  skipped    0  failed    0
+  stash.client   ok   840  skipped    0  failed    0
+  stash.host     ok   570  skipped    0  failed    0
+  walk.client    ok   681  skipped    0  failed    0
+  walk.host      ok   683  skipped    0  failed    0
+host:
+  statechecks done=0 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=0
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=0 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=53 (from the mod: 0)
+  rtt_ms max=1420 avg=423
+  mem.gc_mb first=361 last=493 max=591 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+  mem.gc_floor_mb first=318 last=457 max=500 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+  mem.mono_mb first=361 last=493 max=591 slope_per_hour=24.2
+  mem.unity_mb first=886 last=962 max=972 slope_per_hour=14.1
+  frame_ms first=11.2 last=11.2 worst=1000
+  mod_ms avg=0.319 first=0.267 last=0.324 worst_in_play=405.8 (bridge.precheck, collector ran, slowest message Game_snap.ack 321 ms, at 86 min, 13:00:14Z) worst_around_loads=868.4
+  collections total=3044 per_min first=8.2 last=8.3
+  alloc_kb per sample first=33553 last=25563 total=10813196 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=369504 recv_kb=99279 recording_kb=243916 log_lines=27377
+  tables entries first=1223 last=2214 max=2214
+  frame_ms under 300 ms/10 % first=11.8 last=11.2 samples=91
+  loading_s=560 (frames outside a game, not in frame_ms)
+client:
+  statechecks done=4750 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=68
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=479 teleported=48 corrections moved=52 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=41 (from the mod: 0)
+  rtt_ms max=1328 avg=381
+  mem.gc_mb first=348 last=530 max=607 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+  mem.gc_floor_mb first=311 last=483 max=490 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+  mem.mono_mb first=348 last=530 max=607 slope_per_hour=33.1
+  mem.unity_mb first=879 last=915 max=918 slope_per_hour=7.2
+  frame_ms first=11.1 last=11.2 worst=1000
+  mod_ms avg=0.212 first=0.187 last=0.199 worst_in_play=418.6 (session.belongings, collector ran, slowest message Digest 7 ms, at 120 min, 13:33:44Z) worst_around_loads=358
+  collections total=1605 per_min first=4.7 last=3.8
+  alloc_kb per sample first=27380 last=19618 total=7878740 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=37104 recv_kb=122903 recording_kb=140686 log_lines=13053
+  tables entries first=526 last=2727 max=2727
+  frame_ms under 300 ms/10 % first=11.8 last=11.2 samples=89
+  loading_s=372 (frames outside a game, not in frame_ms)
+notes (18): save ok: on 'Coop fixture party' (Manual_11_Coop_sync_party.zks), area JamandisMansionThroneroom, test save folder; m=1 chaos.lag soak-lag 0 0 0; m=31 chaos.lag soak-lag 80 20 1; m=61 chaos.drop soak-drop (C1); m=61 chaos.lag soak-lag 150 50 5; m=91 chaos.lag soak-lag 300 100 10; m=121 chaos.drop soak-drop (C3); m=121 chaos.lag soak-lag 0 0 0 ...
+problem log lines (9 distinct):
+  side=C2 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.UnitLogic.EncumbranceHelper.GetPartyCarryingCapacity (System.Collections.Generic.IEnumerable`1[T] partyOverride) (at <07fa1e4d8
+  side=C2 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.AddCharacterToLists_Patch1(Kingmaker.Player,Kingmaker.Ent
+  side=C3 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.UnitLogic.EncumbranceHelper.GetPartyCarryingCapacity (System.Collections.Generic.IEnumerable`1[T] partyOverride) (at <07fa1e4d8
+  side=C3 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.AddCharacterToLists_Patch1(Kingmaker.Player,Kingmaker.Ent
+  side=host unity exception (game): NullReferenceException: Object reference not set to an instance of an object | (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.AddCharacterToLists_Patch1(Kingmaker.Player,Kingmaker.Ent
+  side=client unity exception (game): NullReferenceException: Object reference not set to an instance of an object | (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.AddCharacterToLists_Patch1(Kingmaker.Player,Kingmaker.Ent
+  side=host unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.UnitLogic.EncumbranceHelper.GetPartyCarryingCapacity (System.Collections.Generic.IEnumerable`1[T] partyOverride) (at <07fa1e4d8
+  side=client unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.UnitLogic.EncumbranceHelper.GetPartyCarryingCapacity (System.Collections.Generic.IEnumerable`1[T] partyOverride) (at <07fa1e4d8
+  side=C2 state check: 2 of 89 values differ in items 2 - items.total: host=37 here=38; items.print: host=e540d4de here=c6eacecb
+RED FLAGS (12)
+  host: the live heap (after a collection) grew 300 -> 419 MB (24 MB/hour)
+  host: mem.mono_mb grew 361 -> 493 MB (24 MB/hour)
+  host: worst in-play mod frame above 100 ms: 406 ms (bridge.precheck, collector ran, slowest message Game_snap.ack 321 ms, at 86 min, 13:00:14Z)
+  client: the live heap (after a collection) grew 299 -> 447 MB (31 MB/hour)
+  client: mem.mono_mb grew 348 -> 530 MB (33 MB/hour)
+  client: worst in-play mod frame above 100 ms: 419 ms (session.belongings, collector ran, slowest message Digest 7 ms, at 120 min, 13:33:44Z)
+  C2: the live heap (after a collection) grew 301 -> 450 MB (31 MB/hour)
+  C2: mem.mono_mb grew 356 -> 539 MB (33 MB/hour)
+  C2: worst in-play mod frame above 100 ms: 397 ms (session.apply, collector ran, slowest message Game_prone.state 66 ms, at 276 min, 16:11:44Z)
+  C3: the live heap (after a collection) grew 300 -> 471 MB (36 MB/hour)
+  C3: mem.mono_mb grew 359 -> 556 MB (36 MB/hour)
+  C3: worst in-play mod frame above 100 ms: 437 ms (session.messages > session.messages.snapshots, collector ran, slowest message SaveEnd 179 ms, at 114 min, 13:28:17Z)

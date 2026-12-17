@@ -1,0 +1,157 @@
+run soak-q20261217soak6hloadprobe finished: 7805 passed, 0 failed
+SOAK plan minutes=360 seed=1 radius=6 lag-every=30 profiles=0/0/0,80/20/1,150/50/5,300/100/10 disconnect-every=60 loadprobe check-every=3 guard=go-on hostload=1
+SOAK end time is up (360 minutes)
+SOAK minutes=360.1 samples host=362 client=362
+SOAK action chaos.drop ok=20 skipped=0 failed=0
+SOAK action chaos.lag ok=84 skipped=0 failed=0
+SOAK action check ok=2316 skipped=0 failed=0
+SOAK action handoff ok=132 skipped=0 failed=0
+SOAK action hostload ok=175 skipped=0 failed=0
+SOAK action loot.client ok=882 skipped=0 failed=0
+SOAK action loot.host ok=582 skipped=0 failed=0
+SOAK action pause.client ok=244 skipped=0 failed=0
+SOAK action pause.host ok=310 skipped=0 failed=0
+SOAK action rejoin ok=152 skipped=0 failed=0
+SOAK action rest ok=58 skipped=0 failed=0
+SOAK action save ok=62 skipped=0 failed=0
+SOAK action setup ok=14 skipped=0 failed=0
+SOAK action stash.client ok=840 skipped=0 failed=0
+SOAK action stash.host ok=570 skipped=0 failed=0
+SOAK action walk.client ok=681 skipped=0 failed=0
+SOAK action walk.host ok=683 skipped=0 failed=0
+SOAK steps ok=7805 skipped=0 failed=0
+SOAK host statechecks done=0 differing=0 rate first-half=0 second-half=0
+SOAK host repairs asked=0 applied=0 resyncs=0 saves-loaded=0
+SOAK host catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+SOAK host glides started=0 teleported=0 corrections moved=0 hp=0 buffs=0
+SOAK host guard trips=0
+SOAK host game errors skipped: obstacles=8 party-lists=28
+SOAK host log exceptions=0 failures=0 unity-exceptions=53 (from the mod: 0)
+SOAK host rtt_ms max=1420 avg=423
+SOAK host mem.gc_mb first=361 last=493 max=591 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+SOAK host mem.gc_floor_mb first=318 last=457 max=500 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+SOAK host mem.live_mb first=320 last=457 max=466 slope_per_hour=23.8 (median of pairwise slopes; lowest of first quarter 300, of last quarter 419)
+SOAK host mem.mono_mb first=361 last=493 max=591 slope_per_hour=24.2
+SOAK host mem.unity_mb first=886 last=962 max=972 slope_per_hour=14.1
+SOAK host load probe: 235 load(s) probed, the settled heap changed +11.1 MB over them (+0.0 MB per load)
+SOAK host mod_ms avg=0.319 first=0.267 last=0.324 worst_in_play=405.8 (bridge.precheck, collector ran, slowest message Game_snap.ack 321 ms, at 86 min, 13:00:14Z) worst_around_loads=868.4
+SOAK host collections total=3044 per_min first=8.2 last=8.3
+SOAK host alloc_kb per sample first=33553 last=25563 total=10813196 (heap growth while the mod ran, frames without a collection)
+SOAK host traffic sent_kb=369504 recv_kb=99279 recording_kb=243916 log_lines=27377
+SOAK host tables entries first=1223 last=2214 max=2214
+SOAK host tables largest bridge._confirmSeen last=406 first=28 max=406, bridge._lootwinGoneTags last=244 first=48 max=244, bridge._foreignSites last=240 first=240 max=240, session._lastSample last=224 first=224 max=224, session._ownDigest last=224 first=224 max=224, bridge._recentLog last=120 first=120 max=120
+SOAK host frame_ms first=11.2 last=11.2 worst=1000
+SOAK host frame_ms under 300 ms/10 % first=11.8 last=11.2 samples=91
+SOAK host loading_s=560 (frames outside a game, not in frame_ms)
+SOAK client statechecks done=4750 differing=0 rate first-half=0 second-half=0
+SOAK client repairs asked=0 applied=0 resyncs=0 saves-loaded=68
+SOAK client catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+SOAK client glides started=479 teleported=48 corrections moved=52 hp=0 buffs=0
+SOAK client guard trips=0
+SOAK client game errors skipped: obstacles=9 party-lists=16
+SOAK client log exceptions=0 failures=0 unity-exceptions=41 (from the mod: 0)
+SOAK client rtt_ms max=1328 avg=381
+SOAK client mem.gc_mb first=348 last=530 max=607 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+SOAK client mem.gc_floor_mb first=311 last=483 max=490 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+SOAK client mem.live_mb first=314 last=484 max=500 slope_per_hour=31.5 (median of pairwise slopes; lowest of first quarter 299, of last quarter 447)
+SOAK client mem.mono_mb first=348 last=530 max=607 slope_per_hour=33.1
+SOAK client mem.unity_mb first=879 last=915 max=918 slope_per_hour=7.2
+SOAK client load probe: 68 load(s) probed, the settled heap changed +58.4 MB over them (+0.9 MB per load)
+SOAK client mod_ms avg=0.212 first=0.187 last=0.199 worst_in_play=418.6 (session.belongings, collector ran, slowest message Digest 7 ms, at 120 min, 13:33:44Z) worst_around_loads=358
+SOAK client collections total=1605 per_min first=4.7 last=3.8
+SOAK client alloc_kb per sample first=27380 last=19618 total=7878740 (heap growth while the mod ran, frames without a collection)
+SOAK client traffic sent_kb=37104 recv_kb=122903 recording_kb=140686 log_lines=13053
+SOAK client tables entries first=526 last=2727 max=2727
+SOAK client tables largest bridge._stashSaidAt last=247 first=49 max=247, bridge._lootwinGoneHere last=244 first=120 max=244, bridge._foreignSites last=240 first=240 max=240, session._lastMyDigest last=226 first=226 max=226, session._lastSample last=226 first=226 max=226, session._ownDigest last=226 first=226 max=226
+SOAK client frame_ms first=11.1 last=11.2 worst=1000
+SOAK client frame_ms under 300 ms/10 % first=11.8 last=11.2 samples=89
+SOAK client loading_s=372 (frames outside a game, not in frame_ms)
+SOAK C2 statechecks done=4743 differing=1 rate first-half=0 second-half=0
+SOAK C2 repairs asked=0 applied=0 resyncs=0 saves-loaded=68
+SOAK C2 catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+SOAK C2 glides started=464 teleported=48 corrections moved=48 hp=0 buffs=0
+SOAK C2 guard trips=0
+SOAK C2 game errors skipped: obstacles=9 party-lists=25
+SOAK C2 log exceptions=0 failures=0 unity-exceptions=51 (from the mod: 0)
+SOAK C2 rtt_ms max=1753 avg=395
+SOAK C2 mem.gc_mb first=356 last=539 max=620 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+SOAK C2 mem.gc_floor_mb first=315 last=485 max=497 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+SOAK C2 mem.live_mb first=317 last=487 max=505 slope_per_hour=30.8 (median of pairwise slopes; lowest of first quarter 301, of last quarter 450)
+SOAK C2 mem.mono_mb first=356 last=539 max=620 slope_per_hour=32.7
+SOAK C2 mem.unity_mb first=879 last=914 max=918 slope_per_hour=7.3
+SOAK C2 load probe: 68 load(s) probed, the settled heap changed +68.2 MB over them (+1.0 MB per load)
+SOAK C2 mod_ms avg=0.21 first=0.188 last=0.207 worst_in_play=397.3 (session.apply, collector ran, slowest message Game_prone.state 66 ms, at 276 min, 16:11:44Z) worst_around_loads=365
+SOAK C2 collections total=1596 per_min first=4.6 last=3.7
+SOAK C2 alloc_kb per sample first=26947 last=19368 total=7998500 (heap growth while the mod ran, frames without a collection)
+SOAK C2 traffic sent_kb=36561 recv_kb=122926 recording_kb=139620 log_lines=13238
+SOAK C2 tables entries first=476 last=2728 max=2728
+SOAK C2 tables largest bridge._stashSaidAt last=248 first=48 max=248, bridge._lootwinGoneHere last=244 first=120 max=244, bridge._foreignSites last=240 first=240 max=240, session._lastMyDigest last=226 first=226 max=226, session._lastSample last=226 first=226 max=226, session._ownDigest last=226 first=226 max=226
+SOAK C2 frame_ms first=11.1 last=11.1 worst=1000
+SOAK C2 frame_ms under 300 ms/10 % first=11.8 last=11.1 samples=89
+SOAK C2 loading_s=374 (frames outside a game, not in frame_ms)
+SOAK C3 statechecks done=4755 differing=0 rate first-half=0 second-half=0
+SOAK C3 repairs asked=0 applied=0 resyncs=0 saves-loaded=68
+SOAK C3 catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+SOAK C3 glides started=471 teleported=48 corrections moved=49 hp=0 buffs=0
+SOAK C3 guard trips=0
+SOAK C3 game errors skipped: obstacles=9 party-lists=33
+SOAK C3 log exceptions=0 failures=0 unity-exceptions=62 (from the mod: 0)
+SOAK C3 rtt_ms max=1249 avg=389
+SOAK C3 mem.gc_mb first=359 last=556 max=634 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+SOAK C3 mem.gc_floor_mb first=317 last=504 max=511 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+SOAK C3 mem.live_mb first=320 last=505 max=522 slope_per_hour=35.7 (median of pairwise slopes; lowest of first quarter 300, of last quarter 471)
+SOAK C3 mem.mono_mb first=359 last=556 max=634 slope_per_hour=36.4
+SOAK C3 mem.unity_mb first=880 last=916 max=918 slope_per_hour=7.2
+SOAK C3 load probe: 68 load(s) probed, the settled heap changed +58.3 MB over them (+0.9 MB per load)
+SOAK C3 mod_ms avg=0.21 first=0.185 last=0.207 worst_in_play=437.1 (session.messages > session.messages.snapshots, collector ran, slowest message SaveEnd 179 ms, at 114 min, 13:28:17Z) worst_around_loads=342
+SOAK C3 collections total=1585 per_min first=4.6 last=3.7
+SOAK C3 alloc_kb per sample first=27686 last=18085 total=7682360 (heap growth while the mod ran, frames without a collection)
+SOAK C3 traffic sent_kb=25595 recv_kb=122980 recording_kb=129760 log_lines=13036
+SOAK C3 tables entries first=467 last=2699 max=2726
+SOAK C3 tables largest bridge._stashSaidAt last=246 first=49 max=246, bridge._lootwinGoneHere last=244 first=120 max=244, bridge._foreignSites last=240 first=240 max=240, session._lastMyDigest last=226 first=226 max=226, session._lastSample last=226 first=226 max=226, session._ownDigest last=226 first=226 max=226
+SOAK C3 frame_ms first=11.1 last=11.1 worst=1000
+SOAK C3 frame_ms under 300 ms/10 % first=11.6 last=11.1 samples=89
+SOAK C3 loading_s=377 (frames outside a game, not in frame_ms)
+FLAG host: the live heap (after a collection) grew 300 -> 419 MB (24 MB/hour)
+FLAG host: mem.mono_mb grew 361 -> 493 MB (24 MB/hour)
+FLAG host: worst in-play mod frame above 100 ms: 406 ms (bridge.precheck, collector ran, slowest message Game_snap.ack 321 ms, at 86 min, 13:00:14Z)
+FLAG client: the live heap (after a collection) grew 299 -> 447 MB (31 MB/hour)
+FLAG client: mem.mono_mb grew 348 -> 530 MB (33 MB/hour)
+FLAG client: worst in-play mod frame above 100 ms: 419 ms (session.belongings, collector ran, slowest message Digest 7 ms, at 120 min, 13:33:44Z)
+FLAG C2: the live heap (after a collection) grew 301 -> 450 MB (31 MB/hour)
+FLAG C2: mem.mono_mb grew 356 -> 539 MB (33 MB/hour)
+FLAG C2: worst in-play mod frame above 100 ms: 397 ms (session.apply, collector ran, slowest message Game_prone.state 66 ms, at 276 min, 16:11:44Z)
+FLAG C3: the live heap (after a collection) grew 300 -> 471 MB (36 MB/hour)
+FLAG C3: mem.mono_mb grew 359 -> 556 MB (36 MB/hour)
+FLAG C3: worst in-play mod frame above 100 ms: 437 ms (session.messages > session.messages.snapshots, collector ran, slowest message SaveEnd 179 ms, at 114 min, 13:28:17Z)
+EXC side=C2 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.UnitLogic.EncumbranceHelper.GetPartyCarryingCapacity (System.Collections.Generic.IEnumerable`1[T] partyOverride) (at <07fa1e4d8
+EXC side=C2 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.AddCharacterToLists_Patch1(Kingmaker.Player,Kingmaker.Ent
+EXC side=C3 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.UnitLogic.EncumbranceHelper.GetPartyCarryingCapacity (System.Collections.Generic.IEnumerable`1[T] partyOverride) (at <07fa1e4d8
+EXC side=C3 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.AddCharacterToLists_Patch1(Kingmaker.Player,Kingmaker.Ent
+EXC side=host unity exception (game): NullReferenceException: Object reference not set to an instance of an object | (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.AddCharacterToLists_Patch1(Kingmaker.Player,Kingmaker.Ent
+EXC side=client unity exception (game): NullReferenceException: Object reference not set to an instance of an object | (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.AddCharacterToLists_Patch1(Kingmaker.Player,Kingmaker.Ent
+EXC side=host unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.UnitLogic.EncumbranceHelper.GetPartyCarryingCapacity (System.Collections.Generic.IEnumerable`1[T] partyOverride) (at <07fa1e4d8
+EXC side=client unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.UnitLogic.EncumbranceHelper.GetPartyCarryingCapacity (System.Collections.Generic.IEnumerable`1[T] partyOverride) (at <07fa1e4d8
+EXC side=C2 state check: 2 of 89 values differ in items 2 - items.total: host=37 here=38; items.print: host=e540d4de here=c6eacecb
+NOTE save ok: on 'Coop fixture party' (Manual_11_Coop_sync_party.zks), area JamandisMansionThroneroom, test save folder
+NOTE m=1 chaos.lag soak-lag 0 0 0
+NOTE m=31 chaos.lag soak-lag 80 20 1
+NOTE m=61 chaos.drop soak-drop (C1)
+NOTE m=61 chaos.lag soak-lag 150 50 5
+NOTE m=91 chaos.lag soak-lag 300 100 10
+NOTE m=121 chaos.drop soak-drop (C3)
+NOTE m=121 chaos.lag soak-lag 0 0 0
+NOTE m=151 chaos.lag soak-lag 80 20 1
+NOTE m=181 chaos.drop soak-drop (C2)
+NOTE m=181 chaos.lag soak-lag 150 50 5
+NOTE m=211 chaos.lag soak-lag 300 100 10
+NOTE m=241 chaos.drop soak-drop (C2)
+NOTE m=241 chaos.lag soak-lag 0 0 0
+NOTE m=271 chaos.lag soak-lag 80 20 1
+NOTE m=301 chaos.drop soak-drop (C1)
+NOTE m=301 chaos.lag soak-lag 150 50 5
+NOTE m=331 chaos.lag soak-lag 300 100 10
+METRICS run host minutes=360.14 atkwait.held=0.00 atkwait.swings=0.00 atkwait.timedout=0.00 atkwait.wait_s=0.00 castwait.casts=0.00 castwait.dropped=0.00 castwait.lost=0.00 castwait.timedout=0.00 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.68 glides.started=0.00 glides.teleported=0.00 guard.charlists=0.08 guard.charlists.rebuilds=0.08 guard.charlists.units=0.00 guard.obstacles=0.02 guard.obstacles.nodata=0.02 guard.obstacles.nodescriptor=0.00 hostgone.takenout=0.00 onesided.takenout=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 resync.auto=0.00 resync.targeted=0.00 resync.targeted.fixed=0.00 saveask.total=0.00 saves.loaded=0.00 srwait.held=0.00 srwait.timedout=0.00 srwait.wait_s=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 unity.exceptions=0.15 unity.exceptions.coop=0.00 atkwait.longest_ms=0 atkwait.mean_ms=0 atkwait.meanheld_ms=0 castwait.longest_ms=0 mem.mono_mb=500 mem.unity_mb=972 mem.unity_reserved_mb=1133 mod.table.bridge._confirmSeen=406 mod.table.bridge._foreignSites=240 mod.table.bridge._lootwinGoneTags=244 mod.table.bridge._recentLog=120 mod.table_entries.bridge=1437 rtt_ms=871 soak.combat=0 soak.dialog=0 srwait.longest_ms=0
+METRICS run client minutes=360.14 atkwait.held=0.00 atkwait.swings=0.00 atkwait.timedout=0.00 atkwait.wait_s=0.00 castwait.casts=0.00 castwait.dropped=0.00 castwait.lost=0.00 castwait.timedout=0.00 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.14 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.32 glides.started=1.33 glides.teleported=0.13 guard.charlists=0.04 guard.charlists.rebuilds=0.04 guard.charlists.units=0.00 guard.obstacles=0.02 guard.obstacles.nodata=0.02 guard.obstacles.nodescriptor=0.00 hostgone.takenout=0.00 onesided.takenout=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 resync.auto=0.00 resync.targeted=0.00 resync.targeted.fixed=0.00 saveask.total=0.00 saves.loaded=0.19 srwait.held=0.00 srwait.timedout=0.00 srwait.wait_s=0.00 statecheck.differing=0.00 statecheck.done=13.21 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 unity.exceptions=0.11 unity.exceptions.coop=0.00 atkwait.longest_ms=0 atkwait.mean_ms=0 atkwait.meanheld_ms=0 castwait.longest_ms=0 mem.mono_mb=589 mem.unity_mb=918 mem.unity_reserved_mb=1084 mod.table.bridge._foreignSites=240 mod.table.bridge._lootwinGoneHere=244 mod.table.bridge._partHostDigestSeen=224 mod.table.bridge._stashSaidAt=247 mod.table_entries.bridge=1518 rtt_ms=874 soak.combat=0 soak.dialog=0 srwait.longest_ms=0
+METRICS scenario:soak:setup host minutes=360.14 atkwait.held=0.00 atkwait.swings=0.00 atkwait.timedout=0.00 atkwait.wait_s=0.00 castwait.casts=0.00 castwait.dropped=0.00 castwait.lost=0.00 castwait.timedout=0.00 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.68 glides.started=0.00 glides.teleported=0.00 guard.charlists=0.08 guard.charlists.rebuilds=0.08 guard.charlists.units=0.00 guard.obstacles=0.02 guard.obstacles.nodata=0.02 guard.obstacles.nodescriptor=0.00 hostgone.takenout=0.00 onesided.takenout=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 resync.auto=0.00 resync.targeted=0.00 resync.targeted.fixed=0.00 saveask.total=0.00 saves.loaded=0.00 srwait.held=0.00 srwait.timedout=0.00 srwait.wait_s=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 unity.exceptions=0.15 unity.exceptions.coop=0.00 atkwait.longest_ms=0 atkwait.mean_ms=0 atkwait.meanheld_ms=0 castwait.longest_ms=0 mem.mono_mb=500 mem.unity_mb=972 mem.unity_reserved_mb=1133 mod.table.bridge._confirmSeen=406 mod.table.bridge._foreignSites=240 mod.table.bridge._lootwinGoneTags=244 mod.table.bridge._recentLog=120 mod.table_entries.bridge=1437 rtt_ms=871 soak.combat=0 soak.dialog=0 srwait.longest_ms=0
+METRICS scenario:soak:setup client minutes=360.14 atkwait.held=0.00 atkwait.swings=0.00 atkwait.timedout=0.00 atkwait.wait_s=0.00 castwait.casts=0.00 castwait.dropped=0.00 castwait.lost=0.00 castwait.timedout=0.00 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.14 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.32 glides.started=1.33 glides.teleported=0.13 guard.charlists=0.04 guard.charlists.rebuilds=0.04 guard.charlists.units=0.00 guard.obstacles=0.02 guard.obstacles.nodata=0.02 guard.obstacles.nodescriptor=0.00 hostgone.takenout=0.00 onesided.takenout=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 resync.auto=0.00 resync.targeted=0.00 resync.targeted.fixed=0.00 saveask.total=0.00 saves.loaded=0.19 srwait.held=0.00 srwait.timedout=0.00 srwait.wait_s=0.00 statecheck.differing=0.00 statecheck.done=13.21 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 unity.exceptions=0.11 unity.exceptions.coop=0.00 atkwait.longest_ms=0 atkwait.mean_ms=0 atkwait.meanheld_ms=0 castwait.longest_ms=0 mem.mono_mb=589 mem.unity_mb=918 mem.unity_reserved_mb=1084 mod.table.bridge._foreignSites=240 mod.table.bridge._lootwinGoneHere=244 mod.table.bridge._partHostDigestSeen=224 mod.table.bridge._stashSaidAt=247 mod.table_entries.bridge=1518 rtt_ms=874 soak.combat=0 soak.dialog=0 srwait.longest_ms=0
