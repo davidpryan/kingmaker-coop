@@ -1,0 +1,6 @@
+run: full (every scenario)
+pair first: 0 table scenario(s) wait for their pair version in this run
+chunk scripts: 1 checked, 0 misread
+1 pair scenarios in 1 chunks (~2 chunk-min, ~1 min on 2 pair(s)); 0 table scenarios in 0 chunks; 0 left out
+  longest: ~2 min ui-inv-drag
+tables: 

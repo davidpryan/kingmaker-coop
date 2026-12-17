@@ -1,0 +1,14 @@
+{
+ "attempt": 1,
+ "batch": null,
+ "counts": {
+  "PASS": 1
+ },
+ "detail": "1 scenarios: {\"PASS\": 1}",
+ "finished": "2026-12-17T11:33:12Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-17-gap-rerun3",
+ "sha": "e88d931b",
+ "started": "2026-12-17T11:30:11Z",
+ "state": "PASS"
+}
