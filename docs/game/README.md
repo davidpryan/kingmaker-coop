@@ -159,6 +159,16 @@ Where to go next:
 - Steam Cloud uploads every save, co-op and test ones too (`SteamSavesReplicator`, #351); the test copies run with
   cloud off (#355).
 - Mod: `src/Session.cs` (handoff rules), `SaveDelta`, `Saveroom`, `Ownsave`, `Roundsave`, `GameBridge.Travelsave.cs`, `GameBridge.BotSaves.cs`.
+- A load disposes each unit's data (`EntityDataBase.Dispose`: `View.Data = null`, `View = null`) before its view is
+  disabled; the view's movement agent stays enabled until `SceneLoader.UnloadEntitiesCoroutine` destroys `DynamicRoot`
+  and `CrossSceneRoot`. Each agent's `OnDisable` calls `ObstaclesHelper.RemoveFromGroup`, which pairs the old group's
+  other members with `TryConnectUnits` (void); that reads `o1.Unit?.EntityData.Descriptor.Faction` with only `Unit`
+  checked, so a member whose data is gone throws a NullReferenceException at IL_0051 (seen on joined copies only, 6 in
+  the 6-hour soak, each while the host's save loaded). `RemoveFromGroup` callers: the three `OnDisable`s,
+  `UnitMovementAgent.OnPathComplete`, `UnitEntityView.EnterProneState`; `ConnectToGroups` callers: `UnitMovementAgent.Stop`,
+  `UnitMovementAgentContinious.Stop`, `UnitEntityView.LeaveProneState`, `UnitMoveController.Activate`. The mod's glide
+  (`MoveChecked`, `TraceAlongNavmesh`) reaches none of them. Mod: switch "obstacleguard" skips the call for a torn-down
+  unit (`src/Obstacleguard.cs`). [IL 2026-12-17]
 
 ## Areas, travel, world map, dungeon
 

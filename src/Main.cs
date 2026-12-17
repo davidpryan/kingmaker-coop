@@ -362,6 +362,15 @@ namespace KingmakerCoop
             Hook(harmony, "standing up a unit killed by negative levels (the game's own loop hangs on permanent levels)", typeof(Kingmaker.Controllers.Units.UnitReturnToConsciousController), "MakeUnitConscious", new[] { typeof(UnitEntityData) }, "DrainwakePrefix");
         }
 
+        static void InstallObstacleguardHooks(HarmonyInstance harmony)
+        {
+            // Thread "obstacleguard" (switch "obstacleguard"), checked in 2.1.7b: private static void
+            // ObstaclesHelper.TryConnectUnits(UnitMovementAgentBase, UnitMovementAgentBase) (208 IL bytes) reads both units'
+            // EntityData.Descriptor.Faction with only the view null-checked; a load disposes units' data before their agents'
+            // OnDisable re-groups them, and it throws. The prefix skips the call only for a unit already torn down.
+            Hook(harmony, "re-grouping standing units (the game throws on a unit a load already took down)", typeof(Kingmaker.View.ObstaclesHelper), "TryConnectUnits", new[] { typeof(Kingmaker.View.UnitMovementAgentBase), typeof(Kingmaker.View.UnitMovementAgentBase) }, "ObstacleguardPrefix");
+        }
+
         static void InstallPartyselHooks(HarmonyInstance harmony)
         {
             // Risk S9 (switch "partysel"), checked in 2.1.7b: public override void ShowPartySelection.RunAction().
@@ -1002,6 +1011,7 @@ namespace KingmakerCoop
             Safely("InstallLoottrigHooks", () => InstallLoottrigHooks(harmony));   // scene scan High risk
             Safely("InstallSavekeepHooks", () => InstallSavekeepHooks(harmony));   // kingdom autosave crash to the menu (PR 749 run)
             Safely("InstallDrainwakeHooks", () => InstallDrainwakeHooks(harmony));   // the game's MakeUnitConscious hang on permanent negative levels
+            Safely("InstallObstacleguardHooks", () => InstallObstacleguardHooks(harmony));   // the game's TryConnectUnits error while a load takes units down
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
@@ -3446,6 +3456,12 @@ namespace KingmakerCoop
         static void DrainwakePrefix(UnitEntityData __0)
         {
             try { GameBridge.DrainwakeBefore(__0); } catch (Exception) { }
+        }
+
+        // Thread "obstacleguard": the game's TryConnectUnits must not throw on a unit a load already took down.
+        static bool ObstacleguardPrefix(Kingmaker.View.UnitMovementAgentBase __0, Kingmaker.View.UnitMovementAgentBase __1)
+        {
+            try { return GameBridge.ObstacleguardBefore(__0, __1); } catch (Exception) { return true; }
         }
 
         // Thread "scenesets": the loader asks one area scene's condition; the joined copy's answer becomes the host's.
