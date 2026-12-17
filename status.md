@@ -1,6 +1,6 @@
 # PC test queue: running
 
-updated 2026-12-17T19:54:47Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-17T20:09:49Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
 job `2026-12-17-soak-2c-autonomy-leak` (2-copy memory soak: verify the autonomy-log leak fix (#1115, PR 1133); last PC test), started 2026-12-17T19:39:24Z, attempt 1, main 60f934fc
 scenarios finished so far: 0 {}
