@@ -3137,6 +3137,7 @@ namespace KingmakerCoop
         }
 
         ItemsCollection _botLoot;
+        readonly Untilquiet _untilQuiet = new Untilquiet();   // "answer ... until-quiet" (src/Untilquiet.cs)
         readonly Answerended _answerEnded = new Answerended();   // "answer ... if-open" after an answer ended the conversation (src/Answerended.cs)
         ItemSlot _botSlot;
         ItemEntity _botItem;
@@ -3774,6 +3775,16 @@ namespace KingmakerCoop
                 // book): "fail" while it stays open, so the retry answers again; "ok" once it has closed.
                 bool untilClosed = w.Length > 2 && w[w.Length - 1] == "until-closed";
                 if (d.Dialog == null && untilClosed) return "ok: no conversation is open here (it has closed)";
+                // r19 (PC fixtures-r18 build-prologue-start): "retry <s> H answer fresh until-quiet" walks a cutscene's
+                // conversations one after another (a new game's opening) until the game can be saved (src/Untilquiet.cs).
+                bool untilQuiet = Untilquiet.Asked(w);
+                if (untilQuiet)
+                {
+                    double uqNow = UnityEngine.Time.realtimeSinceStartup;
+                    bool quiet = QuietMoment;
+                    var act = _untilQuiet.Next(d.Dialog != null, quiet, uqNow);
+                    if (act != Untilquiet.Act.Answer) return _untilQuiet.NoneOpen(act, quiet ? null : NotQuietWhy(), uqNow);
+                }
                 if (d.Dialog == null) return "fail: no conversation is open here";
                 List<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer> answers = d.Answers.ToList();
                 int pick = 0;
@@ -3847,7 +3858,7 @@ namespace KingmakerCoop
                 // step used to say "ok: chose"; say so, and fail at once where the step needs the answer to run.
                 if (!IsSystemAnswer(chosen) && DlgspeakerIsSuggester(Session.LocalId))
                 {
-                    bool mustRun = untilClosed || (w.Length > 2 && w[2] == "walk");
+                    bool mustRun = untilClosed || untilQuiet || (w.Length > 2 && w[2] == "walk");
                     string speakerName = Session.PlayerName(DlgspeakerNow);
                     if (!mustRun) d.SelectAnswer(chosen, null);   // made as before: the hook shows it as the host's suggestion
                     return Answerpick.SuggestionResult(chosen.name, speakerName, mustRun);
@@ -3855,6 +3866,7 @@ namespace KingmakerCoop
 #endif
                 d.SelectAnswer(chosen, null);   // through the hook: a client's choice goes to the host as a request
                 _answerEnded.Answered(inDialog, UnityEngine.Time.realtimeSinceStartup);   // src/Answerended.cs
+                if (untilQuiet) return _untilQuiet.Answered(inDialog, chosen.name, answers.Count, Dialogs.Dialog != null);
                 if (untilClosed && Dialogs.Dialog != null) return "fail: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'; still open at cue " + (Dialogs.CurrentCue != null ? Dialogs.CurrentCue.name : "(none)");
                 return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'" + (untilClosed ? "; the conversation has closed" : "");
             }
