@@ -174,7 +174,44 @@ namespace KingmakerCoop
         /// Mod Manager's log, this mod's logs of the last three days, difference and other reports, then recordings.
         /// Main thread (paths only; nothing is read). Also the playtest report's bundle (GameBridge.Playreport.cs).
         /// </summary>
+        /// <summary>
+        /// Where the logs are, read on the main thread (Unity's Application values may not be read from a worker).
+        /// LogSourcesAt then lists the files from these on any thread (soak 2026-12-16: a problem report's file listing on the
+        /// main thread held a frame for 80-400 ms on every copy at each drop).
+        /// </summary>
+        internal sealed class LogPlaces
+        {
+            public string Console, Company = "Owlcat Games", Product = "Pathfinder Kingmaker", Persistent, GamePersistent, UmmLog, UmmFolder;
+        }
+
+        LogPlaces ReadLogPlaces()
+        {
+            var p = new LogPlaces();
+            try { p.Console = UnityEngine.Application.consoleLogPath; } catch (Exception) { }
+            try { p.Company = UnityEngine.Application.companyName; p.Product = UnityEngine.Application.productName; } catch (Exception) { }
+            try { p.Persistent = UnityEngine.Application.persistentDataPath; } catch (Exception) { }
+            try { p.GamePersistent = Kingmaker.Utility.ApplicationPaths.persistentDataPath; } catch (Exception) { }
+            try
+            {
+                Type logger = typeof(UnityModManager).GetNestedType("Logger", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                System.Reflection.FieldInfo field = logger == null ? null : logger.GetField("filepath", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                p.UmmLog = field == null ? null : field.GetValue(null) as string;
+                p.UmmFolder = Path.GetDirectoryName(typeof(UnityModManager).Assembly.Location);
+            }
+            catch (Exception) { }
+            return p;
+        }
+
+        /// <summary>Main thread: the places, the autonomy file brought up to date, then the listing.</summary>
         List<KeyValuePair<string, string>> LogSources(string logs, out string recordingNotes)
+        {
+            LogPlaces places = ReadLogPlaces();
+            AutonomyWriteForLogs();
+            return LogSourcesAt(logs, places, out recordingNotes, Log);
+        }
+
+        /// <summary>Any thread: no game or Unity calls; `log` may be null (a worker must not log).</summary>
+        List<KeyValuePair<string, string>> LogSourcesAt(string logs, LogPlaces places, out string recordingNotes, Action<string> log)
         {
             var sources = new List<KeyValuePair<string, string>>();   // name in the zip -> file
             Action<string, string> add = (prefix, file) =>
@@ -194,12 +231,10 @@ namespace KingmakerCoop
             };
             string[] gameLogs = { "Player.log", "Player-prev.log", "output_log.txt", "GameLog.txt", "GameLogFull.txt", "GameLogPrev.txt" };
             Action<string> addFolder = dir => { try { if (!string.IsNullOrEmpty(dir)) foreach (string f in gameLogs) add("game", Path.Combine(dir, f)); } catch (Exception) { } };
-            string console = null;
-            try { console = UnityEngine.Application.consoleLogPath; } catch (Exception) { }
+            string console = places.Console;
             add("game", console);
             if (!string.IsNullOrEmpty(console)) addFolder(Path.GetDirectoryName(console));
-            string company = "Owlcat Games", product = "Pathfinder Kingmaker";
-            try { company = UnityEngine.Application.companyName; product = UnityEngine.Application.productName; } catch (Exception) { }
+            string company = places.Company, product = places.Product;
             string home = Environment.GetEnvironmentVariable("HOME") ?? Environment.GetEnvironmentVariable("USERPROFILE") ?? "";
             if (home != "")
             {
@@ -208,17 +243,11 @@ namespace KingmakerCoop
                 addFolder(Path.Combine(Path.Combine(home, "AppData/LocalLow"), Path.Combine(company, product))); // Windows
                 addFolder(Path.Combine(Path.Combine(home, ".config/unity3d"), Path.Combine(company, product)));  // Linux
             }
-            try { addFolder(UnityEngine.Application.persistentDataPath); } catch (Exception) { }
-            try { addFolder(Kingmaker.Utility.ApplicationPaths.persistentDataPath); } catch (Exception) { }
+            addFolder(places.Persistent);
+            addFolder(places.GamePersistent);
             // Unity Mod Manager's log: its Logger.filepath, else Log.txt next to its own assembly.
-            try
-            {
-                Type logger = typeof(UnityModManager).GetNestedType("Logger", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-                System.Reflection.FieldInfo field = logger == null ? null : logger.GetField("filepath", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-                add("unitymodmanager", field == null ? null : field.GetValue(null) as string);
-                add("unitymodmanager", Path.Combine(Path.GetDirectoryName(typeof(UnityModManager).Assembly.Location), "Log.txt"));
-            }
-            catch (Exception) { }
+            add("unitymodmanager", places.UmmLog);
+            if (places.UmmFolder != null) add("unitymodmanager", Path.Combine(places.UmmFolder, "Log.txt"));
             // This mod's own logs from the last three days (both copies when two run on one machine), newest first.
             try
             {
@@ -229,7 +258,7 @@ namespace KingmakerCoop
             RecoverAddDiffReports(logs, add);
             AutonomyAddReports(logs, add);
             PrecheckAddReports(logs, add);
-            recordingNotes = BlackboxAddReports(logs, add);
+            recordingNotes = BlackboxAddReports(logs, add, log);
             return sources;
         }
 

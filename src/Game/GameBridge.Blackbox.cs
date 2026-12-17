@@ -87,7 +87,7 @@ namespace KingmakerCoop
         /// Blackbox.LogsRecordingBytes in all (middle segments are cut first; issue #3). Returns lines for about.txt
         /// naming what was left out ("" when nothing was).
         /// </summary>
-        string BlackboxAddReports(string logs, Action<string, string> add)
+        string BlackboxAddReports(string logs, Action<string, string> add, Action<string> log)
         {
             try
             {
@@ -95,7 +95,7 @@ namespace KingmakerCoop
                 var leftOut = new List<string>();
                 foreach (string f in Blackbox.FilesForLogs(folder, 3, Blackbox.LogsRecordingBytes, DateTime.UtcNow.AddDays(-3), leftOut)) add("recordings", f);
                 if (leftOut.Count == 0) return "";
-                Log("Co-op: Save my logs: " + leftOut.Count + " recording segment(s) left out to keep the zip small");
+                if (log != null) log("Co-op: Save my logs: " + leftOut.Count + " recording segment(s) left out to keep the zip small");
                 return Environment.NewLine + "Recording segments left out:" + Environment.NewLine + "  " + string.Join(Environment.NewLine + "  ", leftOut.ToArray()) + Environment.NewLine;
             }
             catch (Exception) { return ""; }

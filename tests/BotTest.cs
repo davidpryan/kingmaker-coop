@@ -859,6 +859,7 @@ static class BotTest
     /// </summary>
     static readonly Dictionary<string, string> NoScenarioYet = new Dictionary<string, string>
     {
+        { "obstacleguard", "acts only inside the game's own teardown on a load (a contact group of 3 or more standing units whose data is disposed before their agents are disabled); no bot step can aim at it, so the soak shows it by guard.obstacles and the absence of TryConnectUnits errors" },
         { "savekeep", "acts only when the game's own save thread fails (the PC's kingdom-weeks crash); a bot cannot make a save fail, so kingdom-weeks reruns show it by its log lines" },
         { "cloudskip", "acts only on the game's Steam Cloud replicator (SteamSavesReplicator) of a real Steam install, and the test copies have the cloud off altogether (GameBridge.Cloudoff.cs), so neither a TCP bot run nor a steam-* run on test copies reaches it; its case (a nearly full cloud, #351) needs a real install's cloud and the Steam bot work of #352 (and #327 for the two-account set-up)" },
         { "combatentry", "acts when a joined player's own character walks into enemies' sight before the host's copy does; every fight a run starts that way shows it by its log line ('kept for up to'), and the kept logs' 'combat ended/started on this copy' telemetry counts the restarts it removes (CombatentryTest has the host and three joined players)" },
@@ -1105,7 +1106,10 @@ static class BotTest
             new[] { "ability-add", "ability-add" }, new[] { "stealth-set", "stealth-set" },   // #354 E
             new[] { "crowd-waves", "crowd-stop" },   // crowd stress test
             new[] { "protect", "protect all off" },   // full suite 2026-12-09: a protect left on made the next scenarios' members immune
-            new[] { "map-encounters", "map-encounters restore" } };   // PC rerun round 4: loaded game data, outlives the scenario
+            new[] { "map-encounters", "map-encounters restore" },   // PC rerun round 4: loaded game data, outlives the scenario
+            // PC run 2026-12-17: ui-spellbook left the spellbook open and the next two scenarios could not start (mode FullScreenUi)
+            new[] { "ui-inv open", "ui-inv close" }, new[] { "ui-spell open", "ui-spell close" }, new[] { "ui-vendor open", "ui-vendor close" },
+            new[] { "ui-level open", "ui-level abandon" }, new[] { "ui-drag begin", "ui-drag cancel" } };
         // (field-* scenarios are a trip of their own that keeps the party protected until field-home; FieldtripTest pins their steps)
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
         {

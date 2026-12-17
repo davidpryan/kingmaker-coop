@@ -2,7 +2,7 @@
 #   portrait button's call, held open while the host plays on and sends a save, and confirmed with the window's confirm
 #   button; both copies end at the same level.
 # features: levelcheck, partyxp
-# shortcuts: ui-level open|choose|state|done|abandon (src/Game/GameBridge.Botui.cs), H level-up <member> xp, H handoff.
+# shortcuts: ui-level open|choose|state|done|abandon (src/Game/GameBridge.Botui.cs), H level-up <member> xp, H handoff (set-up), H game-save quick (the host save while the window is open; a handoff would load the host's save on the joined copy and close the window, PC run 2026-12-17).
 # Needs: a party member (member 0) that can level up once given experience, below level 20, out of combat; the joined player
 #   gets it. Changes levels for good: `H backup-load uilevelup` goes back.
 # Passing: every step PASS. The window opens (or the mod's check refuses: SKIP), "ui-level state" still shows it after the
@@ -18,8 +18,9 @@ retry 120 C level-ready {mine}
 C ui-level open {mine}
 C ui-level choose
 C ui-level state
-H handoff
-wait 6
+H game-save quick 3
+retry 60 H game-save-report
+wait 2
 C ui-level state
 H level-print {mine}
 C ui-level done

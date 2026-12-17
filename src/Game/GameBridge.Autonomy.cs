@@ -480,9 +480,12 @@ namespace KingmakerCoop
         public void AutonomyQuit() { if (_autoWasActive) AutonomyWrite("the game is closing"); }
 
         /// <summary>"Save my logs": bring the file up to date, then add the client-autonomy logs of the last three days.</summary>
+        /// <summary>Main thread, before a logs or report bundle lists its files: the autonomy file brought up to date.</summary>
+        void AutonomyWriteForLogs() { if (_autoWasActive) AutonomyWrite("Save my logs"); }
+
+        /// <summary>Any thread: lists the autonomy files (AutonomyWriteForLogs wrote the newest first).</summary>
         void AutonomyAddReports(string logs, Action<string, string> add)
         {
-            if (_autoWasActive) AutonomyWrite("Save my logs");
             try
             {
                 foreach (FileInfo f in new DirectoryInfo(logs).GetFiles("autonomy-*.txt").Where(f => f.LastWriteTime > DateTime.Now.AddDays(-3)).OrderByDescending(f => f.LastWriteTimeUtc).Take(10))
@@ -523,6 +526,7 @@ namespace KingmakerCoop
         void AutonomyTick() { }
         public void AutonomyQuit() { }
         void AutonomyAddReports(string logs, Action<string, string> add) { }
+        void AutonomyWriteForLogs() { }
         string AutonomyBotAction(string[] w) { return null; }
 #endif
     }

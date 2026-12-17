@@ -79,6 +79,11 @@ Where to go next:
   false. BrevoyBorderlandsOutdoor's gate trigger (SummonPoolTrigger BarbarianGateDefenders) runs `Spawn Nilak` and, unless
   `AmiriLeftForHerQuest`, `Destroy Nilak` in the same action list, so a unit can be made and destroyed in one frame. [IL and
   areas dump 2026-12-16]
+- A loot bag made without taking an item (bot `fill-container`, host only, when no container stands within 40 m):
+  `ItemsCollection.DropItem(ItemEntity)` is `Game.Instance.EntityCreator.SpawnEntityView<DroppedLoot>(BlueprintRoot.Instance.Prefabs.DroppedLootBag,
+  unit.Position, unit.View.transform.rotation, Game.State.LoadedAreaState.MainState)`, then `bag.Loot = new ItemsCollection()`,
+  `bag.IsDroppedByPlayer = true`, then `Transfer(item, bag.Loot)` (reuses an existing bag of the player, found by `FindObjectsOfType<DroppedLoot>()`
+  and a filter on the main character). The bot makes the bag the same way and adds items with `ItemsCollection.Add(BlueprintItem, int)` instead of Transfer. [IL 2026-12-17]; not run in the game.
 - `DroppedLoot.EntityData.m_SavedPosition` (also `CampPlaceData`, `DynamicMapObjectView.EntityData`) is written only by
   `PreSave` and read only by `CreateViewForData` (a load). `UnitEntityData.m_IsDeathRevealed` is set only by the view
   (`HandleDeath`, `OnVisibilityChanged`). [IL 2026-12-10]
@@ -159,6 +164,16 @@ Where to go next:
 - Steam Cloud uploads every save, co-op and test ones too (`SteamSavesReplicator`, #351); the test copies run with
   cloud off (#355).
 - Mod: `src/Session.cs` (handoff rules), `SaveDelta`, `Saveroom`, `Ownsave`, `Roundsave`, `GameBridge.Travelsave.cs`, `GameBridge.BotSaves.cs`.
+- A load disposes each unit's data (`EntityDataBase.Dispose`: `View.Data = null`, `View = null`) before its view is
+  disabled; the view's movement agent stays enabled until `SceneLoader.UnloadEntitiesCoroutine` destroys `DynamicRoot`
+  and `CrossSceneRoot`. Each agent's `OnDisable` calls `ObstaclesHelper.RemoveFromGroup`, which pairs the old group's
+  other members with `TryConnectUnits` (void); that reads `o1.Unit?.EntityData.Descriptor.Faction` with only `Unit`
+  checked, so a member whose data is gone throws a NullReferenceException at IL_0051 (seen on joined copies only, 6 in
+  the 6-hour soak, each while the host's save loaded). `RemoveFromGroup` callers: the three `OnDisable`s,
+  `UnitMovementAgent.OnPathComplete`, `UnitEntityView.EnterProneState`; `ConnectToGroups` callers: `UnitMovementAgent.Stop`,
+  `UnitMovementAgentContinious.Stop`, `UnitEntityView.LeaveProneState`, `UnitMoveController.Activate`. The mod's glide
+  (`MoveChecked`, `TraceAlongNavmesh`) reaches none of them. Mod: switch "obstacleguard" skips the call for a torn-down
+  unit (`src/Obstacleguard.cs`). [IL 2026-12-17]
 
 ## Areas, travel, world map, dungeon
 

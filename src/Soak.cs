@@ -503,7 +503,11 @@ namespace KingmakerCoop
                     // has none left, and a looted chest stays empty through every handoff). fill-container (#142) puts one
                     // stack of the party's cheapest loose item into the container nearest that member on every copy first,
                     // as the loot-chest scenario does; it skips only when no container at all stands within 40 m.
+                    // Soak 2026-12-17: the fixture has no container at all, so the host's fill-container makes a loot bag at the
+                    // member (the way a dropped item does) and announces it; the wait lets it reach the joined copies, whose own
+                    // fill-container then adds nothing to a host bag (the host's contents are the truth) or skips.
                     lines.Add(new SoakLine("H " + FillLine(unit), kind));
+                    lines.Add(new SoakLine("wait 3", kind));
                     lines.Add(new SoakLine((table ? "C* " : "C ") + FillLine(unit), kind));
                     lines.Add(new SoakLine(side + " loot-chest " + unit, kind));
                     lines.Add(new SoakLine("wait 6", kind));
@@ -1234,6 +1238,7 @@ namespace KingmakerCoop
                 double trips = Rise(s, "guard.trips");
                 outp.Add("SOAK " + side + " guard trips=" + F(trips, "0"));
                 if (trips > 0) flags.Add(side + ": the guard tripped " + F(trips, "0") + " time(s)");
+                outp.Add("SOAK " + side + " game errors skipped: obstacles=" + F(Rise(s, "guard.obstacles"), "0"));   // "obstacleguard": the game's TryConnectUnits on torn-down units (not a mod fault)
                 double exc = Rise(s, "log.exceptions"), fails = Rise(s, "log.failures"), uex = Rise(s, "unity.exceptions"), uexMod = Rise(s, "unity.exceptions.coop");
                 outp.Add("SOAK " + side + " log exceptions=" + F(exc, "0") + " failures=" + F(fails, "0") + " unity-exceptions=" + F(uex, "0") + " (from the mod: " + F(uexMod, "0") + ")");
                 if (exc > 0 || uexMod > 0) flags.Add(side + ": " + F(exc + uexMod, "0") + " exception(s) in the log");

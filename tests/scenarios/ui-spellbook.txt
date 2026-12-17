@@ -25,6 +25,7 @@ C prep-left 0
 H prep-print {caster}
 C prep-print {caster}
 expect-same prep
+always C ui-spell close
 always C ui-inv close
 always H recruit-undo
 always H assign {caster} {caster.owner}

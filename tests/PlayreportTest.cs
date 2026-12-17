@@ -71,6 +71,9 @@ static class PlayreportTest
         Check(PlayreportRules.PartsFor(0) == 1 && PlayreportRules.PartsFor(1) == 1 && PlayreportRules.PartsFor(PlayreportRules.PartBytes) == 1 && PlayreportRules.PartsFor(PlayreportRules.PartBytes + 1) == 2,
             "parts: at least one, then one per PartBytes");
         Check(PlayreportRules.PartBytes * 4 / 3 + 1000 < Protocol.MaxMessageBytes, "one part in base64 stays below the message limit");
+        Check(PlayreportRules.PartBytes <= 64 * 1024, "one part is at most 64 KB raw (soak 2026-12-16: a 256 KB part held the host's frame 190-210 ms per part with four copies on one computer)");
+        Check(PlayreportRules.PartsFor(PlayreportRules.MaxReceiveBytes) <= 256, "a whole bundle still fits in a bounded number of parts");
+        Check(PlayreportRules.DigestReuseSeconds > 0 && PlayreportRules.DigestReuseSeconds <= 15, "a report reuses a state summary at most 15 s old");
         ReportWhy w;
         Check(PlayreportRules.TryParse("DESYNC", out w) && w == ReportWhy.Desync && !PlayreportRules.TryParse("boom", out w), "why words are read back, case aside");
         var last = new Dictionary<ReportWhy, double>();
@@ -174,6 +177,15 @@ static class PlayreportTest
             until(() => players.All(p => p.S.Welcomed), 10);
             step(2);
             Check(players.All(p => p.S.Welcomed), "three players joined");
+
+            // ---- soak 2026-12-16: a report reuses the state summary the session read in the last seconds instead of reading one on the main thread
+            double hostAge = -1, annAge = -1;
+            Check(until(() => host.S.RecentOwnDigest(PlayreportRules.DigestReuseSeconds, out hostAge) != null && ann.S.RecentOwnDigest(PlayreportRules.DigestReuseSeconds, out annAge) != null, 20),
+                "host and player keep their newest state summary for a report (ages " + hostAge.ToString("0.00") + " / " + annAge.ToString("0.00") + " s)");
+            Dictionary<string, string> kept = host.S.RecentOwnDigest(PlayreportRules.DigestReuseSeconds, out hostAge);
+            Check(kept != null && kept.ContainsKey("area") && kept["area"] == "Oleg" && hostAge >= 0 && hostAge <= PlayreportRules.DigestReuseSeconds, "the kept summary is this copy's own, with its age");
+            double tooOld;
+            Check(host.S.RecentOwnDigest(-1, out tooOld) == null && tooOld >= 0, "a summary older than asked for is not handed out");
 
             // ---- the host presses the button: four copies in one folder
             Check(host.R.Start(ReportWhy.Button, "pressed by the player"), "the host's button starts a report");
@@ -490,8 +502,14 @@ static class PlayreportTest
         string main = File.ReadAllText(Path.Combine(root, "src/Main.cs"));
         Check(bridge.Contains("if (PlayreportMessage(topic, v, fromPlayer)) return;") && bridge.Contains("PlayreportTick();") && bridge.Contains("BotPlayreport(w)"),
             "GameBridge hands the report's messages, the frame tick and the bot actions to the part");
-        Check(part.Contains("logMessageReceivedThreaded") && part.Contains("LogType.Exception") && part.Contains("LogSources(logs") && part.Contains("PlayreportRules.MaxCopyBytes") && part.Contains("QueueUserWorkItem"),
+        Check(part.Contains("logMessageReceivedThreaded") && part.Contains("LogType.Exception") && part.Contains("LogSourcesAt(logs, places, out recordingNotes, null)") && part.Contains("PlayreportRules.MaxCopyBytes") && part.Contains("QueueUserWorkItem"),
             "the part counts exceptions, takes Save my logs' files and writes the bundle on a worker thread within the limit");
+        int queued = part.IndexOf("QueueUserWorkItem", part.IndexOf("IPlayreportCopy.MakeBundle"));
+        Check(queued > 0 && part.IndexOf("LogSourcesAt(", part.IndexOf("IPlayreportCopy.MakeBundle")) > queued && part.IndexOf("PlayreportCrashFiles(sources, places)") > queued,
+            "soak 2026-12-16: the bundle's file listing and crash files run on the worker, not in the frame that took the ask");
+        string leave = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Leave.cs"));
+        int at = leave.IndexOf("List<KeyValuePair<string, string>> LogSourcesAt("), end = leave.IndexOf("void SaveLogsStart");
+        Check(at > 0 && end > at && leave.Substring(at, end - at).IndexOf("UnityEngine.") < 0, "LogSourcesAt reads no Unity value (they come from ReadLogPlaces on the main thread)");
         Check(main.Contains("\"Report a problem\"") && main.Contains("PlayreportMarkerStart(") && main.Contains("PlayreportMarkerEnd()") && main.Contains("PlayreportTap()") && main.Contains("PlayreportAbout = LogsAbout"),
             "Main has the button, keeps the crash marker and taps the exceptions");
         Check(main.Contains("AppDomain.CurrentDomain.UnhandledException += OnUnhandled") && main.Contains("PlayreportFatal(e.ExceptionObject, e.IsTerminating)") && main.Contains("UnhandledException -= OnUnhandled")
