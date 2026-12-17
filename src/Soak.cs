@@ -266,6 +266,9 @@ namespace KingmakerCoop
             new KeyValuePair<string, double>("rest", 2),
             new KeyValuePair<string, double>("rejoin", 1),
             new KeyValuePair<string, double>("parts", 0),
+            // #1115 control: the host loads a save of its own as the joined copies load the host's (0 unless the plan
+            // says "hostload=N"); with "loadprobe" the host's heap per load says whether the game or the join path keeps it
+            new KeyValuePair<string, double>("hostload", 0),
             // "fuzz" only (0 otherwise): each runs a tests/scenarios/fuzz-<kind>.txt with the generator's picks
             new KeyValuePair<string, double>("fight", 0),
             new KeyValuePair<string, double>("talk", 0),
@@ -329,6 +332,8 @@ namespace KingmakerCoop
     /// </summary>
     public sealed class SoakGenerator
     {
+        /// <summary>#1115: the plain manual save the "hostload" action writes and loads on the host (not a "Coop" name, so load-save picks it).</summary>
+        public const string HostLoadSave = "SoakHostLoad";
         public readonly SoakPlan Plan;
         readonly SoakRandom _random;
         readonly SoakMenu _menu;
@@ -529,6 +534,13 @@ namespace KingmakerCoop
                 case "rest": lines.Add(new SoakLine("H rest", kind)); break;
                 case "rejoin":
                     lines.Add(new SoakLine(side + " rejoin " + (3 + _random.Next(8)), kind));
+                    lines.Add(new SoakLine("expect-instep 60", kind));
+                    break;
+                case "hostload":   // #1115: the host's own load, through the game's load path and not the join path
+                    lines.Add(new SoakLine("H own-save " + HostLoadSave, kind));
+                    lines.Add(new SoakLine("wait 10", kind));
+                    lines.Add(new SoakLine("H load-save manual name " + HostLoadSave, kind));
+                    lines.Add(new SoakLine("wait 45", kind));
                     lines.Add(new SoakLine("expect-instep 60", kind));
                     break;
                 case "parts":
