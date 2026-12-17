@@ -1238,6 +1238,7 @@ namespace KingmakerCoop
                 double trips = Rise(s, "guard.trips");
                 outp.Add("SOAK " + side + " guard trips=" + F(trips, "0"));
                 if (trips > 0) flags.Add(side + ": the guard tripped " + F(trips, "0") + " time(s)");
+                outp.Add("SOAK " + side + " game errors skipped: obstacles=" + F(Rise(s, "guard.obstacles"), "0"));   // "obstacleguard": the game's TryConnectUnits on torn-down units (not a mod fault)
                 double exc = Rise(s, "log.exceptions"), fails = Rise(s, "log.failures"), uex = Rise(s, "unity.exceptions"), uexMod = Rise(s, "unity.exceptions.coop");
                 outp.Add("SOAK " + side + " log exceptions=" + F(exc, "0") + " failures=" + F(fails, "0") + " unity-exceptions=" + F(uex, "0") + " (from the mod: " + F(uexMod, "0") + ")");
                 if (exc > 0 || uexMod > 0) flags.Add(side + ": " + F(exc + uexMod, "0") + " exception(s) in the log");
