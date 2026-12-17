@@ -1,0 +1,13 @@
+booted 2
+alive 2
+run qd01af0391001 finished: 112 passed, 3 failed, 7 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 18 passed, 0 failed
+SCENARIO ui-inv-drag: 16 passed, 2 failed, 7 skipped (no loose item with a name like 'StuddedStandard' in the stash widgets (99) that a free worn slot of Vyleen takes)
+SCENARIO ui-inv-drag-gear: 15 passed, 1 failed
+SCENARIO ui-levelup-save: 20 passed, 0 failed
+SCENARIO ui-vendor-open: 23 passed, 0 failed
+SCENARIO verbgate-refuse: 20 passed, 0 failed
+FAIL step 20 [ui-inv-drag:11]: C ui-drag drop -> fail: dropped StuddedStandard but it is still worn (wanted: in the stash) [drop onto a slot with an item (swap); from EquipSlot to ItemTypicalSlot (target holds an item); mode FullScreenUi]
+FAIL step 36 [ui-inv-drag:27]: always C ui-inv close -> fail: the service window closed (was: inventory; open now: True, mode Pause)
+FAIL step 63 [ui-inv-drag-gear:16]: always C ui-inv close -> fail: the service window closed (was: inventory; open now: True, mode Pause)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-17-gap-rerun/rec/qd01af0391001

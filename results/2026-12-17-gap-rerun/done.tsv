@@ -1,0 +1,5 @@
+ui-inv-drag	FAIL	qd01af0391001	16/2/7 FAIL step 20 [ui-inv-drag:11]: C ui-drag drop -> fail: dropped StuddedStandard but it is still worn (wanted: in the stash) [drop onto a slot with an item (swap); from EquipSlot to ItemTypicalSlot (target holds an item); mode FullScreenUi]
+ui-inv-drag-gear	FAIL	qd01af0391001	15/1/0 FAIL step 63 [ui-inv-drag-gear:16]: always C ui-inv close -> fail: the service window closed (was: inventory; open now: True, mode Pause)
+ui-levelup-save	PASS	qd01af0391001	20/0/0
+ui-vendor-open	PASS	qd01af0391001	23/0/0
+verbgate-refuse	PASS	qd01af0391001	20/0/0
