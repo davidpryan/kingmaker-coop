@@ -1,0 +1,10 @@
+{
+ "id": "2026-12-17-gap-rerun3",
+ "kind": "scenarios",
+ "ref": "e88d931b",
+ "scenarios": [
+  "ui-inv-drag"
+ ],
+ "submitted": "2026-12-17T11:29:37Z",
+ "title": "ui-inv-drag after #1129 (drop retargets a filled slot)"
+}
