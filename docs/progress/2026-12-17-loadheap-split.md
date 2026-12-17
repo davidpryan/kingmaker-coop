@@ -3,7 +3,7 @@
 The 6-hour soak (`2026-12-17-soak-6h-read.md`) saw the joined copies' settled heap climb about 1.9 MB per host-save
 load (37 loads), the host nearly flat. What the cloud can check:
 
-- **Session (game-free) keeps nothing per load.** New suite `LoadmemTest`: a joined copy receives and loads 30 host
+- **Session (game-free) keeps nothing per load.** New suite `LoadheapTest`: a joined copy receives and loads 30 host
   saves of 2 MB; its settled heap after load 30 is 0.13 MB above load 3 (log lines). Keeping one save's bytes per load
   would be about 54 MB. The suite fails above 8 MB.
 - **GameBridge's own tables are flat** (the soak's `mod.table.bridge.*`, every collection field of GameBridge, static
@@ -22,6 +22,6 @@ Not fixed: nothing in the mod was found to fix.
   (`own-save` / `load-save manual name SoakHostLoad`). With `loadprobe`, the host's `heap.load_delta_mb` says whether
   the game keeps the ~1.9 MB (host climbs too) or the join path does (only joined copies climb). `docs/soak.md`.
 
-Tests: LoadmemTest (new), SoakTest (hostload lines, off by default); whole suite before the PR. Not run in the game.
+Tests: LoadheapTest (new), SoakTest (hostload lines, off by default); whole suite before the PR. Not run in the game.
 Next soak (not started here; one is queued by the coverage thread): add `loadprobe hostload=1` to its options, or to the
 one after it, and read the host's `load probe` line against the joined copies'.

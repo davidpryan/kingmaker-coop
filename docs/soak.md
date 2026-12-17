@@ -43,7 +43,7 @@ time and writes what happened. Code: `src/Soak.cs` (game-free, tests in `tests/S
   not the join path. With `loadprobe` this is the control for the joined copies' heap per load: if the host's
   `heap.load_delta_mb` also climbs about 1.9 MB per load, the game keeps it; if only the joined copies' does, the
   mod's join path does. `hostload=1` gives about as many host loads as `handoff 1` gives joined-copy loads.
-  The game-free side is already measured: `tests/LoadmemTest.cs` (30 host saves of 2 MB received and loaded, about
+  The game-free side is already measured: `tests/LoadheapTest.cs` (30 host saves of 2 MB received and loaded, about
   0.1 MB kept in all).
 - `seed <n>` (default 1): the same seed, the same start save and the same build give the same sequence of picks.
   The game's answers (an empty chest, a refused rest) still differ from run to run, so the steps that follow are the
