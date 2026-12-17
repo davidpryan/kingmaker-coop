@@ -28,6 +28,11 @@ static class CharlistguardTest {
         Check(!Charlistguard.SkipUnit(true, true), "a whole unit is added as before");
         Check(Charlistguard.SkipUnit(true, false), "a unit without a descriptor is left out (the soak's 'AddCharacterToLists <- UpdateCharacterLists')");
         Check(!Charlistguard.SkipUnit(false, false), "a null unit is left to the game (it logs 'Unit is null!' and returns by itself)");
+        Check(Charlistguard.SkipUnit(true, true, true, false, true), "a pet whose master is gone is left out (IL_0052: master.IsDetached; the throw that went on in the load-probe soak)");
+        Check(!Charlistguard.SkipUnit(true, true, true, true, true) && !Charlistguard.SkipUnit(true, true, false, false, true), "a pet with its master, and a unit that is no pet, are added as before");
+        Check(Charlistguard.SkipUnit(true, true, false, false, false), "a player without its party, ex-companion or detached lists: the unit is left out (the game would throw reading them)");
+        Check(Charlistguard.SkipUnit(true, false, false, false, true) && !Charlistguard.SkipUnit(false, false, false, false, false), "no descriptor: left out; no unit: left to the game");
+        Check(Charlistguard.SkipLootUpdate(true) && !Charlistguard.SkipLootUpdate(false), "an open loot window skips its frame update only while a load runs (GetPartyCarryingCapacity <- LootWindowController.Update in the same soak)");
         Check(Charlistguard.KeepInvalid(1) && !Charlistguard.KeepInvalid(0), "the lists stay invalid only when a unit was left out (the game's throw leaves them invalid too)");
     }
 
@@ -110,7 +115,7 @@ static class CharlistguardTest {
         FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.CharListGuard);
         Check(f != null && f.On && f.Default && !f.OptIn, "switch \"charlistguard\" exists, plain, on by default");
         Check(f != null && !FeatureSwitches.BothCopies.Contains(f.Name), "it need not match on every copy (each copy's own teardown)");
-        foreach (string p in new[] { "CharlistRebuildPrefix", "CharlistRebuildPostfix", "CharlistAddPrefix" })
+        foreach (string p in new[] { "CharlistRebuildPrefix", "CharlistRebuildPostfix", "CharlistAddPrefix", "CharlistLootUpdatePrefix" })
             Check(HookOwners.Patches.ContainsKey(p) && HookOwners.Patches[p] == FeatureSwitches.CharListGuard, p + " belongs to it (OwnerPart in src/Charlistguard.cs)");
     }
 }

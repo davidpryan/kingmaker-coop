@@ -48,7 +48,7 @@ def parse(path):
                 r["steps"] = kv(rest[6:])
             else:
                 words = rest.split(" ", 2)
-                if len(words) >= 2 and words[0] in ("host", "client"):
+                if len(words) >= 2 and (words[0] in ("host", "client") or re.match(r"C\d+$", words[0])):
                     r["side"].setdefault(words[0], []).append(rest[len(words[0]) + 1:])
         elif line.startswith("FLAG "):
             r["flags"].append(line[5:])
@@ -128,12 +128,13 @@ def main(argv):
                 o = olds[name]
                 extra = "   (before: %s/%s/%s)" % (o.get("ok", "?"), o.get("skipped", "?"), o.get("failed", "?"))
             print("  %-14s ok %5s  skipped %4s  failed %4s%s" % (name, v.get("ok", "?"), v.get("skipped", "?"), v.get("failed", "?"), extra))
-    for side in ("host", "client"):
+    # host and client first, then the other joined copies of a table (C2, C3) in order (soak 2026-12-17: only two were shown)
+    for side in ["host", "client"] + sorted(k for k in r["side"] if k not in ("host", "client")):
         rows = r["side"].get(side, [])
         if not rows:
             continue
         print(side + ":")
-        for key in ("statechecks", "repairs", "catchups", "glides", "guard", "log", "rtt_ms", "mem.gc_mb", "mem.gc_floor_mb", "mem.mono_mb", "mem.unity_mb", "frame_ms", "mod_ms", "collections", "alloc_kb", "traffic", "tables"):
+        for key in ("statechecks", "repairs", "catchups", "glides", "guard", "log", "rtt_ms", "mem.gc_mb", "mem.gc_floor_mb", "mem.mono_mb", "mem.unity_mb", "frame_ms", "mod_ms", "collections", "alloc_kb", "traffic", "tables", "game errors skipped", "load probe"):
             row = first(rows, key)
             if not row:
                 continue
