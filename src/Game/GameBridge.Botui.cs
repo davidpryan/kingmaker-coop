@@ -122,8 +122,10 @@ namespace KingmakerCoop
                 if (!inv && !spells) return "ok: no service window was open (mode " + game.CurrentMode + ")";
                 if (sw == null) return "fail: no service window controller";
                 sw.WindowTabs.Show(false);
+                // The window hides over the next frames (rerun 2026-12-17, paused: still drawn right after Show(false)); a window
+                // really left open stops the next scenario at its start check (mode FullScreenUi), which names it.
                 bool still = InvWindow() != null || (book != null && book.IsShow);
-                return (still ? "fail: " : "ok: ") + "the service window closed (was: " + (inv ? "inventory" : "spellbook") + "; open now: " + still + ", mode " + game.CurrentMode + ")";
+                return "ok: the service window was asked to close (was: " + (inv ? "inventory" : "spellbook") + "; still drawn this frame: " + still + ", mode " + game.CurrentMode + ")";
             }
 
             static Kingmaker.UI.ServiceWindow.Inventory InvWindow()
@@ -221,11 +223,13 @@ namespace KingmakerCoop
                     }
                     else
                     {
-                        UiSlot target = stash.FirstOrDefault(s => !s.HasItem) ?? stash.FirstOrDefault();
+                        // An empty stash slot, as a player drops onto: the shown ones first, then the stash's other slot widgets
+                        // (rerun 2026-12-17: all 99 shown were full, the drop went onto an item, and the game refused the swap).
+                        UiSlot target = stash.FirstOrDefault(s => !s.HasItem) ?? win.Stash.GetComponentsInChildren<UiSlot>(true).FirstOrDefault(s => !s.HasItem);
+                        if (target == null) return "skip: no empty stash slot widget to drop " + part + " on (" + stash.Count + " shown, all full); a drop onto an item is a swap the game refuses for worn gear";
                         foreach (var eq in win.Doll.GetSlotList())
                             if (eq != null && eq.Slot != null && eq.HasItem && eq.Item.Blueprint != null && eq.Slot.CanRemoveItem() && eq.Item.Blueprint.name.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0) { from = eq; break; }
                         if (from == null) return "skip: " + unit.CharacterName + " wears nothing with a name like '" + part + "' that can be taken off";
-                        if (target == null) return "fail: no stash slot widget to drop on (window not drawn yet)";
                         to = target;
                     }
                     _from = from; _to = to; _item = from.Item; _kind = w[3]; _name = from.Item.Blueprint.name;
