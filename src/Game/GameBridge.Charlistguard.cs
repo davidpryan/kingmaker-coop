@@ -100,8 +100,24 @@ namespace KingmakerCoop
         public static bool CharlistAddBefore(UnitEntityData unit)
         {
             if (!FeatureSwitches.On(FeatureSwitches.CharListGuard)) return true;
-            if (!Charlistguard.SkipUnit(!ReferenceEquals(unit, null), !ReferenceEquals(unit, null) && !ReferenceEquals(unit.Descriptor, null))) return true;
+            if (ReferenceEquals(unit, null)) return true;   // the game logs "Unit is null!" and returns by itself
+            var d = unit.Descriptor;
+            bool pet = !ReferenceEquals(d, null) && d.IsPet;
+            bool master = pet && !ReferenceEquals(d.Master.Value, null);
+            Player player = Game.Instance == null ? null : Game.Instance.Player;
+            bool lists = player == null || (player.PartyCharacters != null && player.ExCompanions != null && player.DetachedPartyCharacters != null);
+            if (!Charlistguard.SkipUnit(true, !ReferenceEquals(d, null), pet, master, lists)) return true;
             CharlistSay(CharlistguardGuard.NoteUnit(CharlistCaller));
+            return false;
+        }
+
+        /// <summary>Hook, before LootWindowController.Update: false (skip this frame) only while a load runs.</summary>
+        public static bool CharlistLootUpdateBefore()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.CharListGuard)) return true;
+            var lp = Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance;
+            if (!Charlistguard.SkipLootUpdate(lp != null && lp.IsLoadingInProcess)) return true;
+            CharlistguardGuard.LootFramesSkipped++;
             return false;
         }
 

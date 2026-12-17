@@ -40,7 +40,7 @@ static class HeapprobeTest {
         for (int m = 0; m <= 3; m++) lines.Add("SOAK-MIN side=client m=" + m + " t=" + (m * 60) + ".0 statecheck.done=" + m + " heap.loads_probed=" + (m == 0 ? 0 : m * 2) + " heap.load_delta_mb=" + (m * 8));
         lines.Add("SOAK-END reason=time_is_up_(3_minutes)");
         List<string> rep = SoakReport.Build(lines);
-        Check(rep.Any(l => l == "SOAK client load probe: 6 load(s) probed, the settled heap changed +24.0 MB over them (+4.0 MB per load)"), "the soak report names the probe: " + string.Join(" | ", rep.Where(l => l.Contains("probe")).ToArray()));
+        Check(rep.Any(l => l == "SOAK client load probe: 6 load(s) probed, the settled heap changed +24.0 MB over them (+4.00 MB per load)"), "the soak report names the probe: " + string.Join(" | ", rep.Where(l => l.Contains("probe")).ToArray()));
         return failed;
     }
 }

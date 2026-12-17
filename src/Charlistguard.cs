@@ -7,7 +7,7 @@ namespace KingmakerCoop
     {
         /// <summary>The character-list guard (src/Game/GameBridge.Charlistguard.cs) belongs to the switch "charlistguard" (see OwnerPart).</summary>
         static readonly OwnerPart CharlistguardOwners = new OwnerPart(FeatureSwitches.CharListGuard, "src/Charlistguard.cs")
-            .Patches("CharlistRebuildPrefix", "CharlistRebuildPostfix", "CharlistAddPrefix")
+            .Patches("CharlistRebuildPrefix", "CharlistRebuildPostfix", "CharlistAddPrefix", "CharlistLootUpdatePrefix")
             .Files("GameBridge.Charlistguard.cs");
     }
 
@@ -49,6 +49,29 @@ namespace KingmakerCoop
         /// <summary>Whether one unit is left out: only a unit that is there but has no descriptor (a null unit the game handles itself).</summary>
         public static bool SkipUnit(bool hasUnit, bool hasDescriptor) { return hasUnit && !hasDescriptor; }
 
+        /// <summary>
+        /// Soak 2026-12-17 (load probe, e88d931b): the throw went on inside AddCharacterToLists for units WITH a descriptor.
+        /// IL_0033..IL_0052: a pet stands for its master (Descriptor.Master.Value), and the master's IsDetached is read with no
+        /// check: a pet whose master is not there (a load took the master down first) throws. The three player lists it reads
+        /// (PartyCharacters, ExCompanions, DetachedPartyCharacters) throw too when missing. Such a unit is left out like one
+        /// without a descriptor; a whole unit, and a pet whose master is there, never are.
+        /// </summary>
+        public static bool SkipUnit(bool hasUnit, bool hasDescriptor, bool isPet, bool hasMaster, bool playerListsThere)
+        {
+            if (!hasUnit) return false;
+            if (!hasDescriptor) return true;
+            return (isPet && !hasMaster) || !playerListsThere;
+        }
+
+        /// <summary>
+        /// Whether the loot window's own Update is skipped: only while a load runs. The same soak's other game error,
+        /// EncumbranceHelper.GetPartyCarryingCapacity &lt;- LootWindowController.Update, comes from a loot window left open
+        /// across a load: its Update (2.1.7b IL) reads the party's carrying capacity and Player.Party (the rebuild above)
+        /// every frame while the area's units are being taken down. Nothing the window shows is right during a load, and it
+        /// is read again on the first frame after.
+        /// </summary>
+        public static bool SkipLootUpdate(bool loading) { return loading; }
+
         /// <summary>Whether the lists must stay invalid after a rebuild that left <paramref name="unitsLeftOut"/> units out.</summary>
         public static bool KeepInvalid(int unitsLeftOut) { return unitsLeftOut > 0; }
 
@@ -57,6 +80,8 @@ namespace KingmakerCoop
         {
             public const int SayEvery = 100;
             public int Rebuilds, Units;
+            /// <summary>Frames of an open loot window's Update skipped while a load ran (counted, never said).</summary>
+            public int LootFramesSkipped;
             /// <summary>Units left out by the rebuild running now (the postfix keeps the lists invalid when not zero).</summary>
             public int UnitsThisRebuild;
 
@@ -92,6 +117,7 @@ namespace KingmakerCoop
                 m["guard.charlists"] = Total;
                 m["guard.charlists.rebuilds"] = Rebuilds;
                 m["guard.charlists.units"] = Units;
+                m["guard.charlists.lootframes"] = LootFramesSkipped;
             }
         }
 

@@ -379,6 +379,9 @@ namespace KingmakerCoop
             // while a joined copy loads the host's save (soak 2026-12-17). The prefixes skip only what would throw.
             Hook(harmony, "rebuilding the party lists (the game throws on a player or unit a load took down)", typeof(Kingmaker.Player), "UpdateCharacterLists", Type.EmptyTypes, "CharlistRebuildPrefix", postfix: "CharlistRebuildPostfix");
             Hook(harmony, "adding a unit to the party lists (the game throws on a unit a load took down)", typeof(Kingmaker.Player), "AddCharacterToLists", new[] { typeof(UnitEntityData) }, "CharlistAddPrefix");
+            // LootWindowController.Update() (157 IL bytes) reads EncumbranceHelper.GetPartyCarryingCapacity(null) and Player.Party
+            // every frame; with the window left open across a load both throw (soak 2026-12-17, load probe). Skipped while loading.
+            Hook(harmony, "the loot window's frame update during a load (the game throws reading the party being taken down)", typeof(Kingmaker.UI.Loot.LootWindowController), "Update", Type.EmptyTypes, "CharlistLootUpdatePrefix");
         }
 
         static void InstallPartyselHooks(HarmonyInstance harmony)
@@ -3489,6 +3492,11 @@ namespace KingmakerCoop
         static bool CharlistAddPrefix(UnitEntityData __0)
         {
             try { return GameBridge.CharlistAddBefore(__0); } catch (Exception) { return true; }
+        }
+
+        static bool CharlistLootUpdatePrefix()
+        {
+            try { return GameBridge.CharlistLootUpdateBefore(); } catch (Exception) { return true; }
         }
 
         // Thread "scenesets": the loader asks one area scene's condition; the joined copy's answer becomes the host's.

@@ -1302,7 +1302,7 @@ namespace KingmakerCoop
                 }
                 List<double> pt, probed = Levels(s, "heap.loads_probed", out pt), dsum = Levels(s, "heap.load_delta_mb", out pt);
                 if (probed.Count > 0 && dsum.Count > 0 && probed[probed.Count - 1] > 0)
-                    outp.Add("SOAK " + side + " load probe: " + F(probed[probed.Count - 1], "0") + " load(s) probed, the settled heap changed " + F(dsum[dsum.Count - 1], "+0.0;-0.0") + " MB over them (" + F(dsum[dsum.Count - 1] / probed[probed.Count - 1], "+0.0;-0.0") + " MB per load)");
+                    outp.Add("SOAK " + side + " load probe: " + F(probed[probed.Count - 1], "0") + " load(s) probed, the settled heap changed " + F(dsum[dsum.Count - 1], "+0.0;-0.0") + " MB over them (" + F(dsum[dsum.Count - 1] / probed[probed.Count - 1], "+0.00;-0.00") + " MB per load)");
                 ModLines(side, s, outp, flags);
                 // Frame times, each with the simulated network it was taken under ("" without one).
                 var frames = new List<KeyValuePair<string, double>>();
