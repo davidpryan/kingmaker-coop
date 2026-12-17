@@ -1,0 +1,17 @@
+{
+ "bring_back": [
+  "until-quiet|cutscene-state|fixture-check|fixture-save|In game:|telemetry: game exception|cannot be saved|fixture-preset|main menu|out of the game for"
+ ],
+ "force": true,
+ "id": "2026-12-17-fixtures-r19",
+ "kind": "fixtures",
+ "priority": 1,
+ "scenarios": [
+  "build-prologue-start",
+  "build-ch1-envoy",
+  "prologue-join",
+  "ch1-envoy-choice"
+ ],
+ "submitted": "2026-12-17T12:21:12Z",
+ "title": "r19: prologue-start past the opening conversations, then envoy and joins"
+}
