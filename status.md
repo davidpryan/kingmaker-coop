@@ -1,6 +1,6 @@
 # PC test queue: running
 
-updated 2026-12-17T02:07:17Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-17T02:22:20Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
 job `2026-12-16-soak-6h` (#1115: 6-hour 4-copy soak on current main), started 2026-12-16T20:51:03Z, attempt 1, main 22f9f782
 scenarios finished so far: 0 {}
