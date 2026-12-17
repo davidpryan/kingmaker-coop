@@ -1,0 +1,7 @@
+booted 2
+alive 2
+run q992b99881001 finished: 14 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 4 passed, 0 failed
+SCENARIO build-prologue-start: 10 passed, 1 failed
+FAIL step 22 [build-prologue-start:13]: retry 30 H fixture-save prologue-start -> fail: the game cannot be saved now (combat, a conversation, a cutscene or a load; game mode Dialog, the game's own save check says not allowed; in combat False, cutscene mode True, dialog mode True, encounter False, game over False) (try 15)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-17-fixtures-r18/rec/q992b99881001
