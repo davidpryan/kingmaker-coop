@@ -155,6 +155,7 @@ def lint_text(name, text, manifest=None):
     last_hv = last_cv = None   # verb of the newest H / C step (expect-same-word)
     gold = False           # a step of this scenario gave gold before any buy
     arrival = None         # line of a 'goto-area' into an area that opens a conversation on arrival, not yet closed
+    opening = None         # line of an 'H fixture-preset *StartGame*' whose opening cutscene is not yet walked (preset-opening)
     won = None             # line of a 'gameover-run Won' (the game then goes to the main menu)
     near = {}              # member word -> (line, metres) of the last 'spawn ... near <member> dist <m>'
     cast_at, cast_kept = None, False   # line of the last 'ability-use'; an 'H ability-buffs ... keep' after it
@@ -344,14 +345,23 @@ def lint_text(name, text, manifest=None):
         if role and v == 'down' and 'last-ok' in rest and 'final' not in rest and not always:
             add(line, 'death-undone', "'down ... last-ok' without 'final': out of combat the game stands the member up again and no game over comes; use 'final' or 'H party-wipe confirm' (run 906b q906b018)")
         # [dialog-order] a conversation step with no step of this scenario that opens one before it
-        if role and v in ('answer', 'dlgspeaker') and not always and dialog is None and 'if-open' not in rest and 'until-closed' not in rest:
+        if role and v in ('answer', 'dlgspeaker') and not always and dialog is None and 'if-open' not in rest and 'until-closed' not in rest and 'until-quiet' not in rest:
             add(line, 'dialog-order', "'%s %s' with no talk/dialog-open before it in this scenario (use 'if-open', or open one first)" % (role, v))
         if role and v == 'dialog-state' and rest[:1] == ['open'] and dialog is None and not always:
             add(line, 'dialog-order', "'dialog-state open' with no talk/dialog-open before it in this scenario")
         if role and v in OPENERS and not always:
             dialog = line
             if v != 'play-cutscene': strict = line
-        if role and v == 'answer' and 'until-closed' in rest: dialog = strict = None
+        if role and v == 'answer' and ('until-closed' in rest or 'until-quiet' in rest): dialog = strict = None
+        # [preset-opening] a new game from one of the game's StartGame presets plays the opening cutscene, which holds the
+        # controls and opens one conversation after another; a fixture-save before 'answer <pick> until-quiet' meets "cutscene
+        # mode True, dialog mode True" (PC fixtures job 2026-12-17-fixtures-r18 build-prologue-start; fixture-dialog-close
+        # ends one conversation only and the cutscene opens the next)
+        if role == 'H' and v == 'fixture-preset' and not always and rest and 'StartGame' in rest[0]: opening = line
+        if role == 'H' and v == 'answer' and 'until-quiet' in rest: opening = None
+        if role == 'H' and v == 'fixture-save' and not always and opening is not None:
+            add(line, 'preset-opening', "fixture-save after 'fixture-preset %s' (line %d) with no 'retry 420 H answer fresh until-quiet' between: the new game's opening cutscene holds the game in conversations and no save is allowed (PC fixtures-r18 build-prologue-start)" % (next(w[1] for l, a, r, w in st if l == opening), opening))
+            opening = None
         if role == 'H' and v in ('end-dialog', 'fixture-dialog-close'): dialog = strict = None
         # [arrival-dialog] goto-area into an area that opens a conversation on arrival, then expect-instep with no close between
         if role == 'H' and v == 'goto-area' and not always and rest and rest[0] != 'list' and any(a.lower() in rest[0].lower() for a in ARRIVAL_DIALOG):
@@ -1261,6 +1271,9 @@ def selftest():
         ('build-p-hall', '# fixture: prologue chapter 0\nH goto-area X_Enter\nretry 30 H fixture-save p-hall\n', []),
         ('build-ch4', 'H fixture-set chapter 4\nH fixture-save ch4\n', []),
         ('build-dl', 'H fixture-preset P\nH fixture-save dl\n', []),
+        # PC fixtures job 2026-12-17-fixtures-r18 build-prologue-start: the opening cutscene held the save
+        ('build-dl', 'H fixture-preset X_StartGame_Preset\nH fixture-dialog-close\nretry 30 H fixture-save dl\n', ['preset-opening']),
+        ('build-dl', 'H fixture-preset X_StartGame_Preset\nretry 420 H answer fresh until-quiet\nretry 30 H fixture-save dl\n', []),
     ]
     bad = 0
     for name, text, want in bcases:
