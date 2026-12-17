@@ -1,0 +1,13 @@
+{
+ "after": [
+  "2026-12-17-gap-rerun3"
+ ],
+ "id": "2026-12-17-soak-6h-loadprobe",
+ "kind": "soak",
+ "minutes": 360,
+ "options": "seed 1 guard go-on check-every 3 lag-every 30 disconnect-every 60 loadprobe hostload=1",
+ "ref": "e88d931b",
+ "size": 4,
+ "submitted": "2026-12-17T11:29:40Z",
+ "title": "6 h soak with host-load control and load probe (#1115) after #1129"
+}
