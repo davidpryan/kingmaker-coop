@@ -1,0 +1,8 @@
+fixture builds: build-prologue-start (from ch1-olegs, saves prologue-start) build-ch1-envoy (from prologue-start, saves ch1-envoy) build-dungeon-stage (from ch1-olegs, saves dungeon-stage); then prologue-join ch1-envoy-choice check-dungeon-stage
+run: full (every scenario)
+build build-prologue-start: from ch1-olegs, saves prologue-start
+build build-ch1-envoy: from prologue-start, saves ch1-envoy
+build build-dungeon-stage: from ch1-olegs, saves dungeon-stage
+chunk scripts: 0 checked, 0 misread
+0 pair scenarios in 0 chunks (~0 chunk-min, ~0 min on 2 pair(s)); 0 table scenarios in 0 chunks; 0 left out
+tables: 
