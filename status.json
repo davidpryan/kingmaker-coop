@@ -3,17 +3,15 @@
  "counts": {},
  "finished": 0,
  "host": "BIG-DIPPER",
- "job": "2026-12-17-soak-6h",
+ "job": null,
  "job_started": "2026-12-17T04:42:59Z",
- "last_lines": "booted 4\n",
+ "last_lines": "",
+ "note": "last job: 2026-12-17-soak-6h FAIL",
  "queued": [
-  "2026-12-17-soak-6h"
+  "2026-12-17-fixtures-r18",
+  "2026-12-17-gap-rerun2"
  ],
  "recent": [
-  [
-   "2026-12-16-r16-rerun",
-   "FAIL"
-  ],
   [
    "2026-12-16-fixtures-r16",
    "FAIL"
@@ -41,11 +39,15 @@
   [
    "2026-12-17-gap-rerun",
    "FAIL"
+  ],
+  [
+   "2026-12-17-soak-6h",
+   "FAIL"
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
  "sha": "c1694798",
- "state": "running",
+ "state": "idle",
  "title": "#1115: 6-hour 4-copy soak after PR 1125 (loot bag, obstacleguard, reports off the frame)",
- "updated": "2026-12-17T10:29:12Z"
+ "updated": "2026-12-17T10:43:19Z"
 }
