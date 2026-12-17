@@ -111,7 +111,8 @@ namespace KingmakerCoop
             public readonly Dictionary<Type, AutoStat> Rules = new Dictionary<Type, AutoStat>();
             /// <summary>Rule and action types whose run the mod itself skips here (left to the host), by count (#33).</summary>
             public readonly Dictionary<Type, int> LeftToHost = new Dictionary<Type, int>();
-            public readonly Dictionary<Kingmaker.ElementsSystem.ActionList, AutoList> Lists = new Dictionary<Kingmaker.ElementsSystem.ActionList, AutoList>();
+            /// <summary>#1115: kept by signature; the ActionList objects are only a cache emptied at each load (src/Autolists.cs).</summary>
+            public readonly ListTally<Kingmaker.ElementsSystem.ActionList, AutoList> Lists = new ListTally<Kingmaker.ElementsSystem.ActionList, AutoList>(AutoMaxListsPerArea);
             public readonly int[] ListsOverCap = new int[4];
         }
 
@@ -153,12 +154,27 @@ namespace KingmakerCoop
             }
             if (!joined) { AutonomyActive = false; return; }
             AutonomyActive = true;
+            // #1115: while a load runs, let go of every game object the log holds (the old area's action lists, units, the
+            // last rule, game modes); the counts are kept by name. Once per load.
+            if (!InGame) { if (!_autoForgot) { _autoForgot = true; AutonomyForgetObjects(); } }
+            else _autoForgot = false;
             try { _autoMode = (int)Game.Instance.CurrentMode; } catch (Exception) { _autoMode = 0; }
             float now = Time.realtimeSinceStartup;
             AutonomySampling.Frame(_autoArea != null ? _autoArea.Name : null, Time.unscaledDeltaTime);   // #2: full for the first minutes in an area, then one call in eight
             if ((_autoWhoAge += Time.unscaledDeltaTime) > AutoWhoCacheSeconds) { _autoWho.Clear(); _autoWhoAge = 0; }
             if (now - _autoMinuteStart >= AutoMinute) { _autoMinuteStart = now; if (_autoArea != null) AutonomyRollMinute(_autoArea); }
             if (now - _autoLastWrite >= AutoWriteEvery) AutonomyWrite("every 5 minutes", false);
+        }
+
+        bool _autoForgot;
+        /// <summary>Loads let go of: identity caches only (no counts are lost).</summary>
+        public int AutonomyForgets { get; private set; }
+
+        void AutonomyForgetObjects()
+        {
+            foreach (AutoArea a in _autoAreas) { a.Lists.ForgetObjects(); foreach (AutoMode m in a.Modes) if (m != null) m.Instance = null; }
+            _autoWho.Clear(); _autoLastRule = null; _autoAreaBp = null; _autoArea = null;
+            AutonomyForgets++;
         }
 
         void AutonomyResetData()
@@ -270,19 +286,16 @@ namespace KingmakerCoop
                 if (depth == 0)
                 {
                     AutoList l;
-                    if (!a.Lists.TryGetValue(list, out l))
+                    if (!a.Lists.TryFind(list, out l))
                     {
-                        if (a.Lists.Count >= AutoMaxListsPerArea) a.ListsOverCap[ctx] += w;
-                        else
-                        {
-                            caller = AutoCaller();
-                            var names = new System.Text.StringBuilder();
-                            foreach (var act in actions) if ((object)act != null) { if (names.Length > 0) names.Append(", "); if (names.Length > 300) { names.Append("..."); break; } names.Append(act.GetType().Name); }
-                            l = new AutoList { Owner = caller, Actions = names.ToString(), First = DateTime.Now };
-                            a.Lists[list] = l;
-                        }
+                        string owner = caller = AutoCaller();
+                        var names = new System.Text.StringBuilder();
+                        foreach (var act in actions) if ((object)act != null) { if (names.Length > 0) names.Append(", "); if (names.Length > 300) { names.Append("..."); break; } names.Append(act.GetType().Name); }
+                        string acts = names.ToString();
+                        l = a.Lists.Take(list, owner + "|" + acts, () => new AutoList { Owner = owner, Actions = acts, First = DateTime.Now });
                     }
                     if (l != null) l.Runs[ctx] += w;
+                    else a.ListsOverCap[ctx] += w;
                 }
                 for (int i = 0; i < actions.Length; i++)
                 {
