@@ -79,6 +79,11 @@ Where to go next:
   false. BrevoyBorderlandsOutdoor's gate trigger (SummonPoolTrigger BarbarianGateDefenders) runs `Spawn Nilak` and, unless
   `AmiriLeftForHerQuest`, `Destroy Nilak` in the same action list, so a unit can be made and destroyed in one frame. [IL and
   areas dump 2026-12-16]
+- A loot bag made without taking an item (bot `fill-container`, host only, when no container stands within 40 m):
+  `ItemsCollection.DropItem(ItemEntity)` is `Game.Instance.EntityCreator.SpawnEntityView<DroppedLoot>(BlueprintRoot.Instance.Prefabs.DroppedLootBag,
+  unit.Position, unit.View.transform.rotation, Game.State.LoadedAreaState.MainState)`, then `bag.Loot = new ItemsCollection()`,
+  `bag.IsDroppedByPlayer = true`, then `Transfer(item, bag.Loot)` (reuses an existing bag of the player, found by `FindObjectsOfType<DroppedLoot>()`
+  and a filter on the main character). The bot makes the bag the same way and adds items with `ItemsCollection.Add(BlueprintItem, int)` instead of Transfer. [IL 2026-12-17]; not run in the game.
 - `DroppedLoot.EntityData.m_SavedPosition` (also `CampPlaceData`, `DynamicMapObjectView.EntityData`) is written only by
   `PreSave` and read only by `CreateViewForData` (a load). `UnitEntityData.m_IsDeathRevealed` is set only by the view
   (`HandleDeath`, `OnVisibilityChanged`). [IL 2026-12-10]

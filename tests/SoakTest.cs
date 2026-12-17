@@ -127,9 +127,10 @@ static class SoakTest
         // Soak 2026-12-14: 418 loot steps found no container with anything in it; each loot step now fills the container
         // nearest that member on every copy first (fill-container, as the loot-chest scenario), then loots it.
         var lootAt = Enumerable.Range(0, a.Count).Where(i => a[i].Contains(" loot-chest ")).ToList();
-        Check(lootAt.Count > 3 && lootAt.All(i => i >= 2 && a[i - 2] == a[i].Split('|')[0] + "|H fill-container near " + a[i].Split(' ').Last() + " cheapest 1"
+        Check(lootAt.Count > 3 && lootAt.All(i => i >= 3 && a[i - 3] == a[i].Split('|')[0] + "|H fill-container near " + a[i].Split(' ').Last() + " cheapest 1"
+            && a[i - 2] == a[i].Split('|')[0] + "|wait 3"
             && a[i - 1] == a[i].Split('|')[0] + "|C fill-container near " + a[i].Split(' ').Last() + " cheapest 1"),
-            "every loot step fills the container near the same member on the host and the joined copy first (" + lootAt.Count + " loot steps; e.g. " + (lootAt.Count > 0 && lootAt[0] >= 2 ? a[lootAt[0] - 2] + " / " + a[lootAt[0] - 1] + " / " + a[lootAt[0]] : "-") + ")");
+            "every loot step fills the container near the same member on the host, waits 3 s (a bag the host makes when no container stands near reaches the joined copies), then fills on the joined copy (" + lootAt.Count + " loot steps; e.g. " + (lootAt.Count > 0 && lootAt[0] >= 3 ? a[lootAt[0] - 3] + " / " + a[lootAt[0] - 2] + " / " + a[lootAt[0] - 1] + " / " + a[lootAt[0]] : "-") + ")");
         Check(!a.Any(x => x.Contains("answer") || x.Contains("sell") || x.Contains("start-dialog") || x.Contains("to-menu") || x.Contains("goto-area") || x.Contains("travel")), "nothing with story effects (answers, selling, conversations, area changes) is ever made");
         var noClient = new SoakGenerator(SoakPlan.Parse("soak: 60", null, out err)); var nc = new List<string>();
         for (int i = 0; i < 200; i++) foreach (SoakLine l in noClient.Next(i, host, new List<int>())) nc.Add(l.Line);

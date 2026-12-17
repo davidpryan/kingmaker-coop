@@ -503,7 +503,11 @@ namespace KingmakerCoop
                     // has none left, and a looted chest stays empty through every handoff). fill-container (#142) puts one
                     // stack of the party's cheapest loose item into the container nearest that member on every copy first,
                     // as the loot-chest scenario does; it skips only when no container at all stands within 40 m.
+                    // Soak 2026-12-17: the fixture has no container at all, so the host's fill-container makes a loot bag at the
+                    // member (the way a dropped item does) and announces it; the wait lets it reach the joined copies, whose own
+                    // fill-container then adds nothing to a host bag (the host's contents are the truth) or skips.
                     lines.Add(new SoakLine("H " + FillLine(unit), kind));
+                    lines.Add(new SoakLine("wait 3", kind));
                     lines.Add(new SoakLine((table ? "C* " : "C ") + FillLine(unit), kind));
                     lines.Add(new SoakLine(side + " loot-chest " + unit, kind));
                     lines.Add(new SoakLine("wait 6", kind));

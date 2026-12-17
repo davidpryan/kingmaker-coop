@@ -21,6 +21,7 @@ time and writes what happened. Code: `src/Soak.cs` (game-free, tests in `tests/S
   within `radius` m of where each character stood at the start (walk.host 20, walk.client 20), a state check (check 8),
   pause/unpause (pause.host 4, pause.client 4), put one stack of the party's cheapest loose item into the container
   nearest that character on every copy (`fill-container`, since the 2026-12-14 soak found nothing to loot in 418 steps),
+  (the fixture's area has no container at all, so since 2026-12-17 the host makes a loot bag at the character, as a dropped item does, and the joined copies get it through the loot sync; they add nothing themselves),
   then open it and take all (loot.host 3, loot.client 5), one plain item (not notable, removable, not gold) into the shared stash and back (stash.host 3,
   stash.client 5), the host's ready save (save 2), a full handoff save (handoff 1), the host's instant rest (rest 2),
   the client leaving and rejoining (rejoin 1), and with `parts` a same-area move to another enter point (parts 3).
