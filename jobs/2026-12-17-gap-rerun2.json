@@ -1,0 +1,15 @@
+{
+ "after": [
+  "2026-12-17-soak-6h"
+ ],
+ "force": true,
+ "id": "2026-12-17-gap-rerun2",
+ "kind": "scenarios",
+ "min_sha_after": "90ab3ed1ca4558e4567064ed1847d1537ee8c11c",
+ "scenarios": [
+  "ui-inv-drag",
+  "ui-inv-drag-gear"
+ ],
+ "submitted": "2026-12-17T05:57:25Z",
+ "title": "PR 1127: ui-inv-drag, ui-inv-drag-gear"
+}
