@@ -48,6 +48,33 @@ namespace KingmakerCoop
                 return (n < 0 ? stack : stack.Substring(0, n)).Trim();
             }
 
+            /// <summary>
+            /// One stack line, shorter: Mono's " (at &lt;hash&gt;:0)" or " (at file:line)" goes, and the types in the argument list lose
+            /// their namespaces. A run's bring-back keeps 300 characters of a line, and in the soak of 2026-12-17 that cut the
+            /// stack after the second frame ("Player.UpdateCharacterLists () &lt;- Player.get_Party () &lt;- Kingmaker."), so the
+            /// code that read the party was never seen.
+            /// </summary>
+            public static string Frame(string line)
+            {
+                string t = (line ?? "").Trim();
+                int at = t.LastIndexOf(" (at ", StringComparison.Ordinal);
+                if (at > 0 && t.EndsWith(")", StringComparison.Ordinal)) t = t.Substring(0, at).TrimEnd();
+                int open = t.IndexOf('('), close = t.LastIndexOf(')');
+                if (open < 0 || close < open) return t;
+                string args = t.Substring(open + 1, close - open - 1);
+                var parts = args.Split(',');
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string a = parts[i].Trim();
+                    int space = a.IndexOf(' ');
+                    string type = space < 0 ? a : a.Substring(0, space), name = space < 0 ? "" : a.Substring(space);
+                    int generic = type.IndexOf('<'), dot = type.Length == 0 ? -1 : type.LastIndexOf('.', generic < 0 ? type.Length - 1 : generic);
+                    if (dot >= 0) type = type.Substring(dot + 1);
+                    parts[i] = type + name;
+                }
+                return t.Substring(0, open) + "(" + string.Join(", ", parts) + ")" + t.Substring(close + 1);
+            }
+
             static string Top(string stack, int lines)
             {
                 if (string.IsNullOrEmpty(stack)) return "(no stack)";
@@ -55,7 +82,7 @@ namespace KingmakerCoop
                 var kept = new List<string>();
                 foreach (string p in parts)
                 {
-                    string t = p.Trim();
+                    string t = Frame(p);
                     if (t.Length == 0) continue;
                     kept.Add(t);
                     if (kept.Count == lines) break;

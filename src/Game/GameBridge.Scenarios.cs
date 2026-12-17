@@ -46,6 +46,7 @@ namespace KingmakerCoop
             CastwaitMetrics(m);   // "castwait": spell effects held for the host's verdict on the cast
             _atkWait.Metrics(m);   // "attackwait": the extra delay before a joined player's swing resolves (zero on the host)
             ObstacleguardMetrics(m);   // "obstacleguard": the game's TryConnectUnits calls skipped for torn-down units
+            CharlistguardMetrics(m);   // "charlistguard": the game's party-list rebuilds and units skipped while a load tears down
             SoakMetrics(m);   // thread "soak": only while a soak runs
             return m;
         }

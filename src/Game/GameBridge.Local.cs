@@ -80,6 +80,7 @@ namespace KingmakerCoop
         public int MapRevealTicksSkipped;
 
         readonly Dictionary<string, string> _objSent = new Dictionary<string, string>();   // host: id -> state last sent
+        const int ObjSentSlack = 32;   // entries of objects gone from the area kept before _objSent is pruned
         string _objSentArea = "";
         bool _objFullAsked, _identAsked;
         float _objTimer, _identTimer, _objCheckTimer, _localAskTimer;
@@ -382,9 +383,11 @@ namespace KingmakerCoop
             if (area != _objSentArea) { _objSent.Clear(); _objSentArea = area; }
             _objFullAsked = false;
             var send = new Dictionary<string, string>();
+            int listed = 0;
             foreach (MapObjectEntityData d in Game.Instance.State.MapObjects)
             {
                 if (d == null || string.IsNullOrEmpty(d.UniqueId) || d.UniqueId.StartsWith("_")) continue;
+                listed++;
                 if (!d.IsInGame && !HostlistOn) continue;
                 string s = d.IsInGame ? ObjectState(d) : Hostlist.HiddenState;   // #388 ("hostlists"): hidden by a script (HideMapObject)
                 if (s == null) continue;
@@ -392,6 +395,14 @@ namespace KingmakerCoop
                 if (!_objSent.TryGetValue(d.UniqueId, out last)) last = "-";
                 if (full ? s != "-" : s != last) send[d.UniqueId] = s;
                 _objSent[d.UniqueId] = s;
+            }
+            // Soak 2026-12-17: every loot bag the host made and lost kept its entry here (288 after six hours in one area).
+            // An object no longer in the area's list has nothing more to send; if it comes back it is sent as new.
+            if (_objSent.Count > listed + ObjSentSlack)
+            {
+                var present = new HashSet<string>();
+                foreach (MapObjectEntityData d in Game.Instance.State.MapObjects) if (d != null && !string.IsNullOrEmpty(d.UniqueId)) present.Add(d.UniqueId);
+                foreach (string id in _objSent.Keys.Where(k => !present.Contains(k)).ToList()) _objSent.Remove(id);
             }
             if (send.Count == 0 && !full) return;
             var chunk = new Dictionary<string, string>();

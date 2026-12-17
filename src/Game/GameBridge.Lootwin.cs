@@ -100,7 +100,7 @@ namespace KingmakerCoop
 
         readonly Takehints _lootwinHints = new Takehints();   // host: (player, item) -> containers that player took it from (n-edge E9; rule in src/Takehints.cs)
         readonly Dictionary<string, string> _lootwinHostBags = new Dictionary<string, string>();                      // host: bags of this area at the last scan: id -> container tag
-        readonly HashSet<string> _lootwinGoneTags = new HashSet<string>();      // host: container tags of bags that vanished (takes from them are refused)
+        readonly Recentset _lootwinGoneTags = new Recentset();      // host: container tags of bags that vanished (takes from them are refused); the newest 256 (soak 2026-12-17: one per loot step otherwise, never trimmed in one area)
         string _lootwinHostArea = "";
         float _lootwinScanTimer;
 
@@ -109,7 +109,7 @@ namespace KingmakerCoop
         {
             get { var d = _lootwinMadeBox as Dictionary<string, DroppedLoot>; if (d == null) _lootwinMadeBox = d = new Dictionary<string, DroppedLoot>(); return d; }
         }
-        readonly HashSet<string> _lootwinGoneHere = new HashSet<string>();     // client: host bag ids that vanished (a late list must not make them again)
+        readonly Recentset _lootwinGoneHere = new Recentset();     // client: host bag ids that vanished (a late list must not make them again); the newest 256
         readonly Dictionary<string, string> _lootwinBagPrint = new Dictionary<string, string>();   // client: bag id -> host's contents at its last announcement
         string _lootwinArea = "";
         float _lootwinAskTimer;

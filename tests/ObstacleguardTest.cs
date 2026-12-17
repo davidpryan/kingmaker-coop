@@ -90,7 +90,7 @@ static class ObstacleguardTest {
         }
         l.Add("SOAK-END reason=time_is_up_(10_minutes)");
         List<string> r = SoakReport.Build(l);
-        Check(r.Contains("SOAK C2 game errors skipped: obstacles=6") && r.Contains("SOAK host game errors skipped: obstacles=0"), "the soak report says how many game errors each copy skipped: "
+        Check(r.Any(x => x.StartsWith("SOAK C2 game errors skipped: obstacles=6 ")) && r.Any(x => x.StartsWith("SOAK host game errors skipped: obstacles=0 ")), "the soak report says how many game errors each copy skipped: "
             + string.Join(" | ", r.Where(x => x.Contains("game errors skipped")).ToArray()));
         Check(!r.Any(x => x.StartsWith("FLAG") && x.Contains("obstacle")), "a skip is not flagged (it is the game's error averted, not a mod fault)");
     }

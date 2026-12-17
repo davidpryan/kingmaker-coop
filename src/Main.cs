@@ -371,6 +371,16 @@ namespace KingmakerCoop
             Hook(harmony, "re-grouping standing units (the game throws on a unit a load already took down)", typeof(Kingmaker.View.ObstaclesHelper), "TryConnectUnits", new[] { typeof(Kingmaker.View.UnitMovementAgentBase), typeof(Kingmaker.View.UnitMovementAgentBase) }, "ObstacleguardPrefix");
         }
 
+        static void InstallCharlistguardHooks(HarmonyInstance harmony)
+        {
+            // Thread "charlistguard" (switch "charlistguard"), checked in 2.1.7b: private void Player.UpdateCharacterLists()
+            // (188 IL bytes) reads PartyCharacters and CrossSceneState without a null check, and private void
+            // Player.AddCharacterToLists(UnitEntityData) (226 IL bytes) reads unit.Descriptor.IsPet without one; both throw
+            // while a joined copy loads the host's save (soak 2026-12-17). The prefixes skip only what would throw.
+            Hook(harmony, "rebuilding the party lists (the game throws on a player or unit a load took down)", typeof(Kingmaker.Player), "UpdateCharacterLists", Type.EmptyTypes, "CharlistRebuildPrefix", postfix: "CharlistRebuildPostfix");
+            Hook(harmony, "adding a unit to the party lists (the game throws on a unit a load took down)", typeof(Kingmaker.Player), "AddCharacterToLists", new[] { typeof(UnitEntityData) }, "CharlistAddPrefix");
+        }
+
         static void InstallPartyselHooks(HarmonyInstance harmony)
         {
             // Risk S9 (switch "partysel"), checked in 2.1.7b: public override void ShowPartySelection.RunAction().
@@ -1012,6 +1022,7 @@ namespace KingmakerCoop
             Safely("InstallSavekeepHooks", () => InstallSavekeepHooks(harmony));   // kingdom autosave crash to the menu (PR 749 run)
             Safely("InstallDrainwakeHooks", () => InstallDrainwakeHooks(harmony));   // the game's MakeUnitConscious hang on permanent negative levels
             Safely("InstallObstacleguardHooks", () => InstallObstacleguardHooks(harmony));   // the game's TryConnectUnits error while a load takes units down
+            Safely("InstallCharlistguardHooks", () => InstallCharlistguardHooks(harmony));   // the game's party-list errors while a load takes units down
             Safely("InstallPartyselHooks", () => InstallPartyselHooks(harmony));   // risk S9 (switch "partysel")
             Safely("InstallDlgactorHooks", () => InstallDlgactorHooks(harmony));   // risk walkthrough-middle 7: random conversation speakers
             Safely("InstallPoolsyncHooks", () => InstallPoolsyncHooks(harmony));   // game data scan row 4
@@ -3462,6 +3473,22 @@ namespace KingmakerCoop
         static bool ObstacleguardPrefix(Kingmaker.View.UnitMovementAgentBase __0, Kingmaker.View.UnitMovementAgentBase __1)
         {
             try { return GameBridge.ObstacleguardBefore(__0, __1); } catch (Exception) { return true; }
+        }
+
+        // Thread "charlistguard": the game's party-list rebuild must not throw on a player or unit a load took down.
+        static bool CharlistRebuildPrefix(Kingmaker.Player __instance)
+        {
+            try { return GameBridge.CharlistRebuildBefore(__instance); } catch (Exception) { return true; }
+        }
+
+        static void CharlistRebuildPostfix(Kingmaker.Player __instance)
+        {
+            try { GameBridge.CharlistRebuildAfter(__instance); } catch (Exception) { }
+        }
+
+        static bool CharlistAddPrefix(UnitEntityData __0)
+        {
+            try { return GameBridge.CharlistAddBefore(__0); } catch (Exception) { return true; }
         }
 
         // Thread "scenesets": the loader asks one area scene's condition; the joined copy's answer becomes the host's.
