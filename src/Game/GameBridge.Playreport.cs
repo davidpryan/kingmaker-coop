@@ -224,31 +224,42 @@ namespace KingmakerCoop
 
         void IPlayreportCopy.MakeBundle(string id, ReportWhy why, string detail, string target, Action<string, string> done)
         {
+            // Main thread: only what needs the game or Unity (soak 2026-12-16: the whole bundle set-up ran here and held a
+            // frame for 80-400 ms on every copy at each drop). The file listing, crash files and writing go to a worker.
             string logs = PlayreportLogs();
             if (logs == null) { done(null, "the mod's folder is not known"); return; }
-            string recordingNotes;
-            List<KeyValuePair<string, string>> sources = LogSources(logs, out recordingNotes);
-            PlayreportCrashFiles(sources);
-            // This copy's state at the moment of the report, first in the zip.
-            string stateDir = Path.Combine(Path.GetDirectoryName(target), "state-" + id);
-            string statePath = Path.Combine(stateDir, "state.txt");
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(target));
-                Directory.CreateDirectory(stateDir);
-                File.WriteAllText(statePath, PlayreportState(id, why, detail));
-                sources.Insert(0, new KeyValuePair<string, string>("state.txt", statePath));
-            }
-            catch (Exception ex) { Log("Co-op: report: state summary not written: " + ex.Message); }
+            LogPlaces places = ReadLogPlaces();
+            AutonomyWriteForLogs();
+            string state = null;
+            try { state = PlayreportState(id, why, detail); } catch (Exception ex) { Log("Co-op: report: state summary not read: " + ex.Message); }
             string about = "";
             try { Func<string> a = PlayreportAbout; if (a != null) about = a(); } catch (Exception) { }
-            about = "Playtest report " + id + " (" + PlayreportRules.Word(why) + ": " + detail + ")" + Environment.NewLine + about + Guard.Book.ReportText() + recordingNotes + LogScrub.AboutNote();
+            about = "Playtest report " + id + " (" + PlayreportRules.Word(why) + ": " + detail + ")" + Environment.NewLine + about + Guard.Book.ReportText();
             LogfileFlush();
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            string stateDir = Path.Combine(Path.GetDirectoryName(target), "state-" + id);
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>
             {
                 string result;
-                try { result = LogBundle.Write(Path.GetDirectoryName(target), target, stamp, sources, about, LogScrub.Clean, PlayreportRules.MaxFileBytes, PlayreportRules.MaxCopyBytes); }
+                try
+                {
+                    string recordingNotes;
+                    List<KeyValuePair<string, string>> sources = LogSourcesAt(logs, places, out recordingNotes, null);
+                    PlayreportCrashFiles(sources, places);
+                    if (state != null)   // this copy's state at the moment of the report, first in the zip
+                    {
+                        try
+                        {
+                            string statePath = Path.Combine(stateDir, "state.txt");
+                            Directory.CreateDirectory(Path.GetDirectoryName(target));
+                            Directory.CreateDirectory(stateDir);
+                            File.WriteAllText(statePath, state);
+                            sources.Insert(0, new KeyValuePair<string, string>("state.txt", statePath));
+                        }
+                        catch (Exception) { }
+                    }
+                    result = LogBundle.Write(Path.GetDirectoryName(target), target, stamp, sources, about + recordingNotes + LogScrub.AboutNote(), LogScrub.Clean, PlayreportRules.MaxFileBytes, PlayreportRules.MaxCopyBytes);
+                }
                 catch (Exception ex) { result = "Could not make the bundle: " + ex.Message; }
                 try { Directory.Delete(stateDir, true); } catch (Exception) { }
                 done(File.Exists(target) ? target : null, result);
@@ -260,13 +271,12 @@ namespace KingmakerCoop
         /// end of the name in the zip, so it is cleaned of names like the logs): Unity's Crashes folder under the
         /// temporary folder (Windows: error.log and crash text, never the .dmp) and macOS's DiagnosticReports.
         /// </summary>
-        void PlayreportCrashFiles(List<KeyValuePair<string, string>> sources)
+        void PlayreportCrashFiles(List<KeyValuePair<string, string>> sources, LogPlaces places)
         {
             DateTime since = DateTime.Now.AddDays(-2);
             try
             {
-                string company = "Owlcat Games", product = "Pathfinder Kingmaker";
-                try { company = Application.companyName; product = Application.productName; } catch (Exception) { }
+                string company = places.Company, product = places.Product;   // read on the main thread (ReadLogPlaces)
                 var crashes = new DirectoryInfo(Path.Combine(Path.Combine(Path.GetTempPath(), company), Path.Combine(product, "Crashes")));
                 if (crashes.Exists)
                 {
@@ -317,7 +327,10 @@ namespace KingmakerCoop
                 catch (Exception ex) { line("(session not readable: " + ex.Message + ")"); }
             }
             Dictionary<string, string> mine = null;
-            try { if (InGame) mine = GetDigest(); } catch (Exception ex) { line("(this copy's state summary not readable: " + ex.Message + ")"); }
+            double age;
+            mine = s != null ? s.RecentOwnDigest(PlayreportRules.DigestReuseSeconds, out age) : null;   // read every few seconds anyway (soak 2026-12-16)
+            if (mine != null) line("(this copy's state summary as read " + age.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s before the report)");
+            else try { if (InGame) mine = GetDigest(); } catch (Exception ex) { line("(this copy's state summary not readable: " + ex.Message + ")"); }
             Dictionary<string, string> host = s != null && s.Mode == SessionMode.Client ? s.LastHostDigest : null;
             if (mine != null && host != null)
             {

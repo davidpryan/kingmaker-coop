@@ -42,8 +42,13 @@ namespace KingmakerCoop
         public const long MaxFileBytes = 3L * 1024 * 1024;
         /// <summary>A received bundle larger than this is cut off (the zip's own headers come on top of MaxCopyBytes).</summary>
         public const long MaxReceiveBytes = MaxCopyBytes + 2L * 1024 * 1024;
-        /// <summary>One part's raw bytes (base64 in the message: about 350 KB, below Protocol.MaxMessageBytes).</summary>
-        public const int PartBytes = 256 * 1024;
+        /// <summary>
+        /// One part's raw bytes (base64 in the message: about 87 KB). Soak 2026-12-16: 256 KB parts held the host's frame for
+        /// 190-210 ms per part (decoding and writing, four copies on one computer); a quarter of that per frame, in more parts.
+        /// </summary>
+        public const int PartBytes = 64 * 1024;
+        /// <summary>A report reuses this copy's state summary when the session read it at most this many seconds ago.</summary>
+        public const double DigestReuseSeconds = 10;
         /// <summary>A copy sends its next part only while less than this is waiting in its bulk lane.</summary>
         public const long LaneRoom = 2L * PartBytes;
         /// <summary>Host: how long a copy has to start sending (making a bundle reads up to 8 MB of logs).</summary>

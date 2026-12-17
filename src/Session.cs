@@ -9445,7 +9445,7 @@ namespace KingmakerCoop
         void ResetRecover()
         {
             _catchUp = CatchUpPhase.Idle; _catchUpFirstDiffs = null; _lastAutoCatchUp = -1000; _checkAskedAt = -1000; _checkAnsweredFor.Clear();
-            _keyStreak.Clear(); _lastDiffCount = -1; _lastPersistent = 0; _lastHostDigest = null; _lastMyDigest = null;
+            _keyStreak.Clear(); _lastDiffCount = -1; _lastPersistent = 0; _lastHostDigest = null; _lastMyDigest = null; _ownDigest = null; _ownDigestAt = -1;
             _lastReportAt = -1000; _lastAutoReportAt = -1000; _catchUpAnsweredAt.Clear(); _reportWrittenAt.Clear(); _playerLight.Clear();
             _lightSent = ""; _lightSentAt = -1000; _bulkIn.Clear();
             _readySaving = false; _readyAsked = false; _readySkipSaid = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null; _quietCasting.Clear();
@@ -10298,9 +10298,23 @@ namespace KingmakerCoop
             catch (Exception ex) { _game.Log("Co-op: could not write a difference report: " + ex.Message); }
         }
 
+        Dictionary<string, string> _ownDigest; double _ownDigestAt = -1;
+        void NoteOwnDigest(Dictionary<string, string> d) { if (d != null) { _ownDigest = d; _ownDigestAt = _now; } }
+
+        /// <summary>
+        /// This copy's newest state summary, when it was read at most `maxAgeSeconds` ago, else null (soak 2026-12-16: a
+        /// problem report read a fresh summary on the main thread at every drop; the session reads one every few seconds anyway).
+        /// The dictionary is not changed after it is read (#155), so the caller may keep it.
+        /// </summary>
+        public Dictionary<string, string> RecentOwnDigest(double maxAgeSeconds, out double ageSeconds)
+        {
+            ageSeconds = _ownDigestAt < 0 ? -1 : _now - _ownDigestAt;
+            return _ownDigest != null && _ownDigestAt >= 0 && ageSeconds <= maxAgeSeconds ? _ownDigest : null;
+        }
+
         Dictionary<string, string> SafeDigest()
         {
-            try { Dictionary<string, string> d = _game.GetDigest(); NoteQuietCasting(d); DecideDigest(d); return d; } catch (Exception ex) { _game.Log("Co-op: could not read this copy's state summary: " + ex.Message); return null; }
+            try { Dictionary<string, string> d = _game.GetDigest(); NoteOwnDigest(d); NoteQuietCasting(d); DecideDigest(d); return d; } catch (Exception ex) { _game.Log("Co-op: could not read this copy's state summary: " + ex.Message); return null; }
         }
 
         /// <summary>The values that differ between two state summaries, as "key: host=.. here=..", the way the state check counts them.</summary>
@@ -10728,6 +10742,7 @@ namespace KingmakerCoop
                 d = new Dictionary<string, string>(d);
             }
             Blackbox.Digest(_net, d);   // thread "blackbox"
+            NoteOwnDigest(d);
             NoteQuietCasting(d);        // #229
             bool moved = _lastSample == null;
             if (_lastSample != null)
