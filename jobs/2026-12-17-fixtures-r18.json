@@ -1,0 +1,18 @@
+{
+ "bring_back": [
+  "fixture-preset|main menu|No json state for|UnstashAreaState|LoadGameException|Double game start|out of the game for|In game:|Not in a game|telemetry: game exception|fixture-check|fixture-save"
+ ],
+ "force": true,
+ "id": "2026-12-17-fixtures-r18",
+ "kind": "fixtures",
+ "priority": 1,
+ "scenarios": [
+  "build-prologue-start",
+  "build-ch1-envoy",
+  "prologue-join",
+  "ch1-envoy-choice",
+  "build-dungeon-stage"
+ ],
+ "submitted": "2026-12-17T05:08:01Z",
+ "title": "r18: prologue-start via main menu, then envoy, joins, dungeon-stage"
+}
