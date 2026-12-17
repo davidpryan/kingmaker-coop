@@ -327,7 +327,7 @@ namespace KingmakerCoop
                 catch (Exception ex) { line("(session not readable: " + ex.Message + ")"); }
             }
             Dictionary<string, string> mine = null;
-            double age;
+            double age = -1;
             mine = s != null ? s.RecentOwnDigest(PlayreportRules.DigestReuseSeconds, out age) : null;   // read every few seconds anyway (soak 2026-12-16)
             if (mine != null) line("(this copy's state summary as read " + age.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s before the report)");
             else try { if (InGame) mine = GetDigest(); } catch (Exception ex) { line("(this copy's state summary not readable: " + ex.Message + ")"); }
