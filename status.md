@@ -1,8 +1,8 @@
 # PC test queue: running
 
-updated 2026-12-17T11:30:11Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-17T11:30:14Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
-job `2026-12-17-gap-rerun3` (ui-inv-drag after #1129 (drop retargets a filled slot)), started 2026-12-17T11:30:11Z, attempt 1, main ?
+job `2026-12-17-gap-rerun3` (ui-inv-drag after #1129 (drop retargets a filled slot)), started 2026-12-17T11:30:11Z, attempt 1, main e88d931b
 scenarios finished so far: 0 {}
 
 queued: 2026-12-17-gap-rerun3, 2026-12-17-soak-6h-loadprobe

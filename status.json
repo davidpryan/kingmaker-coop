@@ -42,7 +42,8 @@
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
+ "sha": "e88d931b",
  "state": "running",
  "title": "ui-inv-drag after #1129 (drop retargets a filled slot)",
- "updated": "2026-12-17T11:30:11Z"
+ "updated": "2026-12-17T11:30:14Z"
 }
