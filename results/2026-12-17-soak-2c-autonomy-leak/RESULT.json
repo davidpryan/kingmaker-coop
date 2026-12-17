@@ -1,0 +1,14 @@
+{
+ "attempt": 1,
+ "batch": null,
+ "counts": {
+  "desync reports": 0
+ },
+ "detail": "soak of 90 min on 2 copies, report exit 1",
+ "finished": "2026-12-17T21:13:04Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-17-soak-2c-autonomy-leak",
+ "sha": "60f934fc",
+ "started": "2026-12-17T19:39:24Z",
+ "state": "FAIL"
+}

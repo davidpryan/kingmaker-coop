@@ -1,1 +1,3 @@
 booted 2
+run soak-q261217soak2cautonomyleak finished: 1196 passed, 0 failed
+restored; table.txt present: False

@@ -1,0 +1,940 @@
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: NullReferenceException: Object reference not set to an instance of an object
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (541 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 105 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 105 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Game 'stealth.state' took 151 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 12.2 s (12.2 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 12.2 s (12.2 s from its first piece to back in the game); memory before/peak/after: managed 335/337/337 MB, Unity allocated 672/874/860 MB, reserved 777/1002/995 MB, Mono heap 399/399/341 MB; 12 collection(s) during it; 178 frame(s) sampled in 12.2 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 0 of 90: state checks 0 (0 differing), rtt 83 ms, gc 339.9 MB, mono 339.8 MB, frames 0 ms avg / 0 worst, guard trips 0, problem log lines 0, tables 1008 (game part 504; largest of the session's: _ownDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (548 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: obstacleguard: the game's ObstaclesHelper.TryConnectUnits was skipped 1 time(s) for a unit already torn down (no data 1, no descriptor 0; this time the first unit), where the game would throw a null-reference error (it happens while a load takes the old area down); units in pl
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game); memory before/peak/after: managed 355/355/354 MB, Unity allocated 866/890/889 MB, reserved 999/1027/1025 MB, Mono heap 415/415/355 MB; 13 collection(s) during it; 51 frame(s) sampled in 5.1 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Game 'prone.state' took 321 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 321 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 1: before 298 MB, after 305 MB (+7.1 MB); all 1 load(s): +7.1 MB, median +7.1 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (553 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.4 s (4.4 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.4 s (4.4 s from its first piece to back in the game); memory before/peak/after: managed 366/366/359 MB, Unity allocated 897/897/871 MB, reserved 1029/1049/1025 MB, Mono heap 431/431/359 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.4 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 2: before 309 MB, after 311 MB (+1.6 MB); all 2 load(s): +8.7 MB, median +4.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Game 'stealth.state' took 155 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 2 message(s) took 155 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (547 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 71 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game); memory before/peak/after: managed 413/413/360 MB, Unity allocated 877/877/872 MB, reserved 1029/1051/1026 MB, Mono heap 431/431/361 MB; 13 collection(s) during it; 43 frame(s) sampled in 4.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 3: before 312 MB, after 314 MB (+1.8 MB); all 3 load(s): +10.5 MB, median +1.8 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 5 of 90: state checks 64 (0 differing), rtt 0 ms, gc 340.5 MB, mono 340.5 MB, frames 11.1 ms avg / 163.6 worst, guard trips 0, problem log lines 0, tables 2189 (game part 988; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (546 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 75 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 5 message(s) took 77 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game); memory before/peak/after: managed 332/361/361 MB, Unity allocated 878/878/872 MB, reserved 1030/1050/1026 MB, Mono heap 431/431/373 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 4: before 314 MB, after 316 MB (+1.6 MB); all 4 load(s): +12.1 MB, median +1.7 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (551 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game); memory before/peak/after: managed 402/402/362 MB, Unity allocated 878/878/876 MB, reserved 1030/1052/1030 MB, Mono heap 416/416/374 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 5: before 316 MB, after 317 MB (+1.4 MB); all 5 load(s): +13.5 MB, median +1.6 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (549 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 69 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game); memory before/peak/after: managed 422/422/364 MB, Unity allocated 882/882/877 MB, reserved 1034/1054/1031 MB, Mono heap 431/431/365 MB; 13 collection(s) during it; 41 frame(s) sampled in 4.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 6: before 319 MB, after 320 MB (+0.8 MB); all 6 load(s): +14.2 MB, median +1.6 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 10 of 90: state checks 125 (0 differing), rtt 0 ms, gc 395.9 MB, mono 395.9 MB, frames 11.1 ms avg / 183.5 worst, guard trips 0, problem log lines 0, tables 2187 (game part 995; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (553 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 71 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game); memory before/peak/after: managed 345/368/368 MB, Unity allocated 879/879/877 MB, reserved 1029/1055/1031 MB, Mono heap 431/431/369 MB; 13 collection(s) during it; 43 frame(s) sampled in 4.7 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 7: before 323 MB, after 325 MB (+1.8 MB); all 7 load(s): +16.0 MB, median +1.6 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (547 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.5 s (4.6 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.5 s (4.6 s from its first piece to back in the game); memory before/peak/after: managed 405/405/369 MB, Unity allocated 883/883/878 MB, reserved 1035/1057/1031 MB, Mono heap 409/410/370 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 8: before 325 MB, after 326 MB (+0.9 MB); all 8 load(s): +16.9 MB, median +1.6 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (547 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.6 s (4.6 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.6 s (4.6 s from its first piece to back in the game); memory before/peak/after: managed 382/382/370 MB, Unity allocated 883/883/878 MB, reserved 1039/1059/1035 MB, Mono heap 447/447/371 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.6 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 9: before 326 MB, after 327 MB (+1.5 MB); all 9 load(s): +18.4 MB, median +1.6 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 15 of 90: state checks 187 (0 differing), rtt 0 ms, gc 367.9 MB, mono 367.9 MB, frames 11.1 ms avg / 176.4 worst, guard trips 0, problem log lines 0, tables 2241 (game part 1042; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (548 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 68 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 69 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game); memory before/peak/after: managed 344/374/374 MB, Unity allocated 886/886/878 MB, reserved 1039/1059/1034 MB, Mono heap 447/447/375 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.7 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 10: before 331 MB, after 332 MB (+1.8 MB); all 10 load(s): +20.1 MB, median +1.6 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (552 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game); memory before/peak/after: managed 337/378/378 MB, Unity allocated 886/886/878 MB, reserved 1038/1060/1034 MB, Mono heap 447/447/379 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.6 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 11: before 336 MB, after 337 MB (+1.6 MB); all 11 load(s): +21.7 MB, median +1.6 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Digest took 176 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 176 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 20 of 90: state checks 249 (0 differing), rtt 0 ms, gc 425 MB, mono 424.9 MB, frames 11.1 ms avg / 182.5 worst, guard trips 0, problem log lines 0, tables 2246 (game part 1045; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (550 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 66 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 67 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game); memory before/peak/after: managed 432/432/380 MB, Unity allocated 885/885/879 MB, reserved 1038/1060/1034 MB, Mono heap 447/447/383 MB; 13 collection(s) during it; 44 frame(s) sampled in 4.8 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 12: before 338 MB, after 339 MB (+0.6 MB); all 12 load(s): +22.3 MB, median +1.6 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (548 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game); memory before/peak/after: managed 403/403/381 MB, Unity allocated 884/884/879 MB, reserved 1038/1058/1034 MB, Mono heap 419/419/383 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.6 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 13: before 339 MB, after 340 MB (+1.2 MB); all 13 load(s): +23.6 MB, median +1.6 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (550 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game); memory before/peak/after: managed 428/428/382 MB, Unity allocated 885/885/879 MB, reserved 1038/1058/1034 MB, Mono heap 463/463/384 MB; 13 collection(s) during it; 44 frame(s) sampled in 4.7 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 14: before 341 MB, after 342 MB (+0.8 MB); all 14 load(s): +24.4 MB, median +1.5 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 25 of 90: state checks 309 (0 differing), rtt 0 ms, gc 378.7 MB, mono 378.7 MB, frames 11.1 ms avg / 179.9 worst, guard trips 0, problem log lines 0, tables 2258 (game part 1056; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (550 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.9 s (4.9 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.9 s (4.9 s from its first piece to back in the game); memory before/peak/after: managed 428/428/387 MB, Unity allocated 881/881/880 MB, reserved 1036/1064/1039 MB, Mono heap 463/463/397 MB; 13 collection(s) during it; 43 frame(s) sampled in 4.8 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 15: before 346 MB, after 347 MB (+1.3 MB); all 15 load(s): +25.7 MB, median +1.5 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (546 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 67 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 68 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.8 s (4.8 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.8 s (4.8 s from its first piece to back in the game); memory before/peak/after: managed 422/422/392 MB, Unity allocated 887/887/880 MB, reserved 1043/1063/1039 MB, Mono heap 463/463/400 MB; 13 collection(s) during it; 41 frame(s) sampled in 4.8 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 16: before 351 MB, after 352 MB (+1.1 MB); all 16 load(s): +26.8 MB, median +1.4 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (542 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.8 s (4.8 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.8 s (4.8 s from its first piece to back in the game); memory before/peak/after: managed 354/393/393 MB, Unity allocated 885/886/880 MB, reserved 1043/1065/1039 MB, Mono heap 463/463/394 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.8 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 30 of 90: state checks 369 (0 differing), rtt 0 ms, gc 394.2 MB, mono 394.2 MB, frames 11.1 ms avg / 191.5 worst, guard trips 0, problem log lines 0, tables 2207 (game part 1013; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 17: before 352 MB, after 353 MB (+1.0 MB); all 17 load(s): +27.9 MB, median +1.4 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (540 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 74 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 6 message(s) took 75 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game); memory before/peak/after: managed 441/441/394 MB, Unity allocated 886/886/880 MB, reserved 1043/1063/1035 MB, Mono heap 447/447/396 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.8 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 18: before 353 MB, after 354 MB (+1.1 MB); all 18 load(s): +28.9 MB, median +1.4 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Digest took 176 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 176 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 35 of 90: state checks 436 (0 differing), rtt 0 ms, gc 415.3 MB, mono 415.3 MB, frames 11.1 ms avg / 185.1 worst, guard trips 0, problem log lines 0, tables 2284 (game part 1082; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (547 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game); memory before/peak/after: managed 405/405/398 MB, Unity allocated 882/882/881 MB, reserved 1033/1059/1035 MB, Mono heap 479/479/411 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.0 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 19: before 358 MB, after 359 MB (+1.0 MB); all 19 load(s): +29.9 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (550 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game); memory before/peak/after: managed 414/414/400 MB, Unity allocated 887/887/881 MB, reserved 1039/1061/1035 MB, Mono heap 479/479/411 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.8 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 20: before 360 MB, after 361 MB (+0.6 MB); all 20 load(s): +30.5 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 40 of 90: state checks 497 (0 differing), rtt 0 ms, gc 414.6 MB, mono 414.6 MB, frames 11.1 ms avg / 199 worst, guard trips 0, problem log lines 0, tables 2287 (game part 1085; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (549 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 77 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 77 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game); memory before/peak/after: managed 407/407/403 MB, Unity allocated 889/889/881 MB, reserved 1043/1065/1039 MB, Mono heap 479/479/404 MB; 13 collection(s) during it; 44 frame(s) sampled in 5.0 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 21: before 362 MB, after 364 MB (+2.2 MB); all 21 load(s): +32.7 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (548 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.9 s (5.0 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 4.9 s (5.0 s from its first piece to back in the game); memory before/peak/after: managed 368/405/405 MB, Unity allocated 887/887/881 MB, reserved 1043/1065/1039 MB, Mono heap 479/479/409 MB; 13 collection(s) during it; 43 frame(s) sampled in 4.9 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 22: before 365 MB, after 366 MB (+0.3 MB); all 22 load(s): +33.0 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 45 of 90: state checks 562 (0 differing), rtt 0 ms, gc 470.5 MB, mono 470.4 MB, frames 11.1 ms avg / 193.5 worst, guard trips 0, problem log lines 0, tables 2285 (game part 1083; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Digest took 189 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 189 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (547 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game); memory before/peak/after: managed 437/437/409 MB, Unity allocated 889/889/882 MB, reserved 1047/1069/1043 MB, Mono heap 479/479/412 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.0 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 23: before 368 MB, after 371 MB (+2.4 MB); all 23 load(s): +35.4 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 50 of 90: state checks 629 (0 differing), rtt 0 ms, gc 422.2 MB, mono 422.2 MB, frames 11.1 ms avg / 194.4 worst, guard trips 0, problem log lines 0, tables 2314 (game part 1112; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (551 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 69 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.0 s (5.1 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.0 s (5.1 s from its first piece to back in the game); memory before/peak/after: managed 411/412/412 MB, Unity allocated 889/889/882 MB, reserved 1047/1067/1042 MB, Mono heap 495/495/413 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.0 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 24: before 373 MB, after 374 MB (+1.0 MB); all 24 load(s): +36.4 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (549 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 5 message(s) took 82 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game); memory before/peak/after: managed 398/416/416 MB, Unity allocated 890/890/882 MB, reserved 1046/1066/1042 MB, Mono heap 495/495/417 MB; 13 collection(s) during it; 44 frame(s) sampled in 5.1 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 25: before 376 MB, after 378 MB (+2.2 MB); all 25 load(s): +38.6 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 55 of 90: state checks 691 (0 differing), rtt 0 ms, gc 414.5 MB, mono 414.4 MB, frames 11.1 ms avg / 193.6 worst, guard trips 0, problem log lines 0, tables 2306 (game part 1104; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (549 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 73 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game); memory before/peak/after: managed 416/420/420 MB, Unity allocated 890/890/882 MB, reserved 1046/1068/1042 MB, Mono heap 511/511/421 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.2 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 26: before 380 MB, after 381 MB (+1.4 MB); all 26 load(s): +40.1 MB, median +1.4 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (548 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game); memory before/peak/after: managed 394/421/421 MB, Unity allocated 888/888/883 MB, reserved 1046/1066/1042 MB, Mono heap 511/511/435 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.1 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 27: before 382 MB, after 383 MB (+1.0 MB); all 27 load(s): +41.1 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (549 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 71 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game); memory before/peak/after: managed 477/477/422 MB, Unity allocated 888/888/883 MB, reserved 1046/1068/1042 MB, Mono heap 511/511/423 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.1 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 28: before 383 MB, after 384 MB (+0.7 MB); all 28 load(s): +41.8 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 60 of 90: state checks 748 (0 differing), rtt 0 ms, gc 482.9 MB, mono 482.9 MB, frames 11.1 ms avg / 201.9 worst, guard trips 0, problem log lines 0, tables 2321 (game part 1117; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (547 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 80 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 80 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game); memory before/peak/after: managed 408/427/427 MB, Unity allocated 891/891/883 MB, reserved 1046/1068/1042 MB, Mono heap 511/511/434 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.2 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 29: before 387 MB, after 389 MB (+1.7 MB); all 29 load(s): +43.5 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (549 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 73 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 5 message(s) took 74 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game); memory before/peak/after: managed 391/428/428 MB, Unity allocated 883/884/884 MB, reserved 1040/1068/1042 MB, Mono heap 511/511/433 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.2 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 30: before 390 MB, after 390 MB (+0.1 MB); all 30 load(s): +43.6 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 65 of 90: state checks 813 (0 differing), rtt 0 ms, gc 473.8 MB, mono 473.8 MB, frames 11.1 ms avg / 201.7 worst, guard trips 0, problem log lines 0, tables 2302 (game part 1110; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (548 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.6 s (5.6 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.6 s (5.6 s from its first piece to back in the game); memory before/peak/after: managed 507/507/432 MB, Unity allocated 891/891/884 MB, reserved 1046/1066/1043 MB, Mono heap 511/511/433 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.6 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 31: before 392 MB, after 394 MB (+2.3 MB); all 31 load(s): +45.8 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Digest took 210 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 210 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (551 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 76 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 6.4 s (6.4 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 6.4 s (6.4 s from its first piece to back in the game); memory before/peak/after: managed 406/436/436 MB, Unity allocated 891/891/884 MB, reserved 1047/1069/1043 MB, Mono heap 527/527/437 MB; 13 collection(s) during it; 47 frame(s) sampled in 6.3 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 32: before 397 MB, after 398 MB (+1.0 MB); all 32 load(s): +46.8 MB, median +1.3 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (551 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.2 s (5.3 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.2 s (5.3 s from its first piece to back in the game); memory before/peak/after: managed 510/510/438 MB, Unity allocated 890/890/884 MB, reserved 1047/1069/1043 MB, Mono heap 527/527/439 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.2 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 33: before 399 MB, after 400 MB (+0.6 MB); all 33 load(s): +47.5 MB, median +1.2 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 70 of 90: state checks 873 (0 differing), rtt 0 ms, gc 420.8 MB, mono 420.8 MB, frames 11.1 ms avg / 235 worst, guard trips 0, problem log lines 0, tables 2291 (game part 1091; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (546 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.3 s (5.3 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.3 s (5.3 s from its first piece to back in the game); memory before/peak/after: managed 462/462/439 MB, Unity allocated 890/890/885 MB, reserved 1047/1069/1043 MB, Mono heap 527/527/440 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.3 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 34: before 400 MB, after 401 MB (+0.5 MB); all 34 load(s): +48.0 MB, median +1.2 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (546 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 71 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.3 s (5.3 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.3 s (5.3 s from its first piece to back in the game); memory before/peak/after: managed 436/443/443 MB, Unity allocated 892/892/885 MB, reserved 1051/1073/1046 MB, Mono heap 527/527/444 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.3 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 35: before 404 MB, after 405 MB (+1.8 MB); all 35 load(s): +49.8 MB, median +1.2 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 75 of 90: state checks 936 (0 differing), rtt 0 ms, gc 414.3 MB, mono 414.3 MB, frames 11.2 ms avg / 232.6 worst, guard trips 0, problem log lines 0, tables 2348 (game part 1144; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (550 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game); memory before/peak/after: managed 483/483/447 MB, Unity allocated 893/893/885 MB, reserved 1050/1070/1046 MB, Mono heap 543/543/448 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 36: before 409 MB, after 409 MB (+0.7 MB); all 36 load(s): +50.5 MB, median +1.2 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 80 of 90: state checks 1000 (0 differing), rtt 16 ms, gc 483.7 MB, mono 483.7 MB, frames 11.1 ms avg / 228.9 worst, guard trips 0, problem log lines 0, tables 2362 (game part 1155; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (549 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game); memory before/peak/after: managed 522/522/452 MB, Unity allocated 893/893/886 MB, reserved 1050/1072/1045 MB, Mono heap 543/543/453 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 37: before 413 MB, after 414 MB (+1.9 MB); all 37 load(s): +52.4 MB, median +1.2 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (547 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game); memory before/peak/after: managed 422/456/456 MB, Unity allocated 894/894/886 MB, reserved 1053/1073/1050 MB, Mono heap 543/543/457 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 38: before 417 MB, after 418 MB (+0.9 MB); all 38 load(s): +53.2 MB, median +1.2 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 85 of 90: state checks 1064 (0 differing), rtt 0 ms, gc 431.2 MB, mono 431.2 MB, frames 11.1 ms avg / 239.2 worst, guard trips 0, problem log lines 0, tables 2360 (game part 1156; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (545 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 69 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game); memory before/peak/after: managed 526/526/458 MB, Unity allocated 892/892/886 MB, reserved 1054/1076/1050 MB, Mono heap 543/543/460 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 39: before 419 MB, after 420 MB (+0.3 MB); all 39 load(s): +53.5 MB, median +1.1 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (543 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.4 s (5.4 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.4 s (5.4 s from its first piece to back in the game); memory before/peak/after: managed 497/497/458 MB, Unity allocated 892/892/886 MB, reserved 1054/1076/1050 MB, Mono heap 511/511/461 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.4 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 40: before 420 MB, after 421 MB (+1.0 MB); all 40 load(s): +54.5 MB, median +1.1 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (544 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 71 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 71 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game); memory before/peak/after: managed 427/462/462 MB, Unity allocated 894/894/887 MB, reserved 1054/1076/1050 MB, Mono heap 559/559/477 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 41: before 423 MB, after 424 MB (+1.8 MB); all 41 load(s): +56.3 MB, median +1.1 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: receiving the host's save (545 KB)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling SaveEnd took 75 ms (said once a minute per kind)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 3 message(s) took 75 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 90 of 90: state checks 1124 (0 differing), rtt 0 ms, gc 419.1 MB, mono 419.1 MB, frames 11.1 ms avg / 298.3 worst, guard trips 0, problem log lines 0, tables 2335 (game part 1127; largest of the session's: _lastMyDigest=226)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.6 s from its first piece to back in the game)
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: the host's save loaded in 5.5 s (5.6 s from its first piece to back in the game); memory before/peak/after: managed 474/474/463 MB, Unity allocated 892/892/887 MB, reserved 1054/1076/1050 MB, Mono heap 559/559/464 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.5 s
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 42: before 425 MB, after 425 MB (+0.5 MB); all 42 load(s): +56.8 MB, median +1.1 MB
+kingmaker-coop/local/logs/a-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Game 'precheck.info' took 175 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: NullReferenceException: Object reference not set to an instance of an object
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 0 of 90: 0 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 127 ms, gc 366.9 MB, mono 366.8 MB, frames 0 ms avg / 0 worst, guard trips 0, problem log lines 0, tables 1131 (game part 539; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 72 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 1: before 298 MB, after 298 MB (-0.1 MB); all 1 load(s): -0.1 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 56 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 56 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 2: before 300 MB, after 299 MB (-0.3 MB); all 2 load(s): -0.4 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 53 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 53 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 3: before 300 MB, after 300 MB (-0.1 MB); all 3 load(s): -0.5 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 5 of 90: 66 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 3 ms, gc 355.1 MB, mono 355.1 MB, frames 11.1 ms avg / 185.9 worst, guard trips 0, problem log lines 0, tables 1308 (game part 700; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 54 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 4: before 300 MB, after 300 MB (-0.1 MB); all 4 load(s): -0.6 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: obstacleguard: the game's ObstaclesHelper.TryConnectUnits was skipped 1 time(s) for a unit already torn down (no data 1, no descriptor 0; this time the first unit), where the game would throw a null-reference error (it happens while a load takes the old area down); units in pl
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 5: before 300 MB, after 307 MB (+7.4 MB); all 5 load(s): +6.8 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 6: before 307 MB, after 307 MB (-0.4 MB); all 6 load(s): +6.4 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 7: before 307 MB, after 307 MB (-0.3 MB); all 7 load(s): +6.1 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 8: before 311 MB, after 311 MB (-0.1 MB); all 8 load(s): +6.1 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 9: before 311 MB, after 311 MB (-0.1 MB); all 9 load(s): +6.0 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 59 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 59 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 10: before 311 MB, after 311 MB (-0.6 MB); all 10 load(s): +5.4 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 10 of 90: 122 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 355.7 MB, mono 355.7 MB, frames 11.2 ms avg / 195.8 worst, guard trips 0, problem log lines 0, tables 1378 (game part 771; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 62 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 62 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 11: before 311 MB, after 311 MB (-0.1 MB); all 11 load(s): +5.4 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 12: before 312 MB, after 312 MB (-0.4 MB); all 12 load(s): +5.0 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 13: before 313 MB, after 312 MB (-0.4 MB); all 13 load(s): +4.6 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 61 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 61 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 14: before 313 MB, after 312 MB (-0.3 MB); all 14 load(s): +4.3 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 15 of 90: 188 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 392.5 MB, mono 392.5 MB, frames 11.1 ms avg / 185.2 worst, guard trips 0, problem log lines 0, tables 1393 (game part 780; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 57 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Game 'leave.alive' took 156 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 15: before 313 MB, after 313 MB (-0.2 MB); all 15 load(s): +4.0 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 61 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 61 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 16: before 313 MB, after 313 MB (-0.1 MB); all 16 load(s): +3.9 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 54 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 17: before 313 MB, after 313 MB (-0.6 MB); all 17 load(s): +3.3 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 20 of 90: 259 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 356.2 MB, mono 356.2 MB, frames 11.1 ms avg / 185 worst, guard trips 0, problem log lines 0, tables 1399 (game part 785; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 57 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 57 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 18: before 314 MB, after 313 MB (-0.2 MB); all 18 load(s): +3.1 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 19: before 313 MB, after 315 MB (+1.4 MB); all 19 load(s): +4.5 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 20: before 315 MB, after 314 MB (-0.4 MB); all 20 load(s): +4.1 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Game 'leave.alive' took 155 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 21: before 315 MB, after 314 MB (-0.3 MB); all 21 load(s): +3.8 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 22: before 314 MB, after 314 MB (+0.1 MB); all 22 load(s): +4.0 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 58 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 23: before 317 MB, after 317 MB (-0.2 MB); all 23 load(s): +3.8 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 24: before 317 MB, after 317 MB (-0.1 MB); all 24 load(s): +3.7 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 25 of 90: 313 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 331 MB, mono 331 MB, frames 11.2 ms avg / 188.4 worst, guard trips 0, problem log lines 0, tables 1403 (game part 789; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 64 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 64 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 25: before 317 MB, after 317 MB (-0.0 MB); all 25 load(s): +3.7 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 26: before 317 MB, after 321 MB (+3.4 MB); all 26 load(s): +7.1 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 27: before 321 MB, after 320 MB (-0.4 MB); all 27 load(s): +6.6 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 55 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 55 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 28: before 325 MB, after 325 MB (-0.0 MB); all 28 load(s): +6.6 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 29: before 325 MB, after 324 MB (-0.6 MB); all 29 load(s): +6.0 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 30 of 90: 376 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 7 ms, gc 350.9 MB, mono 350.9 MB, frames 11.3 ms avg / 194.9 worst, guard trips 0, problem log lines 0, tables 1413 (game part 791; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 30: before 325 MB, after 325 MB (-0.0 MB); all 30 load(s): +6.0 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 31: before 324 MB, after 324 MB (+0.1 MB); all 31 load(s): +6.1 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 55 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 2 message(s) took 56 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 56 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 56 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 55 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 55 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 35 of 90: 456 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 372.5 MB, mono 372.4 MB, frames 11.1 ms avg / 181 worst, guard trips 0, problem log lines 0, tables 1424 (game part 806; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 32: before 326 MB, after 326 MB (-0.1 MB); all 32 load(s): +5.9 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 57 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 57 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 33: before 326 MB, after 326 MB (+0.1 MB); all 33 load(s): +6.1 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 34: before 326 MB, after 328 MB (+2.6 MB); all 34 load(s): +8.6 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 35: before 328 MB, after 328 MB (-0.2 MB); all 35 load(s): +8.4 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 59 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 59 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 36: before 329 MB, after 329 MB (-0.3 MB); all 36 load(s): +8.1 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 37: before 329 MB, after 329 MB (-0.2 MB); all 37 load(s): +7.9 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 38: before 329 MB, after 328 MB (-0.6 MB); all 38 load(s): +7.4 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 55 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 55 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 40 of 90: 522 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 365.1 MB, mono 365.1 MB, frames 11.2 ms avg / 218.1 worst, guard trips 0, problem log lines 0, tables 1424 (game part 802; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 39: before 333 MB, after 333 MB (-0.2 MB); all 39 load(s): +7.1 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 40: before 333 MB, after 333 MB (-0.2 MB); all 40 load(s): +6.9 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 45 of 90: 594 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 1 ms, gc 341.1 MB, mono 341.1 MB, frames 11.2 ms avg / 200.7 worst, guard trips 0, problem log lines 0, tables 1429 (game part 807; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 60 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 60 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 41: before 334 MB, after 333 MB (-0.1 MB); all 41 load(s): +6.8 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 57 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 57 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 42: before 334 MB, after 334 MB (-0.0 MB); all 42 load(s): +6.7 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 61 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 61 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 43: before 334 MB, after 334 MB (-0.4 MB); all 43 load(s): +6.3 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 50 of 90: 675 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 370.2 MB, mono 370.2 MB, frames 11.2 ms avg / 198.7 worst, guard trips 0, problem log lines 0, tables 1408 (game part 786; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 44: before 334 MB, after 334 MB (-0.2 MB); all 44 load(s): +6.1 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 45: before 334 MB, after 336 MB (+2.1 MB); all 45 load(s): +8.2 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 46: before 336 MB, after 336 MB (-0.4 MB); all 46 load(s): +7.9 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 47: before 335 MB, after 335 MB (+0.0 MB); all 47 load(s): +7.9 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 53 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 2 message(s) took 53 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 48: before 339 MB, after 338 MB (-0.4 MB); all 48 load(s): +7.5 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 55 of 90: 742 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 3 ms, gc 397.5 MB, mono 397.5 MB, frames 11.1 ms avg / 214.2 worst, guard trips 0, problem log lines 0, tables 1416 (game part 794; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 54 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 49: before 338 MB, after 338 MB (+0.0 MB); all 49 load(s): +7.5 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 50: before 338 MB, after 340 MB (+2.6 MB); all 50 load(s): +10.1 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 51: before 340 MB, after 340 MB (-0.2 MB); all 51 load(s): +9.9 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 52: before 340 MB, after 340 MB (-0.2 MB); all 52 load(s): +9.7 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 53: before 340 MB, after 340 MB (-0.2 MB); all 53 load(s): +9.5 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 54: before 341 MB, after 341 MB (-0.1 MB); all 54 load(s): +9.4 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 55: before 341 MB, after 342 MB (+1.0 MB); all 55 load(s): +10.4 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 56: before 342 MB, after 341 MB (-0.2 MB); all 56 load(s): +10.2 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 54 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 57: before 342 MB, after 342 MB (+0.4 MB); all 57 load(s): +10.6 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 60 of 90: 797 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 376.1 MB, mono 376.1 MB, frames 11.3 ms avg / 204.6 worst, guard trips 0, problem log lines 0, tables 1423 (game part 801; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 66 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 66 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 58: before 344 MB, after 343 MB (-0.3 MB); all 58 load(s): +10.3 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 56 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 56 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 59: before 343 MB, after 343 MB (-0.1 MB); all 59 load(s): +10.1 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 60: before 344 MB, after 344 MB (-0.2 MB); all 60 load(s): +9.9 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 65 of 90: 863 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 349.1 MB, mono 349.1 MB, frames 11.1 ms avg / 192.2 worst, guard trips 0, problem log lines 0, tables 1416 (game part 790; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 57 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 57 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 61: before 344 MB, after 344 MB (-0.1 MB); all 61 load(s): +9.8 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Game 'leave.alive' took 182 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 62: before 344 MB, after 344 MB (-0.3 MB); all 62 load(s): +9.5 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 56 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 56 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 64 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 64 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 63: before 344 MB, after 344 MB (-0.3 MB); all 63 load(s): +9.3 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 64: before 345 MB, after 345 MB (-0.2 MB); all 64 load(s): +9.1 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 65: before 345 MB, after 344 MB (-0.5 MB); all 65 load(s): +8.6 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 70 of 90: 923 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 4 ms, gc 346.8 MB, mono 346.8 MB, frames 11.2 ms avg / 209.7 worst, guard trips 0, problem log lines 0, tables 1424 (game part 798; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 66: before 345 MB, after 345 MB (-0.2 MB); all 66 load(s): +8.4 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 67: before 345 MB, after 347 MB (+2.5 MB); all 67 load(s): +10.9 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 68: before 347 MB, after 347 MB (-0.3 MB); all 68 load(s): +10.6 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 60 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 60 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 69: before 350 MB, after 350 MB (-0.2 MB); all 69 load(s): +10.4 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 70: before 350 MB, after 350 MB (-0.1 MB); all 70 load(s): +10.3 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 54 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 75 of 90: 989 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 399.5 MB, mono 399.4 MB, frames 11.2 ms avg / 197.7 worst, guard trips 0, problem log lines 0, tables 1439 (game part 813; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 58 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 62 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 62 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 71: before 351 MB, after 351 MB (-0.1 MB); all 71 load(s): +10.2 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 72: before 351 MB, after 352 MB (+1.6 MB); all 72 load(s): +11.8 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 73: before 352 MB, after 352 MB (-0.1 MB); all 73 load(s): +11.7 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 58 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 64 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 64 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 74: before 355 MB, after 354 MB (-0.1 MB); all 74 load(s): +11.6 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 80 of 90: 1064 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 354.8 MB, mono 354.8 MB, frames 11.2 ms avg / 209.9 worst, guard trips 0, problem log lines 0, tables 1495 (game part 833; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 75: before 354 MB, after 354 MB (-0.1 MB); all 75 load(s): +11.5 MB, median -0.2 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 76: before 354 MB, after 354 MB (-0.0 MB); all 76 load(s): +11.5 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 54 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 55 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 55 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 77: before 355 MB, after 355 MB (-0.1 MB); all 77 load(s): +11.3 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 78: before 355 MB, after 355 MB (-0.1 MB); all 78 load(s): +11.2 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 85 of 90: 1135 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 361.3 MB, mono 361.3 MB, frames 11.2 ms avg / 207.9 worst, guard trips 0, problem log lines 0, tables 1437 (game part 811; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 62 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 62 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling Pause took 201 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 79: before 356 MB, after 355 MB (-0.2 MB); all 79 load(s): +11.0 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 80: before 356 MB, after 355 MB (-0.1 MB); all 80 load(s): +10.9 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 81: before 356 MB, after 356 MB (-0.4 MB); all 81 load(s): +10.6 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: handling LootTake took 58 ms (said once a minute per kind)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 82: before 356 MB, after 356 MB (-0.2 MB); all 82 load(s): +10.4 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 83: before 355 MB, after 355 MB (-0.0 MB); all 83 load(s): +10.3 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] BOT SOAK minute 90 of 90: 1195 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 402.4 MB, mono 402.4 MB, frames 11.2 ms avg / 210.3 worst, guard trips 0, problem log lines 0, tables 1415 (game part 788; largest of the session's: _ownDigest=224)
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 84: before 355 MB, after 357 MB (+2.1 MB); all 84 load(s): +12.4 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 85: before 357 MB, after 357 MB (-0.3 MB); all 85 load(s): +12.1 MB, median -0.1 MB
+kingmaker-coop/local/logs/b-soak-q261217soak2cautonomyleak.log: [KingmakerCoop] Co-op: heap after a collection, load 86: before 357 MB, after 357 MB (-0.4 MB); all 86 load(s): +11.7 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:40:34.779 Co-op: telemetry: game exception: NullReferenceException: Object reference not set to an instance of an object | at Kingmaker.UI.BugReportCanvas.OnEnable () | (first of its kind; not loading; area none)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:41:59.576 Co-op: receiving the host's save (541 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:41:59.687 Co-op: handling SaveEnd took 105 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:41:59.687 Co-op: 3 message(s) took 105 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:42:01.301 Co-op: handling Game 'stealth.state' took 151 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:42:11.817 Co-op: the host's save loaded in 12.2 s (12.2 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:42:11.826 Co-op: the host's save loaded in 12.2 s (12.2 s from its first piece to back in the game); memory before/peak/after: managed 335/337/337 MB, Unity allocated 672/874/860 MB, reserved 777/1002/995 MB, Mono heap 399/399/341 MB; 12 collection(s) during it; 178 frame(s) sampled in 12.2 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:42:12.210 BOT SOAK minute 0 of 90: state checks 0 (0 differing), rtt 83 ms, gc 339.9 MB, mono 339.8 MB, frames 0 ms avg / 0 worst, guard trips 0, problem log lines 0, tables 1008 (game part 504; largest of the session's: _ownDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:42:57.773 Co-op: receiving the host's save (548 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:42:59.704 Co-op: obstacleguard: the game's ObstaclesHelper.TryConnectUnits was skipped 1 time(s) for a unit already torn down (no data 1, no descriptor 0; this time the first unit), where the game would throw a null-reference error (it happens while a load takes the old area down); units in play 
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:43:02.904 Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:43:02.904 Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game); memory before/peak/after: managed 355/355/354 MB, Unity allocated 866/890/889 MB, reserved 999/1027/1025 MB, Mono heap 415/415/355 MB; 13 collection(s) during it; 51 frame(s) sampled in 5.1 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:43:06.727 Co-op: handling Game 'prone.state' took 321 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:43:06.727 Co-op: 1 message(s) took 321 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:43:11.119 Co-op: heap after a collection, load 1: before 298 MB, after 305 MB (+7.1 MB); all 1 load(s): +7.1 MB, median +7.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:45:02.048 Co-op: receiving the host's save (553 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:45:02.128 Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:45:02.128 Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:45:06.471 Co-op: the host's save loaded in 4.4 s (4.4 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:45:06.471 Co-op: the host's save loaded in 4.4 s (4.4 s from its first piece to back in the game); memory before/peak/after: managed 366/366/359 MB, Unity allocated 897/897/871 MB, reserved 1029/1049/1025 MB, Mono heap 431/431/359 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.4 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:45:14.662 Co-op: heap after a collection, load 2: before 309 MB, after 311 MB (+1.6 MB); all 2 load(s): +8.7 MB, median +4.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:46:03.521 Co-op: handling Game 'stealth.state' took 155 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:46:03.521 Co-op: 2 message(s) took 155 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:46:50.853 Co-op: receiving the host's save (547 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:46:50.935 Co-op: handling SaveEnd took 71 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:46:55.386 Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:46:55.387 Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game); memory before/peak/after: managed 413/413/360 MB, Unity allocated 877/877/872 MB, reserved 1029/1051/1026 MB, Mono heap 431/431/361 MB; 13 collection(s) during it; 43 frame(s) sampled in 4.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:47:03.578 Co-op: heap after a collection, load 3: before 312 MB, after 314 MB (+1.8 MB); all 3 load(s): +10.5 MB, median +1.8 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:47:12.365 BOT SOAK minute 5 of 90: state checks 64 (0 differing), rtt 0 ms, gc 340.5 MB, mono 340.5 MB, frames 11.1 ms avg / 163.6 worst, guard trips 0, problem log lines 0, tables 2189 (game part 988; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:48:00.468 Co-op: receiving the host's save (546 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:48:00.544 Co-op: handling SaveEnd took 75 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:48:00.544 Co-op: 5 message(s) took 77 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:48:05.012 Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:48:05.013 Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game); memory before/peak/after: managed 332/361/361 MB, Unity allocated 878/878/872 MB, reserved 1030/1050/1026 MB, Mono heap 431/431/373 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:48:13.199 Co-op: heap after a collection, load 4: before 314 MB, after 316 MB (+1.6 MB); all 4 load(s): +12.1 MB, median +1.7 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:48:34.266 Co-op: receiving the host's save (551 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:48:38.777 Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:48:38.777 Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game); memory before/peak/after: managed 402/402/362 MB, Unity allocated 878/878/876 MB, reserved 1030/1052/1030 MB, Mono heap 416/416/374 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:48:46.961 Co-op: heap after a collection, load 5: before 316 MB, after 317 MB (+1.4 MB); all 5 load(s): +13.5 MB, median +1.6 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:50:01.149 Co-op: receiving the host's save (549 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:50:01.228 Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:50:01.228 Co-op: 3 message(s) took 69 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:50:05.684 Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:50:05.684 Co-op: the host's save loaded in 4.5 s (4.5 s from its first piece to back in the game); memory before/peak/after: managed 422/422/364 MB, Unity allocated 882/882/877 MB, reserved 1034/1054/1031 MB, Mono heap 431/431/365 MB; 13 collection(s) during it; 41 frame(s) sampled in 4.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:50:13.872 Co-op: heap after a collection, load 6: before 319 MB, after 320 MB (+0.8 MB); all 6 load(s): +14.2 MB, median +1.6 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:52:12.836 BOT SOAK minute 10 of 90: state checks 125 (0 differing), rtt 0 ms, gc 395.9 MB, mono 395.9 MB, frames 11.1 ms avg / 183.5 worst, guard trips 0, problem log lines 0, tables 2187 (game part 995; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:53:16.403 Co-op: receiving the host's save (553 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:53:16.485 Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:53:16.485 Co-op: 3 message(s) took 71 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:53:21.088 Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:53:21.088 Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game); memory before/peak/after: managed 345/368/368 MB, Unity allocated 879/879/877 MB, reserved 1029/1055/1031 MB, Mono heap 431/431/369 MB; 13 collection(s) during it; 43 frame(s) sampled in 4.7 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:53:29.283 Co-op: heap after a collection, load 7: before 323 MB, after 325 MB (+1.8 MB); all 7 load(s): +16.0 MB, median +1.6 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:53:49.633 Co-op: receiving the host's save (547 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:53:54.201 Co-op: the host's save loaded in 4.5 s (4.6 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:53:54.201 Co-op: the host's save loaded in 4.5 s (4.6 s from its first piece to back in the game); memory before/peak/after: managed 405/405/369 MB, Unity allocated 883/883/878 MB, reserved 1035/1057/1031 MB, Mono heap 409/410/370 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:54:02.391 Co-op: heap after a collection, load 8: before 325 MB, after 326 MB (+0.9 MB); all 8 load(s): +16.9 MB, median +1.6 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:54:43.351 Co-op: receiving the host's save (547 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:54:43.431 Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:54:43.431 Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:54:47.997 Co-op: the host's save loaded in 4.6 s (4.6 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:54:47.997 Co-op: the host's save loaded in 4.6 s (4.6 s from its first piece to back in the game); memory before/peak/after: managed 382/382/370 MB, Unity allocated 883/883/878 MB, reserved 1039/1059/1035 MB, Mono heap 447/447/371 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.6 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:54:56.188 Co-op: heap after a collection, load 9: before 326 MB, after 327 MB (+1.5 MB); all 9 load(s): +18.4 MB, median +1.6 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:57:13.452 BOT SOAK minute 15 of 90: state checks 187 (0 differing), rtt 0 ms, gc 367.9 MB, mono 367.9 MB, frames 11.1 ms avg / 176.4 worst, guard trips 0, problem log lines 0, tables 2241 (game part 1042; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:57:58.111 Co-op: receiving the host's save (548 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:57:58.191 Co-op: handling SaveEnd took 68 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:57:58.191 Co-op: 3 message(s) took 69 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:58:02.827 Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:58:02.828 Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game); memory before/peak/after: managed 344/374/374 MB, Unity allocated 886/886/878 MB, reserved 1039/1059/1034 MB, Mono heap 447/447/375 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.7 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:58:11.028 Co-op: heap after a collection, load 10: before 331 MB, after 332 MB (+1.8 MB); all 10 load(s): +20.1 MB, median +1.6 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:59:02.945 Co-op: receiving the host's save (552 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:59:03.026 Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:59:03.026 Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:59:07.620 Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:59:07.620 Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game); memory before/peak/after: managed 337/378/378 MB, Unity allocated 886/886/878 MB, reserved 1038/1060/1034 MB, Mono heap 447/447/379 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.6 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 11:59:15.830 Co-op: heap after a collection, load 11: before 336 MB, after 337 MB (+1.6 MB); all 11 load(s): +21.7 MB, median +1.6 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:01:51.722 Co-op: handling Digest took 176 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:01:51.723 Co-op: 1 message(s) took 176 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:02:13.955 BOT SOAK minute 20 of 90: state checks 249 (0 differing), rtt 0 ms, gc 425 MB, mono 424.9 MB, frames 11.1 ms avg / 182.5 worst, guard trips 0, problem log lines 0, tables 2246 (game part 1045; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:03:07.342 Co-op: receiving the host's save (550 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:03:07.419 Co-op: handling SaveEnd took 66 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:03:07.419 Co-op: 3 message(s) took 67 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:03:12.204 Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:03:12.204 Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game); memory before/peak/after: managed 432/432/380 MB, Unity allocated 885/885/879 MB, reserved 1038/1060/1034 MB, Mono heap 447/447/383 MB; 13 collection(s) during it; 44 frame(s) sampled in 4.8 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:03:20.404 Co-op: heap after a collection, load 12: before 338 MB, after 339 MB (+0.6 MB); all 12 load(s): +22.3 MB, median +1.6 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:03:38.031 Co-op: receiving the host's save (548 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:03:42.705 Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:03:42.706 Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game); memory before/peak/after: managed 403/403/381 MB, Unity allocated 884/884/879 MB, reserved 1038/1058/1034 MB, Mono heap 419/419/383 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.6 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:03:50.909 Co-op: heap after a collection, load 13: before 339 MB, after 340 MB (+1.2 MB); all 13 load(s): +23.6 MB, median +1.6 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:04:39.264 Co-op: receiving the host's save (550 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:04:39.345 Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:04:39.345 Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:04:44.007 Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:04:44.007 Co-op: the host's save loaded in 4.7 s (4.7 s from its first piece to back in the game); memory before/peak/after: managed 428/428/382 MB, Unity allocated 885/885/879 MB, reserved 1038/1058/1034 MB, Mono heap 463/463/384 MB; 13 collection(s) during it; 44 frame(s) sampled in 4.7 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:04:52.207 Co-op: heap after a collection, load 14: before 341 MB, after 342 MB (+0.8 MB); all 14 load(s): +24.4 MB, median +1.5 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:07:14.745 BOT SOAK minute 25 of 90: state checks 309 (0 differing), rtt 0 ms, gc 378.7 MB, mono 378.7 MB, frames 11.1 ms avg / 179.9 worst, guard trips 0, problem log lines 0, tables 2258 (game part 1056; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:09:10.847 Co-op: receiving the host's save (550 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:09:10.929 Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:09:10.929 Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:09:15.718 Co-op: the host's save loaded in 4.9 s (4.9 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:09:15.719 Co-op: the host's save loaded in 4.9 s (4.9 s from its first piece to back in the game); memory before/peak/after: managed 428/428/387 MB, Unity allocated 881/881/880 MB, reserved 1036/1064/1039 MB, Mono heap 463/463/397 MB; 13 collection(s) during it; 43 frame(s) sampled in 4.8 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:09:23.934 Co-op: heap after a collection, load 15: before 346 MB, after 347 MB (+1.3 MB); all 15 load(s): +25.7 MB, median +1.5 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:11:29.633 Co-op: receiving the host's save (546 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:11:29.710 Co-op: handling SaveEnd took 67 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:11:29.710 Co-op: 3 message(s) took 68 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:11:34.413 Co-op: the host's save loaded in 4.8 s (4.8 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:11:34.413 Co-op: the host's save loaded in 4.8 s (4.8 s from its first piece to back in the game); memory before/peak/after: managed 422/422/392 MB, Unity allocated 887/887/880 MB, reserved 1043/1063/1039 MB, Mono heap 463/463/400 MB; 13 collection(s) during it; 41 frame(s) sampled in 4.8 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:11:42.632 Co-op: heap after a collection, load 16: before 351 MB, after 352 MB (+1.1 MB); all 16 load(s): +26.8 MB, median +1.4 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:10.396 Co-op: receiving the host's save (542 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:15.210 Co-op: the host's save loaded in 4.8 s (4.8 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:15.210 Co-op: the host's save loaded in 4.8 s (4.8 s from its first piece to back in the game); memory before/peak/after: managed 354/393/393 MB, Unity allocated 885/886/880 MB, reserved 1043/1065/1039 MB, Mono heap 463/463/394 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.8 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:15.631 BOT SOAK minute 30 of 90: state checks 369 (0 differing), rtt 0 ms, gc 394.2 MB, mono 394.2 MB, frames 11.1 ms avg / 191.5 worst, guard trips 0, problem log lines 0, tables 2207 (game part 1013; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:23.415 Co-op: heap after a collection, load 17: before 352 MB, after 353 MB (+1.0 MB); all 17 load(s): +27.9 MB, median +1.4 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:46.160 Co-op: receiving the host's save (540 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:46.246 Co-op: handling SaveEnd took 74 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:46.246 Co-op: 6 message(s) took 75 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:51.015 Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:51.015 Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game); memory before/peak/after: managed 441/441/394 MB, Unity allocated 886/886/880 MB, reserved 1043/1063/1035 MB, Mono heap 447/447/396 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.8 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:12:59.231 Co-op: heap after a collection, load 18: before 353 MB, after 354 MB (+1.1 MB); all 18 load(s): +28.9 MB, median +1.4 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:16:06.028 Co-op: handling Digest took 176 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:16:06.028 Co-op: 1 message(s) took 176 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:17:16.087 BOT SOAK minute 35 of 90: state checks 436 (0 differing), rtt 0 ms, gc 415.3 MB, mono 415.3 MB, frames 11.1 ms avg / 185.1 worst, guard trips 0, problem log lines 0, tables 2284 (game part 1082; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:19:28.110 Co-op: receiving the host's save (547 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:19:28.193 Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:19:28.193 Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:19:33.092 Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:19:33.092 Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game); memory before/peak/after: managed 405/405/398 MB, Unity allocated 882/882/881 MB, reserved 1033/1059/1035 MB, Mono heap 479/479/411 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.0 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:19:41.296 Co-op: heap after a collection, load 19: before 358 MB, after 359 MB (+1.0 MB); all 19 load(s): +29.9 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:21:19.670 Co-op: receiving the host's save (550 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:21:19.750 Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:21:19.750 Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:21:24.530 Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:21:24.530 Co-op: the host's save loaded in 4.8 s (4.9 s from its first piece to back in the game); memory before/peak/after: managed 414/414/400 MB, Unity allocated 887/887/881 MB, reserved 1039/1061/1035 MB, Mono heap 479/479/411 MB; 13 collection(s) during it; 42 frame(s) sampled in 4.8 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:21:32.759 Co-op: heap after a collection, load 20: before 360 MB, after 361 MB (+0.6 MB); all 20 load(s): +30.5 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:22:16.817 BOT SOAK minute 40 of 90: state checks 497 (0 differing), rtt 0 ms, gc 414.6 MB, mono 414.6 MB, frames 11.1 ms avg / 199 worst, guard trips 0, problem log lines 0, tables 2287 (game part 1085; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:24:30.941 Co-op: receiving the host's save (549 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:24:31.028 Co-op: handling SaveEnd took 77 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:24:31.028 Co-op: 3 message(s) took 77 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:24:35.930 Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:24:35.930 Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game); memory before/peak/after: managed 407/407/403 MB, Unity allocated 889/889/881 MB, reserved 1043/1065/1039 MB, Mono heap 479/479/404 MB; 13 collection(s) during it; 44 frame(s) sampled in 5.0 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:24:44.152 Co-op: heap after a collection, load 21: before 362 MB, after 364 MB (+2.2 MB); all 21 load(s): +32.7 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:26:37.375 Co-op: receiving the host's save (548 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:26:37.455 Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:26:37.455 Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:26:42.331 Co-op: the host's save loaded in 4.9 s (5.0 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:26:42.332 Co-op: the host's save loaded in 4.9 s (5.0 s from its first piece to back in the game); memory before/peak/after: managed 368/405/405 MB, Unity allocated 887/887/881 MB, reserved 1043/1065/1039 MB, Mono heap 479/479/409 MB; 13 collection(s) during it; 43 frame(s) sampled in 4.9 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:26:50.537 Co-op: heap after a collection, load 22: before 365 MB, after 366 MB (+0.3 MB); all 22 load(s): +33.0 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:27:17.772 BOT SOAK minute 45 of 90: state checks 562 (0 differing), rtt 0 ms, gc 470.5 MB, mono 470.4 MB, frames 11.1 ms avg / 193.5 worst, guard trips 0, problem log lines 0, tables 2285 (game part 1083; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:28:41.056 Co-op: handling Digest took 189 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:28:41.056 Co-op: 1 message(s) took 189 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:29:00.321 Co-op: receiving the host's save (547 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:29:00.412 Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:29:05.318 Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:29:05.318 Co-op: the host's save loaded in 5.0 s (5.0 s from its first piece to back in the game); memory before/peak/after: managed 437/437/409 MB, Unity allocated 889/889/882 MB, reserved 1047/1069/1043 MB, Mono heap 479/479/412 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.0 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:29:13.535 Co-op: heap after a collection, load 23: before 368 MB, after 371 MB (+2.4 MB); all 23 load(s): +35.4 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:32:18.294 BOT SOAK minute 50 of 90: state checks 629 (0 differing), rtt 0 ms, gc 422.2 MB, mono 422.2 MB, frames 11.1 ms avg / 194.4 worst, guard trips 0, problem log lines 0, tables 2314 (game part 1112; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:32:44.215 Co-op: receiving the host's save (551 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:32:44.295 Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:32:44.295 Co-op: 3 message(s) took 69 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:32:49.277 Co-op: the host's save loaded in 5.0 s (5.1 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:32:49.278 Co-op: the host's save loaded in 5.0 s (5.1 s from its first piece to back in the game); memory before/peak/after: managed 411/412/412 MB, Unity allocated 889/889/882 MB, reserved 1047/1067/1042 MB, Mono heap 495/495/413 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.0 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:32:57.509 Co-op: heap after a collection, load 24: before 373 MB, after 374 MB (+1.0 MB); all 24 load(s): +36.4 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:36:52.832 Co-op: receiving the host's save (549 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:36:52.913 Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:36:52.913 Co-op: 5 message(s) took 82 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:36:57.970 Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:36:57.970 Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game); memory before/peak/after: managed 398/416/416 MB, Unity allocated 890/890/882 MB, reserved 1046/1066/1042 MB, Mono heap 495/495/417 MB; 13 collection(s) during it; 44 frame(s) sampled in 5.1 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:37:06.196 Co-op: heap after a collection, load 25: before 376 MB, after 378 MB (+2.2 MB); all 25 load(s): +38.6 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:37:19.155 BOT SOAK minute 55 of 90: state checks 691 (0 differing), rtt 0 ms, gc 414.5 MB, mono 414.4 MB, frames 11.1 ms avg / 193.6 worst, guard trips 0, problem log lines 0, tables 2306 (game part 1104; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:38:45.204 Co-op: receiving the host's save (549 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:38:45.298 Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:38:45.298 Co-op: 3 message(s) took 73 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:38:50.400 Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:38:50.400 Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game); memory before/peak/after: managed 416/420/420 MB, Unity allocated 890/890/882 MB, reserved 1046/1068/1042 MB, Mono heap 511/511/421 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.2 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:38:58.624 Co-op: heap after a collection, load 26: before 380 MB, after 381 MB (+1.4 MB); all 26 load(s): +40.1 MB, median +1.4 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:40:03.839 Co-op: receiving the host's save (548 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:40:03.929 Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:40:03.929 Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:40:08.933 Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:40:08.934 Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game); memory before/peak/after: managed 394/421/421 MB, Unity allocated 888/888/883 MB, reserved 1046/1066/1042 MB, Mono heap 511/511/435 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.1 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:40:17.153 Co-op: heap after a collection, load 27: before 382 MB, after 383 MB (+1.0 MB); all 27 load(s): +41.1 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:41:12.237 Co-op: receiving the host's save (549 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:41:12.319 Co-op: handling SaveEnd took 71 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:41:12.319 Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:41:17.383 Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:41:17.383 Co-op: the host's save loaded in 5.1 s (5.1 s from its first piece to back in the game); memory before/peak/after: managed 477/477/422 MB, Unity allocated 888/888/883 MB, reserved 1046/1068/1042 MB, Mono heap 511/511/423 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.1 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:41:25.610 Co-op: heap after a collection, load 28: before 383 MB, after 384 MB (+0.7 MB); all 28 load(s): +41.8 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:42:20.583 BOT SOAK minute 60 of 90: state checks 748 (0 differing), rtt 0 ms, gc 482.9 MB, mono 482.9 MB, frames 11.1 ms avg / 201.9 worst, guard trips 0, problem log lines 0, tables 2321 (game part 1117; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:44:30.683 Co-op: receiving the host's save (547 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:44:30.772 Co-op: handling SaveEnd took 80 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:44:30.772 Co-op: 3 message(s) took 80 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:44:35.878 Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:44:35.879 Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game); memory before/peak/after: managed 408/427/427 MB, Unity allocated 891/891/883 MB, reserved 1046/1068/1042 MB, Mono heap 511/511/434 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.2 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:44:44.103 Co-op: heap after a collection, load 29: before 387 MB, after 389 MB (+1.7 MB); all 29 load(s): +43.5 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:46:14.739 Co-op: receiving the host's save (549 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:46:14.812 Co-op: handling SaveEnd took 73 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:46:14.812 Co-op: 5 message(s) took 74 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:46:19.922 Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:46:19.924 Co-op: the host's save loaded in 5.2 s (5.2 s from its first piece to back in the game); memory before/peak/after: managed 391/428/428 MB, Unity allocated 883/884/884 MB, reserved 1040/1068/1042 MB, Mono heap 511/511/433 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.2 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:46:28.150 Co-op: heap after a collection, load 30: before 390 MB, after 390 MB (+0.1 MB); all 30 load(s): +43.6 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:47:21.646 BOT SOAK minute 65 of 90: state checks 813 (0 differing), rtt 0 ms, gc 473.8 MB, mono 473.8 MB, frames 11.1 ms avg / 201.7 worst, guard trips 0, problem log lines 0, tables 2302 (game part 1110; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:48:26.328 Co-op: receiving the host's save (548 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:48:26.407 Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:48:26.407 Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:48:31.913 Co-op: the host's save loaded in 5.6 s (5.6 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:48:31.913 Co-op: the host's save loaded in 5.6 s (5.6 s from its first piece to back in the game); memory before/peak/after: managed 507/507/432 MB, Unity allocated 891/891/884 MB, reserved 1046/1066/1043 MB, Mono heap 511/511/433 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.6 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:48:40.160 Co-op: heap after a collection, load 31: before 392 MB, after 394 MB (+2.3 MB); all 31 load(s): +45.8 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:50:40.181 Co-op: handling Digest took 210 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:50:40.181 Co-op: 1 message(s) took 210 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:50:46.016 Co-op: receiving the host's save (551 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:50:46.103 Co-op: handling SaveEnd took 76 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:50:52.388 Co-op: the host's save loaded in 6.4 s (6.4 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:50:52.389 Co-op: the host's save loaded in 6.4 s (6.4 s from its first piece to back in the game); memory before/peak/after: managed 406/436/436 MB, Unity allocated 891/891/884 MB, reserved 1047/1069/1043 MB, Mono heap 527/527/437 MB; 13 collection(s) during it; 47 frame(s) sampled in 6.3 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:51:00.648 Co-op: heap after a collection, load 32: before 397 MB, after 398 MB (+1.0 MB); all 32 load(s): +46.8 MB, median +1.3 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:51:59.879 Co-op: receiving the host's save (551 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:51:59.961 Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:51:59.961 Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:52:05.144 Co-op: the host's save loaded in 5.2 s (5.3 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:52:05.144 Co-op: the host's save loaded in 5.2 s (5.3 s from its first piece to back in the game); memory before/peak/after: managed 510/510/438 MB, Unity allocated 890/890/884 MB, reserved 1047/1069/1043 MB, Mono heap 527/527/439 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.2 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:52:13.399 Co-op: heap after a collection, load 33: before 399 MB, after 400 MB (+0.6 MB); all 33 load(s): +47.5 MB, median +1.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:52:23.167 BOT SOAK minute 70 of 90: state checks 873 (0 differing), rtt 0 ms, gc 420.8 MB, mono 420.8 MB, frames 11.1 ms avg / 235 worst, guard trips 0, problem log lines 0, tables 2291 (game part 1091; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:53:03.647 Co-op: receiving the host's save (546 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:53:03.727 Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:53:03.727 Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:53:08.954 Co-op: the host's save loaded in 5.3 s (5.3 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:53:08.954 Co-op: the host's save loaded in 5.3 s (5.3 s from its first piece to back in the game); memory before/peak/after: managed 462/462/439 MB, Unity allocated 890/890/885 MB, reserved 1047/1069/1043 MB, Mono heap 527/527/440 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.3 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:53:17.187 Co-op: heap after a collection, load 34: before 400 MB, after 401 MB (+0.5 MB); all 34 load(s): +48.0 MB, median +1.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:56:02.874 Co-op: receiving the host's save (546 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:56:02.956 Co-op: handling SaveEnd took 71 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:56:02.956 Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:56:08.201 Co-op: the host's save loaded in 5.3 s (5.3 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:56:08.201 Co-op: the host's save loaded in 5.3 s (5.3 s from its first piece to back in the game); memory before/peak/after: managed 436/443/443 MB, Unity allocated 892/892/885 MB, reserved 1051/1073/1046 MB, Mono heap 527/527/444 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.3 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:56:16.442 Co-op: heap after a collection, load 35: before 404 MB, after 405 MB (+1.8 MB); all 35 load(s): +49.8 MB, median +1.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 12:57:22.870 BOT SOAK minute 75 of 90: state checks 936 (0 differing), rtt 0 ms, gc 414.3 MB, mono 414.3 MB, frames 11.2 ms avg / 232.6 worst, guard trips 0, problem log lines 0, tables 2348 (game part 1144; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:00:13.604 Co-op: receiving the host's save (550 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:00:13.686 Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:00:13.686 Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:00:19.107 Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:00:19.107 Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game); memory before/peak/after: managed 483/483/447 MB, Unity allocated 893/893/885 MB, reserved 1050/1070/1046 MB, Mono heap 543/543/448 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:00:27.359 Co-op: heap after a collection, load 36: before 409 MB, after 409 MB (+0.7 MB); all 36 load(s): +50.5 MB, median +1.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:02:21.974 BOT SOAK minute 80 of 90: state checks 1000 (0 differing), rtt 16 ms, gc 483.7 MB, mono 483.7 MB, frames 11.1 ms avg / 228.9 worst, guard trips 0, problem log lines 0, tables 2362 (game part 1155; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:02:29.413 Co-op: receiving the host's save (549 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:02:29.495 Co-op: handling SaveEnd took 72 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:02:29.495 Co-op: 3 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:02:34.918 Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:02:34.919 Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game); memory before/peak/after: managed 522/522/452 MB, Unity allocated 893/893/886 MB, reserved 1050/1072/1045 MB, Mono heap 543/543/453 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:02:43.159 Co-op: heap after a collection, load 37: before 413 MB, after 414 MB (+1.9 MB); all 37 load(s): +52.4 MB, median +1.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:05:56.571 Co-op: receiving the host's save (547 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:05:56.652 Co-op: handling SaveEnd took 70 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:05:56.652 Co-op: 3 message(s) took 70 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:06:02.120 Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:06:02.121 Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game); memory before/peak/after: managed 422/456/456 MB, Unity allocated 894/894/886 MB, reserved 1053/1073/1050 MB, Mono heap 543/543/457 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:06:10.365 Co-op: heap after a collection, load 38: before 417 MB, after 418 MB (+0.9 MB); all 38 load(s): +53.2 MB, median +1.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:07:21.860 BOT SOAK minute 85 of 90: state checks 1064 (0 differing), rtt 0 ms, gc 431.2 MB, mono 431.2 MB, frames 11.1 ms avg / 239.2 worst, guard trips 0, problem log lines 0, tables 2360 (game part 1156; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:08:46.916 Co-op: receiving the host's save (545 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:08:46.996 Co-op: handling SaveEnd took 69 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:08:46.996 Co-op: 3 message(s) took 69 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:08:52.411 Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:08:52.411 Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game); memory before/peak/after: managed 526/526/458 MB, Unity allocated 892/892/886 MB, reserved 1054/1076/1050 MB, Mono heap 543/543/460 MB; 13 collection(s) during it; 43 frame(s) sampled in 5.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:09:00.658 Co-op: heap after a collection, load 39: before 419 MB, after 420 MB (+0.3 MB); all 39 load(s): +53.5 MB, median +1.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:09:23.411 Co-op: receiving the host's save (543 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:09:28.850 Co-op: the host's save loaded in 5.4 s (5.4 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:09:28.851 Co-op: the host's save loaded in 5.4 s (5.4 s from its first piece to back in the game); memory before/peak/after: managed 497/497/458 MB, Unity allocated 892/892/886 MB, reserved 1054/1076/1050 MB, Mono heap 511/511/461 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.4 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:09:37.096 Co-op: heap after a collection, load 40: before 420 MB, after 421 MB (+1.0 MB); all 40 load(s): +54.5 MB, median +1.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:11:16.489 Co-op: receiving the host's save (544 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:11:16.569 Co-op: handling SaveEnd took 71 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:11:16.569 Co-op: 3 message(s) took 71 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:11:21.994 Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:11:21.994 Co-op: the host's save loaded in 5.5 s (5.5 s from its first piece to back in the game); memory before/peak/after: managed 427/462/462 MB, Unity allocated 894/894/887 MB, reserved 1054/1076/1050 MB, Mono heap 559/559/477 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:11:30.327 Co-op: heap after a collection, load 41: before 423 MB, after 424 MB (+1.8 MB); all 41 load(s): +56.3 MB, median +1.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:12:20.258 Co-op: receiving the host's save (545 KB)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:12:20.343 Co-op: handling SaveEnd took 75 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:12:20.343 Co-op: 3 message(s) took 75 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:12:23.530 BOT SOAK minute 90 of 90: state checks 1124 (0 differing), rtt 0 ms, gc 419.1 MB, mono 419.1 MB, frames 11.1 ms avg / 298.3 worst, guard trips 0, problem log lines 0, tables 2335 (game part 1127; largest of the session's: _lastMyDigest=226)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:12:25.813 Co-op: the host's save loaded in 5.5 s (5.6 s from its first piece to back in the game)
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:12:25.813 Co-op: the host's save loaded in 5.5 s (5.6 s from its first piece to back in the game); memory before/peak/after: managed 474/474/463 MB, Unity allocated 892/892/887 MB, reserved 1054/1076/1050 MB, Mono heap 559/559/464 MB; 13 collection(s) during it; 42 frame(s) sampled in 5.5 s
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:12:34.066 Co-op: heap after a collection, load 42: before 425 MB, after 425 MB (+0.5 MB); all 42 load(s): +56.8 MB, median +1.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-31748.log: 13:12:50.679 Co-op: handling Game 'precheck.info' took 175 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:41:11.776 Co-op: telemetry: game exception: NullReferenceException: Object reference not set to an instance of an object | at Kingmaker.UI.BugReportCanvas.OnEnable () | (first of its kind; not loading; area none)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:42:12.221 BOT SOAK minute 0 of 90: 0 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 127 ms, gc 366.9 MB, mono 366.8 MB, frames 0 ms avg / 0 worst, guard trips 0, problem log lines 0, tables 1131 (game part 539; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:42:46.316 Co-op: handling LootTake took 72 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:42:46.316 Co-op: 1 message(s) took 72 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:43:05.893 Co-op: heap after a collection, load 1: before 298 MB, after 298 MB (-0.1 MB); all 1 load(s): -0.1 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:43:55.737 Co-op: handling LootTake took 56 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:43:55.737 Co-op: 1 message(s) took 56 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:45:10.147 Co-op: heap after a collection, load 2: before 300 MB, after 299 MB (-0.3 MB); all 2 load(s): -0.4 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:45:52.053 Co-op: handling LootTake took 53 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:45:52.054 Co-op: 1 message(s) took 53 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:46:58.950 Co-op: heap after a collection, load 3: before 300 MB, after 300 MB (-0.1 MB); all 3 load(s): -0.5 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:47:12.376 BOT SOAK minute 5 of 90: 66 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 3 ms, gc 355.1 MB, mono 355.1 MB, frames 11.1 ms avg / 185.9 worst, guard trips 0, problem log lines 0, tables 1308 (game part 700; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:47:29.912 Co-op: handling LootTake took 54 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:47:29.912 Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:47:46.085 Co-op: heap after a collection, load 4: before 300 MB, after 300 MB (-0.1 MB); all 4 load(s): -0.6 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:47:52.601 Co-op: obstacleguard: the game's ObstaclesHelper.TryConnectUnits was skipped 1 time(s) for a unit already torn down (no data 1, no descriptor 0; this time the first unit), where the game would throw a null-reference error (it happens while a load takes the old area down); units in play 
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:47:59.577 Co-op: heap after a collection, load 5: before 300 MB, after 307 MB (+7.4 MB); all 5 load(s): +6.8 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:48:08.569 Co-op: heap after a collection, load 6: before 307 MB, after 307 MB (-0.4 MB); all 6 load(s): +6.4 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:48:42.373 Co-op: heap after a collection, load 7: before 307 MB, after 307 MB (-0.3 MB); all 7 load(s): +6.1 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:50:09.250 Co-op: heap after a collection, load 8: before 311 MB, after 311 MB (-0.1 MB); all 8 load(s): +6.1 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:51:01.601 Co-op: heap after a collection, load 9: before 311 MB, after 311 MB (-0.1 MB); all 9 load(s): +6.0 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:51:18.386 Co-op: handling LootTake took 59 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:51:18.386 Co-op: 1 message(s) took 59 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:52:00.800 Co-op: heap after a collection, load 10: before 311 MB, after 311 MB (-0.6 MB); all 10 load(s): +5.4 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:52:12.733 BOT SOAK minute 10 of 90: 122 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 355.7 MB, mono 355.7 MB, frames 11.2 ms avg / 195.8 worst, guard trips 0, problem log lines 0, tables 1378 (game part 771; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:52:37.594 Co-op: handling LootTake took 62 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:52:37.594 Co-op: 1 message(s) took 62 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:53:24.503 Co-op: heap after a collection, load 11: before 311 MB, after 311 MB (-0.1 MB); all 11 load(s): +5.4 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:53:57.725 Co-op: heap after a collection, load 12: before 312 MB, after 312 MB (-0.4 MB); all 12 load(s): +5.0 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:54:51.456 Co-op: heap after a collection, load 13: before 313 MB, after 312 MB (-0.4 MB); all 13 load(s): +4.6 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:56:12.633 Co-op: handling LootTake took 61 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:56:12.633 Co-op: 1 message(s) took 61 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:56:30.395 Co-op: heap after a collection, load 14: before 313 MB, after 312 MB (-0.3 MB); all 14 load(s): +4.3 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:57:13.015 BOT SOAK minute 15 of 90: 188 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 392.5 MB, mono 392.5 MB, frames 11.1 ms avg / 185.2 worst, guard trips 0, problem log lines 0, tables 1393 (game part 780; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:57:20.814 Co-op: handling LootTake took 57 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:57:20.814 Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:57:57.042 Co-op: handling Game 'leave.alive' took 156 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:58:06.191 Co-op: heap after a collection, load 15: before 313 MB, after 313 MB (-0.2 MB); all 15 load(s): +4.0 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:58:40.370 Co-op: handling LootTake took 61 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:58:40.371 Co-op: 1 message(s) took 61 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:59:11.050 Co-op: heap after a collection, load 16: before 313 MB, after 313 MB (-0.1 MB); all 16 load(s): +3.9 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:59:48.181 Co-op: handling LootTake took 54 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 11:59:48.181 Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:02:01.634 Co-op: heap after a collection, load 17: before 313 MB, after 313 MB (-0.6 MB); all 17 load(s): +3.3 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:02:13.240 BOT SOAK minute 20 of 90: 259 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 356.2 MB, mono 356.2 MB, frames 11.1 ms avg / 185 worst, guard trips 0, problem log lines 0, tables 1399 (game part 785; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:02:38.583 Co-op: handling LootTake took 57 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:02:38.583 Co-op: 1 message(s) took 57 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:02:52.829 Co-op: heap after a collection, load 18: before 314 MB, after 313 MB (-0.2 MB); all 18 load(s): +3.1 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:03:06.430 Co-op: heap after a collection, load 19: before 313 MB, after 315 MB (+1.4 MB); all 19 load(s): +4.5 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:03:15.447 Co-op: heap after a collection, load 20: before 315 MB, after 314 MB (-0.4 MB); all 20 load(s): +4.1 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:03:37.095 Co-op: handling Game 'leave.alive' took 155 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:03:46.131 Co-op: heap after a collection, load 21: before 315 MB, after 314 MB (-0.3 MB); all 21 load(s): +3.8 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:04:47.361 Co-op: heap after a collection, load 22: before 314 MB, after 314 MB (+0.1 MB); all 22 load(s): +4.0 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:05:49.715 Co-op: handling LootTake took 58 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:05:49.715 Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:06:05.877 Co-op: heap after a collection, load 23: before 317 MB, after 317 MB (-0.2 MB); all 23 load(s): +3.8 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:06:43.580 Co-op: heap after a collection, load 24: before 317 MB, after 317 MB (-0.1 MB); all 24 load(s): +3.7 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:07:13.675 BOT SOAK minute 25 of 90: 313 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 331 MB, mono 331 MB, frames 11.2 ms avg / 188.4 worst, guard trips 0, problem log lines 0, tables 1403 (game part 789; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:07:52.031 Co-op: handling LootTake took 64 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:07:52.032 Co-op: 1 message(s) took 64 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:08:56.338 Co-op: heap after a collection, load 25: before 317 MB, after 317 MB (-0.0 MB); all 25 load(s): +3.7 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:09:09.944 Co-op: heap after a collection, load 26: before 317 MB, after 321 MB (+3.4 MB); all 26 load(s): +7.1 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:09:18.961 Co-op: heap after a collection, load 27: before 321 MB, after 320 MB (-0.4 MB); all 27 load(s): +6.6 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:11:16.431 Co-op: handling LootTake took 55 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:11:16.431 Co-op: 1 message(s) took 55 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:11:37.746 Co-op: heap after a collection, load 28: before 325 MB, after 325 MB (-0.0 MB); all 28 load(s): +6.6 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:12:02.887 Co-op: heap after a collection, load 29: before 325 MB, after 324 MB (-0.6 MB); all 29 load(s): +6.0 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:12:14.445 BOT SOAK minute 30 of 90: 376 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 7 ms, gc 350.9 MB, mono 350.9 MB, frames 11.3 ms avg / 194.9 worst, guard trips 0, problem log lines 0, tables 1413 (game part 791; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:12:18.511 Co-op: heap after a collection, load 30: before 325 MB, after 325 MB (-0.0 MB); all 30 load(s): +6.0 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:12:54.265 Co-op: heap after a collection, load 31: before 324 MB, after 324 MB (+0.1 MB); all 31 load(s): +6.1 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:13:53.632 Co-op: handling LootTake took 55 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:13:53.632 Co-op: 2 message(s) took 56 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:15:03.856 Co-op: handling LootTake took 56 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:15:03.856 Co-op: 1 message(s) took 56 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:16:27.173 Co-op: handling LootTake took 55 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:16:27.173 Co-op: 1 message(s) took 55 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:17:14.690 BOT SOAK minute 35 of 90: 456 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 372.5 MB, mono 372.4 MB, frames 11.1 ms avg / 181 worst, guard trips 0, problem log lines 0, tables 1424 (game part 806; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:17:45.044 Co-op: heap after a collection, load 32: before 326 MB, after 326 MB (-0.1 MB); all 32 load(s): +5.9 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:18:12.496 Co-op: handling LootTake took 57 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:18:12.497 Co-op: 1 message(s) took 57 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:19:13.411 Co-op: heap after a collection, load 33: before 326 MB, after 326 MB (+0.1 MB); all 33 load(s): +6.1 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:19:27.166 Co-op: heap after a collection, load 34: before 326 MB, after 328 MB (+2.6 MB); all 34 load(s): +8.6 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:19:36.224 Co-op: heap after a collection, load 35: before 328 MB, after 328 MB (-0.2 MB); all 35 load(s): +8.4 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:20:01.600 Co-op: handling LootTake took 59 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:20:01.600 Co-op: 1 message(s) took 59 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:20:57.532 Co-op: heap after a collection, load 36: before 329 MB, after 329 MB (-0.3 MB); all 36 load(s): +8.1 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:21:27.781 Co-op: heap after a collection, load 37: before 329 MB, after 329 MB (-0.2 MB); all 37 load(s): +7.9 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:22:04.006 Co-op: heap after a collection, load 38: before 329 MB, after 328 MB (-0.6 MB); all 38 load(s): +7.4 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:22:10.094 Co-op: handling LootTake took 55 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:22:10.094 Co-op: 1 message(s) took 55 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:22:15.496 BOT SOAK minute 40 of 90: 522 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 365.1 MB, mono 365.1 MB, frames 11.2 ms avg / 218.1 worst, guard trips 0, problem log lines 0, tables 1424 (game part 802; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:24:39.060 Co-op: heap after a collection, load 39: before 333 MB, after 333 MB (-0.2 MB); all 39 load(s): +7.1 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:26:45.482 Co-op: heap after a collection, load 40: before 333 MB, after 333 MB (-0.2 MB); all 40 load(s): +6.9 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:27:15.890 BOT SOAK minute 45 of 90: 594 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 1 ms, gc 341.1 MB, mono 341.1 MB, frames 11.2 ms avg / 200.7 worst, guard trips 0, problem log lines 0, tables 1429 (game part 807; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:27:49.950 Co-op: handling LootTake took 60 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:27:49.950 Co-op: 1 message(s) took 60 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:29:08.429 Co-op: heap after a collection, load 41: before 334 MB, after 333 MB (-0.1 MB); all 41 load(s): +6.8 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:30:18.955 Co-op: handling LootTake took 57 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:30:18.955 Co-op: 1 message(s) took 57 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:31:10.453 Co-op: heap after a collection, load 42: before 334 MB, after 334 MB (-0.0 MB); all 42 load(s): +6.7 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:31:25.124 Co-op: handling LootTake took 61 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:31:25.124 Co-op: 1 message(s) took 61 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:32:04.696 Co-op: heap after a collection, load 43: before 334 MB, after 334 MB (-0.4 MB); all 43 load(s): +6.3 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:32:16.254 BOT SOAK minute 50 of 90: 675 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 370.2 MB, mono 370.2 MB, frames 11.2 ms avg / 198.7 worst, guard trips 0, problem log lines 0, tables 1408 (game part 786; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:32:29.405 Co-op: heap after a collection, load 44: before 334 MB, after 334 MB (-0.2 MB); all 44 load(s): +6.1 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:32:43.256 Co-op: heap after a collection, load 45: before 334 MB, after 336 MB (+2.1 MB); all 45 load(s): +8.2 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:32:52.324 Co-op: heap after a collection, load 46: before 336 MB, after 336 MB (-0.4 MB); all 46 load(s): +7.9 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:33:55.110 Co-op: heap after a collection, load 47: before 335 MB, after 335 MB (+0.0 MB); all 47 load(s): +7.9 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:35:58.267 Co-op: handling LootTake took 53 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:35:58.267 Co-op: 2 message(s) took 53 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:37:00.940 Co-op: heap after a collection, load 48: before 339 MB, after 338 MB (-0.4 MB); all 48 load(s): +7.5 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:37:17.152 BOT SOAK minute 55 of 90: 742 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 3 ms, gc 397.5 MB, mono 397.5 MB, frames 11.1 ms avg / 214.2 worst, guard trips 0, problem log lines 0, tables 1416 (game part 794; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:37:43.523 Co-op: handling LootTake took 54 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:37:43.523 Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:38:30.387 Co-op: heap after a collection, load 49: before 338 MB, after 338 MB (+0.0 MB); all 49 load(s): +7.5 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:38:44.237 Co-op: heap after a collection, load 50: before 338 MB, after 340 MB (+2.6 MB); all 50 load(s): +10.1 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:38:53.310 Co-op: heap after a collection, load 51: before 340 MB, after 340 MB (-0.2 MB); all 51 load(s): +9.9 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:39:36.553 Co-op: heap after a collection, load 52: before 340 MB, after 340 MB (-0.2 MB); all 52 load(s): +9.7 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:40:11.959 Co-op: heap after a collection, load 53: before 340 MB, after 340 MB (-0.2 MB); all 53 load(s): +9.5 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:40:57.704 Co-op: heap after a collection, load 54: before 341 MB, after 341 MB (-0.1 MB); all 54 load(s): +9.4 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:41:11.298 Co-op: heap after a collection, load 55: before 341 MB, after 342 MB (+1.0 MB); all 55 load(s): +10.4 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:41:20.361 Co-op: heap after a collection, load 56: before 342 MB, after 341 MB (-0.2 MB); all 56 load(s): +10.2 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:41:51.888 Co-op: handling LootTake took 54 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:41:51.888 Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:42:07.642 Co-op: heap after a collection, load 57: before 342 MB, after 342 MB (+0.4 MB); all 57 load(s): +10.6 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:42:18.619 BOT SOAK minute 60 of 90: 797 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 376.1 MB, mono 376.1 MB, frames 11.3 ms avg / 204.6 worst, guard trips 0, problem log lines 0, tables 1423 (game part 801; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:43:09.113 Co-op: handling LootTake took 66 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:43:09.113 Co-op: 1 message(s) took 66 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:43:57.537 Co-op: heap after a collection, load 58: before 344 MB, after 343 MB (-0.3 MB); all 58 load(s): +10.3 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:44:10.368 Co-op: handling LootTake took 56 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:44:10.368 Co-op: 1 message(s) took 56 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:44:38.805 Co-op: heap after a collection, load 59: before 343 MB, after 343 MB (-0.1 MB); all 59 load(s): +10.1 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:46:22.663 Co-op: heap after a collection, load 60: before 344 MB, after 344 MB (-0.2 MB); all 60 load(s): +9.9 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:47:19.178 BOT SOAK minute 65 of 90: 863 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 349.1 MB, mono 349.1 MB, frames 11.1 ms avg / 192.2 worst, guard trips 0, problem log lines 0, tables 1416 (game part 790; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:47:42.708 Co-op: handling LootTake took 57 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:47:42.708 Co-op: 1 message(s) took 57 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:48:03.683 Co-op: heap after a collection, load 61: before 344 MB, after 344 MB (-0.1 MB); all 61 load(s): +9.8 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:48:25.294 Co-op: handling Game 'leave.alive' took 182 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:48:34.451 Co-op: heap after a collection, load 62: before 344 MB, after 344 MB (-0.3 MB); all 62 load(s): +9.5 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:49:12.444 Co-op: handling LootTake took 56 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:49:12.444 Co-op: 1 message(s) took 56 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:50:21.635 Co-op: handling LootTake took 64 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:50:21.635 Co-op: 1 message(s) took 64 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:50:54.157 Co-op: heap after a collection, load 63: before 344 MB, after 344 MB (-0.3 MB); all 63 load(s): +9.3 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:52:06.272 Co-op: heap after a collection, load 64: before 345 MB, after 345 MB (-0.2 MB); all 64 load(s): +9.1 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:52:16.123 Co-op: heap after a collection, load 65: before 345 MB, after 344 MB (-0.5 MB); all 65 load(s): +8.6 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:52:19.536 BOT SOAK minute 70 of 90: 923 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 4 ms, gc 346.8 MB, mono 346.8 MB, frames 11.2 ms avg / 209.7 worst, guard trips 0, problem log lines 0, tables 1424 (game part 798; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:52:48.858 Co-op: heap after a collection, load 66: before 345 MB, after 345 MB (-0.2 MB); all 66 load(s): +8.4 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:53:02.653 Co-op: heap after a collection, load 67: before 345 MB, after 347 MB (+2.5 MB); all 67 load(s): +10.9 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:53:11.772 Co-op: heap after a collection, load 68: before 347 MB, after 347 MB (-0.3 MB); all 68 load(s): +10.6 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:54:40.764 Co-op: handling LootTake took 60 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:54:40.764 Co-op: 1 message(s) took 60 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:54:53.854 Co-op: heap after a collection, load 69: before 350 MB, after 350 MB (-0.2 MB); all 69 load(s): +10.4 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:56:10.989 Co-op: heap after a collection, load 70: before 350 MB, after 350 MB (-0.1 MB); all 70 load(s): +10.3 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:56:47.758 Co-op: handling LootTake took 54 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:56:47.758 Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:57:18.835 BOT SOAK minute 75 of 90: 989 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 399.5 MB, mono 399.4 MB, frames 11.2 ms avg / 197.7 worst, guard trips 0, problem log lines 0, tables 1439 (game part 813; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:57:57.058 Co-op: handling LootTake took 58 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:57:57.058 Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:59:00.207 Co-op: handling LootTake took 62 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:59:00.207 Co-op: 1 message(s) took 62 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 12:59:58.662 Co-op: heap after a collection, load 71: before 351 MB, after 351 MB (-0.1 MB); all 71 load(s): +10.2 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:00:12.586 Co-op: heap after a collection, load 72: before 351 MB, after 352 MB (+1.6 MB); all 72 load(s): +11.8 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:00:21.730 Co-op: heap after a collection, load 73: before 352 MB, after 352 MB (-0.1 MB); all 73 load(s): +11.7 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:00:50.644 Co-op: handling LootTake took 58 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:00:50.644 Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:02:13.881 Co-op: handling LootTake took 64 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:02:13.881 Co-op: 1 message(s) took 64 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:02:18.542 Co-op: heap after a collection, load 74: before 355 MB, after 354 MB (-0.1 MB); all 74 load(s): +11.6 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:02:18.988 BOT SOAK minute 80 of 90: 1064 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 354.8 MB, mono 354.8 MB, frames 11.2 ms avg / 209.9 worst, guard trips 0, problem log lines 0, tables 1495 (game part 833; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:02:28.431 Co-op: heap after a collection, load 75: before 354 MB, after 354 MB (-0.1 MB); all 75 load(s): +11.5 MB, median -0.2 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:02:37.534 Co-op: heap after a collection, load 76: before 354 MB, after 354 MB (-0.0 MB); all 76 load(s): +11.5 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:03:18.486 Co-op: handling LootTake took 54 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:03:18.486 Co-op: 1 message(s) took 54 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:04:36.729 Co-op: handling LootTake took 55 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:04:36.729 Co-op: 1 message(s) took 55 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:06:04.695 Co-op: heap after a collection, load 77: before 355 MB, after 355 MB (-0.1 MB); all 77 load(s): +11.3 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:06:46.527 Co-op: heap after a collection, load 78: before 355 MB, after 355 MB (-0.1 MB); all 78 load(s): +11.2 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:07:17.869 BOT SOAK minute 85 of 90: 1135 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 361.3 MB, mono 361.3 MB, frames 11.2 ms avg / 207.9 worst, guard trips 0, problem log lines 0, tables 1437 (game part 811; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:07:37.772 Co-op: handling LootTake took 62 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:07:37.772 Co-op: 1 message(s) took 62 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:08:06.073 Co-op: handling Pause took 201 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:08:55.030 Co-op: heap after a collection, load 79: before 356 MB, after 355 MB (-0.2 MB); all 79 load(s): +11.0 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:09:31.541 Co-op: heap after a collection, load 80: before 356 MB, after 355 MB (-0.1 MB); all 80 load(s): +10.9 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:10:30.833 Co-op: heap after a collection, load 81: before 356 MB, after 356 MB (-0.4 MB); all 81 load(s): +10.6 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:10:56.662 Co-op: handling LootTake took 58 ms (said once a minute per kind)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:10:56.662 Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:11:24.610 Co-op: heap after a collection, load 82: before 356 MB, after 356 MB (-0.2 MB); all 82 load(s): +10.4 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:12:05.336 Co-op: heap after a collection, load 83: before 355 MB, after 355 MB (-0.0 MB); all 83 load(s): +10.3 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:12:17.824 BOT SOAK minute 90 of 90: 1195 steps (0 failed, 0 skipped), state checks 0 (0 differing), rtt 0 ms, gc 402.4 MB, mono 402.4 MB, frames 11.2 ms avg / 210.3 worst, guard trips 0, problem log lines 0, tables 1415 (game part 788; largest of the session's: _ownDigest=224)
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:12:19.264 Co-op: heap after a collection, load 84: before 355 MB, after 357 MB (+2.1 MB); all 84 load(s): +12.4 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:12:26.670 Co-op: heap after a collection, load 85: before 357 MB, after 357 MB (-0.3 MB); all 85 load(s): +12.1 MB, median -0.1 MB
+Mods/KingmakerCoop/logs/coop-20261217-114021-12312.log: 13:12:36.595 Co-op: heap after a collection, load 86: before 357 MB, after 357 MB (-0.4 MB); all 86 load(s): +11.7 MB, median -0.1 MB
