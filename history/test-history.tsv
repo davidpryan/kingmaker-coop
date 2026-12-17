@@ -2421,3 +2421,7 @@
 2026-12-17T03:00:18	90ab3ed1	check-dungeon-stage	PASS	q992b99881005
 2026-12-17T03:03:49	90ab3ed1	ui-inv-drag	FAIL	qa874b8521001
 2026-12-17T03:03:49	90ab3ed1	ui-inv-drag-gear	PASS	qa874b8521001
+2026-12-17T09:43:48	9ced4168	build-prologue-start	PASS	q7dcfbd5e1001
+2026-12-17T09:48:50	9ced4168	build-ch1-envoy	PASS	q7dcfbd5e1002
+2026-12-17T09:53:50	9ced4168	ch1-envoy-choice	PASS	q7dcfbd5e1004
+2026-12-17T09:54:04	9ced4168	prologue-join	PASS	q7dcfbd5e1003

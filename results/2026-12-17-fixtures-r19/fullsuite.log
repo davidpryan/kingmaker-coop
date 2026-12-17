@@ -1,0 +1,9 @@
+preflight: not run: mono not found on this machine (KC_PREFLIGHT=off hides this)
+fixture audit: 48 fixture(s) found, 48 ok, 0 wrong, 2 in the manifest but not here
+fixture builds: build-prologue-start (from ch1-olegs, saves prologue-start) build-ch1-envoy (from prologue-start, saves ch1-envoy); then prologue-join ch1-envoy-choice
+run: full (every scenario)
+fixture audit: 1 fixture(s) found, 1 ok, 0 wrong, 49 in the manifest but not here
+BUILT build-prologue-start: fixture prologue-start installed: Manual_395_Coop_fixture_prologue_start.zks
+fixture audit: 1 fixture(s) found, 1 ok, 0 wrong, 49 in the manifest but not here
+BUILT build-ch1-envoy: fixture ch1-envoy installed: Manual_401_Coop_fixture_ch1_envoy.zks
+fixture audit: 50 fixture(s) found, 50 ok, 0 wrong, 0 in the manifest but not here
