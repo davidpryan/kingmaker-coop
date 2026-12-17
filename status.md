@@ -1,8 +1,8 @@
 # PC test queue: running
 
-updated 2026-12-17T03:13:52Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-17T03:13:55Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
-job `2026-12-16-fixtures-r17` (r17: prologue-start with StartGame preset, then envoy and joins), started 2026-12-17T03:13:52Z, attempt 1, main ?
+job `2026-12-16-fixtures-r17` (r17: prologue-start with StartGame preset, then envoy and joins), started 2026-12-17T03:13:52Z, attempt 1, main 48600ac0
 scenarios finished so far: 0 {}
 
 queued: 2026-12-16-fixtures-r17, 2026-12-16-gap-scenarios
