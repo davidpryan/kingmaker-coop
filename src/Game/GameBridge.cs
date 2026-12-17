@@ -368,6 +368,7 @@ namespace KingmakerCoop
             _ts = tsOn ? TickSample.Begin() : 0; try { BotsavesTick(session, dt); } catch (Exception ex) { Once("botsaves-tick", "Co-op: test bot: the game-save and burst steps failed: " + ex.Message); }   // #354 F: nothing unless the bot asked
             if (tsOn) TickSample.End(TsBotsaves, _ts);
             try { NewgameTick(); } catch (Exception ex) { Once("newgame-tick", "Co-op: test bot: the new game's co-op save failed: " + ex.Message); }   // nothing unless "new-game" ran
+            try { PresetstartTick(); } catch (Exception ex) { Once("presetstart-tick", "Co-op: test bot: fixture-preset's start from the main menu failed: " + ex.Message); }   // nothing unless fixture-preset waits (src/Presetstart.cs)
             Framecost.Lap(FcNotices, ref _fc);   // #156: the notice lines have their own slot
             bool inGame = InGame;
             try { TablesTick(); } catch (Exception ex) { Once("tables-tick", "Co-op: trimming the mod's own tables failed: " + ex.Message); }   // #156
