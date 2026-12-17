@@ -1,8 +1,11 @@
 {
  "attempt": 1,
+ "counts": {},
+ "finished": 0,
  "host": "BIG-DIPPER",
  "job": "2026-12-17-soak-6h-loadprobe",
  "job_started": "2026-12-17T11:33:17Z",
+ "last_lines": "booted 4\n",
  "queued": [
   "2026-12-17-soak-6h-loadprobe"
  ],
@@ -44,5 +47,5 @@
  "sha": "e88d931b",
  "state": "running",
  "title": "6 h soak with host-load control and load probe (#1115) after #1129",
- "updated": "2026-12-17T11:33:21Z"
+ "updated": "2026-12-17T11:48:23Z"
 }
