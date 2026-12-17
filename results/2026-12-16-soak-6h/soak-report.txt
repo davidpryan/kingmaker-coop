@@ -1,0 +1,76 @@
+run soak-q20261216soak6h finished: 6934 passed, 0 failed, 1782 skipped
+plan:  minutes=360 seed=1 radius=6 lag-every=30 profiles=0/0/0,80/20/1,150/50/5,300/100/10 disconnect-every=60 check-every=3 guard=go-on
+ended: time is up (360 minutes)   (minutes=360.1 samples host=362 client=360)
+steps: 6934 ok, 1782 skipped (nothing to do there), 0 failed
+actions per kind:
+  chaos.drop     ok    20  skipped    0  failed    0
+  chaos.lag      ok    84  skipped    0  failed    0
+  check          ok  2610  skipped    0  failed    0
+  handoff        ok   148  skipped    0  failed    0
+  loot.client    ok     0  skipped 1044  failed    0
+  loot.host      ok     0  skipped  738  failed    0
+  pause.client   ok   284  skipped    0  failed    0
+  pause.host     ok   332  skipped    0  failed    0
+  rejoin         ok   164  skipped    0  failed    0
+  rest           ok    81  skipped    0  failed    0
+  save           ok    86  skipped    0  failed    0
+  setup          ok    10  skipped    0  failed    0
+  stash.client   ok   895  skipped    0  failed    0
+  stash.host     ok   640  skipped    0  failed    0
+  walk.client    ok   778  skipped    0  failed    0
+  walk.host      ok   802  skipped    0  failed    0
+host:
+  statechecks done=0 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=0
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=0 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=1828 avg=411
+  mem.gc_mb first=402 last=423 max=517 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+  mem.gc_floor_mb first=347 last=371 max=406 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+  mem.mono_mb first=402 last=423 max=517 slope_per_hour=2.4
+  mem.unity_mb first=872 last=875 max=881 slope_per_hour=0.3
+  frame_ms first=11.2 last=11.1 worst=444
+  mod_ms avg=0.219 first=0.21 last=0.212 worst_in_play=436.7 (session.messages, slowest message a_connection_event 430 ms, at 61 min, 21:52:33Z) worst_around_loads=411.7
+  collections total=1918 per_min first=5.7 last=4.6
+  alloc_kb per sample first=36952 last=29499 total=12318956 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=320649 recv_kb=106558 recording_kb=157724 log_lines=24536
+  tables entries first=995 last=1345 max=1766
+  frame_ms under 300 ms/10 % first=11.1 last=11.1 samples=91
+  loading_s=256 (frames outside a game, not in frame_ms)
+client:
+  statechecks done=4871 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=37
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=312 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=6 (from the mod: 0)
+  rtt_ms max=1245 avg=374
+  mem.gc_mb first=357 last=404 max=480 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+  mem.gc_floor_mb first=312 last=370 max=371 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+  mem.mono_mb first=357 last=404 max=480 slope_per_hour=9.1
+  mem.unity_mb first=882 last=903 max=907 slope_per_hour=5.2
+  frame_ms first=11.1 last=11.1 worst=420
+  mod_ms avg=0.178 first=0.177 last=0.172 worst_in_play=411.5 (session.messages > session.messages.game, slowest message Game_playreport.ask 408 ms, at 121 min, 22:52:33Z) worst_around_loads=253
+  collections total=1219 per_min first=4.7 last=2.7
+  alloc_kb per sample first=25795 last=18664 total=7847600 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=34881 recv_kb=106634 recording_kb=107517 log_lines=9574
+  tables entries first=476 last=1986 max=1994
+  frame_ms under 300 ms/10 % first=11.1 last=11.1 samples=89
+  loading_s=188 (frames outside a game, not in frame_ms)
+notes (20): save ok: on 'Coop fixture party' (Manual_11_Coop_sync_party.zks), area JamandisMansionThroneroom, test save folder; m=1 chaos.lag soak-lag 0 0 0; m=1 first skip of loot.host: H fill-container near 5 cheapest 1 -> skip: no container (not even an empty one) within 40 m of Ekundayo; containers that are destroyed when emptied are gone; m=2 first skip of loot.client: H fill-container near 0 cheapest 1 -> skip: no container (not even an empty one) within 40 m of Vyleen; containers that are destroyed when emptied are gone; m=31 chaos.lag soak-lag 80 20 1; m=61 chaos.drop soak-drop (C1); m=61 chaos.lag soak-lag 150 50 5; m=91 chaos.lag soak-lag 300 100 10 ...
+problem log lines (3 distinct):
+  side=C2 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.View.ObstaclesHelper.TryConnectUnits (Kingmaker.View.UnitMovementAgentBase o1, Kingmaker.View.UnitMovementAgentBase o2) (at <07
+  side=C3 unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.View.ObstaclesHelper.TryConnectUnits (Kingmaker.View.UnitMovementAgentBase o1, Kingmaker.View.UnitMovementAgentBase o2) (at <07
+  side=client unity exception (game): NullReferenceException: Object reference not set to an instance of an object | Kingmaker.View.ObstaclesHelper.TryConnectUnits (Kingmaker.View.UnitMovementAgentBase o1, Kingmaker.View.UnitMovementAgentBase o2) (at <07
+RED FLAGS (9)
+  SETUP-ERROR loot.client was skipped every time (1044 steps, nothing to do there): the soak's save or area gives it nothing, so it was never tested (a set-up fault, not a pass; see its first skip note)
+  SETUP-ERROR loot.host was skipped every time (738 steps, nothing to do there): the soak's save or area gives it nothing, so it was never tested (a set-up fault, not a pass; see its first skip note)
+  host: worst in-play mod frame above 100 ms: 437 ms (session.messages, slowest message a_connection_event 430 ms, at 61 min, 21:52:33Z)
+  client: the live heap (after a collection) grew 300 -> 362 MB (10 MB/hour)
+  client: worst in-play mod frame above 100 ms: 411 ms (session.messages > session.messages.game, slowest message Game_playreport.ask 408 ms, at 121 min, 22:52:33Z)
+  C2: the live heap (after a collection) grew 302 -> 363 MB (10 MB/hour)
+  C2: worst in-play mod frame above 100 ms: 307 ms (session.messages > session.messages.game, slowest message Game_playreport.ask 304 ms, at 61 min, 21:52:33Z)
+  C3: the live heap (after a collection) grew 300 -> 362 MB (10 MB/hour)
+  C3: worst in-play mod frame above 100 ms: 352 ms (session.digest > session.digest.read, collector ran, slowest message Digest 5 ms, at 329 min, 02:20:44Z)
