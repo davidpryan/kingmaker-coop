@@ -1,23 +1,14 @@
 {
  "attempt": 1,
- "counts": {
-  "FAIL": 4,
-  "NOT-RUN": 1,
-  "PASS": 14
- },
- "finished": 19,
+ "counts": {},
+ "finished": 0,
  "host": "BIG-DIPPER",
- "job": "2026-12-16-gap-scenarios",
+ "job": null,
  "job_started": "2026-12-17T03:24:06Z",
- "last_lines": "preflight: not run: mono not found on this machine (KC_PREFLIGHT=off hides this)\nfixture audit: 48 fixture(s) found, 48 ok, 0 wrong, 2 in the manifest but not here\nrun: full (every scenario)\npair first: 0 table scenario(s) wait for their pair version in this run\n",
- "queued": [
-  "2026-12-16-gap-scenarios"
- ],
+ "last_lines": "",
+ "note": "last job: 2026-12-16-gap-scenarios FAIL",
+ "queued": [],
  "recent": [
-  [
-   "2026-12-16-fixtures-r15",
-   "FAIL"
-  ],
   [
    "2026-12-16-r15-rerun",
    "FAIL"
@@ -45,11 +36,15 @@
   [
    "2026-12-16-fixtures-r17",
    "FAIL"
+  ],
+  [
+   "2026-12-16-gap-scenarios",
+   "FAIL"
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
  "sha": "48600ac0",
- "state": "running",
+ "state": "idle",
  "title": "PR 1124: 20 new gap scenarios (#1114 #1116 #1117)",
- "updated": "2026-12-17T03:54:16Z"
+ "updated": "2026-12-17T03:54:21Z"
 }
