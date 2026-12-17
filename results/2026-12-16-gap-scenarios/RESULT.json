@@ -1,0 +1,16 @@
+{
+ "attempt": 1,
+ "batch": null,
+ "counts": {
+  "FAIL": 4,
+  "NOT-RUN": 1,
+  "PASS": 14
+ },
+ "detail": "19 scenarios: {\"FAIL\": 4, \"NOT-RUN\": 1, \"PASS\": 14}",
+ "finished": "2026-12-17T03:54:19Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-16-gap-scenarios",
+ "sha": "48600ac0",
+ "started": "2026-12-17T03:24:06Z",
+ "state": "FAIL"
+}

@@ -1,0 +1,20 @@
+booted 2
+alive 2
+run qc4a71f181001 finished: 169 passed, 7 failed, 45 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO dialogfix-drift: 46 passed, 0 failed
+SCENARIO recstream-gap: 25 passed, 0 failed
+SCENARIO ui-inv-drag: 16 passed, 2 failed, 7 skipped (no loose item with a name like 'StuddedStandard' in the stash widgets (99) that a free worn slot of Vyleen takes)
+SCENARIO ui-inv-drag-gear: 15 passed, 1 failed
+SCENARIO ui-levelup-save: 18 passed, 1 failed
+SCENARIO ui-spellbook: 20 passed, 0 failed
+SCENARIO ui-vendor-open: 2 passed, 2 failed, 19 skipped (the client's copy was not in the mode this scenario starts in)
+SCENARIO verbgate-refuse: 0 passed, 1 failed, 19 skipped (the client's copy was not in the mode this scenario starts in)
+FAIL step 121 [ui-inv-drag:11]: C ui-drag drop -> fail: dropped StuddedStandard but it is still worn (wanted: in the stash)
+FAIL step 136 [ui-inv-drag:26]: always C ui-drag cancel -> fail: no drag is held (ui-drag begin first)
+FAIL step 163 [ui-inv-drag-gear:15]: always C ui-drag cancel -> fail: no drag is held (ui-drag begin first)
+FAIL step 191 [ui-levelup-save:14]: C ui-level done -> fail: no level-up window is open (ui-level open first)
+FAIL step 237 [ui-vendor-open:-1]: scenario ui-vendor-open cannot start: the client's copy: the game is in mode FullScreenUi, not Default; mode FullScreenUi (active: Default, FullScreenUi), in the spellbook (close it first: close-trade, fullscreen off, end-dialog)
+FAIL step 262 [ui-vendor-open:24]: always C ui-vendor close -> fail: the vendor window is not open (ui-vendor open, then retry)
+FAIL step 273 [verbgate-refuse:-1]: scenario verbgate-refuse cannot start: the client's copy: the game is in mode FullScreenUi, not Default; mode FullScreenUi (active: Default, FullScreenUi), in the spellbook (close it first: close-trade, fullscreen off, end-dialog)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-16-gap-scenarios/rec/qc4a71f181001

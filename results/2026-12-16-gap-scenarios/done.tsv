@@ -1,0 +1,19 @@
+dialogfix-drift	PASS	qc4a71f181001	46/0/0
+recstream-gap	PASS	qc4a71f181001	25/0/0
+ui-inv-drag	FAIL	qc4a71f181001	16/2/7 FAIL step 121 [ui-inv-drag:11]: C ui-drag drop -> fail: dropped StuddedStandard but it is still worn (wanted: in the stash)
+ui-inv-drag-gear	FAIL	qc4a71f181001	15/1/0 FAIL step 163 [ui-inv-drag-gear:15]: always C ui-drag cancel -> fail: no drag is held (ui-drag begin first)
+ui-levelup-save	FAIL	qc4a71f181001	18/1/0 FAIL step 191 [ui-levelup-save:14]: C ui-level done -> fail: no level-up window is open (ui-level open first)
+ui-spellbook	PASS	qc4a71f181001	20/0/0
+ui-vendor-open	FAIL	qc4a71f181001	2/1/19 FAIL step 262 [ui-vendor-open:24]: always C ui-vendor close -> fail: the vendor window is not open (ui-vendor open, then retry)
+verbgate-refuse	NOT-RUN	qc4a71f181001	0/0/19 SKIP step 274 [verbgate-refuse:0]: H feature-expect verbgate on -> not run: the client's copy was not in the mode this scenario starts in
+itemtrig-ring	PASS	qc4a71f181002	22/0/0
+save-worker-big	PASS	qc4a71f181002	24/0/0
+dlgreplace-mirror	PASS	qc4a71f181002	31/0/0
+resync-gold-4	PASS	qc4a71f181003	13/0/0
+dungeon-hub-rest-4	PASS	qc4a71f181003	62/0/0
+prologue-hallway-trap-4	PASS	qc4a71f181003	64/0/0
+dungeon-state-same-4	PASS	qc4a71f181003	59/0/0
+ch6-pludok-fate-4	PASS	qc4a71f181003	81/0/0
+dlc-flag-guest-4	PASS	qc4a71f181004	21/0/0
+random-ally-arrival-4	PASS	qc4a71f181004	29/0/0
+resync-askers-3	PASS	qc4a71f181005	20/0/0
