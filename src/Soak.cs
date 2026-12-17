@@ -764,6 +764,10 @@ namespace KingmakerCoop
         public static void Start() { lock (Lock) { Active = true; Exceptions = 0; Failures = 0; Lines = 0; _seen.Clear(); _order.Clear(); _fresh.Clear(); } }
         public static void Stop() { lock (Lock) Active = false; }
 
+        const string StateCheckPrefix = "State check: ";
+        /// <summary>A joined copy's state check that found values different from the host's (Session's report line).</summary>
+        public static bool IsDifferingCheck(string line) { return line != null && line.StartsWith(StateCheckPrefix, StringComparison.Ordinal) && line.IndexOf(" values differ", StringComparison.Ordinal) >= 0; }
+
         public static bool IsException(string line) { return line != null && line.IndexOf("Exception", StringComparison.Ordinal) >= 0; }
         public static bool IsFailure(string line) { return line != null && (line.IndexOf(" failed: ", StringComparison.Ordinal) >= 0 || line.IndexOf(" failed - ", StringComparison.Ordinal) >= 0); }
 
@@ -773,6 +777,9 @@ namespace KingmakerCoop
             Lines++;
             // The bot's own step lines quote results ("fail: ..."); its "run failed:" and "poll failed:" still count.
             if (line.StartsWith("BOT PASS", StringComparison.Ordinal) || line.StartsWith("BOT FAIL", StringComparison.Ordinal) || line.StartsWith("BOT SKIP", StringComparison.Ordinal) || line.StartsWith("BOT step", StringComparison.Ordinal)) return;
+            // Soak 2026-12-17: two state checks differed on a joined copy and the report could not say what; the line itself
+            // (which values, host's and here) is kept, not counted as a problem (the counters already count it).
+            if (IsDifferingCheck(line)) { Keep("state check: " + line.Substring(StateCheckPrefix.Length)); return; }
             bool ex = IsException(line), fail = !ex && IsFailure(line);
             if (!ex && !fail) return;
             lock (Lock)
@@ -1250,7 +1257,7 @@ namespace KingmakerCoop
                 double trips = Rise(s, "guard.trips");
                 outp.Add("SOAK " + side + " guard trips=" + F(trips, "0"));
                 if (trips > 0) flags.Add(side + ": the guard tripped " + F(trips, "0") + " time(s)");
-                outp.Add("SOAK " + side + " game errors skipped: obstacles=" + F(Rise(s, "guard.obstacles"), "0"));   // "obstacleguard": the game's TryConnectUnits on torn-down units (not a mod fault)
+                outp.Add("SOAK " + side + " game errors skipped: obstacles=" + F(Rise(s, "guard.obstacles"), "0") + " party-lists=" + F(Rise(s, "guard.charlists"), "0"));   // "obstacleguard": the game's TryConnectUnits on torn-down units (not a mod fault)
                 double exc = Rise(s, "log.exceptions"), fails = Rise(s, "log.failures"), uex = Rise(s, "unity.exceptions"), uexMod = Rise(s, "unity.exceptions.coop");
                 outp.Add("SOAK " + side + " log exceptions=" + F(exc, "0") + " failures=" + F(fails, "0") + " unity-exceptions=" + F(uex, "0") + " (from the mod: " + F(uexMod, "0") + ")");
                 if (exc > 0 || uexMod > 0) flags.Add(side + ": " + F(exc + uexMod, "0") + " exception(s) in the log");

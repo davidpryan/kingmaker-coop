@@ -859,6 +859,7 @@ static class BotTest
     /// </summary>
     static readonly Dictionary<string, string> NoScenarioYet = new Dictionary<string, string>
     {
+        { "charlistguard", "acts only inside the game's own teardown and set-up on a load (the party lists read while a player or unit is half there); no bot step can aim at it, so the soak shows it by guard.charlists and the absence of UpdateCharacterLists/AddCharacterToLists errors" },
         { "obstacleguard", "acts only inside the game's own teardown on a load (a contact group of 3 or more standing units whose data is disposed before their agents are disabled); no bot step can aim at it, so the soak shows it by guard.obstacles and the absence of TryConnectUnits errors" },
         { "savekeep", "acts only when the game's own save thread fails (the PC's kingdom-weeks crash); a bot cannot make a save fail, so kingdom-weeks reruns show it by its log lines" },
         { "cloudskip", "acts only on the game's Steam Cloud replicator (SteamSavesReplicator) of a real Steam install, and the test copies have the cloud off altogether (GameBridge.Cloudoff.cs), so neither a TCP bot run nor a steam-* run on test copies reaches it; its case (a nearly full cloud, #351) needs a real install's cloud and the Steam bot work of #352 (and #327 for the two-account set-up)" },

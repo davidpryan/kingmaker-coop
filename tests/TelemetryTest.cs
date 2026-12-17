@@ -17,6 +17,13 @@ static class TelemetryTest {
             Check(ex.Line("NullReferenceException: Object reference not set", "Other.Place ()\n", null) != null, "same message, other place: written");
             for (int i = 0; i < Telemetry.Exceptions.MaxKinds + 5; i++) ex.Line("E" + i, "", null);
             Check(ex.OverCap > 0 && ex.Line("brand new", "", null) == null, "over the cap: counted, not written");
+            string soak = new Telemetry.Exceptions().Line("NullReferenceException: Object reference not set to an instance of an object",
+                "Kingmaker.Player.UpdateCharacterLists () (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)\nKingmaker.Player.get_Party () (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)\n"
+                + "Kingmaker.Controllers.SomeController.Tick (Kingmaker.EntitySystem.Entities.UnitEntityData unit, System.Int32 n) (at <07fa1e4d861841b39b8dfaa17d3b26f7>:0)\n", null);
+            Check(soak.IndexOf("SomeController.Tick (UnitEntityData unit, Int32 n)", StringComparison.Ordinal) > 0 && soak.IndexOf("SomeController", StringComparison.Ordinal) < 300 && !soak.Contains("(at <"),
+                "Mono's '(at <hash>:0)' and argument namespaces go, so the third frame (the reader) is inside the 300 characters a bring-back keeps (soak 2026-12-17): " + soak);
+            Check(Telemetry.Exceptions.Frame("A.B () (at C:/x/y.cs:12)") == "A.B ()" && Telemetry.Exceptions.Frame("A.B (System.Collections.Generic.List`1<Kingmaker.X> l)") == "A.B (List`1<Kingmaker.X> l)" && Telemetry.Exceptions.Frame("plain") == "plain",
+                "a frame: file and line go, a generic argument keeps its own parameter: " + Telemetry.Exceptions.Frame("A.B (System.Collections.Generic.List`1<Kingmaker.X> l)"));
             // PC fixtures-r16 (build-prologue-start): the bring-back keeps 300 characters of a line, and the context (marks of the stall
             // watch) came first, so the exception and its stack were cut off. The exception and its first frame come first now.
             string marks = "while loading; area OlegsTradingPost; last bot step: fixture-preset JamandisMansionThroneroom_Enter_Preset; marks: " + string.Join(" | ", new[] { "3.9 s ago: load begin", "21.9 s ago: load end, area OlegsTradingPost", "23.8 s ago: load begin", "54.9 s ago: load end, area X", "60 s ago: co-op save called back" });

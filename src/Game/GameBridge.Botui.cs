@@ -255,6 +255,19 @@ namespace KingmakerCoop
                 {
                     UiSlot from = _from, to = _to; ItemEntity item = _item; string kind = _kind, name = _name;
                     string slotAtDrop = ItemName(from);
+                    // Rerun 2 (2026-12-17): the empty stash slot picked at "begin" was filled while the drag was held (the host's
+                    // "give" lands in the first empty slot), and the drop became a swap the game refuses for worn gear. A player
+                    // drops onto a slot that is empty when they let go, so the target is picked again here when it filled.
+                    string retarget = "";
+                    if (kind == "unequip" && to.HasItem)
+                    {
+                        var win = InvWindow();
+                        UiSlot empty = win == null || win.Stash == null ? null
+                            : win.Stash.GetComponentsInChildren<UiSlot>(false).FirstOrDefault(s => !s.HasItem) ?? win.Stash.GetComponentsInChildren<UiSlot>(true).FirstOrDefault(s => !s.HasItem);
+                        retarget = empty != null ? "; the stash slot picked at begin filled while held (" + ItemName(to) + "), so the drop goes to another empty one"
+                                                 : "; the stash slot picked at begin filled while held (" + ItemName(to) + ") and no empty one is left";
+                        if (empty != null) to = empty;
+                    }
                     bool refused = kind == "equip" ? !(to is Kingmaker.UI.GenericSlot.EquipSlotBase && ((Kingmaker.UI.GenericSlot.EquipSlotBase)to).Slot != null && ((Kingmaker.UI.GenericSlot.EquipSlotBase)to).Slot.CanInsertItem(item))
                                                     : item.HoldingSlot != null && !item.HoldingSlot.CanRemoveItem();
                     Clear();
@@ -264,7 +277,7 @@ namespace KingmakerCoop
                     string why = Uiwin.DropContext(action, from.GetType().Name, to.GetType().Name, ReferenceEquals(from.Item, item), to.HasItem,
                         item.HoldingSlot != null && item.HoldingSlot.CanRemoveItem(), game.CurrentMode.ToString());
                     EventBus.RaiseEvent<Kingmaker.UI.ServiceWindow.ISlotsController>(h => h.HandleSlotDragEnd(from, to));
-                    string verdict = Uiwin.DropVerdict(kind, name, slotAtDrop, game.Player.Inventory.Items.Contains(item), item.HoldingSlot != null, refused) + " [" + why + "]";
+                    string verdict = Uiwin.DropVerdict(kind, name, slotAtDrop, game.Player.Inventory.Items.Contains(item), item.HoldingSlot != null, refused) + " [" + why + "]" + retarget;
                     _g.Log("Co-op: test bot: ui-drag drop " + verdict);
                     return verdict;
                 }

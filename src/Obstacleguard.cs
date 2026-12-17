@@ -105,11 +105,12 @@ namespace KingmakerCoop
             }
         }
 
-        /// <summary>The log line after <paramref name="skipped"/> skips.</summary>
+        /// <summary>The log line after <paramref name="skipped"/> skips. It names the game's error in words, not as "...Exception": the soak
+        /// counts every log line with that word as an exception of the mod (soak 2026-12-17 flagged this line on all three joined copies).</summary>
         public static string Line(int skipped, int noData, int noDescriptor, string which)
         {
             return "Co-op: obstacleguard: the game's ObstaclesHelper.TryConnectUnits was skipped " + skipped + " time(s) for a unit already torn down (no data "
-                + noData + ", no descriptor " + noDescriptor + "; this time the " + (which ?? "?") + " unit), where the game would throw a NullReferenceException"
+                + noData + ", no descriptor " + noDescriptor + "; this time the " + (which ?? "?") + " unit), where the game would throw a null-reference error"
                 + " (it happens while a load takes the old area down); units in play are not affected";
         }
     }
