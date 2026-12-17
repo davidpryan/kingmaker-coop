@@ -1,0 +1,5 @@
+run: full (every scenario)
+chunk scripts: 1 checked, 0 misread
+6 pair scenarios in 1 chunks (~20 chunk-min, ~10 min on 2 pair(s)); 0 table scenarios in 0 chunks; 0 left out
+  longest: ~20 min key-chest loot-trigger-p2 walkup-chest dlc-event-guest zone-edge zone-fight
+tables: 
