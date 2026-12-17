@@ -1,0 +1,15 @@
+{
+ "attempt": 1,
+ "batch": null,
+ "counts": {
+  "FAIL": 2,
+  "NOT-RUN": 2
+ },
+ "detail": "4 scenarios: {\"FAIL\": 2, \"NOT-RUN\": 2}",
+ "finished": "2026-12-17T03:24:00Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-16-fixtures-r17",
+ "sha": "48600ac0",
+ "started": "2026-12-17T03:13:52Z",
+ "state": "FAIL"
+}
