@@ -9,6 +9,12 @@ static class UiwinTest {
     public static int Run()
     {
         failed = 0;
+        // PC run 2026-12-17: a drop the game did nothing with says what the release looked like
+        string c = Uiwin.DropContext(0, "EquipSlot", "InventorySlot", true, false, true, "FullScreenUi");
+        Check(c.Contains("onto an empty slot") && c.Contains("from EquipSlot to InventorySlot") && !c.Contains("no longer shows") && !c.Contains("will not give") && c.Contains("mode FullScreenUi"), "drop context: a plain move onto an empty slot");
+        c = Uiwin.DropContext(1, "EquipSlot", "InventorySlot", false, true, false, "Default");
+        Check(c.Contains("swap") && c.Contains("target holds an item") && c.Contains("no longer shows the held item") && c.Contains("will not give it up"), "drop context: swap, redrawn start slot and a slot that keeps its item are named");
+        Check(Uiwin.DropContext(-1, null, null, true, false, true, null).Contains("action not read") && Uiwin.DropContext(4, "a", "a", true, true, true, "x").Contains("same slot"), "drop context: unread action and same slot");
         string a = Uiwin.DropVerdict("equip", "Ring", "Ring", true, true, false);
         Check(a.StartsWith("ok:") && !a.Contains("redrew"), "equip: worn afterwards, slot unchanged: ok");
         a = Uiwin.DropVerdict("equip", "Ring", "Cloak", true, true, false);

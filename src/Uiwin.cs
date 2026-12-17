@@ -30,6 +30,30 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// What "ui-drag drop" knew just before the release, so a drop the game did nothing with says why (PC run
+        /// 2026-12-17: ui-inv-drag's unequip left the item worn with no reason). action: UIUtility.GetEndDragAction(from, to)
+        /// [IL 2.1.7b]: 0 onto an empty slot, 1 onto a slot with an item (swap), 2 split (shift held), 3 split half (ctrl),
+        /// 4 the same slot, 5 merge into a stack; -1 not read. InventorySlotsController.HandleSlotDragEnd handles 2-5 in
+        /// its switch and 0-1 on its general path, which refuses with a bark when the worn slot cannot give the item up.
+        /// </summary>
+        public static string DropContext(int action, string fromKind, string toKind, bool fromStillShowsHeld, bool targetHasItem, bool canTakeOff, string mode)
+        {
+            string a;
+            switch (action)
+            {
+                case 0: a = "onto an empty slot"; break;
+                case 1: a = "onto a slot with an item (swap)"; break;
+                case 2: a = "split"; break;
+                case 3: a = "split half"; break;
+                case 4: a = "onto the same slot (nothing to do)"; break;
+                case 5: a = "merge"; break;
+                default: a = "action not read"; break;
+            }
+            return "drop " + a + "; from " + (fromKind ?? "?") + " to " + (toKind ?? "?") + (targetHasItem ? " (target holds an item)" : "")
+                + (fromStillShowsHeld ? "" : "; the start slot no longer shows the held item") + (canTakeOff ? "" : "; the worn slot will not give it up") + "; mode " + (mode ?? "?");
+        }
+
+        /// <summary>
         /// The slot a held drag began on must still show the item that was picked up, or the drop moves another one.
         /// "fail:" when it does not; used by "ui-drag state" before the drop.
         /// </summary>

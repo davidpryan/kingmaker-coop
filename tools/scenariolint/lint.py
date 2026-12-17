@@ -42,7 +42,11 @@ OPTION_CLOSERS = (('tb-set', 'tb-set restore', (['on'], ['toggle'])), ('tb-toggl
                   # switch off made time-weather-leg and toggles fail in the same chunk, PR 997)
                   ('kingdom-enter', 'kingdom-leave if-open', None), ('sell-put', 'close-trade', None), ('mirror-give', 'mirror-give', None),
                   ('ability-add', 'ability-add', None), ('stealth-set', 'stealth-set', None), ('crowd-waves', 'crowd-stop', None),
-                  ('protect', 'protect all off', None), ('feature', 'feature all on', (['safe'], ['off'])))
+                  ('protect', 'protect all off', None), ('feature', 'feature all on', (['safe'], ['off'])),
+                  # PC run 2026-12-17: ui-spellbook closed the inventory but not the spellbook, and the next two scenarios
+                  # could not start (mode FullScreenUi). The game's own windows the bot opens are closed by an 'always' line.
+                  ('ui-inv', 'ui-inv close', (['open'],)), ('ui-spell', 'ui-spell close', (['open'],)), ('ui-vendor', 'ui-vendor close', (['open'],)),
+                  ('ui-level', 'ui-level abandon', (['open'],)), ('ui-drag', 'ui-drag cancel', (['begin'],)))
 # 'guard-near': putting the party next to a guard whose OnDetect starts a conversation (guard-detect, Irovetti's tent)
 OPENERS = ('talk', 'dialog-open', 'start-dialog', 'play-cutscene', 'spawn-talk', 'guard-near')
 
@@ -1211,6 +1215,8 @@ def selftest():
         ('feature-restored', 'H feature safe on\nC feature safe on\nalways H feature all on\nalways C feature all on\n', []),
         ('feature-plain-toggle', 'H feature glide off\nH feature glide on\n', []),
         ('protect-left-on', 'H protect all on\nC protect all off\n', ['option-not-restored']),
+        ('spellbook-left-open', 'C ui-spell open 0\nC ui-spell memorize 0 Magic\nalways C ui-inv close\n', ['option-not-restored']),
+        ('spellbook-closed', 'C ui-spell open 0\nC ui-spell memorize 0 Magic\nalways C ui-spell close\n', []),
         ('kingdom-left-open', 'H kingdom-enter\nH kingdom-day 1\nH kingdom-leave if-open\n', ['option-not-restored']),
         ('kingdom-closed', 'H kingdom-enter\nalways H kingdom-leave if-open\n', []),
         ('save-in-kingdom', 'H backup-save a\nH kingdom-enter\nH kingdom-day 1\nH backup-save b\nalways H kingdom-leave if-open\n', ['save-in-kingdom']),

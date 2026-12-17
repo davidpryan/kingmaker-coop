@@ -109,6 +109,23 @@ namespace KingmakerCoop
             }
 
             // ------------------------------------------------------------ inventory window
+            /// <summary>
+            /// "ui-inv close" and "ui-spell close": the service window (inventory, spellbook, ... are its tabs) closed whichever
+            /// tab is open; ok when none is (a cleanup line). PC run 2026-12-17: ui-spellbook's "ui-inv close" left the spellbook
+            /// open, and the next two scenarios could not start (mode FullScreenUi).
+            /// </summary>
+            static string CloseServiceWindow(Kingmaker.UI.ServiceWindow.ServiceWindowController sw)
+            {
+                Game game = Game.Instance;
+                var book = game.UI == null ? null : game.UI.SpellBookController;
+                bool inv = InvWindow() != null, spells = book != null && book.IsShow;
+                if (!inv && !spells) return "ok: no service window was open (mode " + game.CurrentMode + ")";
+                if (sw == null) return "fail: no service window controller";
+                sw.WindowTabs.Show(false);
+                bool still = InvWindow() != null || (book != null && book.IsShow);
+                return (still ? "fail: " : "ok: ") + "the service window closed (was: " + (inv ? "inventory" : "spellbook") + "; open now: " + still + ", mode " + game.CurrentMode + ")";
+            }
+
             static Kingmaker.UI.ServiceWindow.Inventory InvWindow()
             {
                 foreach (var win in Resources.FindObjectsOfTypeAll<Kingmaker.UI.ServiceWindow.Inventory>())
@@ -140,12 +157,7 @@ namespace KingmakerCoop
                     int dollSlots = win.Doll == null ? 0 : win.Doll.GetSlotList().Count;
                     return "ok: inventory window open, showing " + (shown == null ? "nobody" : shown.CharacterName) + "; stash widgets " + widgets + " (" + withItem + " with an item), doll slots " + dollSlots;
                 }
-                if (w[1] == "close")
-                {
-                    if (InvWindow() == null) return "ok: the inventory window was not open";
-                    sw.WindowTabs.Show(false);
-                    return "ok: the service window closed (inventory open now: " + (InvWindow() != null) + ")";
-                }
+                if (w[1] == "close") return CloseServiceWindow(sw);
                 if (w.Length < 3) return usage;
                 UnitEntityData unit = _g.BotUnit(w[2]);
                 if (unit == null) return "fail: no party member '" + w[2] + "'";
@@ -221,7 +233,7 @@ namespace KingmakerCoop
                     return "ok: drag of " + _name + " begun (" + _kind + ", " + unit.CharacterName + "), held; nothing has moved";
                 }
                 if (_from == null && w[1] != "drop" && w[1] != "cancel" && w[1] != "state") return usage;
-                if (_from == null) return "fail: no drag is held (ui-drag begin first)";
+                if (_from == null) return w[1] == "cancel" ? "ok: no drag was held (nothing to cancel)" : "fail: no drag is held (ui-drag begin first)";
                 if (_from == null || _to == null) return "fail: the slot widgets of the held drag are gone (the window closed while held)";
                 bool inParty = game.Player.Inventory.Items.Contains(_item);
                 bool worn = _item.HoldingSlot != null;
@@ -243,8 +255,12 @@ namespace KingmakerCoop
                                                     : item.HoldingSlot != null && !item.HoldingSlot.CanRemoveItem();
                     Clear();
                     _lastName = name;
+                    int action = -1;
+                    try { action = (int)Kingmaker.UI.Common.UIUtility.GetEndDragAction(from, to); } catch (Exception) { }
+                    string why = Uiwin.DropContext(action, from.GetType().Name, to.GetType().Name, ReferenceEquals(from.Item, item), to.HasItem,
+                        item.HoldingSlot != null && item.HoldingSlot.CanRemoveItem(), game.CurrentMode.ToString());
                     EventBus.RaiseEvent<Kingmaker.UI.ServiceWindow.ISlotsController>(h => h.HandleSlotDragEnd(from, to));
-                    string verdict = Uiwin.DropVerdict(kind, name, slotAtDrop, game.Player.Inventory.Items.Contains(item), item.HoldingSlot != null, refused);
+                    string verdict = Uiwin.DropVerdict(kind, name, slotAtDrop, game.Player.Inventory.Items.Contains(item), item.HoldingSlot != null, refused) + " [" + why + "]";
                     _g.Log("Co-op: test bot: ui-drag drop " + verdict);
                     return verdict;
                 }
@@ -339,9 +355,10 @@ namespace KingmakerCoop
             // ------------------------------------------------------------ spellbook window
             string Spell(string[] w)
             {
-                const string usage = "fail: ui-spell open|memorize|forget <member> [<name part>]";
-                if (w.Length < 3) return usage;
+                const string usage = "fail: ui-spell open|memorize|forget <member> [<name part>] | close";
                 Game game = Game.Instance;
+                if (w.Length == 2 && w[1] == "close") return CloseServiceWindow(game.UI == null ? null : game.UI.ServiceWindow);
+                if (w.Length < 3) return usage;
                 UnitEntityData unit = _g.BotUnit(w[2]);
                 if (unit == null) return "fail: no party member '" + w[2] + "'";
                 var ctl = game.UI == null ? null : game.UI.SpellBookController;
@@ -425,7 +442,7 @@ namespace KingmakerCoop
                     int goods = trade.IsTrading && trade.VendorUnit != null && trade.VendorUnit.VendorInventory != null ? trade.VendorUnit.VendorInventory.Count() : 0;
                     return (shown && trade.IsTrading ? "ok: " : "fail: ") + "vendor window " + (shown ? "shown" : "not shown") + ", trading " + trade.IsTrading + " with " + vendorName + ", goods " + goods + ", gold " + game.Player.Money;
                 }
-                if (ui == null || !ui.IsShow || !trade.IsTrading) return "fail: the vendor window is not open (ui-vendor open, then retry)";
+                if (ui == null || !ui.IsShow || !trade.IsTrading) return w[1] == "close" ? "ok: the vendor window was not open" : "fail: the vendor window is not open (ui-vendor open, then retry)";
                 if (w[1] == "close")
                 {
                     if (trade.IsChanged) return "fail: items are on the deal tables, the game would ask first";
