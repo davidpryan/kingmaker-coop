@@ -1,0 +1,7 @@
+run: full (every scenario)
+pair first: 0 table scenario(s) wait for their pair version in this run
+chunk scripts: 5 checked, 0 misread
+11 pair scenarios in 2 chunks (~21 chunk-min, ~11 min on 2 pair(s)); 8 table scenarios in 3 chunks; 0 left out
+  longest: ~15 min dialogfix-drift recstream-gap ui-inv-drag ui-inv-drag-gear ui-levelup-save ui-spellbook ui-vendor-open verbgate-refuse
+  longest: ~6 min itemtrig-ring save-worker-big dlgreplace-mirror
+tables: dlc-flag-guest-4 random-ally-arrival-4 resync-askers-3 resync-gold-4 dungeon-hub-rest-4 prologue-hallway-trap-4 dungeon-state-same-4 ch6-pludok-fate-4
