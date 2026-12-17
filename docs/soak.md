@@ -38,6 +38,13 @@ time and writes what happened. Code: `src/Soak.cs` (game-free, tests in `tests/S
   `heap.load_delta_mb` (the settled heap's step per load) and the report its "load probe" line. Each load then costs a
   hitch of up to a second (outside play). Use it when the joined copies' live heap grows: the 2026-12-14 soak's +13 MB/hour
   on every joined copy (30 loads each, the host none and +4.7 MB/hour) points at loads.
+- `hostload=<weight>` (2026-12-17, issue #1115; 0 unless given): the host writes a plain manual save of its own
+  (`own-save SoakHostLoad`) and loads it (`load-save manual name SoakHostLoad`), through the game's own load path and
+  not the join path. With `loadprobe` this is the control for the joined copies' heap per load: if the host's
+  `heap.load_delta_mb` also climbs about 1.9 MB per load, the game keeps it; if only the joined copies' does, the
+  mod's join path does. `hostload=1` gives about as many host loads as `handoff 1` gives joined-copy loads.
+  The game-free side is already measured: `tests/LoadheapTest.cs` (30 host saves of 2 MB received and loaded, about
+  0.1 MB kept in all).
 - `seed <n>` (default 1): the same seed, the same start save and the same build give the same sequence of picks.
   The game's answers (an empty chest, a refused rest) still differ from run to run, so the steps that follow are the
   same choices, not necessarily the same results.

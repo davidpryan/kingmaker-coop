@@ -138,6 +138,13 @@ static class SoakTest
         var parts = new SoakGenerator(SoakPlan.Parse("soak: 60 parts", null, out err)); var pl = new List<string>();
         for (int i = 0; i < 300; i++) foreach (SoakLine l in parts.Next(i, host, client)) pl.Add(l.Line);
         Check(pl.Any(x => x.StartsWith("H soak-part ")) && !nc.Any(x => x.StartsWith("H soak-part")), "area-part moves only with 'parts'");
+        // #1115: the host-load control is off unless asked for; asked for, the host writes its own manual save and loads it
+        var hl = new SoakGenerator(SoakPlan.Parse("soak: 60 hostload=5 loadprobe", null, out err)); var hll = new List<string>();
+        for (int i = 0; i < 300; i++) foreach (SoakLine l in hl.Next(i, host, client)) hll.Add(l.Kind + "|" + l.Line);
+        int hlAt = hll.IndexOf("hostload|H own-save " + SoakGenerator.HostLoadSave);
+        Check(string.IsNullOrEmpty(err) && hlAt >= 0 && hll[hlAt + 1] == "hostload|wait 10" && hll[hlAt + 2] == "hostload|H load-save manual name " + SoakGenerator.HostLoadSave
+            && hll[hlAt + 3] == "hostload|wait 45" && hll[hlAt + 4] == "hostload|expect-instep 60" && !a.Any(x => x.StartsWith("hostload|")) && !pl.Any(x => x.Contains("load-save")),
+            "#1115: 'hostload=N' makes the host save and load its own manual save (the control for the joined copies' heap per load); off by default (" + (err ?? "") + ")");
         Check(SoakGenerator.Preamble().Select(l => l.Line).SequenceEqual(new[] { "H soak-begin", "C soak-begin", "H assign 0 C", "wait 3", "expect-instep 30" }), "the preamble notes start points and gives the first character to the client");
     }
 
