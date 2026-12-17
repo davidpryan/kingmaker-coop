@@ -1,0 +1,15 @@
+{
+ "force": true,
+ "id": "2026-12-17-gap-rerun",
+ "kind": "scenarios",
+ "min_sha_after": "c1694798ac0199435035968e6e8373621b03937a",
+ "scenarios": [
+  "ui-inv-drag",
+  "ui-inv-drag-gear",
+  "ui-levelup-save",
+  "ui-vendor-open",
+  "verbgate-refuse"
+ ],
+ "submitted": "2026-12-17T04:36:44Z",
+ "title": "PR 1125: the 5 gap scenarios that failed"
+}
