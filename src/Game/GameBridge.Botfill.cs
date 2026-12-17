@@ -5,6 +5,7 @@ using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Items;
+using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Items;
 using Kingmaker.View.MapObjects;
@@ -28,7 +29,11 @@ namespace KingmakerCoop
     //     of the party inventory (by cost, then guid: the same choice on every copy that holds the same inventory;
     //     with no loose item, any item of the party inventory serves as the model). Nothing leaves the inventory:
     //     new items of those blueprints are made in the container (ItemsCollection.Add(BlueprintItem, int)).
-    //     Answers "skip: ..." when no container stands within 40 m.
+    //     When no container stands within 40 m: on the host a loot bag (DroppedLoot) is made at the member's position the way
+    //     ItemsCollection.DropItem makes one (EntityCreator.SpawnEntityView(Prefabs.DroppedLootBag, ...), Loot = new
+    //     ItemsCollection, IsDroppedByPlayer = true; IL 2.1.7b, nothing leaves the inventory) and filled; the lootwin part
+    //     announces it and the joined copies make it with the host's contents. On a joined copy the action adds nothing to
+    //     such a bag and answers "skip: ..." when the bag has not arrived yet. Answers "skip: ..." otherwise.
     //
     // Emptied containers (IL of 2.1.7b read, nothing run): a container that is destroyed when empty is gone and
     // cannot be filled. One that is only switched off when empty has InteractionComponent.Enabled == false (the
@@ -94,7 +99,26 @@ namespace KingmakerCoop
                 if (!chest.Enabled) switchedOff++;
                 if (distance <= bestDistance) { best = chest; bestDistance = distance; }
             }
-            if (best == null) return "skip: no container (not even an empty one) within 40 m of " + unit.CharacterName + "; containers that are destroyed when emptied are gone";
+            bool madeBag = false;
+            if (best == null)
+            {
+                // No container at all (the soak fixture's area has none). Host only: make a bag the way ItemsCollection.DropItem
+                // makes one, without taking anything from the inventory. The lootwin part announces it to the joined copies
+                // ("lootwin.bag", with its contents) and they make it under the host's id. A joined copy must not make one
+                // (its own id, its own contents: a test edit that looks like a legal action).
+                string none = "no container (not even an empty one) within 40 m of " + unit.CharacterName + "; containers that are destroyed when emptied are gone";
+                if (session.Mode == SessionMode.Client)
+                    return "skip: " + none + "; a joined copy makes no bag, the host's bag comes through the loot sync (put a wait after the host's fill-container)";
+                if (session.Mode != SessionMode.Host) return "skip: " + none;
+                string made;
+                best = BotfillMakeBag(unit, game, out made);
+                if (best == null) return "skip: " + none + "; " + made;
+                madeBag = true;
+                bestDistance = Vector3.Distance(best.transform.position, unit.Position);
+            }
+            // A bag the host made reaches a joined copy with the host's contents; adding the same here would make the copies differ.
+            if (session.Mode == SessionMode.Client && best.GetComponent<DroppedLoot>() != null)
+                return "ok: " + best.name + " id " + InteractionTag(best) + " is the host's loot bag (" + best.Loot.Items.Count + " stack(s), print " + LootPrint(StashCounts(best.Loot)) + "); nothing added on this copy";
 
             bool wasOff = !best.Enabled;
             int before = best.Loot.Items.Count;
@@ -105,8 +129,29 @@ namespace KingmakerCoop
             return "ok: " + best.name + " id " + (tag == "" ? "(none)" : tag) + " " + bestDistance.ToString("0.0", inv) + " m from " + unit.CharacterName + " on the "
                 + session.Mode.ToString().ToLowerInvariant() + " now holds " + best.Loot.Items.Count + " stack(s) (" + before + " before), print " + LootPrint(StashCounts(best.Loot))
                 + "; added " + BotfillLib.Describe(wanted)
+                + (madeBag ? "; no container stood within 40 m, so a loot bag was made next to the member (the host announces it to the joined copies)" : "")
                 + (wasOff ? "; it was switched off (emptied) and is " + (best.Enabled ? "usable again" : "STILL switched off") : "")
                 + (switchedOff > (wasOff ? 1 : 0) ? "; other switched-off containers near: " + (switchedOff - (wasOff ? 1 : 0)) : "");
+        }
+
+        /// <summary>Host: a new loot bag at the member's feet, as ItemsCollection.DropItem makes it (IL 2.1.7b), empty; null and the reason when the game gives none.</summary>
+        LootComponent BotfillMakeBag(UnitEntityData unit, Game game, out string why)
+        {
+            why = null;
+            try
+            {
+                DroppedLoot prefab = BlueprintRoot.Instance.Prefabs.DroppedLootBag;
+                if (prefab == null) { why = "the game has no bag prefab here"; return null; }
+                Quaternion rot = unit.View != null ? unit.View.transform.rotation : Quaternion.identity;
+                DroppedLoot bag = game.EntityCreator.SpawnEntityView(prefab, unit.Position, rot, game.State.LoadedAreaState.MainState);
+                if (bag == null) { why = "the game made no bag"; return null; }
+                bag.Loot = new ItemsCollection();
+                bag.IsDroppedByPlayer = true;
+                LootComponent lc = LootwinLootOf(bag);
+                if (lc == null || lc.Loot == null) { why = "the bag has no loot component"; return null; }
+                return lc;
+            }
+            catch (Exception ex) { why = "making a bag failed: " + ex.Message; return null; }
         }
 
         // In a nested class: its lambdas over item types must not become delegate caches of GameBridge itself (tools/coretypes).
