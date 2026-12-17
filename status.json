@@ -41,7 +41,8 @@
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
+ "sha": "60f934fc",
  "state": "running",
  "title": "2-copy memory soak: verify the autonomy-log leak fix (#1115, PR 1133); last PC test",
- "updated": "2026-12-17T19:39:24Z"
+ "updated": "2026-12-17T19:39:28Z"
 }
