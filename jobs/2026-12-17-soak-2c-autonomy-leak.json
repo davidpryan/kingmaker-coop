@@ -1,0 +1,10 @@
+{
+ "id": "2026-12-17-soak-2c-autonomy-leak",
+ "kind": "soak",
+ "minutes": 90,
+ "options": "seed 1 guard go-on check-every 3 loadprobe handoff=4 hostload=1",
+ "ref": "60f934fc",
+ "size": 2,
+ "submitted": "2026-12-17T19:38:33Z",
+ "title": "2-copy memory soak: verify the autonomy-log leak fix (#1115, PR 1133); last PC test"
+}
