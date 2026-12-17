@@ -12,6 +12,10 @@
 #   global map location) threw a NullReferenceException in the area load ("Rethrow as LoadGameException"); the copy then stood
 #   with a Player and no area ("no area loaded ... loading no, mode None") until the 300 s watchdog. Where it threw is not known
 #   (the telemetry line was cut at 300 characters before its stack; it now puts the exception first).
+#   r18 (PC fixtures-r17, qf66575171001): StartGame threw the same way: LoadNewGame over the loaded OlegsTradingPost game keeps
+#   its area states but ClearAll deletes their stash files, and this save had been in JamandisMansionThroneroom, so
+#   AreaDataStash.UnstashAreaState hit a null [IL]. fixture-preset now sends the host to the main menu first and starts the preset
+#   from there (src/Presetstart.cs, the game's CheatsTransfer.NewGameCoroutine order); the bot holds while the host is out.
 #   The scene tour shows the reception's spawners in that area's
 #   StartPrologue scene (Jamandi, Sellemius, Linzi, Amiri, Harrim, Jaethal, Valerie, Kesten, Tartuccio, Kanerah, guards).
 #   Why (hollow rerun 2026-12-16): the old "prologue" fixture is the PC's early save, a party of six already and no guest left to

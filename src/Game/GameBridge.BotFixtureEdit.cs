@@ -34,6 +34,8 @@ namespace KingmakerCoop
     //                                        SetupState gives the party, XP, flags, quest objectives, seen cues and answers, the
     //                                        kingdom (stats, regions, history, events, day) and the area. It does NOT set the chapter
     //                                        or the clock: follow with fixture-set chapter. Wait for the load (retry ... H fixture-check)
+    //                                        With a game loaded the host goes to the main menu first and starts the preset from
+    //                                        there (src/Presetstart.cs, GameBridge.Presetstart.cs), as the game's own cheat does.
     //   fixture-check <what> <value> ...     any copy: "ok:" when the loaded game is the point a fixture claims (chapter, area, dlc
     //                                        campaign, kingdom, kingdom day, party, quests, objectives, flags; src/Fixturecheck.cs)
     // An objective is named Quest/Objective when several quests use its name (Fixtureedit.ResolveObjective).
@@ -188,6 +190,16 @@ namespace KingmakerCoop
             public static BlueprintQuest Quest(string name) { return ResourcesLibrary.GetBlueprints<BlueprintQuest>().First(b => b != null && b.name == name); }
             public static BlueprintAreaPreset Preset(string name) { return ResourcesLibrary.GetBlueprints<BlueprintAreaPreset>().First(b => b != null && b.name == name); }
 
+            /// <summary>At the main menu: the game's own new game from a preset, MainMenu.EnterGame(() => LoadNewGame(preset, null)),
+            /// as CheatsTransfer.NewGameCoroutine does after ResetToMainMenu [IL 2.1.7b]. False when no MainMenu is up.</summary>
+            public static bool EnterGameFromMenu(string name)
+            {
+                MainMenu menu = UnityEngine.Object.FindObjectOfType<MainMenu>();
+                if (menu == null) return false;
+                menu.EnterGame(() => LoadPreset(Preset(name)));
+                return true;
+            }
+
             /// <summary>Starts a new game from the preset as the main menu's new game does, minus character creation: no new-game unit,
             /// so LoadNewGame takes the preset's PlayerCharacter or BlueprintRoot.DefaultPlayerCharacter [IL, Game.LoadNewGame].</summary>
             public static void LoadPreset(BlueprintAreaPreset preset)
@@ -298,10 +310,10 @@ namespace KingmakerCoop
             string refuse = Fixtureedit.PresetRefusal(name, preset.DlcCampaign.ToString(), FixtureBlueprints.DlcOn(preset));
             if (refuse != null) return "fail: " + refuse;
             string area = preset.Area != null ? preset.Area.name : "?";
-            try { FixtureBlueprints.LoadPreset(preset); }
-            catch (Exception ex) { return "fail: LoadNewGame threw " + ex.GetType().Name + ": " + ex.Message + " (go back with `H backup-load " + _botgiveBackupName + "`)"; }
-            Log("Co-op: test bot: new game from preset " + name + " (area " + area + ", dlc " + preset.DlcCampaign + ")");
-            return "ok: new game from preset " + name + " (area " + area + ", dlc " + preset.DlcCampaign + "); wait for the load, then fixture-set chapter";
+            // r18: never LoadNewGame over a loaded game (it broke in AreaDataStash.UnstashAreaState); src/Presetstart.cs.
+            string said = PresetstartAsk(name);
+            if (said.StartsWith("ok", StringComparison.Ordinal)) Log("Co-op: test bot: new game from preset " + name + " (area " + area + ", dlc " + preset.DlcCampaign + "): " + said);
+            return said + " (area " + area + ", dlc " + preset.DlcCampaign + ")";
         }
 
         string BotFixtureStateLine()
