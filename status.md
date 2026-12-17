@@ -1,8 +1,8 @@
 # PC test queue: running
 
-updated 2026-12-17T10:43:22Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-17T10:43:26Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
-job `2026-12-17-fixtures-r18` (r18: prologue-start via main menu, then envoy, joins, dungeon-stage), started 2026-12-17T10:43:22Z, attempt 1, main ?
+job `2026-12-17-fixtures-r18` (r18: prologue-start via main menu, then envoy, joins, dungeon-stage), started 2026-12-17T10:43:22Z, attempt 1, main 90ab3ed1
 scenarios finished so far: 0 {}
 
 queued: 2026-12-17-fixtures-r18, 2026-12-17-gap-rerun2
