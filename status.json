@@ -1,12 +1,8 @@
 {
  "attempt": 1,
- "counts": {},
- "finished": 0,
  "host": "BIG-DIPPER",
- "job": null,
- "job_started": "2026-12-17T02:51:32Z",
- "last_lines": "",
- "note": "last job: 2026-12-16-r17-rerun PASS",
+ "job": "2026-12-16-fixtures-r17",
+ "job_started": "2026-12-17T03:13:52Z",
  "queued": [
   "2026-12-16-fixtures-r17",
   "2026-12-16-gap-scenarios"
@@ -46,8 +42,7 @@
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
- "sha": "48600ac0",
- "state": "idle",
- "title": "r17: last 5 of the 68 + walkup-chest after PRs 1119-1123",
- "updated": "2026-12-17T03:13:49Z"
+ "state": "running",
+ "title": "r17: prologue-start with StartGame preset, then envoy and joins",
+ "updated": "2026-12-17T03:13:52Z"
 }
