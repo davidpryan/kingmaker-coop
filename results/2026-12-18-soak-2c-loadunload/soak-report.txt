@@ -1,0 +1,66 @@
+run soak-q20261218soak2cloadunload finished: 720 passed, 0 failed
+plan:  minutes=60 seed=1 radius=6 loadprobe check-every=3 guard=go-on handoff=4 hostload=1
+ended: time is up (60 minutes)   (minutes=60.2 samples host=62 client=61)
+steps: 720 ok, 0 skipped (nothing to do there), 0 failed
+actions per kind:
+  check          ok   126  skipped    0  failed    0
+  handoff        ok    70  skipped    0  failed    0
+  hostload       ok    21  skipped    0  failed    0
+  loot.client    ok   120  skipped    0  failed    0
+  pause.client   ok    48  skipped    0  failed    0
+  pause.host     ok    54  skipped    0  failed    0
+  rejoin         ok     4  skipped    0  failed    0
+  rest           ok     8  skipped    0  failed    0
+  save           ok    11  skipped    0  failed    0
+  setup          ok     6  skipped    0  failed    0
+  stash.client   ok    90  skipped    0  failed    0
+  walk.client    ok   162  skipped    0  failed    0
+host:
+  statechecks done=0 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=0
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=0 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=1 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=74 avg=12
+  mem.gc_mb first=339 last=359 max=429 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+  mem.gc_floor_mb first=307 last=319 max=339 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+  mem.mono_mb first=339 last=359 max=429 slope_per_hour=12.1
+  mem.unity_mb first=847 last=872 max=876 slope_per_hour=18.5
+  frame_ms first=11.3 last=11.4 worst=702
+  mod_ms avg=0.389 first=0.308 last=0.493 worst_in_play=695.4 (bridge.leave, collector ran, slowest message Bot_soakm|1|t_60.0_atkwait.held_0_atkwait.longest_ms_0_atkwait.mean_ms_0_atkwait.meanheld_ms_0_atkwait.swings_0_atkwait.timedout_0_atkwait.wait_s_0_castwait.casts_0_castwait.dropped_0_castwait.longest_ms_0_castwait.lost_0_castwait.timedout_0_catchup.applied_0_catchup.asked_0_catchup.fallback_0_corr.buffs_0_corr.combat_0_corr.hp_0_corr.killed_0_corr.moved_0_corr.revived_0_corr.sides_0_dialog.outofstep_0_feedback.cancelled_0_feedback.shown_0_frame.avg_ms_11.45_frame.count_4798_frame.loading_s_5.1_frame.max_ms_880.8_gc.count_86_glides.started_48_glides.teleported_0_guard.charlists_0_guard.charlists.lootframes_0_guard.charlists.rebuilds_0_guard.charlists.units_0_guard.obstacles_0_guard.obstacles.nodata_0_guard.obstacles.nodescriptor_0_guard.trips_0_heap.load_delta_mb_6_heap.loads_probed_1_hostgone.takenout_0_log.exceptions_0_log.failures_0_log.lines_58_mem.gc_floor_mb_286.4_mem.gc_mb_346_mem.live_mb_345.9_mem.mono_mb_346_mem.unity_mb_861_mem.unity_reserved_mb_993.3_mod.alloc_kb_64316_mod.avg_ms_0.3743_mod.frames_4858_mod.gc_frames_2_mod.msg_batch_most_17_mod.msg_slowest.SaveEnd_1_mod.msg_slowest_ms_93.1_mod.play_frames_over_1s_0_mod.table.bridge.AutonomyRulesHooked_47_mod.table.bridge._foreignSites_241_mod.table.bridge._partHostDigestSeen_72_mod.table.bridge._recentLog_120_mod.table.session._lastHostDigest_72_mod.table.session._lastMyDigest_74_mod.table.session._lastSample_74_mod.table.session._ownDigest_74_mod.table_entries_1033_mod.table_entries.bridge_614_mod.worst_load_ms_175.95_mod.worst_play_gc_1_mod.worst_play_ms_601.21_mod.worst_play_part.bridge.leave_1_mod.worst_play_utc_1797607923.752_msg.capped_frames_2_net.recv_kb_1458.7_net.sent_kb_15.2_onesided.takenout_0_orders.npc.cancelled_3_orders.remote.failed_0_players_2_rec.kb_160.5_refusals.received_0_refusals.sent_0_resync.auto_0_resync.targeted_0_resync.targeted.fixed_0_rtt_ms_45_saveask.total_0_saves.loaded_2_soak.combat_0_soak.dialog_0_srwait.held_0_srwait.longest_ms_0_srwait.timedout_0_srwait.wait_s_0_statecheck.differing_0_statecheck.done_10_story.repairs.applied_0_story.repairs.asked_0_story.resyncs_0_unity.exceptions_0_unity.exceptions.coop_0 6 ms, at 1 min, 15:31:42Z) worst_around_loads=565.2
+  collections total=814 per_min first=9.7 last=12.3
+  alloc_kb per sample first=45098 last=49062 total=3726668 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=31352 recv_kb=733 recording_kb=8375 log_lines=3814
+  tables entries first=722 last=914 max=928
+  game errors skipped: obstacles=0 party-lists=0
+  load probe: 73 load(s) probed, the settled heap changed -22.0 MB over them (-0.30 MB per load)
+  loading_s=127 (frames outside a game, not in frame_ms)
+client:
+  statechecks done=730 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=42
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=174 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=48 avg=12
+  mem.gc_mb first=362 last=400 max=445 (one reading a minute, saw-tooth: growth is judged on mem.live_mb)
+  mem.gc_floor_mb first=309 last=353 max=358 (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)
+  mem.mono_mb first=362 last=400 max=445 slope_per_hour=23.1
+  mem.unity_mb first=854 last=849 max=862 slope_per_hour=0.6
+  frame_ms first=11.3 last=11.3 worst=1000
+  mod_ms avg=0.258 first=0.223 last=0.258 worst_in_play=643.7 (bridge.leave, collector ran, slowest message SaveEnd 87 ms, at 59 min, 16:29:25Z) worst_around_loads=280.6
+  collections total=651 per_min first=8.3 last=10.2
+  alloc_kb per sample first=25683 last=32775 total=2107400 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=728 recv_kb=31335 recording_kb=7803 log_lines=2512
+  tables entries first=491 last=1214 max=1217
+  game errors skipped: obstacles=0 party-lists=0
+  load probe: 42 load(s) probed, the settled heap changed +7.8 MB over them (+0.19 MB per load)
+  loading_s=192 (frames outside a game, not in frame_ms)
+notes (1): save ok: on 'Coop fixture ch1-envoy' (Manual_401_Coop_fixture_ch1_envoy.zks), area JamandisMansionThroneroom, test save folder
+problem log lines (1 distinct):
+  side=host exception Co-op: the game's save reported an error while it ran: System.Net.WebException: Error: ConnectFailure (A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed
+RED FLAGS (3)
+  host: 1 exception(s) in the log
+  host: worst in-play mod frame above 100 ms: 695 ms (bridge.leave, collector ran, slowest message Bot_soakm|1|t_60.0_atkwait.held_0_atkwait.longest_ms_0_atkwait.mean_ms_0_atkwait.meanheld_ms_0_atkwait.swings_0_atkwait.timedout_0_atkwait.wait_s_0_castwait.casts_0_castwait.dropped_0_castwait.longest_ms_0_castwait.lost_0_castwait.timedout_0_catchup.applied_0_catchup.asked_0_catchup.fallback_0_corr.buffs_0_corr.combat_0_corr.hp_0_corr.killed_0_corr.moved_0_corr.revived_0_corr.sides_0_dialog.outofstep_0_feedback.cancelled_0_feedback.shown_0_frame.avg_ms_11.45_frame.count_4798_frame.loading_s_5.1_frame.max_ms_880.8_gc.count_86_glides.started_48_glides.teleported_0_guard.charlists_0_guard.charlists.lootframes_0_guard.charlists.rebuilds_0_guard.charlists.units_0_guard.obstacles_0_guard.obstacles.nodata_0_guard.obstacles.nodescriptor_0_guard.trips_0_heap.load_delta_mb_6_heap.loads_probed_1_hostgone.takenout_0_log.exceptions_0_log.failures_0_log.lines_58_mem.gc_floor_mb_286.4_mem.gc_mb_346_mem.live_mb_345.9_mem.mono_mb_346_mem.unity_mb_861_mem.unity_reserved_mb_993.3_mod.alloc_kb_64316_mod.avg_ms_0.3743_mod.frames_4858_mod.gc_frames_2_mod.msg_batch_most_17_mod.msg_slowest.SaveEnd_1_mod.msg_slowest_ms_93.1_mod.play_frames_over_1s_0_mod.table.bridge.AutonomyRulesHooked_47_mod.table.bridge._foreignSites_241_mod.table.bridge._partHostDigestSeen_72_mod.table.bridge._recentLog_120_mod.table.session._lastHostDigest_72_mod.table.session._lastMyDigest_74_mod.table.session._lastSample_74_mod.table.session._ownDigest_74_mod.table_entries_1033_mod.table_entries.bridge_614_mod.worst_load_ms_175.95_mod.worst_play_gc_1_mod.worst_play_ms_601.21_mod.worst_play_part.bridge.leave_1_mod.worst_play_utc_1797607923.752_msg.capped_frames_2_net.recv_kb_1458.7_net.sent_kb_15.2_onesided.takenout_0_orders.npc.cancelled_3_orders.remote.failed_0_players_2_rec.kb_160.5_refusals.received_0_refusals.sent_0_resync.auto_0_resync.targeted_0_resync.targeted.fixed_0_rtt_ms_45_saveask.total_0_saves.loaded_2_soak.combat_0_soak.dialog_0_srwait.held_0_srwait.longest_ms_0_srwait.timedout_0_srwait.wait_s_0_statecheck.differing_0_statecheck.done_10_story.repairs.applied_0_story.repairs.asked_0_story.resyncs_0_unity.exceptions_0_unity.exceptions.coop_0 6 ms, at 1 min, 15:31:42Z)
+  client: worst in-play mod frame above 100 ms: 644 ms (bridge.leave, collector ran, slowest message SaveEnd 87 ms, at 59 min, 16:29:25Z)
