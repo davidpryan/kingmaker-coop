@@ -273,6 +273,7 @@ namespace KingmakerCoop
             OrderScopes.FrameStart();   // design #436 step 2: no order scope outlives its frame
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LoadmemTick();   // #424
+            try { CensusTick(session); } catch (Exception ex) { Once("census-tick", "Co-op: census after a load failed: " + ex.Message); }   // #1115, switch "loadprobe"
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             try { SavecompatTick(session); } catch (Exception ex) { Once("savecompat-tick", "Co-op: the check of a loaded save's mod version failed: " + ex.Message); }   // thread "savecompat", before PlayersTick sends a loaded save on
             if (_mercBook.Count > 0 && session != null && session.Mode == SessionMode.Host) { int freed = _mercBook.ReleaseAbsent(id => session.Players.Any(pl => pl.Id == id)); if (freed > 0) Log("Mercenary: " + freed + " booked hire(s) released, the player left before the character was made"); }   // mercenary rule: a hire only booked is not kept for a player who left
