@@ -1,0 +1,11 @@
+stable tier: 502 stable, 401 left out this run, 101 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 2 table scenario(s) wait for their pair version in this run
+chunk scripts: 18 checked, 0 misread
+91 pair scenarios in 14 chunks (~120 chunk-min, ~60 min on 2 pair(s)); 8 table scenarios in 4 chunks; 440 left out
+  longest: ~14 min kingdom-coronation kingdom-day loot-area loot-chest loot-differs rejoin-dialogue rest-encounter rng-gens
+  longest: ~14 min attack-agree backup-rolling blackbox book-chain book-chain-checks book-event bp-dump buffends
+  longest: ~13 min camp-camouflage camp-meal camp-rations camp-watch castcheck castfix ch7-lantern-clones chapter-strand
+  longest: ~13 min stash-put toggles traps turns ui-inv-drag camp-cutscene-interrupt ch2-camp-rest ch2-kingdom-events
+  longest: ~12 min influence-check inspect-knowledge interchapter itemstate journal-refresh kingdom kingdom-advisor-quit kingdom-chain
+tables: lag-four-home-4 n-notices choice-faction-4 epilogue-end-4 save-delta-4 irovetti-forms-4 nyrissa-forms-4 dlc2-lostlarn-traps-4
