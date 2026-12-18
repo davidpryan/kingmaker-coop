@@ -273,6 +273,7 @@ namespace KingmakerCoop
             OrderScopes.FrameStart();   // design #436 step 2: no order scope outlives its frame
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LoadmemTick();   // #424
+            try { LoadunloadTick(); } catch (Exception ex) { Once("loadunload-tick", "Co-op: the unused-asset unload after a load failed: " + ex.Message); }   // #1115, switch "loadunload"
             try { CensusTick(session); } catch (Exception ex) { Once("census-tick", "Co-op: census after a load failed: " + ex.Message); }   // #1115, switch "loadprobe"
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             try { SavecompatTick(session); } catch (Exception ex) { Once("savecompat-tick", "Co-op: the check of a loaded save's mod version failed: " + ex.Message); }   // thread "savecompat", before PlayersTick sends a loaded save on
@@ -1831,6 +1832,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
                 PlayersOwnLoad();   // this load is the mod's own: let it through the client's load block
 #endif
+                try { _loadUnload.LoadStarts(menu == null && InGame ? AreaId : null, Session != null && Session.Mode == SessionMode.Client); } catch (Exception) { _loadUnload.Cancel(); }   // #1115
                 if (menu != null) menu.LoadGame(save);
                 else Game.Instance.LoadGame(save);
                 return true;
