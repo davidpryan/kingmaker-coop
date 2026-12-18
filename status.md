@@ -1,6 +1,6 @@
 # PC test queue: running
 
-updated 2026-12-18T16:14:40Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-18T16:29:42Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
 job `2026-12-18-soak-2c-loadunload` (2-copy soak: confirm the loadunload fix (#1115); last PC test), started 2026-12-18T15:29:29Z, attempt 1, main 6528fab2
 scenarios finished so far: 0 {}
