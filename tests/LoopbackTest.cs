@@ -953,8 +953,9 @@ static class Suites {
         return set.Count == 0 ? null : set;
     }
 
-    /// <summary>COOP_TEST_SHARD=i/n (CI): split the whole suite over n machines: shard 0 runs only LoopbackTest's own checks (the longest single
-    /// piece), shards 1..n-1 share the suites by weight (AssignShards). ShardIndex is -1 when unset. Not for the run before a commit.</summary>
+    /// <summary>COOP_TEST_SHARD=i/n (CI, and tools/test-quiet.sh --par): split the whole suite over n machines or processes: shard 0 runs
+    /// LoopbackTest's own checks and, after them, its share of the suites; every shard takes suites by weight (AssignShards). ShardIndex is -1 when
+    /// unset. Not for the run before a commit.</summary>
     public static readonly int ShardIndex = ReadShard(0), ShardCount = ReadShard(1);
     static int ReadShard(int part) {
         string v = Environment.GetEnvironmentVariable("COOP_TEST_SHARD");
@@ -1000,19 +1001,34 @@ static class Suites {
         { "SaveHoldTest", 9 }, { "BlackboxTest", 8 }, { "MapkeyTest", 8 }, { "SwitchesTest", 8 }, { "LifeTest", 7 }, { "PrecheckTest", 7 }, { "SolobackupTest", 7 },
     };
 
-    /// <summary>Which shard (1..n-1) runs each suite: heaviest first, each to the shard with the least weight so far (ties: the lower shard). Every shard
-    /// computes the same answer from the same suite list, so the shards cover the suites exactly once. P2PTest alone is as long as all the rest of a
-    /// shard, so it gets a shard to itself.</summary>
-    public static Dictionary<string, int> AssignShards(List<Type> all, int n) {
+    /// <summary>LoopbackTest's own checks in the same rough CI seconds as ShardWeights (2026-12-18: 240 s on a hosted runner at COOP_TEST_SLOW=3,
+    /// 84 s locally), and shard 0's tool self-tests and scenario checks, which only CI runs (13 s). Shard 0 starts with these as its load.</summary>
+    public const double LoopbackOwnWeight = 240, CiToolsWeight = 15;
+
+    /// <summary>Which shard (0..n-1) runs each suite: heaviest first, each to the shard with the least weight so far (ties: the lower shard).
+    /// Shard 0 starts with LoopbackTest's own checks (and in CI the tool checks) as its load, so it takes suites too once the others are as
+    /// loaded: before 2026-12-18 it took none, and a local `--par 4` run waited 300 s on three shards while shard 0 sat idle after 84 s.
+    /// Every shard computes the same answer from the same suite list and the same CI flag, so the shards cover the suites exactly once.</summary>
+    public static Dictionary<string, int> AssignShards(List<Type> all, int n, bool ci) {
+        return AssignShards(all.Select(t => t.Name).ToList(), n, ci);
+    }
+
+    public static Dictionary<string, int> AssignShards(List<string> names, int n, bool ci) {
         var load = new double[n]; var result = new Dictionary<string, int>(StringComparer.Ordinal);
-        Func<Type, double> w = t => { double v; return ShardWeights.TryGetValue(t.Name, out v) ? v : 3; };
-        foreach (Type t in all.OrderByDescending(w).ThenBy(t => t.Name, StringComparer.Ordinal)) {
-            int best = 1;
-            for (int i = 2; i < n; i++) if (load[i] < load[best]) best = i;
-            load[best] += w(t); result[t.Name] = best;
+        load[0] = LoopbackOwnWeight + (ci ? CiToolsWeight : 0);
+        foreach (string t in names.OrderByDescending(ShardWeight).ThenBy(t => t, StringComparer.Ordinal)) {
+            int best = 0;
+            for (int i = 1; i < n; i++) if (load[i] < load[best]) best = i;
+            load[best] += ShardWeight(t); result[t] = best;
         }
         return result;
     }
+
+    /// <summary>A suite's weight for AssignShards: its entry in ShardWeights, else 3.</summary>
+    public static double ShardWeight(string suite) { double v; return ShardWeights.TryGetValue(suite, out v) ? v : 3; }
+
+    /// <summary>CI's shards (GitHub sets CI=true on every job) also run the tool checks on shard 0.</summary>
+    public static bool InCi { get { return string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase); } }
 
     /// <summary>The suites in the order they run (LoopbackTest itself is not one: its Main runs them).</summary>
     public static List<Type> Discover() {
@@ -1028,11 +1044,11 @@ static class Suites {
         var all = Discover();
         int idx = -1;
         var took = new Dictionary<string, double>(StringComparer.Ordinal);
-        var shardOf = ShardCount > 1 ? AssignShards(all, ShardCount) : new Dictionary<string, int>();
+        var shardOf = ShardCount > 1 ? AssignShards(all, ShardCount, InCi) : new Dictionary<string, int>();
         foreach (Type t in all) {
             idx++;
             if (Only != null && !Only.Contains(t.Name)) continue;
-            if (ShardIndex >= 0 && ShardCount > 1 && (ShardIndex == 0 || shardOf[t.Name] != ShardIndex)) continue;
+            if (ShardIndex >= 0 && ShardCount > 1 && shardOf[t.Name] != ShardIndex) continue;
             if (!seen.Add(t.Name)) { Console.WriteLine("FAIL [suites] " + t.Name + " was found twice"); bad++; continue; }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             SwitchesToDefaults();

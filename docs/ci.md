@@ -3,9 +3,11 @@
 `.github/workflows/tests.yml` runs on every pull request and every push to `main`.
 
 - **Suite**: seven hosted Ubuntu jobs (`suite 0/7` ... `suite 6/7`) install Mono and run `tools/test-quiet.sh` with
-  `COOP_TEST_SHARD=i/7`: shard 0 runs only LoopbackTest's own checks; shards 1-6 share the other suites by weight
-  (`Suites.AssignShards` in tests/LoopbackTest.cs: heaviest first, each to the lightest shard; weights are rough CI seconds
-  in `ShardWeights`, unnamed suites count 3 s). Every shard computes the same split, so each suite runs exactly once.
+  `COOP_TEST_SHARD=i/7`: shard 0 runs LoopbackTest's own checks and the tool checks, then its share of the suites; all
+  seven share the suites by weight (`Suites.AssignShards` in tests/LoopbackTest.cs: heaviest first, each to the lightest
+  shard, shard 0 starting with `LoopbackOwnWeight` + `CiToolsWeight` as its load; weights are rough CI seconds in
+  `ShardWeights`, unnamed suites count 3 s; `tests/ShardsTest.cs` checks the split). Every shard computes the same split,
+  so each suite runs exactly once. Until 2026-12-18 shard 0 took no suites, which left it idle in a local `--par` run.
   Suites on separate machines cannot clash on ports. The slowest suite sets the floor: P2PTest was ten minutes on its
   shard, so its lobby half is its own suite (P2PLobbyTest). When a shard's time drifts, check its `info [suites] slowest:`
   line in the log and update `ShardWeights`.
