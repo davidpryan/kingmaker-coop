@@ -1,9 +1,7 @@
 # PC test queue: idle
 
-updated 2026-12-18T16:31:49Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-18T16:47:01Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
 
 queued: nothing
 recent: 2026-12-17-fixtures-r18=FAIL, 2026-12-17-gap-rerun2=FAIL, 2026-12-17-gap-rerun3=PASS, 2026-12-17-soak-6h-loadprobe=FAIL, 2026-12-17-fixtures-r19=PASS, 2026-12-17-soak-2c-autonomy-leak=FAIL, 2026-12-18-soak-2c-census=FAIL, 2026-12-18-soak-2c-loadunload=FAIL
-
-last job: 2026-12-18-soak-2c-loadunload FAIL
