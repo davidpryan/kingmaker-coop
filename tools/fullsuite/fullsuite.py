@@ -154,7 +154,7 @@ def lag_of(text):
     """The lag.txt line a scenario's header asks for ("BEFORE writing run.txt, put a file autotest/lag.txt on both copies
     containing:   400 150 10 256"), or None. The q886 rerun ran lag-heavy and lag-moderate in a normal chunk, without
     lag.txt, so they tested nothing under lag and were listed as "no steps" (their steps count under the included ones)."""
-    m = re.search(r'^#.*lag\.txt on (?:both|every) cop(?:y|ies) containing:\s+(\S.*?)\s*$', text, re.M)
+    m = re.search(r'^#.*lag\.txt on (?:(?:both|every) cop(?:y|ies)|the HOST copy) containing:\s+(\S.*?)\s*$', text, re.M)
     if not m:
         return None
     return m.group(1).strip().strip('"')
@@ -815,6 +815,7 @@ def selftest():
     rd = lambda n: open(os.path.join(here, n + '.txt'), encoding='utf-8').read()
     check(lag_of(rd('lag-heavy')) == '400 150 10 256' and lag_of(rd('lag-moderate')) == '150 50 5' and lag_of(rd('gaze-random-pick')) == 'bad-link'
           and lag_of(rd('fight')) is None, 'lag: the lag.txt line comes from the header (q886: lag-heavy ran without it)')
+    check(lag_of(rd('lag-four-home-4')) == 'four-home', 'lag: a table scenario that names the HOST copy gets its line too (lag-four-home-4 ran without lag)')
     check(classify('scene-tour', rd('scene-tour'), set())[0] is not None, 'classify: scene-tour (one copy, hours) is left out of the suite (q886: hung a chunk)')
     check(soak_picks(rd('fuzz-talk')) == ['$a1', '$a2', '$a3', '$unit', '$who'] and soak_picks('# $x in a comment\nH ping\n') == [] and soak_picks(rd('soak-fight')) == [],
           'soak_picks: the soak placeholders of fuzz-talk; none in a comment or in soak-fight (PC rerun round 4: fuzz-talk ran with "$unit")')
@@ -1209,6 +1210,8 @@ def main():
             res = L + ('/autotest' if pair == 1 else '/autotest%d' % pair) + '/result-%s.txt' % run
         else:
             cmd = "& '%s/tablerun.ps1' -Local '%s' -Id %s -Size %d -Fixtures -Dll '%s' -Scenarios (Get-Content -Raw '%s') -TimeoutMin %d" % (HERE, win(L), run, chunk[0][2], dll, sf, limit)
+            if len(chunk) == 1 and chunk[0][0] in LAG:   # lag-four-home-4 (2026-12-18): a table's lag.txt was never written, the run was not slowed
+                cmd += " -Lag '%s'" % LAG[chunk[0][0]].replace("'", "''")
             res = L + '/autotest/result-%s.txt' % run
         with open(OUT + '/%s.out' % run, 'w', encoding='utf-8') as f:
             subprocess.run(['pwsh', '-NoProfile', '-Command', cmd], stdout=f, stderr=subprocess.STDOUT)
