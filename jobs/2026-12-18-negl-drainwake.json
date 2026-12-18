@@ -1,0 +1,13 @@
+{
+ "after": [
+  "2026-12-18-nightly"
+ ],
+ "force": true,
+ "id": "2026-12-18-negl-drainwake",
+ "kind": "scenarios",
+ "scenarios": [
+  "negl-drainwake"
+ ],
+ "submitted": "2026-12-18T19:57:29Z",
+ "title": "negl-drainwake: guard never run in the game"
+}
