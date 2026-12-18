@@ -1,0 +1,15 @@
+{
+ "after": [
+  "2026-12-18-negl-drainwake"
+ ],
+ "force": true,
+ "id": "2026-12-18-lag-four-home",
+ "kind": "scenarios",
+ "min_sha_after": "66f5577b",
+ "scenarios": [
+  "lag-four-home-4"
+ ],
+ "submitted": "2026-12-18T20:18:58Z",
+ "table": 4,
+ "title": "lag-four-home-4 with lag.txt written for a table"
+}
