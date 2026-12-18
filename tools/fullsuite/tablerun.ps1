@@ -1,5 +1,5 @@
 param([string]$Local, [string]$Id, [string]$Dll, [string]$Scenarios = 'n-join,n-drop,n-pause', [int]$TimeoutMin = 8, [int]$Size = 4,
-      [switch]$Fixtures, [string]$RestoreDll = $env:KC_RESTORE_DLL, [int]$SilentMin = 6, [string]$Testfx = $env:KC_TESTFX)
+      [switch]$Fixtures, [string]$Lag = '', [string]$RestoreDll = $env:KC_RESTORE_DLL, [int]$SilentMin = 6, [string]$Testfx = $env:KC_TESTFX)
 # One table of up to four (copies a-d, one shared autotest folder, port 7777). Copies c and d are pointed at the shared
 # folder through their autotest junction for the run and back at autotest2 afterwards; table.txt is removed again.
 . "$PSScriptRoot\watchdog.ps1"
@@ -13,6 +13,7 @@ try {
   foreach ($f in 'run.txt','host.txt') { if (Test-Path "$l\autotest\$f") { Remove-Item -LiteralPath "$l\autotest\$f" } }
   if ($Size -ge 3) { Set-Bot c "$l\autotest" }; if ($Size -ge 4) { Set-Bot d "$l\autotest" }
   Set-Content "$l\autotest\table.txt" "size $Size"
+  if ($Lag) { Set-Content "$l\autotest\lag.txt" $Lag } elseif (Test-Path "$l\autotest\lag.txt") { Remove-Item -LiteralPath "$l\autotest\lag.txt" }   # shared folder: every copy reads it at session start (lag-four-home-4)
   if ($Testfx) { Set-Content "$l\autotest\testfx.txt" ($Testfx -split ';' | ForEach-Object { $_.Trim() }) } elseif (Test-Path "$l\autotest\testfx.txt") { Remove-Item -LiteralPath "$l\autotest\testfx.txt" }
   foreach ($n in $names) {
     $g = "$l\kc-test-$n"; $p = (Get-Content "$g\Mods\KingmakerCoop\pair.txt").Trim()
@@ -35,7 +36,7 @@ try {
   if (Test-Path $res) { Get-Content $res -TotalCount 1; Select-String -Path $res -Pattern '^SCENARIO |^TABLE|^FAIL|^SKIP' | ForEach-Object { $_.Line } } else { 'no result file' }
 } finally {
   Copies | ForEach-Object { [void]$_.CloseMainWindow() }; Start-Sleep 8; Copies | Stop-Process -Force; Start-Sleep 2
-  foreach ($f in 'table.txt','run.txt') { if (Test-Path "$l\autotest\$f") { Remove-Item -LiteralPath "$l\autotest\$f" } }
+  foreach ($f in 'table.txt','run.txt','lag.txt') { if (Test-Path "$l\autotest\$f") { Remove-Item -LiteralPath "$l\autotest\$f" } }
   if ($Size -ge 3) { Set-Bot c "$l\autotest2" }; if ($Size -ge 4) { Set-Bot d "$l\autotest2" }
   if ($RestoreDll -and (Test-Path $RestoreDll)) { foreach ($n in $names) { Copy-Item $RestoreDll "$l\kc-test-$n\Mods\KingmakerCoop\" -Force } }
   "restored; table.txt present: $(Test-Path "$l\autotest\table.txt")"
