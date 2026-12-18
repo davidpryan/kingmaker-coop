@@ -1,6 +1,11 @@
 {
+ "attempt": 1,
  "host": "BIG-DIPPER",
- "queued": [],
+ "job": "2026-12-18-soak-2c-census",
+ "job_started": "2026-12-18T10:36:43Z",
+ "queued": [
+  "2026-12-18-soak-2c-census"
+ ],
  "recent": [
   [
    "2026-12-17-gap-rerun",
@@ -36,6 +41,7 @@
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
- "state": "idle",
- "updated": "2026-12-18T10:22:32Z"
+ "state": "running",
+ "title": "2-copy census soak: name what the joined copy keeps per load (#1115)",
+ "updated": "2026-12-18T10:36:43Z"
 }
