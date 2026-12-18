@@ -1,0 +1,474 @@
+# Full suite
+0844a14d progress: loadunload confirmed: joined copy +0.19 MB per load, was +1.64 (#1115) (#1138)
+99 of 99 scenarios run so far; 440 left out; pairs 1,2, at most 4 copies
+FAIL 3, HUNG-OR-CRASHED 2, PASS 92, SKIPPED 2
+
+## HUNG-OR-CRASHED
+- attack-agree [q09ee79851002] 14/0/0
+- kingdom-coronation [q09ee79851001] 1/0/0
+
+## FAIL
+- clock-behind [q09ee79851013] 15/1/0 FAIL step 66 [clock-behind:1]: retry 30 C clock-offset within 5 ahead 60 -> fail: offset -3600.1 s (clock-follow=too far apart (jump: more than 3600 s behind: left to the state check (story.hours)), jumps 0, back 0, moved 0.0 s) (try 15)
+- crowd-aoe [q09ee79851011] 37/1/0 FAIL step 66 [crowd-aoe:23]: expect-same living 1 -> host '11', client '10'
+- dialog-gated-answer [q09ee79851011] 25/1/6 FAIL step 256 [dialog-gated-answer:25]: H talk Valerie now -> fail: no party member 'Valerie' (Valerie is in this copy's reserve, not in the party)
+
+## NOT-RUN
+
+## NO-STEPS
+
+## SKIPPED
+- castcheck [q09ee79851005] 0/0/15 SKIP step 172 [castcheck:0]: H uses 0 all restore -> skip: Vyleen has no ability resource (level-up <member> may give one)
+- traps [q09ee79851006] 0/0/8 SKIP step 70 [traps:0]: H pick mine 0 -> not run: no trap within 40 m of the party
+
+## HOLLOW (passed with skipped steps: not proof, fix the set-up)
+- hour-of-rage-late [q09ee79851014] 36/0/9 SKIP step 50 [hour-of-rage-late:37]: H kill-pool FirstBrevoyGroup|SecondBrevoyGroup|ThirdBrevoyGroup|EvilLebedaGroup|GiantsGroup|LargeLootersGroup|ManticoresGroup|FirstBarbarianAttack|SecondBarbarianAttack|ThirdBarbarianAttack|ReinforcedBarbariansBad|VandalsVsBrevoyGroup -> skip: no living member in the pools named; killed 0 (FirstBrevoyGroup 0, SecondBrevoyGroup 0, ThirdBrevoyGroup 0, EvilLebedaG
+- kingdom-advisor-quit [q09ee79851007] 14/0/13 SKIP step 179 [kingdom-advisor-quit:17]: H kingdom-assign -> skip: no free appointed advisor can take AbadarPriest (advisors 3 of 10 seats filled (GrandDiplomat Linzi, Magister Storyteller, Warden Ekundayo); run `H kingdom-advisors`)
+- kingdom-chain [q09ee79851007] 15/0/18 SKIP step 226 [kingdom-chain:19]: H kingdom-assign any -> skip: no free appointed advisor can take AbadarPriest (advisors 3 of 10 seats filled (GrandDiplomat Linzi, Magister Storyteller, Warden Ekundayo); run `H kingdom-advisors`)
+- lag-four-home-4 [q09ee79851018] 181/0/9
+
+## Skip reasons (first per scenario)
+- 2 x no free appointed advisor can take AbadarPriest (advisors 3 of 10 seats filled (GrandDiplo
+- 1 x Vyleen has no ability resource (level-up <member> may give one)
+- 1 x no living member in the pools named; killed 0 (FirstBrevoyGroup 0, SecondBrevoyGroup 0, Th
+
+## Left out
+- advisor-row: stable tier: passed last time (2026-12-15T01:49:28); back every 5 runs, when a change touches it, or after 7 days
+- alliance-projects: stable tier: passed last time (2026-12-16T04:37:49); back every 5 runs, when a change touches it, or after 7 days
+- arena-teleport: stable tier: passed last time (2026-12-13T22:08:58); back every 5 runs, when a change touches it, or after 7 days
+- attack-wait: stable tier: passed last time (2026-12-14T06:12:13); back every 5 runs, when a change touches it, or after 7 days
+- auto-check-death: stable tier: passed last time (2026-12-15T12:19:50); back every 5 runs, when a change touches it, or after 7 days
+- auto-check-memory: stable tier: passed last time (2026-12-16T04:25:59); back every 5 runs, when a change touches it, or after 7 days
+- autopause-damage: stable tier: passed last time (2026-12-15T01:49:28); back every 5 runs, when a change touches it, or after 7 days
+- autopause-name: stable tier: passed last time (2026-12-15T01:49:28); back every 5 runs, when a change touches it, or after 7 days
+- backup-events: stable tier: passed last time (2026-12-15T01:26:54); back every 5 runs, when a change touches it, or after 7 days
+- backup-restore: stable tier: passed last time (2026-12-15T01:49:28); back every 5 runs, when a change touches it, or after 7 days
+- berserk-round: stable tier: passed last time (2026-12-15T12:19:50); back every 5 runs, when a change touches it, or after 7 days
+- boss-leaves: stable tier: passed last time (2026-12-15T01:49:28); back every 5 runs, when a change touches it, or after 7 days
+- boss-phase: stable tier: passed last time (2026-12-16T04:08:09); back every 5 runs, when a change touches it, or after 7 days
+- box-speaker: stable tier: passed last time (2026-12-14T00:47:29); back every 5 runs, when a change touches it, or after 7 days
+- buffparams: stable tier: passed last time (2026-12-14T23:23:38); back every 5 runs, when a change touches it, or after 7 days
+- build-ch1-envoy: stable tier: passed last time (2026-12-17T09:48:50); back every 5 runs, when a change touches it, or after 7 days
+- build-ch4-rage: stable tier: passed last time (2026-12-15T08:04:59); back every 5 runs, when a change touches it, or after 7 days
+- build-dungeon-stage: stable tier: passed last time (2026-12-17T02:55:34); back every 5 runs, when a change touches it, or after 7 days
+- build-prologue-end: stable tier: passed last time (2026-12-15T14:46:26); back every 5 runs, when a change touches it, or after 7 days
+- build-prologue-hall: stable tier: passed last time (2026-12-15T16:29:16); back every 5 runs, when a change touches it, or after 7 days
+- build-prologue-start: stable tier: passed last time (2026-12-17T09:43:48); back every 5 runs, when a change touches it, or after 7 days
+- build-wildcards-taldor: stable tier: passed last time (2026-12-15T08:10:45); back every 5 runs, when a change touches it, or after 7 days
+- camp-ambush: stable tier: passed last time (2026-12-15T12:19:50); back every 5 runs, when a change touches it, or after 7 days
+- camp-ambush-4: stable tier: passed last time (2026-12-14T05:58:00); back every 5 runs, when a change touches it, or after 7 days
+- camp-ask: stable tier: passed last time (2026-12-15T02:31:59); back every 5 runs, when a change touches it, or after 7 days
+- camp-ask-4: stable tier: passed last time (2026-12-14T05:58:00); back every 5 runs, when a change touches it, or after 7 days
+- camp-jobs: stable tier: passed last time (2026-12-15T12:19:50); back every 5 runs, when a change touches it, or after 7 days
+- candle-puzzle: stable tier: passed last time (2026-12-16T04:25:59); back every 5 runs, when a change touches it, or after 7 days
+- castwait: stable tier: passed last time (2026-12-16T04:25:59); back every 5 runs, when a change touches it, or after 7 days
+- castwait-4: stable tier: passed last time (2026-12-16T05:25:58); back every 5 runs, when a change touches it, or after 7 days
+- ch1-end-chapter-switch: stable tier: passed last time (2026-12-14T04:48:47); back every 5 runs, when a change touches it, or after 7 days
+- ch1-end-chapter-switch-4: stable tier: passed last time (2026-12-14T23:41:16); back every 5 runs, when a change touches it, or after 7 days
+- ch1-envoy-choice: stable tier: passed last time (2026-12-17T09:53:50); back every 5 runs, when a change touches it, or after 7 days
+- ch1-fort-checks: stable tier: passed last time (2026-12-15T11:53:43); back every 5 runs, when a change touches it, or after 7 days
+- ch1-oleg-defence: stable tier: passed last time (2026-12-14T10:36:59); back every 5 runs, when a change touches it, or after 7 days
+- ch1-oleg-defence-4: stable tier: passed last time (2026-12-14T23:41:16); back every 5 runs, when a change touches it, or after 7 days
+- ch1-stag-lord-choice: stable tier: passed last time (2026-12-16T08:21:24); back every 5 runs, when a change touches it, or after 7 days
+- ch1-stag-lord-choice-4: stable tier: passed last time (2026-12-16T08:36:03); back every 5 runs, when a change touches it, or after 7 days
+- ch1-stag-lord-joiners: stable tier: passed last time (2026-12-15T11:53:43); back every 5 runs, when a change touches it, or after 7 days
+- ch1-stag-lord-wine: stable tier: passed last time (2026-12-15T11:53:43); back every 5 runs, when a change touches it, or after 7 days
+- ch1-thornford-akiros: stable tier: passed last time (2026-12-14T10:36:59); back every 5 runs, when a change touches it, or after 7 days
+- ch1-thylacine-fork: stable tier: passed last time (2026-12-15T11:53:43); back every 5 runs, when a change touches it, or after 7 days
+- ch2-audience-stuck: stable tier: passed last time (2026-12-14T00:31:48); back every 5 runs, when a change touches it, or after 7 days
+- ch2-kingdom-day: stable tier: passed last time (2026-12-15T11:53:43); back every 5 runs, when a change touches it, or after 7 days
+- ch2-map-travel: stable tier: passed last time (2026-12-14T23:23:47); back every 5 runs, when a change touches it, or after 7 days
+- ch2-region-claim-skip: stable tier: passed last time (2026-12-15T01:02:06); back every 5 runs, when a change touches it, or after 7 days
+- ch2-region-claim-skip-4: stable tier: passed last time (2026-12-15T13:46:38); back every 5 runs, when a change touches it, or after 7 days
+- ch2-taxes-alignment: stable tier: passed last time (2026-12-16T04:08:09); back every 5 runs, when a change touches it, or after 7 days
+- ch3-kingdom-queue: stable tier: passed last time (2026-12-15T11:37:00); back every 5 runs, when a change touches it, or after 7 days
+- ch3-sweep: stable tier: passed last time (2026-12-16T04:37:49); back every 5 runs, when a change touches it, or after 7 days
+- ch3-sweep-4: stable tier: passed last time (2026-12-16T05:25:58); back every 5 runs, when a change touches it, or after 7 days
+- ch4-sweep: stable tier: passed last time (2026-12-16T08:21:24); back every 5 runs, when a change touches it, or after 7 days
+- ch4-sweep-4: stable tier: passed last time (2026-12-16T08:36:03); back every 5 runs, when a change touches it, or after 7 days
+- ch5-bard-defection: stable tier: passed last time (2026-12-13T22:52:49); back every 5 runs, when a change touches it, or after 7 days
+- ch5-bard-defection-4: stable tier: passed last time (2026-12-14T05:58:00); back every 5 runs, when a change touches it, or after 7 days
+- ch5-dominate-owned: stable tier: passed last time (2026-12-16T04:25:59); back every 5 runs, when a change touches it, or after 7 days
+- ch5-dream-party: stable tier: passed last time (2026-12-15T05:54:47); back every 5 runs, when a change touches it, or after 7 days
+- ch5-irovetti-revive: stable tier: passed last time (2026-12-16T04:08:09); back every 5 runs, when a change touches it, or after 7 days
+- ch5-war-clock: stable tier: passed last time (2026-12-16T08:21:24); back every 5 runs, when a change touches it, or after 7 days
+- ch6-downtime-kingdom: stable tier: passed last time (2026-12-15T11:00:44); back every 5 runs, when a change touches it, or after 7 days
+- ch6-firstworld-trials: stable tier: passed last time (2026-12-13T21:55:37); back every 5 runs, when a change touches it, or after 7 days
+- ch6-house-bosses: stable tier: passed last time (2026-12-16T04:02:10); back every 5 runs, when a change touches it, or after 7 days
+- ch6-house-companions: stable tier: passed last time (2026-12-16T04:02:10); back every 5 runs, when a change touches it, or after 7 days
+- ch6-house-keys: stable tier: passed last time (2026-12-13T22:53:32); back every 5 runs, when a change touches it, or after 7 days
+- ch6-house-mirrors: stable tier: passed last time (2026-12-16T04:02:10); back every 5 runs, when a change touches it, or after 7 days
+- ch6-house-phase: stable tier: passed last time (2026-12-13T22:53:32); back every 5 runs, when a change touches it, or after 7 days
+- ch6-nyrissa-final: stable tier: passed last time (2026-12-13T22:53:32); back every 5 runs, when a change touches it, or after 7 days
+- ch6-pludok-fate: stable tier: passed last time (2026-12-13T21:55:37); back every 5 runs, when a change touches it, or after 7 days
+- ch6-pludok-fate-4: stable tier: passed last time (2026-12-16T19:48:35); back every 5 runs, when a change touches it, or after 7 days
+- ch7-curse-aura: stable tier: passed last time (2026-12-15T12:34:12); back every 5 runs, when a change touches it, or after 7 days
+- ch7-curse-deadline: stable tier: passed last time (2026-12-15T01:04:31); back every 5 runs, when a change touches it, or after 7 days
+- ch7-curse-deadline-4: stable tier: passed last time (2026-12-15T14:06:39); back every 5 runs, when a change touches it, or after 7 days
+- ch7-lantern-clones-4: pair first: ch7-lantern-clones runs in this run; the table follows once it passes (KC_PAIR_FIRST=0 or --full runs both)
+- ch7-prize-choice: stable tier: passed last time (2026-12-14T03:42:49); back every 5 runs, when a change touches it, or after 7 days
+- ch7-storyteller: stable tier: passed last time (2026-12-14T00:20:10); back every 5 runs, when a change touches it, or after 7 days
+- ch7-word-battle: stable tier: passed last time (2026-12-14T00:20:10); back every 5 runs, when a change touches it, or after 7 days
+- check-ch2-goblin-shrines: stable tier: passed last time (2026-12-15T01:26:54); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-capital: stable tier: passed last time (2026-12-15T01:26:54); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-raven: stable tier: passed last time (2026-12-15T01:26:54); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-renown: stable tier: passed last time (2026-12-15T01:26:54); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-soul-jars: stable tier: passed last time (2026-12-15T00:35:26); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-synth: stable tier: passed last time (2026-12-15T00:35:26); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-tomb-exit: stable tier: passed last time (2026-12-15T00:35:26); back every 5 runs, when a change touches it, or after 7 days
+- check-ch3-varnhold: stable tier: passed last time (2026-12-15T00:35:26); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-armag-tomb: stable tier: passed last time (2026-12-15T01:37:05); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-battlefield: stable tier: passed last time (2026-12-15T01:37:05); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-heroes-fate: stable tier: passed last time (2026-12-15T01:37:05); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-rage: stable tier: passed last time (2026-12-15T08:30:08); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-rage-end: stable tier: passed last time (2026-12-15T01:37:05); back every 5 runs, when a change touches it, or after 7 days
+- check-ch4-synth: stable tier: passed last time (2026-12-15T01:37:05); back every 5 runs, when a change touches it, or after 7 days
+- check-ch5-pitax: stable tier: passed last time (2026-12-15T01:04:31); back every 5 runs, when a change touches it, or after 7 days
+- check-ch5-rushlight: stable tier: passed last time (2026-12-15T01:04:31); back every 5 runs, when a change touches it, or after 7 days
+- check-ch6-cursed-king: stable tier: passed last time (2026-12-15T01:04:31); back every 5 runs, when a change touches it, or after 7 days
+- check-ch6-dreamscape: stable tier: passed last time (2026-12-15T01:04:31); back every 5 runs, when a change touches it, or after 7 days
+- check-ch7-first-world: stable tier: passed last time (2026-12-15T01:04:31); back every 5 runs, when a change touches it, or after 7 days
+- check-dlc3-hub: stable tier: passed last time (2026-12-15T00:35:58); back every 5 runs, when a change touches it, or after 7 days
+- check-dungeon-stage: stable tier: passed last time (2026-12-17T03:00:18); back every 5 runs, when a change touches it, or after 7 days
+- check-epilogue: stable tier: passed last time (2026-12-15T00:35:58); back every 5 runs, when a change touches it, or after 7 days
+- check-varnhold-lostlarn: stable tier: passed last time (2026-12-15T00:35:58); back every 5 runs, when a change touches it, or after 7 days
+- check-varnhold-lot: stable tier: passed last time (2026-12-15T12:16:16); back every 5 runs, when a change touches it, or after 7 days
+- check-varnhold-lot-road: stable tier: passed last time (2026-12-15T00:35:58); back every 5 runs, when a change touches it, or after 7 days
+- check-wildcards-taldor: stable tier: passed last time (2026-12-15T08:30:47); back every 5 runs, when a change touches it, or after 7 days
+- choice-alliance: stable tier: passed last time (2026-12-16T04:37:49); back every 5 runs, when a change touches it, or after 7 days
+- choice-curse-branch: stable tier: passed last time (2026-12-15T02:33:07); back every 5 runs, when a change touches it, or after 7 days
+- choice-curse-branch-4: stable tier: passed last time (2026-12-15T14:06:39); back every 5 runs, when a change touches it, or after 7 days
+- choice-exit-event: stable tier: passed last time (2026-12-15T11:37:00); back every 5 runs, when a change touches it, or after 7 days
+- choice-faction: stable tier: passed last time (2026-12-15T11:37:00); back every 5 runs, when a change touches it, or after 7 days
+- choice-unrecruit: stable tier: passed last time (2026-12-15T16:38:17); back every 5 runs, when a change touches it, or after 7 days
+- climb-fail-p2: stable tier: passed last time (2026-12-15T12:34:12); back every 5 runs, when a change touches it, or after 7 days
+- combat-check: stable tier: passed last time (2026-12-16T08:03:45); back every 5 runs, when a change touches it, or after 7 days
+- companion-away: stable tier: passed last time (2026-12-15T02:13:46); back every 5 runs, when a change touches it, or after 7 days
+- companion-required: stable tier: passed last time (2026-12-16T04:25:59); back every 5 runs, when a change touches it, or after 7 days
+- confusion-cast: stable tier: passed last time (2026-12-16T04:25:59); back every 5 runs, when a change touches it, or after 7 days
+- copy-scroll: stable tier: passed last time (2026-12-16T04:56:58); back every 5 runs, when a change touches it, or after 7 days
+- coronation-stats: stable tier: passed last time (2026-12-16T08:15:48); back every 5 runs, when a change touches it, or after 7 days
+- crowd-allies: stable tier: passed last time (2026-12-15T02:13:46); back every 5 runs, when a change touches it, or after 7 days
+- cutscene: stable tier: passed last time (2026-12-16T04:56:58); back every 5 runs, when a change touches it, or after 7 days
+- cutscene-buff: stable tier: passed last time (2026-12-16T04:56:58); back every 5 runs, when a change touches it, or after 7 days
+- cutscene-steps: stable tier: passed last time (2026-12-16T04:56:58); back every 5 runs, when a change touches it, or after 7 days
+- day-triggered-talk: stable tier: passed last time (2026-12-16T10:41:38); back every 5 runs, when a change touches it, or after 7 days
+- deadline-ladder: stable tier: passed last time (2026-12-15T11:00:57); back every 5 runs, when a change touches it, or after 7 days
+- deadline-ladder-ch3: stable tier: passed last time (2026-12-15T11:00:57); back every 5 runs, when a change touches it, or after 7 days
+- deadline-ladder-ch4: stable tier: passed last time (2026-12-15T08:24:56); back every 5 runs, when a change touches it, or after 7 days
+- deadline-ladder-late: stable tier: passed last time (2026-12-15T11:00:57); back every 5 runs, when a change touches it, or after 7 days
+- deadline-rest: stable tier: passed last time (2026-12-15T02:17:13); back every 5 runs, when a change touches it, or after 7 days
+- detach-reattach-owner: stable tier: passed last time (2026-12-15T02:17:13); back every 5 runs, when a change touches it, or after 7 days
+- dialog-check: stable tier: passed last time (2026-12-16T08:03:45); back every 5 runs, when a change touches it, or after 7 days
+- dialog-check-chain: stable tier: passed last time (2026-12-16T00:36:44); back every 5 runs, when a change touches it, or after 7 days
+- dialog-check-decide: stable tier: passed last time (2026-12-14T05:15:12); back every 5 runs, when a change touches it, or after 7 days
+- dialog-check-twice: stable tier: passed last time (2026-12-15T12:44:39); back every 5 runs, when a change touches it, or after 7 days
+- dialog-crossed: stable tier: passed last time (2026-12-15T00:08:00); back every 5 runs, when a change touches it, or after 7 days
+- dialog-cue: stable tier: passed last time (2026-12-16T04:56:58); back every 5 runs, when a change touches it, or after 7 days
+- dialog-pay: stable tier: passed last time (2026-12-16T04:56:58); back every 5 runs, when a change touches it, or after 7 days
+- dialogfix-drift: stable tier: passed last time (2026-12-16T19:34:53); back every 5 runs, when a change touches it, or after 7 days
+- dlc-event-guest: stable tier: passed last time (2026-12-16T19:13:30); back every 5 runs, when a change touches it, or after 7 days
+- dlc-flag-guest-4: stable tier: passed last time (2026-12-16T19:51:42); back every 5 runs, when a change touches it, or after 7 days
+- dlc-missing-guest-4: stable tier: passed last time (2026-12-15T13:46:38); back every 5 runs, when a change touches it, or after 7 days
+- dlc-scene-capital: stable tier: passed last time (2026-12-15T12:44:39); back every 5 runs, when a change touches it, or after 7 days
+- dlc2-bulette-flag: stable tier: passed last time (2026-12-16T04:02:10); back every 5 runs, when a change touches it, or after 7 days
+- dlc2-centaur-check: stable tier: passed last time (2026-12-15T00:08:00); back every 5 runs, when a change touches it, or after 7 days
+- dlc2-ending-tavern: stable tier: passed last time (2026-12-15T01:26:54); back every 5 runs, when a change touches it, or after 7 days
+- dlc2-hire-4: stable tier: passed last time (2026-12-15T21:31:53); back every 5 runs, when a change touches it, or after 7 days
+- dlc2-lostlarn-traps: stable tier: passed last time (2026-12-15T12:16:16); back every 5 runs, when a change touches it, or after 7 days
+- dlc3-hub-state-4: stable tier: passed last time (2026-12-15T14:17:07); back every 5 runs, when a change touches it, or after 7 days
+- dlcitems: stable tier: passed last time (2026-12-16T04:48:17); back every 5 runs, when a change touches it, or after 7 days
+- dlgreplace-mirror: stable tier: passed last time (2026-12-16T19:35:02); back every 5 runs, when a change touches it, or after 7 days
+- duel-lock: stable tier: passed last time (2026-12-15T02:04:31); back every 5 runs, when a change touches it, or after 7 days
+- dungeon-deeper: stable tier: passed last time (2026-12-15T14:50:22); back every 5 runs, when a change touches it, or after 7 days
+- dungeon-hub-rest: stable tier: passed last time (2026-12-15T03:39:52); back every 5 runs, when a change touches it, or after 7 days
+- dungeon-hub-rest-4: stable tier: passed last time (2026-12-16T19:48:35); back every 5 runs, when a change touches it, or after 7 days
+- dungeon-pack-loot: stable tier: passed last time (2026-12-15T14:53:01); back every 5 runs, when a change touches it, or after 7 days
+- dungeon-shrine: stable tier: passed last time (2026-12-15T16:33:18); back every 5 runs, when a change touches it, or after 7 days
+- dungeon-state-same: stable tier: passed last time (2026-12-13T22:53:32); back every 5 runs, when a change touches it, or after 7 days
+- dungeon-state-same-4: stable tier: passed last time (2026-12-16T19:48:35); back every 5 runs, when a change touches it, or after 7 days
+- dynscene-companion: stable tier: passed last time (2026-12-15T12:44:39); back every 5 runs, when a change touches it, or after 7 days
+- edge-split: stable tier: passed last time (2026-12-16T04:48:17); back every 5 runs, when a change touches it, or after 7 days
+- energy-drain: stable tier: passed last time (2026-12-15T12:56:23); back every 5 runs, when a change touches it, or after 7 days
+- epilogue-end: stable tier: passed last time (2026-12-16T04:58:55); back every 5 runs, when a change touches it, or after 7 days
+- faction-swap: stable tier: passed last time (2026-12-15T12:56:23); back every 5 runs, when a change touches it, or after 7 days
+- field-camp: needs a field trip set up first
+- field-camp-go: needs a field trip set up first
+- field-cave: needs a field trip set up first
+- field-cave-go: needs a field trip set up first
+- field-dialog: needs a field trip set up first
+- field-fight: needs a field trip set up first
+- field-home: needs a field trip set up first
+- field-loot: needs a field trip set up first
+- field-lootwin: needs a field trip set up first
+- field-sell: needs a field trip set up first
+- field-trap-hunt: needs a field trip set up first
+- field-traps: needs a field trip set up first
+- field-traps-go: needs a field trip set up first
+- field-traps-go2: needs a field trip set up first
+- field-traps-go3: needs a field trip set up first
+- field-vendor: needs a field trip set up first
+- fight: stable tier: passed last time (2026-12-15T02:04:31); back every 5 runs, when a change touches it, or after 7 days
+- fight-4: stable tier: passed last time (2026-12-14T23:41:16); back every 5 runs, when a change touches it, or after 7 days
+- fizzle: stable tier: passed last time (2026-12-16T04:48:17); back every 5 runs, when a change touches it, or after 7 days
+- forced-party-two: stable tier: passed last time (2026-12-15T05:50:36); back every 5 runs, when a change touches it, or after 7 days
+- fuzz-fight: run by the soak only: its steps use the soak's picks ($dist $n $near $secs $unit $who), which nothing else fills in
+- fuzz-kingdom: run by the soak only: its steps use the soak's picks ($days), which nothing else fills in
+- fuzz-levelup: run by the soak only: its steps use the soak's picks ($any), which nothing else fills in
+- fuzz-talk: run by the soak only: its steps use the soak's picks ($a1 $a2 $a3 $unit $who), which nothing else fills in
+- fuzz-travel: run by the soak only: its steps use the soak's picks ($n $stay $unit $who), which nothing else fills in
+- gate-area-needs-companion: stable tier: passed last time (2026-12-15T16:44:26); back every 5 runs, when a change touches it, or after 7 days
+- gaze-random-pick: stable tier: passed last time (2026-12-15T07:43:02); back every 5 runs, when a change touches it, or after 7 days
+- gear-owner: stable tier: passed last time (2026-12-15T02:04:31); back every 5 runs, when a change touches it, or after 7 days
+- guard-detect: stable tier: passed last time (2026-12-15T12:56:23); back every 5 runs, when a change touches it, or after 7 days
+- healthtrig: stable tier: passed last time (2026-12-16T10:41:38); back every 5 runs, when a change touches it, or after 7 days
+- hookcheck: stable tier: passed last time (2026-12-15T12:56:23); back every 5 runs, when a change touches it, or after 7 days
+- host-turns: stable tier: passed last time (2026-12-16T05:29:46); back every 5 runs, when a change touches it, or after 7 days
+- host-turns-swap: run by hand: the joined copy of host-turns must host from its kept hand-over save
+- hour-of-rage-late-4: pair first: hour-of-rage-late runs in this run; the table follows once it passes (KC_PAIR_FIRST=0 or --full runs both)
+- irovetti-forms: stable tier: passed last time (2026-12-15T12:16:16); back every 5 runs, when a change touches it, or after 7 days
+- item-enchant: stable tier: passed last time (2026-12-16T04:48:17); back every 5 runs, when a change touches it, or after 7 days
+- item-use-answers: stable tier: passed last time (2026-12-16T04:48:17); back every 5 runs, when a change touches it, or after 7 days
+- itemtrig-ring: stable tier: passed last time (2026-12-16T19:35:02); back every 5 runs, when a change touches it, or after 7 days
+- jaethal-news-day: stable tier: passed last time (2026-12-13T22:52:49); back every 5 runs, when a change touches it, or after 7 days
+- jaethal-news-day-4: stable tier: passed last time (2026-12-13T23:01:35); back every 5 runs, when a change touches it, or after 7 days
+- jaethal-quest-needs-party: stable tier: passed last time (2026-12-16T04:37:49); back every 5 runs, when a change touches it, or after 7 days
+- join-handoff-rejoin: stable tier: passed last time (2026-12-13T23:31:30); back every 5 runs, when a change touches it, or after 7 days
+- key-chest: stable tier: passed last time (2026-12-16T19:13:30); back every 5 runs, when a change touches it, or after 7 days
+- key-companion-death: stable tier: passed last time (2026-12-14T00:27:09); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-artisan: stable tier: passed last time (2026-12-16T08:03:45); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-auto: stable tier: passed last time (2026-12-15T13:10:17); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-finish: stable tier: passed last time (2026-12-14T10:36:59); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-gameover: stable tier: passed last time (2026-12-15T13:23:58); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-interrupt: stable tier: passed last time (2026-12-15T13:10:17); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-long: stable tier: passed last time (2026-12-15T13:20:12); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-projects: stable tier: passed last time (2026-12-14T05:04:58); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-roll: stable tier: passed last time (2026-12-14T05:04:58); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-screen: stable tier: passed last time (2026-12-15T02:40:08); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-screen-4: stable tier: passed last time (2026-12-13T23:13:31); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-table: stable tier: passed last time (2026-12-15T03:12:59); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-view: stable tier: passed last time (2026-12-16T08:03:45); back every 5 runs, when a change touches it, or after 7 days
+- kingdom-weeks: stable tier: passed last time (2026-12-15T02:47:15); back every 5 runs, when a change touches it, or after 7 days
+- lag-heavy: stable tier: passed last time (2026-12-14T05:33:17); back every 5 runs, when a change touches it, or after 7 days
+- lag-moderate: stable tier: passed last time (2026-12-16T08:24:25); back every 5 runs, when a change touches it, or after 7 days
+- lantern-curse-rolls: stable tier: passed last time (2026-12-14T04:36:38); back every 5 runs, when a change touches it, or after 7 days
+- lantern-forms: stable tier: passed last time (2026-12-14T04:36:38); back every 5 runs, when a change touches it, or after 7 days
+- lantern-phase-flags: stable tier: passed last time (2026-12-14T04:36:38); back every 5 runs, when a change touches it, or after 7 days
+- layout-keep: stable tier: passed last time (2026-12-16T08:21:24); back every 5 runs, when a change touches it, or after 7 days
+- levelup-check: stable tier: passed last time (2026-12-14T04:36:38); back every 5 runs, when a change touches it, or after 7 days
+- levelup-owner: stable tier: passed last time (2026-12-14T04:36:38); back every 5 runs, when a change touches it, or after 7 days
+- levelup-owner-4: stable tier: passed last time (2026-12-15T13:46:38); back every 5 runs, when a change touches it, or after 7 days
+- link-cut-dialog: stable tier: passed last time (2026-12-14T04:36:38); back every 5 runs, when a change touches it, or after 7 days
+- link-cut-fight: stable tier: passed last time (2026-12-14T04:36:38); back every 5 runs, when a change touches it, or after 7 days
+- load-autosave: stable tier: passed last time (2026-12-14T04:01:47); back every 5 runs, when a change touches it, or after 7 days
+- load-combat-save: stable tier: passed last time (2026-12-16T00:26:50); back every 5 runs, when a change touches it, or after 7 days
+- load-manual-plain: stable tier: passed last time (2026-12-14T04:01:47); back every 5 runs, when a change touches it, or after 7 days
+- load-mem: stable tier: passed last time (2026-12-14T04:01:47); back every 5 runs, when a change touches it, or after 7 days
+- load-older-save: stable tier: passed last time (2026-12-14T04:01:47); back every 5 runs, when a change touches it, or after 7 days
+- load-older-save-4: stable tier: passed last time (2026-12-15T13:46:38); back every 5 runs, when a change touches it, or after 7 days
+- load-quicksave: stable tier: passed last time (2026-12-14T04:01:47); back every 5 runs, when a change touches it, or after 7 days
+- load-varnhold-save: stable tier: passed last time (2026-12-15T11:23:57); back every 5 runs, when a change touches it, or after 7 days
+- loot-trigger-p2: stable tier: passed last time (2026-12-16T19:13:30); back every 5 runs, when a change touches it, or after 7 days
+- lootwin: stable tier: passed last time (2026-12-15T11:23:57); back every 5 runs, when a change touches it, or after 7 days
+- lostlarn-illusion: stable tier: passed last time (2026-12-16T04:43:39); back every 5 runs, when a change touches it, or after 7 days
+- map-catchup: stable tier: passed last time (2026-12-15T11:23:57); back every 5 runs, when a change touches it, or after 7 days
+- map-encounter: stable tier: passed last time (2026-12-14T03:53:43); back every 5 runs, when a change touches it, or after 7 days
+- map-encounter-4: stable tier: passed last time (2026-12-15T03:25:38); back every 5 runs, when a change touches it, or after 7 days
+- map-hop: stable tier: passed last time (2026-12-14T23:23:38); back every 5 runs, when a change touches it, or after 7 days
+- map-travel: stable tier: passed last time (2026-12-14T23:23:38); back every 5 runs, when a change touches it, or after 7 days
+- map-travel-4: stable tier: passed last time (2026-12-14T23:50:38); back every 5 runs, when a change touches it, or after 7 days
+- menu-pause: stable tier: passed last time (2026-12-14T03:53:43); back every 5 runs, when a change touches it, or after 7 days
+- mercenary-ask: stable tier: passed last time (2026-12-14T03:53:43); back every 5 runs, when a change touches it, or after 7 days
+- mirror: stable tier: passed last time (2026-12-14T03:53:43); back every 5 runs, when a change touches it, or after 7 days
+- motion: stable tier: passed last time (2026-12-13T22:06:36); back every 5 runs, when a change touches it, or after 7 days
+- n-dialog: stable tier: passed last time (2026-12-13T23:23:49); back every 5 runs, when a change touches it, or after 7 days
+- n-drop: stable tier: passed last time (2026-12-13T23:23:49); back every 5 runs, when a change touches it, or after 7 days
+- n-drop-camp: stable tier: passed last time (2026-12-13T23:58:18); back every 5 runs, when a change touches it, or after 7 days
+- n-drop-fight-two: stable tier: passed last time (2026-12-13T23:58:18); back every 5 runs, when a change touches it, or after 7 days
+- n-drop-kingdom: stable tier: passed last time (2026-12-14T00:39:30); back every 5 runs, when a change touches it, or after 7 days
+- n-drop-map: stable tier: passed last time (2026-12-14T23:28:29); back every 5 runs, when a change touches it, or after 7 days
+- n-exit-hold: stable tier: passed last time (2026-12-15T03:05:11); back every 5 runs, when a change touches it, or after 7 days
+- n-join: stable tier: passed last time (2026-12-15T14:27:38); back every 5 runs, when a change touches it, or after 7 days
+- n-join-menu: stable tier: passed last time (2026-12-13T23:23:49); back every 5 runs, when a change touches it, or after 7 days
+- n-pause: stable tier: passed last time (2026-12-15T03:05:11); back every 5 runs, when a change touches it, or after 7 days
+- n-playreport: stable tier: passed last time (2026-12-15T03:05:11); back every 5 runs, when a change touches it, or after 7 days
+- n-standin: stable tier: passed last time (2026-12-13T23:23:49); back every 5 runs, when a change touches it, or after 7 days
+- n-summon: stable tier: passed last time (2026-12-15T03:45:48); back every 5 runs, when a change touches it, or after 7 days
+- n-twins-switch: stable tier: passed last time (2026-12-15T17:09:51); back every 5 runs, when a change touches it, or after 7 days
+- negl-drainwake: a bisect run, by hand and alone (it may freeze the host)
+- negl-freeze-incombat: a bisect run, by hand and alone (it may freeze the host)
+- negl-freeze-noprotect: a bisect run, by hand and alone (it may freeze the host)
+- negl-freeze-paused: a bisect run, by hand and alone (it may freeze the host)
+- negl-freeze-temporary: a bisect run, by hand and alone (it may freeze the host)
+- npc-brawl: stable tier: passed last time (2026-12-15T11:23:57); back every 5 runs, when a change touches it, or after 7 days
+- nyrissa-branch-flags: stable tier: passed last time (2026-12-14T03:53:43); back every 5 runs, when a change touches it, or after 7 days
+- nyrissa-forms: stable tier: passed last time (2026-12-15T12:16:16); back every 5 runs, when a change touches it, or after 7 days
+- objects-same: stable tier: passed last time (2026-12-15T12:05:57); back every 5 runs, when a change touches it, or after 7 days
+- onesided-gone: stable tier: passed last time (2026-12-15T12:05:57); back every 5 runs, when a change touches it, or after 7 days
+- owner-table: stable tier: passed last time (2026-12-15T00:35:58); back every 5 runs, when a change touches it, or after 7 days
+- p2-lever: stable tier: passed last time (2026-12-14T00:27:09); back every 5 runs, when a change touches it, or after 7 days
+- party-ai-p2: stable tier: passed last time (2026-12-15T01:21:13); back every 5 runs, when a change touches it, or after 7 days
+- party-ask: stable tier: passed last time (2026-12-14T03:53:43); back every 5 runs, when a change touches it, or after 7 days
+- party-ask-4: stable tier: passed last time (2026-12-13T23:41:08); back every 5 runs, when a change touches it, or after 7 days
+- party-ask-out: stable tier: passed last time (2026-12-14T03:53:43); back every 5 runs, when a change touches it, or after 7 days
+- party-ask-save: stable tier: passed last time (2026-12-15T01:21:13); back every 5 runs, when a change touches it, or after 7 days
+- party-change: stable tier: passed last time (2026-12-15T12:05:57); back every 5 runs, when a change touches it, or after 7 days
+- party-notes: stable tier: passed last time (2026-12-14T03:53:43); back every 5 runs, when a change touches it, or after 7 days
+- party-selection-gate: stable tier: passed last time (2026-12-14T04:46:32); back every 5 runs, when a change touches it, or after 7 days
+- party-wipe: stable tier: passed last time (2026-12-15T13:24:43); back every 5 runs, when a change touches it, or after 7 days
+- partymemory: stable tier: passed last time (2026-12-16T05:29:46); back every 5 runs, when a change touches it, or after 7 days
+- pause-load: stable tier: passed last time (2026-12-15T01:21:13); back every 5 runs, when a change touches it, or after 7 days
+- perception-trigger: stable tier: passed last time (2026-12-16T08:15:48); back every 5 runs, when a change touches it, or after 7 days
+- pet-growth: stable tier: passed last time (2026-12-14T04:46:32); back every 5 runs, when a change touches it, or after 7 days
+- pet-owner: stable tier: passed last time (2026-12-14T04:46:32); back every 5 runs, when a change touches it, or after 7 days
+- pet-rejoin: stable tier: passed last time (2026-12-14T04:46:32); back every 5 runs, when a change touches it, or after 7 days
+- pet-summon-rest: stable tier: passed last time (2026-12-15T01:55:32); back every 5 runs, when a change touches it, or after 7 days
+- pit: stable tier: passed last time (2026-12-15T07:42:40); back every 5 runs, when a change touches it, or after 7 days
+- playreport: stable tier: passed last time (2026-12-14T04:46:32); back every 5 runs, when a change touches it, or after 7 days
+- poison-stack: stable tier: passed last time (2026-12-14T04:11:05); back every 5 runs, when a change touches it, or after 7 days
+- polymorph: stable tier: passed last time (2026-12-14T04:11:05); back every 5 runs, when a change touches it, or after 7 days
+- pool-wave: stable tier: passed last time (2026-12-14T04:11:05); back every 5 runs, when a change touches it, or after 7 days
+- portal-oneway: stable tier: passed last time (2026-12-14T23:23:38); back every 5 runs, when a change touches it, or after 7 days
+- portraits: stable tier: passed last time (2026-12-14T04:11:05); back every 5 runs, when a change touches it, or after 7 days
+- precheck: stable tier: passed last time (2026-12-15T12:05:57); back every 5 runs, when a change touches it, or after 7 days
+- precheck-auto: stable tier: passed last time (2026-12-14T00:27:09); back every 5 runs, when a change touches it, or after 7 days
+- precheck-autopause: stable tier: passed last time (2026-12-14T04:11:05); back every 5 runs, when a change touches it, or after 7 days
+- prologue-hallway-trap: stable tier: passed last time (2026-12-15T19:12:35); back every 5 runs, when a change touches it, or after 7 days
+- prologue-hallway-trap-4: stable tier: passed last time (2026-12-16T19:48:35); back every 5 runs, when a change touches it, or after 7 days
+- prologue-join: stable tier: passed last time (2026-12-17T09:54:04); back every 5 runs, when a change touches it, or after 7 days
+- prologue-split-travel: stable tier: passed last time (2026-12-15T14:57:58); back every 5 runs, when a change touches it, or after 7 days
+- prologue-split-travel-4: stable tier: passed last time (2026-12-15T13:46:38); back every 5 runs, when a change touches it, or after 7 days
+- prone: stable tier: passed last time (2026-12-14T04:11:05); back every 5 runs, when a change touches it, or after 7 days
+- proximity-buff: stable tier: passed last time (2026-12-13T22:06:36); back every 5 runs, when a change touches it, or after 7 days
+- quest-deadline: stable tier: passed last time (2026-12-16T04:43:39); back every 5 runs, when a change touches it, or after 7 days
+- quest-fails-event: stable tier: passed last time (2026-12-16T04:37:49); back every 5 runs, when a change touches it, or after 7 days
+- quest-order: stable tier: passed last time (2026-12-14T04:16:58); back every 5 runs, when a change touches it, or after 7 days
+- quest-party-gate: stable tier: passed last time (2026-12-15T16:43:12); back every 5 runs, when a change touches it, or after 7 days
+- raise-after-death: stable tier: passed last time (2026-12-15T12:28:52); back every 5 runs, when a change touches it, or after 7 days
+- random-ally-arrival: stable tier: passed last time (2026-12-14T04:16:58); back every 5 runs, when a change touches it, or after 7 days
+- random-ally-arrival-4: stable tier: passed last time (2026-12-16T19:51:42); back every 5 runs, when a change touches it, or after 7 days
+- random-pick-name: stable tier: passed last time (2026-12-15T01:55:32); back every 5 runs, when a change touches it, or after 7 days
+- raven-refuse-name: stable tier: passed last time (2026-12-16T04:37:49); back every 5 runs, when a change touches it, or after 7 days
+- ray-wait: stable tier: passed last time (2026-12-14T00:27:09); back every 5 runs, when a change touches it, or after 7 days
+- re-trader-pick: stable tier: passed last time (2026-12-14T04:16:58); back every 5 runs, when a change touches it, or after 7 days
+- recstream-gap: stable tier: passed last time (2026-12-16T19:34:53); back every 5 runs, when a change touches it, or after 7 days
+- refusal-during-own-save: stable tier: passed last time (2026-12-14T04:16:58); back every 5 runs, when a change touches it, or after 7 days
+- rejoin-fight: stable tier: passed last time (2026-12-15T01:55:32); back every 5 runs, when a change touches it, or after 7 days
+- rejoin-in-dungeon: stable tier: passed last time (2026-12-16T04:43:39); back every 5 runs, when a change touches it, or after 7 days
+- reload-buffs: stable tier: passed last time (2026-12-15T02:02:38); back every 5 runs, when a change touches it, or after 7 days
+- reload-state: stable tier: passed last time (2026-12-15T12:28:52); back every 5 runs, when a change touches it, or after 7 days
+- reload-toggle: stable tier: passed last time (2026-12-15T02:02:38); back every 5 runs, when a change touches it, or after 7 days
+- repair-levels: stable tier: passed last time (2026-12-15T02:02:38); back every 5 runs, when a change touches it, or after 7 days
+- repair-party: stable tier: passed last time (2026-12-15T02:02:38); back every 5 runs, when a change touches it, or after 7 days
+- repair-roster: stable tier: passed last time (2026-12-14T04:16:58); back every 5 runs, when a change touches it, or after 7 days
+- reports: stable tier: passed last time (2026-12-14T00:27:09); back every 5 runs, when a change touches it, or after 7 days
+- requestwait: stable tier: passed last time (2026-12-14T04:16:58); back every 5 runs, when a change touches it, or after 7 days
+- respec: stable tier: passed last time (2026-12-14T04:53:29); back every 5 runs, when a change touches it, or after 7 days
+- rest-drift: stable tier: passed last time (2026-12-16T04:43:39); back every 5 runs, when a change touches it, or after 7 days
+- rest-encounter-4: stable tier: passed last time (2026-12-15T03:19:42); back every 5 runs, when a change touches it, or after 7 days
+- rest-fatigue: stable tier: passed last time (2026-12-15T02:02:38); back every 5 runs, when a change touches it, or after 7 days
+- rest-resources: stable tier: passed last time (2026-12-16T04:43:39); back every 5 runs, when a change touches it, or after 7 days
+- resync-askers-3: stable tier: passed last time (2026-12-16T19:54:12); back every 5 runs, when a change touches it, or after 7 days
+- resync-gold: stable tier: passed last time (2026-12-14T00:01:31); back every 5 runs, when a change touches it, or after 7 days
+- resync-gold-4: stable tier: passed last time (2026-12-16T19:48:35); back every 5 runs, when a change touches it, or after 7 days
+- romance-counter-sync: stable tier: passed last time (2026-12-16T04:43:39); back every 5 runs, when a change touches it, or after 7 days
+- romance-cutoff: stable tier: passed last time (2026-12-14T04:53:29); back every 5 runs, when a change touches it, or after 7 days
+- roundsave: stable tier: passed last time (2026-12-15T07:42:40); back every 5 runs, when a change touches it, or after 7 days
+- rules-midsession: stable tier: passed last time (2026-12-15T12:28:52); back every 5 runs, when a change touches it, or after 7 days
+- save-carry: stable tier: passed last time (2026-12-15T11:00:44); back every 5 runs, when a change touches it, or after 7 days
+- save-delta: stable tier: passed last time (2026-12-15T11:00:44); back every 5 runs, when a change touches it, or after 7 days
+- save-game-auto: stable tier: passed last time (2026-12-14T04:53:29); back every 5 runs, when a change touches it, or after 7 days
+- save-game-quick: stable tier: passed last time (2026-12-14T04:53:29); back every 5 runs, when a change touches it, or after 7 days
+- save-game-quick-4: stable tier: passed last time (2026-12-13T23:41:08); back every 5 runs, when a change touches it, or after 7 days
+- save-load-cross: stable tier: passed last time (2026-12-15T12:28:52); back every 5 runs, when a change touches it, or after 7 days
+- save-pack: stable tier: passed last time (2026-12-15T12:16:16); back every 5 runs, when a change touches it, or after 7 days
+- save-parts: stable tier: passed last time (2026-12-14T05:19:57); back every 5 runs, when a change touches it, or after 7 days
+- save-rescue: stable tier: passed last time (2026-12-15T01:40:48); back every 5 runs, when a change touches it, or after 7 days
+- save-stress: stable tier: passed last time (2026-12-14T05:36:24); back every 5 runs, when a change touches it, or after 7 days
+- save-worker-big: stable tier: passed last time (2026-12-16T19:35:02); back every 5 runs, when a change touches it, or after 7 days
+- savebuff: stable tier: passed last time (2026-12-14T23:23:38); back every 5 runs, when a change touches it, or after 7 days
+- savedie: stable tier: passed last time (2026-12-14T23:23:38); back every 5 runs, when a change touches it, or after 7 days
+- scene-here: stable tier: passed last time (2026-12-14T04:05:13); back every 5 runs, when a change touches it, or after 7 days
+- scene-reload-race: stable tier: passed last time (2026-12-14T04:05:13); back every 5 runs, when a change touches it, or after 7 days
+- scene-tour: needs one copy and hours (a dump tool, run by hand)
+- scenetalk-late: stable tier: passed last time (2026-12-15T03:05:11); back every 5 runs, when a change touches it, or after 7 days
+- script-lists: stable tier: passed last time (2026-12-14T04:05:13); back every 5 runs, when a change touches it, or after 7 days
+- script-move-p2: stable tier: passed last time (2026-12-14T04:05:13); back every 5 runs, when a change touches it, or after 7 days
+- script-roll: stable tier: passed last time (2026-12-14T04:05:13); back every 5 runs, when a change touches it, or after 7 days
+- script-teleport: stable tier: passed last time (2026-12-14T04:05:13); back every 5 runs, when a change touches it, or after 7 days
+- seen-cues: stable tier: passed last time (2026-12-14T04:05:13); back every 5 runs, when a change touches it, or after 7 days
+- seen-cues-4: stable tier: passed last time (2026-12-15T14:06:39); back every 5 runs, when a change touches it, or after 7 days
+- sell-table: stable tier: passed last time (2026-12-14T00:27:09); back every 5 runs, when a change touches it, or after 7 days
+- sell-table-worn: stable tier: passed last time (2026-12-14T00:31:48); back every 5 runs, when a change touches it, or after 7 days
+- shrewish-gulch: stable tier: passed last time (2026-12-15T00:35:26); back every 5 runs, when a change touches it, or after 7 days
+- siding-choice: stable tier: passed last time (2026-12-14T04:05:13); back every 5 runs, when a change touches it, or after 7 days
+- size-change: stable tier: passed last time (2026-12-14T04:18:52); back every 5 runs, when a change touches it, or after 7 days
+- skip-catchup: stable tier: passed last time (2026-12-15T11:35:07); back every 5 runs, when a change touches it, or after 7 days
+- skipautosave: stable tier: passed last time (2026-12-14T04:18:52); back every 5 runs, when a change touches it, or after 7 days
+- sleep-death: stable tier: passed last time (2026-12-14T04:18:52); back every 5 runs, when a change touches it, or after 7 days
+- soak-camp: run by the soak, not the suite
+- soak-fight: run by the soak, not the suite
+- soak-saveload: run by the soak, not the suite
+- soak-talk: run by the soak, not the suite
+- soak-travel: run by the soak, not the suite
+- solo-backup: stable tier: passed last time (2026-12-15T01:40:48); back every 5 runs, when a change touches it, or after 7 days
+- soul-jar-choice: stable tier: passed last time (2026-12-15T00:35:26); back every 5 runs, when a change touches it, or after 7 days
+- soul-jar-choice-4: stable tier: passed last time (2026-12-15T14:06:39); back every 5 runs, when a change touches it, or after 7 days
+- spawn-dialog: stable tier: passed last time (2026-12-16T04:43:39); back every 5 runs, when a change touches it, or after 7 days
+- spawn-fight: stable tier: passed last time (2026-12-14T10:26:18); back every 5 runs, when a change touches it, or after 7 days
+- spawn-onesided: stable tier: passed last time (2026-12-14T04:18:52); back every 5 runs, when a change touches it, or after 7 days
+- spawn-trade: stable tier: passed last time (2026-12-15T01:40:48); back every 5 runs, when a change touches it, or after 7 days
+- spawn-trade-4: stable tier: passed last time (2026-12-15T14:06:39); back every 5 runs, when a change touches it, or after 7 days
+- spawn-turns: stable tier: passed last time (2026-12-15T11:35:07); back every 5 runs, when a change touches it, or after 7 days
+- spawn-vendor: stable tier: passed last time (2026-12-15T11:35:07); back every 5 runs, when a change touches it, or after 7 days
+- spellcast: stable tier: passed last time (2026-12-14T04:18:52); back every 5 runs, when a change touches it, or after 7 days
+- spellcast-converted: stable tier: passed last time (2026-12-14T04:18:52); back every 5 runs, when a change touches it, or after 7 days
+- spellcast-variant: stable tier: passed last time (2026-12-16T08:21:24); back every 5 runs, when a change touches it, or after 7 days
+- spellprep: stable tier: passed last time (2026-12-14T04:26:55); back every 5 runs, when a change touches it, or after 7 days
+- spellprep-metamagic: stable tier: passed last time (2026-12-14T04:26:55); back every 5 runs, when a change touches it, or after 7 days
+- sr-roll: stable tier: passed last time (2026-12-15T11:35:07); back every 5 runs, when a change touches it, or after 7 days
+- sr-wait: stable tier: passed last time (2026-12-15T19:12:35); back every 5 runs, when a change touches it, or after 7 days
+- stealth: stable tier: passed last time (2026-12-14T04:26:55); back every 5 runs, when a change touches it, or after 7 days
+- steam-join: needs Steam with a second account
+- steam-lobby-recreate: needs Steam with a second account
+- steam-markers: needs Steam with a second account
+- steam-public-approval: needs Steam with a second account
+- stophold: stable tier: passed last time (2026-12-15T01:40:48); back every 5 runs, when a change touches it, or after 7 days
+- story-box: stable tier: passed last time (2026-12-14T00:31:48); back every 5 runs, when a change touches it, or after 7 days
+- story-guest-leaves: stable tier: passed last time (2026-12-15T01:40:48); back every 5 runs, when a change touches it, or after 7 days
+- summon-death: stable tier: passed last time (2026-12-14T04:26:55); back every 5 runs, when a change touches it, or after 7 days
+- summon-owner: stable tier: passed last time (2026-12-14T04:26:55); back every 5 runs, when a change touches it, or after 7 days
+- summon-party: stable tier: passed last time (2026-12-14T04:26:55); back every 5 runs, when a change touches it, or after 7 days
+- switches: stable tier: passed last time (2026-12-13T22:05:39); back every 5 runs, when a change touches it, or after 7 days
+- sync-button: stable tier: passed last time (2026-12-14T04:26:55); back every 5 runs, when a change touches it, or after 7 days
+- sync-panel: stable tier: passed last time (2026-12-14T04:48:47); back every 5 runs, when a change touches it, or after 7 days
+- tb-init-compare: stable tier: passed last time (2026-12-15T11:35:07); back every 5 runs, when a change touches it, or after 7 days
+- tb-join: stable tier: passed last time (2026-12-15T11:51:48); back every 5 runs, when a change touches it, or after 7 days
+- tb-scripted: stable tier: passed last time (2026-12-15T11:51:48); back every 5 runs, when a change touches it, or after 7 days
+- tb-surprise: stable tier: passed last time (2026-12-15T11:51:48); back every 5 runs, when a change touches it, or after 7 days
+- tb-surprise-round: stable tier: passed last time (2026-12-15T11:51:48); back every 5 runs, when a change touches it, or after 7 days
+- throne-queue: stable tier: passed last time (2026-12-16T04:02:10); back every 5 runs, when a change touches it, or after 7 days
+- throne-witnessed: stable tier: passed last time (2026-12-15T16:49:58); back every 5 runs, when a change touches it, or after 7 days
+- time-weather-leg: stable tier: passed last time (2026-12-14T23:23:38); back every 5 runs, when a change touches it, or after 7 days
+- timed-buff-clock: stable tier: passed last time (2026-12-14T23:23:47); back every 5 runs, when a change touches it, or after 7 days
+- timeskip-object: stable tier: passed last time (2026-12-16T04:08:09); back every 5 runs, when a change touches it, or after 7 days
+- turns-4: stable tier: passed last time (2026-12-13T23:41:08); back every 5 runs, when a change touches it, or after 7 days
+- twins-switch: stable tier: passed last time (2026-12-15T23:40:29); back every 5 runs, when a change touches it, or after 7 days
+- twins-switch-4: stable tier: passed last time (2026-12-15T15:15:53); back every 5 runs, when a change touches it, or after 7 days
+- twins-taldor-leave: stable tier: passed last time (2026-12-15T23:47:01); back every 5 runs, when a change touches it, or after 7 days
+- ui-inv-drag-gear: stable tier: passed last time (2026-12-17T03:03:49); back every 5 runs, when a change touches it, or after 7 days
+- ui-levelup-save: stable tier: passed last time (2026-12-16T20:42:38); back every 5 runs, when a change touches it, or after 7 days
+- ui-spellbook: stable tier: passed last time (2026-12-16T19:34:53); back every 5 runs, when a change touches it, or after 7 days
+- ui-vendor-open: stable tier: passed last time (2026-12-16T20:42:38); back every 5 runs, when a change touches it, or after 7 days
+- vendor: stable tier: passed last time (2026-12-13T21:37:49); back every 5 runs, when a change touches it, or after 7 days
+- vendor-buyback: stable tier: passed last time (2026-12-14T00:31:48); back every 5 runs, when a change touches it, or after 7 days
+- vendor-buyers-4: stable tier: passed last time (2026-12-13T23:41:08); back every 5 runs, when a change touches it, or after 7 days
+- vendor-price: stable tier: passed last time (2026-12-13T21:37:49); back every 5 runs, when a change touches it, or after 7 days
+- verbgate-refuse: stable tier: passed last time (2026-12-16T20:42:38); back every 5 runs, when a change touches it, or after 7 days
+- walkup-chest: stable tier: passed last time (2026-12-16T19:13:30); back every 5 runs, when a change touches it, or after 7 days
+- walkup-lever: stable tier: passed last time (2026-12-16T08:15:48); back every 5 runs, when a change touches it, or after 7 days
+- wearer: stable tier: passed last time (2026-12-15T02:22:22); back every 5 runs, when a change touches it, or after 7 days
+- weather: stable tier: passed last time (2026-12-15T02:22:22); back every 5 runs, when a change touches it, or after 7 days
+- who-paused: stable tier: passed last time (2026-12-15T02:22:22); back every 5 runs, when a change touches it, or after 7 days
+- zone-edge: stable tier: passed last time (2026-12-16T19:13:30); back every 5 runs, when a change touches it, or after 7 days
+- zone-fight: stable tier: passed last time (2026-12-16T19:13:30); back every 5 runs, when a change touches it, or after 7 days
+- zone-onoff: stable tier: passed last time (2026-12-15T02:22:22); back every 5 runs, when a change touches it, or after 7 days
