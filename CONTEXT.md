@@ -44,6 +44,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | What past sync bugs teach, and the checklist for a sync PR | `docs/sync-lessons.md` | |
 | Designs (owner-approved steps) | `docs/design/*.md` | |
 | Deep research (randomness, scripted actions, state hash) | `docs/research/*.md` | |
+| Which game controllers and namespaces the mod neither hooks nor names, and why each is safe | `docs/research/controller-sweep.md`; rerun `tools/ctlscan/run.sh <Managed>` | |
 | Which game content kinds the mod may not handle, ranked (game data scan) | `docs/risks/game-data-scan.md` | `docs/risks/game-data-types.md` (generated, 1,800 rows) |
 | Checking a fix without a full game run (ranked ways) | `docs/fast-verification.md` | |
 | Bot, scenarios, soak, fuzz, Steam test | `docs/steam-bot.md`, `docs/soak.md`, `docs/fuzz.md`, `docs/steam-two-accounts.md`, header of a scenario file | `src/TestBot.cs` unless changing the bot |
