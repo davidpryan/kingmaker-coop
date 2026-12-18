@@ -1,0 +1,27 @@
+# Submits the nightly run to the PC queue (branch pc-queue) every night, so it does not depend on a Claude session or on the
+# old Task Scheduler task (disabled 2026-12-10: it did not know the queue). The PC's queue runner picks the job up when no
+# other job or game process is running; the job is a "suite" job on main in the stable tier (docs/overnight.md, tools/pcqueue).
+# Writes only jobs/<date>-nightly.json on pc-queue. Run by hand: Actions > nightly-submit > Run workflow.
+name: nightly-submit
+on:
+  schedule:
+    - cron: '30 8 * * *'   # 08:30 UTC, 00:30 Pacific
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Submit the nightly job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global user.name "nightly-submit"
+          git config --global user.email "nightly-submit@users.noreply.github.com"
+          id="$(date -u +%Y-%m-%d)-nightly"
+          python3 tools/pcqueue/pcqueue.py submit --id "$id" --kind suite --title "Nightly (stable tier) on main" \
+            --repo "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" || {
+            rc=$?; [ "$rc" = 2 ] && echo "job already exists or refused: nothing to do" && exit 0; exit "$rc"; }
