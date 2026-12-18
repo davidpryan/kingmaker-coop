@@ -1,8 +1,8 @@
 # PC test queue: running
 
-updated 2026-12-18T19:58:21Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-18T19:58:32Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
-job `2026-12-18-nightly` (Nightly (stable tier) on main), started 2026-12-18T19:58:21Z, attempt 1, main ?
+job `2026-12-18-nightly` (Nightly (stable tier) on main), started 2026-12-18T19:58:21Z, attempt 1, main 0844a14d
 scenarios finished so far: 0 {}
 
 queued: 2026-12-18-negl-drainwake, 2026-12-18-nightly
