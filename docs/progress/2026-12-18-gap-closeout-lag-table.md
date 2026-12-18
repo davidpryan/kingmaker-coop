@@ -20,3 +20,9 @@ Check that would have caught it: fullsuite selftest line "a table scenario that 
 Ran: fullsuite --selftest 0 failed; scenariolint 584 files 0 findings; whole suite `tools/test-quiet.sh --par 4` 10856 ok, 0 failed.
 Not run in the game. Next: queue lag-four-home-4 (table 4) once this is on main; castcheck still SKIPs (Vyleen has no ability resource on
 the early fixture).
+
+## Nightly every night
+`.github/workflows/nightly-submit.yml` (08:30 UTC daily, or by hand) writes `jobs/<date>-nightly.json` (kind suite, stable tier, main)
+to `pc-queue` with `pcqueue.py submit`; the PC runner takes it when idle. It replaces the disabled Task Scheduler task, which did not
+know the queue. First scheduled run: the night after this merges (2026-12-18's job was submitted by hand). Not run yet: check
+`pcqueue.py status` tomorrow for `2026-12-19-nightly`.
