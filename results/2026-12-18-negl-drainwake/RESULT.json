@@ -1,0 +1,12 @@
+{
+ "attempt": 1,
+ "batch": null,
+ "counts": {},
+ "detail": "NO-SCENARIOS: the job ran 0 scenarios (names that match nothing, or fixtures without a build-* recipe); see plan.txt",
+ "finished": "2026-12-18T22:04:41Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-18-negl-drainwake",
+ "sha": "b271ea4e",
+ "started": "2026-12-18T22:03:53Z",
+ "state": "FAIL"
+}
