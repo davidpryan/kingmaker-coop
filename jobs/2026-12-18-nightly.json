@@ -1,0 +1,7 @@
+{
+ "id": "2026-12-18-nightly",
+ "kind": "suite",
+ "min_sha_after": "0844a14d",
+ "submitted": "2026-12-18T19:57:20Z",
+ "title": "Nightly (stable tier) on main"
+}
