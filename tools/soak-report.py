@@ -25,7 +25,7 @@ def kv(text):
 
 
 def parse(path):
-    r = {"head": "", "plan": "", "end": "", "minutes": "", "actions": [], "steps": {}, "side": {}, "flags": [],
+    r = {"head": "", "plan": "", "end": "", "minutes": "", "actions": [], "steps": {}, "side": {}, "flags": [], "warns": [],
          "exc": [], "failed": [], "notes": [], "soak": False}
     with open(path, encoding="utf-8", errors="replace") as f:
         lines = [l.rstrip("\n") for l in f]
@@ -52,6 +52,8 @@ def parse(path):
                     r["side"].setdefault(words[0], []).append(rest[len(words[0]) + 1:])
         elif line.startswith("FLAG "):
             r["flags"].append(line[5:])
+        elif line.startswith("WARN "):
+            r["warns"].append(line[5:])
         elif line.startswith("EXC "):
             r["exc"].append(line[4:])
         elif line.startswith("FAILED "):
@@ -156,6 +158,10 @@ def main(argv):
     print("RED FLAGS (%d)" % len(r["flags"]))
     for f in r["flags"]:
         print("  " + f)
+    if r["warns"]:
+        print("WARNINGS (%d; not a failure: a frame of 100 ms to 1 s, or the game's own save failing on the network)" % len(r["warns"]))
+        for f in r["warns"]:
+            print("  " + f)
     if old and old["flags"]:
         print("  (before: " + "; ".join(old["flags"]) + ")")
     return 1 if r["flags"] else 0

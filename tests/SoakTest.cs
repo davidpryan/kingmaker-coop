@@ -342,6 +342,29 @@ static class SoakTest
             "an older file's stalls are listed without times and not compared: " + string.Join(" | ", old.Where(x => x.StartsWith("SOAK stall")).ToArray()));
     }
 
+    // Owner 2026-12-19: a collection-sized frame (100 ms to 1 s) and the game's own save failing on the network are warnings, not red.
+    static void WarnOnly()
+    {
+        Func<string, string, List<string>> run = (worst, exc) =>
+        {
+            var l = new List<string> { "SOAK-START id=soak-w pid=5 started=x plan=minutes=10" };
+            for (int m = 0; m <= 10; m++)
+                l.Add(Min("host", m, m * 60, "statecheck.done=" + m + " mod.frames=3600 mod.avg_ms=0.2 mod.worst_play_ms=" + (m == 5 ? worst : "20") + " mod.worst_play_part.bridge.leave=1 log.exceptions=" + (exc != null && m >= 5 ? 1 : 0)));
+            if (exc != null) { l.Add("SOAK-EXC side=host " + exc); }
+            l.Add("SOAK-END reason=time_is_up_(10_minutes)");
+            return SoakReport.Build(l);
+        };
+        List<string> a = run("695.4", null);
+        Check(!a.Any(x => x.StartsWith("FLAG")) && a.Any(x => x.StartsWith("WARN host: worst in-play mod frame above 100 ms: 695 ms")), "a 695 ms frame is a warning, not a flag: " + string.Join(" | ", a.Where(x => x.StartsWith("FLAG") || x.StartsWith("WARN")).ToArray()));
+        List<string> b = run("1500", null);
+        Check(b.Any(x => x.StartsWith("FLAG host: worst in-play mod frame above 100 ms: 1500 ms")), "a stall above one second stays red");
+        string save = "exception Co-op: the game's save reported an error while it ran: System.Net.WebException: Error: ConnectFailure";
+        List<string> c = run("20", save);
+        Check(!c.Any(x => x.StartsWith("FLAG")) && c.Any(x => x.StartsWith("WARN host: ") && x.Contains("exception(s) in the log")), "the game's save failing on the network is a warning: " + string.Join(" | ", c.Where(x => x.StartsWith("FLAG") || x.StartsWith("WARN")).ToArray()));
+        List<string> d = run("20", "exception Co-op: snapshot failed: NullReferenceException");
+        Check(d.Any(x => x.StartsWith("FLAG host: ") && x.Contains("exception(s) in the log")), "any other exception stays red");
+    }
+
     // Soak 2026-12-14: the joined copies' tables grew 473 -> 2000 and their live heap 13 MB/hour; the samples had only
     // the sum of the tables and no probe per load. The largest tables are named in each sample and the report, and the
     // soak option "loadprobe" switches the heap probe per load on on every copy.
@@ -410,7 +433,7 @@ static class SoakTest
             + " mod.worst_load_ms=900 gc.count=" + (m < 15 ? m * 2 : 30 + (m - 15) * 9) + " mod.table_entries=" + (m <= 10 ? 300 : 300 + (m - 10) * 40));
         Func<string, bool> flag = s => bad.Any(l => l.StartsWith("FLAG") && l.Contains(s));
         Check(flag("mod avg above 2 ms/frame (2.53 ms)"), "an average mod frame above 2 ms is flagged: " + bad.FirstOrDefault(l => l.Contains("mod avg")));
-        Check(flag("worst in-play mod frame above 100 ms: 240 ms (bridge.turns, at 20 min)"), "a worst in-play frame above 100 ms is flagged with its part; 900 ms around a load is not: " + string.Join(" | ", bad.Where(l => l.StartsWith("FLAG") && l.Contains("worst")).ToArray()));
+        Check(bad.Any(l => l.StartsWith("WARN") && l.Contains("worst in-play mod frame above 100 ms: 240 ms (bridge.turns, at 20 min)")), "a worst in-play frame above 100 ms is warned about (2026-12-19: not red) with its part; 900 ms around a load is not: " + string.Join(" | ", bad.Where(l => l.StartsWith("FLAG") && l.Contains("worst")).ToArray()));
         Check(flag("collections per minute at the end more than twice the start (2 -> 9)"), "collections rising to more than twice the start are flagged: " + bad.FirstOrDefault(l => l.Contains("collections per")));
         Check(flag("the mod's tables more than doubled after minute 10 (300 -> 1100 entries)"), "tables that more than double after minute 10 are flagged: " + bad.FirstOrDefault(l => l.Contains("tables more")));
     }
@@ -460,6 +483,7 @@ static class SoakTest
         Check(rb.Any(l => l.StartsWith("FAILED m=50 kind=walk.host")), "failed steps are listed");
         ModReport();
         StallReport();
+        WarnOnly();
         TablesAndProbe();
         // frames: a load is kept out of the frame average; "slower at the end" compares like with like under lag-every
         var fr = new SoakFrames();
