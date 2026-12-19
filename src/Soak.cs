@@ -1343,7 +1343,27 @@ namespace KingmakerCoop
             }
 
             StallLines(sides, outp, notes);
+            // Owner 2026-12-19: a soak whose steps all passed and that saw no sync problem is only WARNED about a collection-sized
+            // frame (above 100 ms, up to 1 s) or about the game's own save failing on the network (WebException in its save):
+            // both are the game's or the machine's, not the mod's sync. A longer stall, any other exception, a heap that grows
+            // and everything else stay red.
+            var warns = new List<string>();
+            foreach (string f in flags.ToList())
+            {
+                var fm = System.Text.RegularExpressions.Regex.Match(f, @"^(.+?): worst in-play mod frame above 100 ms: (\d+) ms");
+                var em = System.Text.RegularExpressions.Regex.Match(f, @"^(.+?): \d+ exception\(s\) in the log$");
+                bool warn = false;
+                if (fm.Success) warn = double.Parse(fm.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) <= 1000;
+                else if (em.Success)
+                {
+                    string pre = "SOAK-EXC side=" + em.Groups[1].Value + " ";
+                    var mine = lines.Where(x => x.StartsWith(pre, StringComparison.Ordinal)).ToList();
+                    warn = mine.Count > 0 && mine.All(x => x.Contains("the game's save reported an error while it ran") && x.Contains("WebException"));
+                }
+                if (warn) { flags.Remove(f); warns.Add(f); }
+            }
             foreach (string f in flags) outp.Add("FLAG " + f);
+            foreach (string f in warns) outp.Add("WARN " + f);
             foreach (string f in notes) outp.Add("NOTE " + f);
             if (flags.Count == 0) outp.Add("SOAK no red flags");
             foreach (string l in lines.Where(x => x.StartsWith("SOAK-EXC ", StringComparison.Ordinal)).Take(40)) outp.Add("EXC " + l.Substring(9));
