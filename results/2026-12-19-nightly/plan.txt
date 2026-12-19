@@ -1,0 +1,11 @@
+stable tier: 497 stable, 383 left out this run, 114 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 3 table scenario(s) wait for their pair version in this run
+chunk scripts: 21 checked, 0 misread
+101 pair scenarios in 13 chunks (~129 chunk-min, ~65 min on 2 pair(s)); 15 table scenarios in 8 chunks; 423 left out
+  longest: ~23 min hour-of-rage-late jaethal-news-day ch5-bard-defection ch7-prize-choice ch7-storyteller ch7-word-battle ch6-firstworld-trials ch6-house-keys
+  longest: ~14 min ch6-house-phase ch6-nyrissa-final dungeon-state-same ch6-pludok-fate join-handoff-rejoin
+  longest: ~12 min load-mem load-older-save load-quicksave map-encounter menu-pause mercenary-ask mirror motion
+  longest: ~12 min drop-hold-dialog drop-hold-fight drop-hold-load hookcheck key-companion-death kingdom-advisor-quit kingdom-chain kingdom-coronation
+  longest: ~11 min lantern-curse-rolls lantern-forms lantern-phase-flags levelup-check link-cut-dialog link-cut-fight load-autosave load-manual-plain
+tables: box-speaker kingdom-screen-4 n-dialog n-drop n-drop-map n-join n-join-menu n-standin n-drop-kingdom ch7-lantern-clones-4 n-drop-camp n-drop-fight-two save-game-quick-4 turns-4 vendor-buyers-4
