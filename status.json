@@ -1,23 +1,14 @@
 {
  "attempt": 1,
- "counts": {
-  "FAIL": 3,
-  "PASS": 110,
-  "SKIPPED": 2
- },
- "finished": 115,
+ "counts": {},
+ "finished": 0,
  "host": "BIG-DIPPER",
- "job": "2026-12-19-nightly",
+ "job": null,
  "job_started": "2026-12-19T08:33:51Z",
  "last_lines": "",
- "queued": [
-  "2026-12-19-nightly"
- ],
+ "note": "last job: 2026-12-19-nightly FAIL",
+ "queued": [],
  "recent": [
-  [
-   "2026-12-17-soak-6h-loadprobe",
-   "FAIL"
-  ],
   [
    "2026-12-17-fixtures-r19",
    "PASS"
@@ -45,11 +36,15 @@
   [
    "2026-12-18-lag-four-home",
    "PASS"
+  ],
+  [
+   "2026-12-19-nightly",
+   "FAIL"
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
  "sha": "31f9523c",
- "state": "running",
+ "state": "idle",
  "title": "Nightly (stable tier) on main",
- "updated": "2026-12-19T10:49:24Z"
+ "updated": "2026-12-19T10:51:29Z"
 }
