@@ -1,0 +1,16 @@
+booted 2
+alive 2
+run q3911d7991008 finished: 192 passed, 3 failed, 21 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO arena-teleport: 13 passed, 0 failed
+SCENARIO attack-agree: 27 passed, 0 failed
+SCENARIO book-chain: 28 passed, 0 failed
+SCENARIO castcheck: 0 passed, 0 failed, 15 skipped (Vyleen has no ability resource (level-up <member> may give one)) -- NOT TESTED
+SCENARIO clock-behind: 16 passed, 0 failed
+SCENARIO crowd-aoe: 36 passed, 2 failed
+SCENARIO dialog-gated-answer: 25 passed, 1 failed, 6 skipped (a party member this scenario needs is not in the save (an earlier FAIL: H talk Valerie now -> fail: no party member 'Valerie' (Valerie is in t...))
+SCENARIO drop-hold-cutscene: 20 passed, 0 failed
+FAIL step 190 [crowd-aoe:19]: retry 10 H crowd-count hurt-at-least 4 -> fail: wanted at least 4 hurt or dead; living 12 hurt 1 dead 0 hostile unit(s) in this area on the host copy (try 5)
+FAIL step 191 [crowd-aoe:20]: retry 10 C crowd-count hurt-at-least 4 -> fail: wanted at least 4 hurt or dead; living 12 hurt 1 dead 0 hostile unit(s) in this area on the client copy (try 5)
+FAIL step 247 [dialog-gated-answer:25]: H talk Valerie now -> fail: no party member 'Valerie' (Valerie is in this copy's reserve, not in the party)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-19-nightly/rec/q3911d7991008

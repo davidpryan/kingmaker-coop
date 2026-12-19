@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q3911d7991005 finished: 265 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO lantern-curse-rolls: 38 passed, 1 failed
+SCENARIO lantern-forms: 65 passed, 0 failed
+SCENARIO lantern-phase-flags: 11 passed, 0 failed
+SCENARIO levelup-check: 14 passed, 0 failed
+SCENARIO link-cut-dialog: 28 passed, 0 failed
+SCENARIO link-cut-fight: 23 passed, 0 failed
+SCENARIO load-autosave: 30 passed, 0 failed
+SCENARIO load-manual-plain: 29 passed, 0 failed
+FAIL step 38 [lantern-curse-rolls:29]: retry 5 C attack-log expect-agree 5 -> fail: only 4 attacks from the host's dice paired (want 5); attacks from the host's dice agreed 4 of 4 (differs 0); own attack results agreed with the host's 0 of 0; host lines 6, here 5, unpaired host 2, unpaired here 1 (try 3)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-19-nightly/rec/q3911d7991005
