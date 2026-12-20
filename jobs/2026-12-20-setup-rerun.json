@@ -1,0 +1,13 @@
+{
+ "force": true,
+ "id": "2026-12-20-setup-rerun",
+ "kind": "scenarios",
+ "min_sha_after": "31f9523c",
+ "scenarios": [
+  "dialog-gated-answer",
+  "lantern-curse-rolls",
+  "ch5-bard-defection-4"
+ ],
+ "submitted": "2026-12-20T13:19:43Z",
+ "title": "Rerun of three set-up fixes"
+}
