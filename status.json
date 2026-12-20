@@ -1,16 +1,14 @@
 {
  "attempt": 1,
+ "counts": {},
+ "finished": 0,
  "host": "BIG-DIPPER",
- "job": "2026-12-20-attackwait-logs",
+ "job": null,
  "job_started": "2026-12-20T13:29:38Z",
- "queued": [
-  "2026-12-20-attackwait-logs"
- ],
+ "last_lines": "",
+ "note": "last job: 2026-12-20-attackwait-logs PASS",
+ "queued": [],
  "recent": [
-  [
-   "2026-12-18-soak-2c-census",
-   "FAIL"
-  ],
   [
    "2026-12-18-soak-2c-loadunload",
    "FAIL"
@@ -38,11 +36,15 @@
   [
    "2026-12-20-setup-rerun",
    "PASS"
+  ],
+  [
+   "2026-12-20-attackwait-logs",
+   "PASS"
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
  "sha": "3f7836ed",
- "state": "running",
+ "state": "idle",
  "title": "attack-wait with the copies' log lines brought back",
- "updated": "2026-12-20T13:29:42Z"
+ "updated": "2026-12-20T13:33:08Z"
 }
