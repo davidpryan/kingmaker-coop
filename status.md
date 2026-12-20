@@ -1,8 +1,8 @@
 # PC test queue: running
 
-updated 2026-12-20T13:29:38Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-20T13:29:42Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
-job `2026-12-20-attackwait-logs` (attack-wait with the copies' log lines brought back), started 2026-12-20T13:29:38Z, attempt 1, main ?
+job `2026-12-20-attackwait-logs` (attack-wait with the copies' log lines brought back), started 2026-12-20T13:29:38Z, attempt 1, main 3f7836ed
 scenarios finished so far: 0 {}
 
 queued: 2026-12-20-attackwait-logs
