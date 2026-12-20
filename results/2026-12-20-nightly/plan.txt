@@ -1,0 +1,11 @@
+stable tier: 500 stable, 396 left out this run, 104 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 5 table scenario(s) wait for their pair version in this run
+chunk scripts: 19 checked, 0 misread
+94 pair scenarios in 16 chunks (~138 chunk-min, ~69 min on 2 pair(s)); 7 table scenarios in 3 chunks; 438 left out
+  longest: ~19 min timed-buff-clock traps ch1-end-chapter-switch ch1-oleg-defence ch1-thornford-akiros ch2-map-travel ch2-region-claim-skip kingdom-finish
+  longest: ~13 min check-ch2-goblin-shrines backup-events check-ch3-capital dlc2-ending-tavern check-ch3-raven check-ch3-renown check-ch3-soul-jars soul-jar-choice
+  longest: ~12 min check-ch3-synth check-ch3-tomb-exit check-ch3-varnhold shrewish-gulch check-ch4-armag-tomb check-ch4-battlefield check-ch4-heroes-fate hour-of-rage-late
+  longest: ~12 min dialog-crossed dialog-gated-answer duel-lock fight gear-owner hookcheck kingdom-projects kingdom-roll
+  longest: ~11 min check-ch4-rage-end check-ch4-synth check-ch5-pitax check-ch5-rushlight ch7-curse-deadline check-ch6-cursed-king check-ch6-dreamscape check-ch7-first-world
+tables: n-join party-ask-4 camp-ambush-4 camp-ask-4 ch5-bard-defection-4 vendor-buyers-4 jaethal-news-day-4
