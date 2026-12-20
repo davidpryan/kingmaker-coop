@@ -1,0 +1,14 @@
+{
+ "attempt": 1,
+ "batch": null,
+ "counts": {
+  "PASS": 1
+ },
+ "detail": "1 scenarios: {\"PASS\": 1}",
+ "finished": "2026-12-20T13:33:05Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-20-attackwait-logs",
+ "sha": "3f7836ed",
+ "started": "2026-12-20T13:29:38Z",
+ "state": "PASS"
+}
