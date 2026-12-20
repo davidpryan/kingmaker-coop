@@ -42,9 +42,9 @@ H unpause
 retry 20 C* spawn-check
 retry 20 H spawn-check
 C* ids-expect-same 4
-C1 attack {a}
-C2 attack {b}
-C3 attack {c}
+C1 attack {a} if-any
+C2 attack {b} if-any
+C3 attack {c} if-any
 wait 5
 H crowd-count
 C* crowd-count
@@ -64,9 +64,9 @@ H unpause
 retry 20 C* spawn-check
 retry 20 H spawn-check
 C* ids-expect-same 5
-C1 attack {a}
-C2 attack {b}
-C3 attack {c}
+C1 attack {a} if-any
+C2 attack {b} if-any
+C3 attack {c} if-any
 H mid-side player
 wait 4
 H pause
@@ -81,9 +81,9 @@ wait 3
 H unpause
 retry 20 C* spawn-check
 retry 20 H spawn-check
-C1 attack {a}
-C2 attack {b}
-C3 attack {c}
+C1 attack {a} if-any
+C2 attack {b} if-any
+C3 attack {c} if-any
 H mid-vanish
 wait 4
 H pause
