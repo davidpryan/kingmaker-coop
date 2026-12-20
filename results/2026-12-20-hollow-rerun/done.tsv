@@ -1,0 +1,4 @@
+castcheck	PASS	qd89b67571001	20/0/0
+crowd-aoe	FAIL	qd89b67571001	41/2/0 FAIL step 55 [crowd-aoe:19]: retry 10 H crowd-count hurt-at-least 4 -> fail: wanted at least 4 hurt or dead; living 12 hurt 1 dead 0 hostile unit(s) in this area on the host copy (try 5)
+traps	PASS	qd89b67571001	27/0/0
+vendor-buyers-4	PASS	qd89b67571001	10/0/20 SKIP step 140 [vendor-buyers-4:9]: scenario vendor-buyers-4: fail: no vendor with goods within 300 m of the party (needs vendor 300)

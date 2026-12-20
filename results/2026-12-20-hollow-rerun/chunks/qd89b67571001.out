@@ -1,0 +1,32 @@
+booted 4
+run qd89b67571001 finished: 121 passed, 2 failed, 20 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 4 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18); C3 0.9.5 (protocol 18)
+SCENARIO main: 23 passed, 0 failed
+SCENARIO castcheck: 20 passed, 0 failed
+SCENARIO crowd-aoe: 41 passed, 2 failed
+SCENARIO traps: 27 passed, 0 failed
+SCENARIO vendor-buyers-4: 10 passed, 0 failed, 20 skipped (no vendor with goods within 300 m of the party)
+FAIL step 55 [crowd-aoe:19]: retry 10 H crowd-count hurt-at-least 4 -> fail: wanted at least 4 hurt or dead; living 12 hurt 1 dead 0 hostile unit(s) in this area on the host copy (try 5)
+FAIL step 56 [crowd-aoe:20]: retry 10 C crowd-count hurt-at-least 4 -> fail: wanted at least 4 hurt or dead; living 12 hurt 1 dead 0 hostile unit(s) in this area on the client copy (try 5)
+SKIP step 140 [vendor-buyers-4:9]: scenario vendor-buyers-4: fail: no vendor with goods within 300 m of the party (needs vendor 300)
+SKIP step 141 [vendor-buyers-4:10]: H pick a 1|any owned H not-main -> not run: no vendor with goods within 300 m of the party
+SKIP step 142 [vendor-buyers-4:11]: H assign {a} C1 -> not run: no vendor with goods within 300 m of the party
+SKIP step 143 [vendor-buyers-4:12]: H pick b 2|any owned H not-main -> not run: no vendor with goods within 300 m of the party
+SKIP step 144 [vendor-buyers-4:13]: H assign {b} C2 -> not run: no vendor with goods within 300 m of the party
+SKIP step 145 [vendor-buyers-4:14]: H pick c 3|any owned H not-main -> not run: no vendor with goods within 300 m of the party
+SKIP step 146 [vendor-buyers-4:15]: H assign {c} C3 -> not run: no vendor with goods within 300 m of the party
+SKIP step 148 [vendor-buyers-4:17]: H reward gold 1500 -> not run: no vendor with goods within 300 m of the party
+SKIP step 150 [vendor-buyers-4:19]: expect-instep 40 -> not run: no vendor with goods within 300 m of the party
+SKIP step 151 [vendor-buyers-4:20]: H people -> not run: no vendor with goods within 300 m of the party
+SKIP step 152 [vendor-buyers-4:21]: H vendor-stock nearest -> not run: no vendor with goods within 300 m of the party
+SKIP step 153 [vendor-buyers-4:22]: C* vendor-stock nearest -> not run: no vendor with goods within 300 m of the party
+SKIP step 154 [vendor-buyers-4:23]: expect-same fingerprint -> not run: no vendor with goods within 300 m of the party
+SKIP step 155 [vendor-buyers-4:24]: C* refusals-mark -> not run: no vendor with goods within 300 m of the party
+SKIP step 156 [vendor-buyers-4:25]: C* buy -> not run: no vendor with goods within 300 m of the party
+SKIP step 158 [vendor-buyers-4:27]: expect-instep 10 -> not run: no vendor with goods within 300 m of the party
+SKIP step 159 [vendor-buyers-4:28]: C* refusals-new 0 -> not run: no vendor with goods within 300 m of the party
+SKIP step 160 [vendor-buyers-4:29]: H vendor-stock nearest -> not run: no vendor with goods within 300 m of the party
+SKIP step 161 [vendor-buyers-4:30]: C* vendor-stock nearest -> not run: no vendor with goods within 300 m of the party
+SKIP step 162 [vendor-buyers-4:31]: expect-same fingerprint -> not run: no vendor with goods within 300 m of the party
+restored; table.txt present: False
+kept 7 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-20-hollow-rerun/rec/qd89b67571001
