@@ -1,0 +1,7 @@
+booted 2
+alive 2
+run q8a9e73521016 finished: 33 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 4 passed, 0 failed
+SCENARIO attack-wait: 29 passed, 1 failed
+FAIL step 32 [attack-wait:23]: C attack-wait expect 0 -> fail: 1 host results came after this copy rolled its own since attack-log reset (allowed 0), 15 swing(s) held; in the session: wait swings asked 46 held 15 released 14 timedOut 0 frames 1247 longest 3.36 s waiting 1 delay mean 240 ms per swing, 737 ms per held swing, total 11.06 s; used 45 own 1 lateDiffers 1 lateSame 0 lateUnseen 0; host delay: attack p90 0.23 s of 40
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-20-nightly/rec/q8a9e73521016

@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q8a9e73521004 finished: 237 passed, 1 failed, 6 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO dialog-crossed: 27 passed, 0 failed
+SCENARIO dialog-gated-answer: 25 passed, 1 failed, 6 skipped (a party member this scenario needs is not in the save (an earlier FAIL: H talk Valerie now -> fail: no party member 'Valerie' (Valerie is in t...))
+SCENARIO duel-lock: 23 passed, 0 failed
+SCENARIO fight: 33 passed, 0 failed
+SCENARIO gear-owner: 9 passed, 0 failed
+SCENARIO hookcheck: 26 passed, 0 failed
+SCENARIO kingdom-projects: 29 passed, 0 failed
+SCENARIO kingdom-roll: 38 passed, 0 failed
+FAIL step 74 [dialog-gated-answer:25]: H talk Valerie now -> fail: no party member 'Valerie' (Valerie is in this copy's reserve, not in the party)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-20-nightly/rec/q8a9e73521004
