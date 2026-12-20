@@ -1,8 +1,8 @@
 # PC test queue: running
 
-updated 2026-12-20T13:20:16Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-20T13:20:19Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
-job `2026-12-20-setup-rerun` (Rerun of three set-up fixes), started 2026-12-20T13:20:16Z, attempt 1, main ?
+job `2026-12-20-setup-rerun` (Rerun of three set-up fixes), started 2026-12-20T13:20:16Z, attempt 1, main 3f7836ed
 scenarios finished so far: 0 {}
 
 queued: 2026-12-20-setup-rerun
