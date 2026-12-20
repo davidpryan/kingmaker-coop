@@ -1,16 +1,14 @@
 {
  "attempt": 1,
+ "counts": {},
+ "finished": 0,
  "host": "BIG-DIPPER",
- "job": "2026-12-20-vendor-buyers-diag",
+ "job": null,
  "job_started": "2026-12-20T16:42:30Z",
- "queued": [
-  "2026-12-20-vendor-buyers-diag"
- ],
+ "last_lines": "",
+ "note": "last job: 2026-12-20-vendor-buyers-diag PASS",
+ "queued": [],
  "recent": [
-  [
-   "2026-12-18-nightly",
-   "FAIL"
-  ],
   [
    "2026-12-18-negl-drainwake",
    "FAIL"
@@ -38,11 +36,15 @@
   [
    "2026-12-20-hollow-rerun",
    "FAIL"
+  ],
+  [
+   "2026-12-20-vendor-buyers-diag",
+   "PASS"
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
  "sha": "4dece47e",
- "state": "running",
+ "state": "idle",
  "title": "vendor-buyers-4: where and who is near",
- "updated": "2026-12-20T16:42:34Z"
+ "updated": "2026-12-20T16:46:34Z"
 }
