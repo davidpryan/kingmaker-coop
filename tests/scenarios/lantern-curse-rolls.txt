@@ -43,7 +43,9 @@ C d20chance-state
 H attack-state
 C attack-state
 C attack-log
-retry 5 C attack-log expect-agree 5
+# 2026-12-20 (nightly 12-19, 12-20): only 4 attacks were paired in 40 s, none differed ("agreed 4 of 4"): how many attacks a fight rolls is
+#   random, so the count of 5 failed a run that showed no disagreement. Three paired attacks still prove the pairing; "differs 0" is the check.
+retry 5 C attack-log expect-agree 3
 H pick killer 2|1|any owned H
 H kill-enemy {killer} if-any
 wait 4

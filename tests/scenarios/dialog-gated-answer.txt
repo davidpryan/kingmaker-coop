@@ -17,7 +17,9 @@
 # 'H start-dialog OlegSvetlana_AfterBattleDialog Oleg' only when the save has Oleg in the area.
 H backup-save dlggated
 wait 15
-H pick gone any owned H not-main
+# 2026-12-20 (nightly 12-18, 12-19, 12-20): 'any owned H not-main' took member 1, the same Valerie as {hosts} below, so the second
+#   'H talk {hosts}' found her in the reserve (SETUP-ERROR member-in-reserve). The dismissed member is now 2 or 3, never 1.
+H pick gone 2|3|any owned H not-main
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H

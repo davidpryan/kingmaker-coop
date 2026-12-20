@@ -4202,7 +4202,10 @@ namespace KingmakerCoop
                 }
                 case "attack":
                 {
+                    // usage: attack <party member> [if-any]   if-any (2026-12-20): no living enemy left is fine ("ok: ..."): the party may
+                    //   have killed the fresh enemy before this order (nightly 12-20 ch5-bard-defection-4: "no living enemy within 120 m")
                     UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
+                    if (enemy == null && w.Skip(2).Contains("if-any")) return "ok: no living enemy within 120 m of " + unit.CharacterName + " (if-any: already dead)";
                     if (enemy == null) return "fail: no living enemy within 120 m of " + unit.CharacterName;
                     unit.Commands.Run(new UnitAttack(enemy));
                     return "ok: " + unit.CharacterName + " ordered to attack " + enemy.CharacterName;
