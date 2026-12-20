@@ -1,0 +1,18 @@
+{
+ "after": [
+  "2026-12-20-setup-rerun"
+ ],
+ "bring_back": [
+  "no host dice for",
+  "came after this copy rolled its own",
+  "Attackwait"
+ ],
+ "force": true,
+ "id": "2026-12-20-attackwait-logs",
+ "kind": "scenarios",
+ "scenarios": [
+  "attack-wait"
+ ],
+ "submitted": "2026-12-20T13:20:15Z",
+ "title": "attack-wait with the copies' log lines brought back"
+}
