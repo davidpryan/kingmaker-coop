@@ -25,6 +25,9 @@ retry 120 C1 expect-with-host
 retry 120 C2 expect-with-host
 retry 120 C3 expect-with-host
 expect-instep 120
+# 2026-12-20: still SKIPPED with a 20 s wait (PC job 2026-12-20-hollow-rerun); where the party stands and who is near go in the log before the check.
+H where
+H people
 H needs vendor 300
 H pick a 1|any owned H not-main
 H assign {a} C1

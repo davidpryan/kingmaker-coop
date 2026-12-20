@@ -14,3 +14,10 @@ From the nightlies of 12-18 to 12-20 (PC queue history), no log lines (the night
 
 Ran: scenariolint 584 files 0 findings; datacheck on the four files 0 findings; preflight --changed (real game libraries) 4 scenarios 0 findings;
 whole suite in the PR. Not run in the game: PC rerun queued after the merge.
+
+## PC rerun 2026-12-20-hollow-rerun (main 53a3d1e3)
+- traps PASS 27/0/0 (every step), castcheck PASS 20/0/0: both fixed.
+- vendor-buyers-4: still "no vendor with goods within 300 m" after a 20 s wait, so it is not timing. `H where` and `H people` now run before the check;
+  the next run (job 2026-12-20-vendor-buyers-diag) brings those lines back.
+- crowd-aoe: failed earlier, at step 19: the area spell hurt 1 of 12 ("wanted at least 4 hurt or dead; living 12 hurt 1"), before the paused compare. It
+  passed on the 12-20 nightly in a pair; here it ran in a table chunk. Not read further: a random AoE result, or the cluster's spread. Open.
