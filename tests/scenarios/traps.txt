@@ -1,5 +1,4 @@
 # Scenario: traps - a trap's look shown on the client, and a trap set off by the host.
-# needs: trap 40
 # features: traps
 # Needs: a trap within 40 m of a party member. Traps cannot be spawned (scene objects with a script zone, see
 #   field-traps-go), and Oleg's Trading Post has none: there the whole scenario is SKIPPED by its needs line ("no
@@ -9,6 +8,22 @@
 # Passing: every step PASS: the client's trap-show plays only there; after the host sets one off the client is
 #   told (host "clients told=True", client trap-stats received > 0, shown > 0, failed 0) and the state check
 #   (damage, buffs) is in step.
+# 2026-12-20 (nightly 12-18, 12-19, 12-20: SKIPPED "no trap within 40 m"; it passed on 12-13 only because field-traps-go ran just before): the scenario goes
+#   to the trapped bandit camp itself and back, as "vendor" goes to Oleg's Trading Post. "needs trap 40" moved from the header to after the walk
+#   (a header line is checked before the scenario walks anywhere).
+H backup-save trapsstage
+wait 15
+H goto-area ThornRiverCamp_Enter|ThornRiver|BanditCamp|Thorn first try
+wait 5
+retry 120 C expect-with-host
+expect-instep 60
+H protect all
+wait 3
+expect-instep 30
+H find-traps go 10
+wait 4
+expect-instep 30
+H needs trap 40
 H pick mine 0
 H assign {mine} C
 wait 2
@@ -21,3 +36,6 @@ H trap-stats
 C trap-stats
 expect-instep 30
 always H assign {mine} {mine.owner}
+always H protect all off
+always H backup-load trapsstage
+always wait 45

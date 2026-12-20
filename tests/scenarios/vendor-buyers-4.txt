@@ -18,7 +18,9 @@ H assign all H
 H backup-save vendorstage
 wait 15
 H goto-area OlegsTradingPost_Enter try
-wait 8
+wait 20
+# 2026-12-20: PASS-SKIPS on the 12-19 and 12-20 nightlies ("no vendor with goods within 300 m" right after the walk; vendor.txt passes on a pair):
+#   guess, not seen: on a table of four the vendor is not there yet 8 s after the load. A longer wait; the next run's log lines will say.
 retry 120 C1 expect-with-host
 retry 120 C2 expect-with-host
 retry 120 C3 expect-with-host

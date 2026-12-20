@@ -31,9 +31,15 @@ H ability-use {caster} 2d81362af43aeac4387a3d4fced489c3 at enemy
 wait 6
 retry 10 H crowd-count hurt-at-least 4
 retry 10 C crowd-count hurt-at-least 4
+# 2026-12-20 (nightly 12-18, 12-19: "expect-same living 1 -> host '11', client '10'"; passed 12-20): the counts were read while the fight ran, so a unit
+#   dying between the two looks differed by timing alone. Compared paused (scenario rule: moving state only while paused).
+H pause
+wait 3
+expect-instep 30
 H crowd-count
 C crowd-count
 expect-same living 1
+H unpause
 C ability-use {mine} 68a9e6d7256f1354289a39003a46d826 at enemy
 wait 6
 H crowd-count from 68a9e6d7256f1354289a39003a46d826

@@ -11,21 +11,24 @@
 #   The scenario starts by filling every ability resource of member 0 on both copies (uses ... restore, #144; per
 #   copy: nothing carries uses between copies) and ends by filling the client's again, after which the "res" words
 #   of both copies agree once more: the difference no longer outlasts the run.
-H uses 0 all restore
-C uses 0 all restore
+# 2026-12-20 (nightly 12-15 to 12-20, SKIPPED every time: "Vyleen has no ability resource"): member 0 is the main character, who has none on the early
+#   save. The scenario now picks a member that has one (Amiri's rage, then Ekundayo, then any) and uses it on every line.
+H pick res Amiri|Ekundayo|Valerie|any
+H uses {res} all restore
+C uses {res} all restore
 wait 2
-H casting-print 0
-C casting-print 0
+H casting-print {res}
+C casting-print {res}
 expect-same res 5
-C drift-resource 0
+C drift-resource {res}
 wait 5
-H casting-print 0
-C casting-print 0
+H casting-print {res}
+C casting-print {res}
 expect-same slots 3
 expect-instep 20
-C uses 0 all restore
+C uses {res} all restore
 wait 5
-H casting-print 0
-C casting-print 0
+H casting-print {res}
+C casting-print {res}
 expect-same res 5
 expect-instep 20

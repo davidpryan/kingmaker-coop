@@ -39,7 +39,6 @@ ch6-house-bosses:99: crowd-count-running
 ch6-house-bosses:115: crowd-count-running
 crowd-100:29: crowd-count-running
 crowd-40:28: crowd-count-running
-crowd-aoe:36: crowd-count-running
 crowd-delta:31: crowd-count-running
 fuzz-fight:26: crowd-count-running
 motion:53: crowd-count-running

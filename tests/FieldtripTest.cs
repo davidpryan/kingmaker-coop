@@ -99,7 +99,7 @@ static class FieldtripTest {
         Check(kingdom.Length > 0 && kingdomText.Contains("H backup-load " + kingdom[0].Split(' ').Last()) && kingdomText.Contains("LAST") && !File.ReadAllText(Path.Combine(folder, "all.txt")).Contains("include kingdom"),
             "kingdom's header says it must be the last scenario of a run and how to go back to the backup it made; it is not part of 'all'");
         string[] cast = Steps(Path.Combine(folder, "castcheck.txt"));
-        Check(cast.Length > 6 && cast[0] == "H uses 0 all restore" && cast[1] == "C uses 0 all restore" && Array.LastIndexOf(cast, "C uses 0 all restore") > Array.IndexOf(cast, "C drift-resource 0") && cast[cast.Length - 1].StartsWith("expect-instep "),
+        Check(cast.Length > 6 && cast[0].StartsWith("H pick res ") && cast[1] == "H uses {res} all restore" && cast[2] == "C uses {res} all restore" && Array.LastIndexOf(cast, "C uses {res} all restore") > Array.IndexOf(cast, "C drift-resource {res}") && cast[cast.Length - 1].StartsWith("expect-instep "),
             "castcheck fills the member's ability uses on both copies first and puts the client's back after the deliberate difference");
         Check(Steps(Path.Combine(folder, "copy-scroll.txt"))[0].StartsWith("H give list scroll") && Steps(Path.Combine(folder, "copy-scroll.txt")).Take(5).Contains("H give a4fbba95ffa58144ca7189bc350ed622") && Steps(Path.Combine(folder, "item-use-answers.txt"))[0].StartsWith("H give cheapest potion "),
             "copy-scroll and item-use-answers start by giving the party their scroll and potion on the host");
