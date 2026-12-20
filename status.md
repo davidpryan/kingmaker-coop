@@ -1,8 +1,8 @@
 # PC test queue: running
 
-updated 2026-12-20T15:45:44Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-20T15:45:47Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
-job `2026-12-20-hollow-rerun` (traps, castcheck, crowd-aoe, vendor-buyers-4 after set-up fixes), started 2026-12-20T15:45:44Z, attempt 1, main ?
+job `2026-12-20-hollow-rerun` (traps, castcheck, crowd-aoe, vendor-buyers-4 after set-up fixes), started 2026-12-20T15:45:44Z, attempt 1, main 53a3d1e3
 scenarios finished so far: 0 {}
 
 queued: 2026-12-20-hollow-rerun
