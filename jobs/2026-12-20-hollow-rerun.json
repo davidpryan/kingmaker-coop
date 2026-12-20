@@ -1,0 +1,19 @@
+{
+ "bring_back": [
+  "no vendor",
+  "no trap"
+ ],
+ "force": true,
+ "id": "2026-12-20-hollow-rerun",
+ "kind": "scenarios",
+ "min_sha_after": "53a3d1e3",
+ "scenarios": [
+  "traps",
+  "castcheck",
+  "crowd-aoe",
+  "vendor-buyers-4"
+ ],
+ "submitted": "2026-12-20T15:44:39Z",
+ "table": 4,
+ "title": "traps, castcheck, crowd-aoe, vendor-buyers-4 after set-up fixes"
+}
