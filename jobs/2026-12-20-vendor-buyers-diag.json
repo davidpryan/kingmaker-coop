@@ -1,0 +1,17 @@
+{
+ "bring_back": [
+  "H where",
+  "H people",
+  "needs vendor"
+ ],
+ "force": true,
+ "id": "2026-12-20-vendor-buyers-diag",
+ "kind": "scenarios",
+ "min_sha_after": "4dece47e",
+ "scenarios": [
+  "vendor-buyers-4"
+ ],
+ "submitted": "2026-12-20T16:41:36Z",
+ "table": 4,
+ "title": "vendor-buyers-4: where and who is near"
+}
