@@ -1,0 +1,4 @@
+run: full (every scenario)
+chunk scripts: 1 checked, 0 misread
+0 pair scenarios in 0 chunks (~0 chunk-min, ~0 min on 2 pair(s)); 1 table scenarios in 1 chunks; 0 left out
+tables: vendor-buyers-4

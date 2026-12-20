@@ -1,0 +1,11 @@
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261220-084259-44640.log: 08:45:44.186 BOT PASS step 19 [vendor-buyers-4:9]: H where -> ok: area OlegsTradingPost, mode Default, 3 usable exit(s), world map: at Location_Restov, last place Location_Restov, travelling False, miles 0.0, game time 12:06:20.7440000
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261220-084259-44640.log: 08:45:44.624 BOT PASS step 20 [vendor-buyers-4:10]: H people -> ok: nobody here offers a conversation or goods
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261220-084259-44640.log: 08:45:45.130 BOT SKIP step 21 [vendor-buyers-4:11]: scenario vendor-buyers-4: fail: no vendor with goods within 300 m of the party (needs vendor 300)
+D:\kingmaker-coop\local\kc-test-a\Mods\KingmakerCoop\logs\coop-20261220-084259-44640.log: 08:45:45.250 BOT SKIP step 32 [vendor-buyers-4:22]: H people -> not run: no vendor with goods within 300 m of the party
+D:\kingmaker-coop\local\logs\a-qfb154dbd1001.log: [KingmakerCoop] BOT PASS step 19 [vendor-buyers-4:9]: H where -> ok: area OlegsTradingPost, mode Default, 3 usable exit(s), world map: at Location_Restov, last place Location_Restov, travelling False, miles 0.0, game time 12:06:20.7440000
+D:\kingmaker-coop\local\logs\a-qfb154dbd1001.log: [KingmakerCoop] BOT PASS step 20 [vendor-buyers-4:10]: H people -> ok: nobody here offers a conversation or goods
+D:\kingmaker-coop\local\logs\a-qfb154dbd1001.log: [KingmakerCoop] BOT SKIP step 21 [vendor-buyers-4:11]: scenario vendor-buyers-4: fail: no vendor with goods within 300 m of the party (needs vendor 300)
+D:\kingmaker-coop\local\logs\a-qfb154dbd1001.log: [KingmakerCoop] BOT SKIP step 32 [vendor-buyers-4:22]: H people -> not run: no vendor with goods within 300 m of the party
+qfb154dbd1001.out: SKIP step 21 [vendor-buyers-4:11]: scenario vendor-buyers-4: fail: no vendor with goods within 300 m of the party (needs vendor 300)
+qfb154dbd1001.out: SKIP step 32 [vendor-buyers-4:22]: H people -> not run: no vendor with goods within 300 m of the party
+summary.md: - vendor-buyers-4 [qfb154dbd1001] 12/0/20 SKIP step 21 [vendor-buyers-4:11]: scenario vendor-buyers-4: fail: no vendor with goods within 300 m of the party (needs vendor 300)
