@@ -1,6 +1,6 @@
 # PC test queue: running
 
-updated 2026-12-21T08:50:18Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-21T09:05:21Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
 job `2026-12-21-nightly` (Nightly (stable tier) on main), started 2026-12-21T08:35:10Z, attempt 1, main 4dece47e
 scenarios finished so far: 0 {}
