@@ -1,8 +1,11 @@
 {
  "attempt": 1,
+ "counts": {},
+ "finished": 0,
  "host": "BIG-DIPPER",
  "job": "2026-12-21-nightly",
  "job_started": "2026-12-21T08:35:10Z",
+ "last_lines": "",
  "queued": [
   "2026-12-21-nightly"
  ],
@@ -44,5 +47,5 @@
  "sha": "4dece47e",
  "state": "running",
  "title": "Nightly (stable tier) on main",
- "updated": "2026-12-21T08:35:14Z"
+ "updated": "2026-12-21T08:50:18Z"
 }

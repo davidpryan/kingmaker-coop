@@ -1,0 +1,11 @@
+stable tier: 504 stable, 403 left out this run, 101 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 1 table scenario(s) wait for their pair version in this run
+chunk scripts: 24 checked, 0 misread
+77 pair scenarios in 17 chunks (~178 chunk-min, ~89 min on 2 pair(s)); 19 table scenarios in 7 chunks; 441 left out
+  longest: ~33 min deadline-ladder-ch4 deadline-ladder-late dungeon-hub-rest choice-curse-branch choice-faction choice-exit-event ch3-kingdom-queue check-ch4-rage
+  longest: ~26 min hour-of-rage-late ch6-downtime-kingdom save-carry save-delta save-pack irovetti-forms nyrissa-forms dlc2-lostlarn-traps
+  longest: ~22 min zone-onoff ch1-fort-checks ch1-stag-lord-joiners ch1-stag-lord-wine ch1-thylacine-fork ch2-kingdom-day deadline-ladder deadline-ladder-ch3
+  longest: ~13 min crowd-allies crowd-aoe deadline-rest detach-reattach-owner dialog-check-twice dlc-scene-capital dynscene-companion energy-drain
+  longest: ~13 min load-varnhold-save lootwin map-catchup npc-brawl objects-same onesided-gone party-change pit
+tables: ch5-dream-party kingdom-table map-travel-4 n-exit-hold n-pause n-playreport scenetalk-late ch1-end-chapter-switch-4 ch1-oleg-defence-4 ch2-region-claim-skip-4 prologue-split-travel-4 dlc-missing-guest-4 fight-4 levelup-owner-4 load-older-save-4 map-encounter-4 n-summon rest-encounter-4 vendor-buyers-4
