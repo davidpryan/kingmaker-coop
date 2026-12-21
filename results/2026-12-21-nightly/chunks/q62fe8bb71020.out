@@ -1,0 +1,12 @@
+booted 3
+run q62fe8bb71020 finished: 97 passed, 2 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 17 passed, 0 failed
+SCENARIO n-exit-hold: 18 passed, 0 failed
+SCENARIO n-pause: 13 passed, 0 failed
+SCENARIO n-playreport: 9 passed, 2 failed
+SCENARIO scenetalk-late: 40 passed, 0 failed
+FAIL step 70 [n-playreport:9]: H report-expect 3 button -> fail: expected 3 copies (button); got 2 copies, 2 zips in report-20261221-030828-button
+FAIL step 73 [n-playreport:12]: H report-expect 3 desync -> fail: expected 3 copies (desync); got 2 copies, 2 zips in report-20261221-030849-desync
+restored; table.txt present: False
+kept 11 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-21-nightly/rec/q62fe8bb71020
