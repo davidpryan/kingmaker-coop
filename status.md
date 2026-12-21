@@ -1,9 +1,9 @@
 # PC test queue: running
 
-updated 2026-12-21T09:35:27Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
+updated 2026-12-21T09:50:30Z on BIG-DIPPER, runner 2026-12-16T07:35:58Z
 
 job `2026-12-21-nightly` (Nightly (stable tier) on main), started 2026-12-21T08:35:10Z, attempt 1, main 4dece47e
-scenarios finished so far: 16 {"PASS": 16}
+scenarios finished so far: 32 {"FAIL": 1, "PASS": 31}
 
 queued: 2026-12-21-nightly
 recent: 2026-12-18-negl-drainwake=FAIL, 2026-12-18-lag-four-home=PASS, 2026-12-19-nightly=FAIL, 2026-12-20-nightly=FAIL, 2026-12-20-setup-rerun=PASS, 2026-12-20-attackwait-logs=PASS, 2026-12-20-hollow-rerun=FAIL, 2026-12-20-vendor-buyers-diag=PASS

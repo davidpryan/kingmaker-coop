@@ -1,9 +1,10 @@
 {
  "attempt": 1,
  "counts": {
-  "PASS": 16
+  "FAIL": 1,
+  "PASS": 31
  },
- "finished": 16,
+ "finished": 32,
  "host": "BIG-DIPPER",
  "job": "2026-12-21-nightly",
  "job_started": "2026-12-21T08:35:10Z",
@@ -49,5 +50,5 @@
  "sha": "4dece47e",
  "state": "running",
  "title": "Nightly (stable tier) on main",
- "updated": "2026-12-21T09:35:27Z"
+ "updated": "2026-12-21T09:50:30Z"
 }
