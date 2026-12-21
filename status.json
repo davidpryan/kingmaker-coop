@@ -1,6 +1,11 @@
 {
+ "attempt": 1,
  "host": "BIG-DIPPER",
- "queued": [],
+ "job": "2026-12-21-nightly",
+ "job_started": "2026-12-21T08:35:10Z",
+ "queued": [
+  "2026-12-21-nightly"
+ ],
  "recent": [
   [
    "2026-12-18-negl-drainwake",
@@ -36,6 +41,7 @@
   ]
  ],
  "runner_started": "2026-12-16T07:35:58Z",
- "state": "idle",
- "updated": "2026-12-21T08:28:04Z"
+ "state": "running",
+ "title": "Nightly (stable tier) on main",
+ "updated": "2026-12-21T08:35:10Z"
 }
