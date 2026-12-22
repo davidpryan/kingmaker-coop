@@ -1,0 +1,15 @@
+booted 2
+alive 2
+run q04b146f91010 finished: 257 passed, 2 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO copy-scroll: 19 passed, 0 failed
+SCENARIO crowd-aoe: 39 passed, 2 failed
+SCENARIO cutscene: 28 passed, 0 failed
+SCENARIO cutscene-buff: 15 passed, 0 failed
+SCENARIO cutscene-steps: 28 passed, 0 failed
+SCENARIO dialog-check: 33 passed, 0 failed
+SCENARIO dialog-check-chain: 44 passed, 0 failed
+SCENARIO dialog-cue: 24 passed, 0 failed
+FAIL step 60 [crowd-aoe:19]: retry 10 H crowd-count hurt-at-least 4 -> fail: wanted at least 4 hurt or dead; living 12 hurt 1 dead 0 hostile unit(s) in this area on the host copy (try 5)
+FAIL step 61 [crowd-aoe:20]: retry 10 C crowd-count hurt-at-least 4 -> fail: wanted at least 4 hurt or dead; living 12 hurt 1 dead 0 hostile unit(s) in this area on the client copy (try 5)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-22-nightly/rec/q04b146f91010
