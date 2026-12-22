@@ -1,0 +1,11 @@
+stable tier: 502 stable, 397 left out this run, 105 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 6 table scenario(s) wait for their pair version in this run
+chunk scripts: 17 checked, 0 misread
+81 pair scenarios in 13 chunks (~185 chunk-min, ~92 min on 2 pair(s)); 14 table scenarios in 4 chunks; 440 left out
+  longest: ~29 min prologue-hallway-trap prologue-split-travel quest-fails-event day-triggered-talk raven-refuse-name ch3-sweep ch4-sweep hour-of-rage-late
+  longest: ~28 min ch5-war-clock dlc-event-guest dungeon-deeper dungeon-pack-loot dungeon-shrine gate-area-needs-companion healthtrig jaethal-quest-needs-party
+  longest: ~22 min alliance-projects choice-alliance coronation-stats throne-queue ch6-house-bosses ch6-house-companions ch6-house-mirrors perception-trigger
+  longest: ~20 min throne-witnessed timeskip-object twins-switch walkup-chest boss-phase ch1-stag-lord-choice ch2-taxes-alignment ch5-irovetti-revive
+  longest: ~16 min layout-keep load-combat-save loot-trigger-p2 lostlarn-illusion pit precheck quest-deadline quest-party-gate
+tables: host-turns n-join n-playreport n-twins-switch partymemory seen-cues-4 spawn-trade-4 vendor-buyers-4 choice-curse-branch-4 soul-jar-choice-4 ch7-curse-deadline-4 dlc3-hub-state-4 dlc2-hire-4 twins-taldor-leave
