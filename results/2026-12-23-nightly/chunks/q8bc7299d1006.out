@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q8bc7299d1006 finished: 265 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO camp-rations: 25 passed, 0 failed
+SCENARIO camp-watch: 31 passed, 0 failed
+SCENARIO castfix: 19 passed, 0 failed
+SCENARIO ch7-lantern-clones: 24 passed, 0 failed
+SCENARIO chapter-strand: 23 passed, 0 failed
+SCENARIO combat-check: 53 passed, 0 failed
+SCENARIO crowd-40: 22 passed, 1 failed
+SCENARIO crowd-aoe: 41 passed, 0 failed
+FAIL step 276 [crowd-40:17]: expect-same living 1 -> host '34', client '33'
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-23-nightly/rec/q8bc7299d1006
