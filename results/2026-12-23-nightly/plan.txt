@@ -1,0 +1,11 @@
+stable tier: 503 stable, 398 left out this run, 105 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 2 table scenario(s) wait for their pair version in this run
+chunk scripts: 17 checked, 0 misread
+81 pair scenarios in 11 chunks (~102 chunk-min, ~51 min on 2 pair(s)); 14 table scenarios in 6 chunks; 437 left out
+  longest: ~16 min ch2-camp-rest ch2-kingdom-events ch1-envoy-choice itemtrig-ring hour-of-rage-late save-worker-big dlgreplace-mirror check-dungeon-stage
+  longest: ~13 min backup-rolling blackbox book-chain-checks book-event bp-dump buffends camp-camouflage camp-meal
+  longest: ~11 min precheck recstream-gap rejoin-dialogue rest-encounter rng-gens save-load-cross stash-put toggles
+  longest: ~10 min interchapter itemstate journal-refresh kingdom kingdom-day loot-area loot-chest loot-differs
+  longest: ~10 min abil achievements-copy align-shift ambush-wave area-follow area-moving-target area-parts artisan-tier
+tables: n-join random-ally-arrival-4 resync-askers-3 resync-gold-4 ch1-stag-lord-choice-4 dungeon-hub-rest-4 prologue-hallway-trap-4 castwait-4 twins-switch-4 vendor-buyers-4 ch3-sweep-4 ch4-sweep-4 dungeon-state-same-4 ch6-pludok-fate-4
