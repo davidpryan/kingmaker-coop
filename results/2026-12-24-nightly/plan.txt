@@ -1,0 +1,11 @@
+stable tier: 503 stable, 398 left out this run, 105 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 1 table scenario(s) wait for their pair version in this run
+chunk scripts: 19 checked, 0 misread
+85 pair scenarios in 14 chunks (~124 chunk-min, ~62 min on 2 pair(s)); 11 table scenarios in 5 chunks; 436 left out
+  longest: ~22 min vendor-price ch2-audience-stuck hour-of-rage-late jaethal-news-day ch5-bard-defection ch7-prize-choice ch7-storyteller ch7-word-battle
+  longest: ~19 min ch6-firstworld-trials ch6-house-keys ch6-house-phase ch6-nyrissa-final check-ch7-house check-dlc3-endless dungeon-state-same ch6-pludok-fate
+  longest: ~14 min levelup-check link-cut-dialog link-cut-fight load-autosave load-manual-plain load-mem load-older-save load-quicksave
+  longest: ~13 min host-windows hostsave-during-own-save key-companion-death kingdom-advisor-quit kingdom-chain kingdom-coronation lantern-forms lantern-phase-flags
+  longest: ~9 min sleep-death solo-backup spawn-onesided summon-party switches sync-button vendor vendor-buyback
+tables: dlc-flag-guest-4 lag-four-home-4 n-join n-notices vendor-buyers-4 choice-faction-4 epilogue-end-4 save-delta-4 irovetti-forms-4 nyrissa-forms-4 dlc2-lostlarn-traps-4
