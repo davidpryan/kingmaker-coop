@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q1a13d49a1008 finished: 191 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO area-follow: 44 passed, 0 failed
+SCENARIO arena-teleport: 13 passed, 0 failed
+SCENARIO attack-agree: 27 passed, 0 failed
+SCENARIO book-chain: 28 passed, 0 failed
+SCENARIO click-feel: 26 passed, 0 failed
+SCENARIO client-save-hold: 4 passed, 0 failed
+SCENARIO clock-behind: 15 passed, 1 failed
+SCENARIO clock-jump: 7 passed, 0 failed
+FAIL step 236 [clock-behind:1]: retry 30 C clock-offset within 5 ahead 60 -> fail: offset -3600.2 s (clock-follow=too far apart (jump: more than 3600 s behind: left to the state check (story.hours)), jumps 0, back 0, moved -0.6 s) (try 15)
+kept 4 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-24-nightly/rec/q1a13d49a1008

@@ -1,0 +1,5 @@
+preflight: not run: mono not found on this machine (KC_PREFLIGHT=off hides this)
+fixture audit: 50 fixture(s) found, 50 ok, 0 wrong, 0 in the manifest but not here
+stable tier: 503 stable, 398 left out this run, 105 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 1 table scenario(s) wait for their pair version in this run
