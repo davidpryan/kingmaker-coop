@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q00f320911010 finished: 170 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO random-ally-arrival: 13 passed, 0 failed
+SCENARIO ray-wait: 29 passed, 0 failed
+SCENARIO re-trader-pick: 22 passed, 0 failed
+SCENARIO refusal-during-own-save: 10 passed, 0 failed
+SCENARIO repair-roster: 18 passed, 0 failed
+SCENARIO reports: 28 passed, 1 failed
+SCENARIO requestwait: 18 passed, 0 failed
+SCENARIO resync-gold: 5 passed, 0 failed
+FAIL step 174 [reports:18]: retry 90 C statehash-expect-same -> fail: party: round 2 party: 6 same; 1 differ: 377747cc-ebcb-440d-8bf4-99354579715b [rechecked: 0 agree now, 1 still differ] first: Linzi: #shared.#ref:bp:77c11edb92ce0fd408ad96b40fd27121.m_Parts.m_Parts[Key=Kingmaker.UnitLogic.Parts.UnitPartAbilityModifiers, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]: only here ({"Key":"Kingmaker.UnitLogic.Parts.UnitPartAbilityModifiers, Assembly-CSharp, ...); rounds compared 3; round 1 player: in step (10 items); round 2 party: 6 same; 1 differ: 377747cc-ebcb-440d-8bf4-99354579715b [rechecked: 0 agree now, 1 still differ]; round 3 area: in step (100 items); cost here: area: 100 items, deep, 520 KB of JSON, serialize 51 ms + normalize 193 ms over 12 frames (0.4 s), longest item Ember 163 ms (try 45)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-25-nightly/rec/q00f320911010

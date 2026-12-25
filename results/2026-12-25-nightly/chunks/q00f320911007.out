@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q00f320911007 finished: 227 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO levelup-owner: 34 passed, 0 failed
+SCENARIO map-hop: 18 passed, 0 failed
+SCENARIO map-travel: 19 passed, 0 failed
+SCENARIO nyrissa-branch-flags: 11 passed, 0 failed
+SCENARIO p2-lever: 21 passed, 0 failed
+SCENARIO party-ai-p2: 24 passed, 1 failed
+SCENARIO party-ask: 46 passed, 0 failed
+SCENARIO party-ask-out: 27 passed, 0 failed
+FAIL step 185 [party-ai-p2:15]: H last-order 0 expect [ai]: host decides -> fail: none of the last 1 orders says '[ai]: host decides': Vyleen: newest UnitAttack [ai]: cancelled here: belongs to Pe2958f03 (23 s ago) [owner Pe2958f03: away (in the inventory) as this copy knows]
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-25-nightly/rec/q00f320911007
