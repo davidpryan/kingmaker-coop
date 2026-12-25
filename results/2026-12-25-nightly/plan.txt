@@ -1,0 +1,11 @@
+stable tier: 503 stable, 398 left out this run, 105 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 1 table scenario(s) wait for their pair version in this run
+chunk scripts: 19 checked, 0 misread
+80 pair scenarios in 10 chunks (~104 chunk-min, ~52 min on 2 pair(s)); 16 table scenarios in 9 chunks; 436 left out
+  longest: ~20 min summon-owner timed-buff-clock ch1-end-chapter-switch ch1-oleg-defence ch1-thornford-akiros ch2-map-travel ch2-region-claim-skip kingdom-finish
+  longest: ~12 min clock-behind dialog-crossed duel-lock fight gear-owner hookcheck kingdom-projects kingdom-roll
+  longest: ~11 min party-ask-save party-notes party-selection-gate pause-load pet-growth pet-owner pet-rejoin pet-summon-rest
+  longest: ~11 min check-ch2-goblin-shrines backup-events check-ch3-capital dlc2-ending-tavern check-ch3-raven check-ch3-renown check-ch3-soul-jars soul-jar-choice
+  longest: ~11 min check-ch3-synth check-ch3-tomb-exit check-ch3-varnhold shrewish-gulch check-ch4-armag-tomb check-ch4-battlefield check-ch4-heroes-fate hour-of-rage-late
+tables: box-speaker kingdom-screen-4 lag-four-home-4 n-dialog n-drop n-drop-map n-join n-join-menu n-standin n-drop-kingdom ch7-lantern-clones-4 n-drop-camp n-drop-fight-two save-game-quick-4 turns-4 vendor-buyers-4
