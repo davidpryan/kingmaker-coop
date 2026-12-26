@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q5bfe36831009 finished: 239 passed, 1 failed, 5 skipped | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO savebuff: 34 passed, 1 failed
+SCENARIO savedie: 26 passed, 0 failed, 5 skipped (no living enemy within 60 m of Valerie)
+SCENARIO spawn-fight: 30 passed, 0 failed
+SCENARIO spawn-trade: 33 passed, 0 failed
+SCENARIO stophold: 26 passed, 0 failed
+SCENARIO story-guest-leaves: 35 passed, 0 failed
+SCENARIO sync-panel: 7 passed, 0 failed
+SCENARIO time-weather-leg: 21 passed, 0 failed
+FAIL step 43 [savebuff:34]: retry 20 H savebuff-state applied 1 -> fail: wanted 1 buff application(s) in a save branch since the mark (the host's save failed and its buff was applied); buffs left to the host 0 applied, 0 removed (0 of them in a random pick); Demoralize left to the host 0; made here (buffs not carried) 0; depth resets 0; switch on; save branches run here 2, buff applications in a save branch 0 (since the mark: 1 and 0) (try 10)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-26-nightly/rec/q5bfe36831009

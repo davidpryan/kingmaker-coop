@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q5bfe36831007 finished: 230 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 29 passed, 0 failed
+SCENARIO camp-ask: 19 passed, 0 failed
+SCENARIO camp-jobs: 23 passed, 0 failed
+SCENARIO castcheck: 16 passed, 0 failed
+SCENARIO ch7-curse-aura: 55 passed, 1 failed
+SCENARIO climb-fail-p2: 23 passed, 0 failed
+SCENARIO companion-away: 17 passed, 0 failed
+SCENARIO crowd-allies: 22 passed, 0 failed
+SCENARIO deadline-rest: 26 passed, 0 failed
+FAIL step 154 [ch7-curse-aura:49]: retry 5 C attack-log expect-agree 5 -> fail: only 3 attacks from the host's dice paired (want 5); attacks from the host's dice agreed 3 of 3 (differs 0); own attack results agreed with the host's 0 of 0; host lines 7, here 3, unpaired host 4, unpaired here 0 (try 3)
+kept 3 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-26-nightly/rec/q5bfe36831007
