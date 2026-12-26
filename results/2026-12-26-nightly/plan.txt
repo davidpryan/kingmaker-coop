@@ -1,0 +1,11 @@
+stable tier: 503 stable, 398 left out this run, 105 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 3 table scenario(s) wait for their pair version in this run
+chunk scripts: 17 checked, 0 misread
+89 pair scenarios in 15 chunks (~163 chunk-min, ~81 min on 2 pair(s)); 5 table scenarios in 2 chunks; 438 left out
+  longest: ~37 min deadline-ladder-ch3 deadline-ladder-ch4 deadline-ladder-late dungeon-hub-rest choice-curse-branch choice-faction choice-exit-event ch3-kingdom-queue
+  longest: ~19 min check-ch4-rage hour-of-rage-late ch6-downtime-kingdom check-dlc3-hub check-epilogue save-carry save-delta save-pack
+  longest: ~17 min traps zone-onoff ch1-fort-checks ch1-stag-lord-joiners ch1-stag-lord-wine ch1-thylacine-fork ch2-kingdom-day deadline-ladder
+  longest: ~13 min lantern-curse-rolls load-varnhold-save lootwin map-catchup npc-brawl objects-same party-ai-p2 precheck
+  longest: ~12 min detach-reattach-owner dialog-check-decide dialog-check-twice dialog-gated-answer dlc-scene-capital dynscene-companion energy-drain hookcheck
+tables: n-join party-ask-4 ch5-bard-defection-4 vendor-buyers-4 jaethal-news-day-4
