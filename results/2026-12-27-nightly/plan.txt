@@ -1,0 +1,11 @@
+stable tier: 500 stable, 396 left out this run, 104 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 2 table scenario(s) wait for their pair version in this run
+chunk scripts: 23 checked, 0 misread
+77 pair scenarios in 16 chunks (~181 chunk-min, ~91 min on 2 pair(s)); 20 table scenarios in 7 chunks; 435 left out
+  longest: ~31 min boss-phase ch1-stag-lord-choice ch2-taxes-alignment ch5-irovetti-revive ch5-war-clock dlc-event-guest dungeon-deeper dungeon-pack-loot
+  longest: ~25 min raven-refuse-name ch3-sweep ch4-sweep hour-of-rage-late alliance-projects choice-alliance coronation-stats throne-queue
+  longest: ~24 min dungeon-shrine gate-area-needs-companion healthtrig jaethal-quest-needs-party prologue-hallway-trap prologue-split-travel quest-fails-event day-triggered-talk
+  longest: ~14 min ch6-house-bosses ch6-house-companions ch6-house-mirrors perception-trigger check-varnhold-lot check-wildcards-taldor
+  longest: ~13 min layout-keep load-combat-save loot-trigger-p2 lostlarn-illusion onesided-gone party-change pit precheck
+tables: ch5-dream-party kingdom-table map-travel-4 n-exit-hold n-join n-pause scenetalk-late ch1-end-chapter-switch-4 ch1-oleg-defence-4 ch2-region-claim-skip-4 camp-ambush-4 camp-ask-4 dlc-missing-guest-4 fight-4 levelup-owner-4 load-older-save-4 map-encounter-4 n-summon rest-encounter-4 vendor-buyers-4
