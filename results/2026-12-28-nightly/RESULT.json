@@ -1,0 +1,15 @@
+{
+ "attempt": 1,
+ "batch": null,
+ "counts": {
+  "FAIL": 3,
+  "PASS": 91
+ },
+ "detail": "94 scenarios: {\"FAIL\": 3, \"PASS\": 91}",
+ "finished": "2026-12-28T10:54:34Z",
+ "host": "BIG-DIPPER",
+ "id": "2026-12-28-nightly",
+ "sha": "4dece47e",
+ "started": "2026-12-28T08:34:58Z",
+ "state": "FAIL"
+}

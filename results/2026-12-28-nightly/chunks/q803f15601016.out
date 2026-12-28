@@ -1,0 +1,12 @@
+booted 3
+run q803f15601016 finished: 106 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+TABLE 3 copies: C1 0.9.5 (protocol 18); C2 0.9.5 (protocol 18)
+SCENARIO main: 23 passed, 0 failed
+SCENARIO host-turns: 13 passed, 0 failed
+SCENARIO n-join: 14 passed, 0 failed
+SCENARIO n-playreport: 10 passed, 1 failed
+SCENARIO n-twins-switch: 34 passed, 0 failed
+SCENARIO partymemory: 12 passed, 0 failed
+FAIL step 59 [n-playreport:6]: H report-expect 3 button -> fail: expected 3 copies (button); got 2 copies, 2 zips in report-20261228-025019-button
+restored; table.txt present: False
+kept 15 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-28-nightly/rec/q803f15601016

@@ -1,0 +1,14 @@
+booted 2
+alive 2
+run q803f15601009 finished: 240 passed, 1 failed | host 0.9.5 (protocol 18); client 0.9.5 (protocol 18)
+SCENARIO main: 27 passed, 0 failed
+SCENARIO loot-area: 29 passed, 0 failed
+SCENARIO loot-chest: 25 passed, 0 failed
+SCENARIO loot-differs: 13 passed, 1 failed
+SCENARIO precheck: 16 passed, 0 failed
+SCENARIO quest-party-gate: 56 passed, 0 failed
+SCENARIO recstream-gap: 25 passed, 0 failed
+SCENARIO rejoin-dialogue: 28 passed, 0 failed
+SCENARIO rejoin-in-dungeon: 21 passed, 0 failed
+FAIL step 101 [loot-differs:14]: H loot-stats -> fail: a client's pick-up found fewer items in the host's loot than it took (1 take(s), not refusals a scenario asked for); asks 0, answered 0, timed out 0, late 0, containers matched 0, missing on host 0, area lists 0; host: answers sent 0, takes 1 (0 of 1 item(s) found, 1 short: 1 refused by the host's container rule, 0 of them asked for by a scenario, 1 not asked for)
+kept 5 recording segment(s) in D:/kingmaker-coop/local/pcqueue/out/2026-12-28-nightly/rec/q803f15601009
