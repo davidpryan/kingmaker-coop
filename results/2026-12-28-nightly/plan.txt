@@ -1,0 +1,11 @@
+stable tier: 505 stable, 400 left out this run, 105 of them run in turn or as touched
+run: fast (stable tier on; --full for every scenario)
+pair first: 1 table scenario(s) wait for their pair version in this run
+chunk scripts: 16 checked, 0 misread
+79 pair scenarios in 12 chunks (~129 chunk-min, ~65 min on 2 pair(s)); 15 table scenarios in 4 chunks; 438 left out
+  longest: ~15 min camp-rations candle-puzzle castwait ch5-dominate-owned choice-unrecruit companion-required confusion-cast copy-scroll
+  longest: ~15 min journal-refresh key-chest kingdom kingdom-artisan kingdom-day kingdom-view
+  longest: ~14 min sr-wait stash-put toggles ch2-camp-rest ch2-kingdom-events ch1-envoy-choice itemtrig-ring hour-of-rage-late
+  longest: ~13 min backup-rolling blackbox book-chain-checks book-event bp-dump buffends camp-camouflage camp-meal
+  longest: ~12 min rest-drift rest-encounter rest-resources rng-gens romance-counter-sync save-load-cross spawn-dialog spellcast-variant
+tables: host-turns n-join n-playreport n-twins-switch partymemory prologue-split-travel-4 seen-cues-4 spawn-trade-4 vendor-buyers-4 choice-curse-branch-4 soul-jar-choice-4 ch7-curse-deadline-4 dlc3-hub-state-4 dlc2-hire-4 twins-taldor-leave
