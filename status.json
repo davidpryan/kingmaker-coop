@@ -4,10 +4,11 @@
  "queued": [
   "2026-12-29-nightly",
   "2026-12-30-nightly",
-  "2026-12-31-nightly"
+  "2026-12-31-nightly",
+  "2027-01-01-nightly"
  ],
  "recent": [],
  "runner_started": "2026-12-31T20:11:54Z",
  "state": "hold",
- "updated": "2027-01-01T08:21:16Z"
+ "updated": "2027-01-01T08:36:27Z"
 }
